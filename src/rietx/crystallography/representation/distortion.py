@@ -282,6 +282,18 @@ def _is_lattice(delta: np.ndarray, centrings: np.ndarray) -> bool:
     return bool(np.any(np.all(np.abs(shifted - np.rint(shifted)) < _POSITION_TOL, axis=1)))
 
 
+def _centrings(rot: np.ndarray, tran: np.ndarray) -> np.ndarray:
+    """The group's centring translations: those of its identity-rotation operations.
+
+    gemmi's operation list carries the conventional cell's centring, so these
+    are (0, 0, 0) and the centring vectors: coset representatives of the
+    lattice relative to the conventional cell's integer lattice, as many as the
+    lattice points in one conventional cell (Souvignier 2016, *International
+    Tables for Crystallography* Vol. A, 6th ed., ch. 1.3, pp. 24–25).
+    """
+    return tran[np.all(rot == np.eye(3, dtype=np.int64), axis=(1, 2))]
+
+
 def _orth(columns: np.ndarray) -> np.ndarray:
     """Orthonormal basis (Euclidean) of the span of ``columns``."""
     if columns.size == 0:
@@ -528,7 +540,7 @@ def _child_operations(child, big, small, parent_group):
     """H's operations restated in the parent frame, checked to lie in G."""
     rot_h, tran_h = _operations(_group(child))
     rot_g, tran_g = _operations(parent_group)
-    cen_g = tran_g[np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))]
+    cen_g = _centrings(rot_g, tran_g)
     inv = np.linalg.inv(big)
     out = []
     for r, t in zip(rot_h, tran_h):
@@ -551,7 +563,7 @@ def _child_operations(child, big, small, parent_group):
 def _commensurate_kvectors(group, big, child_centrings) -> list:
     """Every k of the parent that is a reciprocal vector of the child lattice."""
     rot_g, tran_g = _operations(group)
-    n_cen = int(np.sum(np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))))
+    n_cen = len(_centrings(rot_g, tran_g))
     det = abs(np.linalg.det(big))
     denominators = [Fraction(float(v)).limit_denominator(48).denominator for v in big.ravel()]
     q = math.lcm(*denominators)
@@ -659,7 +671,7 @@ def _distortion_basis(parent, child, transform, reference: str
 
     # the parent's operations, one per rotation, and their actions on the child cell
     rot_g, tran_g = _operations(group)
-    cen_g = tran_g[np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))]
+    cen_g = _centrings(rot_g, tran_g)
     coset: dict = {}
     for r, t in zip(rot_g, tran_g):
         coset.setdefault(r.tobytes(), (r, t))
@@ -1153,25 +1165,84 @@ def _site_modes(comp: IrrepModes, ref: _Reference, labels, whiten) -> list[tuple
     return out
 
 
-def _lost_translations(big) -> list[np.ndarray]:
-    """The parent lattice vectors inside one child cell, one per coset of the child lattice.
+def _lost_translations(big, centrings) -> list[np.ndarray]:
+    """The integer vectors modulo the child lattice, one per class.
 
     The translations the child's cell hides: the parent group acts on a field
     over the child cell only with them included, so the symmetry-adapted modes
     are those of the whole parent group (Perez-Mato, Orobengoa & Aroyo 2010,
     *Acta Cryst.* A**66**, 558, eqs. 3–4; Orobengoa et al. 2009, *J. Appl.
-    Cryst.* **42**, 820, § 2.2).
+    Cryst.* **42**, 820, § 2.2).  The callers add them to every parent
+    operation, and gemmi's operation list already carries the parent's
+    ``centrings`` (:func:`_centrings`), so together they reach every parent
+    lattice point modulo the child lattice: the shape
+    ``magnetic.supercell.lattice_cosets`` takes for the same job.
+
+    **Two counts are checked.**  The classes number h = |det P| × the order of
+    P's columns modulo ℤ³: |det P| where P is integral, more where a centred
+    parent's child cell is smaller than its conventional cell (Fm-3m → P2₁/n,
+    |det P| = ½, h = 1, #2026).  With the centrings they cover |det P| × (lattice
+    points per conventional parent cell) parent lattice points, the centring
+    vectors being coset representatives of the parent lattice relative to the
+    integer one (Souvignier 2016, *International Tables for Crystallography*
+    Vol. A, 6th ed., ch. 1.3, pp. 24–25).  The cell's integer box is walked
+    first, so an integral P's list and its order are what they were; a class
+    the box misses is reached by a breadth-first walk over steps ±eᵢ, which
+    visits each class of the finite group ℤ³ modulo the child lattice once.  Both
+    walks close only on a rational P, so a P further than 1e-9 from a fraction with
+    denominator up to 96 is refused with a ``ValueError`` before either runs.
     """
+    # Both walks below close only on a rational P: for entries that are decimal
+    # approximations of thirds they never do (period up to 10**6).  Refuse such a
+    # P at once, as `_format_transform` refuses a transform entry that is not a
+    # simple rational (same denominator bound, same 1e-9).
+    rational = np.array([[float(Fraction(float(v)).limit_denominator(96)) for v in row]
+                         for row in np.asarray(big, dtype=float)])
+    if float(np.abs(rational - big).max()) > 1e-9:
+        raise ValueError(
+            "the child cell's transform P is not a simple rational matrix (an entry "
+            "differs from every fraction with denominator up to 96 by more than 1e-9): "
+            f"{np.asarray(big).tolist()!r}.  The parent lattice vectors it hides cannot be "
+            "counted from it.  Write each entry as an exact fraction, such as 2/3 for 0.666667.")
     inv = np.linalg.inv(big)
+
+    def key(v) -> tuple:
+        return tuple(np.round(_wrap(inv @ v), 6))
+
     corners = np.array([big @ np.array(c, float) for c in itertools.product((0, 1), repeat=3)])
     lo = np.floor(corners.min(axis=0)).astype(int)
     hi = np.ceil(corners.max(axis=0)).astype(int)
     seen: dict[tuple, np.ndarray] = {}
     for t in itertools.product(*(range(a, b + 1) for a, b in zip(lo, hi))):
-        c = _wrap(inv @ np.array(t, float))
-        key = tuple(np.round(c, 6))
-        seen.setdefault(key, np.array(t, float))
-    if abs(len(seen) - abs(np.linalg.det(big))) > 1e-6:
+        seen.setdefault(key(np.array(t, float)), np.array(t, float))
+    steps = np.vstack([np.eye(3), -np.eye(3)])
+    frontier = list(seen.values())
+    while frontier:
+        found = []
+        for v in frontier:
+            for w in v[None, :] + steps:
+                if key(w) not in seen:
+                    seen[key(w)] = w
+                    found.append(w)
+        frontier = found
+
+    # the order of P's columns modulo Z^3: the group they generate in (R/Z)^3
+    columns = [_wrap(big[:, i].copy()) for i in range(3)]
+    reached = {tuple(np.round(np.zeros(3), 6)): np.zeros(3)}
+    frontier = [np.zeros(3)]
+    while frontier:
+        found = []
+        for v in frontier:
+            for c in columns:
+                w = _wrap(v + c)
+                if tuple(np.round(w, 6)) not in reached:
+                    reached[tuple(np.round(w, 6))] = w
+                    found.append(w)
+        frontier = found
+    det = abs(np.linalg.det(big))
+    points = {key(t + np.asarray(c, float)) for t in seen.values() for c in centrings}
+    if (abs(len(seen) - det * len(reached)) > 1e-6
+            or abs(len(points) - det * len(centrings)) > 1e-6):
         raise RuntimeError("the parent lattice vectors in the child cell miscount; this is a bug")
     return list(seen.values())
 
@@ -1186,7 +1257,7 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
-    lost_all = _lost_translations(big)
+    lost_all = _lost_translations(big, _centrings(rot_g, tran_g))
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(float) @ big
@@ -1842,7 +1913,7 @@ def amplitude_action(phase) -> AmplitudeAction:
         return None if best is None else best[1]
 
     rot_g, tran_g = _operations(resolve_group(record.parent_space_group, None))
-    lost_all = _lost_translations(big)
+    lost_all = _lost_translations(big, _centrings(rot_g, tran_g))
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(np.float64) @ big
