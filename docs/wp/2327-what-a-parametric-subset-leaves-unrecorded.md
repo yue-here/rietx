@@ -131,7 +131,7 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
 ## Tasks
 
 - [x] Items 3-6: a `Decided` line each, under the rules named above.
-- [ ] The subset and its size on `RefinedParametricEquation`, written where the table
+- [x] The subset and its size on `RefinedParametricEquation`, written where the table
       resolves it.
 - [x] Whether a detector fired inside each subset, read off the series' own records.
       Decided to print nothing new (decision 5): `patterns` and `SeriesStep.indices` filter

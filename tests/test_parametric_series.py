@@ -1067,6 +1067,41 @@ def test_a_line_equation_is_rejected_by_a_ramp_that_bends(bow, rejected):
         assert not found and "form not rejected" in text
 
 
+def test_a_stored_result_names_the_patterns_each_equation_took():
+    """A condition is stored as written and the coordinate table is not, so the
+    result records which patterns each equation took (WP-2327): read back from
+    JSON with no coordinates, and passed back as ``patterns=`` it is the same
+    subset.  An equation declared without a subset records every pattern, and
+    a result written before the field reads ``None``, never an empty subset."""
+    from tests.test_sequential import A0, RAMP, _simulate, _start_models
+
+    temps = [300.0 + 100.0 * k for k in range(5)]
+    patterns = [_simulate(A0 * (1.0 + RAMP * k), seed=k) for k in range(5)]
+    structure, ins = _start_models()
+    coords = CoordinateTable(columns={"T": temps}, units={"T": "K"})
+    result = refine_joint(
+        patterns, structure, [ins] * 5, plan="mccusker_default",
+        declare=rx.Declaration(
+            shared=["instrument.zero_shift", "instrument.profile.*"],
+            parametric=[
+                ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
+                                   terms=[[], ["T"]], where="T >= 500"),
+                ParametricEquation(name="B", target="phases.0.atoms.0.biso",
+                                   basis="constant")]),
+        coordinates=coords)
+    assert result.status == "converged"
+    back = rx.RefinementResult.model_validate_json(result.model_dump_json())
+    by_name = {e.equation.name: e for e in back.parametric_equations}
+    assert by_name["a"].patterns == [2, 3, 4]
+    assert by_name["a"].equation.where == "T >= 500"     # the condition, as written
+    assert by_name["B"].patterns == [0, 1, 2, 3, 4]
+    frozen = by_name["a"].equation.model_copy(
+        update={"where": None, "patterns": by_name["a"].patterns})
+    assert resolve_parametric(frozen, coords, 5).patterns == [2, 3, 4]
+    old = by_name["a"].model_dump(mode="json", exclude={"patterns"})
+    assert type(by_name["a"]).model_validate(old).patterns is None
+
+
 # -- the blocked joint Jacobian (WP-1325's scalable solver) -------------------
 
 #: the synthetic library's known surface: a(x, y) = A0·(1 + Σ p·term), the

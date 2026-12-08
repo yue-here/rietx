@@ -555,12 +555,20 @@ class RefinedParametricEquation(Base):
       :class:`ParametricCoefficient` ``esd`` squared, bit for bit.  ``None``
       when a coefficient has no esd, or the solve kept no correlation for a
       equation of several coefficients.
+    * ``patterns`` — the indices of the patterns the equation applies to, in
+      the order passed, as its ``patterns=`` or ``where=`` resolved (WP-2327).
+      A condition is re-evaluated at every resolution and the coordinate table
+      is not stored, so this is the one record of which patterns it took;
+      passed back as ``patterns=`` it freezes the subset.  ``None`` for an
+      intermediate, which has no subset of its own, and in a result written
+      before the field.
     """
 
     equation: ParametricEquation
     unit: str | None
     span: dict[str, tuple[float, float]]
     covariance: list[list[float]] | None
+    patterns: list[int] | None = None
 
     def evaluate(self, coefficients: list[ParametricCoefficient],
                  form: ParametricFormTest | None = None,
