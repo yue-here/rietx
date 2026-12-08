@@ -1,6 +1,6 @@
 # WP-1814 — refinable internal geometry: Z-matrix lengths, angles and dihedrals
 
-Milestone: rigid-bodies · Status: 🔄 2026-12-07 — Z-matrix bodies refine, with every stage-start refusal (PR #1665, merged 2026-12-06); C1's restraint warning (#1510) is merged and leaves Z bodies alone; acceptance on acridine and the skill row remain
+Milestone: rigid-bodies · Status: 🔄 2026-12-08 — claimed by @ghostshift runner (MacBook-Air-c4aacd); Z-matrix bodies refine (PR #1665, merged 2026-12-06); acceptance on acridine, the Theory-tab section and the skill row remain
 Depends on: 1815 (the derived-geometry table its esds are reported through); 1805
 Priority: P3 2026-10-16 — TOPAS users expect it, and a refined bond with its esd is what a paper reports; nothing is wrong without it
 
