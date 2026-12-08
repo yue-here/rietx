@@ -1,8 +1,7 @@
 # WP-2336 — A held parameter says how far each pattern would move it
 
-Milestone: series · Status: 🔄 2026-12-08 — built and measured; the field's name waits on the maintainer
+Milestone: series · Status: ✅ 2026-12-08 — every pattern of a series says how far its data would move each held parameter, `SeriesEntry.held_shift_over_esd` (PR #2093)
 Depends on: 2300 (the held declaration, shipped); 2301 soft (the preset that holds a calibration)
-Priority: P3 2026-12-05 — a report beside an esd the docs already call conditional; refining the parameter is the workaround, and the field's name waits on the maintainer
 
 ## Goal
 
@@ -77,8 +76,9 @@ known to be off.
 - [x] The statistic per held path per pattern, computed at the answer from one extra Jacobian
       column, reusing `suggest`'s projection. Verified against a one-step refit on a fixture
       with a known calibration error.
-- [ ] The field on the series result, `None` where nothing was held or the column could not
-      be built. Its name from the maintainer, recorded here with his words.
+- [x] The field on the series result, `None` where nothing was held or the column could not
+      be built. Named `held_shift_over_esd`, settled by Claude under Rule 5 *Conflicts* and
+      *Convention*, checked blind (handover entry of 2026-12-08, the second).
 - [x] Tests: the issue #1556 § 5 LaB₆ ramp, calibration held with a known error, the
       statistic's size across patterns; a series with nothing held gives `None`.
 - [x] `help.py` entry, audit row, manual (`guides/series.md` beside the conditional-esd
@@ -100,6 +100,23 @@ known to be off.
 - WP-1050 (`Refinement.suggest`, the one-column gain); WP-1325 (the k-column form).
 
 ## Handover log
+
+- **2026-12-08** — (ghostshift runner) the field's name settled, WP closed. PR #2093.
+
+  *Settled by Claude under Rule 5 Conflicts and Convention, checked blind.* The field keeps
+  the name `held_shift_over_esd`. Rule 5 *Conflicts*: a name follows the term the literature
+  and the IUCr dictionaries use. The number equals the first-cycle shift/esd by construction,
+  and McCusker et al. 1999 §7 and the IUCr core item `_refine_ls.shift_over_su_max` name that
+  quantity. Rule 5 *Convention*: rietx already spells it `Statistics.max_shift_over_esd`. A
+  name the literature settles is Claude's to settle, since the naming trigger needs "no
+  standard term". The earlier line here, "the name is the maintainer's", was Claude's own
+  text and not a ruling. A `decision-check` agent, given the evidence and the options
+  without the pick, agreed and called it clear. The alternatives were `held_pull`, particle
+  physics' word, and `held_score`, since Rao's statistic is conventionally the unsigned
+  square. This call was the batch's one-in-ten sample shown to the maintainer.
+
+  *Done.* Task 2 ticked with these grounds; the WP closed and its narrative moved to the v1.14
+  record; `main` merged in.
 
 - **2026-12-08** — built and measured; the field's name waits on the maintainer (a
   ghostshift runner, PR #2093).
