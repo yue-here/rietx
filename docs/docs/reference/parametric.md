@@ -1,6 +1,6 @@
 # Parametric refinement
 
-This page gives how a parameter is declared as an equation of each pattern's coordinates and refined across every pattern at once: the coordinate table and the declaration, the targets it accepts, the reference and scale, what is refused before a fit, the coefficients a fit reports, the test of the declared form, and the equation evaluated at any coordinate.
+This page gives how a parameter is declared as an equation of each pattern's coordinates and refined across every pattern at once.
 
 A chain measures a parameter once per pattern ([Sequential refinement](series.md)), and a joint fit shares it as one number ([Joint refinement](joint.md)).
 Between the two is a parameter that differs from pattern to pattern by an equation you can write down: a cell edge linear in temperature down a ramp, or a cell edge that follows the composition across a combinatorial library.
@@ -644,13 +644,13 @@ a: phases.0.cell.a at T=293 = 4.1564579(29) Å (extrapolating in T; form not rej
 |---|---|
 | `RefinedParametricEquation.equation` | the declaration as resolved, with its reference and scale filled in; pass it back to refit with the same coefficients |
 | `RefinedParametricEquation.unit` | the target's unit, `None` where none is recorded |
-| `RefinedParametricEquation.span` | per coordinate a polynomial uses, the lowest and highest value across the subset |
-| `RefinedParametricEquation.covariance` | the coefficients' covariance in your units, in coefficient order; `None` when a coefficient has no esd, or when the solve kept no correlation between several coefficients |
-| `RefinedParametricEquation.patterns` | the indices of the patterns the equation applies to, as its `patterns=` or `where=` resolved; pass them back as `patterns=` to freeze the subset. `None` for an intermediate |
+| `RefinedParametricEquation.span` | per polynomial coordinate, its lowest and highest value over the subset |
+| `RefinedParametricEquation.covariance` | the coefficients' covariance in your units, in coefficient order; `None` when a coefficient has no esd, or the solve kept no correlation between several |
+| `RefinedParametricEquation.patterns` | the indices of the patterns the equation took; pass them back as `patterns=` to freeze the subset. `None` for an intermediate |
 
 The diagonal of `RefinedParametricEquation.covariance` is each `ParametricCoefficient.esd` squared, exactly.
 At a pattern's own coordinates the value and esd are that pattern's `pattern.<h>.` row.
-`RefinedParametricEquation.evaluate` is the same computation, given the coefficients, the form test, the coordinates or design row, and the joint reading directly.
+`RefinedParametricEquation.evaluate` is the same computation, taking its inputs directly.
 `RefinementResult.parametric_value` raises `KeyError` for a name no declaration has.
 
 | Field | Holds |
