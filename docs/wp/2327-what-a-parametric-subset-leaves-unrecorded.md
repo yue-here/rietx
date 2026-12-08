@@ -141,7 +141,10 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
 - [x] The refusal messages of items 5 and 6 as decided. Item 6's stands unchanged
       (decision 4).
 - [ ] Tests; the fast count moves by exactly the tests added.
-- [ ] Skill: the new field's row in the parametric reference, or none and why.
+- [x] Skill: the new field's row in the parametric reference, or none and why. None:
+      the manual's field table carries it beside `span` and `covariance`, which have no
+      skill row either, and an agent reaches it through `parametric_equations`, which
+      the generated `api.md` already lists. It names no trap.
 
 ## Acceptance
 
