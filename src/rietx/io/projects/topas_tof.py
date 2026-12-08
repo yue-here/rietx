@@ -944,9 +944,9 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
                      f"macro's arguments or an expression, and this bank "
                      f"derives {n_held} coefficient"
                      f"{'' if n_held == 1 else 's'} from "
-                     f"{'it' if n_names == 1 else 'them'} rather than reading "
-                     f"each from one declaration ({derived}"
-                     + f"). Each is read as held, so the built model has "
+                     f"{'it' if n_names == 1 else 'them'} ({derived}) rather "
+                     f"than reading each from one declaration. Each is read "
+                     f"as held, so the built model has "
                        f"{n_names} free parameter{plural} fewer than the "
                        f"file's refinement."),
             suggestion=("Freeing the named coefficients on the built "
