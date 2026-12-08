@@ -1116,8 +1116,8 @@ ROWS: tuple[Row, ...] = (
     Row("FLAT_DIRECTION_OMITTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: written by the printed view alone "
                   "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
-                  "FLAT_DIRECTION rows are stored, counting exactly the rows left out, each "
-                  "weaker than every row shown; the stored list keeps them all "
+                  "FLAT_DIRECTION rows are stored, counting exactly the rows left out, none "
+                  "stronger than any row shown; the stored list keeps them all "
                   "(tests/test_walking_bounds.py::test_each_pair_keyed_code_is_capped_on_its_own_budget); "
                   "it keeps no response while the walk cannot read the level of a code "
                   "raised through _CAPPED_PAIR_CODES")),
@@ -1703,8 +1703,8 @@ ROWS: tuple[Row, ...] = (
     Row("HIGH_CORRELATION_OMITTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: written by the printed view alone "
                   "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
-                  "HIGH_CORRELATION rows are stored, counting exactly the rows left out, each "
-                  "weaker than every row shown; the stored list keeps them all "
+                  "HIGH_CORRELATION rows are stored, counting exactly the rows left out, none "
+                  "stronger than any row shown; the stored list keeps them all "
                   "(tests/test_high_correlation_dedup.py::test_cap_keeps_the_worst_ten_and_names_the_rest, "
                   "::test_the_cap_is_never_applied_to_a_stored_diagnostics_list); it keeps no "
                   "response while the walk cannot read the level of a code raised through "
@@ -9244,9 +9244,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: at a blind pattern the target is the equation's, so it names "
                   "the coefficients as the quantity to quote, and a narrower subset only on "
                   "the caller's condition, whether the equation should hold where it is not "
-                  "measured, which the pattern cannot say; where every pattern is blind the "
-                  "coefficients stand at their start, and it says to quote none of them "
-                  "(joint.py _parametric_unseen_diagnostics)")),
+                  "measured, which the pattern cannot say; where every pattern is blind no "
+                  "pattern measures the equation, and it says to quote none of its "
+                  "coefficients unless another equation measures them, since a variable "
+                  "may feed several (joint.py _parametric_unseen_diagnostics)")),
     Row("PARENT_STRAIN_HELD.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence="names the two verbs that free a held strain: set_values to seed it, turn_on to free it",
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",

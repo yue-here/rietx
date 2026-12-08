@@ -4257,13 +4257,16 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
         shown = ", ".join(str(h) for h in blind[:10])
         more = f" and {len(blind) - 10} more" if len(blind) > 10 else ""
         # with every pattern blind there is no seeing pattern to carry the equation
-        # from: the coefficients are held where they started (WP-1301)
+        # from.  The support hold keeps its own coefficients where they started
+        # (WP-1301), but a plan with the hold off (phase_support_sigma=None) frees
+        # them against nothing, and a variable another equation reads is measured
+        # there, so the advice claims neither
         all_blind = len(blind) == len(r.patterns)
         whence = ("so the equation itself is not measured: no pattern of the "
                   "subset sees the phase." if all_blind else
                   "carried from the patterns that see the phase.")
         advice = ("No pattern measures the equation, so quote none of its "
-                  "coefficients; they stand where they started." if all_blind else
+                  "coefficients unless another equation measures them." if all_blind else
                   "Quote the equation's coefficients. Narrow the subset to "
                   "the patterns that see the phase if the equation should "
                   "hold only where it is measured.")
@@ -4528,13 +4531,13 @@ def _parametric_form_diagnostics(mtable, tests: list[ParametricFormTest] | None,
         # name it before the rewrite (WP-2101, ruled 2026-11-19); one the caller
         # holds is left out, as VARIABLE_NOT_FREED leaves it: the hold says the
         # start is meant (WP-2350)
-        held = [] if ever is None else [
+        idle = [] if ever is None else [
             p for p in paths[t.equation]
             if p not in ever and mtable.held_by(p) != "caller"]
         check = ""
-        if held:
-            them = len(held) > 1
-            check = (f"No stage freed {', '.join(held)}, so {'they' if them else 'it'} "
+        if idle:
+            them = len(idle) > 1
+            check = (f"No stage freed {', '.join(idle)}, so {'they' if them else 'it'} "
                      f"kept {'their' if them else 'its'} starting "
                      f"value{'s' if them else ''}. Free {'them' if them else 'it'} and "
                      "refit before changing the equation. ")
