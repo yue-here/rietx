@@ -42,10 +42,15 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 - Named-bond torsions (WP-1808, shipped).
 - TLS and the TOPAS rigid import (fenced 2026-10-16).
+- `PointLine`, a Cartesian template point among the Z-matrix lines (TOPAS's
+  `point_for_site`). Its one consumer is the TOPAS rigid import fenced above, and a
+  free one duplicates the pose with no refusal designed (Mike's call 2 on #759,
+  2026-11-12). Settled by Claude 2026-12-08 under Rule 5, Direction, and that fence;
+  it reopens with the import.
 
 ## Tasks
 
-- [ ] `ZLine`/`PointLine` on `RigidBody`, the frozen c₀, and the dot-paths.
+- [x] `ZLine` on `RigidBody`, the frozen c₀, and the dot-paths (`PointLine` deferred: Non-goals).
 - [x] The tangent-propagation Jacobian; the six placement partials checked against complex step.
 - [x] The restrain-or-refine refusals and the torsion-reach refusal.
 - [x] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872), judged against the free-atom control (the 2026-11-05 bar for this pattern), the published value recorded
