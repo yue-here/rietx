@@ -81,6 +81,7 @@ restraint rows on the penalty side of it.
 
 ### Inherited
 
+- **2026-12-08, from [2332](2332-rigid-bodies-in-a-joint-fit.md): `JointRefinement.check_rigid_bodies` waits on this WP.** The single fit's check refits each body against a released arm that bond and angle restraints hold near its template (`report/body_misfit.py`). A joint fit refuses soft restraints, so 2332 defined the verb on the joint class to raise `NotImplementedError` naming the single-pattern route. Once restraints run in a joint fit, the verb can be built, and the refusal, its test (`test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name`) and the manual's `reference/joint.md` § Rigid bodies change with it.
 - **2026-11-04, from the opening of the [parametric](../milestones/parametric.md)
   milestone: a penalty written as an expression.** TOPAS has `penalty = expr;`, which
   adds to χ² (forum 700), Artemis has a `restrain` parameter type, and GSAS-II has

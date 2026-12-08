@@ -1,6 +1,6 @@
 # WP-2332 — rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift runner (Claude)
+Milestone: unscheduled · Status: 🔄 2026-12-08 — all tasks ticked, PR #2095 open; one question for the maintainer (a joint result's bonding table)
 Track: What fires, and what stays silent
 Depends on: — (2103 soft: the joint `hold` and `tie`, PR #1643; 1995 soft: soft restraints in a joint fit)
 Priority: P3 2026-12-03 — a joint fit with a body runs, but nothing tests its answer, a DOF the data cannot see gets `None` esds with no finding naming it, and the body verbs a single fit has are absent rather than refused
@@ -112,6 +112,81 @@ finding fires on it, and each of the four verbs runs or refuses by name.
 
 ## Handover log
 
+- **2026-12-08** — A joint fit with a rigid body is now tested to an answer,
+  and it says when it cannot measure part of a body. Before, a joint fit
+  whose body turn moved only empty sites returned no esds for that turn and
+  no warning (#1988). Now it warns once, as a single fit does, and names the
+  joint fit's own `hold`. The test that places each diagnostic in a joint
+  fit found the diagnostic functions by their names, which is how this one
+  hid. It now finds them by what they return, and eleven more functions got
+  a placement. The single fit's body check and bonding table are refused on
+  the joint class with the route to take instead: the check needs
+  restraints a joint fit refuses, and the table needs a covariance
+  projection nobody has built. Ghostshift runner session, PR #2095.
+
+  *Done.* All five tasks, in five commits. (1) `joint._rigid_body_once`
+  asks `refine._rigid_body_unsupported` of every pattern's table, as
+  `_occupancy_once` asks the occupancy flag, so a shared DOF is one finding
+  named bare and a per-pattern one is named `pattern.h.…` with its turn
+  glob scoped the same way. The helper now takes the table's physical esds
+  and the class whose `hold` its suggestion names; on a single fit the paths
+  it flags are unchanged, since `CELL_RUNAWAY`'s withheld esds are cell
+  paths. The census (`test_multi_diagnostics._helpers`) now keys on a
+  return annotation naming `Diagnostic`, a body that builds one, or the
+  suffix. That found eleven helpers: `_rigid_body_unsupported`,
+  `_rigid_body_once`, `_occupancy_once`, `_joint_origin_findings`,
+  `_centroid_finding` (SPECIMEN); `_cell_runaway_diagnostic`,
+  `_non_finite_diagnostic`, `_joint_fixed_literals` (FIT);
+  `_quantify_phases` (PATTERN); `_warm_refit_rejected`,
+  `_dedup_high_correlations`, `_lebail_stop_diagnostic` (ABSENT, each with
+  its reason). Before writing the key I checked every module-level function
+  in `refine.py` and `joint.py` that builds a `Diagnostic`: all are
+  annotated. (2)-(4) Tests at the end of `tests/test_rigid_body.py`: C₆Br at
+  Cu Kα1 and Mo Kα1, the anchors' agreement with its positive arm (one
+  table's `r0` turned by 1e-9 rad), the blind body's joint finding, a
+  per-pattern turn's finding called directly on `_rigid_body_once`, hold
+  and `tie_equal` on the turn, and the two refusals (three calls). (5) No
+  skill row: see the task's note. The manual's `reference/joint.md` gains
+  § Rigid bodies and a table row, and its sentence counting "three" absent
+  rows, stale before this WP, now names examples instead of a count.
+
+  *Measured* (`.venv` `[dev]`, darwin arm64, machine shared with other
+  runners). On current main the blind body in a two-pattern joint fit
+  returned `rotation.0`/`.1` esds `None` and no diagnostic at all: #1988
+  reproduced. The answer test's fit: 0.0049° from the true orientation
+  (bar 0.1°), anchors bit-equal across the two tables, 0.6-1.0 s a fit.
+  Held, the orientation is the start's exactly; tied, the turn's three
+  components agree to 1e-9 relative. A single fit on the same body:
+  `geometry()` 0.04 s, `check_rigid_bodies` 0.8 s.
+  FAST_SUITE_PLACEHOLDER
+
+  *Review.* `/code-review high --fix` found four nits and no bug. Fixed:
+  `check_rigid_bodies()` with no argument raised a bare `TypeError` before
+  its refusal; two joint tests saved no PNGs; the hold test read the origin
+  of the last pattern only. The fourth, a per-pattern turn's bare glob in
+  the suggestion, was fixed in its own commit with a test.
+  *Generality:* no `_audit.py` change and no heuristic added, so the judge
+  was not dispatched. *Reader output:* `tests.reader_output` reports
+  unchanged; what a joint-fit reader can now receive is the single fit's
+  `RIGID_BODY_UNSUPPORTED` text with `JointRefinement.hold`, and the two
+  refusal messages where an `AttributeError` was.
+
+  *Gotchas.* `_angle_deg` of two identical quaternions is 1.8e-16, not 0:
+  compare the tuples. PR #2083 (WP-2028) edits other rows of
+  `DIAGNOSTIC_SCOPES`; the rows here are placed away from its hunks.
+
+  *Pushed forward.* WP-1995's `### Inherited`: `check_rigid_bodies` on the
+  joint class waits on soft restraints in a joint fit.
+
+  *Open, for the maintainer.* A joint result carries no bonding table
+  (`RefinementResult.geometry` is `None` on every joint fit), where a
+  single fit's carries one by default. Adding it changes what every joint
+  fit hands back, so it is his call, and `JointRefinement.geometry` would
+  follow it. No WP holds it.
+
+  Next: the maintainer reviews PR #2095, which closes #1988, and answers
+  the open question; on a yes, file a WP for the joint bonding table. Then
+  close this WP.
 - **2026-12-03** — created, from the 2026-12-03 issue triage (issues #1989
   and #1988). Checked against the tree at `81eb1425f`: `multi.py` never calls
   `_rigid_body_unsupported`, the census keys on the `_diagnostics` suffix,
