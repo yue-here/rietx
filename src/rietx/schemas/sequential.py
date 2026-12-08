@@ -268,9 +268,11 @@ class SeriesEntry(Base):
     #: that drifts reads as a trend along the series.  Each path is scored
     #: alone, the other held paths still held.  The esd of every free
     #: parameter on this pattern is conditional on the held values, and this
-    #: says whether the data agree with them: a value far beyond 1 means the
-    #: held value no longer fits this pattern, and freeing it is the next
-    #: call to make.  No threshold and no code (series rule 5).  ``None``
+    #: says whether the data agree with them.  Under a right held value it
+    #: scatters about zero by about √χ²_red (more on serially correlated
+    #: residuals); far beyond that with one sign on every pattern, the data
+    #: want it moved, through a calibration that no longer fits or a misfit
+    #: elsewhere the held column can imitate.  No threshold and no code (series rule 5).  ``None``
     #: where nothing was held and in a document written before the field; a
     #: path maps to ``None`` where a freed fit could not move it (locked,
     #: tied, force-fixed by the mode), would quote no esd for it (no

@@ -123,8 +123,10 @@ The declaration changes no value.
 ```
 
 `SeriesEntry.held_shift_over_esd` is how many esds each pattern's data would move the held zero shift if it were freed.
-Each scatters about zero by a unit or two, so the calibration fits every pattern.
-A calibration that no longer fits reads tens of esds on every pattern, and a drifting one reads a trend.
+The scatter about zero grows as the square root of χ²_red, which is near 1 here.
+Each value is within about one unit of zero, so the data agree with the calibration on every pattern.
+Far beyond that scatter, with one sign on every pattern, the data want the held value moved.
+That is a calibration that no longer fits, or another misfit the held parameter can imitate, so check the fit before freeing it.
 The theory is in [Estimation § A held parameter along a series](../theory/estimation.md#a-held-parameter-along-a-series).
 
 A pattern that did not refine the parameter has no point in the trajectory, so `len(a)` can be shorter than the series.

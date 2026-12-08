@@ -119,15 +119,39 @@ known to be off.
   extracted, so `Refinement._held_shift_over_esd` scores the same state `suggest` does: each
   caller-held path unheld and freed alone in a probe table beside the free set, one
   Jacobian build, no solve. `SeriesEntry.held_shift_over_esd: dict[str, float | None] |
-  None`, written in `_chain` beside `held_values` and renumbered the same way; a probe that
-  raises leaves each held path `None` and costs the pattern nothing (Rule 1). Tests: two
-  identity tests in `test_suggest.py` (against explicit lstsq, both sides of the χ² cap; a
-  dead and an absorbed column read `None`), three in `test_sequential.py` (the ramp held
-  2×10⁻⁴° off and at the truth, with JSON round trip and plots; the refit check, with a held
-  cubic `b` reading `None`; nothing held reads `None`). Help entry, audit row (tier 1,
+  None`, written in `_chain` beside `held_values` and renumbered the same way; a probe the
+  model refuses (`ValueError`) leaves each held path in the model `None` with a warning and
+  costs the pattern nothing (Rule 1), and any other exception raises. Tests: two identity
+  tests in `test_suggest.py` (against explicit lstsq, both sides of the χ² cap; a dead and
+  an absorbed column read `None`), five in `test_sequential.py` (the ramp held 2×10⁻⁴° off
+  and at the truth, with JSON round trip and plots; the refit check, with a held cubic `b`
+  reading `None`; a held wavelength beside a held cell; the refused and the raising probe;
+  nothing held reads `None`). Help entry, audit row (tier 1,
   ambiguity 3), the guide's held block (`examples/guides/series.py`, asserted), the
   reference row, the Theory tab's `est-held-shift` equation, and one clause in the skill's
   held-parameter row.
+
+  *Review* (`/code-review high --fix`, six findings). Applied: a held wavelength beside a
+  held cell read `None` (the cell was freed first and `set_vary` declined the wavelength;
+  freed first now, as `suggest` does, with a test); the keying claim (site DOFs are keys
+  here and not in `held_values`); the fallback keyed holds absent from the model; `None`'s
+  third reason, a failed measurement. Declined: skipping the probe after a stop (25-36 ms,
+  and it would need its own `None` reading); the probe compiles at restraint weight 1, not
+  the last stage's. That one is pre-existing in `suggest` and moves nothing unless a plan's
+  last stage sets `restraint_weight_scale`; no open WP owns `suggest`, so it is recorded
+  here for whoever next touches the probe.
+
+  *Generality* (the `generality-review` judge, condensed). (1) The audit row, tier 1,
+  ambiguity 3: **holds**; a tier-1 row goes to the maintainer beside the author's. (2a) The
+  capped-χ² esd: **holds**; `lm._SHIFT_CHI2_CAP`'s row argues only from the stopping test
+  and should name this second consumer. (2b) The fallback: **weak**, since it caught every
+  `Exception`, recorded nothing and had no test. Answer: narrowed to `ValueError` (the class
+  `attach_stationary_intervals` catches), a warning names the exception, and a test drives
+  both the caught and the raising branch. (2c) The help and skill reading ("a unit or two"
+  fits, "tens" means recalibrate): **weak**, since the noise floor grows with √χ²_red and a
+  misfit elsewhere can project onto the held column. Answer: the help entry, guide and
+  schema comment now say the scatter grows as √χ²_red and name the second cause; the skill
+  clause names the field and defers to its help entry.
 
   *Measured* (`[dev]` venv, macOS arm64, machine shared with other runners). Predicted
   against a refit freeing the path, each read in the same esd convention, pattern 0 of the

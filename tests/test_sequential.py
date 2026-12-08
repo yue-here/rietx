@@ -800,6 +800,34 @@ def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
     assert shifts[lam] is not None
 
 
+def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
+    """A probe the model refuses after the fit (a ``ValueError``) leaves each
+    held path in the model ``None`` and warns naming it; a held path the model
+    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    from rietx.sequential import _held_shift_over_esd
+
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    ref.hold(["instrument.zero_shift"])
+    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
+    ref._user_holds.add("phases.3.scale")
+
+    def refuse(self, data):
+        raise ValueError("singular probe")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", refuse)
+    with pytest.warns(UserWarning, match="singular probe"):
+        out = _held_shift_over_esd(ref, None, {})
+    assert out == {"instrument.zero_shift": None}
+
+    def defect(self, data):
+        raise TypeError("a bug")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", defect)
+    with pytest.raises(TypeError, match="a bug"):
+        _held_shift_over_esd(ref, None, {})
+
+
 def test_a_series_holding_nothing_has_no_held_shift(thermal_series):
     """Nothing held, nothing measured: ``None`` on every pattern, never an
     empty mapping that would read as "held, and nothing to say"."""

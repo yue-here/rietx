@@ -1016,22 +1016,24 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
     The writer of :attr:`SeriesEntry.held_shift_over_esd` (WP-2336): the
     pattern's own :meth:`~rietx.refine.Refinement._held_shift_over_esd` at its
     kept answer, renumbered as :func:`_held_values` renumbers.  The fit is
-    finished, so a probe that raises costs the pattern nothing: each held
-    path then reads ``None``, unmeasured, as
-    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`'
-    failure leaves an angle with no interval.
+    finished, so a probe the model refuses (a ``ValueError``, which a singular
+    solve's ``LinAlgError`` is) costs the pattern nothing: each held path in
+    the model then reads ``None``, unmeasured, and a warning names the
+    exception, as
+    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
+    catches the same class and says no interval was computed.  Anything else
+    is a defect and raises.
     """
     try:
         shifts = ref._held_shift_over_esd(data)
-    except Exception:   # noqa: BLE001 - the package's own extra
-        # the paths the measurement would have keyed, as _held_values reads
-        # them: a held path absent from this model is left out either way
+    except ValueError as exc:
         holds = getattr(ref, "_user_holds", None) or set()
-        try:
-            present = [e.path for e in ref._working_table().entries
-                       if e.path in holds]
-        except Exception:   # noqa: BLE001 - the package's own extra
-            present = sorted(holds)
+        # the paths the measurement would have keyed: a held path absent
+        # from this model is left out either way
+        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        warnings.warn(
+            f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
+            f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
         shifts = dict.fromkeys(present) if present else None
     if shifts is None:
         return None

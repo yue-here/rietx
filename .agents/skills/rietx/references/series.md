@@ -109,8 +109,8 @@ What an operator must know, all measured:
   `vary=False` on the models does not fix it, since the plan frees it again.
   The hold keeps the value your models carry on every rung, the cold one too,
   and `entry.held_values` records it.  `entry.held_shift_over_esd` says how
-  many esds that pattern's data would move each held value if freed: tens on
-  every pattern mean the calibration no longer fits.  `shared=` and `parametric=` raise and
+  many esds that pattern's data would move each held value if freed, with no
+  threshold; its help entry says how to read it.  `shared=` and `parametric=` raise and
   name `rx.refine_joint`, which takes the same object: one value across the
   patterns is a joint fit.
 - **A tie, a named variable or a hold from some patterns on reaches a chain only
