@@ -1,6 +1,6 @@
 # WP-2331 — the GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by @yue-here (ghostshift runner)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank profile these terms feed; 2328 soft: one time-of-flight PR open at a time)
 Priority: P3 2026-12-03 — a real POWGEN or NOMAD `.instprm` setting `X`, `Y`, `Z`, `beta-q` or `sig-q` is refused by name; the refusal is right, and a user can still fit by declaring the profile by hand
