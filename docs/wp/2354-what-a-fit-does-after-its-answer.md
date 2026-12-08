@@ -216,7 +216,7 @@ decision below.
 off, on a loaded machine. No code changed. The probe wrapped callables at run
 time; its method is in Context. Filed as a new WP: WP-1335 owns the opt-in
 report's cost and WP-2317 the solves, so no open WP owned this. Renumbered
-from 2353 to 2354 before the PR, since #2112 took 2353.
+from 2353 to 2354 before the PR, since #2112 took 2353. PR #2115.
 
 *Measured* (macOS arm64, `.venv` `[dev]`, numpy backend, compiled tier on,
 rietx 1.14.0.dev0 at `1adfa04ab`; load average 30-40 from other sessions, so
