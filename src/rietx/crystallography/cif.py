@@ -1035,6 +1035,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     where the nuclear group is derived from ``_parent_space_group``, and a file
     with no magnetic block ignores it
     (:func:`~rietx.crystallography.magcif.resolve_nuclear_symmetry`).
+
+    A magCIF read into a ``diagnostics=`` list is also checked against its own
+    P 1 restatement
+    (:func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`):
+    ``MAGNETIC_P1_MISMATCH`` (error) where the two statements' intensities
+    differ, ``MAGNETIC_SITES_OVERLAP`` (warning) where two atoms of the cell sit
+    on one point with more than one atom's occupancy between them.  Without the
+    list the check is not run, and the writers run it before writing.
     """
     # gemmi's readers take a str only, so a pathlib.Path is turned into one
     # here, once, before any reader or message sees it.
@@ -1423,6 +1431,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         magnetic_symmetry=magnetic_symmetry,
     )
     check_group_is_structure_symmetry(phase)
+    if diagnostics is not None and magnetic_symmetry is not None:
+        # the phase as read, against its own P 1 list (#758, WP-1918 V-a)
+        from .magnetic.validate import validate_magnetic_phase
+
+        diagnostics.extend(validate_magnetic_phase(phase))
     structure = Structure(phases=[phase])
     return structure
 

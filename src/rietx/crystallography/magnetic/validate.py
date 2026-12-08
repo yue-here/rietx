@@ -1,0 +1,366 @@
+"""One validator for a magnetic phase: its symmetric statement against its own P 1 list.
+
+:func:`validate_magnetic_phase` is the one authority the readers and the
+writers call (issue #758, WP-1918 V-a).  It holds the two checks that found
+silent misreads on the 2026-10-06 sweep of the MAGNDATA collection (Gallego
+et al., 2016), each run on a structure rietx has already accepted:
+
+``MAGNETIC_P1_MISMATCH`` (error)
+    The forward model's reflection intensities of the phase, m·⟨|F_N|²⟩ and
+    m·p²⟨|F_⊥|²⟩ per reflection to d = :data:`P1_CHECK_DMIN`, summed at each
+    d, against the same sums for :func:`~.p1.restate_phase_in_p1` of the same
+    phase.  The two run through different code: the symmetric phase's
+    reflection list is built from the parent's Laue orbits and masked by its
+    centring and by the magnetic lattice
+    (:func:`~.scattering.magnetic_reflections`), its intensities are orbit
+    averages over frozen operation subsets; the P 1 list has one atom per
+    image, no mask and Friedel pairs only.  On the sweep they disagreed on 20
+    files whose magnetic peaks the mask dropped (misread class M1, fixed by
+    PR #763), with ``predict()`` off by 0.5-32 % of its maximum and no
+    diagnostic.  This check is what keeps that class fixed.
+
+``MAGNETIC_SITES_OVERLAP`` (warning)
+    Atoms of the P 1 list within :data:`OVERLAP_DISTANCE` of one another
+    whose occupancies sum above 1 + :data:`~rietx.crystallography.cif.
+    OCCUPANCY_TOLERANCE`: a pair, or a group all that close (:func:`_overlap`).  The P 1 comparison cannot see this: an orbit listed
+    twice is counted twice on both sides.  On the sweep it caught the three
+    files that counted one atom twice (classes M2 and M3); the magCIF reader
+    now merges or drops those (``CIF_SITE_TWINS_MERGED``,
+    ``CIF_SITE_LISTED_TWICE``, PR #765), so on a magCIF it fires only where
+    the reader could not tell a copy from a second species, and on a phase
+    built any other way it is the only check of the kind.
+
+**Rounding is not a mismatch.**  A coordinate printed a few 1e-5 off its
+special position is a special position to the orbit code (``SITE_TOL``), and
+the symmetric and P 1 statements of it then differ by up to a few 1e-4 of the
+strongest line, which is not what this check is for.  Both sides are
+therefore computed after every site is snapped onto its special position
+(:func:`~rietx.crystallography.symmetry.site_orbit`, the forward model's own
+authority); the phase that is returned or written is not changed.
+
+**What is not here, and where it is.**  The other checks the sweep ran are
+enforced where a statement enters rietx, as refusals:
+a moment outside its site's allowed subspace (``Phase``'s schema), an image
+reached with two moments or a group that is not a symmetry of the structure
+(:func:`~.scattering.check_group_is_structure_symmetry`, at every reader and
+at ``Refinement.__init__``), a stated BNS or OG number against the operators
+(``CIF_MAGNETIC_NUMBER_MISMATCH``) and a ``symmform`` against them
+(``CIF_MAGNETIC_SYMMFORM``).  A net moment against the magnetic point group,
+anti-centrings against k, equal moduli across an orbit and a plausibility
+bound on a moment are WP-1918's V-b and V-d.
+
+References
+----------
+* Gallego, S. V. et al. (2016). *J. Appl. Cryst.* **49**, 1750-1776 —
+  MAGNDATA, the collection the two checks were measured on
+  (https://cryst.ehu.es/magndata/).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ...schemas.common import Diagnostic
+
+#: The d-spacing, in Å, down to which the two statements' reflection
+#: intensities are compared.  *(Chosen: WP-1918, 2026-12-08 — the bound the
+#: 2026-10-06 sweep compared |F|² to, from #758; a fault in a reflection-list
+#: mask shows on the strongest low-angle magnetic rows, and every M1 file
+#: disagreed above 2 Å.)*
+P1_CHECK_DMIN = 1.0
+
+#: The largest difference between the two statements' summed intensities at
+#: one d, relative to the strongest such sum, that is still agreement.  The two
+#: are the same arithmetic regrouped, so they agree to roundoff: the sweep
+#: measured ≤ 8e-13 on every file once M1 was fixed, and the smallest M1
+#: disagreement was 5e-3.  *(Chosen: WP-1918, 2026-12-08 — #758's 1e-8, four
+#: decades above the measured roundoff and five below the smallest fault.)*
+P1_CHECK_REL_TOL = 1e-8
+
+#: Two atoms closer than this, in Å, with occupancies summing above one,
+#: cannot both be in the crystal.  *(Chosen: WP-1918, 2026-12-08 — the
+#: 2026-10-06 sweep's bound: the closest legitimate pair it met, two images
+#: of one split site at summed occupancy ≤ 1, was 0.20 Å apart, and the three
+#: double counts were 0.001-0.005 Å; no bond is shorter than 0.74 Å.)*
+OVERLAP_DISTANCE = 0.3
+
+#: Two d-spacings within this fraction of each other are one powder line: the
+#: two statements list the same reciprocal-lattice points under different
+#: Laue groups, so their d values agree to roundoff, and an accidental
+#: coincidence closer than this falls in one line on both sides alike.
+_SAME_D = 1e-9
+
+
+def validate_magnetic_phase(phase, *, prefix: str = "phases.0") -> list[Diagnostic]:
+    """The magnetic phase ``phase`` checked against its own P 1 restatement.
+
+    Returns the findings as :class:`~rietx.schemas.common.Diagnostic` rows,
+    an empty list when the phase is consistent or carries no moment:
+    ``MAGNETIC_P1_MISMATCH`` (error) when the forward model's intensities of
+    the phase and of its P 1 list differ, and ``MAGNETIC_SITES_OVERLAP``
+    (warning) when two atoms of the cell sit on one point with more than one
+    atom's occupancy between them.  The module docstring says what each
+    measures and why.  ``prefix`` is the phase's path in its structure, which
+    every ``where`` starts with.
+
+    The structure is read and nothing about it is changed.  A phase the forward
+    model itself refuses (a group that leaves an image without a moment, a
+    moment outside its subspace) raises here with the forward model's message,
+    since there is no model to check.  The readers call this on every magCIF
+    they read into a ``diagnostics=`` list, and the magCIF and TOPAS writers
+    refuse a phase it finds in error (``verify=False`` on either skips it).
+
+    The likely misuse is calling it on a phase with no moment and reading the
+    empty list as "the magnetic structure is valid": there is nothing to check,
+    and the list is empty for that reason.  Call it on a phase that carries
+    moments, or read ``phase.magnetic_symmetry`` first.
+    """
+    if phase.magnetic_symmetry is None or not any(
+            a.moment is not None for a in phase.atoms):
+        return []
+    from .p1 import restate_phase_in_p1
+
+    snapped = _comparable(phase)
+    p1 = restate_phase_in_p1(snapped)
+    out: list[Diagnostic] = []
+    mismatch = _p1_mismatch(phase, snapped, p1, prefix)
+    if mismatch is not None:
+        out.append(mismatch)
+    overlap = _overlap(phase, snapped, p1, prefix)
+    if overlap is not None:
+        out.append(overlap)
+    return out
+
+
+def refuse_if_invalid(phase, what: str, opt_out: str) -> None:
+    """Raise ``ValueError`` when :func:`validate_magnetic_phase` finds ``phase`` in error.
+
+    The writers' gate: ``what`` names the writer in the message and
+    ``opt_out`` the sentence saying how to write the phase anyway.  A warning
+    does not stop a write.  Nor does a phase the forward model cannot compile
+    (a group that leaves an image without a moment): there is no model to
+    compare, and what the writer does with such a phase, its own refusal or a
+    file a reader will refuse, is the writer's as it was before this gate.
+    """
+    if phase.magnetic_symmetry is None or not any(
+            a.moment is not None for a in phase.atoms):
+        return
+    try:
+        found = validate_magnetic_phase(phase)
+    except ValueError:
+        return
+    errors = [d for d in found if d.level == "error"]
+    if errors:
+        raise ValueError(
+            f"{what} refuses phase {phase.name!r}: {errors[0].message} "
+            f"{errors[0].suggestion} {opt_out}")
+
+
+def check_verify(verify) -> None:
+    """``verify`` is ``True`` or ``False`` and nothing else: a writer skips the
+    check on ``False`` only, so a string such as ``"no"`` would run it silently
+    where the caller meant to skip it, and ``0`` would skip it unsaid."""
+    if not (verify is True or verify is False):
+        raise ValueError(f"verify must be True or False, not {verify!r}")
+
+
+# --------------------------------------------------------------- internals
+
+
+def _comparable(phase):
+    """``phase`` with every site on its special position and nothing but its structure.
+
+    What does not enter |F|² and that :func:`~.p1.restate_phase_in_p1` refuses
+    to restate (restraints, a Stephens model, a texture) is dropped; a
+    satellite rung's k (``propagation_vector``) is dropped, since the
+    comparison is of the structure's own reflections; and the intensities are
+    the structure's, whatever the phase's fit mode.
+    """
+    from ..symmetry import resolve_group, site_orbit
+
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    atoms = []
+    for atom in phase.atoms:
+        xyz = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
+        orbit = site_orbit(sg, xyz)
+        if orbit.shift == 0.0:
+            atoms.append(atom)
+            continue
+        position = np.asarray(orbit.position, dtype=np.float64)
+        atoms.append(atom.model_copy(update={
+            axis: getattr(atom, axis).model_copy(update={"value": float(v)})
+            for axis, v in zip(("x", "y", "z"), position, strict=True)}))
+    return phase.model_copy(update={
+        "atoms": atoms, "restraints": [], "microstrain": None, "texture": None,
+        "propagation_vector": None, "intensities": "structure"})
+
+
+def _line_intensities(phase) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(d, hkl, m·⟨|F_N|²⟩, m·p²⟨|F_⊥|²⟩) per reflection of the compiled forward model, d ≥ DMIN.
+
+    The model is compiled as a fit would compile it, at an unpolarised
+    constant-wavelength neutron instrument whose range reaches
+    :data:`P1_CHECK_DMIN`; only the structure factors are read, so the
+    instrument and the grid change nothing but which rows exist.
+    """
+    from ...model.forward import compile_model
+    from ...params.vector import ParameterTable
+    from ...schemas.instrument import Instrument
+    from ...schemas.pattern import PatternData
+    from ...schemas.structure import Structure
+
+    wavelength = 1.0
+    tt_max = 2.0 * np.degrees(np.arcsin(wavelength / (2.0 * P1_CHECK_DMIN))) + 1.0
+    grid = np.linspace(1.0, tt_max, 16).tolist()
+    structure = Structure(phases=[phase])
+    instrument = Instrument.constant_wavelength_neutron(wavelength)
+    model = compile_model(structure, instrument,
+                          PatternData(two_theta=grid, intensity=[0.0] * len(grid)))
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+    cp = model.phases[0]
+    cell = tuple(values[f"phases.0.cell.{k}"]
+                 for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+    d = np.asarray(cp.reflections.d, dtype=np.float64)
+    m = np.asarray(cp.reflections.multiplicity, dtype=np.float64)
+    nuclear = m * np.asarray(model._nuclear_f2(0, d, values, cell), dtype=np.float64)
+    magnetic = model._magnetic_f2(0, d, values, cell)
+    magnetic = (np.zeros_like(nuclear) if magnetic is None
+                else m * np.asarray(magnetic, dtype=np.float64))
+    keep = d >= P1_CHECK_DMIN * (1.0 - _SAME_D)
+    hkl = np.asarray(cp.reflections.hkl)
+    return d[keep], hkl[keep], nuclear[keep], magnetic[keep]
+
+
+def _lines(d_a: np.ndarray, d_b: np.ndarray):
+    """One index per powder line for each of two d lists, over their union."""
+    union = np.sort(np.concatenate([d_a, d_b]))
+    if len(union) == 0:
+        return np.zeros(0, int), np.zeros(0, int), 0
+    starts = np.concatenate([[True], np.diff(union) > _SAME_D * union[1:]])
+    heads = union[starts]
+
+    def index(d):
+        return np.searchsorted(heads, d * (1.0 + _SAME_D), side="right") - 1
+
+    return index(d_a), index(d_b), len(heads)
+
+
+def _p1_mismatch(phase, snapped, p1, prefix: str) -> Diagnostic | None:
+    d_s, hkl_s, n_s, m_s = _line_intensities(snapped)
+    d_p, _hkl_p, n_p, m_p = _line_intensities(p1)
+    i_s, i_p, n_lines = _lines(d_s, d_p)
+    worst = []
+    for name, ys, yp in (("|F_N|²", n_s, n_p), ("p²|F_⊥|²", m_s, m_p)):
+        line_s = np.zeros(n_lines)
+        line_p = np.zeros(n_lines)
+        np.add.at(line_s, i_s, ys)
+        np.add.at(line_p, i_p, yp)
+        scale = max(float(np.max(line_s, initial=0.0)),
+                    float(np.max(line_p, initial=0.0)))
+        if scale == 0.0:
+            continue
+        gap = np.abs(line_s - line_p) / scale
+        k = int(np.argmax(gap))
+        if gap[k] > P1_CHECK_REL_TOL:
+            heads = np.full(n_lines, np.nan)
+            heads[i_p] = d_p
+            heads[i_s] = d_s
+            listed = [tuple(int(c) for c in h) for h, j in zip(hkl_s, i_s, strict=True)
+                      if j == k]
+            worst.append((float(gap[k]), name, float(heads[k]),
+                          float(line_s[k]), float(line_p[k]), listed))
+    if not worst:
+        return None
+    worst.sort(reverse=True)
+    gap, name, d, sym, p1_sum, listed = worst[0]
+    terms = " and ".join(f"{w[1]} by {w[0]:.1e}" for w in sorted(worst, key=lambda w: w[1]))
+    row = (f"listed there as ({' '.join(map(str, listed[0]))})" if listed
+           else "where the symmetric phase lists no reflection")
+    return Diagnostic(
+        level="error", code="MAGNETIC_P1_MISMATCH",
+        message=(
+            f"phase {phase.name!r}: the forward model's intensities of the "
+            f"symmetric phase and of its P 1 restatement differ, {terms} of "
+            f"the strongest line (to d = {P1_CHECK_DMIN:g} Å); the largest gap "
+            f"is in {name} at d = {d:.4f} Å, {row}: {sym:.4g} against "
+            f"{p1_sum:.4g} fm² summed over the line."),
+        where=[prefix],
+        suggestion=(
+            "Do not fit or export this phase until the cause is found: the two "
+            "statements are one structure, so one side's bookkeeping is wrong. "
+            "restate_in_p1() gives the every-atom list to compare by hand, and "
+            "a file that reads this way is worth an issue at "
+            "https://github.com/yue-here/rietx/issues."),
+        value=gap)
+
+
+def _overlap(phase, snapped, p1, prefix: str) -> Diagnostic | None:
+    """Atoms of the cell that cannot all be present at once.
+
+    Two tests, both necessary conditions for a real crystal.  A *pair* closer
+    than :data:`OVERLAP_DISTANCE` cannot hold two atoms at once, so its
+    occupancies sum to at most one.  Neither can any *group* of atoms all
+    within that distance of one another, and the atoms within half the
+    distance of one atom are such a group (each two are at most the distance
+    apart), so their occupancies sum to at most one as well: five half atoms
+    within 0.1 Å pass every pair and fail here.  Atoms merely in a chain, each
+    near the next, are no such group and are not judged.
+    """
+    import gemmi
+    from scipy.spatial import cKDTree
+
+    from ..cif import OCCUPANCY_TOLERANCE
+    from ..structure_factor import select_orbit_ops
+    from ..symmetry import resolve_group
+
+    atoms = p1.atoms
+    if len(atoms) < 2:
+        return None
+    # which listed site each P 1 atom is an image of: restate_phase_in_p1
+    # lists each site's images in order, one per operation of its subset
+    sg = resolve_group(snapped.space_group, snapped.symmetry_operations)
+    owner = np.concatenate([
+        np.full(len(select_orbit_ops(sg, np.array([a.x.value, a.y.value, a.z.value]))[0]), j)
+        for j, a in enumerate(snapped.atoms)])
+    frac = np.array([[a.x.value, a.y.value, a.z.value] for a in atoms], dtype=np.float64)
+    occ = np.array([a.occ.value for a in atoms], dtype=np.float64)
+    orth = np.asarray(gemmi.UnitCell(*p1.cell.lengths_angles()).orth.mat, dtype=np.float64)
+    shifts = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1)
+                       for k in (-1, 0, 1)], dtype=np.float64)
+    images = (frac[None, :, :] + shifts[:, None, :]).reshape(-1, 3) @ orth.T
+    tree = cKDTree(images)
+    centre = frac @ orth.T
+    limit = 1.0 + OCCUPANCY_TOLERANCE
+    found: list[tuple[float, float, list[int]]] = []   # (distance, occupancy, atoms)
+    for i, near in enumerate(tree.query_ball_point(centre, OVERLAP_DISTANCE)):
+        dist = {flat % len(atoms): float(np.linalg.norm(images[flat] - centre[i]))
+                for flat in near if flat % len(atoms) != i}
+        for j, d in dist.items():
+            if j > i and occ[i] + occ[j] > limit:
+                found.append((d, float(occ[i] + occ[j]), [i, j]))
+        ball = [j for j, d in dist.items() if d <= OVERLAP_DISTANCE / 2]
+        if len(ball) > 1 and occ[i] + occ[ball].sum() > limit:
+            found.append((max(dist[j] for j in ball), float(occ[i] + occ[ball].sum()),
+                          [i, *ball]))
+    if not found:
+        return None
+    found.sort(key=lambda f: (f[0], -f[1]))
+    dist, total, members = found[0]
+    sites = sorted({int(owner[k]) for _, _, group in found for k in group})
+    labels = [phase.atoms[s].label for s in sites]
+    names = ", ".join(atoms[k].label for k in members)
+    return Diagnostic(
+        level="warning", code="MAGNETIC_SITES_OVERLAP",
+        message=(
+            f"phase {phase.name!r}: atoms of the cell from site(s) "
+            f"{', '.join(labels)} lie within {OVERLAP_DISTANCE:g} Å of one another "
+            f"with occupancies summing above 1; the closest group is {names}, "
+            f"within {dist:.4f} Å, at summed occupancy {total:.3g}. Every one of "
+            f"them is counted in every structure factor."),
+        where=[f"{prefix}.atoms.{s}" for s in sites],
+        suggestion=(
+            "Check these sites against the source: either one orbit is listed "
+            "twice (remove the copy) or the sites share a position (state their "
+            "occupancies so they sum to at most 1)."),
+        value=dist)
