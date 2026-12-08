@@ -1,9 +1,8 @@
 # WP-2332 — rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — all tasks ticked, PR #2095 open; one question for the maintainer (a joint result's bonding table)
+Milestone: unscheduled · Status: ✅ 2026-12-08 — a joint fit with a rigid body is tested to an answer, warns on a turn it cannot see, and refuses the body verbs it lacks (PR #2095)
 Track: What fires, and what stays silent
 Depends on: — (2103 soft: the joint `hold` and `tie`, PR #1643; 1995 soft: soft restraints in a joint fit)
-Priority: P3 2026-12-03 — a joint fit with a body runs, but nothing tests its answer, a DOF the data cannot see gets `None` esds with no finding naming it, and the body verbs a single fit has are absent rather than refused
 
 ## Goal
 
@@ -112,6 +111,19 @@ finding fires on it, and each of the four verbs runs or refuses by name.
 
 ## Handover log
 
+- **2026-12-08** — (ghostshift runner) the joint bonding table settled, WP closed. PR #2095.
+
+  *Settled by Claude under Rule 5 Direction, checked blind.* A joint-fit result keeps
+  `RefinementResult.geometry` as `None`, as `reference/joint.md` now says, and nothing is
+  filed. Rule 5 *Direction*: nothing is built before a case needs it, and no user or issue
+  asks for a joint bonding table. The runner's own blind check had already judged it not a
+  call to bring now. A second `decision-check` agent, given the evidence and options without
+  the pick, agreed and called it clear. The alternative was to file a WP to build it. Reopen
+  when a user or an issue asks.
+
+  *Done.* The open question below is answered; the WP closed and its narrative moved to the
+  v1.14 record; `main` merged in.
+
 - **2026-12-08** — A joint fit with a rigid body is now tested to an answer,
   and it says when it cannot measure part of a body. Before, a joint fit
   whose body turn moved only empty sites returned no esds for that turn and
@@ -196,7 +208,8 @@ finding fires on it, and each of the four verbs runs or refuses by name.
   *Pushed forward.* WP-1995's `### Inherited`: `check_rigid_bodies` on the
   joint class waits on soft restraints in a joint fit.
 
-  *Open, for the maintainer.* A joint result carries no bonding table
+  *Open, for the maintainer* (settled by Claude 2026-12-08, entry above). A joint result
+  carries no bonding table
   (`RefinementResult.geometry` is `None` on every joint fit), where a
   single fit's carries one by default. Adding it changes what every joint
   fit hands back, so it is his call, and `JointRefinement.geometry` would
