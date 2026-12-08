@@ -159,6 +159,66 @@ choice.
   and `_run_plan` has the stage boundary. Those two sentences go when it is
   offered.
 
+- **2026-12-08, from the issue triage (#2104): on a large low-symmetry pattern
+  one report costs about 60× the fit, and the rungs about 1000×.** The
+  reporter's case is COD 1542181 (Ba₂SiO₄, Pnma, 443 Å³), simulated at
+  0.4137 Å over 1.5-50° at 0.001° (48 500 points, about 2 100 groups). A
+  1.5-3.1 s fit took 100-181 s for one `report()`. The same fit with
+  `stage_reports=True` took 1 626 s, of which `stage_report_seconds` was
+  1 623 s. Under `cProfile` 145 of 157 s were the four `lapack.lstsq` calls in
+  `_strain_errors`, each on a 48 500 × 4 282 design. The reporter's own fits
+  with rungs ran 1-4 h against 2-10 min of stages. They turned the rungs off,
+  and still want one report faster.
+  - *Reproduced at `2ad1d9234`*, on a substitute because COD was unreachable
+    from the sandbox: `tests/data/gsas2_bt1_lamno3.cif` (LaMnO₃, Pnma,
+    243 Å³) through the issue's own synthesis, 48 500 points, 1 175
+    reflections. The fit took 1.3-1.8 s and one report 73-89 s, of which the
+    solves were 59-72 s. `[dev]` venv, darwin arm64, single runs on a shared
+    machine. The scripts are `docs/wp/2348-probe/planted.py` and `chain.py`.
+  - *An overlap-cluster split buys nothing here.* On the same substitute the
+    peak windows chain the pattern: at the fit's window tolerance (2e-2) they
+    form 2 clusters, the larger holding 1 165 of 1 169 reflections, and at
+    1e-3 they form one. The reporter found the same in the solve: the normal
+    matrix AᵀA has two connected components, of 6 and 4 276 columns. So a
+    split into clusters that reproduces the global cut leaves the cost where
+    it is on a dense synchrotron pattern of a low-symmetry phase. Measure that
+    before building any split.
+  - *A route that gives nearly the same step.* The reporter solved the saved
+    designs through sparse AᵀA and Aᵀb and a dense `eigh`, keeping eigenvalues
+    above rcond²·λ_max. That took 11-15 s against 37-53 s per solve, and moved
+    the step by 0.9e-6 to 3.9e-6 relative. Solving each connected component
+    alone did no better (12.5 s). They found no gap at the cut: 254 of 4 282
+    eigenvalues fall under 1e-12 of the largest, and the spectrum runs
+    smoothly through it. So the cut is a regularisation, and its result needs
+    the whole spectrum.
+  - *Who decides.* This WP's 2026-11-02 entry sent any cut that moves a rung
+    number to the maintainer. DESIGN-RULES Rule 5, *Arithmetic accuracy*
+    (ruled 2026-11-19 to 11-27), now settles a speed change: it holds what a
+    user reads to that user's need, read in esd, and Rule 2's pinned-number
+    test does not apply. So the route above is this WP's call, settled in its
+    PR with a blind check.
+  - *Order.* WP-2348 (filed the same day, from #2105) finds that the same
+    solve loses the planted anisotropy as the reflection count grows, and
+    suspects the rcond cut on unequilibrated columns (their norms span about
+    ten decades here). Make the solve right there first, on its planted
+    fixture, and then make it cheaper here. A faster solve is checked against
+    that fixture, which the reporter asked for.
+  - *The cost a caller reads before choosing.* `refine.py`'s `stage_reports`
+    docstring and the skill's `references/series.md` give 4.7-5.7× on NAC.
+    The skill's `references/history.md:30` still gives "≈2.5–2.8× the fit's
+    wall clock" and calls the cost flat per stage, which is the figure the
+    reporter's scripts read. Its line 10 ("The first thing to do with a fit is
+    read the report at every stage") reads as a default for every fit, against
+    the same page's WP-1064 finding that unasked rungs bought no better
+    decisions. None says that the cost grows with the square of the reflection
+    count. Each should name that growth, about four solves of
+    npts × (2·n_group)² per phase per rung, and say to sample rungs on a large
+    cell. In the skill, as a direction without the evidence (Yue's ruling of
+    2026-11-30, `docs/rulings.md`).
+  - *Priority.* A user is now at the wall, which moves this WP's row from P3
+    to P2. PR #2106 makes the same re-rating on WP-2347's audit. The line is
+    left for that PR to change, so the two edits do not conflict.
+
 ## Non-goals
 
 - The solver's own cost, and the exhausted-budget stop rule — 1334.

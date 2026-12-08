@@ -84,6 +84,74 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-08, from the issue triage: four solver defects, each reproduced at
+  `be05e4760`** (macOS arm64, `[dev]`, the issues' own synthetic scripts, numbers
+  matching the issues to every printed digit). All four should be fixed before
+  `solve_structure` is exported. #2076 and #2081 share a seam (which reflection
+  list and which Ω columns a cost carries), so #2081 goes first.
+  - **#2081: `SolveCost.from_model` drops the column of every reflection the held
+    structure extinguishes exactly.** It reads Ω's factor as intensity over the
+    held |F|² and zeroes it where that |F|² is 0 (`cost.py`, `omega_lines`'
+    `ref > 0`), so a held atom on a special position or at a pseudo-translating
+    coordinate empties those columns. Noise-free Imma data on an Immm list with
+    Sr held at (0, ¼, z): 4 of 85 columns empty and a floor of 84.18 where it
+    should be 0; the generic-position and `blind_structure` arms give 0 empty
+    columns and floor 0. Under `nuisance="pawley"` the nuisance phase keeps 81
+    of 85 columns. Which reflections drop is decided by rounding (34 of the 38
+    extinguished ones sum to ~1e-28 and survive). `from_pawley` blinds its
+    structure and is unaffected. `_refuse_silent_absence` checks satellites and
+    off-line-0 nuisance reflections, not this. The issue's options: (a) a third
+    refusal case there, read-only, so every accepted cost stays byte-identical
+    (the shape #648 gave the other two); (b) read the factor from the compile
+    without the held atoms (a new accessor beside `_total_f2`, re-running the Ω
+    acceptance test); (c) a new signature that blinds, duplicating
+    `from_pawley`. Also a defect of WP-1902's cost (✅), placed here because
+    this WP owns the solver on main and #2076's fix rests on it.
+  - **#2076: the group race scores every candidate on the cost's own
+    reflection list.** `workflow.py` builds each candidate's `Scattering` on
+    `cost.hkl` and `_group_phase` changes only the symbol, so a candidate whose
+    Laue group is below the cost's, or which allows a reflection the list lacks,
+    gets a wrong χ², and the race ranks every group's candidates by χ² in one
+    list. Reproduced: a P4/m truth scores χ²/floor 1.008 on a P1 list and 1.440
+    on a P4/mmm list (a P4/mmm-symmetric positive arm agrees to 1.6e-14); a
+    race of [Pna2₁, P112₁] on a Pna2₁ cost, data from P112₁, leads with a
+    1.087 structure that beats both the truth (1.175) and its mirror (1.172) on
+    that list, while on the P112₁ list the truth scores 1.080 and the race's
+    leader 1.079. No check on `space_groups=` compares a candidate with the
+    cost's list. The reporter posted "Ruled by Mike, 2026-12-07" for option
+    (b): refuse a candidate unless the cost's Laue group is contained in its
+    own and every reflection it allows is in the list, naming the remedy, and
+    race several groups on one form built on their lowest common list
+    (provisional: revisit if a 100-plus-atom case costs more than 5× per
+    evaluation there). Solver decisions are not among the paths delegated to
+    Mike (`docs/rulings.md`: magnetic and distortion modes), so that reads as
+    the contributor's proposal and the session working this settles it under
+    the funnel. The refusal half is Rule 4's new-API test (a call the code
+    cannot honour raises before any work, naming the fix). The race-form half
+    may instead refuse a multi-group race until S9 (#677) exists, which the
+    WP's non-goals fence; it amends #677 item 3 either way. Groups compare as
+    operations in one cell, never by symbol.
+  - **#2077: a composition whose site assignment has no free parameter stops
+    the run.** Every random structure is the same one, so the spread
+    `random_spread` reads is 0 and `Ladder.planned` raises `t_top 0.0 must be
+    positive and span 30.0 above 1` (`tempering.py`) before any search, naming
+    neither the composition nor a fix, and the run's other assignments are never
+    searched. In P4/m, `{"Sr": 1, "O": 1}` has 12 assignments, all fixed;
+    `{"Sr": 1, "O": 2}` has 28, 20 fixed. A declared `units=` set with no free
+    parameter raises the same way. The fixed truth of the CsCl-type toy scores
+    χ²/floor 1.0057 when scored once. The issue's fix: score a fixed assignment
+    once (cost plus clash term) and enter it in the race as a candidate, since
+    refusing it would drop the truth here; a composition whose assignments all
+    have a free parameter returns today's candidates bit for bit.
+  - **#2075: the solve reads a time-of-flight neutron source as X-ray.**
+    `Radiation.from_instrument` (`moves.py`) sets `neutron = src.kind ==
+    "neutron_cw"`, while the forward model treats every flight-time bank as
+    neutron. Latent: no `SolveCost` can be built from a bank (it needs the
+    derivative bases, which the bank model refuses), so it bites the day one can
+    (#193's rungs). Either fix closes it: read every neutron kind as neutron, or
+    refuse a source kind the solve has not been checked against. Acceptance: a
+    test over every source kind compares `.neutron` with the forward model's
+    own choice.
 - **2026-12-06, from WP-1515's close: notes for the S9 (#677) and S8 WPs when
   they are cut.** Both are this WP's non-goals and neither has a WP yet. (1) From WP-2109's close
   (2026-11-07): `SolveCost.from_model` builds the orbit layout whenever it gets a
