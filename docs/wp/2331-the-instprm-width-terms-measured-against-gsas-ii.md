@@ -1,6 +1,6 @@
 # WP-2331 — the GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-08 — laws measured, beta-q/sig-q refusals name them; reading Z/X/Y waits on a ruling (PR #2097)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank profile these terms feed; 2328 soft: one time-of-flight PR open at a time)
 Priority: P3 2026-12-03 — a real POWGEN or NOMAD `.instprm` setting `X`, `Y`, `Z`, `beta-q` or `sig-q` is refused by name; the refusal is right, and a user can still fit by declaring the profile by hand
@@ -96,6 +96,64 @@ height over the bank's d range, and every unmapped key is still refused.
 - WP-1927 (the T-1 readers), WP-2328 (the bank fit's follow-ups).
 
 ## Handover log
+
+- **2026-12-08** — ghostshift runner; PR #2097. The five GSAS-II
+  `.instprm` width terms now have measured laws, taken from GSAS-II 5.8.4's
+  own simulation and never from its source. `Z`, `X` and `Y` are exactly the
+  bank profile's Lorentzian `gam0`, `gam1` and `gam2`. `beta-q` adds
+  beta-q/d² to β and `sig-q` adds sig-q·d to σ²; the bank profile has
+  neither term, so those two stay refused and the refusal now names the law.
+  `Z`, `X` and `Y` also stay refused for now. The widths match exactly, but
+  the whole peak shape differs from GSAS-II's by up to 3.3e-3 of peak height
+  when the Lorentzian part is large, over the WP's 1e-3 bar. rietx's shape
+  is the exact convolution its docstring defines (to 3.6e-8), so the gap is
+  GSAS-II computing a slightly different function. Whether to read the three
+  keys anyway is the open question below.
+
+  *Done.* The oracle harness and the measurement, `docs/wp/2331-measure/`
+  (`run.sh <out-dir>` reruns all of it in about a minute; README has every
+  number). Reader: `beta-q`/`sig-q` refusals name the measured law and the
+  missing term (`io/instrument_tof.py`, `_INSTPRM_MEASURED_NO_SLOT`);
+  docstring updated. Tests: the two refusals parametrised, and `Z`, `X`, `Y`
+  each pinned as still refused (`tests/test_tof_axis.py`).
+  `docs/practice.md` § A GSAS-II time-of-flight `.instprm`'s width terms.
+  WP-2328 inherits the shape finding.
+
+  *Measured* (macOS arm64, `[dev]` venv). Baseline bank (LaB6, d 0.91-2.94
+  Å, 18 peak positions): position, σ², α, β equal to GSAS-II's reflection
+  list; pattern worst residual 2.2e-4 of the tallest peak (W10 passes). Each
+  key alone at two values: γ = Z + X·d + Y·d² to 8.6e-6 µs (GSAS-II's own
+  size term at 10⁶ µm); profile worst residual X 2 → 8.0e-4, X 10 → 3.3e-3,
+  Y 2 → 2.2e-3, Y 10 → 3.1e-3, Z 2 → 3.0e-4, Z 10 → 1.5e-3, always at 0.27
+  Γ on the rising edge. beta-q and sig-q laws exact to 3e-16 and 2e-14.
+  Three probes rule out a spelling fix on rietx's side: the manual's printed
+  Lorentzian argument (2e-2), the three other σ/Γ assignments to the blend's
+  halves (7e-2 to 1.7e-1), a free η (still 3.3e-3).
+
+  *Gotchas.* GSAS-II's simulated phase carries default sample broadening
+  (size 1 µm, mustrain 1000) that lands in γ; `g2sim.py` switches it off.
+  Its `ycalc` includes a constant background of 1, subtracted. The
+  reflection list's columns 6, 7, 12, 13 are σ², γ, α, β.
+
+  **Open question (for Yue, under `docs/rulings.md` 2026-12-04: only #1980
+  went to Mike; the shift lead named Mike, so forward it if it is his):**
+  read `Z`, `X`, `Y` as `gam0`, `gam1`, `gam2` now, or keep refusing them
+  until the shape gap to GSAS-II closes? For: the law is exact, rietx's shape
+  is exact under its documented reading, the same gap already applies to
+  `gam-0..2` read from a GSAS iparm, and a POWGEN/NOMAD user today must type
+  the profile by hand. Against: the WP's acceptance text (≤ 1e-3 of peak
+  height against GSAS-II, set by Claude on 2026-12-03 from #1067's W10)
+  fails for four of six runs, and a user comparing with GSAS-II would see
+  the 3e-3 gap. Recommendation, a lean: read them, with the bar restated as
+  "law exact against GSAS-II's reflection list; shape exact against the
+  defined convolution". The gap is no new error: every γ rietx reads already
+  carries it.
+
+  Next: on "read them", map the three in `read_tof_instprm` (a
+  `_INSTPRM_PROFILE` entry each plus the docstring), replace the three
+  still-refused tests with read tests, tick tasks 2 and 4, and update the
+  skill's `references/tof.md` row (task 5). On "keep refusing", close the WP
+  with tasks 2, 4 and 5 recorded as held by the measurement.
 
 - **2026-12-03** — created, from the 2026-12-03 issue triage (issue #1979).
   Checked against the tree at `81eb1425f`: the five keys are accepted only at

@@ -59,9 +59,9 @@ bank profile's, not the keys'. It applies to any γ, including `gam-0`,
 `probe_exact_convolution.py` convolves the pulse with the TCH pseudo-Voigt
 numerically, at the widths of the worst reflection (d = 2.939 Å at X = 10,
 Γ = 85.9 µs, η = 0.42). rietx's analytic shape agrees with it to **3.6e-8**
-of peak height. So rietx computes function 3 as the manual defines it, and
-GSAS-II departs from that definition by up to 3.3e-3. No exact
-implementation can meet the 1e-3 bar against GSAS-II on a profile this
+of peak height. So rietx computes function 3 exactly under its own reading of
+the manual (the combined-Γ blend, `model/profiles/tof.py` decision 2), and GSAS-II computes a function up to 3.3e-3 away from it. No exact
+implementation of that reading can meet the 1e-3 bar against GSAS-II on a profile this
 Lorentzian.
 
 | key, value | column | law | max relative misfit |
