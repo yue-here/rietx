@@ -1107,6 +1107,50 @@ def test_without_its_lambda_line_the_file_is_refused_naming_this_reader(
         refusal.value)
 
 
+def test_a_column_file_with_a_lambda_line_still_reads_as_xy(tmp_path):
+    """A three-column file in 8-character columns under a ``lambda=`` line:
+    its first row reads as a count line of one point, so the first data row
+    holding three values is what keeps the Ins = 8 claim off it."""
+    p = tmp_path / "xye.dat"
+    rows = "".join(f"{10 + 0.02 * i:8.3f}{1000 + i:8.1f}{31.6:8.1f}\n"
+                   for i in range(50))
+    p.write_text("a sample\nlambda= 1.5406\n" + rows, encoding="utf-8")
+    assert identify_format(p).name == "xy"
+    assert len(rx.read_pattern(p).two_theta) == 50
+
+
+def test_a_value_across_a_column_boundary_is_refused(tmp_path):
+    """Nine values by whitespace, ten by column: ``1234.5678`` crosses the
+    boundary at character 16 and would read as 1234.56 and 78."""
+    p = write_ins8(tmp_path / "across.dat", [100.0] * 10, [10.0] * 10,
+                   start=10.0, step=0.1)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[4] = "     1.5 1234.5678      " + "   100.0" * 7 + "\n"
+    p.write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"across\.dat: line 5 "):
+        rx.read_pattern(p)
+
+
+def test_a_line_2_without_commas_still_gives_lambda_and_t(tmp_path):
+    p = write_ins8(tmp_path / "bare2.dat", [100.0] * 12, [10.0] * 12,
+                   start=10.0, step=0.1, line2="lambda= 2.4586 T=  1.502 dT= 0.006")
+    meta = rx.read_pattern(p).metadata
+    assert float(meta["wavelength"]) == 2.4586
+    assert float(meta["temperature_k"]) == 1.502
+
+
+def test_one_block_of_counts_under_a_lambda_line_names_the_ins0_reading(
+        tmp_path):
+    p = tmp_path / "ins0.dat"
+    body = "".join("".join(f"{100.0 + i + j:8.1f}" for j in range(10)) + "\n"
+                   for i in range(0, 20, 10))
+    p.write_text("t\nlambda= 1.5406\n  10.000   0.100  11.900\n" + body,
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match=r"It holds 20, .* the shape of "
+                                         r"FullProf's Ins = 0 layout"):
+        rx.read_pattern(p)
+
+
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
     """``.raw`` belongs to six unrelated vendors and this build reads two of
     them, so "not a pattern this build can read" invites the reasonable but

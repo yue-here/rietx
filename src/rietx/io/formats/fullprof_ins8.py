@@ -72,8 +72,11 @@ FIELDS_PER_ROW = 10
 
 #: Line 2's opening, ``lambda=`` and a number, as PSI writes it.
 _LAMBDA_LINE = re.compile(rb"^\s*lambda\s*=\s*[-+]?(\d|\.\d)", re.I)
-#: ``key= value`` pairs on line 2, a value running to the next comma.
-_PAIR = re.compile(r"(\w+)\s*=\s*([^,]*)")
+#: ``key= value`` pairs on line 2, a value running to the next comma or the
+#: next ``key=``, so a line written without commas still gives each value.
+_PAIR = re.compile(r"(\w+)\s*=\s*(.*?)\s*(?=,|\s\w+\s*=|$)")
+#: A whitespace token of a data row, for the column check in :func:`_row`.
+_TOKEN = re.compile(r"\S+")
 #: Line 3's ``sample="…"``.
 _SAMPLE = re.compile(r"sample\s*=\s*\"([^\"]*)\"", re.I)
 
@@ -115,13 +118,25 @@ def _is_numbers(line: bytes) -> bool:
 
 def _row(line: bytes) -> list[float] | None:
     """The values of a ``(10F8.0)`` record, or ``None`` where its columns do
-    not each hold one number."""
+    not each hold one number.
+
+    A whitespace token that crosses a column boundary must end on one: that
+    is two values filling their fields and fused.  A token ending inside a
+    later column is a value out of its columns, which column and token reads
+    split differently (``1234.5678`` across a boundary reads as 1234.56 and
+    78), so the row is refused.
+    """
     text = line.decode("ascii").rstrip()
     fields = [text[i:i + FIELD_CHARS].strip()
               for i in range(0, len(text), FIELD_CHARS)]
     if len(fields) > FIELDS_PER_ROW or any(not f or len(f.split()) != 1
                                            for f in fields):
         return None
+    for token in _TOKEN.finditer(text):
+        first, last = token.start(), token.end()
+        if (first // FIELD_CHARS != (last - 1) // FIELD_CHARS
+                and last % FIELD_CHARS):
+            return None
     try:
         return [float(f) for f in fields]
     except ValueError:
@@ -130,15 +145,25 @@ def _row(line: bytes) -> list[float] | None:
 
 def looks_fullprof_ins8(p: Path) -> bool:
     """Whether the bounded head reads as PSI's title, ``lambda=`` line, count
-    line and a first row in eight-character columns."""
+    line and a first row in eight-character columns.
+
+    The first row must hold the values the layout puts there, ten or the
+    whole block where it is shorter.  Without that gate a three-column file
+    with a ``lambda=`` line 2 and 8-character columns reads its first row as
+    a count line of one point, and is claimed here and refused rather than
+    read by ``xy``.
+    """
     h = head(p)
     lines = _lines(h.raw)
     if len(h.raw) >= HEAD_BYTES:
         lines = lines[:-1]                 # the last may be cut by the bound
     if len(lines) < 4 or not _LAMBDA_LINE.match(lines[1]):
         return False
-    return (_count_line(lines[2]) is not None and _is_numbers(lines[3])
-            and _row(lines[3]) is not None)
+    c = _count_line(lines[2])
+    if c is None or not _is_numbers(lines[3]):
+        return False
+    row = _row(lines[3])
+    return row is not None and len(row) == min(FIELDS_PER_ROW, c[2])
 
 
 def _shown(line: bytes) -> str:
@@ -172,26 +197,33 @@ def read_fullprof_ins8(path: str | Path, *,
         values = _row(line)
         if values is None:
             raise ValueError(
-                f"{p.name}: line {n} ({_shown(line)!r}) is not ten numbers in "
-                f"fields of {FIELD_CHARS} characters, the layout FullProf "
-                f"reads (10F8.0), so the file is refused. Read by column and "
-                f"by whitespace the line gives different numbers.")
+                f"{p.name}: line {n} ({_shown(line)!r}) is not up to ten "
+                f"numbers in fields of {FIELD_CHARS} characters, one to a "
+                f"field, the layout FullProf reads (10F8.0), so the file is "
+                f"refused. A line out of its columns can read as different "
+                f"numbers by column and by whitespace.")
         rows.append((n, values))
     stray = next((n for n, line in enumerate(lines[end:], end + 1)
                   if _is_numbers(line)), None)
     if stray is not None:
         raise ValueError(
             f"{p.name}: line {stray} is a row of numbers after line {end} "
-            f"ended the data, so the file is refused. A second block of values "
-            f"is not part of this layout.")
+            f"({_shown(lines[end - 1])!r}) ended the data, so the file is "
+            f"refused. The counts and the σ run on with no other line "
+            f"between them, and no row of numbers follows them in this "
+            f"layout.")
     held = sum(len(v) for _, v in rows)
     if held != 2 * npts:
+        one_block = (f" That is one block of {npts}, the shape of FullProf's "
+                     f"Ins = 0 layout, which holds no σ: the fullprof_ins0 "
+                     f"reader reads such a file when its line 2 does not "
+                     f"open with lambda=." if held == npts else "")
         raise ValueError(
             f"{p.name}: the count line on line 3 gives {npts} points "
             f"({start:g}° to {start + step * (npts - 1):g}° at {step:g}°), so "
             f"the file should hold {2 * npts} values, {npts} counts then "
             f"{npts} σ. It holds {held}, so the file is refused. A wrong step "
-            f"would put every point at the wrong 2θ.")
+            f"would put every point at the wrong 2θ.{one_block}")
     per_block = -(-npts // FIELDS_PER_ROW)
     last = npts - FIELDS_PER_ROW * (per_block - 1)
     want = ([FIELDS_PER_ROW] * (per_block - 1) + [last]) * 2
@@ -214,6 +246,7 @@ def read_fullprof_ins8(path: str | Path, *,
 def _header(lines: list[bytes]) -> dict[str, object]:
     """Line 1's title, line 2's λ and T, line 3's sample, where each reads."""
     text = [line.decode("utf-8", errors="replace").strip() for line in lines[:3]]
+    text[0] = text[0].removeprefix("﻿")        # a byte-order mark is no title
     pairs = {k.lower(): v.strip() for k, v in _PAIR.findall(text[1])}
     sample = _SAMPLE.search(text[2])
     return {"title": text[0] or None,
