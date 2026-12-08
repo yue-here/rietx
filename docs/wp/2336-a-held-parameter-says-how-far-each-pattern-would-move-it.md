@@ -1,6 +1,6 @@
 # WP-2336 — A held parameter says how far each pattern would move it
 
-Milestone: series · Status: ⬜
+Milestone: series · Status: 🔄 2026-12-08 — claimed by ghostshift runner
 Depends on: 2300 (the held declaration, shipped); 2301 soft (the preset that holds a calibration)
 Priority: P3 2026-12-05 — a report beside an esd the docs already call conditional; refining the parameter is the workaround, and the field's name waits on the maintainer
 
