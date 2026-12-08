@@ -1,9 +1,9 @@
 # WP-2347 — a cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — audit done; plan revised after a practice survey, two clean reviews and a blind check of its calls; nothing built
+Milestone: unscheduled · Status: 🔄 2026-12-08 — audit done, plan settled, fix WPs filed (task 1); the bench mode and the rule line remain
 Track: A large cell
 Depends on: —
-Priority: P2 2026-12-08 — a cost on every report and every edit of a large model, with a named user: the maintainer met the report's growth on a large cell and asked for a guard (2026-12-08). Nothing waits on this file; the fixes are the WPs task 1 files
+Priority: P3 2026-12-08 — was P2: the fix WPs are filed (2348, 2349, 2350), so nothing waits on this file; what remains is a developer's bench mode and one rule line
 
 ## Goal
 
@@ -111,7 +111,7 @@ take a ceiling.
 | A1 | the operand width of each `lapack.lstsq` call in `_strain_errors` (`_counting_lstsq`) | columns ≤ 2 × the largest overlap cluster; today 2 × the phase's reflections | — |
 | A2 | Σ window points, frozen at compile (`ph.win[..., 1] - ph.win[..., 0]`, which the bench's `_shape` already reads) | ≤ k × Σ FWHM in points at the closing tolerance, k set by WP-1335's Rule 5 answer | nothing until that answer exists |
 | A3 | calls to `ParameterTable._rebuild` during one `parameters()` | no term in the number of free paths; today p + c (`refine.py:5485-5488` calls `set_vary([p], True)` per path) | a rebuild's own seconds with a rigid body: `_rebuild_derived` adds sparse rows one at a time, and no call count shows it |
-| A4, reflections | the rotations `generate_reflections` images per block, through the helper its dedup becomes | ≤ the distinct members of Rᵀ ∪ −Rᵀ; today every operation of the group, twice | — |
+| A4, reflections | the rotations `generate_reflections` images per block, through a helper lifted out in a commit of its own, so the row fails before the dedup lands | ≤ the distinct members of Rᵀ ∪ −Rᵀ; today every operation of the group, twice | — |
 | A4, orbits | nothing: `site_orbit`'s coset loop calls only numpy ufuncs, and vectorising it changes no call count | a runaway ceiling on a large orbit set (§ Decisions, 3) | a slowdown smaller than the ceiling's margin |
 | A5 | calls to `lapack.lstsq` in one `exchangeability_scan` | ≤ 1 at any number of held candidates; today one per candidate | — |
 | A6 | nothing: a sorted generator over all pairs and a Python double loop, with the same output after the fix | a runaway ceiling at p in the thousands (§ Decisions, 3) | a slowdown smaller than the ceiling's margin |
@@ -214,10 +214,10 @@ common paths.*
 |---|---|---|---|---|
 | A1 | `report/strain.py:190 _strain_errors` | 4 dense `gelsd` on an npts × 2·n_refl design per phase: O(npts·n_refl²) time, about 3·npts·2·n_refl·8 B memory → overlap-cluster solves, or banded or sparse QR | every `report()`, ×stages under `stage_reports=True` | WP-1335 (folded 2026-12-08) |
 | A2 | `model/forward.py:381 window_fwhm_mult` at `schemas.plan.CLOSING_WINDOW_TOL = 1e-3` | a pure Lorentzian window of ±318 FWHM (k = 1/(π·tol)), a mean window of roughly 38 % of the pattern: O(n_refl·n_points) → an O(FWHM) core plus an analytic or coarse-grid far tail | every report (`report/__init__.py:249 _reading_models` compiles a closing twin), `predict()`, simulation, `seed_phase_scales`, a closing stage | WP-1335 (folded 2026-12-08), WP-2222 is the closing stage's default |
-| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | this WP's task 1 |
-| A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | this WP's task 1 |
-| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | this WP's task 1 |
-| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | this WP's task 1 |
+| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | WP-2348 (filed 2026-12-08) |
+| A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | WP-2349 (filed 2026-12-08) |
+| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | WP-2350 (filed 2026-12-08) |
+| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | WP-2350 (filed 2026-12-08) |
 
 *Tier B: seconds to minutes, on narrower paths.*
 
@@ -228,10 +228,10 @@ common paths.*
 | B3 | `model/geometry.py:551 _sigmas` | `einsum("ra,ab,rb->r")` with `optimize=False` is a naive C loop, ×3-4 per kind: O(n_atoms³) → `((g@cov)*g).sum(1)` or each row's ≤18 nonzeros. Not bit-identical (summation order) | — |
 | B4 | `geometry.py:268 _neighbours` / `:181 _shell` | n_asym² pairs × m ops × 125 shifts (27 suffice after centring) → expand the images once, then a cKDTree or cell list | — |
 | B5 | `gui/structure3d.py:1274 _bonds`, `:1526 _polyhedra` | dense n×n×27 translations; `owner.index` in a loop → periodic cKDTree | — |
-| B6 | `crystallography/magnetic/supercell.py:951 _partition_into_child_orbits` (also ~1038, 1069, 1133, 1725) | O(N²) Python → a dict keyed by the rounded wrapped position | WP-1327's subsystem (task 1 sends it a line) |
+| B6 | `crystallography/magnetic/supercell.py:951 _partition_into_child_orbits` (also ~1038, 1069, 1133, 1725) | O(N²) Python → a dict keyed by the rounded wrapped position | a line in WP-1327's Inherited (2026-12-08) |
 | B7 | `crystallography/twins.py:952 applied_twin_merges`; `cif.py:598 _sites_listed_twice` | uncached `site_orbit` per (merge, atom); gemmi per op per same-species pair → one cached orbit per atom through `structure_from_cif`, and a vectorised image compare | — |
 | B8 | `magnetic/isotropy.py` ~2335 `_standard_child`; `representation/distortion.py` ~569, 586, 1751, 2025 | O(\|ops\|·N²), O(\|G\|·N³) worst case; a dense 3N×3N action per operation (R) → hashed permutations, and each action as (perm, 3×3 block) | — |
-| B9 | `forward_tof.py` (~486 `analytic_jacobian = False`, ~1106) | whole-model FD per column with no memo in `phase_peaks`: p·(SF + all windows) → the CW arm's `_memo` first (R) | WP-2328's area (task 1 sends it a line) |
+| B9 | `forward_tof.py` (~486 `analytic_jacobian = False`, ~1106) | whole-model FD per column with no memo in `phase_peaks`: p·(SF + all windows) → the CW arm's `_memo` first (R) | a line in WP-2328's Inherited (2026-12-08) |
 | B10 | `history/tree.py:475 children()`, called per node by `:580 summary`, `__str__` and `gui/session.py:4353 tree_payload` | O(N²) in nodes, on every `/api/history` request → one parent→children dict per call; an ETag on the route | — |
 | B11 | `schemas/sequential.py:1146 SeriesResult.trajectory` | `next(...)` scan per entry: O(N·p) per path, O(N·p²) through `_series_steps`, `_direction_gaps`, `moved_paths`, `to_table` and `gui/series.py` ~496 → a per-entry `{path: row}` index | — |
 | B12 | `forward.py` ~1097, the Le Bail Newton partition | dense Hessian: O(n_refl²) memory and O(n_refl³) time → banded Cholesky | already WP-2316 |
@@ -306,19 +306,17 @@ single `set_vary` call (same free set).
 
 ## Tasks
 
-- [ ] **1. Hand off the inventory.**
-  - A1 and A2 are folded into WP-1335 (2026-12-08).
+- [x] **1. Hand off the inventory** (2026-12-08).
+  - A1 and A2 are folded into WP-1335.
+  - A3 is WP-2348, A4 is WP-2349, and A5 + A6 are WP-2350, which carries
+    Tier C's triple `eigh` as a note. Each restates its row of § The guard,
+    site by site. WP-2348 and WP-2349 each write the ladder their before and
+    after needs.
+  - WP-2341 and WP-1460 rewrite two of the same functions for other reasons.
+    Each carries an `### Inherited` line pointing at the fix WP.
+  - B6 and B9 are a line each in the `### Inherited` of WP-1327 and WP-2328.
   - B12 and Tier C's Le Bail items need nothing: WP-2316 already records the
     dense Hessian and measures `_partition_terms` and `np.add.at`.
-  - File, or fold after a `grep -rln` for an owner: A3 (table rebuild), A4
-    (symmetry), A5 + A6 (identifiability, carrying Tier C's triple `eigh` as
-    a note). A3 and A4 first: both gave equal output on 2026-12-08.
-  - Each fix WP copies its row of § The guard, site by site, and says the row
-    is shown failing on the unfixed tree. A3's and A4's each write the ladder
-    their before and after needs (rigid bodies and free paths; an F-centred
-    cell), on a real structure.
-  - One line each into the `### Inherited` of WP-1327 (B6) and WP-2328 (B9),
-    which are open and do not name them.
   - The rest of Tier B and Tier C stays in this file's inventory, unfiled,
     until a user or a profile shows one. Say so on each when it moves.
 - [ ] **2. The bench's `--session` and `--sweep`**
@@ -345,7 +343,8 @@ single `set_vary` call (same free set).
 ## Acceptance
 
 - A3, A4 and A5 + A6 each have an owner WP whose text carries its guard row,
-  and the index shows them. WP-1327 and WP-2328 carry their line.
+  and the index shows them. WP-1327 and WP-2328 carry their line. (Met
+  2026-12-08: WP-2348, WP-2349, WP-2350.)
 - `bench_refinement.py --session --sweep --cases bigcell-structural` prints
   seconds per call per size for the large-cell ladder, and one idle run's
   table is in a handover entry.
@@ -503,8 +502,16 @@ went by `docs/rulings.md` § Triggers alone).
   second rewrite's "two questions for the maintainer" should have gone
   through the funnel first.
 
-*Next.* Task 1: file the A3 and A4 fix WPs with their guard rows. Task 2 is
-independent of it.
+*Task 1, the same session.* Filed WP-2348 (A3, P2), WP-2349 (A4, P3) and
+WP-2350 (A5 + A6, P3) after reading the Goal and Tasks of every open WP a
+`grep` put near them. None owns a cost. WP-2341 rewrites `_prepare_table`'s
+restore and the verbs, and WP-1460 rewrites `_correlation_findings`, each
+for what the thing means; each now carries an Inherited line. A4's
+reflection row changed on the way: a helper that exists only after the fix
+cannot fail on the unfixed tree, so the helper is lifted out first in a
+commit of its own.
+
+*Next.* Task 2, the bench's `--session` and `--sweep`.
 
 ### 2026-12-08 — filed from a whole-package scaling audit; the guard is designed, not built
 
