@@ -246,6 +246,7 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
+    "rietx.crystallography.setting.standard_setting": 2006,
 }
 
 #: The record schemas whose fields the guard holds.
@@ -648,13 +649,6 @@ ROWS: tuple[Row, ...] = (
                   "2026-10-19); the pick verb is the caller's (auto_background); the code "
                   "tiers its own part and the threshold keeps its row, as STAGE_SLOW_DESCENT "
                   "does; settled by Claude 2026-11-17 (WP-2005)")),
-    Row("BACKGROUND_PEAK_WIDTH_UNAVAILABLE", "code", tier=1, ambiguity=1, response="info",
-        responds=("nothing; the hump-width guard did not run on this bank, so read the bank's "
-                  "own records"),
-        evidence=("arithmetic: the guard compares a hump's FWHM with the Caglioti FWHM in deg "
-                  "2theta, and a bank's resolution is sigma(d), gamma(d), so the guard as built "
-                  "does not run there; fires exactly when a flight-time model declares a hump, "
-                  "so an unrun check never reads as a clean one")),
     Row("BACKGROUND_SMOOTHING_AT_FLEXIBLE_END", "code", tier=1, ambiguity=1,
         evidence=("a reading of the scan's own record: fires exactly when no candidate of "
                   "select_arpls_lambda's grid reached its Durbin-Watson floor, so the "
@@ -1156,6 +1150,23 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("decide whether the parameter it names should be held inside the "
                   "limit, and set that Parameter's min and max if so"),
+        scope=("all",)),
+    Row("FULLPROF_LIMITS_NOT_WRITTEN", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of what a write did not carry: from_structure writes "
+                  "each cell edge's and Biso's finite two-sided bound as a LINE-47 hard "
+                  "limit (FullProf manual p. 126) on the parameter's own codeword "
+                  "number, and fires once per bound that _limit_not_written finds no "
+                  "limit can hold (a held parameter has no codeword number, a one-sided "
+                  "bound is not an interval, a cell entry the space group ties or fixes, "
+                  "a rhombohedral cell restated on hexagonal axes), with the reason; the "
+                  "round trip of the rest is tests/test_projects_fullprof_flags.py "
+                  "test_bounds_the_reader_set_survive_a_write_and_a_read; acts on "
+                  "nothing"),
+        grounds=("The format has no other statement of a bound, so the omission is "
+                 "forced and listed."),
+        response="info",
+        responds=("set the bound in FullProf, or free the parameter in rietx before "
+                  "writing so that the limit can be written"),
         scope=("all",)),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED", "code", tier='caller', ambiguity=1,
         evidence=('caller: raised only under nuclear_only=True (fullprof.py to_structure '
@@ -1987,6 +1998,23 @@ ROWS: tuple[Row, ...] = (
                   "caller's own declaration against each target entry's min/max, the schema's "
                   "default where the caller set none (joint.py:2316-2322), and applies no "
                   "threshold of its own (WP-1325)")),
+    Row("PARAMETRIC_GLOB_SKIPPED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic of the tie map: a path the table ties to another, locks or holds "
+                  "has no column of its own, so a second tie onto it cannot be wired and a bare "
+                  "target on it is refused (params.multi._target_refusal); fires exactly when a "
+                  "glob target matched a path held for the floating origin, the one skip the "
+                  "caller could not foresee, naming each with why; a path the space group ties "
+                  "or locks is skipped silently, since a cubic cell glob would print the same "
+                  "line on every fit (maintainer's ruling on #1619, 2026-11-17); any other refusal of a matched path (a "
+                  "rigid body's increment, a moment DOF) refuses the glob instead, since the "
+                  "caller may have meant to drive it "
+                  "(test_a_glob_target_expands_per_path_and_reports_what_it_skips)"),
+        grounds=("Unanimity: a glob over a cubic cell asks for the free edge, and no refiner "
+                 "would give b, tied to a, or a locked angle a second function; the dissenting "
+                 "case, a glob matching nothing drivable, is refused, never expanded to nothing."),
+        response="info",
+        responds=("note which matched path was held for the floating origin; drive it on its own "
+                  "if it was meant to be driven")),
     Row("PARAMETRIC_TARGET_UNSEEN", "code"),
     Row("PARENT_STRAIN_HELD", "code", tier=3, ambiguity=1,
         evidence=("info; fires when a stage frees a Phase.parent_cell phase's cell edges while a "
@@ -4221,10 +4249,18 @@ ROWS: tuple[Row, ...] = (
                   "1e3 x the cut at the probe angle) and "
                   "tests/test_stationary_moment_angle.py. Cr2WO6 4 K plus synthetic cubic and "
                   "two-site Pnma sets; untested beyond, and a pseudo-symmetric cell could "
-                  "fall between the measured values"),
+                  "fall between the measured values. Its Jacobian reader (#1404) compares an "
+                  "angle's exact column with the largest modulus column of the sites it "
+                  "reaches, a continuous ratio rather than a probe response (no gap at the cut: "
+                  "about 1.5 x the angle off a symmetric direction on the frame fixture), and "
+                  "takes the forward difference for that column at or below it. Cases that "
+                  "reach it: tests/test_moment_angle_floor.py and "
+                  "tests/test_moment_jacobian.py::test_an_angle_column_on_the_floor_takes_the_forward_difference"),
         grounds=("Rare feature, kept at the value its one real family and the synthetic sets "
                  "bracket: it sets which moment angles a stage frees, and every esd "
-                 "correlated with them. No dissenter found. Kept at tier 3 by Mike's ruling "
+                 "correlated with them, and it sets which angle Jacobian columns are exact "
+                 "(a column on the floor takes the forward difference, so a start on a "
+                 "symmetry-fixed direction can still move off it). No dissenter found. Kept at tier 3 by Mike's ruling "
                  "on PR #1636 (2026-11-23) under #1075; his, not the judge's, since it sets "
                  "the threshold of the moment-angle hold, an automatic action (WP-2238)."),
         approved="2026-11-23"),
@@ -4469,7 +4505,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('physics: a phase ordering with propagation vector k scatters at Q = H + m k '
                   'for the reciprocal-lattice H, and a single-k structure has its Fourier '
                   'components at +k and -k, so this rung enumerates m = +1 and -1 '
-                  '(satellites.py:1-12, 366-368; Rodriguez-Carvajal (1993) Physica B 192, 55, '
+                  '(satellites.py:1-12, 375-377; Rodriguez-Carvajal (1993) Physica B 192, 55, '
                   "and the FullProf manual's propagation-vector section, cited in the module "
                   'docstring)')),
     Row("rietx.crystallography.site_classes.GRID", "constant", tier=1,
@@ -8822,6 +8858,26 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.subgroups.maximal:supercell", "default", tier="caller",
         ambiguity=1, value=None,
         evidence="off by default; a caller names the cell whose translations every subgroup keeps"),
+    Row("rietx.crystallography.setting.standard_setting:origin_choice", "default", tier=2,
+        ambiguity=1, value=2,
+        evidence=("Parthé & Gelato (1984) Acta Cryst. A40, 169, p. 172 rule 2(c), page-verified: the "
+                  "origin at the centre of symmetry where ITA gives two; Stokes (2011) § 5.1(2) and "
+                  "WP-1452's decision (1) the same; dissent: spglib's default (hall_number=0) takes "
+                  "origin choice 1, which is why _standardise names the target's Hall number")),
+    Row("rietx.crystallography.setting.standard_setting:smaller_screw", "default", tier="caller",
+        ambiguity=1, value=False,
+        evidence=("off by default; Parthé & Gelato (1984) p. 172 rule 2(d) inverts a larger-screw "
+                  "enantiomorph (P4₃32 to P4₁32, reported in StandardSetting.inverted), spglib keeps "
+                  "the hand; a caller asks for the mirror by name, as change_basis's "
+                  "allow_inversion")),
+    Row("rietx.crystallography.setting.standard_setting:reduce_cell", "default", tier=2,
+        ambiguity=1, value=True,
+        evidence=("Parthé & Gelato (1984) p. 173 rule 3 (Niggli triclinic cell; reset monoclinic "
+                  "cell; orthorhombic a ≤ b ≤ c over the affine normaliser, Burzlaff & Zimmermann "
+                  "1980); the monoclinic glide and C groups' best cell for cell choice 1, Parthé & "
+                  "Gelato (1985) Acta Cryst. A41, 142, Table 1 p. 146 and Figs. 3(a), 4(a), "
+                  "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE, Grosse-Kunstleve et "
+                  "al. 2004; False stops at rule 2")),
     # suggestion: 197
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
@@ -8843,13 +8899,6 @@ ROWS: tuple[Row, ...] = (
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the finding that measures a too-flexible background "
                   "and at the other kind; picks neither")),
-    Row("BACKGROUND_PEAK_WIDTH_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1,
-        value=1,
-        evidence=("arithmetic: names the comparison the guard would have made (the hump's "
-                  "width against HUMP_MIN_WIDTH_MULT times the instrument FWHM at its "
-                  "position, the factor imported from strategy.staged so the two cannot "
-                  "drift) for the caller to make, and says the check did not run; ranks "
-                  "nothing and moves nothing (report/tof.py _tof_background_peak_diagnostics)")),
     Row("BACKGROUND_SMOOTHING_AT_FLEXIBLE_END.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the argument that overrides the fallback and the "

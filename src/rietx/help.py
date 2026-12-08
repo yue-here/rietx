@@ -2127,18 +2127,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
-    "BACKGROUND_PEAK_WIDTH_UNAVAILABLE": HelpEntry(
-        title="The hump-width check did not run on this bank",
-        description=(
-            "A declared hump is checked against the narrowest real reflection at its "
-            "position, using the Caglioti width in degrees 2θ. A time-of-flight bank "
-            "states its resolution as σ(d) and γ(d), so the check did not run. The "
-            "constant-wavelength check calls a hump a peak, not a "
-            "background, when it is narrower than several times the instrument's width "
-            "at its position (`HUMP_MIN_WIDTH_MULT`, quoted in the suggestion). Compare "
-            "its width with the reflections near it yourself."
-        ),
-    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -2808,6 +2796,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "max yourself where it should stay inside the limit."
         ),
     ),
+    "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
+        title="A bound was not written to the FullProf file",
+        description=(
+            "The FullProf writer states a bound on a lattice parameter or on a "
+            "Biso, as a hard limit on that parameter's own refine code, one line each "
+            "after the phases. FullProf then holds the parameter inside it in least "
+            "squares, and reading the file back gives the same bound. This bound could "
+            "not be written, and the message says why. A held parameter has no refine "
+            "code for a limit to name, a limit needs both ends, and a cell entry that "
+            "the space group ties or fixes takes no bound of its own. Read back, the "
+            "parameter has no bound. Set it in FullProf, or free the parameter before "
+            "writing so that the limit can be written."
+        ),
+    ),
     "FULLPROF_MAGNETIC_PHASE_OMITTED": HelpEntry(
         title="A FullProf magnetic phase was left out",
         description=(
@@ -3446,7 +3448,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "behind it. A free peak improves Rwp whether or not anything is there. "
             "Background peaks are for diffuse or amorphous scattering, whose width comes "
             "from disorder. A real unindexed line needs a second phase. Do not quote the "
-            "peak parameters."
+            "peak parameters. On a time-of-flight bank both widths are µs, the "
+            "instrumental one being the bank's peak at the hump's flight time, and a "
+            "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
+            "too. The factor of 4 that decides it was measured on one "
+            "constant-wavelength case and is applied unmeasured on a bank, and a "
+            "bank has no unmatched-peak report to read, so compare the hump's width "
+            "with the reflections near it yourself."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -4055,6 +4063,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "alone. The esds of the coefficients assume the form is right, so they are "
             "too small. Add the next term to the basis, or narrow the subset to where "
             "the form holds."
+        ),
+    ),
+    "PARAMETRIC_GLOB_SKIPPED": HelpEntry(
+        title="Equation glob skipped paths",
+        description=(
+            "A parametric equation whose target is a glob was expanded into one "
+            "equation per matched path, each with its own coefficients. A path the "
+            "glob matched was held for the floating origin, which no stage frees, so "
+            "it was skipped and left out of the equation. Paths the space group "
+            "ties or locks are skipped without a message, since the symmetry that "
+            "fixes them is no news to whoever wrote the glob. Nothing needs doing "
+            "unless the skipped path was meant to be driven: then declare it on its "
+            "own."
         ),
     ),
     "PARAMETRIC_OUT_OF_RANGE": HelpEntry(
@@ -6582,7 +6603,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "an amplitude that breaks the parent's symmetry, so where the block's truth "
             "may be zero T² is about 4 × the likelihood ratio and a χ²_m p is wrong "
             "exactly there; whether the block alone has the child's group; the sign "
-            "convention; and the largest displacement. A correlation inside one irrep "
+            "convention; the largest displacement; and the Γ1 strain between the refined "
+            "parent cell and the record's fixed reference, per parent axis with its esd "
+            "(`reference_strain`), since A_τ is read in that reference and never "
+            "re-decomposed: a parent cell stated off the crystal's rescales every A_τ (by "
+            "1/(1 + ε) for a cubic parent). A correlation inside one irrep "
             "block is a basis artefact; A_τ, its esd, T² and the block comparison are "
             "basis-invariant. `Refinement.distortion_block_tests` refits with any blocks "
             "held at 0 and reports ΔBIC at N/f² and Λ = Δχ²/(χ²_red·f²) with its p. Λ is "

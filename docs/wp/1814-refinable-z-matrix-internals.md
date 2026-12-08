@@ -1,6 +1,6 @@
 # WP-1814 — refinable internal geometry: Z-matrix lengths, angles and dihedrals
 
-Milestone: rigid-bodies · Status: 🔄 2026-11-18 — Z-matrix bodies refine, with every stage-start refusal; C1's restraint warning (#1510) is merged and leaves Z bodies alone; acceptance on acridine and the skill row remain
+Milestone: rigid-bodies · Status: 🔄 2026-12-07 — Z-matrix bodies refine, with every stage-start refusal (PR #1665, merged 2026-12-06); C1's restraint warning (#1510) is merged and leaves Z bodies alone; acceptance on acridine and the skill row remain
 Depends on: 1815 (the derived-geometry table its esds are reported through); 1805
 Priority: P3 2026-10-16 — TOPAS users expect it, and a refined bond with its esd is what a paper reports; nothing is wrong without it
 
@@ -98,6 +98,27 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - Issue #759.
 
 ## Handover log
+
+### 2026-12-07 — #1665 merged (C2b)
+
+PR #1665 merged on 2026-12-06 as `84985fe12`, after six review rounds. Z-matrix bodies
+now refine their bond lengths, angles and dihedrals on `main`, with every stage-start
+refusal. The WP stays 🔄: acceptance on acridine, the skill row, the Theory-tab section and
+task 1's `PointLine` remain. This entry was written by a ghostshift runner in the
+close-only PR #2061.
+
+*Done in rounds 5 and 6.* The joint fit's `refuse_free_internals(joint=True)` call moved
+from `params/multi.py` into `joint.py`, beside `refuse_partial_turns`, with a call-site test.
+The GUI dist was rebuilt and matched the committed one byte for byte.
+
+*Open, not blocking.* The `dihedral_paths` row in `_audit.py` says "ruled" where Claude
+settled it. The follow-up on `RIGID_BODY_INERT_INTERNAL` at the anchor line and round 1's five follow-ups stand.
+Issue #759 stays open while the WP is.
+
+*Next.* The Inherited item from WP-2330 is now unblocked, since `riding_parents` answers a
+Z-matrix body by the H line's `b` on `main`: add its Z-matrix case to WP-2330's test pair.
+Then the acceptance chunk: the acridine C–C within its published esd, the Theory-tab
+section and the skill row.
 
 ### 2026-12-03 — review round 3 (Yue on #1665)
 

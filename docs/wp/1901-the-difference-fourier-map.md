@@ -1,6 +1,6 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-12-05 — first slice merged from outside as PR #1613 (`989a0ae1e`); the two test bars were settled 2026-11-16 (`f2d6dcd59`); the public entry point, with its Theory-tab equation and audit rows, is next
+Milestone: structure-solution · Status: 🔄 2026-12-07 — first slice merged from outside as PR #1613 (`989a0ae1e`), its follow-ups as PR #2050; the two test bars were settled 2026-11-16 (`f2d6dcd59`); the public entry point, with its Theory-tab equation and audit rows, is next
 Depends on: —
 Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
@@ -91,6 +91,16 @@ Amendments from the review:
 - Issue #562, #197; WP-1515; `docs/DESIGN.md` § Structure fence revised.
 
 ## Handover log
+
+- **2026-12-07** — PR #2050, the four round-2 follow-ups of #1613 described in the entry
+  below, merged on 2026-12-06 as `c928ade71` after one review round. This entry records the
+  merge. It was written by a ghostshift runner in the close-only PR #2061. A wasm32 run of
+  the `intp` casts is still unmeasured.
+  PR #1262 also merged, on 2026-12-07, so the two edits this WP deferred to it are now
+  unblocked: the line for `fourier` in the module list of `rietx.solve`'s `__init__`
+  docstring, and the `_audit.py` rows for the d_min/3 default grid and the
+  one-grid-spacing orbit merge. Neither is on `main` yet.
+  *Next.* Those two edits, with the public entry point and its Theory-tab equation.
 
 - **2026-12-05** — #1613's four round-2 follow-ups, one commit each. The f″ test
   declares `Source.dispersion` instead of inheriting it (with the default flipped off,
