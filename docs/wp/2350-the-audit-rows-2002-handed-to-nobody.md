@@ -47,12 +47,51 @@ underflow on a coarse one. Today 0.005° sits at 11-BM's low-angle Bragg widths,
 who states a lower `fwhm.min` gets no check that the column stays live. The fix derives the
 floor from the step at stage compile and freezes it there, as `strain_cap` is frozen. It
 changes a default bound, so it is a design change for its own WP and the maintainer, not
-built here.
+built here. Until it lands, `EXTRA_PEAK_FWHM_MIN` stays at `unaudited`: B9 widens a chosen
+limit with a named dissenter (`docs/wp/2002-batch/batch.md` ~546), and the dissenter here
+is a sharp impurity line on 11-BM or ID22 data. `HUMP_FWHM_MIN` has no dissenter and is
+tier 3.
 
 **The tier of each rule this WP adds.** None: it tiers existing rows and changes no value.
 A tier-3 constant or suggestion row is approved by the `generality-review` judge's
 agreement (`approved_by="checked"`, ruled 2026-11-22). A tier-3 row a competent reviewer
 could tier otherwise goes through `docs/rulings.md`'s blind `decision-check`.
+
+## Measured: the suggestion gates at four protocol answers (2026-12-08)
+
+`Refinement.summary` calls `suggest` on every fit and prints one "next:" line from it
+(`refine.py` `_next_parameter_line`): the leader by predicted ΔBIC, "(a tie)" for an
+unresolved group, or "nothing to free" when no held parameter clears the floor. The probe
+(`2350-measure/probe_suggest.py`) fits each `viz.compare` baseline protocol, runs `suggest` at
+the answer, runs it again with the three gates opened, and then holds a free parameter k plain
+esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II FAP (lab),
+11-BM NAC (synchrotron). All are development data.
+
+| | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| χ²_red, Bérar-Lelann f | 3.56, 2.81 | 2.57, 3.11 | 2.75, 2.16 | 12.4, 7.96 |
+| held candidates over the floor | 4 of 11 | 4 of 7 | 18 of 31 | 27 of 29 |
+| listed groups ΔBIC admits | 1 | 1 | 8 | 9 |
+| candidates with absorption 0.93-0.99 | 2 | 0 | 2 | 6 |
+| candidate pairs with ρ² 0.90-0.99 | 0 | 0 | 4 | 4 |
+
+- **The floor (`SUGGEST_MIN_GAIN`, 9).** A parameter held and moved k plain esds clears it
+  from k = 3 on NAC and FAP (gain/floor 1.0-1.3 at k = 3, about (k/3)² above), from k = 2 on
+  SRM 660c's Biso and scale, from k = 3-4 on corundum's, and from about k = 4.2 on SRM 660c's
+  cell. Corundum's zero shift and cell are non-separable at every k. Every
+  candidate whose membership a cut anywhere from the 95 % point (3.84) to 5σ (25) would change
+  is one ΔBIC refuses, so on these four fits the floor moves no "next:" line. The floor scales
+  with χ²_red but not with f, so on serially correlated residuals it is not a 3σ test.
+- **The absorption cut (`SUGGEST_ABSORPTION_MAX`, 0.95)** moves a printed line on NAC. Phase 0's
+  and phase 1's `lor_strain` have the same gain (286 × the floor), because the instrument's
+  Lorentzian term is free and the two columns sum to it. Phase 0's absorption is 0.991, so it
+  goes to `non_separable` and the summary names `phases.1.lor_strain` alone; at a cut above
+  0.991 it would print the two as a tie. NAC's axial ratios (0.957, 166 × the floor) and FAP's
+  polarisation (0.938, listed, ΔBIC +9.7) also sit within 0.02 of the cut.
+- **The tie cut (`SUGGEST_GROUP_R2`, 0.95)** decides grouping only on FAP and NAC, four pairs
+  each between 0.90 and 0.99.
+- Mike's open PR #1383 changes `gain` to the gain the bounds allow, so these numbers are
+  today's statistic.
 
 ## Non-goals
 
@@ -65,9 +104,10 @@ could tier otherwise goes through `docs/rulings.md`'s blind `decision-check`.
 - [x] Group 1: the correlation display cap and its two codes and suggestion.
 - [x] Group 2: the migration and microabsorption suggestions.
 - [x] Group 3: the parametric codes and suggestions.
-- [ ] Group 4: the suggestion gates, measured on three families at their protocols' answers.
-- [x] Group 5: the width floors, tiered as they stand; the per-stage freeze recorded as an
-      open item.
+- [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
+      their tier waits on the maintainer (§ Measured, and the handover's question).
+- [x] Group 5: `HUMP_FWHM_MIN` at tier 3; `EXTRA_PEAK_FWHM_MIN` left at `unaudited` with the
+      step-derived floor recorded open.
 - [ ] Skill: none expected; no output changes.
 
 ## Acceptance

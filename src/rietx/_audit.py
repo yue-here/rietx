@@ -7342,28 +7342,7 @@ ROWS: tuple[Row, ...] = (
                   "(an infinite one is refused, PeakComponent._window_bounds_are_finite); "
                   "0.5 deg sets the default window near +-8 deg, a cost the caller resizes "
                   "by stating max")),
-    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", tier=3, value=0.005,
-        evidence=("the default lower bound of PeakComponent.fwhm; the pseudo-Voigt divides by "
-                  "the width, a pole at 0 (tier 1), and a stored min at or under 1e-12 is "
-                  "repaired up to it (PeakComponent._fwhm_floor_is_reachable). The value is "
-                  "background.diagnostics.STEPS_PER_FWHM_MIN (5, McCusker et al. 1999, tier 2) "
-                  "times 0.001 deg, the finest step on disk (11BM_Si640c.xy), a factor of "
-                  "rietx's own. A caller lowers it by stating fwhm.min, and a fit on it is "
-                  "BOUND_HIT. It keeps the column live on any step up to about 0.17 deg, "
-                  "since a Gaussian narrower than about 0.03 of the step underflows to an "
-                  "exactly zero column (docs/wp/2002-batch/waiting.md, B8 and B9). On disk "
-                  "the declared peaks sit at 0.1-0.16 deg (tests/test_acceptance_extra_peaks.py, "
-                  "tests/test_holder_cell.py); 11-BM's low-angle Bragg widths are about "
-                  "0.005 deg (tests/test_acceptance_si640c.py), so the floor sits at a real "
-                  "width there"),
-        grounds=("Kept under the B9 ruling (2026-10-19): a limit that keeps a value away from a "
-                 "pole stays, and root CLAUDE.md asks a bound where the model's columns are "
-                 "defined too. Dissenter: an impurity line on a high-resolution beamline "
-                 "narrower than 0.005 deg (11-BM at low angle, ID22), whose refiner states a "
-                 "lower fwhm.min. Below about 0.03 of the step that stated floor zeroes the "
-                 "column with no check; a floor derived from the step at stage compile "
-                 "would close it, a design change recorded open in WP-2350, not built."),
-        approved="2026-12-08", approved_by="checked"),
+    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", value=0.005),
     Row("rietx.schemas.instrument.HARMONIC_WEIGHT_SEED", "constant", tier=3, value=0.01,
         evidence=("answer-invariant behind the closing stage only (closing_window_tol=None "
                   "keeps the 0.15 esd it moved before): seeds 0.001 and 0.3 against 0.01 within "
@@ -7392,7 +7371,7 @@ ROWS: tuple[Row, ...] = (
                  "scan is a Bragg peak or a spike, PeakComponent's job, and diffuse "
                  "scattering is degrees wide. A caller lowers it by stating fwhm.min, which "
                  "zeroes the column below about 0.03 of the step with no check; the step-"
-                 "derived floor is the open item EXTRA_PEAK_FWHM_MIN records (WP-2350)."),
+                 "derived floor is an open item of WP-2350."),
         approved="2026-12-08", approved_by="checked"),
     Row("rietx.schemas.instrument.KA2_RATIO", "constant", tier=2, value=0.5,
         evidence=("GSAS-II 5.8.4's default lab instrument carries I(L2)/I(L1) = 0.5 "
@@ -10152,6 +10131,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
     "rietx.schemas.indexing.SMITH_VOLUME_C1",
     "rietx.schemas.indexing.SMITH_VOLUME_C2",
+    "rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
