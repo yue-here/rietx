@@ -130,6 +130,14 @@ height over the bank's d range, and every unmapped key is still refused.
   Lorentzian argument (2e-2), the three other σ/Γ assignments to the blend's
   halves (7e-2 to 1.7e-1), a free η (still 3.3e-3).
 
+  *Review.* `/code-review high --fix` found six, fixed five: the `Z`, `X`,
+  `Y` refusal now names the measured law, the `ProfileTOF.gam*` field it
+  would fill and the shape gap, and says a user may set that field by hand;
+  "adds" replaces "widens" (a larger β sharpens a peak); the practice row
+  gives γ its own precision; `run.sh` runs the four probes; a dead alias
+  went. Declined: stale line pointers in several `_audit.py` evidence rows
+  for this module, which predate this branch and reach beyond it.
+
   *Gotchas.* GSAS-II's simulated phase carries default sample broadening
   (size 1 µm, mustrain 1000) that lands in γ; `g2sim.py` switches it off.
   Its `ycalc` includes a constant background of 1, subtracted. The
