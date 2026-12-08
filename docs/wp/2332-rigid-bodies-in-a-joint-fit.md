@@ -158,7 +158,25 @@ finding fires on it, and each of the four verbs runs or refuses by name.
   Held, the orientation is the start's exactly; tied, the turn's three
   components agree to 1e-9 relative. A single fit on the same body:
   `geometry()` 0.04 s, `check_rigid_bodies` 0.8 s.
-  FAST_SUITE_PLACEHOLDER
+  Fast selection on `317637b88` (code identical to the handed-over tree):
+  17348 passed, 497 skipped, 31 xfailed, 615 s, beside other runners'
+  load. Not compared with a main baseline (never run on main); the branch
+  adds 30 test ids by construction: six functions (eight ids, one parametrised
+  three ways), and 22 from the eleven new `DIAGNOSTIC_SCOPES` keys
+  under the two tests parametrised over them. No new skip. The added
+  tests cost 4.3 s on this run, the slowest 1.7 s (hold and tie, two
+  joint fits); none joins the slow tail. `test_rigid_body.py` and
+  `test_multi_diagnostics.py`: 237 passed before the last fix.
+
+  *Settled, checked blind.* The `decision-check` agent, given the evidence
+  without the picks, chose the same on all five calls: the census key
+  (annotation, builder or suffix, since `list[Diagnostic]` alone misses six
+  helpers); both verbs refused rather than built; no skill row; the
+  finding once at the top level. It added: document that a joint result's
+  `geometry` is `None`, now a line in `reference/joint.md`. It judged the
+  open question below not a call to bring now, since nothing asks for a
+  joint bonding table; it is kept as a question because it is his trigger
+  if ever proposed.
 
   *Review.* `/code-review high --fix` found four nits and no bug. Fixed:
   `check_rigid_bodies()` with no argument raised a bare `TypeError` before
