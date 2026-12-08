@@ -58,6 +58,56 @@ take the other way to the maintainer.
 Checked against the tree at `adc4fcd79`: `RefinedParametricEquation` exists without a subset
 field; `summarize_events` exists; `where=` is not on main (it is #1619's).
 
+*Superseded in part, 2026-12-08* (checked at `be05e4760`): #1619 has merged, so `where=` is on
+main. `SeriesResult.discontinuities` no longer exists. WP-2003 replaced it with
+`SeriesResult.steps`, which calls no step a jump and carries each step's size in esds. Of item
+2's other three detectors, `moved_paths` ranks paths over the whole series and returns no
+pattern range; the `MagneticOnset` bracket is computed on demand by
+`SeriesResult.magnetic_trajectory()` and is on the magnetic path, which is Mike's; and
+`split_localisation` compares two single fits and is no record of a series. The joint fit's
+`fit_end` event carries no per-equation field yet, and no detector emits an event.
+
+### Decisions
+
+Each settled by Claude under the rule named, checked blind by the `decision-check` agent
+(handover entry of 2026-12-08).
+
+1. **Item 3 — Decided: record the subset.** `RefinedParametricEquation.patterns` lists the
+   pattern indices the equation applies to, in the order passed; its length is the size.
+   `None` for an intermediate (it has no subset of its own) and for a result written before
+   the field. Under Rule 4, *A new output*. The name is `ParametricEquation.patterns`'s, the
+   field a caller passes back to freeze the subset (Rule 5, *Convention*), so it adds no new
+   name to the surface.
+2. **Item 4 — Decided: the refusal stands.** A pattern with no value in a column the
+   condition reads leaves its membership open. Rule 1's last paragraph (ruled 2026-11-21)
+   surfaces such an input and never settles it by the commoner reading, as SQL and pandas
+   do. The message already names the fix ("give it a value"), so it does not change.
+3. **Item 5 — Decided: the refusal stands, and its message names both routes.** A glob
+   under an expression is ambiguous between one value over the group and a curve per path.
+   Rule 1's last paragraph refuses it. Rule 4's *A new API* asks the refusal to name the fix
+   for each reading: the same expression on each path (the variables are shared, so the
+   paths stay equal), or a linear basis, whose glob gives each path its own coefficients.
+4. **Item 6 — Decided: skip the member and record the skip.** Rule 4's *A new API*: a
+   pattern skips the rows it cannot change when it changed others. The caller cannot foresee
+   this skip, so it stays on `GlobExpansion.skipped` and prints through the existing
+   `PARAMETRIC_GLOB_SKIPPED` info line (the maintainer's ruling on #1619, 2026-11-17). A
+   glob that matches only such paths is still refused, as `expand_glob` refuses any glob
+   that drives nothing. A bare target on a size path keeps its refusal.
+5. **Item 2's scope — Decided: read `SeriesResult.steps` alone.** It is the one detector
+   stored on the series with a pattern pair, so "inside a subset" has a meaning there. The
+   line gives the largest step inside the subset, in esds, and no verdict: thresholded
+   verdicts over fit metrics are a trigger (`docs/rulings.md`, 2026-11-16), and WP-2003
+   removed the step threshold. It prints in the `deliverable="series"` view beside the
+   functional-form row, the view a caller asks for. The three detectors left out are named
+   in the superseded note above.
+6. **Item 1's content — Decided: subset size and form verdict; no detector column.** An
+   event log holds no detector output, since every series detector is computed from the
+   `SeriesResult` after the run. The joint fit's `fit_end` carries each equation's subset
+   and verdict in its open `data` dict, so `EVENT_SCHEMA_VERSION` does not move.
+   `rietx events` prints one line per equation of each joint fit, fits in file order. The
+   second rule from #977 (a chain's summed fit time is not its wall time) already holds:
+   the run line prints both.
+
 ### Inherited
 
 ## Non-goals
@@ -67,7 +117,7 @@ field; `summarize_events` exists; `where=` is not on main (it is #1619's).
 
 ## Tasks
 
-- [ ] Items 3-6: a `Decided` line each, under the rules named above.
+- [x] Items 3-6: a `Decided` line each, under the rules named above.
 - [ ] The subset and its size on `RefinedParametricEquation`, written where the table
       resolves it.
 - [ ] Whether a detector fired inside each subset, read off the series' own records.
