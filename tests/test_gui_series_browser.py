@@ -628,3 +628,39 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
         _frames(page)
     assert not page.errors, page.errors
     page.close()
+
+
+@pytest.fixture(scope="module")
+def carry_gui(tmp_path_factory, files):
+    """A fourth project on the ramp, for a carry glob typed with a typo."""
+    project = _project(tmp_path_factory.mktemp("carry-proj") / "ramp.rex", files[0])
+    session = GuiSession(project, state_dir=tmp_path_factory.mktemp("carry-state"))
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_carry_glob_that_matches_nothing_is_said_in_the_console(browser, carry_gui):
+    """WP-2303: a carry glob typed under More settings that matches no
+    parameter comes back in the Console, in the run's own sentence, since a
+    GUI user never sees the server's stderr. The setting is kept as typed."""
+    url, session = carry_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_selector(".wfsteps .empty")
+    page.locator("footer button.console").click()
+    page.locator("details.more summary").click()
+    carry = page.get_by_role("textbox", name="Parameters carried from one pattern to the next")
+    carry.click()
+    carry.fill("phases.0.cel.* instrument.*")
+    carry.press("Tab")
+    page.wait_for_function(
+        "document.querySelector('section.console')?.textContent"
+        ".includes(\"UserWarning: carry moved nothing for 'phases.0.cel.*'\")")
+    assert session.series()["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
+    assert not page.errors, page.errors
+    page.close()

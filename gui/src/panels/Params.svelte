@@ -31,6 +31,7 @@
            type Slots } from "../lib/numslot";
   import { buildTree, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
+  import { warned } from "../lib/py";
   import type { ParamsDraft } from "../lib/recovery";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
@@ -271,7 +272,8 @@
 
   async function bulkVary(vary: boolean) {
     say(`ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
-    await patch({ vary: { [glob]: vary } });
+    // what the verb warned, under its call, as Python prints it (WP-2303)
+    for (const line of warned(await patch({ vary: { [glob]: vary } }))) say(line);
   }
 
   /** Apply the pending edits; true when there were none or they all landed,
@@ -325,6 +327,8 @@
     for (const [path, flag] of holdEdits) {
       if (flag) say(`ref.hold(${JSON.stringify(path)})`);
     }
+    // what the verbs warned, under the calls, as Python prints it (WP-2303)
+    for (const line of warned(landed)) say(line);
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads

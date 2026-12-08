@@ -50,6 +50,7 @@
            type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
+  import { warned } from "../lib/py";
   import type { Say } from "./console";
   import {
     answerOf, countText, gapAt, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
@@ -334,6 +335,9 @@
     wire = answer.catch(() => {});
     try {
       const next = await answer as SeriesSetup;
+      // a carry pattern that matches no parameter, in the run's own words
+      // (WP-2303): each answer's sentences are its own request's
+      for (const line of warned(next)) say("output", line);
       // an earlier answer is still what the server holds until the next one
       // lands, so a later PUT that fails reverts to it, never to the list
       // before it

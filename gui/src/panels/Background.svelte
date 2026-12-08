@@ -40,6 +40,7 @@
     type Multiplier,
   } from "../lib/background";
   import { curveColors } from "../lib/plot";
+  import { warned } from "../lib/py";
 
   let {
     head = null,
@@ -112,8 +113,9 @@
   async function hold(path: string, held: boolean, box: HTMLInputElement) {
     pending = true;
     try {
-      await api.patchParams(holdDelta(path, held));
+      const answer = await api.patchParams(holdDelta(path, held));
       say(holdEcho(path, held));
+      for (const line of warned(answer)) say(line);   // WP-2303
       error = "";
       onmoved();
     } catch (exc) {

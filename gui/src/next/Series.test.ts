@@ -156,6 +156,25 @@ describe("the Patterns step", () => {
     expect(putSeries.mock.calls.at(-1)![0].carry).toEqual(["phases.*", "instrument.background.*"]);
   });
 
+  it("writes a carry glob that matches nothing to the Console, in the run's words (WP-2303)", async () => {
+    stored = setupOf([pattern("a", 1), pattern("b", 2)]);
+    const said: [string, string][] = [];
+    app = mount(Series, { target: document.body, props: {
+      step: 0, steps: workflow("series").steps!, busy: false, run: null,
+      say: (kind: string, line: string) => said.push([kind, line]),
+      onstep: () => {}, onrun: async () => {}, onview: () => {}, ontrends: () => {}, ongraph: () => {},
+    } });
+    await settle();
+    const SAID = "carry moved nothing for 'phases.0.cel.*', which matches no parameter of this model.";
+    const first = putSeries.getMockImplementation()!;
+    putSeries.mockImplementationOnce(async (body: any) => ({ ...(await first(body)), warnings: [SAID] }));
+    const carry = document.querySelector<HTMLInputElement>("input.carry")!;
+    carry.value = "phases.0.cel.*";
+    carry.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(said).toEqual([["output", `UserWarning: ${SAID}`]]);
+  });
+
   it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
     stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)], { x_label: "Voltage (V)" });
     await boot();

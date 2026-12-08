@@ -49,7 +49,7 @@
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
   import { fnmatch } from "../lib/fnmatch";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { clone, newAtom } from "../lib/model";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
@@ -323,8 +323,10 @@
 
   async function bulkVary(vary: boolean) {
     // echoed once it lands: the console is what ran, and the script repeats it
-    if (await patch({ vary: { [glob]: vary } }))
-      say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
+    const landed = await patch({ vary: { [glob]: vary } });
+    if (!landed) return;
+    say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
+    for (const line of warned(landed)) say("output", line);
   }
 
   /** Apply the pending edits; true when there were none or they all landed,
@@ -380,6 +382,8 @@
     for (const [path, flag] of holdEdits) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
     }
+    // what the verbs warned, under the calls, as Python prints it (WP-2303)
+    for (const line of warned(landed)) say("output", line);
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads

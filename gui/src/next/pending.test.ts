@@ -230,3 +230,41 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
     expect(lines.filter((l) => l.startsWith("ref."))).toEqual([]);
   });
 });
+
+describe("a verb's warning reaches the Console under its call (WP-2303)", () => {
+  const SAID = "hold held nothing for 'phases.0.cel.*', which matches no parameter of this model.";
+
+  it("writes what Apply's answer warned as output, after the calls it ran", async () => {
+    const lines: [string, string][] = [];
+    app = mount(Params, { target: document.body, props: {
+      head: "n1", onmoved: () => {}, say: (kind: string, line: string) => lines.push([kind, line]) } });
+    await settle();
+    const panel = app as any;
+    // a restored draft keeps only the rows' own paths, so the hold is a path;
+    // the server's sentence is whatever its verbs warned
+    panel.restoreDraft({ edits: {}, vary: {}, hold: { "instrument.background.c4": true },
+                         limits: {}, restraints: {}, positions: {} });
+    flushSync();
+    patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, warnings: [SAID],
+      changed: { hold: { "instrument.background.c4": ["instrument.background.c4"] } } } as any);
+    expect(await panel.apply()).toBe(true);
+    expect(patchParams.mock.calls[0][0]).toMatchObject({ hold: { "instrument.background.c4": true } });
+    expect(lines).toEqual([["call", 'ref.hold("instrument.background.c4")'],
+                           ["output", `UserWarning: ${SAID}`]]);
+  });
+
+  it("writes the bulk free's warning under its call, and nothing for a clean answer", async () => {
+    const lines: [string, string][] = [];
+    app = mount(Params, { target: document.body, props: {
+      head: "n1", onmoved: () => {}, say: (kind: string, line: string) => lines.push([kind, line]) } });
+    await settle();
+    const panel = app as any;
+    patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, warnings: [SAID] } as any);
+    await panel.freeSelection();
+    expect(lines).toEqual([["call", 'ref.set_vary("*", True)'], ["output", `UserWarning: ${SAID}`]]);
+    lines.length = 0;
+    patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, warnings: [] } as any);
+    await panel.freeSelection();
+    expect(lines).toEqual([["call", 'ref.set_vary("*", True)']]);
+  });
+});

@@ -187,7 +187,9 @@ hidden. So the palette lists everything the app can do, rather than what it can
 do at this moment.
 
 The same echo prints in the console when you click a control. Anything you did
-by pointing, you can look up as the call that did it. A session of clicking
+by pointing, you can look up as the call that did it. When a call warns, the
+warning prints under it as Python prints it. The usual case is a pattern that
+matches no parameter. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
 [](../guides/branch.md) describe.
