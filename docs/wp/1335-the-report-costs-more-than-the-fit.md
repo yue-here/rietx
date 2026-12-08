@@ -122,6 +122,44 @@ choice.
 
 ### Inherited
 
+- **From WP-2347 (2026-12-08): `_strain_errors` grows as n_refl^2.2, and the
+  report's windows are why its design is dense.** WP-2347's scaling audit
+  found this, and it builds the guard row that will hold the fix.
+  - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
+    npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
+    about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
+    whole pattern but never its growth with the reflection count.
+  - *Measured:* `analyse_strain` alone on the bench's bigcell, idle,
+    `OPENBLAS_NUM_THREADS=1` (`docs/wp/2347-probe/strain_scale.py`):
+
+    | 2θ max | reflections | time | each solve |
+    |---|---|---|---|
+    | 50° | 212 | 1.57 s | 0.07 s |
+    | 70° | 482 | 4.35 s | 0.5 s |
+    | 90° | 886 | 14.18 s | 2.3 s |
+    | 120° | 1 568 | 54.53 s | 11 s |
+
+    At 50 000 points and 5 000 reflections the design is 4 GB.
+  - *Under load* (load average about 9, default OpenBLAS threading), the
+    50° solve took 4.9-5.6 s, about 60× slower. A report run beside other
+    work can pay that; a `threadpoolctl` limit around these solves is a
+    candidate.
+  - *The windows.* The design is 25-58 % nonzero because the report's
+    reading models (`report/__init__.py::_reading_models`) compile at
+    `CLOSING_WINDOW_TOL = 1e-3`. There a lab Lorentzian window is about
+    318 FWHM wide, 38 % of the pattern on bigcell at 120°. That makes every
+    report evaluation O(n_refl·n_points): one `evaluate` at 57 500 points took
+    5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
+  - *Fix order.* Narrowing the windows (an O(FWHM) core plus an analytic or
+    coarse-grid Lorentzian tail) comes first, because it makes the design
+    sparse. Then split the solve into overlap clusters, scaling each
+    cluster's rcond to the global largest singular value so it reproduces
+    the global cut. The tail change moves numbers, so it needs a ruling
+    under DESIGN-RULES Rule 5 *Arithmetic accuracy*; the cluster split only
+    regroups arithmetic.
+  - WP-2347's `tests/test_scaling.py` will carry a strict-`xfail` exponent
+    row for `report()`. The fix flips it.
+
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off
   `model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase
