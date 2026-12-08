@@ -82,7 +82,7 @@ maintainer's per-release reading (`python -m tests.reader_output`).
 
 ## Tasks
 
-- [ ] The fixture licence of the NAC8 file; vendor it or record what it established in
+- [x] The fixture licence of the NAC8 file; vendor it or record what it established in
       `tests/data/README.md`.
 - [ ] The spec table from the FullProf manual and the file, in `tests/data/README.md`, and
       the `ATTRIBUTION.md` § Format specifications row.
