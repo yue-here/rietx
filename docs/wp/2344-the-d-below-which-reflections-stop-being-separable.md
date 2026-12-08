@@ -59,7 +59,7 @@ shows the solve degrades when low-d data are kept (the issue's own fence).
       list on a public pattern; a simulated small cell with narrow peaks shows
       no overlap in any bin; every fitted number is identical with and without
       the report
-- [ ] Skill: a reference row naming the field, for judging a solve or an
+- [x] Skill: a reference row naming the field, for judging a solve or an
       extraction
 
 ## Acceptance
