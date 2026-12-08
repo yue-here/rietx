@@ -325,6 +325,224 @@ def test_no_reflection_measured_gives_none_not_zero():
 
 
 # --------------------------------------------------------------------------
+# the effective count by d — WP-2344 (issue #2078)
+# --------------------------------------------------------------------------
+
+#: the NAC protocol's fitted range, as ``test_solve_cost`` fits it
+_NAC_LIMITS = (2.0, 24.0)
+
+#: the ten shells of :data:`rietx.optimize.statistics.DATA_SUPPORT_SHELLS`,
+#: stated here so a retune is seen by a test as well as by the audit table
+DATA_SUPPORT_SHELLS_EXPECTED = 10
+
+
+def _nac():
+    from tests.test_acceptance_nac import build_nac_inputs
+
+    return build_nac_inputs()
+
+
+def _brute_fractions(model, values):
+    """Altomare's fraction per reflection, pairwise over the reflection list.
+
+    The census is the reflection list (which reflections were measured, and
+    each one's interval and peaks).  Everything after it is written out again
+    here: each reflection's own profile, and for every channel of its interval
+    the highest of the *other* reflections whose own interval covers that
+    channel (the docstring's deviation from the paper's §2(d)).
+    """
+    from rietx.optimize.statistics import _reflection_peaks
+
+    tt = np.asarray(model.grid, dtype=np.float64)
+    census = _reflection_peaks(model, values)
+
+    def profile(peaks, x):
+        out = np.zeros(x.shape)
+        for pos, widths, intensity in peaks:
+            out = out + intensity * np.asarray(model.profile_at(x - pos, *widths))
+        return out
+
+    covered = [(lo <= tt) & (tt <= hi) for lo, hi, _p, _d in census]
+    fractions = []
+    for k, (_lo, _hi, peaks, _d) in enumerate(census):
+        mine = covered[k]
+        if mine.sum() < 2:
+            fractions.append(1.0)
+            continue
+        x = tt[mine]
+        own = profile(peaks, x)
+        rival = np.full(x.shape, -np.inf)
+        for j, (_l, _h, other, _dd) in enumerate(census):
+            theirs = covered[j] & mine
+            if j == k or covered[j].sum() < 2 or not theirs.any():
+                continue
+            at = theirs[mine]
+            rival[at] = np.maximum(rival[at], profile(other, x[at]))
+        area = float(np.trapezoid(own, x))
+        if area <= 0.0:
+            fractions.append(1.0)
+            continue
+        lost = float(np.trapezoid(np.where(own < rival, own, 0.0), x))
+        fractions.append(1.0 - lost / area)
+    return np.array([c[3] for c in census]), np.array(fractions)
+
+
+def test_the_shells_equal_a_brute_force_count_on_a_public_pattern():
+    """Issue #2078's first arm, on 11-BM NAC (public) at the COD structure.
+
+    The fractions are recomputed pairwise, the shells by sorting and
+    splitting, and both must agree with what ``data_support`` reports.  NAC
+    overlaps for real at 0.41 Å: its effective count sits well below the raw
+    one, so the comparison is not between two columns of ones.
+    """
+    from rietx.optimize.statistics import (
+        DATA_SUPPORT_SHELLS,
+        effective_fractions,
+    )
+
+    data, structure, instrument = _nac()
+    model = compile_model(structure, instrument, data, mode="rietveld",
+                          two_theta_limits=_NAC_LIMITS)
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+
+    d, frac = _brute_fractions(model, values)
+    got_d, got_frac = effective_fractions(model, values)
+    np.testing.assert_array_equal(got_d, d)
+    np.testing.assert_allclose(got_frac, frac, rtol=0, atol=1e-12)
+    assert frac.sum() < 0.9 * len(frac)          # real overlap, not all ones
+
+    support = data_support(model, values, table)
+    assert support.n_effective_observations == effective_observations(model, values)
+    order = np.argsort(-d, kind="stable")
+    chunks = np.array_split(order, DATA_SUPPORT_SHELLS)
+    assert len(support.shells) == DATA_SUPPORT_SHELLS
+    for shell, idx in zip(support.shells, chunks, strict=True):
+        assert shell.d_res_low == d[idx].max()
+        assert shell.d_res_high == d[idx].min()
+        assert shell.n_unique_reflections == len(idx)
+        assert shell.n_effective_observations == pytest.approx(
+            frac[idx].sum(), abs=1e-12)
+    assert sum(s.n_unique_reflections for s in support.shells) == \
+        support.n_unique_reflections
+    assert sum(s.n_effective_observations for s in support.shells) == \
+        pytest.approx(support.n_effective_observations, abs=1e-9)
+
+
+def test_a_small_cell_with_narrow_peaks_shows_no_overlap_in_any_shell():
+    """Issue #2078's positive arm: every shell's two counts agree exactly.
+
+    Orthorhombic with incommensurate axes, so no two reflections share a d by
+    the metric.  A cubic cell would not do: its (300)/(221) pair coincides,
+    and the weaker of a coincident pair counts 0 at any resolution (Altomare's
+    Fig. 1), which is the count's meaning rather than a defect.
+    """
+    from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+    structure = Structure(phases=[Phase(
+        name="ortho", space_group="P m m m",
+        cell=Cell(a=Parameter(value=3.1), b=Parameter(value=4.3),
+                  c=Parameter(value=5.7), alpha=Parameter(value=90.0),
+                  beta=Parameter(value=90.0), gamma=Parameter(value=90.0)),
+        atoms=[Atom(label="Fe", species="Fe", x=Parameter(value=0.0),
+                    y=Parameter(value=0.0), z=Parameter(value=0.0))])])
+    instrument = Instrument.debye_scherrer(wavelength=0.4)
+    instrument.profile.w.value = 1e-5
+    model, values = _compiled(structure, instrument, np.arange(2.0, 15.0, 0.001))
+    shells = data_support(model, values,
+                          ParameterTable(structure, instrument)).shells
+    assert len(shells) == DATA_SUPPORT_SHELLS_EXPECTED
+    for shell in shells:
+        assert shell.n_effective_observations == shell.n_unique_reflections
+
+
+def test_the_cubic_coincidence_lowers_its_own_shell_and_no_other():
+    """The count's one documented reading a user can mistake for resolution.
+
+    LaB6 with sharp peaks: every reflection stands alone except the exact
+    coincidences, so the shells below 1 are exactly those holding a
+    coincident pair, each one short by one per pair.
+    """
+    structure, instrument = _lab6()
+    model, values = _compiled(structure, instrument, np.arange(3.0, 26.0, 0.005))
+    from rietx.optimize.statistics import effective_fractions, effective_shells
+
+    d, frac = effective_fractions(model, values)
+    shells = effective_shells(d, frac)
+    chunks = np.array_split(np.argsort(-d, kind="stable"), len(shells))
+    short = []
+    for shell, idx in zip(shells, chunks, strict=True):
+        pairs = len(idx) - len(np.unique(np.round(d[idx], 9)))
+        short.append(pairs)
+        assert shell.n_effective_observations == pytest.approx(
+            shell.n_unique_reflections - pairs, abs=1e-9)
+    assert sum(short) >= 2                   # (300)/(221), (411)/(330), …
+
+
+def test_fewer_reflections_than_shells_gives_one_shell_each():
+    from rietx.optimize.statistics import effective_shells
+
+    shells = effective_shells(np.array([1.0, 3.0, 2.0]), np.array([1.0, 0.5, 0.0]))
+    assert [(s.d_res_low, s.n_unique_reflections, s.n_effective_observations)
+            for s in shells] == [(3.0, 1, 0.5), (2.0, 1, 0.0), (1.0, 1, 1.0)]
+    assert effective_shells(np.array([]), np.array([])) == []
+
+
+@pytest.fixture(scope="module")
+def nac_extractions():
+    """NAC's Le Bail and Pawley extractions, as ``test_solve_cost`` fits them."""
+    data, structure, instrument = _nac()
+    out = {}
+    for mode in ("lebail", "pawley"):
+        ref = Refinement(structure, instrument, history=False)
+        result = ref.fit(data, mode=mode, two_theta_limits=_NAC_LIMITS,
+                         telemetry=False)
+        assert result.status == "converged"
+        out[mode] = (ref, data, result)
+    return out
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_an_extraction_and_its_solve_cost_carry_the_shells(nac_extractions, mode):
+    """Issue #2078's placement: on the extraction's result, and on the
+    ``SolveCost`` built from it, as the same table rather than a recomputation
+    (the cost's own compile carries dummy-atom intensities)."""
+    from rietx.solve.cost import SolveCost
+
+    ref, data, result = nac_extractions[mode]
+    shells = result.data_support.shells
+    assert shells and len(shells) == DATA_SUPPORT_SHELLS_EXPECTED
+    assert sum(s.n_unique_reflections for s in shells) == \
+        result.data_support.n_unique_reflections
+    assert [s.d_res_low for s in shells] == sorted(
+        (s.d_res_low for s in shells), reverse=True)
+    assert SolveCost.from_pawley(ref, data).shells == shells
+
+
+def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
+    """Issue #2078's third arm: the report is read off the answer and feeds
+    nothing back.  The same Le Bail fit with the shells switched off differs
+    in that one field and nowhere else."""
+    import rietx.optimize.statistics as statistics
+
+    data, structure, instrument = _nac()
+
+    def fit():
+        result = Refinement(structure, instrument, history=False).fit(
+            data, mode="lebail", two_theta_limits=_NAC_LIMITS, telemetry=False)
+        dump = result.model_dump(mode="json")
+        dump.pop("provenance", None)
+        shells = dump["data_support"].pop("shells")
+        return dump, shells
+
+    with_shells, shells = fit()
+    monkeypatch.setattr(statistics, "effective_shells", lambda d, f: None)
+    without, nothing = fit()
+    assert shells and nothing is None
+    assert with_shells == without
+
+
+# --------------------------------------------------------------------------
 # steps per FWHM — McCusker §2
 # --------------------------------------------------------------------------
 
