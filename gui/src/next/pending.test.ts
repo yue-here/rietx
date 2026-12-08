@@ -250,7 +250,7 @@ describe("a verb's warning reaches the Console under its call (WP-2303)", () => 
     expect(await panel.apply()).toBe(true);
     expect(patchParams.mock.calls[0][0]).toMatchObject({ hold: { "instrument.background.c4": true } });
     expect(lines).toEqual([["call", 'ref.hold("instrument.background.c4")'],
-                           ["output", `UserWarning: ${SAID}`]]);
+                           ["output", `warning: ${SAID}`]]);
   });
 
   it("writes the bulk free's warning under its call, and nothing for a clean answer", async () => {
@@ -261,7 +261,7 @@ describe("a verb's warning reaches the Console under its call (WP-2303)", () => 
     const panel = app as any;
     patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, warnings: [SAID] } as any);
     await panel.freeSelection();
-    expect(lines).toEqual([["call", 'ref.set_vary("*", True)'], ["output", `UserWarning: ${SAID}`]]);
+    expect(lines).toEqual([["call", 'ref.set_vary("*", True)'], ["output", `warning: ${SAID}`]]);
     lines.length = 0;
     patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, warnings: [] } as any);
     await panel.freeSelection();

@@ -33,9 +33,9 @@ describe("py", () => {
 });
 
 describe("warned (WP-2303)", () => {
-  it("writes each sentence an answer carries as Python prints a UserWarning", () => {
+  it("writes each sentence an answer carries as the Console spells refused: lines", () => {
     const said = "hold held nothing for 'phases.0.cel.*', which matches no parameter of this model.";
-    expect(warned({ changed: {}, warnings: [said] })).toEqual([`UserWarning: ${said}`]);
+    expect(warned({ changed: {}, warnings: [said] })).toEqual([`warning: ${said}`]);
   });
 
   it("says nothing for an answer that warned nothing or has no field", () => {

@@ -660,7 +660,7 @@ def test_a_carry_glob_that_matches_nothing_is_said_in_the_console(browser, carry
     carry.press("Tab")
     page.wait_for_function(
         "document.querySelector('section.console')?.textContent"
-        ".includes(\"UserWarning: carry moved nothing for 'phases.0.cel.*'\")")
+        ".includes(\"warning: carry moved nothing for 'phases.0.cel.*'\")")
     assert session.series()["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
     assert not page.errors, page.errors
     page.close()

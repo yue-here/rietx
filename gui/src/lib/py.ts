@@ -31,13 +31,14 @@ export function py(value: unknown): string {
 }
 
 /**
- * What a call warned, one Console line per sentence, as Python prints a
- * `UserWarning` under the call (WP-2303). A route returns the sentences its
- * verbs warned in the answer's `warnings`, since a GUI user never sees the
- * server's stderr. A glob that matched no parameter is the case that needs
- * it. An answer without the field warned nothing.
+ * What a request's verbs warned, one Console line per sentence (WP-2303).
+ * A route returns the sentences in the answer's `warnings`, since a GUI user
+ * never sees the server's stderr. A glob that matched no parameter is the case
+ * that needs it. The line is spelled as the Console spells the server's other
+ * words about a call, `refused: …`. An answer without the field warned
+ * nothing.
  */
 export function warned(answer: unknown): string[] {
   const said = (answer as { warnings?: unknown } | null | undefined)?.warnings;
-  return Array.isArray(said) ? said.map((m) => `UserWarning: ${String(m)}`) : [];
+  return Array.isArray(said) ? said.map((m) => `warning: ${String(m)}`) : [];
 }

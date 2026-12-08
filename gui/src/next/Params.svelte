@@ -382,7 +382,7 @@
     for (const [path, flag] of holdEdits) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
     }
-    // what the verbs warned, under the calls, as Python prints it (WP-2303)
+    // what the verbs warned, under the calls (WP-2303)
     for (const line of warned(landed)) say("output", line);
     clearPending();
     // a limit, a restraint and a position change the structure as well as the

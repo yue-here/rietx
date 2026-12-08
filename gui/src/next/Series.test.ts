@@ -172,7 +172,7 @@ describe("the Patterns step", () => {
     carry.value = "phases.0.cel.*";
     carry.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
-    expect(said).toEqual([["output", `UserWarning: ${SAID}`]]);
+    expect(said).toEqual([["output", `warning: ${SAID}`]]);
   });
 
   it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
