@@ -351,7 +351,9 @@ cancelled run returns what it has.
     5.6 s. Two free-only compositions give the same `comparable_json` sha256 on this
     branch and on main. #2076: P4/m truth scores 1.44 × floor on a P4/mmm list against
     1.008 on a P1 list; both are now refused or run as the containment says.
-    Fast suite on the final tree: still running at the pause; counts to follow.
+    Fast suite on the final code (`-m "not slow"`): 17348 passed, 497 skipped, 31 xfailed,
+    0 failed. The run before the `_NAMED` fix had 17347 passed and 1 failed (the audit row).
+    The added tests cost 8.5 s in one local run, 7.3 s of it the mixed-composition solve.
   - *Not generalised:* symmetry-equivalent fixed assignments (origin shifts) are listed
     as separate candidates with equal χ² (the affine-normaliser reduction is a non-goal).
     The CW-only TOPAS and FullProf writers keep their `neutron_cw` tests, since each
