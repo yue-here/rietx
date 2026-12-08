@@ -897,7 +897,11 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
       settles commensurability, so a k written as decimals (``0.5``) is
       quoted as written and not called incommensurate (#1833, item 1).  The
       file lists the asymmetric unit of its own magnetic group in the
-      magnetic cell;
+      magnetic cell.  Whether that unit puts one site or several on a nuclear
+      orbit is not said: no tolerance-free test tells them apart, the read in
+      the file's own cell (WP-1918 I-c) takes both, and the double count only
+      the parent route risks is detected exactly there (``_orbit_mismatch``;
+      ruled by Mike, 2026-12-08, against WP-1918's I-a wording);
     * **a k = 0 nuclear superstructure**: the child transform enlarges the
       cell and the file states k = 0 or no k, so the enlargement is the
       nuclear structure's own.  A child cell *smaller* than the parent's
@@ -968,7 +972,7 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
                 f"commensurate, however its components are written. The file "
                 f"lists the asymmetric unit of its own magnetic group in that "
                 f"cell. {model}, and building the phase from these sites "
-                f"under the parent's operators would place atoms the file "
+                f"under the parent's operators may place atoms the file "
                 f"does not state or count one nuclear orbit more than once. "
                 f"What would be needed: {own_cell}. The file is not misread "
                 f"and it is not dropped — it is named here.")

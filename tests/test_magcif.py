@@ -925,16 +925,15 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 
     A commensurate k != 0 structure is stated in its magnetic supercell — the
     generic MAGNDATA record, e.g. ``child_transform_Pp_abc 'a,b,2c;0,0,0'``
-    with k = (0, 1, 1/2) — and the asymmetric unit of the magnetic group in
-    that cell generally splits **one nuclear orbit into several sites with
-    different moments**. WP-1327 stores one moment per atom of the *nuclear*
-    asymmetric unit and propagates it over that site's magnetic orbit, so those
-    moments have nowhere to go, and building the phase from them under a
-    nuclear space group would count the nuclear atoms more than once in
-    |F_N|^2.
+    with k = (0, 1, 1/2) — listing the asymmetric unit of its own magnetic
+    group in that cell.  WP-1327 builds a magnetic phase in the parent cell,
+    and building it from these sites under the parent's operators may place
+    atoms the file does not state or count one orbit twice.  The refusal does
+    not say which of the two a file would hit: the read in the file's own cell
+    (WP-1918 I-c) takes both, and the parent route already detects the double
+    count exactly (``_orbit_mismatch``; ruled by Mike, 2026-12-08).
 
-    So it is refused, and the message names both halves of what would be
-    needed. This is a real gap and not a formatting question.
+    So it is refused, and the message names the case and what would be needed.
     """
     with pytest.raises(magcif.MagCifError, match="not the parent cell"):
         _read(tmp_path, "LaMnO3", child="a,b,2c;0,0,0", k="0 1 1/2")
