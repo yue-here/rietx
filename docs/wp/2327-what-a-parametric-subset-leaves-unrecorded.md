@@ -1,6 +1,6 @@
 # WP-2327 — What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-08 — items 2-6 decided, item 3 built (PR #2090); item 1 waits on the maintainer
 Track: Render what the fit already knows
 Depends on: 1965 (PR #1619: a parametric equation declared by condition and glob)
 Priority: P4 2026-12-01 — P3 by the rubric (a view over what the fit already knows; re-resolving the condition is the workaround), one rung down: the record items wait on #1619 and four review points wait on a ruling
@@ -140,7 +140,7 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
       maintainer (decision 6).
 - [x] The refusal messages of items 5 and 6 as decided. Item 6's stands unchanged
       (decision 4).
-- [ ] Tests; the fast count moves by exactly the tests added.
+- [x] Tests; the fast count moves by exactly the tests added.
 - [x] Skill: the new field's row in the parametric reference, or none and why. None:
       the manual's field table carries it beside `span` and `covariance`, which have no
       skill row either, and an agent reaches it through `parametric_equations`, which
@@ -156,6 +156,85 @@ and `rietx events` on a parametric run prints one line per equation.
 - Issues #1621, #977 (comments), #926, #902; WP-1325, WP-1965 (PR #1619).
 
 ## Handover log
+
+- **2026-12-08** — (ghostshift runner) items 3-6 decided, item 3 built, item 5's message
+  rewritten; item 1 waits on the maintainer. PR #2090.
+
+  A stored joint-fit result now says which patterns each parametric equation applied to, so
+  a reader no longer needs the coordinate table to see what a `where=` condition took, and
+  can pass the list back to freeze that subset. The refusal of an expression on a glob
+  target now names a working declaration for each of its two readings; the old text, if
+  followed, silently gave every path one value. Items 4 and 6 keep their refusals, and
+  item 2 prints nothing new: a blind check named a code convention and a ruling the first
+  picks had missed. Item 1, a `rietx events` line per equation, is a judgement call between
+  two reasonable picks and waits on the maintainer; nothing is built for it.
+
+  *Done.* `RefinedParametricEquation.patterns` (schema 0.63 line, manual field row),
+  written by `params.parametric.parametric_equation` and both expression branches of
+  `JointRefinement._parametric_equations`; `None` for an intermediate. The expression-glob
+  refusal in `schemas/parametric.py` names both routes. A stale comment in
+  `MultiParameterTable._expand_globs` (the joint fit has had `tie` and `hold` since
+  WP-2103) corrected. Decisions 1-6 above, checked blind by `decision-check`.
+
+  *Measured.* Fast selection (`-m "not slow"`), `[dev]` venv, Python 3.12, macOS arm64:
+  17318 passed, 497 skipped, 31 xfailed and 1 failed in 980.85 s on `033b42b14`. The
+  failure was this branch's: its manual row put `reference/parametric.html.md` 208
+  characters over the 50 000 cap. `a16430080` cut the page's opening list of its own
+  sections and three wordy rows, and the twin test then passed (1 passed). The branch adds
+  three fast tests, two functions and one parametrised row: the touched file collects 177
+  fast tests at the merge-base and 180 here, and no other test file changed. Added-test
+  cost, local junit, the same machine: 2.87 s for the stored-result fit, 0.03 s for the
+  route test. The full selection was not run: no measured number can move, since the
+  field is written beside values that are unchanged and the message is a refusal's text.
+
+  *Reader output.* `python -m tests.reader_output` exit 0, the printed text unchanged. The one
+  addition is the field `RefinedParametricEquation.patterns` in a joint fit's result;
+  the generated `api*.md` files do not list that type's fields and did not change. The
+  blind check picked adding it (call A) without seeing the author's pick.
+
+  *Review.* `/code-review high --fix` found one thing and its fix is `f5719b1e7`: passing
+  the list back freezes the subset only with `where=None` beside it, since `model_copy`
+  does not validate and a leftover `where` still decides membership. Docstring and
+  manual row say so. Not generalised: a `model_copy` that leaves both `where` and
+  `patterns` set on any declaration is a sibling, and `subset_of` reading `where` first
+  is WP-1965's resolution rule, a non-goal here.
+
+  *Generality.* Not dispatched: the branch adds no heuristic and does not touch
+  `_audit.py`.
+
+  *Decision for the maintainer (item 1, decision 6).*
+  Brought because the author's and the blind checker's picks differ in judgement only
+  (`docs/rulings.md` funnel, step 3), and the line would change what `rietx events` prints.
+
+    1. *The decision.* Whether `rietx events` prints one line per parametric equation of a
+       joint fit, giving the number of patterns it applied to and its form verdict.
+    2. *Why it matters.* A fit writes an event log as it runs; `rietx events` reads that log
+       afterwards and prints one summary per run: fits, stages, seconds, how each solve
+       ended, which paths were held, first and last Rwp. Mike asked in #977 for a line per
+       equation there. Today the log holds nothing about equations. The run directory beside
+       it already holds the printed result, which gives each tested equation's verdict "over
+       k of n patterns". Chosen badly, either every parametric run's summary carries lines a
+       reader skips, or a batch user opens each run's result to find a rejected form. Minor.
+    3. *Aim.* Expert builders running many joint fits, who read summaries rather than results.
+    4. *Options.* (a) Build it: the end-of-fit event carries each equation's name, target,
+       pattern list and verdict, and `rietx events` prints, per equation per fit,
+       `  parametric a: phases.0.cell.a over 3 of 5 patterns, form not rejected`. About an
+       hour; undone by deleting the line. (b) Do nothing: the result in the run directory and
+       the new `patterns` field already answer it. Dropped: a detector column, since no
+       series detector writes an event.
+    5. *Practice.* Not checked: no other program has an equivalent of the event log that I
+       know of (recall only).
+    6. *Recommendation.* Close call, lean (a). The crux is whether a batch user reads
+       `rietx events` rather than each result; that is an unobserved guess about use. Mike
+       asked for it as a user of joint fits, which leans (a). His saying he reads results,
+       not the events summary, would flip it to (b).
+
+  *Next.* If the maintainer picks the events line: `fit_end` in `JointRefinement.fit`
+  carries `parametric=[{equation, target, patterns, form_rejected}]` (open `data`, no
+  `EVENT_SCHEMA_VERSION` bump); `history.aggregate._summarize_run` collects them per
+  `fit_end` in file order into a `RunSummary` field; `RunSummary.__str__` prints one line per
+  equation; tests in `tests/test_events_aggregator.py`. If he picks nothing, tick the item
+  as decided and close the WP.
 
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issue #1621). Checked against
   the tree at `adc4fcd79`: as in Context. No open WP owns it: WP-1965 closes ✅ with #1619
