@@ -1,6 +1,6 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — the size unit (PR #1942) and the hump-width guard on a bank (PR #2016) merged from outside; the bank hump's stored unit and nine other follow-ups remain
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by a ghostshift runner (#2073 first, then the hump unit and the text trims)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
 Priority: P2 2026-12-08 — was P3: #2073, every two-phase Rietveld fit of a bank raises building its result and no structure-free route exists on a bank; that item goes first, the rest (a stored label, text, views a bank fit lacks) each has a workaround
