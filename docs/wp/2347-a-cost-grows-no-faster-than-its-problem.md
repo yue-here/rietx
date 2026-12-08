@@ -72,7 +72,7 @@ common paths.*
 | # | where | cost as written → achievable | who pays | owner |
 |---|---|---|---|---|
 | A1 | `report/strain.py:190 _strain_errors` | 4 dense `gelsd` on an npts × 2·n_refl design per phase: O(npts·n_refl²) time, about 3·npts·2·n_refl·8 B memory → overlap-cluster solves, or banded or sparse QR | every `report()`, ×stages under `stage_reports=True` | WP-1335 (folded 2026-12-08) |
-| A2 | `model/forward.py:381 window_fwhm_mult` at `schemas.plan.CLOSING_WINDOW_TOL = 1e-3` | a lab Lorentzian window of about 318 FWHM, roughly 38 % of the pattern: O(n_refl·n_points) → an O(FWHM) core plus an analytic or coarse-grid far tail | every report (`report/__init__.py:249 _reading_models` compiles a closing twin), `predict()`, simulation, `seed_phase_scales`, a closing stage | WP-1335 (folded 2026-12-08), WP-2222 is the closing stage's default |
+| A2 | `model/forward.py:381 window_fwhm_mult` at `schemas.plan.CLOSING_WINDOW_TOL = 1e-3` | a pure Lorentzian window of ±318 FWHM (k = 1/(π·tol)), a mean window of roughly 38 % of the pattern: O(n_refl·n_points) → an O(FWHM) core plus an analytic or coarse-grid far tail | every report (`report/__init__.py:249 _reading_models` compiles a closing twin), `predict()`, simulation, `seed_phase_scales`, a closing stage | WP-1335 (folded 2026-12-08), WP-2222 is the closing stage's default |
 | A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | this WP's task 4 |
 | A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | this WP's task 4 |
 | A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | this WP's task 4 |
@@ -227,7 +227,7 @@ rietx has about 30 places where a cost grows faster than the problem it
 serves, and nothing in the suite would notice a new one. Six of them reach
 minutes, hours or out-of-memory at sizes users already run:
 
-- the report's strain extraction (n_refl^2.4);
+- the report's strain extraction (its solves n_refl^2.6);
 - the report's peak windows (about 38 % of the pattern each);
 - a table rebuild per free parameter on every edit (82 s per edit with three
   rigid bodies);
@@ -252,6 +252,18 @@ findings were folded into WP-1335. WP-2316 already held the Le Bail ones.
   the Le Bail items (B12, Tier C), so nothing went there.
 - Committed two probes under `docs/wp/2347-probe/`.
 - No code changed.
+- `/code-review high --fix` found six findings, all applied.
+  - Two were important. First, `report()` hands the strain extraction the
+    fit's own model, at 2e-2, so its design is 3-5 % nonzero there and the
+    cluster split does not wait on A2. My first draft had that order
+    backwards, in WP-1335's fold and in the gotcha below. Second, the
+    end-to-end exponent is about 1.8, not 2.2.
+  - Four were nits: `size_sweep.py`'s reflection count, ±318 FWHM as a
+    half-width multiple, the 0.002° step behind 57 500 points, and the
+    70-90× ratio.
+  - Declined: none.
+- Re-rated WP-1335 from P3 to P2. Its row was "cost only, no user at the
+  wall", and the maintainer has now met the wall.
 
 *Measured.* Repo `.venv` `[dev]`, Python 3.12.3, Linux x86_64, 4 cores, the
 compiled tier on, one run each. The figures say which were idle (load average
@@ -268,12 +280,17 @@ under 1.5) and which ran beside the audit's other probes (load average about
   | 90° | 4 250 | 886 | 14.18 s | 2.2-2.4 s | 4250 × 1772 | — |
   | 120° | 5 750 | 1 568 | 54.53 s | 10.8-11.5 s | 5750 × 3136 | 25-33 % |
 
-  - That is about n_refl^2.2 over the whole range, with the solves near
-    n_refl^2.6.
+  - That is about n_refl^1.8 over the whole range and n_refl^2.4 over its
+    last step, with the solves near n_refl^2.6.
+  - The probe compiles by hand, so at `compile_model`'s own default,
+    `CLOSING_WINDOW_TOL = 1e-3`. `report()` hands `analyse_strain` the fit's
+    model, at `WINDOW_AREA_TOL = 2e-2` without a closing stage: rechecked
+    2026-12-08 at 50° and 90°, the solves cost the same (0.06-0.07 s and
+    2.0-2.6 s) and the design is 5 % and 3 % nonzero.
   - Default threading, idle: 1.30 s and 9.97 s at 50° and 90°, so threading
     helps about 1.4× when the box is free.
   - The same 50° solve under load took 4.9-5.6 s per `gelsd` at default
-    threading, about 60× slower.
+    threading, 70-90× the idle single-threaded one.
   - Extrapolated to 50 000 points × 5 000 reflections: a 4 GB design that
     likely runs out of memory, otherwise about 75 min per solve. Not run.
 - **End to end** (`size_sweep.py`): P1, V = 12·N Å³, 4 250 points, one stage
@@ -292,7 +309,8 @@ under 1.5) and which ran beside the audit's other probes (load average about
     the two exponents are the reading.
   - Under load the report column read 13.2, 10.0, 139 and 83 s: the
     non-monotonic series that rules out clocks in § Context.
-- **A2:** bigcell at 2θ ≤ 120°, 57 500 points. One `evaluate` took 0.55 s and
+- **A2:** bigcell at 2θ ≤ 120°, 57 500 points (a 0.002° step, not the
+  bench builder's 0.02°). One `evaluate` took 0.55 s and
   54 MB at tolerance 2e-2, and 5.8 s and 665 MB at 1e-3. The mean window was 3 %
   of the pattern at 2e-2 and 38 % at 1e-3. `derivative_bases` at 5 750 points
   took 0.88-1.13 s against 0.06 s.
@@ -339,9 +357,11 @@ under 1.5) and which ran beside the audit's other probes (load average about
 - A timing taken beside anything else is not a scaling measurement. Set
   `OPENBLAS_NUM_THREADS=1` for any probe of a dense solve, or the thread pool
   measures the box.
-- A1's design is 25-58 % nonzero only because A2's windows are wide. A sparse
-  solver buys little until A2 narrows them, so A2 is the better first fix of
-  the pair.
+- A1's design is 25-58 % nonzero only at 1e-3, where the probe compiles.
+  `report()` passes `analyse_strain` the fit's own model, not
+  `_reading_models`' 1e-3 twin, so after a plan without a closing stage the
+  design is 3-5 % nonzero and the dense `gelsd` is the whole cost. A1's
+  cluster split therefore needs no A2 first; A2 is the misfit twin's cost.
 - `report()` cost depends on the data as well as on size: suggestion rungs
   refit. A report row must use a fixed seed and a fixed plan, or its call
   count moves with the rungs taken.

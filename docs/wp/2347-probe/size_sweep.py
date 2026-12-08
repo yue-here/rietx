@@ -76,7 +76,7 @@ def build(n):
     data = rx.PatternData(two_theta=TT.tolist(), intensity=counts.tolist())
     start = phase(n, np.random.default_rng(n), jitter=0.002)
     start.scale.value = truth.scale.value
-    nref = getattr(model.phases[0], "n_reflections", None)
+    nref = len(model.phases[0].reflections)
     return data, rx.Structure(phases=[start]), inst(), tc, nref
 
 

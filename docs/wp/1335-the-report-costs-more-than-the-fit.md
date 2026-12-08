@@ -122,9 +122,10 @@ choice.
 
 ### Inherited
 
-- **From WP-2347 (2026-12-08): `_strain_errors` grows as n_refl^2.2, and the
-  report's windows are why its design is dense.** WP-2347's scaling audit
-  found this, and it builds the guard row that will hold the fix.
+- **From WP-2347 (2026-12-08): the strain extraction's solves grow as
+  n_refl^2.6, and the report's misfit twin evaluates over windows a third of
+  the pattern wide.** WP-2347's scaling audit found both, and it builds the
+  guard row that will hold the fix.
   - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
     npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
     about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
@@ -139,24 +140,35 @@ choice.
     | 90° | 886 | 14.18 s | 2.3 s |
     | 120° | 1 568 | 54.53 s | 11 s |
 
-    At 50 000 points and 5 000 reflections the design is 4 GB.
+    That is about n_refl^1.8 end to end over the range and n_refl^2.4 over
+    its last step, with the solves near n_refl^2.6. The probe compiles by
+    hand, so at `compile_model`'s own default, `CLOSING_WINDOW_TOL = 1e-3`;
+    at a fit's `WINDOW_AREA_TOL = 2e-2` the solves cost the same (2.0-2.6 s
+    at 90°, rechecked 2026-12-08) and the design is 3-5 % nonzero. At 50 000
+    points and 5 000 reflections the design is 4 GB.
   - *Under load* (load average about 9, default OpenBLAS threading), the
-    50° solve took 4.9-5.6 s, about 60× slower. A report run beside other
+    50° solve took 4.9-5.6 s, 70-90× the idle single-threaded one. A report run beside other
     work can pay that; a `threadpoolctl` limit around these solves is a
     candidate.
-  - *The windows.* The design is 25-58 % nonzero because the report's
-    reading models (`report/__init__.py::_reading_models`) compile at
-    `CLOSING_WINDOW_TOL = 1e-3`. There a lab Lorentzian window is about
-    318 FWHM wide, 38 % of the pattern on bigcell at 120°. That makes every
-    report evaluation O(n_refl·n_points): one `evaluate` at 57 500 points took
+  - *The windows.* `report()` hands `analyse_strain` the fit's own model
+    (`report/__init__.py`, `report.strain = analyse_strain(model, values)`),
+    not a reading model. After a plan without a closing stage that model is
+    at 2e-2, so the strain design is already sparse there; it is 25-58 %
+    nonzero only at 1e-3 (the probe, or a plan with a closing stage). The
+    report's misfit twin (`report/__init__.py::_reading_models`) does compile
+    at `CLOSING_WINDOW_TOL = 1e-3`. There a pure Lorentzian window spans
+    ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of the pattern on
+    bigcell at 120°. That makes Layer 1's misfit evaluation
+    O(n_refl·n_points): one `evaluate` at 57 500 points (a 0.002° step) took
     5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
-  - *Fix order.* Narrowing the windows (an O(FWHM) core plus an analytic or
-    coarse-grid Lorentzian tail) comes first, because it makes the design
-    sparse. Then split the solve into overlap clusters, scaling each
-    cluster's rcond to the global largest singular value so it reproduces
-    the global cut. The tail change moves numbers, so it needs a ruling
-    under DESIGN-RULES Rule 5 *Arithmetic accuracy*; the cluster split only
-    regroups arithmetic.
+  - *Fix order.* The strain solve's cost is the dense `gelsd`, whatever the
+    windows: split it into overlap clusters, scaling each cluster's rcond to
+    the global largest singular value so it reproduces the global cut. That
+    only regroups arithmetic. Narrowing the misfit twin's windows (an
+    O(FWHM) core plus an analytic or coarse-grid Lorentzian tail) is the
+    second fix, and the one that also makes a 1e-3 strain design sparse. The
+    tail change moves numbers, so it needs a ruling under DESIGN-RULES
+    Rule 5 *Arithmetic accuracy*.
   - WP-2347's `tests/test_scaling.py` will carry a strict-`xfail` exponent
     row for `report()`. The fix flips it.
 

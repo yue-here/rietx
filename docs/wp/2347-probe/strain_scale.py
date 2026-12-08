@@ -5,10 +5,15 @@ cell (``examples/bench_refinement.py``'s ``_bigcell_*`` builders) at each
 2-theta upper limit given, and prints every dense least-squares solve the
 extraction makes, with its shape, time and nonzero fraction.
 
+The model is compiled by hand, so at ``compile_model``'s own default window
+fraction, ``CLOSING_WINDOW_TOL`` (1e-3). ``report()`` passes the fit's model,
+at ``WINDOW_AREA_TOL`` (2e-2) after a plan without a closing stage: the solves
+cost the same there, but the design is a few per cent nonzero, not 25-58 %.
+
     OPENBLAS_NUM_THREADS=1 .venv/bin/python docs/wp/2347-probe/strain_scale.py 50 70 90 120
 
 Single-threaded BLAS is the comparable setting: on a loaded 4-core box the
-default threading made one 2250 x 424 solve 60x slower (WP-2347 handover).
+default threading made one 2250 x 424 solve 70-90x slower (WP-2347 handover).
 """
 
 from __future__ import annotations
