@@ -113,8 +113,8 @@ entry a column reaches in its own histogram, and joint stages write
    Three more comments name WP-1341 as the owner of future work: `multi.py:411`,
    `:1920` and `:1923`.
    *Superseded, 2026-12-08:* decided. Task 8's measurement on #1124 found each
-   candidate ratio firing only where it is wrong, and the maintainer's reply
-   there (2026-10-31) agreed on none. PR #1277 wrote the reason into the scope
+   candidate ratio firing only where it is wrong, and the triage reply there
+   (2026-10-31, a settlement by Claude) took none. PR #1277 wrote the reason into the scope
    row and re-pointed the comments. The module is now `joint.py`
    (`DIAGNOSTIC_SCOPES['_data_support_diagnostics']`, `joint.py:302`).
 
@@ -144,7 +144,7 @@ that caveat until 1421 lands.
 
 ### Inherited
 
-(Pruned 2026-12-08: the four entries are tasks now, at the end of § Tasks.)
+(Pruned 2026-12-08: four entries, now the last four tasks; the WP-2081 one was stale and became a test gap.)
 
 ## Non-goals
 
@@ -228,15 +228,14 @@ that caveat until 1421 lands.
       `result.parameters`, but no code names it: `PHASE_UNCONSTRAINED` is
       silent because another pattern sees the phase, and
       `PHASE_HELD_IN_PATTERNS` skips every path that names no phase. Whether
-      that code lists the instrument rows is reader output.
-- [ ] A held declared-common width term, named (from WP-2081's CuCr2O4 ramp,
-      2026-11-17). `_hold_width_twins_multi` held U, X and Y from the stage
-      where a per-pattern sample width of the same angular shape was free.
-      `StageResult.width_twins_held` records it, no code does, and the held
-      term leaves `result.parameters`. Under the series milestone's rule 5 the
-      report is a field with no code; whether that is findable enough is the
-      question. The first finding of that entry (W's 1e-12 esd) was fixed
-      2026-11-18; its WP-1535 question is the maintainer's.
+      that code lists the instrument rows is reader output, settled in its PR
+      with a blind check (ruled 2026-11-22).
+- [ ] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
+      CuCr2O4 ramp, 2026-11-17). That entry said a held declared-common width
+      term was named by no code. Stale since WP-2225 (PR #1722): the joint
+      path calls `_instrument_width_held_diagnostics` (`joint.py:3320`). What
+      remains is a test gap: `tests/test_width_twin_hold.py` exercises only
+      `_hold_width_twins_multi`, never the code on a joint result.
 - [ ] Two texts beside the joint cone and texture holds (from WP-2239, PR
       #1781). Checked 2026-12-08. `help.py`'s `RefinementResult.texture` entry
       says the record is empty in a joint fit, and it is true: the joint
