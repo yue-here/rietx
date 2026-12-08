@@ -940,6 +940,100 @@ def test_declared_units_with_no_free_parameter_are_scored_once(cscl):
 
 
 # ===================================================================================
+# a candidate group the cost's reflection list cannot hold (#2076)
+# ===================================================================================
+def _toy_phase(group, cell, atoms):
+    p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+    a, b, c = cell
+    return rx.Phase(name="t", space_group=group, scale=p(1.0),
+                    cell=rx.Cell(a=p(a), b=p(b), c=p(c), alpha=p(90), beta=p(90), gamma=p(90)),
+                    atoms=[rx.Atom(label=f"{s}{i}", species=s, x=p(x), y=p(y), z=p(z),
+                                   biso=p(1.0)) for i, (s, x, y, z) in enumerate(atoms)])
+
+
+def _toy_cost(group, cell, atoms, ins):
+    """A cost extracted in ``group`` (its list and multiplicities) from data
+    simulated by the same structure, with Poisson noise (seed 0)."""
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+
+    st = rx.Structure(phases=[_toy_phase(group, cell, atoms)])
+    tab = ParameterTable(st, ins)
+    v = tab.decode(tab.x0())
+    t = np.arange(8.0, 100.0, 0.02)
+    flat = rx.PatternData(two_theta=list(t), intensity=list(np.ones_like(t)))
+    y = np.asarray(compile_model(st, ins, flat, mode="rietveld").evaluate(v))
+    y = y / y.max() * 1e4 + 300.0
+    yo = np.random.default_rng(0).poisson(y).astype(float)
+    data = rx.PatternData(two_theta=list(t), intensity=list(yo),
+                          sigma=list(np.sqrt(np.maximum(yo, 1))))
+    return SolveCost.from_model(compile_model(st, ins, data, mode="rietveld"), v), st.phases[0]
+
+
+@pytest.fixture(scope="module")
+def cuka1():
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.dispersion = None
+    return ins
+
+
+def test_a_candidate_below_the_costs_laue_class_is_refused(cuka1):
+    """A P4/m candidate on a P4/mmm list: the list merges hk0 with -hk0, which
+    P4/m does not relate, and a P4/m truth scored 1.44 × floor there against
+    1.008 on a P1 list.  Refused by name before any unit.  Positive arm: a
+    higher-symmetry candidate on a lower list is scored exactly, so P4/mmm on
+    the P4/m list passes, and a P4/mmm-symmetric structure scores alike on both
+    lists."""
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+    from rietx.solve.moves import FreeSite, Radiation, Scattering
+
+    cell = (5.2, 5.2, 4.1)
+    atoms = [("Ba", 0, 0, 0), ("Ti", .5, .5, .5), ("O", .27, .27, 0)]
+    hi, hi_phase = _toy_cost("P 4/m m m", cell, atoms, cuka1)
+    lo, lo_phase = _toy_cost("P 4/m", cell, atoms, cuka1)
+    with pytest.raises(wf.SolveRefused, match=r"'P 4/m'.*Laue group.*lowest common list"):
+        wf.solve_structure(hi, hi_phase, instrument=cuka1, priors=_priors(),
+                           composition={"Ba": 1, "Ti": 1}, biso=1.0, spec=_spec(
+                               seeds=(0,), control_seeds=(), sweeps=1000),
+                           space_groups=["P 4/m m m", "P 4/m"], telemetry=False)
+    assert wf._list_misfit(lo, lo_phase, "P 4/m m m") is None
+    gen = site_classes(resolve_group("P 1"))[0]
+    p1 = _toy_phase("P 1", cell, atoms[:1])
+    images = [("Ba", 0, 0, 0), ("Ti", .5, .5, .5)] + [
+        ("O", x, y, 0) for x, y in ((.27, .27), (.73, .73), (.73, .27), (.27, .73))]
+    space = SearchSpace([FreeSite(s, gen, f"{s}{i}", 1.0, 1.0)
+                         for i, (s, *_) in enumerate(images)], p1)
+    xyz = space.xyz(np.array([[c for _, *x in images for c in x]]))
+    ratios = []
+    for cost in (hi, lo):
+        sc = Scattering(space, cost.hkl, cost.d, Radiation.from_instrument(cuka1, space.species))
+        ratios.append(cost.chi2(sc.f2(xyz)[0])[0] / cost.chi2_floor)
+    assert ratios[0] == pytest.approx(ratios[1], rel=1e-12)
+
+
+def test_a_candidate_is_judged_by_its_operations_and_its_absences(cuka1):
+    """A P112₁ candidate on a Pna2₁ list is refused (the list merges hk0 with
+    -hk0), and on that list a race led with a structure better than the truth.
+    On the P112₁ list, the race's lowest common list, Pna2₁ runs: its Laue
+    class contains the list's and its absences are a superset.  P12₁1 is
+    P112₁'s type with the screw along b of the same cell, and is refused by
+    its operations.  P2₁ on a P2₁/c list shares the Laue class and allows the
+    h0l, l odd reflections the list lacks."""
+    cell = (7.1, 8.3, 9.2)
+    atoms = [("Ca", .11, .21, .31), ("Ca", .66, .27, .74), ("O", .35, .05, .12),
+             ("O", .83, .44, .58)]
+    pna, pna_phase = _toy_cost("P n a 21", cell, atoms[:1] + atoms[2:3], cuka1)
+    p112, p112_phase = _toy_cost("P 1 1 21", cell, atoms, cuka1)
+    assert "Laue group" in wf._list_misfit(pna, pna_phase, "P 1 1 21")
+    assert wf._list_misfit(p112, p112_phase, "P n a 21") is None
+    assert "Laue group" in wf._list_misfit(p112, p112_phase, "P 1 21 1")
+    p21c, p21c_phase = _toy_cost("P 1 21/c 1", cell, atoms[:1] + atoms[2:3], cuka1)
+    why = wf._list_misfit(p21c, p21c_phase, "P 1 21 1")
+    assert why.startswith("it allows") and "P 1 21/c 1" in why
+
+
+# ===================================================================================
 # the assignment race on NAC: the composition alone
 # ===================================================================================
 @pytest.mark.slow

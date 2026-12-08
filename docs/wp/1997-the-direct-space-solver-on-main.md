@@ -249,7 +249,7 @@ Each item is one PR off `main`. Check off as they land.
       never handed a ladder
 - [x] #2075: the solve's radiation reads every neutron source kind as neutron,
       checked against the forward model's own choice per kind
-- [ ] #2076: a candidate group checked against the cost's reflection list
+- [x] #2076: a candidate group checked against the cost's reflection list
       (settled under the decision funnel, or written up for Yue)
 - [ ] Skill: none until the entry point is public, then its routing row (root
       CLAUDE.md § skill)

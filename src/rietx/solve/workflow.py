@@ -270,6 +270,76 @@ def _group_phase(phase, group: str):
                             deep=True)
 
 
+#: How many reflections a list refusal names before it counts the rest.
+_NAMED = 5
+
+
+def _list_misfit(cost, phase, group: str) -> str | None:
+    """Why the cost's reflection list cannot hold candidate ``group``, or
+    ``None`` when it can (#2076).
+
+    The list is the extraction's: one representative per orbit of
+    ``phase``'s group (its Laue group with Friedel mates), with that orbit's
+    multiplicity, so ``phase`` is the cost's group by ``solve_structure``'s
+    contract.  A candidate is scored exactly on it when two things hold, and
+    both are tested on the operations in the one cell, never on symbols:
+    every orbit the list merged is inside one of the candidate's orbits (the
+    cost's Laue group is contained in the candidate's), and every reflection
+    the candidate allows over the list's d range is a member of some orbit of
+    the list.  A candidate of higher symmetry than the cost passes both."""
+    from ..crystallography.symmetry import generate_reflections, reflection_orbits
+
+    def reflection_label(h) -> str:
+        return str(tuple(int(v) for v in h))
+
+    own = resolve_group(phase.space_group, phase.symmetry_operations)
+    cand = resolve_group(group, None)
+    hkl = np.asarray(cost.hkl, dtype=np.int64)
+    merged = reflection_orbits(own, hkl)
+    theirs = reflection_orbits(cand, hkl)
+    for h, a, b in zip(hkl, merged, theirs, strict=True):
+        inside = {tuple(x) for x in b}
+        outside = [tuple(x) for x in a if tuple(x) not in inside]
+        if outside:
+            return (f"the list merges {reflection_label(h)} with "
+                    f"{reflection_label(outside[0])}, which {group!r} does not relate: its "
+                    f"Laue group does not contain the Laue group of {phase.space_group!r}, so "
+                    "the merged intensity is not one of its reflections")
+    held = {tuple(x) for orbit in merged for x in orbit}
+    d = np.asarray(cost.d, dtype=np.float64)
+    lo, hi = float(d.min()), float(d.max())
+    cell = tuple(float(getattr(phase.cell, k).value)
+                 for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+    gen = generate_reflections(cand, cell, 2.0 * lo * (1.0 - 1e-9), 180.0)
+    gd = np.asarray(gen.d, dtype=np.float64)
+    keep = np.flatnonzero((gd >= lo * (1.0 - 1e-9)) & (gd <= hi * (1.0 + 1e-9)))
+    index = np.asarray(gen.index, dtype=np.int64)[keep]
+    missing = [h for h, orbit in zip(index, reflection_orbits(cand, index), strict=True)
+               if not {tuple(x) for x in orbit} <= held]
+    if missing:
+        names = ", ".join(reflection_label(h) for h in missing[:_NAMED])
+        more = len(missing) - _NAMED
+        return (f"it allows {len(missing)} reflection(s) the list lacks over its d range "
+                f"({names}{f' and {more} more' if more > 0 else ''}), which "
+                f"{phase.space_group!r} extinguishes")
+    return None
+
+
+def _refuse_list_misfits(cost, phase, groups: Sequence[str]) -> None:
+    """Refuse, before any search, every candidate group the cost's list cannot
+    hold (:func:`_list_misfit`), naming the remedy."""
+    bad = [(g, why) for g in groups if g != phase.space_group
+           for why in [_list_misfit(cost, phase, g)] if why is not None]
+    if bad:
+        detail = "; ".join(f"{g!r}: {why}" for g, why in bad)
+        raise SolveRefused(
+            f"the cost's reflection list, extracted in {phase.space_group!r}, cannot score "
+            f"{', '.join(repr(g) for g, _ in bad)} ({detail}). Extract on the lowest "
+            "common list, a Pawley or Le Bail fit in the group of the race with the "
+            "lowest Laue class and only the absences every candidate shares, and build "
+            "the cost from that with its phase")
+
+
 def _ladder(problem: tp.SearchProblem, spec: SolveSpec, kind: str, index: int,
             group: int) -> tp.Ladder:
     """The planned ladder of assignment ``index`` in space group ``group``; ``kind`` is
@@ -738,7 +808,11 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     :class:`~rietx.solve.engines.SolveSpec` (or its request chair), with no
     default: every search setting is the caller's.  ``space_groups``
     defaults to ``phase``'s own; an empty list is refused, never read as that
-    default, and so is a group named twice or a bare string.  ``biso`` is every placed free site's B (Å²), required with
+    default, and so is a group named twice or a bare string.  So is a group
+    the cost's reflection list cannot hold (#2076): one whose Laue group does
+    not contain ``phase``'s, or which allows a reflection ``phase``'s group
+    extinguishes.  To race several groups, extract on their lowest common list
+    and pass that fit's cost and phase.  ``biso`` is every placed free site's B (Å²), required with
     ``composition=`` (declared units carry their own).
     ``events``, ``cancel``, ``telemetry`` and ``label`` are ``fit``'s.
     ``checkpoint`` is a path: written as the run goes, resumed when it
@@ -777,6 +851,7 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     if units is not None and any(_setting(g) != _setting(phase.space_group) for g in groups):
         raise SolveRefused("declared units sit on one group's site classes: search other "
                            "groups through composition=")
+    _refuse_list_misfits(cost, phase, groups)
     searches = _searches(cost, phase, instrument, priors, groups, composition, units, spec,
                          biso)
     floor = float(cost.chi2_floor)
