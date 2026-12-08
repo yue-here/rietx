@@ -179,7 +179,7 @@ def read_fullprof_ins8(path: str | Path, *,
     Raises ``ValueError`` naming the file where line 3 is not a count line,
     where a data row is not ten eight-character fields, where the file does
     not hold exactly two blocks of the count line's number of values on rows
-    of ten, or where a row of numbers follows the line that ended the data.
+    of ten.  Lines after the data are not read, as FullProf reads none.
     """
     p = Path(path)
     lines = _lines(p.read_bytes())
@@ -203,27 +203,24 @@ def read_fullprof_ins8(path: str | Path, *,
                 f"refused. A line out of its columns can read as different "
                 f"numbers by column and by whitespace.")
         rows.append((n, values))
-    stray = next((n for n, line in enumerate(lines[end:], end + 1)
-                  if _is_numbers(line)), None)
-    if stray is not None:
-        raise ValueError(
-            f"{p.name}: line {stray} is a row of numbers after line {end} "
-            f"({_shown(lines[end - 1])!r}) ended the data, so the file is "
-            f"refused. The counts and the σ run on with no other line "
-            f"between them, and no row of numbers follows them in this "
-            f"layout.")
     held = sum(len(v) for _, v in rows)
     if held != 2 * npts:
+        stray = next((n for n, line in enumerate(lines[end:], end + 1)
+                      if _is_numbers(line)), None)
         one_block = (f" That is one block of {npts}, the shape of FullProf's "
                      f"Ins = 0 layout, which holds no σ: the fullprof_ins0 "
                      f"reader reads such a file when its line 2 does not "
-                     f"open with lambda=." if held == npts else "")
+                     f"open with lambda=."
+                     if held == npts and stray is None else "")
+        after = (f" Line {end} ({_shown(lines[end - 1])!r}) ended the data, "
+                 f"and the rows of numbers from line {stray} on are not read."
+                 if stray is not None else "")
         raise ValueError(
             f"{p.name}: the count line on line 3 gives {npts} points "
             f"({start:g}° to {start + step * (npts - 1):g}° at {step:g}°), so "
             f"the file should hold {2 * npts} values, {npts} counts then "
             f"{npts} σ. It holds {held}, so the file is refused. A wrong step "
-            f"would put every point at the wrong 2θ.{one_block}")
+            f"would put every point at the wrong 2θ.{one_block}{after}")
     per_block = -(-npts // FIELDS_PER_ROW)
     last = npts - FIELDS_PER_ROW * (per_block - 1)
     want = ([FIELDS_PER_ROW] * (per_block - 1) + [last]) * 2

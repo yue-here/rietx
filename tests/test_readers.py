@@ -1071,14 +1071,25 @@ def test_a_sigma_block_that_does_not_start_a_new_line_is_refused(tmp_path):
         rx.read_pattern(p)
 
 
-def test_numbers_after_the_footer_are_refused(tmp_path):
+def test_lines_after_the_data_are_not_read(tmp_path):
+    """FullProf reads nothing after the σ block, and neither does the reader:
+    a row of numbers below the footer is not a lost point.  A blank line
+    splitting the two blocks still fails the count, which names it."""
     p = write_ins8(tmp_path / "more.dat", [100.0] * 20, [10.0] * 20,
                    start=10.0, step=0.1)
-    with p.open("a", encoding="utf-8") as fh:
-        fh.write("   1.0   2.0\n")
-    with pytest.raises(ValueError, match=r"more\.dat: line 13 is a row of "
-                                         r"numbers after line 8"):
+    p.write_text(p.read_text(encoding="utf-8") + "   1.0   2.0\n",
+                 encoding="utf-8")
+    assert len(rx.read_pattern(p).two_theta) == 20
+
+    split = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    split.insert(5, "\n")
+    p.write_text("".join(split), encoding="utf-8")
+    with pytest.raises(ValueError) as refusal:
         rx.read_pattern(p)
+    message = str(refusal.value)
+    assert "It holds 20" in message
+    assert "Line 6 ('') ended the data" in message
+    assert "Ins = 0 layout" not in message
 
 
 def test_a_sigma_of_zero_leaves_the_fit_and_keeps_its_value(tmp_path):
