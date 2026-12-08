@@ -186,7 +186,9 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   tests/test_extinction_symbol.py tests/test_extinction_gate.py` (`[dev]`, macOS arm64,
   Python 3.12), at `-n 4 --dist loadgroup` with load average ~18 from a concurrent shift:
   1319 passed, 0 skipped, in 175 s; the branch's review re-ran it at `-n auto` after its
-  fixes with the same count. Serial screen
+  fixes with the same count. The fast selection did not run here: another runner held
+  the machine's suite lock at load ~100. The branch adds no test (one rename), so CI's
+  fast matrix carries the count. Serial screen
   times under that load: corundum 2.0-2.9 s, NAC 5.3-5.6 s, FAP 4.2-6.2 s, PbSO₄ 107-177 s
   (the test runs two screens).
 
