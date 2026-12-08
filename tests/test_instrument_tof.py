@@ -767,8 +767,9 @@ Z:0.0
 
 
 def test_an_instprm_reads_the_named_keys(tmp_path):
-    """DifC/difA/difB/Zero, alpha → alpha1, beta-0/1, sig-0/1/2;
-    the named-but-lawless keys at 0 and the metadata are reported dropped."""
+    """DifC/difA/difB/Zero, alpha → alpha1, beta-0/1, sig-0/1/2, Z/X/Y →
+    gam0/1/2; the named-but-lawless keys at 0 and the metadata are reported
+    dropped."""
     notes = []
     ins = read_gsas2_instprm(write(tmp_path, INSTPRM, "b.instprm"), diagnostics=notes)
     src = ins.source
@@ -780,7 +781,8 @@ def test_an_instprm_reads_the_named_keys(tmp_path):
     assert (prof.beta0.value, prof.beta1.value) == (0.001, 3.63)
     assert prof.sig2.value == pytest.approx(391.208417563)
     (dropped,) = [n for n in notes if n.code == "GSAS2_INSTPRM_FIELD_DROPPED"]
-    assert {"beta-q", "sig-q", "Z", "X", "Y", "Bank", "fltPath"} <= set(dropped.where)
+    assert {"beta-q", "sig-q", "Bank", "fltPath"} <= set(dropped.where)
+    assert not {"Z", "X", "Y"} & set(dropped.where)
 
 
 def test_an_unknown_instprm_key_is_refused_with_the_key_in_the_message(tmp_path):
@@ -789,11 +791,11 @@ def test_an_unknown_instprm_key_is_refused_with_the_key_in_the_message(tmp_path)
         read_gsas2_instprm(write(tmp_path, INSTPRM + "alpha-7:0.0\n", "b.instprm"))
 
 
-@pytest.mark.parametrize("key", ["beta-q", "sig-q", "Z", "X", "Y"])
+@pytest.mark.parametrize("key", ["beta-q", "sig-q"])
 def test_a_non_zero_coefficient_with_no_published_law_is_refused(tmp_path, key):
-    """Beta-q, sig-q, Z, X and Y have no published TOF law, and the measured
-    ones have no slot or a shape gap (WP-2331), so a non-zero value is refused
-    by name."""
+    """Beta-q and sig-q have no published TOF law, and their measured laws
+    have no slot in the bank profile (WP-2331), so a non-zero value is
+    refused by name."""
     text = INSTPRM.replace(f"\n{key}:0.0\n", f"\n{key}:0.31\n")
     with pytest.raises(ValueError, match=f"{key} is 0.31"):
         read_gsas2_instprm(write(tmp_path, text, "b.instprm"))

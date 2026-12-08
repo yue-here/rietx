@@ -736,7 +736,7 @@ against GSAS-II's own reflection list (`docs/wp/2331-measure/`).
 
 | Program | What it does |
 |---|---|
-| rietx | Reads none of the five. `beta-q` and `sig-q` are refused naming the measured law and the missing bank-profile term. `Z`, `X`, `Y` are refused as before (`io/instrument_tof.py`, checked (source)) |
+| rietx | Reads `Z`, `X`, `Y` as `gam0`, `gam1`, `gam2` and reports it with the shape difference below (`GSAS2_INSTPRM_LORENTZ_READ`; settled 2026-12-08, WP-2331). `beta-q` and `sig-q` are refused naming the measured law and the missing bank-profile term (`io/instrument_tof.py`, checked (source)) |
 | GSAS-II 5.8.4 | γ = Z + X·d + Y·d² in µs, exactly rietx's `gam0 + gam1·d + gam2·d²`; β gains beta-q/d²; σ² gains sig-q·d (γ to 8.6e-6 µs, GSAS-II's own residual size term; β and σ² to ≤ 2e-14 relative; checked (run)). Its function-3 profile and rietx's differ by up to 3.3e-3 of peak height where γ carries about 40 % of the width, at 0.27 Γ on the rising edge, with every width equal (checked (run)) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 

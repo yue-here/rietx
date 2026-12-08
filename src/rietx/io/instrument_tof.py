@@ -169,16 +169,22 @@ read here is an *observed* subset, not a specification:
   ``alpha``→**alpha1** (GSAS profile function 3 has α = α₁/d, manual p. 148;
   alpha0 = 0), ``beta-0``, ``beta-1``, ``sig-0``, ``sig-1``, ``sig-2`` (the
   last three variance coefficients, used as written);
-* named but unmappable — ``beta-q``, ``sig-q``, ``Z``, ``X``, ``Y`` and the
-  constant-wavelength names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted
-  only at exactly 0 (reported as dropped) and refused otherwise.  Two of
-  these laws are now measured against GSAS-II 5.8.4's own simulation, which
-  is run and never read (WP-2331, ``docs/wp/2331-measure/``): ``beta-q``
-  adds beta-q/d² to β and ``sig-q`` adds sig-q·d to σ², and the bank profile
-  has a slot for neither, so their refusal says so.  ``Z``, ``X`` and ``Y``
-  measure as exactly γ's ``gam0``, ``gam1`` and ``gam2``; they stay refused
-  while the bank profile's Lorentzian shape and GSAS-II's differ by up to
-  3e-3 of peak height (the WP's handover);
+* mapped by a **measured** law: ``Z``→gam0, ``X``→gam1, ``Y``→gam2.  The
+  documentation gives no law for them, so the law was measured against
+  GSAS-II 5.8.4's own simulation, which is run and never read (WP-2331,
+  ``docs/wp/2331-measure/``): GSAS-II's Lorentzian FWHM is
+  γ = Z + X·d + Y·d² in µs, equal to its reflection list to 8.6e-6 µs over
+  d = 0.91-2.94 Å, each key alone at two values.  A non-zero one is reported
+  as ``GSAS2_INSTPRM_LORENTZ_READ``, which also says that the bank profile's
+  peak shape differs from GSAS-II's by up to 3.3e-3 of peak height where γ
+  is a large share of the width.  That gap is the profile's, not the keys':
+  ``gam-0..2`` read from a GSAS iparm carry it too;
+* named but unmappable — ``beta-q``, ``sig-q`` and the constant-wavelength
+  names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted only at exactly 0
+  (reported as dropped) and refused otherwise.  The first two laws are
+  measured the same way: ``beta-q`` adds beta-q/d² to β and ``sig-q`` adds
+  sig-q·d to σ², and the bank profile has a slot for neither, so their
+  refusal says so;
 * observed metadata ``Bank``, ``fltPath``, ``Azimuth`` are reported as
   dropped;
 * **any other key is refused, spelled out** — never read as zero.
@@ -267,10 +273,15 @@ _LEGACY_POINTER = (". An 8-coefficient type-1 block is the legacy LANSCE "
 
 #: .instprm keys mapped onto the schema.
 _INSTPRM_SOURCE = {"difC": "difc", "difA": "difa", "difB": "difb", "Zero": "tzero"}
+#: The Lorentzian keys, whose law was measured against GSAS-II 5.8.4's own
+#: simulation (WP-2331, ``docs/wp/2331-measure/``): γ = Z + X·d + Y·d² in µs,
+#: exactly the bank profile's gam0 + gam1·d + gam2·d².
+_INSTPRM_LORENTZ = {"Z": "gam0", "X": "gam1", "Y": "gam2"}
 _INSTPRM_PROFILE = {"alpha": "alpha1", "beta-0": "beta0", "beta-1": "beta1",
-                    "sig-0": "sig0", "sig-1": "sig1", "sig-2": "sig2"}
+                    "sig-0": "sig0", "sig-1": "sig1", "sig-2": "sig2",
+                    **_INSTPRM_LORENTZ}
 #: Named in the documentation but with no d-law (or no TOF meaning) published.
-_INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "Z", "X", "Y", "SH/L", "Polariz.", "Lam")
+_INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "SH/L", "Polariz.", "Lam")
 #: The two of those whose law was measured against GSAS-II 5.8.4's own
 #: simulation and has no slot in the bank profile (WP-2331,
 #: ``docs/wp/2331-measure/``: each key alone at two values, the law exact to
@@ -279,10 +290,6 @@ _INSTPRM_MEASURED_NO_SLOT = {
     "beta-q": ("beta-q/d² to β", "β = β₀ + β₁/d⁴ has no 1/d² term"),
     "sig-q": ("sig-q·d to σ²", "σ² = sig0 + sig1·d² + sig2·d⁴ has no term in d"),
 }
-#: The three whose law was measured as exactly the bank profile's γ terms
-#: (WP-2331: γ = Z + X·d + Y·d² in µs), still refused while the function-3
-#: shape differs from GSAS-II's by up to 3.3e-3 of peak height.
-_INSTPRM_MEASURED_SHAPE_GAP = {"Z": "gam0", "X": "gam1", "Y": "gam2"}
 _INSTPRM_METADATA = ("Bank", "fltPath", "Azimuth")
 
 
@@ -1041,7 +1048,8 @@ def read_tof_instprm(path: str | Path, *,
     the observed grammar and the keys the module docstring lists are read; any
     other key is refused with the key in the message, never read as zero.
     ``diagnostics``, when given, receives one ``GSAS2_INSTPRM_FIELD_DROPPED``
-    naming the keys read and not carried.
+    naming the keys read and not carried, and one ``GSAS2_INSTPRM_LORENTZ_READ``
+    naming each non-zero ``Z``, ``X`` or ``Y`` and the field it filled.
     """
     path = Path(path)
     items: dict[str, tuple[int, str]] = {}
@@ -1104,17 +1112,6 @@ def read_tof_instprm(path: str | Path, *,
                     f"(measured against its own simulation), and this "
                     f"package's bank profile {lack}, so a non-zero value is "
                     f"refused rather than dropped")
-            if value != 0.0 and key in _INSTPRM_MEASURED_SHAPE_GAP:
-                field = _INSTPRM_MEASURED_SHAPE_GAP[key]
-                raise ValueError(
-                    f"{path}: {key} is {value!r}: GSAS-II adds it to the "
-                    f"Lorentzian width γ = Z + X·d + Y·d² in µs (measured "
-                    f"against its own simulation), which is this package's "
-                    f"ProfileTOF.{field}, but the bank profile's peak shape "
-                    f"differs from GSAS-II's by up to 3e-3 of peak height "
-                    f"where γ is a large share of the width, so a non-zero "
-                    f"value is refused rather than read; set "
-                    f"ProfileTOF.{field} yourself to accept that difference")
             if value != 0.0:
                 raise ValueError(
                     f"{path}: {key} is {value!r}: its law is not published "
@@ -1139,6 +1136,19 @@ def read_tof_instprm(path: str | Path, *,
                            profile_tof=profile, **source_kw)
     except ValidationError as exc:
         raise ValueError(f"{path}: {exc}") from None
+    lorentz = [key for key in _INSTPRM_LORENTZ
+               if key in items and profile_kw[_INSTPRM_LORENTZ[key]] != 0.0]
+    if lorentz:
+        _note(diagnostics, "info", "GSAS2_INSTPRM_LORENTZ_READ",
+              f"{path.name}: "
+              + ", ".join(f"{key} = {profile_kw[_INSTPRM_LORENTZ[key]]!r} was "
+                          f"read as ProfileTOF.{_INSTPRM_LORENTZ[key]}"
+                          for key in lorentz)
+              + ". GSAS-II's Lorentzian width is γ = Z + X·d + Y·d² in µs, "
+                "measured against its own simulation. The bank profile's peak "
+                "shape differs from GSAS-II's by up to 3e-3 of peak height "
+                "where γ is a large share of the width.",
+              where=lorentz)
     if dropped:
         _note(diagnostics, "info", "GSAS2_INSTPRM_FIELD_DROPPED",
               f"{path.name}: {', '.join(dropped)} were read and not carried.",
