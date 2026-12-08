@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-12-08 — claimed by @ghostshift runner for #2081, #2077, #2075, #2076; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
+Milestone: structure-solution · Status: 🔄 2026-12-08 — the four solver defects #2081, #2077, #2075, #2076 fixed in PR #2108, one checkpoint-format question with Yue; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
@@ -289,6 +289,78 @@ cancelled run returns what it has.
   against the paper's text before they become constants.
 
 ## Handover log
+
+- **2026-12-08** — PR #2108, by a ghostshift runner. The four solver defects filed on
+  2026-12-07 and 12-08 are fixed (#2081, #2077, #2075, #2076). A cost built from a
+  structure that leaves a reflection with no intensity is now refused by name. Before,
+  its quadratic form silently carried no information there. A composition whose site
+  assignment has no free coordinate now lists that structure with its exact χ². Before,
+  the run raised before any search. A time-of-flight bank now reads as neutron in the
+  solve and in the refinement CIF. The CIF half was live: a TOF fit's CIF said x-ray.
+  A candidate space group the cost's reflection list cannot hold is refused before any
+  work, naming the remedy. Before, it got a wrong χ² and could lead the race. One
+  question is left for Yue, about the checkpoint format (below).
+  - *Done.*
+    - #2081 (option (a), read-only): `solve.cost._refuse_empty_columns` refuses
+      `ExtractionRefused("empty_column")` for an in-range reflection whose column
+      `omega_lines` would drop, on the solved phase and on a `"pawley"` nuisance phase.
+      It tests the drop's own condition, so a zero scale is caught beside |F|² = 0.
+      Every accepted cost is byte-identical (tested over the generic and blind arms).
+    - #2077: a search with `space.n_par == 0` is one `score:<group>[:a<i>]` unit,
+      `UnitKind` `"score"`, with `t_top`/`rng_seed` None. It is never raced or laddered.
+      Its candidate has `n_finders` 0 and no control evidence, ranked by χ² with the rest.
+    - #2075: `schemas.instrument.NEUTRON_SOURCE_KINDS` is the one set. The solve's
+      `Radiation`, the CW compile, both CIF exporter sites, the riding-H picker,
+      `exporters._dispersion` and `refine._species_fallback_diagnostics` read it.
+      The test compares each kind of the schema's source union with the compile's choice.
+    - #2076: `workflow._refuse_list_misfits`, called before `_searches`. A candidate
+      passes when every orbit the list merged lies inside one of its orbits, and every
+      reflection it allows over the list's d range (at the cost's own G*) is in the list.
+      Both are tested on operations in one cell, so a setting is judged by what it is.
+    - `/code-review high --fix` found two defects, both committed with a test or a
+      reason: the d range was read at `phase.cell` rather than the cost's G* (a 0.1 %
+      cell offset refused a group the list holds), and `merge_seed_results` listed a
+      pooled race or score unit as not run.
+  - *Settled for you* (blind decision check agreed with every pick):
+    - C1, #2081: refuse on the empty column, not only on |F|² ≤ 0. Grounds: fix the
+      class; the narrower test certifies a cost `omega_lines` still empties.
+    - C2, #2077: score a fixed assignment once and list it, rather than race it with a
+      constant J (which can cut chains still descending) or refuse it (drops the truth
+      at χ²/floor 1.0057). Grounds: the issue's acceptance and Rule 1's second kind.
+    - C4, #2075: one set read everywhere, rather than the solve alone or a refusal of
+      unchecked kinds. Grounds: Rule 5 Convention, a convention found wrong is changed
+      everywhere; the CIF sibling was live.
+    - C5, #2076: containment on operations, rather than refusing any group that differs.
+      Grounds: Rule 4; a higher-symmetry candidate on a lower list scores to 1.6e-14.
+    - C6, #2076: no further code for the race form. A multi-group race runs when the
+      caller passes a cost extracted on the lowest common list, which the refusal names.
+      Alternatives: refuse every multi-group race until S9, or build the form inside
+      `solve_structure` (a new signature, S9's work). Grounds: the WP's non-goal and
+      Rule 5 Direction. This does not rule on #677 item 3, which stays Mike's proposal
+      with its open questions with Yue.
+  - *Question for Yue* (stored-format trigger): the checkpoint and the merged
+    `SolutionResult` JSON now may hold a `"score"` record with `t_top` and `rng_seed`
+    null. The format string stays `rietx-solve-checkpoint/1` (option (a)), since no
+    release has written the format and no old file can hold a fixed assignment (old code
+    raised first). The alternative (b) bumps it to `/2`, which `workflow.py`'s own rule
+    ("a change to what it holds is a new string") asks for; the first shipped string
+    would then be `/2` and `docs/releases/unreleased/1262.new.md` needs editing. Answer
+    (a) or (b).
+  - *Measured* (`[dev]` venv, macOS arm64): `{Sr:1, O:1}` in P4/m: 12 score units,
+    truth at χ²/floor 1.0057, 0.2 s. `{Sr:1, O:2}`: 20 score units and a race over 8,
+    5.6 s. Two free-only compositions give the same `comparable_json` sha256 on this
+    branch and on main. #2076: P4/m truth scores 1.44 × floor on a P4/mmm list against
+    1.008 on a P1 list; both are now refused or run as the containment says.
+    Fast suite on the final tree: still running at the pause; counts to follow.
+  - *Not generalised:* symmetry-equivalent fixed assignments (origin shifts) are listed
+    as separate candidates with equal χ² (the affine-normaliser reduction is a non-goal).
+    The CW-only TOPAS and FullProf writers keep their `neutron_cw` tests, since each
+    refuses a TOF source. `strategy/magnetic.py` is Mike's path.
+  - *For S9* (space-group competition): the refusal steers callers into nested-group
+    races, and on χ² alone the subgroup ranks first (Mike measured P2₁ over P2₁/c on 8 of
+    8 seeds, #2076). A cross-group pick needs its penalty before any `best_or_none`.
+  - Next: Yue answers the C3 question. Then the open tasks above, the grade and the
+    defaults first.
 
 - **2026-12-07** — PR #1262, S2b, merged at 23:59Z on 2026-12-06 as `1f57c0a7a`, after
   six review rounds and a merge gate. A caller can now run the direct-space solver end to
