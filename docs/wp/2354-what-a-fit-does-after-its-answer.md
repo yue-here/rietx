@@ -1,0 +1,256 @@
+# WP-2354 — What a fit does after its answer, and what it costs
+
+Milestone: unscheduled · Status: 🔄 2026-12-08 — measured on six fits; one default change waits on the maintainer (handover entry)
+Track: A long run is not one fit
+Depends on: —
+Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
+
+## Goal
+
+Every piece of work a default `Refinement.fit()`, `refine()`, joint fit or
+series does after its least-squares answer is listed, with what it changes
+for a user and what it costs. Each piece that refits, solves or
+re-evaluates the model for a report or the record either earns its place or
+goes off by default, by the maintainer's decision.
+
+## Context
+
+**The question** (Yue, 2026-12-08, verbatim): "The one thing we don't want to
+do is spend more time in a fit on this. More broadly, can you check that we
+aren't spending any extra time on this kind of stuff after the proper fits
+for bookkeeping things?" It came from WP-2232's decision D2, where the options
+that needed refits were ruled out.
+
+No open WP owned this. WP-1335 owns the cost of `ref.report()` and
+`stage_reports=True`, both opt-in. WP-2317 owns the cost of the solves
+themselves. This WP owns what a default fit does around and after its solves.
+
+**Three classes.** (A) is part of the fit's accuracy: it can move a refined
+value or an esd. (B) is report content or the record, and evaluates nothing.
+(C) is report content or the record, and does refit, solve or re-evaluate the
+model. The question is about (C).
+
+**How it was measured.** A probe wrapped the package's callables at run time
+with `perf_counter` accumulators and changed no code. Each call was charged to
+the nearest enclosing wrapped call, so a model evaluation inside the profile
+refits is charged to the refits and not to the stage. The wrapped callables:
+`Refinement.fit`, `_fit_pass`, `_run_plan`, `_run_stage`, `_solve_stage`,
+`_record`, `_stamp`, `_final_compile`, `_freeze_answer`, `_note_refit_key`,
+`_prepare_table`; `refine.run_least_squares`, `_answer_significance`,
+`check_guards`, `window_loss`, `_build_result`, `_apply_esds`,
+`_compile_for`, `geometry_table`, `_tick_rows`, `data_support`;
+`parameter_interval.attach_stationary_intervals`; `runs.attach`, `runs.prune`,
+`RunRecorder.write_snapshot`, `.write_summary`, `.close`;
+`CompiledModel.evaluate`, `.evaluate_with_background`, `.background`; and the
+joint and series twins (`JointRefinement.fit`, `_run_plan`,
+`_final_compiles`, `_build_result`, `_stage_end_rows`,
+`joint.run_multi_least_squares`, `_joint_answer_significance`,
+`SequentialRefinement.fit`). A cProfile pass on each fit confirmed which
+callees carry the time.
+
+The six fits, each from the suite's data (`tests/data/README.md`):
+
+| fit | data | plan | fitted channels | solves |
+|---|---|---|---|---|
+| `srm660c` | NIST SRM 660c LaB₆, lab Cu Kα | `viz.compare`'s NIST protocol | 5 332 | 7 stages + closing |
+| `nac` | 11-BM NAC + CaF₂ | `mccusker_default` + Biso (`viz.compare`) | 22 003 | 6 stages + closing |
+| `magwidth` | synthetic MnF₂ with a planted magnetic width (`test_magnetic_width.py`) | `magnetic_width` preset | 2 640 | 3 stages |
+| `stationary` | synthetic one-site Pnma moment on the symmetry direction (`test_stationary_moment_angle.py`, seed 2) | the magnetic solve's stages | 2 440 | 3 stages + closing |
+| `joint` | mg090: 11-BM X-ray + BT-1 neutron (`test_acceptance_wavelength.py`) | `mccusker_structural` | 44 001 + 3 001 | 11 stages + closing |
+| `series` | CuCr₂O₄ ramp, four frames 98.9-134.0 K (`test_series_preset_ramp.py`) | `series_sample_refine`, then one `warm_refit` stage a frame | 12 799 a frame | 4 + 1 + 1 + 1 |
+
+The closing stage is off in a default plan (WP-2222). Four of these fits
+declare it, as their protocols do. It is an accuracy stage and is reported in
+its own row.
+
+Each fit ran three times with telemetry on (`RIETX_TELEMETRY` unset, the
+default) and three times with it off (`RIETX_TELEMETRY=0`), interleaved, each
+in a fresh process. A first warm-up pass is not counted.
+
+**The inventory.** Seconds are the range over every run of every fit the row
+applies to. The share is of that run's own fit wall time, so it survives the
+machine's load better than the seconds do. The machine was a shared arm64 Mac
+running other sessions' suites (load average 30-40), so one fit's seconds
+moved 2-6× between repetitions. Read the shares. Telemetry rows come from the
+telemetry-on runs, every other row from the telemetry-off runs. The
+`stationary` fit's per-stage rows are left out of the ranges, since its
+interval refits run the same per-stage code 88 times.
+
+| item | what it does | moves a value or esd a user reads? | class | on by default? | seconds | share of fit |
+|---|---|---|---|---|---|---|
+| closing stage | one more solve at 0.1 % windows, everything the plan freed | yes | A | no (WP-2222); `lab_calibrate` and a declared `closing_window_tol` | 0.13-0.70 | 13.2-21.5 % (`srm660c`, `nac`) |
+| second solve after a release or collapse; window re-solve | re-solves a stage whose phase support or frozen windows moved | yes | A | yes, when it fires | 0 | did not fire on `srm660c`, `nac`, `magwidth`, `series` (solves = stages) |
+| `window_loss`, each stage | what the frozen windows drop at the answer; gates the window re-solve, `WINDOW_LOSS` | yes (through the re-solve) | A | yes | 0.02-0.34 | 1.3-7.1 %; joint 1.7-2.8 % |
+| `_answer_significance`, each stage | phase support at the answer; decides the hold, release and collapse | yes | A | yes | 0.003-0.21 | 0.3-4.3 %; joint 4.0-5.4 % |
+| `check_guards`, each stage | correlations, background absorption, soft modes, bound tests, from the solve's Jacobian | no (diagnostics, `at_bound`) | B | yes | 0.02-1.02 | 3.2-6.6 % |
+| `_record`, each stage | the history node: a state snapshot and its metrics | no | B, with one evaluation (C2) | yes (`Refinement`; `refine()` has no history) | 0.004-0.10 | 0.4-2.0 % |
+| `_build_result` | assembles the result: statistics, ticks, QPA, microstructure, bond geometry, every answer diagnostic | no (it reports them) | B, with one evaluation (C2) | yes | 0.05-2.04 | 5.7-15.7 %; joint 1.7-4.6 % |
+| of which `geometry_table` | bond distances and angles, esds through the whole covariance | no | B | yes | 0.02-0.57 | 1.9-7.7 % |
+| `_apply_esds`, `_freeze_answer`, `_stamp` | writes esds onto the models, freezes the answer for re-fit detection, stamps the node id | no | B | yes | 0.002-0.21 | 0.2-2.6 % |
+| `_note_refit_key` | the key a later `fit()` reads to run a one-stage re-fit | no | B | yes | 0.003-0.11 | 0.3-1.7 %; 2.3-11.8 % on `magwidth` (0.3-0.9 s fits) |
+| telemetry: `write_snapshot`, each stage | the live view's picture of the stage | no | B | yes | 0.02-0.54 | 1.5-11.7 % (WP-1413's charge) |
+| telemetry: `write_summary`, `close` | the run's termination view and status | no | B | yes | 0.007-0.14 | 0.0-4.3 %; 14.5-16.8 % on `magwidth` |
+| telemetry: `attach`, retention `prune` | the run directory; the age-and-size sweep, once a process | no | B | yes | 0.001-0.04 | 0.0-2.1 % |
+| **C1** automatic profile intervals | a profile of refits for each moment angle the stationary test left out, and for that site's modulus (27-32 refits a row here) | no; adds `RefinedParameter.interval` and rewrites `MOMENT_ANGLE_STATIONARY` | C | yes, on a magnetic fit whose stationary-angle test passed | 29.1-56.1 (88 refits) | 95.8-97.9 % of `stationary`, i.e. 23-46× the rest of that fit (0.85-2.4 s) |
+| of which each refit's whole result | `_build_result` and `_freeze_answer` inside every refit, read only for χ² | no | C (C1a) | as C1 | 8.9-17.6 | 29-31 % of the interval time |
+| **C2** duplicate evaluations | stage Rwp and node metrics evaluate the same frozen model at the same values; `_final_compile` and `_build_result` evaluate the fresh one twice | no | C | yes | 0.001-0.33 | 0.1-2.8 % together |
+| **C3** `_final_compile`, joint `_final_compiles` | a fresh compile at the answer for `y_calc`, Rwp and χ² (#272) | Rwp, χ² and `y_calc` only | C | yes | 0.01-2.08 | 1.3-5.8 %; joint 3.1-6.9 %; `magwidth` 5.2-13.7 % |
+| **C4** exchangeability scan | one evaluate-only Jacobian on the answer stage for `result.identifiability.exchanges` | no | C | yes | 0.001-0.22 | 0.1-2.7 % (one cProfile run per fit; not on a joint fit) |
+| joint `_stage_end_rows` | each stage's pooled and per-pattern Rwp | no | C | yes | 0.07-0.33 | 0.3-0.9 % |
+
+**Where a default fit spends after its last solve.** From the end of the last
+stage to the return: 10.3-13.3 % of `srm660c`, 12.3-17.1 % of `nac`,
+20.3-23.3 % of `magwidth`, 1.8-4.7 % of `joint`, 8.2-9.5 % of `series`, all
+telemetry off. On `stationary` it is 96.4-98.1 %, the automatic intervals.
+Telemetry adds 13-22 % on `srm660c`, `nac` and `magwidth`, 1.5 % on the
+series and under 1 % on the joint fit. Most of it is the per-stage snapshot
+WP-1413 measured and left in place, and the summary on a sub-second fit.
+
+**Before the first solve** (not asked about, noted for completeness): the
+opening diagnostics take 6.3-10.2 % of `srm660c` and `nac`, under 4.2 % of
+the others. On these two most of it is `DISPERSION_NEGLECTED` reading the
+anomalous-scattering table, since both protocols decline dispersion; with
+dispersion on, the default, the compile reads the same table.
+
+**What a default fit does not do.** No default path builds a `FitReport`.
+No Layer-2 suggestion, verify stage, rival fit, extinction screen or Pawley
+validation runs; the run recorder writes `str(result)` and never
+`ref.summary()` (cProfile: `build_report` zero calls on all six fits).
+`stage_reports` is off. `replay` is never called. The closing stage is off
+by default since WP-2222; only `lab_calibrate` and callers who set
+`closing_window_tol` run it, and it is (A). A series runs no extra solve by
+default: `direction="forward"`, `verify_steps=0`, and the escalation ladder
+fires only on a rejected pattern. Its own overhead outside the per-pattern
+fits was 0.12-0.28 s, 0.6-1.5 % of the series.
+
+## Non-goals
+
+- The cost of `ref.report()` and `stage_reports=True` (WP-1335).
+- The cost of the solves, the compiles and the Jacobians (WP-2314, WP-2317).
+- Telemetry's snapshot cost was ruled on in WP-1413 (a ratio is the wrong
+  test for a small absolute charge; thinning is the maintainer's call). This
+  WP re-measures it and asks nothing new about it.
+
+## Tasks
+
+The (C) items, each with what a user would lose if it went off by default.
+
+- [x] Measure the inventory on six fits (this entry's table).
+- [ ] **C1. Automatic profile intervals** (`attach_stationary_intervals`,
+      WP-2002 B2; the modulus half ruled by Mike on #1075). Runs only on a fit
+      whose stationary moment-angle test passed. Two changes, separable:
+  - [ ] C1a. Stop each interval refit building a whole `RefinementResult`. The
+        refit reads only `r.statistics` (`parameter_interval._walk`'s
+        `data_chi2(r.statistics)`), and `_final_compile` is what those
+        statistics come from, so it stays. Bond geometry, data support, ticks,
+        QPA and the answer freeze are built and dropped on every refit.
+        Measured: 29-31 % of the interval time (8.9-17.6 s on the `stationary` fixture). No number moves. A user loses
+        nothing. Speed-only, so Claude's call (Rule 5, *Arithmetic accuracy*;
+        Yue 2026-11-27).
+  - [ ] C1b. Make the intervals opt-in. **Waits on the decision in the
+        handover entry.** A user would lose: an angle row with no esd carries
+        no `RefinedParameter.interval` until `ref.profile_interval(...)` is
+        called, the modulus of such a site loses its interval beside the
+        conditional esd, and `MOMENT_ANGLE_STATIONARY` quotes no interval and
+        names `profile_interval` instead (the pointer form WP-2060 built before
+        Mike's ruling).
+- [ ] **C2. The duplicate evaluations at the answer.** Per stage, the stage's
+      Rwp (`StageResult.rwp`, `_solve_stage`) and the history node's metrics
+      (`_record`) evaluate the same frozen model at the same values. After the
+      plan, `_final_compile` evaluates the frozen model there a third time for
+      `FROZEN_COMPILE_STALE`, and evaluates the fresh compile once more, which
+      `_build_result` then evaluates again for `y_calc`. Five evaluations where
+      two give every number. Measured: 0.1-2.8 % of a fit together. Compute each once and hand
+      it on. A user loses nothing (the numbers are bit-identical by
+      construction). Claude's call.
+- [ ] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
+      `result.y_calc`, Rwp and χ² describe the model a reader rebuilds from
+      `result.parameters` (#272: 1.38 % of χ² on Si SRM 640c). Off, a user
+      would read statistics of the last stage's frozen windows. Measured:
+      1.3-5.8 % of a single fit, 3.1-6.9 % of the joint fit.
+- [ ] **C4. The exchangeability scan** (`check_guards(scan_exchangeability=True)`
+      on the answer stage, WP-1056). One evaluate-only Jacobian at the answer
+      for `result.identifiability.exchanges`, which names a held parameter the
+      fitted ones could imitate. Off by default, that evidence would come only
+      from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
+      otherwise; it is the cheapest (C) item.
+- [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
+      change no output.
+
+## Acceptance
+
+C1a and C2 each land with a test that a fit's result is bit-identical with
+and without the change, and the probe's numbers re-measured on the same six
+fits. C1b lands only on a recorded ruling.
+
+```sh
+.venv/bin/python -m pytest tests/test_stationary_moment_angle.py tests/test_history.py -q
+.venv/bin/python -m pytest tests/test_docs_consistency.py -q
+```
+
+## References
+
+- WP-1335 (the report's cost), WP-1413 (the snapshot's cost), WP-2002 (B2,
+  the stationary angle's interval), WP-2060 and #1075 (the modulus interval,
+  ruled by Mike), WP-2222 (closing stage off by default), WP-2232 (D2, where
+  the question came from), WP-2317 R7 (the window re-solve).
+
+## Handover log
+
+### 2026-12-08 — the inventory, and one question
+
+A default single-pattern fit spends 8-23 % of its time after its last solve,
+and a joint fit 2-5 %. Almost all of that is assembling the result and
+writing the record, which evaluate nothing. The work that does refit or
+re-evaluate after the answer is small: 3-9 % of the non-magnetic fits and the
+joint fit, and 12-17 % of the sub-second magnetic-width fit. Most of it is the
+fresh compile that makes the reported Rwp true.
+The exception is large. On a magnetic fit where a moment sits on a symmetry
+direction, the automatic profile intervals cost 23-46 times the fit itself
+(88 refits, 29-56 s, on a fit of 1-2 s). About 30 % of that is each refit
+building a whole result it never reads. Removing that waste changes no number
+and is queued here. Whether the intervals stay on by default at all is the
+decision below.
+
+*Done.* Measured six fits (table above), three runs each with telemetry on and
+off, on a loaded machine. No code changed. The probe wrapped callables at run
+time; its method is in Context. Filed as a new WP: WP-1335 owns the opt-in
+report's cost and WP-2317 the solves, so no open WP owned this. Renumbered
+from 2353 to 2354 before the PR, since #2112 took 2353. PR #2115.
+
+*Measured* (macOS arm64, `.venv` `[dev]`, numpy backend, compiled tier on,
+rietx 1.14.0.dev0 at `1adfa04ab`; load average 30-40 from other sessions, so
+seconds varied 2-6× between runs and shares are the figures to read). See the
+table. Two findings beyond the table: the stage Rwp and the history node
+evaluate the same model at the same values on every stage, and the fresh
+compile is evaluated twice after the plan (C2). No default fit builds a
+`FitReport`, a stage report, a Layer-2 suggestion or a replay.
+
+*Settled by Claude.* C1a and C2 are speed-only and move no number, so they
+are Claude's to land under Rule 5's *Arithmetic accuracy* and Yue's
+2026-11-27 ruling. C3 and C4 stay on: C3 is what makes the reported Rwp and χ²
+describe the returned parameters (#272), and C4 costs at most 2.7 % for
+evidence the report otherwise lacks.
+
+*Decision for the maintainer (C1b).* **Should the automatic profile intervals
+stay on by default for magnetic fits?** What it is: when a moment angle ends
+on a direction the symmetry fixes, its esd cannot be read, so the fit walks
+that angle and refits at each step to find where χ² rises by the cut. The
+fixed angles and the modulus of the site get an interval beside the value.
+The refined values and esds do not change. Cost: 29-56 s on the fixture,
+23-46 times the 1-2 s fit, 96-98 % of the call. After C1a, about 70 % of
+that remains. Options: (a) keep them on after C1a; (b) make them opt-in, with
+`MOMENT_ANGLE_STATIONARY` naming `ref.profile_interval(...)` as the next call,
+the form WP-2060 built before Mike's ruling. The trigger: it changes what a
+default does for every magnetic user. Routing: the stationary angle's
+interval was ruled under WP-2002 B2, and the modulus interval by Mike
+on #1075 (2026-11-04/05), and magnetic-path defaults are Mike's under the
+2026-11-04 split. So the question is whether to send it to Mike (a draft
+comment is in the shift's scratch, `post-fit-timing/drafts/`), or whether
+your 2026-12-08 principle ("not spend more time in a fit") rules it directly.
+Lean: (b), a lean and not a clear call. The crux is whether a magnetic user
+reads the interval on most fits. If they do, (a) after C1a is the better
+default; nothing measured says how often they do.
+
+*Next.* Land C1a, then C2, each with a bit-identity test (Acceptance). Then
+C1b once ruled.
