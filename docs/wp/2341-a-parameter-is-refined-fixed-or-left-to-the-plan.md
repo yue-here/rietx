@@ -1,4 +1,4 @@
-# WP-2340 — A parameter is refined, fixed or left to the plan, and the model says which
+# WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
 Milestone: unscheduled · Status: ⬜
 Depends on: —
@@ -41,7 +41,7 @@ Each feature since then patched that one gap in its own way:
 | GUI Plan tab (WP-1208) | lists ticked rows the plan drops as `set_aside` | a tick may do nothing |
 
 The eleven separate reasons a row does not move, the practice survey of six programs and the
-options weighed are in `2340-design/refine-flag-design.md` (written 2026-12-06, copied here
+options weighed are in `2341-design/refine-flag-design.md` (written 2026-12-06, copied here
 from PR #2041's branch so it reaches `main`). Its option D is what Yue ruled for. Two of its
 claims are corrected below: "one field replaces the registers" (§ Rows that have no
 `Parameter`) and its migration sentence (D3).
@@ -113,7 +113,7 @@ takes no setting. Task A2 lists every row kind against these classes before any 
 
 All on development data: the package was developed on these files, so the numbers show the
 size of an effect and validate nothing. macOS arm64, worktree venv, CPython 3.12, `main` at
-`deeeaac4b`. Scripts and outputs are in `2340-measure/`.
+`deeeaac4b`. Scripts and outputs are in `2341-measure/`.
 
 **What the trap costs** (WP-2335, 2026-12-05, NAC 11-BM, 2-24°). Fixing the zero shift and
 calling `fit()` refines it to −0.000242(71)° and moves cell a from 10.251394(20) to
@@ -187,7 +187,7 @@ Occupancy, a free wavelength, rigid-body rows, named variables are placed by no 
 
 ### Practice
 
-`2340-design/practice-draft.md`, to be moved into `docs/practice.md` by task A1. In TOPAS,
+`2341-design/practice-draft.md`, to be moved into `docs/practice.md` by task A1. In TOPAS,
 GSAS-II and FullProf the user's mark lives in the model file and no step of the program frees
 a parameter the user fixed. GSAS-II and FullProf deliver a loaded calibration fixed. MAUD's
 wizard re-frees user fixes, as rietx does today. No surveyed program has a plan that rewrites
@@ -435,7 +435,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 
 ### Part A: the setting, the table and the fit
 
-- [ ] A1. Move `2340-design/practice-draft.md` into `docs/practice.md` as its own section.
+- [ ] A1. Move `2341-design/practice-draft.md` into `docs/practice.md` as its own section.
 - [ ] A2. Inventory, written into this file before any schema change.
       (a) Every row kind `ParameterTable` builds, classed as its own `Parameter`, derived
       from sources, a plain boolean (`rotation_vary`, `BodyTorsion.vary`, `Moment.vary`), a
@@ -551,7 +551,7 @@ measured number.
 ## References
 
 - McCusker, Von Dreele, Cox, Louër & Scardi (1999), J. Appl. Cryst. 32, 36-50: the stage order.
-- `2340-design/refine-flag-design.md`: the map, the survey and the options, 2026-12-06.
+- `2341-design/refine-flag-design.md`: the map, the survey and the options, 2026-12-06.
 - WP-2335 and PR #2041: the measurement of the trap and the hold-based fix this replaces.
 - WP-1435 (hold), WP-1208 (a plan replaces the flags), WP-2300 (`Declaration`), WP-1301
   (the package's per-stage hold).
@@ -573,7 +573,7 @@ measured number.
   with a setting on the model that spans readers, series, joint fits and the GUI and changes
   the stored format. WP-2335 closes into this WP under D7.
   - **Done.** The 2026-12-06 write-up checked against `main` at `deeeaac4b` and copied to
-    `2340-design/`. Yue ruled for the setting on the model. Two measurements run
+    `2341-design/`. Yue ruled for the setting on the model. Two measurements run
     (§ Measurements). The plan written, reviewed by two clean agents, and revised.
   - **Changed by the measurement.** The session's first pick for D1 was "the plan's own
     stage, or else the last stage". The nine-case test showed the last stage fails when the
