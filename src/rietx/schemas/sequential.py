@@ -257,6 +257,25 @@ class SeriesEntry(Base):
     #: document written before the field.  Written by
     #: ``SequentialRefinement._chain`` through ``sequential._held_values``.
     held_values: dict[str, float] | None = None
+    #: How far this pattern's data would move each held path if it were
+    #: freed, in esds (WP-2336), keyed as :attr:`held_values` is.  One
+    #: Gauss-Newton step from the kept answer, every free parameter refitted
+    #: with it, over the esd the freed fit would quote: the shift/esd of that
+    #: fit's first cycle (McCusker et al. 1999 §7), and the signed square root
+    #: of Rao's (1948) score statistic over χ²_red.  Signed, so a calibration
+    #: that drifts reads as a trend along the series.  Each path is scored
+    #: alone, the other held paths still held.  The esd of every free
+    #: parameter on this pattern is conditional on the held values, and this
+    #: says whether the data agree with them: a value far beyond 1 means the
+    #: held value no longer fits this pattern, and freeing it is the next
+    #: call to make.  No threshold and no code (series rule 5).  ``None``
+    #: where nothing was held and in a document written before the field; a
+    #: path maps to ``None`` where a freed fit could not move it (locked,
+    #: tied, force-fixed by the mode) or would quote no esd for it (no
+    #: gradient, or absorbed by the free set).  Written by
+    #: ``SequentialRefinement._chain`` through
+    #: ``Refinement._held_shift_over_esd``.
+    held_shift_over_esd: dict[str, float | None] | None = None
     #: This pattern's own dot-path for each path of the entry that the series
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering
