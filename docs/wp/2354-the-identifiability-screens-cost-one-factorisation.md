@@ -1,4 +1,4 @@
-# WP-2350 — the identifiability screens cost one factorisation and one pass over the pairs
+# WP-2354 — the identifiability screens cost one factorisation and one pass over the pairs
 
 Milestone: unscheduled · Status: ⬜
 Track: A large cell

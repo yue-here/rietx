@@ -1,6 +1,6 @@
 # WP-2347 — a cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size
 
-Milestone: unscheduled · Status: ✅ 2026-12-08 — the audit has owners (WP-1335, 2348, 2349, 2350), each fix lands with its own guard, and the bench times a session up a ladder of sizes; no level is set and nothing guards against a new site
+Milestone: unscheduled · Status: ✅ 2026-12-08 — the audit has owners (WP-1335, 2349, 2353, 2354), each fix lands with its own guard, and the bench times a session up a ladder of sizes; no level is set and nothing guards against a new site
 Track: A large cell
 Depends on: —
 
@@ -215,10 +215,10 @@ common paths.*
 |---|---|---|---|---|
 | A1 | `report/strain.py:190 _strain_errors` | 4 dense `gelsd` on an npts × 2·n_refl design per phase: O(npts·n_refl²) time, about 3·npts·2·n_refl·8 B memory → overlap-cluster solves, or banded or sparse QR | every `report()`, ×stages under `stage_reports=True` | WP-1335 (folded 2026-12-08) |
 | A2 | `model/forward.py:381 window_fwhm_mult` at `schemas.plan.CLOSING_WINDOW_TOL = 1e-3` | a pure Lorentzian window of ±318 FWHM (k = 1/(π·tol)), a mean window of roughly 38 % of the pattern: O(n_refl·n_points) → an O(FWHM) core plus an analytic or coarse-grid far tail | every report (`report/__init__.py:249 _reading_models` compiles a closing twin), `predict()`, simulation, `seed_phase_scales`, a closing stage | WP-1335 (folded 2026-12-08), WP-2222 is the closing stage's default |
-| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | WP-2348 (filed 2026-12-08) |
+| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | WP-2353 (filed 2026-12-08) |
 | A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | WP-2349 (filed 2026-12-08) |
-| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | WP-2350 (filed 2026-12-08) |
-| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | WP-2350 (filed 2026-12-08) |
+| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | WP-2354 (filed 2026-12-08) |
+| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | WP-2354 (filed 2026-12-08) |
 
 *Tier B: seconds to minutes, on narrower paths.*
 
@@ -305,9 +305,9 @@ single `set_vary` call (same free set).
 
 - [x] **1. Hand off the inventory** (2026-12-08).
   - A1 and A2 are folded into WP-1335.
-  - A3 is WP-2348, A4 is WP-2349, and A5 + A6 are WP-2350, which carries
+  - A3 is WP-2353, A4 is WP-2349, and A5 + A6 are WP-2354, which carries
     Tier C's triple `eigh` as a note. Each restates its row of § The guard,
-    site by site. WP-2348 and WP-2349 each write the ladder their before and
+    site by site. WP-2353 and WP-2349 each write the ladder their before and
     after needs.
   - WP-2341 and WP-1460 rewrite two of the same functions for other reasons.
     Each carries an `### Inherited` line pointing at the fix WP.
@@ -341,7 +341,7 @@ single `set_vary` call (same free set).
 
 - A3, A4 and A5 + A6 each have an owner WP whose text carries its guard row,
   and the index shows them. WP-1327 and WP-2328 carry their line. (Met
-  2026-12-08: WP-2348, WP-2349, WP-2350.)
+  2026-12-08: WP-2353, WP-2349, WP-2354.)
 - `bench_refinement.py --session --sweep --cases bigcell-structural` prints
   seconds per call per size for the large-cell ladder, and one idle run's
   table is in a handover entry.
@@ -499,8 +499,8 @@ went by `docs/rulings.md` § Triggers alone).
   second rewrite's "two questions for the maintainer" should have gone
   through the funnel first.
 
-*Task 1, the same session.* Filed WP-2348 (A3, P2), WP-2349 (A4, P3) and
-WP-2350 (A5 + A6, P3) after reading the Goal and Tasks of every open WP a
+*Task 1, the same session.* Filed WP-2353 (A3, P2), WP-2349 (A4, P3) and
+WP-2354 (A5 + A6, P3) after reading the Goal and Tasks of every open WP a
 `grep` put near them. None owns a cost. WP-2341 rewrites `_prepare_table`'s
 restore and the verbs, and WP-1460 rewrites `_correlation_findings`, each
 for what the thing means; each now carries an Inherited line. A4's
@@ -542,6 +542,12 @@ fixed, none declined.
   `size_sweep.py` with no argument raised `IndexError`, and a stray blank
   line.
 
+*Renumbered at the handover.* The table-rebuild WP was filed as 2348 and the
+screens WP as 2350. By the handover `main` held another WP-2348 and an open
+pull request (#2109) another WP-2350, so they are WP-2353 and WP-2354, here
+and in every file that cites them. This branch's commits before the
+renumbering name the old numbers.
+
 *Audit of what the session declared.* One rulebook paragraph, in
 `tests/CLAUDE.md` § Budgets in tests: a rule, its reason and this WP as the
 pointer. No physics, no result field, no diagnostic code, nothing in the
@@ -564,19 +570,19 @@ interleaved, the same platform and venv as above, idle at the start,
 - `summary()` costs a report again, since it builds its own unless handed
   one (`summary(report=)`, issue #251).
 - The table, `parameters()` and `set_vary` are flat on this axis. A3 grows
-  with free paths and rigid bodies, which WP-2348's ladder will vary.
+  with free paths and rigid bodies, which WP-2353's ladder will vary.
 - The fit is slowest at 50°, as in the by-part table above. Not looked into.
 
 *The maintainer's word on the guard* (2026-12-08): "I think it's fine
 without the Guard." No mechanism watches for a new site, and none is owed.
 
 *Next.* This WP is closed. In order:
-1. WP-2348 (a verb rebuilds the table a fixed number of times). It is the
+1. WP-2353 (a verb rebuilds the table a fixed number of times). It is the
    only site a user meets on every verb, and its guard is a call count that
    needs no ladder.
 2. WP-1335's report cost, which the ladder above shows passing the fit at
    90°. Its window question needs its Rule 5 answer first.
-3. WP-2349 and WP-2350, in either order.
+3. WP-2349 and WP-2354, in either order.
 A fix off the ladder's axis (free paths, rigid bodies, phases) adds the
 ladder its before and after needs.
 

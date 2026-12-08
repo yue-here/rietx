@@ -1,4 +1,4 @@
-# WP-2348 — a verb rebuilds the table a fixed number of times, whatever is free
+# WP-2353 — a verb rebuilds the table a fixed number of times, whatever is free
 
 Milestone: unscheduled · Status: ⬜
 Track: A large cell
