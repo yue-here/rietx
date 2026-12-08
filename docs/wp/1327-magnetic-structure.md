@@ -1,6 +1,6 @@
 # WP-1327 — a magnetic structure: state it, refine it, report what the powder cannot see
 
-Milestone: magnetic · Status: 🔄 2026-11-24 — every task has landed or is in review: PR #1731 turns the exact angle columns on in the solve path, as issue #1404's ruling describes; closing the WP is the maintainer's once it merges
+Milestone: magnetic · Status: 🔄 2026-12-07 — every task has landed: PR #1731 (the exact angle columns in every solve, issue #1404's ruling) and PR #1908 (the flat-moment hold at a moved cell angle, #1907's first half) merged 2026-12-07; closing the WP is the maintainer's, and a close must place the open `### Inherited` items
 Depends on: 1326 (the satellite reflection list)
 Priority: P2 2026-09-23 — the open milestone's core; the moment and its hold start without 1326's list
 
@@ -140,6 +140,15 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-08, from [2308](2308-the-extinction-symbols-against-published-space-groups.md):
+  the Moussa question is not settled by WP-2308's.** WP-2308 brought the maintainer whether a
+  published space group from another specimen validates under Rule 2. A blind check found
+  the Moussa case differs in two ways, so his answer there does not carry over unread. A
+  moment depends on the specimen (oxygen content moves LaMnO₃'s magnetism), where a space
+  group of a stable phase does not. And Moussa's value is a powder refinement under the same
+  kind of magnetic model, so it can share the model's error (Rule 2's test for a reference
+  that only verifies). Placing the LaMnO₃ row stays Mike's under the magnetic-path trigger.
+
 - **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
   that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
   (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
@@ -152,11 +161,17 @@ rule above applies to the form factors.
   `MOMENT_UNSUPPORTED` for a modulus measured to 0.5 %. Two expectations: (1) the hold
   acts whatever cell parameter the stage frees; (2) a singular covariance along a flat
   rotation is reported beside `FLAT_DIRECTION`, never as `MOMENT_UNSUPPORTED`. PR #1908
-  (mustachefeeling, open) does (1) by rebuilding the frame at the answer's cell
+  (mustachefeeling, merged 2026-12-07 as `08459ea8e`) does (1) by rebuilding the frame at the answer's cell
   (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
   shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
   1e-6 constant are as the issue names them; the NiO table was not re-run. Both
-  expectations are magnetic-path calls, so Mike's under #1075.
+  expectations are magnetic-path calls, so Mike's under #1075. *Re-run
+  2026-12-08 at `be05e4760`* (macOS arm64, `[dev]`, the issue's script): all
+  four arms hold `dof2`, |m| 1.9434-1.9436 ± 0.0082 μB (1.9416 ± 0.0113 for the
+  `a`-only arm at seed 60.002), and none fires `FLAT_DIRECTION` or
+  `MOMENT_UNSUPPORTED`. So (1) holds on `main`, and no arm of the script reaches
+  (2). The issue stays open for (2): closing it would decide a magnetic
+  diagnostic, which is Mike's, and he left it open after #1908.
 
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
@@ -199,6 +214,8 @@ rule above applies to the form factors.
   numbers run on the PR's head, so they were not re-run in this triage. On main at `541f0daf7`
   there is no `moment_angles` keyword yet. Nothing here waits on Yue, except a stored-format or
   release consequence if the ruling has one.
+  *Answered 2026-12-07:* PR #1731 built the ruling and merged as `db71afc89` (its
+  2026-11-24 entry in the log).
 
 - **From WP-2068 (2026-11-02), for the PR that returns the angle seed with the analytic angle
   columns.** That PR owes "a comparison with the curvature-sign step #1207 would allow". WP-2068's
@@ -211,6 +228,8 @@ rule above applies to the form factors.
   stall under either column. When this PR turns the angle columns on, re-run those six
   (WP-2068 § Non-goals, the condition). A stall on a maximum deeper than the cut would bring the
   sign check back, read at the stop and never at the stationary point.
+  *Answered 2026-12-07:* PR #1731's row 6 runs these six starts with the angles on, and it
+  merged as `db71afc89` (the 2026-11-24 entry, round 3). Its PR records no deeper stall.
 - **From WP-1329 (closed 2026-11-01), three notes it could not finish, folded here
   because this WP owns the moment and its hold.** Each was read against main
   `4a93e8587` before the move (the code, not a run); none was run.
@@ -644,6 +663,23 @@ rule above applies to the form factors.
   [1312](1312-neutron-followthrough.md) the joint-fit audit this term joins.
 
 ## Handover log
+
+- **2026-12-07** — PRs #1908 and #1731 merged (a ghostshift runner, close-only PR
+  #2065). Two magnetic fixes are now on `main`. A fit that lets a stage move a cell angle
+  now keeps the flat-moment hold, so the reporter's synthetic NiO reports its modulus with
+  an esd instead of none or one of hundreds of μB. And every solve now builds a moment's
+  angle columns exactly, taking the forward difference only where symmetry zeroes the
+  exact column. Every task box was already ticked, so nothing in the list moved.
+  *Done.* #1908 merged as `08459ea8e` and #1731 as `db71afc89`, both on 2026-12-07.
+  #1908 is the first half of #1907; its second expectation (a singular covariance along a
+  flat rotation read as `MOMENT_UNSUPPORTED`) stays in `### Inherited`, where the #1907 note
+  now names the merge. The #1404 note and the WP-2068 note there are marked answered by
+  #1731. Status line rewritten. Not run here.
+  *Next.* The 2026-11-24 entry leaves closing this WP to the maintainer once #1731 merged,
+  which it now has. A close has to place the `### Inherited` items that are still open
+  first (#1907's second half, #1832, WP-2060's angle intervals, among others): each moves to
+  an open owner or a new WP. `MOMENT_DIRECTION_SUPPORT`'s third reader still waits for its
+  audit row with #1636's tiering.
 
 - **2026-11-24** (Mike, PR #1731, issue #1404) — the exact moment-angle columns are on in every solve. An angle whose exact column is at most `MOMENT_DIRECTION_SUPPORT` (1e-6) of its sites' largest modulus column takes the forward difference for that build, so a start on a direction the symmetry fixes still moves off it. That is the ruling on #1404 (2026-11-06, posted 2026-11-20), and this entry ticks the Jacobian task.
   *Done.* `least_squares._moment_angle_on_floor` holds the test, `_make_jacobian` asks it per angle column per build, and the `moment_angles` keyword is gone from `_make_jacobian` and `_jacobian_for`, and `_moment_reach_ok` loses its `angles` keyword. The evidence is the ruling's thirteen rows, in `tests/test_moment_angle_floor.py`, `test_moment_jacobian.py` and `test_magnetic_moment_frame.py`, with the numbers in the PR description.

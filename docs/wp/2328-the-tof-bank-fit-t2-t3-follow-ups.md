@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-07 — the size unit (PR #1942) and the hump-width guard on a bank (PR #2016) merged from outside; the bank hump's stored unit and nine other follow-ups remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-01 — a crystallite size carried from a scan to a bank is read about 88 times too wide and nothing flags it (a wrong number nothing flags, on a path few fits run); the size unit is owed before the 1.14.0 cut
+Priority: P2 2026-12-08 — was P3: #2073, every two-phase Rietveld fit of a bank raises building its result and no structure-free route exists on a bank; that item goes first, the rest (a stored label, text, views a bank fit lacks) each has a workaround
 
 ## Goal
 
@@ -118,6 +118,50 @@ pull `alpha1` down.
   (the 2026-12-03 triage batch). Not a task here: the answer names the rung
   that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
   ROADMAP § v2+ records the amended order.
+- **2026-12-08, from the issue triage: #2073, every two-phase Rietveld fit of a
+  bank raises while its result is built.** `refine._qpa_intensity_factor_diagnostics`
+  (WP-2107, ✅) reads the fitted range as `np.min(model.tt)` as soon as two phases
+  are measured, before it asks whether any phase carries an `intensity_factor`
+  equation, and `CompiledTOFModel.tt` refuses on a bank. A one-phase bank returns
+  early (`len(measured) < 2`), which is why every bank test, all silicon alone,
+  missed it. Reproduced at `be05e4760` (macOS arm64, `[dev]`) with the issue's own
+  two-silicon synthetic script: `ValueError: CompiledTOFModel.tt is a 2θ-only
+  accessor …` from `_build_result` → `_quantify_phases`. It is #1985's class (a
+  constant-wavelength read meeting a `CompiledTOFModel` after a converged bank
+  fit), and the post-fit-verb test below catches it on the same fixture if it
+  fits two phases. No workaround exists on a bank, since Le Bail and Pawley are
+  refused there, so this fold re-rates the WP to P2 and the item goes first. The
+  issue's acceptance: a two-phase bank fit returns with `qpa` filled, and the
+  constant-wavelength path is unchanged. Its first fix (return `[]` before
+  reading the range when no measured phase has the equation) is mechanical. Its
+  second branch, a bank phase that does carry `intensity_factor` (refuse in
+  words, or read the range in the bank's own d), is a time-of-flight design call
+  and goes to Yue (`docs/rulings.md`, 2026-12-04: "Other time-of-flight calls
+  still go to Yue").
+- **2026-12-08, from the issue triage: #2074, a free TOF rise rate walks to a
+  switched-off exponential with no code.** The reporter's case: a five-bank GEM
+  joint fit (private data) in which bank 6's `alpha1` reached 129 770 ± 1.1e11
+  with every stage `converged`. His follow-ups of 2026-12-07 correct the case
+  (bank 2 walked in the base fit too), give a reproducer on `main`, explain the
+  mechanism (the back-to-back pair's centroid sits 1/β − 1/α after the flight
+  time, so a held, wrong TZERO pushes 1/α to its floor at zero, which in α is
+  infinity), and **withdraw both proposals**: a `CELL_RUNAWAY`-style reset (a
+  competent refiner fixes the calibration instead, and the hold raised χ² from
+  2.19 to 3.35), and a general "moved by orders of magnitude and esd ≫ value"
+  flag (it fired on 18 ordinary rows across 7 of the 8 comparison standards).
+  His question 2 he answered himself: `COVARIANCE_DIRECTION_DISCARDED` drops
+  only numerically singular directions (`PINV_RCOND`), so not firing was right.
+  Reproduced at `be05e4760`: `alpha1` 1.2e6 ± 1.7e11, χ² 2.2, no code. The one
+  action he left is a help sentence on `profile_tof.alpha*`/`beta*` (the rates
+  also move the peak, so refine them against a held calibration), open as his
+  PR #2080, which he says does not close the issue. It stays open: the
+  2026-10-20 ruling (`docs/rulings.md`, "loudly report degeneracies") leaves a
+  report of this degeneracy owed. Any thresholded flag for it meets the
+  2026-11-16 trigger (thresholded verdicts over fit metrics go to Yue), and its
+  design is a time-of-flight call, also Yue's. His last datum bears on the
+  unmeasured note in Context above: in that fit's `profile` stage the first
+  trial step put `alpha1` below zero on three banks (−2.3, −1.2, −0.24); the
+  step was rejected on cost, so nothing is built on it alone.
 
 ## Non-goals
 
@@ -128,11 +172,14 @@ pull `alpha1` down.
 
 ## Tasks
 
-- [ ] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
+- [x] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
       a bank, by name, before any work. The stored-format change goes to the
       maintainer with its own diff. Help entry, audit row and the skill's
       `references/tof.md` row move with it.
-- [ ] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
+      *(PR #1942, merged 2026-12-04 as `b84ce8c6c`: a bank stores `1/A` and
+      `1/A^2`, and each arm refuses a non-zero size in the other's unit,
+      naming the conversion. The refusal is a raise, so no code or audit row.)*
+- [x] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
       γ(d) at the hump's position, with a warning when a bank's hump keeps the
       5.0 default (review round 5 item 4, round 6 item 2). *Ruled 2026-12-05
       (Yue), on PR #2016*, verbatim: "post any drafts, accept any clear
@@ -142,6 +189,7 @@ pull `alpha1` down.
       entry says the bar is unmeasured on a bank. The shift lead brought it
       as a clear call, because time-of-flight design calls stay Yue's
       (`docs/rulings.md` § Triggers, 2026-12-04).
+      *(PR #2016, merged 2026-12-07 as `71a3bcbb7`.)*
 - [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
       `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
       both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
@@ -196,6 +244,30 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
+  close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
+  crystallite size carried from a scan to a bank was read about 88 times too wide; now a
+  bank stores its size as K/L in Å⁻¹, and a size stored in the other geometry's unit is
+  refused with the conversion named. The 1.14.0 cut no longer waits on this WP. A
+  background hump on a bank is now checked for width in µs against the bank's own
+  instrument peak, so a hump left at the 5.0 default width (5 µs) is reported as
+  `HUMP_TOO_NARROW`, and `BACKGROUND_PEAK_WIDTH_UNAVAILABLE` is retired.
+  *Done.* #1942 merged on 2026-12-04 as `b84ce8c6c`. Its commits: `dfeb68314` (the guard),
+  `96dfd10ab` and `f78a74e0e` (2026-12-01, the skill row and the release fragment), and
+  `8cdbcedff` with `ca38f125b` (2026-12-03, review round 1: each arm registers its own
+  unit, and `compile_model` reads the shared longest-wavelength helper). #2016 merged on 2026-12-07
+  as `71a3bcbb7`. Its commits: `07741e9f1` (2026-12-02, the guard), `3d33f60a8`
+  (2026-12-05, a narrowed bank hump is not sent to a Layer 0 that abstains on a bank),
+  `74be28665` and `aec341a60` (2026-12-06, `GuardFinding.bank` documented, and `None`
+  where no writer asked). Tasks 1 and 2 ticked; Status set to 🔄; Priority P2 → P3,
+  since its P2 reason was the size unit. Checked on the tree:
+  `model.forward.size_unit_refusal`, `CompiledTOFModel.instrument_fwhm_us`, the
+  `references/tof.md` row naming `1/A`, and no `BACKGROUND_PEAK_WIDTH_UNAVAILABLE` in
+  `src/`. The session-start hook flagged this WP because neither merge had an entry. Not
+  run here.
+  *Next.* The bank hump's stored unit (`µs` written back as #1942 writes the size unit),
+  then the smaller items in task order. Layer 0 on a bank is Mike's to build.
 
 - **2026-12-05** — One ruling and one new task. Yue accepted the shift
   lead's clear calls ("post any drafts, accept any clear calls"). On PR
