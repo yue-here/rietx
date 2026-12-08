@@ -249,6 +249,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
+| `SeriesEntry.held_shift_over_esd` | for each held path, how many esds this pattern's data would move it if it were freed alone, signed, with no threshold; `None` where nothing was held, and for a path no fit could free or the data cannot see |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 

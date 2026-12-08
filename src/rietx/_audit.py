@@ -3763,6 +3763,20 @@ ROWS: tuple[Row, ...] = (
                  "cell is not (WP-2003 batch C8). Settled by Claude 2026-10-26; approved by "
                  "the maintainer 2026-11-03."),
         approved="2026-11-03"),
+    Row("rietx.schemas.sequential.SeriesEntry.held_shift_over_esd", "action", tier=1,
+        ambiguity=3,
+        evidence=("arithmetic: per caller-held path, the Gauss-Newton step freeing it alone "
+                  "beside the kept fit's free set over the esd that fit would quote, the "
+                  "signed root of Rao's (1948) score statistic over chi2_red "
+                  "(statistics.one_parameter_shifts, sharing one_parameter_gains' "
+                  "Frisch-Waugh-Lovell projection, on suggest's probe). The esd is the LM "
+                  "shift test's (chi2_red at no more than 1, no Berar-Lelann factor; "
+                  "McCusker et al. 1999 section 7), so the number is the first cycle's "
+                  "shift/esd of that refit: within 0.03 % of a real refit for a zero shift "
+                  "held up to 5e-4 deg off on the synthetic LaB6 ramp, 0.5 % at 2e-3 deg, "
+                  "2.3 % for W held 50 % off (WP-2336 handover). A record with no "
+                  "threshold, code or action (series rule 5): whether a calibration still "
+                  "fits depends on the experiment")),
     Row("rietx.schemas.sequential.SeriesEntry.pattern_paths", "action", tier=1, ambiguity=1,
         evidence=("WP-1991, Yue's ruling of 2026-11-01: a series writes every entry path in one "
                   "numbering (sequential._SeriesNumbering, the declared structure's, extended by "

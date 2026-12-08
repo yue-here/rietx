@@ -7264,6 +7264,21 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "in a series saved before the field."
         ),
     ),
+    "SeriesEntry.held_shift_over_esd": HelpEntry(
+        title="Held shift/esd",
+        description=(
+            "How many esds this pattern's data would move each path you held, if you "
+            "freed it alone with the fit's free parameters, keyed as `held_values`. It "
+            "is the shift/esd of that refit's first cycle, signed, with the esd read as "
+            "the convergence test reads it. Every esd on the pattern assumes the held "
+            "values are right, and this says whether the data agree. Where they do it "
+            "scatters about zero by a unit or two from pattern to pattern. Tens on every "
+            "pattern mean the held value no longer fits, so free it or calibrate again, "
+            "and a trend along the series is a drifting calibration. No threshold is "
+            "applied. `None` where nothing was held; a path reads `None` "
+            "where no fit could free it or the data cannot see it."
+        ),
+    ),
     "SeriesEntry.pattern_paths": HelpEntry(
         title="This pattern's own paths",
         description=(

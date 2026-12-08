@@ -1,6 +1,6 @@
 # WP-2336 — A held parameter says how far each pattern would move it
 
-Milestone: series · Status: 🔄 2026-12-08 — claimed by ghostshift runner
+Milestone: series · Status: 🔄 2026-12-08 — built and measured; the field's name waits on the maintainer
 Depends on: 2300 (the held declaration, shipped); 2301 soft (the preset that holds a calibration)
 Priority: P3 2026-12-05 — a report beside an esd the docs already call conditional; refining the parameter is the workaround, and the field's name waits on the maintainer
 
@@ -17,7 +17,11 @@ held parameter". This is that WP. It cites issue #1556 § 5, which asked the que
 
 **Why the number is needed.** A series can hold a parameter on every pattern through
 `rx.Declaration(held=[...])` (WP-2300, PR #2032), and the preset `series_sample_refine`
-holds a calibrated zero shift and profile this way (WP-2301, PR #2036). Each pattern's esds
+holds a calibrated zero shift and profile this way (WP-2301, PR #2036). *(Superseded in
+part, 2026-12-08: the preset holds the instrument by never freeing it, not through a
+declared hold, so `SeriesEntry.held_values` is `None` under it and so is this WP's field.
+The guide's ramp gets the number by declaring the hold beside the preset, which moves no
+value.)* Each pattern's esds
 are then conditional on the held values. They count that pattern's noise and leave out the
 calibration's own error. `docs/docs/guides/series.md` says so in one sentence. Issue #1556
 § 5 measured the size of the effect on a synthetic LaB₆ ramp (7 patterns, 150 noise
@@ -77,9 +81,9 @@ known to be off.
       be built. Its name from the maintainer, recorded here with his words.
 - [x] Tests: the issue #1556 § 5 LaB₆ ramp, calibration held with a known error, the
       statistic's size across patterns; a series with nothing held gives `None`.
-- [ ] `help.py` entry, audit row, manual (`guides/series.md` beside the conditional-esd
+- [x] `help.py` entry, audit row, manual (`guides/series.md` beside the conditional-esd
       sentence) and the Theory tab's equation with its source.
-- [ ] Skill: the `references/series.md` row naming the field, or "none" and why.
+- [x] Skill: the `references/series.md` row naming the field, or "none" and why.
 
 ## Acceptance
 
@@ -96,6 +100,86 @@ known to be off.
 - WP-1050 (`Refinement.suggest`, the one-column gain); WP-1325 (the k-column form).
 
 ## Handover log
+
+- **2026-12-08** — built and measured; the field's name waits on the maintainer (a
+  ghostshift runner, PR #@@PR@@).
+
+  A series that declares a parameter held now says, on every pattern, how many esds that
+  pattern's data would move the held value if it were freed. The number is exact for one
+  least-squares cycle: a real refit freeing the zero shift moved it by the predicted number
+  of esds to within 0.03 %. On the synthetic LaB₆ ramp, a zero shift held 2×10⁻⁴° off reads
+  −15 to −19 on all seven patterns, while held at the truth it reads −2.1 to +1.6. So a
+  calibration that no longer fits is visible from one field without a rerun. The field is
+  built under the working name `held_shift_over_esd`; the name is the maintainer's, and the
+  brief below asks for it.
+
+  *Done.* `optimize.statistics.one_parameter_shifts` (the signed step over its esd), sharing
+  `one_parameter_gains`' projection through `_column_products` (gains bit-identical: same
+  `num*num/denom`). `Refinement._probe_table`/`_probe_state` are `suggest`'s probe
+  extracted, so `Refinement._held_shift_over_esd` scores the same state `suggest` does: each
+  caller-held path unheld and freed alone in a probe table beside the free set, one
+  Jacobian build, no solve. `SeriesEntry.held_shift_over_esd: dict[str, float | None] |
+  None`, written in `_chain` beside `held_values` and renumbered the same way; a probe that
+  raises leaves each held path `None` and costs the pattern nothing (Rule 1). Tests: two
+  identity tests in `test_suggest.py` (against explicit lstsq, both sides of the χ² cap; a
+  dead and an absorbed column read `None`), three in `test_sequential.py` (the ramp held
+  2×10⁻⁴° off and at the truth, with JSON round trip and plots; the refit check, with a held
+  cubic `b` reading `None`; nothing held reads `None`). Help entry, audit row (tier 1,
+  ambiguity 3), the guide's held block (`examples/guides/series.py`, asserted), the
+  reference row, the Theory tab's `est-held-shift` equation, and one clause in the skill's
+  held-parameter row.
+
+  *Measured* (`[dev]` venv, macOS arm64, machine shared with other runners). Predicted
+  against a refit freeing the path, each read in the same esd convention, pattern 0 of the
+  ramp: zero shift off by 0, 5e-5, 2e-4, 5e-4, 2e-3, −2e-3° → ratio 1.0000, 1.0000, 0.9999,
+  0.9997, 0.9952, 0.9953; W off by 0, +10, +50, −30 % on pattern 2 → 1.0001, 0.9936, 0.9774,
+  1.0051. The first convention tried, the reported esd (Bérar-Lelann factor, χ²_red
+  uncapped), gave 1.0015 at the truth but 0.756 at 5e-4° and 0.27 at 2e-3°: the wrong held
+  value's misfit raised χ²_red to 1.6 and 7.8 and widened the esd, so the number saturated
+  near 30 while the true shift was 120 esds. Hence the shift test's esd (χ²_red at no more
+  than 1, no Bérar-Lelann factor), which is also `Statistics.max_shift_over_esd`'s. The
+  guide's ramp with the zero shift declared held reads −1.2, −1.28, 1.1, 1.35, −0.18, −2.03,
+  −1.74, cells identical to the undeclared run. Cost: 25-36 ms per pattern beside a 540-606 ms
+  cold staged fit (5-7 %), paid only where something is held.
+
+  *Gotchas.* The preset `series_sample_refine` holds the instrument by never freeing it, so
+  `held_values` and this field are `None` under it (Context corrected in place). A held
+  instrument Y reads `None` on the guide's ramp: the free sample Lorentzian strain absorbs
+  its column, which is the "data cannot separate it" case. Each held path is scored alone
+  with the other held paths still held, not jointly (WP-1325's k-column gain would be the
+  joint form).
+
+  *Settled by Claude* (for the maintainer's sample). (1) The esd convention, under Rule 5
+  *Convention* and the measurement above: the shift test's esd, against the reported esd.
+  (2) Scope is the caller's declared holds only, under the WP's Goal; scoring what a preset
+  never frees would hand every preset reader a new field and is left for a WP if wanted.
+  (3) A probe failure maps each held path to `None` rather than raising, under Rule 1's
+  protection of finished work (`attach_stationary_intervals`' precedent). (4) Per-pattern
+  placement on `SeriesEntry` beside `held_values`, under *Convention*. (5) One number per
+  path, not also the shift in the parameter's units, since the held value is on
+  `held_values` and the help text says what the number means. A blind `decision-check`
+  agent, given the evidence and options without these picks, chose the same in all five
+  (clear calls on 1, 2 and 4, leans on 3 and 5) and named no trigger.
+
+  **The decision for the maintainer: the field's name.** It goes to him because it names a
+  new field on the series result, and the 2026-11-23 naming delegation covers only the
+  series declarations and the joint call (`docs/rulings.md` § Delegations). The number is
+  exactly the shift/esd of the first least-squares cycle of a fit that frees the held
+  parameter. rietx already reports that quantity for free parameters as
+  `Statistics.max_shift_over_esd`, with the same esd (McCusker et al. 1999 §7; the IUCr core
+  dictionary's `_refine_ls.shift_over_su_max`, checked). Options, each read as
+  `entry.<name>["instrument.zero_shift"]`: `held_shift_over_esd` (built; the field's own
+  term in rietx's spelling); `held_pull` (particle physics' word for a nuisance parameter's
+  (fitted − nominal)/σ, which issue #1556's reporter used, and no crystallographer's);
+  `held_score` (Rao's statistic is conventionally the unsigned square, a χ²₁, so the name
+  invites the wrong reading). Recommendation, a clear call: `held_shift_over_esd`, because the
+  number equals shift/esd by construction and rietx already spells that term. What would flip
+  it: a ruling that a parameter that was not refined must not borrow a convergence term.
+
+  *Next:* the maintainer names the field. If he keeps the working name, tick task 2 with
+  his words and close the WP. If he renames it, the rename touches `SeriesEntry`, `help.py`,
+  `_audit.py`, the reference row, the guide, the theory paragraph, the skill row and three
+  tests (`grep -rn held_shift_over_esd`).
 
 - **2026-12-05** — created (a ghostshift runner, closing WP-2301). The maintainer ruled
   "own WP on held parameter" on WP-2301's open call (issue #1556 § 5). No open WP owns it:
