@@ -4733,11 +4733,12 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_magnetic_validate.py::test_a_split_site_of_one_atom_is_silent)")),
     Row("rietx.crystallography.magnetic.validate.P1_CHECK_DMIN", "constant", tier="invariant",
         value=1.0,
-        evidence=("answer-invariant: tests/test_magnetic_validate.py::"
-                  "test_the_comparison_constants_decide_no_verdict holds 0.7 and 2.0 A to the "
-                  "same verdicts on the two M1 reproducers, with and without the fault; a "
-                  "reflection-list fault drops whole classes of rows across d, and every M1 "
-                  "file on the 2026-10-06 sweep disagreed above 2 A")),
+        evidence=("answer-invariant by measured margin: tests/test_magnetic_validate.py::"
+                  "test_the_comparison_constants_decide_no_verdict holds 0.7 and 1.5 A to the "
+                  "same verdicts on PR #763's two M1 reproducers, with and without the fault; "
+                  "not above 1.97 A, where the fcc type-I reproducer's first dropped line "
+                  "lies (a bound of 2.0 A misses it). Two synthetic cases; the MAGNDATA "
+                  "sweep's planted arm reports each fault's worst-gap d")),
     Row("rietx.crystallography.magnetic.validate.P1_CHECK_REL_TOL", "constant", tier=1,
         value=1e-08,
         evidence=("numerical tolerance: the two sides regroup one sum, measured to agree to "

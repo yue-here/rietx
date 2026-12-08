@@ -64,9 +64,9 @@ from ...schemas.common import Diagnostic
 
 #: The d-spacing, in Å, down to which the two statements' reflection
 #: intensities are compared.  *(Chosen: WP-1918, 2026-12-08 — the bound the
-#: 2026-10-06 sweep compared |F|² to, from #758; a fault in a reflection-list
-#: mask shows on the strongest low-angle magnetic rows, and every M1 file
-#: disagreed above 2 Å.)*
+#: 2026-10-06 sweep compared |F|² to, from #758.  Not free: the fcc type-I
+#: reproducer's first dropped line is at 1.97 Å, so a bound above that misses
+#: it, while 0.7 to 1.5 Å give the same verdicts on both reproducers.)*
 P1_CHECK_DMIN = 1.0
 
 #: The largest difference between the two statements' summed intensities at

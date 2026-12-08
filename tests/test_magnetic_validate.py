@@ -148,13 +148,20 @@ def fcc_type_one() -> rx.Phase:
 
 
 def _parent_centrings_on_the_representative(hkl, group, magnetic_group):
-    """The rule ``magnetic_reflections`` used before PR #763: the parent's
-    centrings, tested on each orbit's listed representative."""
-    centrings = scattering.applied_centrings(group)
+    """The rule ``magnetic_reflections`` used before PR #763, as it was
+    (``applied_centrings`` at ``6abb9d4a8^``): every centring of the parent
+    except one the magnetic group holds primed, tested on each orbit's listed
+    representative."""
+    den = gemmi.Op.DEN
+    anti = {tuple(int(round(float(c) * den)) % den for c in op.translation)
+            for op in magnetic_group.centerings if op.time_reversal == -1}
+    kept = [tuple(int(c) % den for c in t) for t in group.operations().cen_ops]
+    centrings = np.array([t for t in kept if any(t) and t not in anti],
+                         dtype=np.int64).reshape(-1, 3)
     h = np.asarray(hkl, dtype=np.int64)
     if not len(centrings):
         return np.ones(len(h), dtype=bool)
-    return np.all((h @ centrings.T) % gemmi.Op.DEN == 0, axis=1)
+    return np.all((h @ centrings.T) % den == 0, axis=1)
 
 
 @pytest.fixture
@@ -301,13 +308,15 @@ def test_verify_takes_a_bool_only(tmp_path, verify):
 
 
 @pytest.mark.parametrize(("name", "values"), [
-    ("P1_CHECK_DMIN", (0.7, 2.0)),
+    ("P1_CHECK_DMIN", (0.7, 1.5)),
     ("P1_CHECK_REL_TOL", (1e-6, 1e-11)),
 ])
 def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
     """The audit rows' evidence: the reach in d and the relative tolerance move
-    no verdict, on the faulty statements and on the sound ones, across a
-    factor of 3 in d and five decades in tolerance."""
+    no verdict, on the faulty statements and on the sound ones, from 0.7 to
+    1.5 Å in d and across five decades in tolerance.  The reach is not free
+    above that: the fcc type-I phase's first dropped line is at 1.97 Å, and
+    the last assertion pins that a 2.0 Å bound would miss it."""
     for value in values:
         monkeypatch.setattr(validate, name, value)
         for build in (primitive_in_body_centred, fcc_type_one):
@@ -317,6 +326,12 @@ def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
                       _parent_centrings_on_the_representative)
             for build in (primitive_in_body_centred, fcc_type_one):
                 assert _codes(validate_magnetic_phase(build())) == ["MAGNETIC_P1_MISMATCH"]
+    if name == "P1_CHECK_DMIN":
+        monkeypatch.setattr(validate, name, 2.0)
+        with monkeypatch.context() as m:
+            m.setattr(scattering, "lattice_allows_orbit",
+                      _parent_centrings_on_the_representative)
+            assert validate_magnetic_phase(fcc_type_one()) == []
 
 
 # ----------------------------------------------------- MAGNETIC_SITES_OVERLAP
