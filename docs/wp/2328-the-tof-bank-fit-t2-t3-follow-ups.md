@@ -211,6 +211,14 @@ pull `alpha1` down.
 
 ## Tasks
 
+- [x] **A two-phase bank fit returns its result (#2073, Inherited 2026-12-08).**
+      `_qpa_intensity_factor_diagnostics` reads the 2θ range only once a
+      measured phase carries an `intensity_factor` equation. The second
+      branch needs no new decision: `compile_tof_model` already refuses any
+      peak equation on a bank phase by name (WP-2107's refusal), so no bank
+      phase reaches the read. A test fits two phases on the synthetic bank,
+      checks the fractions against the generating scales, and makes the
+      refused call. *(2026-12-08, this WP's PR #2107.)*
 - [x] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
       a bank, by name, before any work. The stored-format change goes to the
       maintainer with its own diff. Help entry, audit row and the skill's
