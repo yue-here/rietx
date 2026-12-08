@@ -173,9 +173,14 @@ choice.
     the ones already in `tests/test_report_cost.py`, in WP-2347's form: the
     widest dense solve in `_strain_errors` is no wider than the largest
     overlap cluster, read off `_counting_lstsq`'s operand shapes, and the row
-    is shown failing on the unfixed tree. WP-2347's bench ladder
-    (`bench_refinement.py --session --sweep`) is where the report's seconds
-    against the fit's are read at size.
+    is shown failing on the unfixed tree. The existing row
+    `test_a_phase_above_the_floor_still_takes_every_gauss_newton_step`
+    selects full-height solves, so the fix rewrites it. The windows have a
+    count too: the total of window points, frozen at compile, bounded by a
+    multiple of the summed FWHM once Rule 5 has given the tail's tolerance.
+    WP-2347's bench ladder (`bench_refinement.py --session --sweep`) is
+    where the report's seconds against the fit's are read at size, before
+    and after.
 
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off
