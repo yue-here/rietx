@@ -1,8 +1,7 @@
 # WP-1814 — refinable internal geometry: Z-matrix lengths, angles and dihedrals
 
-Milestone: rigid-bodies · Status: 🔄 2026-12-08 — claimed by @ghostshift runner (MacBook-Air-c4aacd); Z-matrix bodies refine (PR #1665, merged 2026-12-06); acceptance on acridine, the Theory-tab section and the skill row remain
+Milestone: rigid-bodies · Status: ✅ 2026-12-08 — Z-matrix bodies refine their bond lengths, angles and dihedrals with esds; a freed C2–C3 on acridine IX lands where the free-atom control puts it (PR #2082); PointLine deferred with the TOPAS import
 Depends on: 1815 (the derived-geometry table its esds are reported through); 1805
-Priority: P3 2026-10-16 — TOPAS users expect it, and a refined bond with its esd is what a paper reports; nothing is wrong without it
 
 ## Goal
 
@@ -73,6 +72,79 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - Issue #759.
 
 ## Handover log
+
+### 2026-12-08 — acceptance on acridine; closed (PR #2082)
+
+A rigid body built as a Z-matrix now has its acceptance on real data. On acridine form IX,
+the molecule as a Z-matrix with one bond length free reports that bond where a fit with
+every atom free puts it: C2–C3 1.4154(113) Å against 1.4206(162) Å, 0.44 esds of the
+difference. Started 0.3 Å long, the length comes back to the same value. The Theory tab now
+carries the placement equation and the map, and the skill tells an agent how to quote a bond
+inside a body. `PointLine` is deferred with the TOPAS rigid import it would serve, so the WP
+closes. This entry was written by a ghostshift runner.
+
+*Done*
+- `### Inherited` emptied. The two 1813 entries were answered in the 2026-12-01 entries. The
+  2330 entry landed as `test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused`
+  (`tests/test_zmatrix_body.py`): a torsion turning C3 and not its riding H is refused
+  naming both, and with the H in `moves` a 120° turn keeps each C3–H at the H line's `r`.
+- The acceptance, two slow rows in `tests/test_acceptance_acridine_ix.py` (group
+  `acridine-ix`), each with a matrix row in `tests/validation_matrix.py`. The body is
+  `zmatrix_body_from_atoms` over `ZTREE`, which leaves out C3–C4, C6–C7 and C5–C12, so C3 is
+  a leaf on C2 and the free length moves C3 and H3 alone. Asserted: the Hausman ratio against
+  the module's `free_control` fixture (bar `CONTROL_BOUND`, 4); the C2–C3 geometry row equals
+  the internal and its esd; the closure C3–C4 carries an esd and C5–C11 has none; the
+  stretched start lands within `START_TOL_ANG` of the deposited one. `_fit` takes `free=`.
+  Record table: `tests/output/acridine_ix_zmatrix_table.md`; plots
+  `acridine_ix_real_zmatrix_c2c3_free*.png`, looked at (the fit matches the rigid body's).
+- Theory tab: parameterisation § Z-matrix bodies, equations `par-zmatrix-place` (source
+  `fragments.zmatrix_points`) and `par-zmatrix` (source `params.bodies.ZMatrixMap`). The
+  bond angle is ϑ there, since bold θ is the body's rotation. The three Z-matrix help entries
+  anchor at the section, and the `rigid_bodies` feature claims the heading.
+- Skill: one paragraph in `references/numbers.md` ("A bond inside a rigid body has no esd
+  until the body refines it"), copies re-synced.
+- `/code-review high --fix` found five things and fixed them in one commit: a dot-path with
+  index letters on the Theory tab that `test_parameter_dot_paths_resolve` refused;
+  `RigidBody.zmatrix_origin` still in `tests/api_surface_deferred.txt`; two refusal clauses
+  that read differently from the code (a dihedral on a line whose *angle* is 0° or 180°; a
+  dihedral and a free torsion about one bond are refused whatever each moves); the acceptance
+  command did not select the acridine rows (now added).
+
+*Settled by Claude* (checked blind by the `decision-check` agent, which picked the same in all three)
+- The acridine bar is the free-atom control, not the published esd the task line named.
+  Grounds: Yue's 2026-11-05 ruling for this pattern (WP-1806) and Rule 2; the deposit is a
+  TOPAS fit under 12 restraints the CIF does not list. The alternative, asserting
+  |r − 1.41| ≤ 0.02, compares with another model's answer under an unknown protocol. The
+  deposit's row is in the record table (0.27 of its esd).
+- The skill guidance is a paragraph in `references/numbers.md`, not a routing row in
+  `SKILL.md`. Grounds: CLAUDE.md's cheapest-place rule (WP-1338); the trap is keyed on a name
+  the agent holds, a `None` esd on a geometry row, and the body is over its budget.
+- `PointLine` is deferred to Non-goals and the WP closes. Grounds: Rule 5, Direction, and
+  Yue's 2026-10-16 fence on the TOPAS rigid import, its only consumer. The alternative was to
+  keep the WP open on Mike's unanswered call 2 on #759.
+
+*Measured* (macOS arm64, Python 3.12, this worktree's `[dev]` venv)
+- Fast suite (`-m "not slow"`, `-n auto --dist loadgroup`): 17 332 passed, 497 skipped,
+  31 xfailed, 1 failed in 13:42. The one failure was `test_the_wp_index_is_the_generators_output`,
+  from this entry's Status edit made before the index was regenerated; it passes on the
+  committed tree. The fast selection gains one test (the 2330 Z case, 0.03 s); the two
+  acridine rows are `slow`.
+- The two acridine rows: 2 passed in 240 s, alone. The Z fits took 31 s and 44 s by probe;
+  the control 9 s.
+- Lint as CI runs it: ruff, the tutorials' format, Vale 0 errors (no warning in the new
+  section), `skill_caps` +602 B on `numbers.md` (20 085 B left), `audit_delta` no change,
+  `rulebook_limits` and `code_references` clean. `tests.reader_output` exits 0.
+- `test_validation_matrix.py`, `test_help.py` and `test_docs_consistency.py`: 1382 passed,
+  1 skipped. Sphinx `-W` built clean.
+- The full suite did not run: the change adds tests, docs and two help anchors, and moves no
+  measured number (`tests/CLAUDE.md` § Running).
+
+*Generality*: no `_audit.py` change and no new heuristic, so the judge was not dispatched.
+
+*Next*
+- Nothing remains in this WP. Issue #759 stays open while WP-1816, which also cites it, is
+  open; the PR carries no closing keyword. Mike's call 2 there (`PointLine`) is answered by
+  the deferral above, and the reply on #759 goes out only in a batch Yue approves.
 
 ### 2026-12-07 — #1665 merged (C2b)
 
