@@ -94,9 +94,14 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
 3. **Rulebook cleanup → WP-2009.** No input from here: the hindcast measured no gain from
    DESIGN's purpose paragraph in the always-loaded file, so it stays out. Rule 1's "the
    data" becomes "this pattern's data" (a replacement, untested: its case had leaked).
+   *As settled, 2026-12-08:* no edit. Rule 1's last paragraph has carried the ruling since
+   WP-2307 (`docs/rulings.md` § Promoted), and the narrower word would have left joint fits
+   and series outside Rule 1's kinds.
 4. **One queue.** A structured `waits on Yue:` token in the existing Status line, read by
    `wp_index.py`, flagged when the file has a later ruling marker or its PR merged. First
    find why 5 of 12 such lines were stale on 2026-11-21. *Prose:* none.
+   *As settled, 2026-12-08:* not built. On 2026-12-08, 2 of 16 waits were stale, and neither
+   flag caught either one (handover entry of that date). The two lines were corrected by hand.
 5. **Think more before bringing.** A settled call records the options it weighed, and one
    of them is always the version that removes, demotes to a field or does nothing; the
    checker picks between them blind. The pre-bring questions (is the premise stale; does a
@@ -250,7 +255,8 @@ The same reading covers the other tier-3 rows dated by a delegation
       default option already". The `decision-check` agent still adds the option in rietx.)*
 - [x] What a checker's disagreement does: ruled 2026-12-04, "by reason". `docs/rulings.md` step 3 and `decision-check.md` carry it.
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
-- [ ] Rule 1's one-word replacement (part 3).
+- [x] Rule 1's one-word replacement (part 3). *(Settled by Claude 2026-12-08, checked blind:
+      not made. The ruling it served is Rule 1's last paragraph already.)*
 - [ ] The queue token (part 4), after measuring why the five went stale.
 - [x] The printout cap (part 6): `tests/reader_output.py --cap` in CI's lint job, a budget of lines and diagnostics read from the base.
 - [x] Log the two 2026-11-21 reversals in memory.
