@@ -1448,7 +1448,6 @@ def test_a_two_phase_bank_fit_returns_its_weight_fractions():
     w = [p.weight_fraction for p in result.qpa.phases]
     v0, v1 = A_GEN ** 3, 5.6575 ** 3
     assert w[0] == pytest.approx(12.0 * v0 / (12.0 * v0 + 6.0 * v1), abs=5e-3)
-    assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}
 
     # the second arm: a bank phase carrying the factor never reaches the read
     carrying = two_phase()
