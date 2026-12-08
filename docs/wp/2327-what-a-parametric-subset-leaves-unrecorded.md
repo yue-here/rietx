@@ -1,9 +1,8 @@
 # WP-2327 — What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — items 2-6 decided, item 3 built (PR #2090); item 1 waits on the maintainer
+Milestone: unscheduled · Status: ✅ 2026-12-08 — items 1-6 decided, item 3 built (PR #2090)
 Track: Render what the fit already knows
 Depends on: 1965 (PR #1619: a parametric equation declared by condition and glob)
-Priority: P4 2026-12-01 — P3 by the rubric (a view over what the fit already knows; re-resolving the condition is the workaround), one rung down: the record items wait on #1619 and four review points wait on a ruling
 
 ## Goal
 
@@ -82,7 +81,9 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
    so without the field the subset cannot be recovered. The name is
    `ParametricEquation.patterns`'s, the field a caller passes back to freeze the subset
    (Rule 5, *Convention*). No separate size field: `len(patterns)` gives it, and
-   `ParametricFormTest.n_subset` already prints it. The checker agreed.
+   `ParametricFormTest.n_subset` already prints it. The checker agreed. The new stored
+   field went to the maintainer as a reader-output change, and he answered "I don't care"
+   (2026-12-08), so Claude's call stands: the field is added, as the blind check agreed.
 2. **Item 4 — Decided: the refusal stands.** A pattern with no value in a column the
    condition reads leaves its membership open. Rule 1's last paragraph (ruled 2026-11-21)
    surfaces such an input and never settles it by the commoner reading, as SQL and pandas
@@ -113,15 +114,18 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
    form test, which already prints, is the check built for "does this subset follow one
    curve". The other three detectors are left out for the reasons in the superseded note
    above.
-6. **Item 1 — brought to the maintainer.** The author's pick was that the joint fit's
-   `fit_end` event carries each equation's subset and form verdict, and `rietx events`
-   prints one line per equation. The checker's pick was to build nothing: the run directory
-   already holds `str(result)`, which prints the same verdicts, and `rietx events` counts
-   records rather than restating a result. The picks differ in judgement only (is the line
-   worth its attention cost), so the call is the maintainer's. Nothing is built for it. The
-   brief is in the handover entry of 2026-12-08.
-
-### Inherited
+6. **Item 1 — Decided: no `rietx events` line per equation (settled by Claude, 2026-12-08,
+   checked blind).** The first author picked the line and its checker picked nothing, and the
+   call was first brought to the maintainer. A second pass found rulings the first author had
+   not applied. A number is a record field (`docs/rulings.md`, 2026-10-23). Too much
+   information is as bad as not enough (2026-11-21). On 2026-11-03 the maintainer reversed a
+   summary line that restated metrics the reader already inspects. The line would repeat a
+   verdict that `str(result)` in the run directory and item 3's `patterns` field already
+   give. A ruling the author missed makes the author adopt the checker's pick (the funnel's
+   "by reason" rule, `docs/rulings.md` § Process, 2026-12-04), so nothing is built. A second
+   `decision-check` agent, given the evidence without the pick, agreed and called it clear.
+   It noted that a printed form verdict could also meet the 2026-11-16 summary-line trigger.
+   The alternative was to build it, about an hour, since Mike asked for it in #977.
 
 ## Non-goals
 
@@ -136,8 +140,8 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
 - [x] Whether a detector fired inside each subset, read off the series' own records.
       Decided to print nothing new (decision 5): `patterns` and `SeriesStep.indices` filter
       the steps to a subset.
-- [ ] The `rietx events` line per equation, pairing events in file order. Waits on the
-      maintainer (decision 6).
+- [x] The `rietx events` line per equation, pairing events in file order. Decided to
+      build nothing (decision 6): `str(result)` and `patterns` already carry it.
 - [x] The refusal messages of items 5 and 6 as decided. Item 6's stands unchanged
       (decision 4).
 - [x] Tests; the fast count moves by exactly the tests added.
@@ -148,14 +152,28 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
 
 ## Acceptance
 
-A stored joint-fit result read back without re-resolving names each equation's patterns,
-and `rietx events` on a parametric run prints one line per equation.
+A stored joint-fit result read back without re-resolving names each equation's patterns.
+The second clause, that `rietx events` on a parametric run prints one line per equation, was
+dropped by decision 6.
 
 ## References
 
 - Issues #1621, #977 (comments), #926, #902; WP-1325, WP-1965 (PR #1619).
 
 ## Handover log
+
+- **2026-12-08** — (ghostshift runner) item 1 settled, the field confirmed, WP closed. PR #2090.
+
+  The maintainer answered "I don't care" on the new stored field
+  `RefinedParametricEquation.patterns`, so Claude's call to add it stands (decision 1). Item 1,
+  a `rietx events` line per equation, was settled by Claude as nothing built, on rulings the
+  first pass had missed, and a fresh blind check agreed (decision 6). Every task is ticked.
+
+  *Done.* Decisions 1 and 6 recorded; the last task ticked; the acceptance's events clause
+  dropped; `main` (`1adfa04ab`) merged in. The merge was clean. GitHub had reported the PR
+  conflicting on the generated WP index alone, which its servers cannot merge. The schema
+  line stays under 0.63: main is still at 0.63 and 1.14 has not shipped, so the change takes
+  a line under the unreleased number and no re-bump.
 
 - **2026-12-08** — (ghostshift runner) items 3-6 decided, item 3 built, item 5's message
   rewritten; item 1 waits on the maintainer. PR #2090.
