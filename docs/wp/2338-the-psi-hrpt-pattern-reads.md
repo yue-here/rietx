@@ -1,6 +1,6 @@
 # WP-2338 — The PSI HRPT pattern reads: a counts block, then a σ block
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift runner
 Track: The formats a lab still has
 Depends on: — (2309 soft: its `fullprof_ins0` reader claims the same header shape and refuses these files today)
 Priority: P3 2026-12-05 — a reader with one asker; the file is refused by name today, so no pattern is read wrong, and the workaround is a parser by hand
