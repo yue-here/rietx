@@ -1,6 +1,6 @@
 # WP-2332 — rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift runner (Claude)
 Track: What fires, and what stays silent
 Depends on: — (2103 soft: the joint `hold` and `tie`, PR #1643; 1995 soft: soft restraints in a joint fit)
 Priority: P3 2026-12-03 — a joint fit with a body runs, but nothing tests its answer, a DOF the data cannot see gets `None` esds with no finding naming it, and the body verbs a single fit has are absent rather than refused
