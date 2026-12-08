@@ -65,7 +65,8 @@ shape, and a test holds every such page to its folder.
 
 ## Handover log
 
-- **2026-12-08** — the check now reads every screenshots folder, by a ghostshift runner. A
+- **2026-12-08** — the check now reads every screenshots folder, by a ghostshift runner
+  (PR #2118). A
   page without `## What to decide` had escaped it, and the maintainer found two such pages
   hard to read. Every README under `docs/wp/NNNN-screenshots/`, subfolders included, now
   opens with `## What to decide` or `## No open question`, and embeds every PNG in its
