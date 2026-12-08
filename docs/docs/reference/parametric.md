@@ -646,7 +646,7 @@ a: phases.0.cell.a at T=293 = 4.1564579(29) Å (extrapolating in T; form not rej
 | `RefinedParametricEquation.unit` | the target's unit, `None` where none is recorded |
 | `RefinedParametricEquation.span` | per polynomial coordinate, its lowest and highest value over the subset |
 | `RefinedParametricEquation.covariance` | the coefficients' covariance in your units, in coefficient order; `None` when a coefficient has no esd, or the solve kept no correlation between several |
-| `RefinedParametricEquation.patterns` | the indices of the patterns the equation took; pass them back as `patterns=` to freeze the subset. `None` for an intermediate |
+| `RefinedParametricEquation.patterns` | the indices of the patterns the equation took; pass them back as `patterns=`, with `where=None`, to freeze the subset. `None` for an intermediate |
 
 The diagonal of `RefinedParametricEquation.covariance` is each `ParametricCoefficient.esd` squared, exactly.
 At a pattern's own coordinates the value and esd are that pattern's `pattern.<h>.` row.

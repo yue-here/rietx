@@ -565,7 +565,9 @@ class RefinedParametricEquation(Base):
       the order passed, as its ``patterns=`` or ``where=`` resolved (WP-2327).
       A condition is re-evaluated at every resolution and the coordinate table
       is not stored, so this is the one record of which patterns it took;
-      passed back as ``patterns=`` it freezes the subset.  ``None`` for an
+      passed back as ``patterns=``, with ``where=None``, it freezes the
+      subset.  ``model_copy`` does not validate, and a ``where`` left beside
+      it still decides membership.  ``None`` for an
       intermediate, which has no subset of its own, and in a result written
       before the field.
     """
