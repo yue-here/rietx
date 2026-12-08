@@ -1,9 +1,8 @@
 # WP-2347 — a cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — every task done (fix WPs filed, the bench's session and sweep, the rule line); closes at the handover
+Milestone: unscheduled · Status: ✅ 2026-12-08 — the audit has owners (WP-1335, 2348, 2349, 2350), each fix lands with its own guard, and the bench times a session up a ladder of sizes; no level is set and nothing guards against a new site
 Track: A large cell
 Depends on: —
-Priority: P4 2026-12-08 — was P3: every task is done, and only the closing handover remains
 
 ## Goal
 
@@ -286,10 +285,6 @@ answers to Rule 5 in WP-1335, which owns it. Two were checked bit-identical on
 2026-12-08: A4's reflection dedup (same `hkl` and `multiplicity`) and A3's
 single `set_vary` call (same free set).
 
-### Inherited
-
-(none)
-
 ## Non-goals
 
 - The fixes themselves, beyond filing or folding them (task 1).
@@ -521,11 +516,37 @@ commit of its own.
   the `summary` call removed, `test_a_session_times_every_call_it_names`
   went red.
 - The rule is one paragraph in `tests/CLAUDE.md` § Budgets in tests.
-- The fast selection on the final tree: 17 327 passed, 510 skipped, 31
-  xfailed, none failed (repo `.venv` `[dev]`, Python 3.12, Linux x86_64, 4
-  cores, `-n auto`). `tests/test_bench_refinement.py` went from 15 tests to
-  20, so +5 passed. The five add 1.93 s serial
-  (`tests.added_test_times`, this box).
+- The fast selection, before the review's fixes: 17 327 passed, 510 skipped,
+  31 xfailed, none failed (repo `.venv` `[dev]`, Python 3.12, Linux x86_64, 4
+  cores, `-n auto`, nothing else mid-suite). `tests/test_bench_refinement.py`
+  had gone from 15 tests to 20, so +5 passed. The review then added five more
+  cases to that file (one test, and one parametrised over four), which ran in
+  the file alone: 25 passed. The whole fast selection was not run again
+  after them; CI's matrix on the pull request is that run. The ten cases add
+  2.01 s serial over the file (`tests.added_test_times`, local junit, this
+  box), 1.73 s of it the one real session; none joins the slow tail.
+- The full selection did not run. The branch changes no file under `src/`,
+  so no measured number can move.
+
+*Review* (`/code-review high --fix`, on the branch's diff). Six findings, all
+fixed, none declined.
+- `--session` with no `--cases` ran four cases and stopped at the first
+  series case. Every case is now built before any is timed: a series case
+  nobody named is skipped with a line, and a named one is refused before any
+  session runs.
+- `--configs` and `--profile` beside `--session` were ignored without a
+  word. They are refused by name.
+- `--repeats 0` ended in a traceback, in the fit table too (older than this
+  branch). It is refused.
+- Three small ones: a skipped case's line was padded to the wrong column,
+  `size_sweep.py` with no argument raised `IndexError`, and a stray blank
+  line.
+
+*Audit of what the session declared.* One rulebook paragraph, in
+`tests/CLAUDE.md` § Budgets in tests: a rule, its reason and this WP as the
+pointer. No physics, no result field, no diagnostic code, nothing in the
+skill. The generality judge was not dispatched: `src/rietx/_audit.py` is
+untouched and the branch adds no heuristic to the package.
 
 *The ladder* (`--session --sweep --cases bigcell-structural`, three repeats
 interleaved, the same platform and venv as above, idle at the start,
@@ -549,7 +570,15 @@ interleaved, the same platform and venv as above, idle at the start,
 *The maintainer's word on the guard* (2026-12-08): "I think it's fine
 without the Guard." No mechanism watches for a new site, and none is owed.
 
-*Next.* Close this WP at the handover. WP-2348 is the first fix to build.
+*Next.* This WP is closed. In order:
+1. WP-2348 (a verb rebuilds the table a fixed number of times). It is the
+   only site a user meets on every verb, and its guard is a call count that
+   needs no ladder.
+2. WP-1335's report cost, which the ladder above shows passing the fit at
+   90°. Its window question needs its Rule 5 answer first.
+3. WP-2349 and WP-2350, in either order.
+A fix off the ladder's axis (free paths, rigid bodies, phases) adds the
+ladder its before and after needs.
 
 ### 2026-12-08 — filed from a whole-package scaling audit; the guard is designed, not built
 

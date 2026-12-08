@@ -167,12 +167,13 @@ domain was exhausted".
 time with its declared budget; if the budget is not several times larger,
 the assertion is a load sensor.**
 
-**A fix for a cost that grows with a size lands with a count, never a timing**
-(WP-2347): an upper bound on calls to one named function, or on an operand's
-shape, written as a formula of the size (`test_report_cost.py::_counting_lstsq`
-is the pattern). Where the fix changes no count (a Python loop vectorised in
-place), the row is a runaway ceiling on a large input, under the check above.
-Either is run once on the unfixed tree and seen to fail.
+**A fix for a cost that grows with a size lands with a count, never a timing**,
+which senses load before it senses growth (WP-2347): an upper bound on calls
+to one named function, or on an operand's shape, written as a formula of the
+size (`test_report_cost.py::_counting_lstsq` is the pattern). Where the fix
+changes no count (a Python loop vectorised in place), the row is a runaway
+ceiling on a large input, under the check above. Either is run once on the
+unfixed tree and seen to fail.
 
 **The numeric twin: a tolerance between two independently-converged fits
 senses solver termination unless it carries the measured cross-platform
