@@ -258,8 +258,11 @@ pull `alpha1` down.
       both arguments again for each of σ₁ and γ₁. Done 2026-12-08 here: the
       coefficients are grouped by the names they follow, so each name
       appears once.)*
-- [ ] "where it needs giving" back into `reference/instrument.md`'s hump-width
+- [x] "where it needs giving" back into `reference/instrument.md`'s hump-width
       row if the page gains room (round 6 item 1). Declining it is an answer.
+      *(Declined 2026-12-08: the page's built twin measured 49 980 characters
+      at `1f9ea5d0c`, 20 under the 50 000 cap, and ", where it needs giving"
+      is 23. The `fwhm` help entry already says "give it"; `test_a_humps_units_are_stated_for_a_bank` pins it.)*
 - [ ] From WP-1927 § What T-1 leaves for T-2: `TOFSource.lines`,
       `primary_wavelength` and `wavelength_parameters` as properties that refuse
       by name; the `neutron_tof` capabilities note read from a registry rather
