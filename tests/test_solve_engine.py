@@ -31,6 +31,7 @@ the solve entry point.
 
 import math
 import sys
+import typing
 from pathlib import Path
 
 import numpy as np
@@ -299,6 +300,53 @@ def test_f2_is_the_forward_models(radiation, on):
         assert (sc.amp_b is not None) == (radiation == "xray_dispersion")
         got = sc.f2(space.xyz(u[r:r + 1]))[0]
         assert np.max(np.abs(got - want)) <= 1e-13 * np.max(want)
+
+
+def _source_kinds() -> set[str]:
+    """Every ``Instrument.source`` kind, read off the schema's own union."""
+    ann = rx.Instrument.model_fields["source"].annotation
+    return {m.model_fields["kind"].default for m in typing.get_args(ann)}
+
+
+def _compiled_for(kind: str):
+    """The forward model's compile of one Si phase under a source of ``kind``."""
+    from rietx.model.forward_tof import compile_tof_model
+    from test_tof_refine import bank
+
+    si = rx.Phase(name="Si", space_group="F d -3 m :2",
+                  cell=rx.Cell(**{k: rx.Parameter(value=v) for k, v in zip(
+                      _KEYS, (5.431, 5.431, 5.431, 90, 90, 90), strict=True)}),
+                  atoms=[rx.Atom(label="Si", species="Si", x=rx.Parameter(value=0.125),
+                                 y=rx.Parameter(value=0.125), z=rx.Parameter(value=0.125),
+                                 biso=rx.Parameter(value=0.5))])
+    st = rx.Structure(phases=[si])
+    if kind == "neutron_tof":
+        ins = bank()
+        grid = np.arange(8000.0, 45000.0, 5.0)
+        data = PatternData(intensity_basis="density", tof=grid.tolist(),
+                           intensity=[1.0] * len(grid))
+        return ins, compile_tof_model(st, ins, data)
+    ins = (rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.3)
+           if kind == "neutron_cw" else rx.Instrument.debye_scherrer(1.5406))
+    tt = np.arange(5.0, 90.0, 0.05)
+    flat = PatternData(two_theta=list(tt), intensity=list(np.ones_like(tt)))
+    return ins, compile_model(st, ins, flat, mode="rietveld")
+
+
+@pytest.mark.parametrize("kind", sorted(_source_kinds()))
+def test_the_solve_reads_every_source_kind_as_the_forward_model_does(kind):
+    """#2075: the solve read only ``neutron_cw`` as neutron, so a flight-time
+    bank, which the forward model scatters off scattering lengths, was scored
+    with X-ray form factors.  The oracle is the compile's own choice (its sites
+    carry ``b_coh`` exactly when it resolved neutron lengths), for every kind
+    the schema's union holds, so a new kind lands here unclassified."""
+    from rietx.schemas.instrument import NEUTRON_SOURCE_KINDS
+
+    ins, model = _compiled_for(kind)
+    assert ins.source.kind == kind
+    forward = model.phases[0].sites.b_coh is not None
+    assert Radiation.from_instrument(ins, ["Si"]).neutron == forward
+    assert (kind in NEUTRON_SOURCE_KINDS) == forward
 
 
 @pytest.mark.skipif(not compiled.available(), reason="the rietx-kernels wheel did not load")

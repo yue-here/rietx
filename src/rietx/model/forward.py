@@ -115,6 +115,7 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FIELDS,
+    NEUTRON_SOURCE_KINDS,
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
@@ -5878,7 +5879,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # The source decides the radiation, exactly as it decides f_anom: a
         # neutron source resolves bound coherent scattering lengths instead of
         # X-ray form factors, and the two are mutually exclusive.
-        neutron = instrument.source.kind == "neutron_cw"
+        neutron = instrument.source.kind in NEUTRON_SOURCE_KINDS
         try:
             if disp is not None:
                 f_anom = resolve_dispersion([a.species for a in phase.atoms],

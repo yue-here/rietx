@@ -1045,6 +1045,10 @@ def test_the_session_surfaces_survive_a_bank(tmp_path):
     assert "time-of-flight bank" in text
     assert "_pd_meas_2theta_scan" not in text
     assert "back-to-back exponentials" in text
+    # a bank is a neutron beam: the probe and the scattering-factor source say
+    # so (#2075's sibling; both read only neutron_cw as neutron before)
+    assert "_diffrn_radiation_probe neutron" in " ".join(text.split())
+    assert "Sears (1992)" in text and "Waasmaier" not in text
 
     assert ref.suggest(data).n_evaluated > 0
 
