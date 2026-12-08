@@ -88,7 +88,7 @@ maintainer's per-release reading (`python -m tests.reader_output`).
       the `ATTRIBUTION.md` § Format specifications row.
 - [x] The reader: one module under `io/formats/`, its `PATTERN_FORMATS` position argued above
       `fullprof_ins0`, the 2n count refused by name, `lambda` and `T` into metadata.
-- [ ] Tests: the real or synthetic fixture in `test_readers_robust.py`, a 2n-mismatch refusal,
+- [x] Tests: the real or synthetic fixture in `test_readers_robust.py`, a 2n-mismatch refusal,
       a file with and without the trailing `key=value` lines; obs plot of the read pattern to
       `tests/output/`.
 - [ ] Skill: none expected, since `read_pattern` dispatches on content and the refusal names
