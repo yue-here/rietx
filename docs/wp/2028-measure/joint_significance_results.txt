@@ -1,0 +1,279 @@
+WP-2028 task 4: the joint significance test against the screen alone
+machine   Darwin arm64, 10 CPUs, python 3.12.10, numpy 2.5.5
+rietx     1.14.0.dev0 at a8fe1ff20
+load      30.52 26.34 16.58
+
+lab6 pair, shared, mccusker_default
+  aligned     0.6 s; status converged; χ² 12762.30 with 21 free; structural free per pattern [0, 0]
+    reading 0: min screen/z p0 290/289; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/491; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/866; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+  screen      0.6 s; status converged; χ² 12762.30 with 21 free; structural free per pattern [0, 0]
+    reading 0: min screen/z p0 290/290; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/492; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/867; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+lab6 pair, shared, mccusker_structural
+  aligned     1.3 s; status converged; χ² 12761.52 with 24 free; structural free per pattern [3, 3]
+    task 8: (a) per pattern [5.0, 6.0]; (c) Σ M_ind over 3 joint columns 11.00
+    reading 0: min screen/z p0 290/289; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/491; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/866; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 8: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 9: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 10: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+  screen      1.2 s; status converged; χ² 12761.52 with 24 free; structural free per pattern [3, 3]
+    task 8: (a) per pattern [5.0, 6.0]; (c) Σ M_ind over 3 joint columns 11.00
+    reading 0: min screen/z p0 290/290; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/492; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/867; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 8: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 9: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 10: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+lab6 pair, per pattern, mccusker_default
+  aligned     0.7 s; status converged; χ² 12762.30 with 22 free; structural free per pattern [0, 0]
+    reading 0: min screen/z p0 290/289; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/491; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/866; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+  screen      0.6 s; status converged; χ² 12762.30 with 22 free; structural free per pattern [0, 0]
+    reading 0: min screen/z p0 290/290; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/492; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/867; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+lab6 pair, per pattern, mccusker_structural
+  aligned     1.4 s; status converged; χ² 12760.05 with 28 free; structural free per pattern [3, 3]
+    task 8: (a) per pattern [5.0, 6.0]; (c) Σ M_ind over 6 joint columns 5.50
+    reading 0: min screen/z p0 290/289; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/491; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/866; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 8: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 9: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+    reading 10: min screen/z p0 1.27e+03/1.26e+03; 0 (pattern, phase) below 3σ
+  screen      1.1 s; status converged; χ² 12760.05 with 28 free; structural free per pattern [3, 3]
+    task 8: (a) per pattern [5.0, 6.0]; (c) Σ M_ind over 6 joint columns 5.50
+    reading 0: min screen/z p0 290/290; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 492/492; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 867/867; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 8: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 9: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+    reading 10: min screen/z p0 1.27e+03/1.27e+03; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+#481 blank frame twice, shared, mccusker_default
+  aligned     0.5 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 3, released 0, collapsed 0
+    stage 3 profile_w: held 5, released 0, collapsed 2
+    stage 4 profile: held 13, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 2.93/2.93; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=2.931854182659406 where=phases.0.cell.a
+  screen      0.5 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 3, released 0, collapsed 0
+    stage 3 profile_w: held 5, released 0, collapsed 2
+    stage 4 profile: held 13, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 2.93/2.93; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=2.931854182659406 where=phases.0.cell.a
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+#481 blank frame twice, shared, mccusker_default with the 1e-9 stop (the test's plan)
+  aligned     0.6 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 3, released 0, collapsed 0
+    stage 3 profile_w: held 5, released 0, collapsed 2
+    stage 4 profile: held 13, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 3.03/1.68; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=1.6789274126548628 where=phases.0.cell.a
+  screen      1.2 s; status converged; χ² 9049.47 with 23 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 3, released 0, collapsed 0
+    stage 3 profile_w: held 5, released 0, collapsed 2
+    stage 4 profile: held 0, released 5, collapsed 0
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 3.03/3.03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 3.56/3.56; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 15 only in screen, 2 shared rows moved > 0.1 esd
+    only screen: pattern.0.instrument.profile.u, pattern.0.instrument.profile.v, pattern.0.instrument.profile.w, pattern.0.instrument.profile.x, pattern.0.instrument.profile.y, pattern.0.instrument.zero_shift, … (15)
+    pattern.1.phases.0.scale: 2.19403e-08 vs 3.40855e-08 (0.45 esd, esd 2.72e-08)
+    pattern.0.phases.0.scale: 2.19403e-08 vs 3.40855e-08 (0.45 esd, esd 2.72e-08)
+  support codes equal: False
+
+#481 blank frame twice, per pattern, mccusker_default
+  aligned     0.5 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 4, released 0, collapsed 0
+    stage 3 profile_w: held 6, released 0, collapsed 2
+    stage 4 profile: held 14, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 2.93/2.93; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=2.931854182659406 where=pattern.0.phases.0.cell.a, pattern.1.phases.0.cell.a
+  screen      0.7 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 4, released 0, collapsed 0
+    stage 3 profile_w: held 6, released 0, collapsed 2
+    stage 4 profile: held 14, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 2.93/2.93; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=2.931854182659406 where=pattern.0.phases.0.cell.a, pattern.1.phases.0.cell.a
+  diff: 0 rows only in aligned, 0 only in screen, 0 shared rows moved > 0.1 esd
+  support codes equal: True
+
+#481 blank frame twice, per pattern, mccusker_default with the 1e-9 stop (the test's plan)
+  aligned     0.6 s; status converged; χ² 9064.54 with 10 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 4, released 0, collapsed 0
+    stage 3 profile_w: held 6, released 0, collapsed 2
+    stage 4 profile: held 14, released 0, collapsed 8
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 3.03/1.68; 2 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    PHASE_UNCONSTRAINED value=1.678786002691302 where=pattern.0.phases.0.cell.a, pattern.1.phases.0.cell.a
+  screen      1.1 s; status converged; χ² 9049.47 with 24 free; structural free per pattern [0, 0]
+    stage 1 zero: held 2, released 0, collapsed 2
+    stage 2 cell: held 4, released 0, collapsed 0
+    stage 3 profile_w: held 6, released 0, collapsed 2
+    stage 4 profile: held 0, released 6, collapsed 0
+    reading 0: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 2.5/2.5; 2 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 2.68/2.68; 2 (pattern, phase) below 3σ
+    reading 5: min screen/z p0 2.24/2.24; 2 (pattern, phase) below 3σ
+    reading 6: min screen/z p0 3.03/3.03; 0 (pattern, phase) below 3σ
+    reading 7: min screen/z p0 3.56/3.56; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 18 only in screen, 2 shared rows moved > 0.1 esd
+    only screen: pattern.0.instrument.profile.u, pattern.0.instrument.profile.v, pattern.0.instrument.profile.w, pattern.0.instrument.profile.x, pattern.0.instrument.profile.y, pattern.0.instrument.zero_shift, … (18)
+    pattern.1.phases.0.scale: 2.19403e-08 vs 3.40855e-08 (0.45 esd, esd 2.72e-08)
+    pattern.0.phases.0.scale: 2.19403e-08 vs 3.40855e-08 (0.45 esd, esd 2.72e-08)
+  support codes equal: False
+
+ramp chain: 46.9 s; 33 patterns; support codes over the chain ['PHASE_UNCONSTRAINED on phases.0.cell.a 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.cell.b 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.cell.c 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.gauss_size 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.gauss_strain 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.lor_size 1 of 33', 'PHASE_UNCONSTRAINED on phases.0.lor_strain 1 of 33']
+
+ZrMo2O8 ramp, 33 patterns, phases per pattern, untied
+  aligned   290.5 s; status converged; χ² 255372.43 with 1115 free; structural free per pattern [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    stage 3 sample_profile: held 7, released 0, collapsed 7
+    reading 0: min screen/z p0 5.56/5.15; p1 85.8/81.6; p2 18.5/14.2; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 5.56/5.07; p1 85.8/81.6; p2 18.5/14.2; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 5.62/5.06; p1 85.8/81.5; p2 18.6/14.1; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 5.69/2.66; p1 85.8/47.1; p2 18.6/4.23; 1 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 5.73/2.95; p1 85.8/47.1; p2 18.6/4.23; 1 (pattern, phase) below 3σ
+    PHASE_HELD_IN_PATTERNS value=1.0 where=pattern.26.phases.0.cell.a, pattern.26.phases.0.cell.b, pattern.26.phases.0.cell.c, pattern.26.phases.0.gauss_size, … (7)
+  screen    219.2 s; status converged; χ² 255372.13 with 1122 free; structural free per pattern [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    reading 0: min screen/z p0 5.56/5.56; p1 85.8/85.8; p2 18.5/18.5; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 5.56/5.56; p1 85.8/85.8; p2 18.5/18.5; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 5.62/5.62; p1 85.8/85.8; p2 18.6/18.6; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 5.69/5.69; p1 85.8/85.8; p2 18.6/18.6; 0 (pattern, phase) below 3σ
+  diff: 0 rows only in aligned, 7 only in screen, 0 shared rows moved > 0.1 esd
+    only screen: pattern.26.phases.0.cell.a, pattern.26.phases.0.cell.b, pattern.26.phases.0.cell.c, pattern.26.phases.0.gauss_size, pattern.26.phases.0.gauss_strain, pattern.26.phases.0.lor_size, … (7)
+  support codes equal: False
+
+ZrMo2O8 ramp, 33 patterns, phases per pattern, three linear equations
+  aligned   463.9 s; status converged; χ² 256212.34 with 1022 free; structural free per pattern [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    stage 3 sample_profile: held 7, released 0, collapsed 7
+    reading 0: min screen/z p0 3.61/3.34; p1 83.3/79.2; p2 11.3/10.5; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 5.85/5.31; p1 82.8/78.8; p2 10.3/9.54; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 6.01/5.45; p1 85.6/81.3; p2 16.1/14.1; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 6.16/2.85; p1 85.7/47.2; p2 18.7/4.22; 1 (pattern, phase) below 3σ
+    reading 4: min screen/z p0 6.05/3.23; p1 85.7/47.2; p2 18.7/4.22; 0 (pattern, phase) below 3σ
+    PARAMETRIC_FORM_REJECTED value=297.00147330489887 where=vars.cubic_a_0, vars.cubic_a_1
+    PARAMETRIC_FORM_REJECTED value=127.22438013336814 where=vars.trig_a_0, vars.trig_a_1
+    PARAMETRIC_FORM_REJECTED value=112.57139207063595 where=vars.trig_c_0, vars.trig_c_1
+    PHASE_HELD_IN_PATTERNS value=1.0 where=pattern.26.phases.0.cell.a, pattern.26.phases.0.cell.b, pattern.26.phases.0.cell.c, pattern.26.phases.0.gauss_size, … (7)
+    form cubic_a: n_patterns 33, n_subset 33, rejected True
+    form trig_a: n_patterns 33, n_subset 33, rejected True
+    form trig_c: n_patterns 33, n_subset 33, rejected True
+  screen    529.7 s; status converged; χ² 256211.82 with 1029 free; structural free per pattern [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    reading 0: min screen/z p0 3.61/3.61; p1 83.3/83.3; p2 11.3/11.3; 0 (pattern, phase) below 3σ
+    reading 1: min screen/z p0 5.85/5.85; p1 82.8/82.8; p2 10.3/10.3; 0 (pattern, phase) below 3σ
+    reading 2: min screen/z p0 6.01/6.01; p1 85.6/85.6; p2 16.1/16.1; 0 (pattern, phase) below 3σ
+    reading 3: min screen/z p0 6.16/6.16; p1 85.7/85.7; p2 18.7/18.7; 0 (pattern, phase) below 3σ
+    PARAMETRIC_FORM_REJECTED value=296.9641093886001 where=vars.cubic_a_0, vars.cubic_a_1
+    PARAMETRIC_FORM_REJECTED value=127.12851465179743 where=vars.trig_a_0, vars.trig_a_1
+    PARAMETRIC_FORM_REJECTED value=112.60682905411745 where=vars.trig_c_0, vars.trig_c_1
+    form cubic_a: n_patterns 33, n_subset 33, rejected True
+    form trig_a: n_patterns 33, n_subset 33, rejected True
+    form trig_c: n_patterns 33, n_subset 33, rejected True
+  diff: 0 rows only in aligned, 7 only in screen, 0 shared rows moved > 0.1 esd
+    only screen: pattern.26.phases.0.cell.a, pattern.26.phases.0.cell.b, pattern.26.phases.0.cell.c, pattern.26.phases.0.gauss_size, pattern.26.phases.0.gauss_strain, pattern.26.phases.0.lor_size, … (7)
+  support codes equal: False
+
