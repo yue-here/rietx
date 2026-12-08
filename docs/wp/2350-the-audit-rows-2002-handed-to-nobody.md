@@ -38,6 +38,17 @@ rows. Two rows wait on a design question WP-2002 recorded
 5. The extra-component width floors `rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN` (0.005°)
    and `HUMP_FWHM_MIN` (0.1°).
 
+**Open: a width floor that follows the step.** Each floor does two jobs. It keeps the width
+off the pole at zero, and it keeps the width's column from underflowing: a Gaussian narrower
+than about 0.03 of the grid step evaluates to an exactly zero column, the W failure root
+CLAUDE.md describes (`docs/wp/2002-batch/waiting.md` § B8 and B9). The second job depends on
+the step, so a fixed number either sits above real widths on a fine scan or below the
+underflow on a coarse one. Today 0.005° sits at 11-BM's low-angle Bragg widths, and a caller
+who states a lower `fwhm.min` gets no check that the column stays live. The fix derives the
+floor from the step at stage compile and freezes it there, as `strain_cap` is frozen. It
+changes a default bound, so it is a design change for its own WP and the maintainer, not
+built here.
+
 **The tier of each rule this WP adds.** None: it tiers existing rows and changes no value.
 A tier-3 constant or suggestion row is approved by the `generality-review` judge's
 agreement (`approved_by="checked"`, ruled 2026-11-22). A tier-3 row a competent reviewer
@@ -55,7 +66,7 @@ could tier otherwise goes through `docs/rulings.md`'s blind `decision-check`.
 - [x] Group 2: the migration and microabsorption suggestions.
 - [x] Group 3: the parametric codes and suggestions.
 - [ ] Group 4: the suggestion gates, measured on three families at their protocols' answers.
-- [ ] Group 5: the width floors, tiered as they stand; the per-stage freeze recorded as an
+- [x] Group 5: the width floors, tiered as they stand; the per-stage freeze recorded as an
       open item.
 - [ ] Skill: none expected; no output changes.
 
