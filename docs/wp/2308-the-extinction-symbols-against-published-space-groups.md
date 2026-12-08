@@ -1,6 +1,6 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by @yue-here (ghostshift runner)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
 Priority: P3 2026-11-29 — a validation-matrix row over data already in the tree; changes no number a user gets; nothing blocks it since PR #1738 merged (WP-2076)
