@@ -227,6 +227,7 @@ So a sharp LaB6 pattern shows a shell at half its count wherever (300) and (221)
 The shells cut no data and name no single d.
 Which shells to trust in a structure solution or an extraction is the reader's decision.
 A `SolveCost` built by `SolveCost.from_pawley` carries the extraction's shells as `SolveCost.shells`.
+They pool every phase of the pattern, the solved one and the rest.
 
 The estimate is not a theorem.
 The paper says so, and the IUCr guidelines repeat it: the approach "may not have a rigorous basis".

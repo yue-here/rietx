@@ -573,6 +573,8 @@ class SolveCost:
         :attr:`shells` is the extraction's
         :attr:`~rietx.schemas.results.DataSupport.shells`: where in d the
         pattern's reflections overlap, at the intensities the fit extracted.
+        Every phase is pooled, so on a two-phase extraction the shells count
+        the other phase's reflections beside the solved one's.
         Refuses, with :class:`ExtractionRefused`, a magnetic structure, a
         refinement that holds no fit or a Rietveld fit, one whose solver did not
         converge, and one the package calls unusable

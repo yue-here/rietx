@@ -6577,9 +6577,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How many independent observations the pattern holds: the reflections "
             "measured, the count corrected for overlap, and each per structural "
-            "parameter (`optimize.statistics`). Its `shells` split both counts by d, "
-            "so the shell where the overlap-corrected count falls behind is where "
-            "reflections stop being separable. It gates nothing. `None` for a joint "
+            "parameter (`optimize.statistics`). Its `shells` split both counts by d. "
+            "Where a shell's overlap-corrected count falls behind its count, its "
+            "reflections share their intensity with stronger neighbours. It gates "
+            "nothing. `None` for a joint "
             "fit, and for a result recorded before the field."
         ),
     ),
