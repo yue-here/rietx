@@ -2530,7 +2530,9 @@ and the rest do not state it.
   evaluation is GSAS-II's Fobs² pass. Anything that refits (profile intervals, bootstrap
   errors) or walks the structure (distances and angles) is a separate call, and where its docs
   mention the cost they say it in words.
-- *A program reports its own time.* A total is universal. The simulation codes go further and
+- *A program reports its own time.* Each refinement and simulation program read prints a
+  total. The fitting libraries (SciPy, lmfit) return evaluation counts and no seconds. The
+  simulation codes go further and
   print a table by part of the work with every run, with counts beside the seconds, and GROMACS
   adds the remainder no counter claimed. Among the Rietveld programs only GSAS-II splits its
   time, behind a debug switch and without the solve.
@@ -2539,10 +2541,12 @@ and the rest do not state it.
   asks, and calls the result a guide. Their own docs give the reason: a clock on shared
   hardware is not repeatable. This is what
   `tests/CLAUDE.md` § Budgets in tests already rules.
-- *Where a number does decide, it is a count.* SQLite and the Rust compiler decide on simulated
-  cycles and instruction counts, and Rust still triages after the merge.
+- *Where a number is trusted, it is a count.* SQLite steers its optimisation by simulated
+  cycle counts. The Rust project reports instruction counts on each change and triages after
+  the merge; it does not gate on them.
 - *An operation's growth is stated as an upper bound on a count, and tested by counting.* The
-  C++ library states it per function and libc++ asserts the count against the formula. A slope
+  C++ library states it per function and libc++ asserts the count against the formula, through
+  a comparison it injects, at sizes up to 2²⁰. One test file was read. A slope
   fitted to measurements over several sizes is established as a profiler's report (Goldsmith,
   Google Benchmark). As a test assertion it was found only in small packages, one of which
   retries. The bug study's finding is the reason a fast test tier cannot see the defect: most

@@ -124,8 +124,8 @@ choice.
 
 - **From WP-2347 (2026-12-08): the strain extraction's solves grow as
   n_refl^2.6, and the report's misfit twin evaluates over windows a third of
-  the pattern wide.** WP-2347's scaling audit found both, and it builds the
-  guard row that will hold the fix.
+  the pattern wide.** WP-2347's scaling audit found both. The guard row
+  lands here with the fix (*The guard*, below).
   - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
     npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
     about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
