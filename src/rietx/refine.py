@@ -11,7 +11,7 @@ import subprocess
 import time
 import tomllib
 import warnings
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -11412,7 +11412,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # A free rigid-body DOF the data gave no gradient (WP-1805): named, never
     # left to read as a body that refined
     if stderr_internal is not None:
-        diagnostics = diagnostics + _rigid_body_unsupported(table, params)
+        diagnostics = diagnostics + _rigid_body_unsupported(table, stderr_phys)
 
     # The width census against the answer's own widths (WP-1336, issue #249):
     # the one width check that looks at the data rather than at a refined
@@ -14031,13 +14031,16 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     return refinement_width_diagnostics(measured, modelled)
 
 
-def _rigid_body_unsupported(table: ParameterTable,
-                            params: list[RefinedParameter]) -> list[Diagnostic]:
+def _rigid_body_unsupported(table: ParameterTable, esds: Mapping[str, float],
+                            verb: str = "Refinement") -> list[Diagnostic]:
     """``RIGID_BODY_UNSUPPORTED``: a free body DOF that measured nothing.
 
     One finding per body, ``where`` its DOFs whose column had no gradient at
-    all (``ParameterTable.unmeasured_free``, so the esd is absent rather than
-    infinite).  The commonest cause is a body whose atoms the pattern cannot
+    all (``ParameterTable.unmeasured_free``, so the esd is absent from
+    ``esds``, the table's ``stderr_physical``, rather than infinite).
+    ``verb`` names the class whose ``hold`` the suggestion offers: a joint
+    fit asks each pattern's table, through ``joint._rigid_body_once``
+    (WP-2332).  The commonest cause is a body whose atoms the pattern cannot
     see in that direction: a turn that moves only zero-occupancy atoms, or one
     about an axis the template is symmetric under.  Every body atom row then
     carries no esd either, which the rows already say; this says which DOF
@@ -14057,15 +14060,15 @@ def _rigid_body_unsupported(table: ParameterTable,
     free = set(table.free_paths)
     blind: dict[str, list[str]] = {}
     names: dict[str, str] = {}
-    for row in params:
-        if row.path in owner and row.path in free and row.stderr is None:
-            names[bases[row.path]] = owner[row.path]
-            blind.setdefault(bases[row.path], []).append(row.path)
+    for path in (e.path for e in table.entries):
+        if path in owner and path in free and esds.get(path) is None:
+            names[bases[path]] = owner[path]
+            blind.setdefault(bases[path], []).append(path)
     return [Diagnostic(
         level="warning", code="RIGID_BODY_UNSUPPORTED", where=paths,
         message=(f"Rigid body {names[bbase]!r}: {len(paths)} free degree(s) of "
                  f"freedom measured nothing ({', '.join(paths)})."),
-        suggestion=_unsupported_body_advice(table, bbase, paths))
+        suggestion=_unsupported_body_advice(table, bbase, paths, verb))
         for bbase, paths in blind.items()]
 
 
@@ -14080,7 +14083,7 @@ def _body_dof_globs(bbase: str, table: ParameterTable | None = None) -> str:
 
 
 def _unsupported_body_advice(table: ParameterTable, bbase: str,
-                             paths: list[str]) -> str:
+                             paths: list[str], verb: str = "Refinement") -> str:
     """``RIGID_BODY_UNSUPPORTED``'s suggestion: hold what a stage will accept.
 
     Holding the blind DOFs alone, unless that leaves the body's turn free in
@@ -14089,9 +14092,9 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
     if free in (0, 1, k):
-        return "Hold them (Refinement.hold) and refit."
+        return f"Hold them ({verb}.hold) and refit."
     return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
-            f"Refinement.hold, and refit: holding them alone would leave {free} "
+            f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "
             "(RIGID_BODY_PARTIAL_TURN).")
 

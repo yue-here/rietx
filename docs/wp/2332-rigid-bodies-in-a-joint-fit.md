@@ -66,7 +66,7 @@ instead (fit the histograms separately, or the single-fit verb on one).
 
 ## Tasks
 
-- [ ] `RIGID_BODY_UNSUPPORTED` on the joint path, scoped in
+- [x] `RIGID_BODY_UNSUPPORTED` on the joint path, scoped in
       `DIAGNOSTIC_SCOPES`; the census keys on helpers returning
       `list[Diagnostic]`, and it fails if `_rigid_body_unsupported` is
       unplaced. A positive arm: a joint fit with a body whose turn moves only
