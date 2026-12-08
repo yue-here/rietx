@@ -6852,6 +6852,14 @@ ROWS: tuple[Row, ...] = (
                   "means dd/d = (pi/180) c/2; a second spelling of "
                   "caglioti.microstrain_width's constant, held equal to it by "
                   "tests/test_strain_cap.py")),
+    Row("rietx.project._AUTO_CLOSING_DEFAULT_FROM", "constant", tier=1, value=(1, 14, 0),
+        evidence=("a fact of the release history, not a choice: 1.14.0 is the release that "
+                  "ships \"auto\" as PlanSpec.closing_window_tol's default (#1854, "
+                  "docs/releases/1.14.0.md), so from it an unedited preset is stored as "
+                  "\"auto\" and a stored null is a deliberate closing none; Project.open "
+                  "reads null as \"auto\" only in a project created from 1.13.0 up to, not "
+                  "including, this release, its development builds (1.14.0.devN) inside as "
+                  "PEP 440 orders them (tests/test_project.py)")),
     Row("rietx.project._NULL_CLOSING_DEFAULT_SINCE", "constant", tier=1, value=(1, 13, 0),
         evidence=("a fact of the release history, not a choice: WP-2222 made null "
                   "PlanSpec.closing_window_tol's default in 1.13.0 (docs/releases/1.13.0.md), "
@@ -7929,7 +7937,8 @@ ROWS: tuple[Row, ...] = (
                   "(an explicit None) failing the 0.1 esd bar at 0.25; an explicit None "
                   "still declines it. From 1.13.0 until \"auto\" (#1854) a project file "
                   "stored null for a preset nobody edited, and Project.open reads that null "
-                  "as \"auto\" when the plan equals a preset in every other field"),
+                  "as \"auto\" in a project created from 1.13.0 up to, not including, "
+                  "1.14.0 when the plan equals a preset in every other field"),
         grounds=("The maintainer's ruling of 2026-11-19 (WP-2222), after users complained of "
                  "fit time: codes such as TOPAS are fast, with accuracy their users consider "
                  "very sufficient; turn the closing stage off by default. It reverses the "

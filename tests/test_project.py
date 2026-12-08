@@ -958,13 +958,15 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
 
 
 @pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width", "lab_calibrate"])
-def test_a_presets_null_closing_from_1_13_reads_auto_and_an_edited_plan_keeps_it(
+def test_a_presets_null_closing_from_1_13_reads_auto_and_others_keep_it(
         tmp_path, pattern_file, name):
-    """#1854: from 1.13.0 to ``"auto"`` the preset button, ``Project.create(plan=
-    name)`` and the text document stored ``null`` for a preset nobody edited,
-    so ``Project.open`` reads that ``null`` as ``"auto"`` when every other field
-    equals a preset.  The negative arms keep ``null``: an edited plan, and a
-    file written before 1.13.0, where ``null`` was a choice against 1e-3."""
+    """#1854: from 1.13.0 to ``"auto"`` (1.14.0) the preset button,
+    ``Project.create(plan=name)`` and the text document stored ``null`` for a
+    preset nobody edited, so ``Project.open`` reads that ``null`` as ``"auto"``
+    when every other field equals a preset, in a project created by 1.13.x or a
+    1.14 development build.  The negative arms keep ``null``: an edited plan, a
+    project created before 1.13.0 (``null`` a choice against 1e-3), and one
+    created by 1.14.0 or later (``null`` a choice against ``"auto"``)."""
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
     project = _create(tmp_path / "p.rex", pattern_file, plan=name)
@@ -981,11 +983,14 @@ def test_a_presets_null_closing_from_1_13_reads_auto_and_an_edited_plan_keeps_it
 
     # lab_calibrate's own value is 1e-3, so its null was always a choice
     restores = name != "lab_calibrate"
-    for version in ("1.13.0", "1.14.0.dev0+g51699b58e0da"):
+    for version in ("1.13.0", "1.13.2", "1.14.0.dev0+g51699b58e0da", "1.14.0rc1"):
         plan = reopened(version).doc.plan
         assert plan.closing_window_tol == ("auto" if restores else None)
         assert plan.preset_name() == (name if restores else None)
-    for version in ("1.12.0", ""):
+    # before 1.13, null was a choice against 1e-3; from 1.14.0, which ships
+    # "auto", an unedited preset stores "auto", so null is a choice against it;
+    # a source tree with no installed distribution stamps 0.0.0+dev
+    for version in ("1.12.0", "", "0.0.0+dev", "1.14.0", "1.14.1", "1.15.0.dev3", "2.0.0"):
         plan = reopened(version).doc.plan
         assert plan.closing_window_tol is None and plan.preset_name() is None
     edited = reopened("1.13.0", correlation_guard=0.9)
