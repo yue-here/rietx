@@ -104,6 +104,8 @@ def run(n, prof=False, iters=4):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit(__doc__)
     sizes = [int(s) for s in sys.argv[1].split(",")]
     prof = len(sys.argv) > 2
     for n in sizes:
