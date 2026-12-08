@@ -1,6 +1,6 @@
 # WP-2338 — The PSI HRPT pattern reads: a counts block, then a σ block
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — the reader landed (PR #2092); three refusals of ambiguous input wait on Yue's placement, and the real NAC8 file is still to read once
+Milestone: unscheduled · Status: 🔄 2026-12-08 — the reader landed (PR #2092) and Yue kept its three refusals; the real NAC8 file is still to read once, and the `gsas` ESD reader's column read becomes a refusal
 Track: The formats a lab still has
 Depends on: — (2309 soft: its `fullprof_ins0` reader claims the same header shape and refuses these files today)
 Priority: P3 2026-12-05 — a reader with one asker; the file is refused by name today, so no pattern is read wrong, and the workaround is a parser by hand
@@ -93,6 +93,11 @@ maintainer's per-release reading (`python -m tests.reader_output`).
       `tests/output/`.
 - [x] Skill: none expected, since `read_pattern` dispatches on content and the refusal names
       the cause; say so or add the row.
+- [x] The three ambiguous-input cases placed: Yue kept all three refusals (2026-12-08).
+- [ ] The `gsas` ESD reader reads a value straddling its 8-character columns by column,
+      silently. Make it a refusal naming the line, as this reader's is (Yue, 2026-12-08).
+- [ ] Read the real NAC8 file once, from a session allowed to download it, and record its
+      point count, range, first values and footer.
 
 ## Acceptance
 
@@ -114,6 +119,18 @@ The NAC8 file (or its synthetic stand-in, if it cannot be vendored) reads to 322
 - WP-2309 (`fullprof_ins0`), WP-2337 (a σ a reader computed), WP-2324 (the same fixture).
 
 ## Handover log
+
+- **2026-12-08** — (ghostshift runner) Yue placed the three ambiguous-input cases; PR #2092.
+
+  *Ruling.* Yue, 2026-12-08, on the three cases in the entry below: "Go with your lean". So
+  all three stay refusals: one block of counts with no σ under a `lambda=` line, a value
+  straddling an 8-character column boundary, and 2n values off the rows of ten with the σ
+  block on a new line. He added that the `gsas` ESD reader's silent by-column read is later
+  brought into line as a refusal. That is a new task above, in this WP, since no other WP
+  owns the `gsas` reader. The open question is answered. Nothing in the code changed.
+
+  *Next.* (a) The `gsas` ESD column refusal, with a test of a straddling value. (b) The
+  NAC8 read, as in the entry below. (c) WP-2324 reads its fixture with this reader.
 
 - **2026-12-08** — `read_pattern` now reads the `.dat` file PSI's HRPT diffractometer
   writes (FullProf's `Ins = 8`): the counts, the file's own σ, and the wavelength and
@@ -157,7 +174,8 @@ The NAC8 file (or its synthetic stand-in, if it cannot be vendored) reads to 322
   way); ignoring the lines after the σ block (above).
 
   *For Yue* (docs/rulings.md, 2026-11-28: each new ambiguous-input case on a non-magnetic
-  reader goes to him). Each is a refusal now, naming the line or the counts:
+  reader goes to him; answered 2026-12-08, all three stay refusals, entry above). Each is a
+  refusal now, naming the line or the counts:
   (1) a `lambda=` file holding one block of counts and no σ: refuse, or read as Ins = 0 with
   σ = √y, or read with σ withheld and `PATTERN_INTENSITY_SCALED`; (2) a value that
   straddles an 8-character column boundary: refuse, or read by column as FullProf does
