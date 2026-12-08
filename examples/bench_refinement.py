@@ -2,6 +2,10 @@
 
 Run: ``.venv/bin/python examples/bench_refinement.py``
 
+``--session`` times the calls around a fit as well (the table, the report,
+the verbs), and ``--sweep`` runs that up a ladder of sizes (WP-2347; the
+block comment above ``SESSION_CALLS``).
+
 One command prints the table the **v1.1 milestone is judged by** — named
 cases, wall-clock ranges, evaluation counts, per-stage iterations — so every
 later speed WP quotes *this* harness for its before/after instead of inventing
@@ -952,10 +956,11 @@ def _bigcell(mode: str, two_theta_max: float, plan: rx.RefinementPlan,
               "above _BIGCELL_SCALE; WP-2317")
 
 
-def _bigcell_structural() -> Setup:
+def _bigcell_structural(two_theta_max: float = 90.0) -> Setup:
     from test_large_cell_refinement import tie_co_sited
 
-    setup = _bigcell("rietveld", 90.0, rx.RefinementPlan.mccusker_structural(),
+    setup = _bigcell("rietveld", two_theta_max,
+                     rx.RefinementPlan.mccusker_structural(),
                      "mccusker_structural")
     setup.prepare = tie_co_sited
     setup.title += ", co-sited Nb/W tied"
@@ -1209,6 +1214,164 @@ def _header(repeats: int, configs: list[Config]) -> str:
             f"carries its own, and a number quoted without one is ambiguous")
 
 
+# -- a session at size (WP-2347) ---------------------------------------------
+#
+# The rows above time ``fit`` and nothing else, at one size per case.  The
+# waits WP-2347's audit found were outside the fit: the report, a verb, the
+# table a read builds.  ``--session`` times those calls beside the fit, from
+# outside and call by call, and ``--sweep`` runs the session up a ladder of
+# sizes so a call that grows faster than its fit shows as one.
+#
+# It is read by a person and asserts nothing.  Rules 1 to 3 at the top of this
+# file hold here unchanged: a range, interleaved (the rungs of a ladder are the
+# arms), never across machines.  WP-2347 § Decisions, 4 says who runs it: a WP
+# that fixes a cost, before and after, on one machine.
+
+#: the calls of one session, in the order they are made
+SESSION_CALLS: tuple[str, ...] = ("table", "fit", "report", "parameters",
+                                  "set_vary", "summary")
+
+
+@dataclass
+class Rung:
+    #: the axis value, as printed
+    size: str
+    build: Callable[[], Setup]
+
+
+@dataclass
+class Ladder:
+    """One case built at several sizes along one named axis.
+
+    Real structures only, as every case here (the block comment above
+    ``_BIGCELL_SCALE``).  A WP that fixes a cost off this axis adds the ladder
+    its before and after needs.
+    """
+
+    #: the :class:`Case` key this ladder sweeps
+    case: str
+    axis: str
+    rungs: tuple[Rung, ...]
+
+
+def _bigcell_rung(two_theta_max: float) -> Rung:
+    return Rung(f"{two_theta_max:g}",
+                lambda: _bigcell_structural(two_theta_max))
+
+
+LADDERS: tuple[Ladder, ...] = (
+    Ladder("bigcell-structural", "2θ max (°)",
+           tuple(_bigcell_rung(t) for t in (50.0, 70.0, 90.0, 120.0))),
+)
+
+
+@dataclass
+class Session:
+    #: seconds per call, keyed by :data:`SESSION_CALLS`
+    walls: dict[str, float]
+    rwp: float
+    free: int
+
+
+def _session_once(setup: Setup) -> Session:
+    """One session of a single-fit case, timed call by call from outside.
+
+    ``table`` is the ``Refinement`` built and read once (``parameters()``
+    before any fit), so it is what a GUI pays to show a model.  ``report`` and
+    ``summary`` are each called as a reader calls them, so ``summary`` builds
+    a report of its own.  ``set_vary`` is one glob over the phase scales.
+    The fit runs under the control configuration, recording nothing.
+    """
+    if setup.patterns is not None:
+        raise SystemExit(
+            "a series case has no session: --session times the calls around "
+            "one fit — name a single-fit case")
+    walls: dict[str, float] = {}
+
+    def timed(key: str, call: Callable[[], object]) -> object:
+        t0 = time.perf_counter()
+        out = call()
+        walls[key] = time.perf_counter() - t0
+        return out
+
+    def build() -> rx.Refinement:
+        ref = rx.Refinement(setup.structure.model_copy(deep=True),
+                            setup.instrument.model_copy(deep=True),
+                            history=False)
+        if setup.prepare is not None:
+            setup.prepare(ref)
+        ref.parameters()
+        return ref
+
+    with _configured(CONFIGS[0], _Account()) as kwargs:
+        ref = timed("table", build)
+        result = timed("fit", lambda: ref.fit(
+            setup.data, plan=setup.plan, mode=setup.mode,
+            two_theta_limits=setup.limits, **kwargs))
+        timed("report", lambda: ref.report(plan=setup.plan))
+        timed("parameters", ref.parameters)
+        timed("set_vary", lambda: ref.set_vary("phases.*.scale", True))
+        timed("summary", lambda: ref.summary(plan=setup.plan))
+    freed: set[str] = set()
+    for stage in result.stages:
+        freed |= set(stage.freed)
+    return Session(walls, result.statistics.rwp, len(freed))
+
+
+SESSION_HEAD = (f"  {'case':18s} {'size':>6s} {'pts':>6s} {'free':>5s} "
+                + " ".join(f"{c:>13s}" for c in SESSION_CALLS))
+
+
+def _session_row(label: str, size: str, pts: int, sessions: list[Session]) -> None:
+    cells = []
+    for call in SESSION_CALLS:
+        walls = [s.walls[call] for s in sessions]
+        cells.append(f"{min(walls):.2f}-{max(walls):.2f}")
+    print(f"  {label:18s} {size:>6s} {pts:6d} {sessions[-1].free:5d} "
+          + " ".join(f"{c:>13s}" for c in cells))
+    rwps = {round(s.rwp, 6) for s in sessions}
+    if len(rwps) > 1:
+        print(f"    !! Rwp differs between repeats {sorted(rwps)} — these are "
+              f"not the same fit, so no range on this row is one either")
+
+
+def _session_main(selected: list[Case], repeats: int, sweep: bool) -> int:
+    """The ``--session`` table, and under ``--sweep`` one row per rung."""
+    ladders = {ladder.case: ladder for ladder in LADDERS}
+    if sweep:
+        missing = [c.key for c in selected if c.key not in ladders]
+        if missing:
+            raise SystemExit(
+                f"no ladder for {', '.join(missing)}: --sweep runs "
+                f"{', '.join(ladders)} — name one with --cases")
+    print(_header(repeats, [CONFIGS[0]]))
+    print("a session, call by call, seconds as min-max; under --sweep the "
+          "rungs of a ladder are interleaved within each repeat")
+    print()
+    print(SESSION_HEAD)
+    for case in selected:
+        rungs = (ladders[case.key].rungs if sweep
+                 else (Rung("-", case.build),))
+        try:
+            setups = [(rung.size, rung.build()) for rung in rungs]
+        except (FileNotFoundError, OSError) as exc:        # dataset absent
+            print(f"  {case.key:10s} skipped ({exc})")
+            continue
+        if any(setup.patterns is not None for _, setup in setups):
+            raise SystemExit(
+                f"{case.key} is a series case and has no session: --session "
+                f"times the calls around one fit — name a single-fit case")
+        if sweep:
+            print(f"    axis: {ladders[case.key].axis}")
+        by_rung: list[list[Session]] = [[] for _ in setups]
+        for _ in range(repeats):
+            for n, (_, setup) in enumerate(setups):
+                by_rung[n].append(_session_once(setup))
+        for (size, setup), sessions in zip(setups, by_rung, strict=True):
+            _session_row(case.key, size, _shape(setup)[0], sessions)
+    return 0
+
+
 HEAD = (f"  {'case':14s} {'config':11s} {'pts':>6s} {'pairs':>6s} {'win':>5s} "
         f"{'free':>5s} {'wall (s)':>15s} {'nfev':>6s} {'njev':>6s} "
         f"{'Rwp':>8s}  status")
@@ -1353,6 +1516,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--profile", action="store_true",
                     help="also cProfile each case once, top 10 by tottime")
     ap.add_argument("--list", action="store_true", help="list the cases and exit")
+    ap.add_argument("--session", action="store_true",
+                    help="time a whole session per single-fit case (table, "
+                    "fit, report, parameters, set_vary, summary) instead of "
+                    "the fit alone")
+    ap.add_argument("--sweep", action="store_true",
+                    help="the session up a ladder of sizes (implies "
+                    f"--session; ladders: {','.join(x.case for x in LADDERS)})")
     args = ap.parse_args(argv)
 
     if args.list:
@@ -1368,6 +1538,13 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         ap.error(f"unknown case(s): {', '.join(sorted(unknown))}")
     selected = [c for c in CASES if not wanted or c.key in wanted]
+
+    if args.session or args.sweep:
+        if args.sweep and not wanted:
+            # empty means every ladder here, never every case: most have none
+            selected = [c for c in CASES
+                        if c.key in {ladder.case for ladder in LADDERS}]
+        return _session_main(selected, args.repeats, args.sweep)
 
     asked = [c.strip() for c in args.configs.split(",") if c.strip()]
     unknown = set(asked) - {c.key for c in CONFIGS}

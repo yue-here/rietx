@@ -160,6 +160,83 @@ def test_a_baseline_case_builds_a_compiled_model(bench):
     assert setup.patterns is None, "cpd-1a is a single fit, not a series"
 
 
+
+# -- a session at size (WP-2347) ---------------------------------------------
+#
+# Structure only, like everything above: which calls a session times, that a
+# sweep prints one row per rung, and what each mode refuses.  No second is
+# asserted, and the one real session runs a two-iteration plan, because what
+# is checked is that every call is made and timed, not what any of them costs.
+
+def _short(bench):
+    from dataclasses import replace
+
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    try:
+        setup = bench._cpd_1a()
+    except (FileNotFoundError, OSError) as exc:
+        pytest.skip(str(exc))
+    plan = RefinementPlan(stages=[Stage("scale", ["phases.*.scale"], max_iter=2)])
+    return replace(setup, plan=plan)
+
+
+def test_a_session_times_every_call_it_names(bench):
+    session = bench._session_once(_short(bench))
+    assert tuple(session.walls) == bench.SESSION_CALLS
+    assert all(np.isfinite(w) and w > 0 for w in session.walls.values())
+    assert np.isfinite(session.rwp)
+    assert session.free == 3, "the short plan frees the three phase scales"
+
+
+def test_a_series_case_has_no_session(bench):
+    from dataclasses import replace
+
+    setup = _short(bench)
+    series = replace(setup, patterns=[setup.data])
+    with pytest.raises(SystemExit, match="series"):
+        bench._session_once(series)
+
+
+def test_every_ladder_sweeps_a_registered_case_over_distinct_sizes(bench):
+    keys = {case.key for case in bench.CASES}
+    assert bench.LADDERS, "no ladder: --sweep would have nothing to run"
+    for ladder in bench.LADDERS:
+        assert ladder.case in keys
+        sizes = [rung.size for rung in ladder.rungs]
+        assert len(sizes) == len(set(sizes)) >= 3, (
+            f"{ladder.case}: a ladder shows growth only over several sizes")
+
+
+def test_a_sweep_prints_one_row_per_rung(bench, monkeypatch, capsys):
+    """The table's shape, with the session itself stubbed out: a sweep is as
+    slow as its largest rung, and that is a measurement, not a smoke test."""
+    setup = _short(bench)
+    ladder = bench.Ladder("cpd-1a", "a stub axis", tuple(
+        bench.Rung(size, lambda: setup) for size in ("1", "2", "3")))
+    monkeypatch.setattr(bench, "LADDERS", (ladder,))
+    made = []
+
+    def stub(given):
+        made.append(given)
+        return bench.Session(dict.fromkeys(bench.SESSION_CALLS, 0.25), 0.1, 3)
+
+    monkeypatch.setattr(bench, "_session_once", stub)
+    assert bench.main(["--sweep", "--repeats", "2"]) == 0
+    out = capsys.readouterr().out
+    assert len(made) == 6, "two repeats of three rungs"
+    rows = [line for line in out.splitlines() if line.startswith("  cpd-1a")]
+    assert [row.split()[1] for row in rows] == ["1", "2", "3"]
+    head = next(line for line in out.splitlines() if "summary" in line)
+    assert all(call in head for call in bench.SESSION_CALLS)
+    assert "a stub axis" in out
+
+
+def test_a_sweep_of_a_case_with_no_ladder_is_refused_by_name(bench):
+    with pytest.raises(SystemExit, match="no ladder for nac"):
+        bench.main(["--sweep", "--cases", "nac"])
+
+
 def test_the_real_series_case_is_the_acceptance_chain(bench):
     """`cpd-series` is WP-1127's counterexample family, and cheap to *build*.
 
