@@ -83,6 +83,7 @@ from rietx.optimize.least_squares import (
 from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
+    DATA_SUPPORT_SHELLS,
     EFFECTIVE_OBS_ALPHA,
     HILL_FLACK_Z,
     MAX_SHIFT_CONVERGED,
@@ -238,6 +239,8 @@ MYST_SUBSTITUTIONS = {
     # (WP-2317 R11, ruled 2026-12-05)
     "FACE_ABSENT_SHARE_PCT": f"{_FACE_ABSENT_SHARE * 100:g}",
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
+    # the equal-count d shells DataSupport.shells cuts a pattern into (WP-2344)
+    "DATA_SUPPORT_SHELLS": DATA_SUPPORT_SHELLS,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,
     # the covariance's pinv cut and the scale-B floor derived from it

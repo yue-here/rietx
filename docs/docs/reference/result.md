@@ -175,6 +175,7 @@ So the algorithm will refine far more parameters than the data support without c
 | `DataSupport.n_structural_parameters` | the free parameters the ratio is about | the ones that move an atom: coordinate degrees of freedom, occupancies, Biso and ADP components, and any free parameter that reaches one of those, such as a mode amplitude, a named variable tied to an atom entry, or a rigid body's origin, rotation and twists; the cell, zero, profile, background, scale, preferred orientation and extinction are excluded, because peak positions and shape determine those rather than the intensities being counted, and the cell stays out when a rigid body reads it to place its atoms |
 | `DataSupport.observations_per_parameter` | the raw count divided by the parameters | the upper bound on the ratio; `None` when no structural parameter is free, as in a profile-only stage, a Le Bail fit or a Pawley fit |
 | `DataSupport.effective_observations_per_parameter` | the effective count divided by the parameters | the number the guideline is about: at least {{ OBS_PER_PARAMETER_MIN }} and preferably {{ OBS_PER_PARAMETER_PREFERRED }} {cite}`mccusker1999`; `None` on the same terms as the row above |
+| `DataSupport.shells` | both counts split by d | a list of `DataSupportShell`, largest d first; `None` when `n_effective_observations` is |
 
 `Statistics.n_free_parameters` minus `DataSupport.n_structural_parameters` is the rest: the profile, background and cell parameters.
 The same fit refined them against the same pattern, but the peak positions and shapes determine them.
@@ -202,6 +203,30 @@ The figure is one Cu Kα LaB6 pattern over 15-140°.
 The cell and the reflection list are held fixed, and the peaks are widened with Lorentzian size broadening alone, so the overlap is the only thing that moves.
 There are 26 reflections throughout, and 22.0 effective observations while the lines are sharp, falling to 3.7 by the time the pattern is one hump.
 The raw count cannot see any of that, so it is the wrong denominator for a parameter ratio.
+
+### Where in d the overlap sets in
+
+`DataSupport.shells` says where the gap between the two counts opens.
+The measured reflections are sorted by d and cut into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
+Each shell is a `DataSupportShell`:
+
+| Field | Is |
+|---|---|
+| `DataSupportShell.d_res_low` | the largest d in the shell, in Å, as the IUCr core dictionary's `_reflns_shell.d_res_low` names it |
+| `DataSupportShell.d_res_high` | the smallest d in the shell, in Å |
+| `DataSupportShell.n_unique_reflections` | the reflections in the shell |
+| `DataSupportShell.n_effective_observations` | the sum of those reflections' Altomare fractions |
+
+The shells' counts add up to the pattern's.
+In a shell where the two counts agree, every reflection stands alone.
+A shell's effective count falls behind as overlap takes its reflections.
+It also falls for a weak reflection beside a much stronger one, since the fraction compares intensities.
+An exact coincidence lowers its shell at any resolution.
+So a sharp LaB6 pattern shows a shell at half its count wherever (300) and (221) fall.
+
+The shells cut no data and name no single d.
+Which shells to trust in a structure solution or an extraction is the reader's decision.
+A `SolveCost` built by `SolveCost.from_pawley` carries the extraction's shells as `SolveCost.shells`.
 
 The estimate is not a theorem.
 The paper says so, and the IUCr guidelines repeat it: the approach "may not have a rigorous basis".

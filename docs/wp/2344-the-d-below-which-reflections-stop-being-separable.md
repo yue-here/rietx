@@ -52,7 +52,7 @@ shows the solve degrades when low-d data are kept (the issue's own fence).
 
 ## Tasks
 
-- [ ] The per-reflection Altomare fraction exposed beside `M_ind`, and binned
+- [x] The per-reflection Altomare fraction exposed beside `M_ind`, and binned
       by d; or, if it fails the issue's acceptance, the measured reason to depart
 - [ ] The table on a Pawley and a Le Bail result and on a `SolveCost`
 - [ ] Tests: the table equals a brute-force computation over the reflection
