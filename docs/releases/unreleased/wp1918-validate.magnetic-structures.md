@@ -1,0 +1,4 @@
+- `validate_magnetic_phase(phase)` (`rietx.crystallography.magnetic.validate`) checks a magnetic phase against its own P 1 restatement (#758, WP-1918).
+  `MAGNETIC_P1_MISMATCH` (error) fires where the forward model's reflection intensities of the phase and of `restate_in_p1` of it differ, after every site is placed on its special position; this is the check that found the 20 MAGNDATA files whose magnetic peaks a reflection-list mask dropped (fixed in PR #763).
+  `MAGNETIC_SITES_OVERLAP` (warning) fires where atoms of the cell lie within 0.3 Å of one another with occupancies summing above 1.
+  `Structure.from_cif` runs it on every magCIF read into a `diagnostics=` list, and `Structure.to_cif` and `write_topas_inp` refuse a phase it finds in error; `verify=False` on `write_topas_inp` writes it anyway.

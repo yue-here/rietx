@@ -2015,6 +2015,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when the substitution was made (info); the "
                   "substitution's own tier is crystallography.magnetic.form_factor._ASSUMED_ION, "
                   "a hand row (a dict the walk cannot see; docs/wp/2002-batch/inventory.json)")),
+    Row("MAGNETIC_P1_MISMATCH", "code", tier=1, ambiguity=1,
+        response="error",
+        responds=("do not fit or export the phase: compare restate_in_p1()'s every-atom list "
+                  "with the symmetric statement and report the file; the writers refuse it"),
+        evidence=("arithmetic: fires exactly when the forward model's per-line sums of "
+                  "m<|F_N|^2> or m p^2<|F_perp|^2> (d >= P1_CHECK_DMIN) for the phase and for "
+                  "restate_phase_in_p1 of it differ by more than P1_CHECK_REL_TOL of the "
+                  "strongest line, both after snapping sites onto their special positions "
+                  "(validate.py _p1_mismatch); the two are one structure regrouped, so they "
+                  "agree to roundoff (<= 8e-13 measured on the 2026-10-06 MAGNDATA sweep once "
+                  "PR #763 landed) and a gap is a bookkeeping fault in one of them. Positive "
+                  "arm: PR #763's two M1 reproducers with its fix reverted in the test "
+                  "(tests/test_magnetic_validate.py::test_the_m1_misread_is_an_error); "
+                  "negative: the same phases with the fix, MnF2, and a site 5e-5 and 9e-5 "
+                  "off its special position"),
+        grounds=("Arithmetic: two statements of one structure must predict one pattern; "
+                 "which side is wrong is not decided, the message names both sums.")),
+    Row("MAGNETIC_SITES_OVERLAP", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("check the named sites against the source before refining: remove a "
+                  "listed copy, or state co-occupancies that sum to at most one"),
+        evidence=("physics: fires exactly when two atoms of the P 1 list closer than "
+                  "OVERLAP_DISTANCE, or the atoms within half of it of one atom (a group all "
+                  "within it of each other), have occupancies summing above 1 + "
+                  "cif.OCCUPANCY_TOLERANCE (validate.py _overlap); no two atoms of a crystal "
+                  "sit that close, so such a group holds at most one atom, and an occupancy "
+                  "sum at most one is a split or shared site and stays silent. Whether the cause is a listed copy or two species "
+                  "on one point is the file's, so it reports and acts on nothing. Positive "
+                  "arm: one orbit listed twice and a split F at full occupancy "
+                  "(tests/test_magnetic_validate.py); negative: the split at 0.5 + 0.5")),
     Row("MAGNETIC_SUBGROUP_PREFERRED", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a maximal subgroup refit from the winner beats it by "
                   "more than SOLVE_TIE_DELTA_BIC at the winner's own N/f² (WP-2002 B12); never "
@@ -4695,6 +4725,31 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: after x % 1.0 a coordinate within 1e-12 of 1 is the lattice point '
                   '0 (-1e-17 % 1.0 is 1.0 in floating point, outside [0, 1)); the two values '
                   'name one point to 1e-12 of an edge, eight orders under SITE_TOL (p1.py:68-83)')),
+    Row("rietx.crystallography.magnetic.validate.OVERLAP_DISTANCE", "constant", tier=1, value=0.3,
+        evidence=("physics: no two atoms of a solid are closer than the H-H bond, 0.74 A; the "
+                  "bound sits under it and over every double count the 2026-10-06 MAGNDATA "
+                  "sweep met (0.001-0.005 A); a split site, closer still (0.20 A on the "
+                  "sweep), is told apart by its occupancy sum, not by this distance "
+                  "(tests/test_magnetic_validate.py::test_a_split_site_of_one_atom_is_silent)")),
+    Row("rietx.crystallography.magnetic.validate.P1_CHECK_DMIN", "constant", tier="invariant",
+        value=1.0,
+        evidence=("answer-invariant: tests/test_magnetic_validate.py::"
+                  "test_the_comparison_constants_decide_no_verdict holds 0.7 and 2.0 A to the "
+                  "same verdicts on the two M1 reproducers, with and without the fault; a "
+                  "reflection-list fault drops whole classes of rows across d, and every M1 "
+                  "file on the 2026-10-06 sweep disagreed above 2 A")),
+    Row("rietx.crystallography.magnetic.validate.P1_CHECK_REL_TOL", "constant", tier=1,
+        value=1e-08,
+        evidence=("numerical tolerance: the two sides regroup one sum, measured to agree to "
+                  "<= 8e-13 on the 2026-10-06 MAGNDATA sweep after PR #763, and the smallest "
+                  "M1 gap was 5e-3; tests/test_magnetic_validate.py::"
+                  "test_the_comparison_constants_decide_no_verdict holds 1e-6 and 1e-11 to "
+                  "the same verdicts")),
+    Row("rietx.crystallography.magnetic.validate._SAME_D", "constant", tier=1, value=1e-09,
+        evidence=("numerical tolerance: the two statements' d-spacings of one reciprocal-"
+                  "lattice point come from one cell and agree to roundoff (1e-15); two lines "
+                  "closer than 1e-9 relative merge on both sides alike, so the merge moves "
+                  "neither sum's difference")),
     Row("rietx.crystallography.magnetic.scattering.INVARIANCE_MOMENT_TOL", "constant", value=0.001,
         evidence=("back to Mike, unaudited: he ruled tier 3 on PR #1636 (2026-11-23), and "
                   "the judge (2026-11-24) called it weak: Mike's own FYI is a dissent, since an "
@@ -9741,6 +9796,13 @@ ROWS: tuple[Row, ...] = (
     Row("LOW_ANGLE_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MAGNETIC_ION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence="arithmetic: names the argument that overrides the default"),
+    Row("MAGNETIC_P1_MISMATCH.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: asks that the phase not be fitted or exported and names the "
+                  "every-atom list to compare by hand; ranks neither side (validate.py "
+                  "_p1_mismatch)")),
+    Row("MAGNETIC_SITES_OVERLAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names both readings, a listed copy or a shared position, and "
+                  "ranks neither (validate.py _overlap)")),
     Row("MAGNETIC_SUBGROUP_PREFERRED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence="arithmetic: defers the pick to the caller, as Rule 1's second kind asks"),
     Row("MAGNETIC_WIDTH_MOVED_MOMENT.suggestion", "suggestion", value=1),

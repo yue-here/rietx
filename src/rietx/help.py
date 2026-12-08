@@ -3938,6 +3938,30 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "its size. State the ion for the site to override the default."
         ),
     ),
+    "MAGNETIC_P1_MISMATCH": HelpEntry(
+        title="Magnetic phase disagrees with its own P 1 list",
+        description=(
+            "The phase was restated with every atom of its cell listed, each with its "
+            "own moment, and the two statements gave different reflection intensities. "
+            "They are one structure, so they must agree to rounding: the difference "
+            "means the package's bookkeeping of one of them is wrong, and a fit or an "
+            "export of the phase would carry that error. Sites are first placed exactly "
+            "on their special positions, so coordinates printed a few 1e-5 off are not "
+            "the cause. The message gives the largest difference and the line it is "
+            "on. Writing the phase to a magnetic CIF or a TOPAS file is refused."
+        ),
+    ),
+    "MAGNETIC_SITES_OVERLAP": HelpEntry(
+        title="Two atoms of the cell on one point",
+        description=(
+            "Two or more atoms of the magnetic phase's cell lie within 0.3 Å of one "
+            "another and their occupancies add up to more than one, so all are counted "
+            "where at most one atom can be. The usual cause is one orbit listed twice under two "
+            "labels, or two species placed on one site each at full occupancy. A site "
+            "split over two nearby positions with occupancies adding to one is not "
+            "reported."
+        ),
+    ),
     "MAGNETIC_SUBGROUP_PREFERRED": HelpEntry(
         title="A subgroup fits better than the winner",
         description=(
