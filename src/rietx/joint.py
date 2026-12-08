@@ -306,8 +306,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "McCusker's observations-per-parameter has no agreed "
                       "joint definition — one pattern's reflections against "
                       "the shared columns would warn on a fit the other "
-                      "patterns support (no agreed joint definition; WP-2028 task 8 "
-                      "measured three candidates on #1124)"),
+                      "patterns support.  WP-2028 task 8 measured three "
+                      "candidates on #1124, each firing only where it is wrong, "
+                      "and none was taken (agreed 2026-10-31)"),
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
