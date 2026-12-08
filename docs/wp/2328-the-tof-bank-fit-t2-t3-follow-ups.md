@@ -271,8 +271,11 @@ pull `alpha1` down.
       runs each post-fit verb on a fitted bank.
 - [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
-- [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
+- [x] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
       amendments (#1981, Inherited 2026-12-03).
+      *(2026-12-08: DESIGN.md § Scope discipline and its magnetic-fence entry,
+      and `milestones/magnetic.md`'s scope paragraph, each name the rungs as
+      cut one at a time and point at ROADMAP § v2+.)*
 - [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
       2026-12-04). The census and the region list run in the fit's own
       abscissa. The matching tolerance is read in units of the local FWHM.

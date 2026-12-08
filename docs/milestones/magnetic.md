@@ -27,8 +27,9 @@ fork, measured on data this repository does not hold. Issues #256, #257, #277,
 #286 and #293 are the design threads, and the decisions taken in them are
 recorded in the WP files rather than in the threads.
 
-**Not in scope, and the fence says so.** Neutron time-of-flight stays at v2+
-(§ v2+, issue #193), as do incommensurate structures, polarised neutrons and
+**Not in scope, and the fence says so.** Neutron time-of-flight is not part of
+this milestone. It is issue #193's track in ROADMAP § v2+, whose amendments cut
+its rungs one at a time, from T-1 on 2026-10-08. Also out of scope are incommensurate structures, polarised neutrons and
 magnetic X-rays (1327's non-goals). The fork's integration branch carries a
 TOF chain merged into the magnetic one; it is split back out rather than
 landed here, and the ruling is 1419's `### Inherited`. Magnetic structures
