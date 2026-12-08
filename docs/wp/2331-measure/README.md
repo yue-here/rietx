@@ -56,6 +56,14 @@ height wherever γ is a large share of the width. That difference is the
 bank profile's, not the keys'. It applies to any γ, including `gam-0`,
 `gam-1` and `gam-2` read from a GSAS iparm today.
 
+`probe_exact_convolution.py` convolves the pulse with the TCH pseudo-Voigt
+numerically, at the widths of the worst reflection (d = 2.939 Å at X = 10,
+Γ = 85.9 µs, η = 0.42). rietx's analytic shape agrees with it to **3.6e-8**
+of peak height. So rietx computes function 3 as the manual defines it, and
+GSAS-II departs from that definition by up to 3.3e-3. No exact
+implementation can meet the 1e-3 bar against GSAS-II on a profile this
+Lorentzian.
+
 | key, value | column | law | max relative misfit |
 | --- | --- | --- | --- |
 | `beta-q` 0.1, 0.5 | β (1/µs) | β += beta-q / d² | 2.7e-16 |
