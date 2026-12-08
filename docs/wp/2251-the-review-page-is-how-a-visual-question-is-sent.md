@@ -65,6 +65,15 @@ shape, and a test holds every such page to its folder.
 
 ## Handover log
 
+- **2026-12-08** — the check now reads every screenshots folder, by a ghostshift runner. A
+  page without `## What to decide` had escaped it, and the maintainer found two such pages
+  hard to read. Every README under `docs/wp/NNNN-screenshots/`, subfolders included, now
+  opens with `## What to decide` or `## No open question`, and embeds every PNG in its
+  tree. A folder with pictures and no README fails. The twelve folders this WP left as
+  non-goals were converted to record pages, their pictures embedded by file name. Folders
+  not named `-screenshots` (`1412-theme-survey`, `1461`/`1462` spike shots,
+  `1504-eval`, `1548-measure/pairs`) stay outside the check: they hold measurement output,
+  and their WPs are closed.
 - **2026-12-03** — closed, PR #1975 (branch `wp2251-review-page-convention`), by a ghostshift
   runner. A visual question now reaches the maintainer one way. A runner copies a template into
   the WP's screenshots folder, fills it, and sends one link pinned to a commit, and GitHub draws
