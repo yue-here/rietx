@@ -3459,8 +3459,9 @@ class GuiSession:
         Idle-gated: the settings are what the next run will be *called* with.
 
         ``warnings`` lists each ``carry`` pattern that matches no parameter of
-        the working model, in the words the run would warn them
-        (``sequential._carry_findings``, WP-2303).  It is judged when a PUT
+        the working model, in the words the run would warn them, without the
+        run's ``refine_sequential:`` prefix, since no call is echoed beside
+        them (``sequential._carry_findings``, WP-2303).  It is judged when a PUT
         sends ``carry``, since the run warns only on the server's stderr; a
         PUT without ``carry`` answers an empty list.
         """
@@ -4845,9 +4846,17 @@ def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
     import warnings
 
     trial = refinement._trial(record=False)
-    with warnings.catch_warnings():
+    with _WARNINGS_STATE, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         apply(trial)
+
+
+# ``warnings.catch_warnings`` saves and restores process-global state, and the
+# server answers on threads; two blocks interleaving would restore each
+# other's filters.  One lock for every such block here.
+_WARNINGS_STATE = threading.RLock()
+# where a re-emitted warning's "once per location" is remembered
+_REEMITTED: dict = {}
 
 
 def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
@@ -4856,14 +4865,14 @@ def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
     A GUI user never sees a python warning, which reaches only the server's
     stderr.  A verb's ``UserWarning`` is its word to the caller, such as a
     glob that matched no parameter, so a route returns the sentences beside
-    its answer for the client's console.  Order kept, repeats dropped, and
-    every repeat counted: ``"always"`` keeps python's once-per-line filter
-    from hiding a second Apply's warning.  Any other category is passed on
-    as it came.
+    its answer for the client's console.  Within one call a repeated
+    sentence is kept once, in order.  Across calls each is said again:
+    ``"always"`` keeps python's once-per-line filter from hiding a second
+    Apply's warning.  Any other category is passed on as it came.
     """
     import warnings
 
-    with warnings.catch_warnings(record=True) as caught:
+    with _WARNINGS_STATE, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         answer = apply()
     said = []
@@ -4871,7 +4880,8 @@ def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
         if issubclass(w.category, UserWarning):
             said.append(str(w.message))
         else:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
+                                   registry=_REEMITTED)
     return answer, list(dict.fromkeys(said))
 
 

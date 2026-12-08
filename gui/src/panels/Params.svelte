@@ -271,9 +271,12 @@
   }
 
   async function bulkVary(vary: boolean) {
+    // echoed once it lands: a refused patch ran nothing
+    const landed = await patch({ vary: { [glob]: vary } });
+    if (!landed) return;
     say(`ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
     // what the verb warned, under its call, as Python prints it (WP-2303)
-    for (const line of warned(await patch({ vary: { [glob]: vary } }))) say(line);
+    for (const line of warned(landed)) say(line);
   }
 
   /** Apply the pending edits; true when there were none or they all landed,
