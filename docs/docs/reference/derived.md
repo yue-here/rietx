@@ -240,10 +240,10 @@ A size reads as `MicrostructureTerm.lower` and prints as `≥` and the bound in 
 A strain reads as `MicrostructureTerm.upper` and prints as `≤` and the bound.
 [A width the data cannot tell from zero](../theory/microstructure.md#a-width-the-data-cannot-tell-from-zero) states the rule as equation {eq}`ms-width-bound`.
 
-`MicrostructureTerm.value` and `MicrostructureTerm.esd` keep their numbers, so nothing a caller already reads moves.
+`MicrostructureTerm.value` and `MicrostructureTerm.esd` keep their numbers, so code that already reads them sees no change.
 A coefficient on its floor still says `"at_zero"`, and carries the bound too where the fit gave it an esd.
 The bound is read off the esd, and no refit runs.
-`Refinement.profile_interval` gives the same kind of bound from the data's χ², for a caller who will pay its refits.
+`Refinement.profile_interval` gives the same kind of bound from the data's χ², at the cost of a walk of refits.
 
 ### Size in a joint fit
 

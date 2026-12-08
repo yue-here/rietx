@@ -99,6 +99,73 @@ coefficient interval reaches 0 prints as a lower bound.
 
 ## Handover log
 
+- **2026-12-08 (third)** — (PR #2114) the ruling is built. A size or strain whose width the data
+  cannot tell from zero now prints as a one-sided bound in place of value ± esd. On SRM 660c with
+  the sample widths freed over the instrument fit, LaB6's size read `0(1600000000) Å` and now
+  reads `≥ 42352 Å`. The bound is read off the esd, so a fit costs exactly what it did: a test
+  counts the solves and forward evaluations with the rule on and off and finds them equal. A
+  well-measured width prints exactly as before, and the standard fit `tests.reader_output` runs
+  is unchanged, since it frees no sample width. Nothing a caller already reads moved except the
+  Gaussian/Lorentzian agreement ratio, which is now `None` beside a bound.
+  - *Done.* `MicrostructureTerm.lower` (a size's bound, Å) and `.upper` (a strain's), `None` where
+    no bound applies; `model.microstructure.BOUND_QUANTILE` = Φ⁻¹(`PARAMETER_INTERVAL_LEVEL`)
+    = 1.6449, used as the cut and as the limit. The Gaussian pair is tested and bounded on the
+    stored variance, the bound's FWHM being √(v + zσ_v). A floored coefficient keeps `at_zero`
+    and gains the bound at c = 0 where it has an esd; with no esd it reads as before. The
+    display prints `≥`/`≤` and the bound (`_display.microstructure_sections`). Manual: theory
+    § A width the data cannot tell from zero (eq `ms-width-bound`, Self & Liang 1987), derived.md
+    rows and a section, schema contract note (0.63), help text, the skill's judging row, the
+    feature map. Audit: `BOUND_QUANTILE` tier 2 (it inherits the 95 % level), and
+    `RefinementResult.microstructure` moved from `OTHER_RECORD_FIELDS` to an action row, tier 3,
+    ambiguity 1, approved 2026-12-08 by the maintainer's ruling.
+  - *Measured* (macOS arm64, `[dev]`, this branch merged with `origin/main` at e71629648). Printout
+    before and after, same fits (`~/.cache/ghostshift/rietx/wp-2232/impl/reader_diff.txt`):
+
+    | fit | term | before | after |
+    |---|---|---|---|
+    | synthetic LaB6, no size broadening (the new test's fixture) | lor_size | 190000(160000) Å | ≥ 81689 Å |
+    | SRM 660c, widths freed over the instrument fit | lor_size | 0(1600000000) Å | ≥ 42352 Å |
+    | same | lor_strain | `at_zero` | ≤ 2.26e-05, `at_zero` |
+    | NAC, same, NAC phase | lor_size | `at_zero` | ≥ 141884 Å, `at_zero` |
+    | NAC, same, CaF2 | lor_size | 10400(6300) Å | ≥ 5187 Å |
+
+    The esd bound is looser than the first entry's profile bound wherever both exist (SRM 660c
+    size ≥ 4.2 µm against ≥ 12.9 µm; strain ≤ 2.3e-5 against ≤ 6.1e-6). NAC's CaF2 size, at
+    c/σ_c = 1.64, reads as a bound where the profile excluded no broadening (0.75-13.9 µm). Fast
+    selection and added-test costs: see the PR body (one run, this machine).
+  - *Settled* (blind decision check agreed on A-D, and differed on E, whose pick was adopted):
+    A, the field names `lower`/`upper` on `MicrostructureTerm`: rietx's interval-end convention
+    (`ParameterInterval.lower/.upper`) and the head word of the literature's "lower/upper
+    confidence bound"; `bound` and `limit` already mean a box limit here. B, the Gaussian pair on
+    the stored variance: that is the refined column, and a FWHM esd diverges at v = 0. C, the level
+    reused from `PARAMETER_INTERVAL_LEVEL` (the `FORM_TEST_LEVEL` precedent), so one 95 % is spelled
+    once. D, a floored coefficient read at c = 0, so the driver cannot change the reading. E, the
+    agreement ratio `None` beside a bound, as beside `at_zero` (checker's pick; the tree first left
+    it).
+  - *Generality* (judge's verdicts, abridged to their headlines; the author's answer follows each).
+    `BOUND_QUANTILE`: "**weak.** … Tier 1 contradicts the rule's inheritance clause: the parent
+    constant is tier 2 … Evidence that would change the verdict: retier to 2, on the inherited level
+    plus the Self & Liang citation, with the maintainer's 2026-12-08 approval carried by an action
+    row." *Answer:* retiered to 2, and the action row added. The bound rule: "**weak.** … the table
+    … keeps `RefinementResult.microstructure` in `OTHER_RECORD_FIELDS`, which is the claim that this
+    field reports no automatic action … move [it] to an action row … tier 3, ambiguity 1, with
+    grounds naming option (d), approved "2026-12-08", maintainer. Its evidence should state the
+    0.910 size coverage, the NAC B CaF2 case and the unprobed Gaussian pair." *Answer:* done as
+    written. The judge also noted the dissent: no diffraction program prints a bound, and 3σ is
+    rietx's own other significance convention; both are in the row's evidence or here.
+  - *Review.* `/code-review high --fix` found five: three applied (a floored row bounded at c = 0,
+    the schema note, 1.645 and 2.71 as manual substitutions), two declined: the agreement ratio
+    (later adopted from the decision check) and a seed-pinned value check in the end-to-end test,
+    kept because it covers the unfloored case the rule exists for.
+  - *Not generalised.* The Gaussian pair's bound is unprobed (coverage unknown). The probe's size
+    coverage, 0.910, sits under its band; the maintainer ruled knowing it.
+  - *Gotchas.* `from rietx import refine` is the function; the module for a monkeypatch is
+    `importlib.import_module("rietx.refine")`. Build a test pattern before patching
+    `CompiledModel.evaluate`, or its evaluation is counted.
+
+  Next: the maintainer's merge of PR #2114. Then close the WP (its tasks are ticked), or probe the
+  Gaussian pair's coverage first if he wants it measured.
+
 - **2026-12-08 (second)** — the maintainer ruled the brief: option (d). His words on the
   options: "The one thing we don't want to do is spend more time in a fit on this." So
   options (b) and (c), whose bound comes from a pinned refit and a profile scan, are out.
