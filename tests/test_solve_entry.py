@@ -1031,6 +1031,11 @@ def test_a_candidate_is_judged_by_its_operations_and_its_absences(cuka1):
     p21c, p21c_phase = _toy_cost("P 1 21/c 1", cell, atoms[:1] + atoms[2:3], cuka1)
     why = wf._list_misfit(p21c, p21c_phase, "P 1 21 1")
     assert why.startswith("it allows") and "P 1 21/c 1" in why
+    # the candidate's d are read at the cost's cell, never at phase.cell: a
+    # phase 0.1 % off the fit's moved (7, 1, 1), absent from the list for
+    # being just past its edge, into the d range and refused Pna2₁
+    off = _toy_phase("P 1 1 21", tuple(1.001 * x for x in cell), atoms)
+    assert wf._list_misfit(p112, off, "P n a 21") is None
 
 
 # ===================================================================================

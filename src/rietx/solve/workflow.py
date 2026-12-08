@@ -308,12 +308,25 @@ def _list_misfit(cost, phase, group: str) -> str | None:
     held = {tuple(x) for orbit in merged for x in orbit}
     d = np.asarray(cost.d, dtype=np.float64)
     lo, hi = float(d.min()), float(d.max())
-    cell = tuple(float(getattr(phase.cell, k).value)
-                 for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-    gen = generate_reflections(cand, cell, 2.0 * lo * (1.0 - 1e-9), 180.0)
-    gd = np.asarray(gen.d, dtype=np.float64)
+    # the candidate's d are read at the cell the cost's d were (its G*), never
+    # at phase.cell: a phase whose cell differs from the fit's by 1e-4 moves
+    # reflections just past the list's edge into its d range, and they are
+    # absent from the list for that reason alone
+    gstar = getattr(cost, "gstar", None)
+    if gstar is not None:
+        from ..crystallography.metric import cell_from_metric
+
+        gstar = np.asarray(gstar, dtype=np.float64)
+        cell = cell_from_metric(np.linalg.inv(gstar))
+    else:
+        cell = tuple(float(getattr(phase.cell, k).value)
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+    gen = generate_reflections(cand, cell, 2.0 * lo * (1.0 - 1e-6), 180.0)
+    index = np.asarray(gen.index, dtype=np.int64)
+    gd = (np.asarray(gen.d, dtype=np.float64) if gstar is None else
+          1.0 / np.sqrt(np.einsum("ni,ij,nj->n", index, gstar, index)))
     keep = np.flatnonzero((gd >= lo * (1.0 - 1e-9)) & (gd <= hi * (1.0 + 1e-9)))
-    index = np.asarray(gen.index, dtype=np.int64)[keep]
+    index = index[keep]
     missing = [h for h, orbit in zip(index, reflection_orbits(cand, index), strict=True)
                if not {tuple(x) for x in orbit} <= held]
     if missing:
@@ -998,7 +1011,9 @@ def merge_seed_results(results: Sequence[SolutionResult | str | Path]) -> Soluti
         phase=first.phase, spec=spec, n_reflections=first.n_reflections,
         floor=first.chi2_floor, groups=list(first.space_groups_searched), races=first.races,
         layouts=first.layouts, records=list(records.values()), status=status,
-        units_not_run=sorted({u for r in got for u in r.units_not_run}), timings=timings,
+        # a race or score unit every process runs counts as run when any did
+        units_not_run=sorted({u for r in got for u in r.units_not_run} - set(records)),
+        timings=timings,
         resumed=any(r.resumed for r in got),
         provenance=SolveProvenance(package_version=first.provenance.package_version,
                                    created_utc=first.provenance.created_utc,
