@@ -263,6 +263,14 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
         seen.add(h.order)
 
 
+#: The source kinds whose beam is neutrons: the forward model scatters them off
+#: bound coherent scattering lengths, never X-ray form factors
+#: (``model.forward`` for ``neutron_cw``, ``model.forward_tof`` for every
+#: bank).  Every other reader of "neutron or X-ray" asks this set rather than
+#: one kind's name, which read a bank as X-ray (#2075).
+NEUTRON_SOURCE_KINDS = frozenset({"neutron_cw", "neutron_tof"})
+
+
 class NeutronSource(Base):
     """Constant-wavelength **neutron** source: one wavelength, nuclear scattering.
 

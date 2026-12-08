@@ -66,7 +66,7 @@ tests.
 **Refusals** (:class:`ExtractionRefused`, by ``reason``): no fit; a
 Rietveld-mode fit; an unconverged or a poor extraction; a magnetic phase
 anywhere in the model; two terms that are not linear, primary extinction on
-the solved phase and a penalised background under projection; and two cases
+the solved phase and a penalised background under projection; and three cases
 the form would otherwise **leave out in silence**, by name.  A satellite
 (WP-1326) inside the fitted range, on any phase: the Rietveld compile gives it
 factor 0, so the solved phase's column, a ``"pawley"`` nuisance column and a
@@ -75,7 +75,13 @@ peak.  And, under ``"pawley"``, a nuisance reflection only a line other than
 line 0 reaches (a λ/n harmonic beyond line 0's sphere): its columns carry the
 line ratios relative to line 0's intensity, which is zero there.  The solved
 phase reads its factor off |F|², so a λ/n reflection is carried there, and
-``"scale"`` draws every line (#580 review, item 5).
+``"scale"`` draws every line (#580 review, item 5).  And, on the solved phase
+or a ``"pawley"`` nuisance phase, an in-range reflection the compiled atoms
+give zero intensity (#2081): an atom on a special position, or at a
+coordinate adding a pseudo-translation, extinguishes reflections the group
+allows, the factor read by linearity is then 0/0, and the column is dropped.
+:meth:`SolveCost.from_pawley` compiles :func:`blind_structure`, whose dummy
+atom sits on a general position, so it never meets this.
 
 **Texture at a stated r** (WP-2109).  The solved phase's March-Dollase
 factor T(a, r) (Dollase 1986, J. Appl. Cryst. 19, 267; March 1932,
@@ -136,7 +142,8 @@ _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
 NUISANCE_RCOND = 1e-12
 
 Refusal = Literal["not_an_extraction", "rietveld", "unconverged", "poor",
-                  "magnetic", "nonlinear", "satellite", "secondary_line_only"]
+                  "magnetic", "nonlinear", "satellite", "secondary_line_only",
+                  "empty_column"]
 
 #: How many reflections a refusal names before it counts the rest.
 NAMED_REFLECTIONS = 5
@@ -161,7 +168,10 @@ class ExtractionRefused(ValueError):
     satellite reflections in the fitted range, which the form has no column
     for.  ``"secondary_line_only"``: under ``"pawley"``, a nuisance reflection
     is reached only by a line other than line 0, so its free-intensity column
-    would be empty.  Both name the phase and the reflections.
+    would be empty.  ``"empty_column"``: the compiled atoms give an in-range
+    reflection zero intensity (on the solved phase, or on a ``"pawley"``
+    nuisance phase), so its column would be empty (#2081).  The last three
+    name the phase and the reflections.
     """
 
     def __init__(self, reason: Refusal, message: str):
@@ -255,6 +265,57 @@ def _refuse_silent_absence(model, values: dict, phase: int, nuisance: str) -> No
                 "its columns are the line ratios relative to line 0's "
                 "intensity, which is zero there, so they would be left out; "
                 "pass nuisance='scale', or narrow the range")
+
+
+def _refuse_empty_columns(model, values: dict, phase: int, nuisance: str) -> None:
+    """Refuse, by name, an in-range reflection whose column :func:`omega_lines`
+    would drop because the compiled structure gives it no intensity (#2081).
+
+    Read-only, like :func:`_refuse_silent_absence`, and run after it, so a
+    satellite or a λ/n-only reflection keeps its own message.  The test is the
+    one :func:`omega_lines` drops on: a column is empty where no line both
+    reaches the reflection and carries a nonzero factor, the factor being the
+    line's intensity over the reference (the held |F|² on the solved phase,
+    line 0's intensity on a ``"pawley"`` nuisance phase) and 0 where the
+    reference is not > 0.  The held atoms decide it, not the group: an atom on
+    a special position, or at a coordinate adding a pseudo-translation (y = ¼
+    in I m m m), extinguishes reflections the group allows, and which of them
+    come out of the sum at exactly 0 rather than ~1e-28 is rounding.  Under
+    ``"scale"`` a nuisance column is the impurity's own profile, where zero is
+    the right value, so only ``"pawley"`` nuisance phases are read.
+    """
+    for j, cp in enumerate(model.phases):
+        if j != phase and nuisance != "pawley":
+            continue
+        peaks = model.phase_peaks(j, values)
+        if j == phase:
+            cell = _cell(values, j)
+            ref = np.asarray(model._total_f2(j, d_spacings(cp.reflections.index, *cell),
+                                             values, cell), dtype=np.float64)
+        else:
+            ref = np.asarray(peaks[0][3], dtype=np.float64)
+        carried = np.zeros(len(ref), dtype=bool)
+        for il, p in enumerate(peaks):
+            carried |= ((np.asarray(p[3], dtype=np.float64) != 0.0)
+                        & (cp.win[il, :, 1] > cp.win[il, :, 0]))
+        rows = np.flatnonzero(_in_range(cp) & ~(carried & (ref > 0)))
+        if not rows.size:
+            continue
+        fix = (f"compile blind_structure(structure, {phase}, {nuisance!r}) and build "
+               "from that, or build with SolveCost.from_pawley")
+        if j == phase:
+            raise ExtractionRefused(
+                "empty_column", f"the solved phase has {rows.size} reflection(s) in "
+                f"the fitted range whose column would be empty ({_named(cp, rows)}): "
+                "the compiled atoms give them zero intensity, and the factor is "
+                "read as intensity over that |F|², so the form would carry no "
+                f"intensity for them and the floor would sit too high; {fix}")
+        raise ExtractionRefused(
+            "empty_column", f"nuisance phase {j} has {rows.size} reflection(s) in the "
+            f"fitted range whose free-intensity column would be empty "
+            f"({_named(cp, rows)}): under nuisance='pawley' its columns are the line "
+            "ratios relative to line 0's intensity, which its compiled atoms make "
+            f"zero there, so they would be left out; {fix}, or pass nuisance='scale'")
 
 
 def _cell(values: dict, ip: int) -> tuple:
@@ -643,10 +704,14 @@ class SolveCost:
 
         The lower rung of :meth:`from_pawley`, which compiles the model; this
         one reads whatever structure the model holds, since the per-hkl factor
-        intensity/|F|² does not depend on it.  Refuses by name, with
-        :class:`ExtractionRefused`, satellites in the fitted range and, under
-        ``"pawley"``, a nuisance reflection only a line other than line 0
-        reaches (the module docstring's last two refusals).
+        intensity/|F|² does not depend on it **where that |F|² is nonzero**.  So
+        the structure must give every reflection in the fitted range nonzero
+        intensity: compile :func:`blind_structure` for one that does.  Refuses by
+        name, with :class:`ExtractionRefused`, satellites in the fitted range;
+        under ``"pawley"``, a nuisance reflection only a line other than line 0
+        reaches; and an in-range reflection the compiled atoms give zero
+        intensity, on the solved phase or a ``"pawley"`` nuisance phase (the
+        module docstring's last three refusals).
 
         The solved phase's March-Dollase a₀, r₀ and T₀ are kept, with its
         orbits, for :meth:`texture_ratio`.  Where the phase declares the block
@@ -666,6 +731,7 @@ class SolveCost:
             raise ValueError(f"nuisance must be 'pawley' or 'scale', got {nuisance!r}")
         _refuse_magnetic_model(model)
         _refuse_silent_absence(model, values, phase, nuisance)
+        _refuse_empty_columns(model, values, phase, nuisance)
         y, w, om, X = _design(model, values, phase, background, nuisance)
         wom = om.multiply(w[:, None]).tocsr()                 # WΩ
         M0 = (om.T @ wom).tocsr()

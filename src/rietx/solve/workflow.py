@@ -21,6 +21,10 @@ indexing's (engine × system) units are:
 * ``control:<group>:a<i>:s<k>`` — seed k with every prior at zero weight, the
   control arm of #562's amendment (c), read by
   :func:`~rietx.solve.cluster.rank`'s ``control=``;
+* ``score:<group>:a<i>`` — an assignment (or a declared set of units) with
+  no free parameter, which has one structure: scored once, its χ²_data and
+  clash term, never raced and never tempered (#2077), and listed as a
+  candidate found by no seed;
 * ``consensus:<group>`` — the clusters of that group's seeds, ranked with
   their evidence, and streamed in the evidence row's shape
   (:func:`~rietx.solve.solution.candidate_evidence`) once every group's are
@@ -31,7 +35,7 @@ sweeps, when the spec asks for one.  ``solve_start`` and ``solve_end`` bracket t
 
 **The race** is successive halving (Karnin, Koren & Somekh 2013, *ICML*,
 Sequential Halving; Jamieson & Talwalkar 2016, *AISTATS*): every assignment
-runs ``race_sweeps`` sweeps of one seed; the better half by lowest J goes on,
+with a free parameter runs ``race_sweeps`` sweeps of one seed; the better half by lowest J goes on,
 each continuing its own chain from where it stopped until the chain's total
 reaches twice the previous round's (``race_sweeps·2^k`` in round k, so round 1
 adds as many sweeps as round 0 ran), until one is left.  Only the winner gets the seeds.  Nothing in it reads the
@@ -83,6 +87,7 @@ from ..crystallography.site_classes import site_assignments, site_classes
 from ..crystallography.symmetry import resolve_group
 from . import cluster as cl
 from . import tempering as tp
+from .cost import NAMED_REFLECTIONS
 from .engines import SolveSpec, register_engine, unit_seed
 from .moves import Clash, FreeSite, Radiation, Scattering, SearchSpace
 from .solution import (
@@ -103,7 +108,7 @@ from .solution import (
 CHECKPOINT_FORMAT = "rietx-solve-checkpoint/1"
 
 #: The order units take in a result's records.
-_KIND_ORDER = {"race": 0, "seed": 1, "control": 2}
+_KIND_ORDER = {"race": 0, "seed": 1, "control": 2, "score": 3}
 
 #: Spec fields a resume may change: they decide when a run writes, talks or
 #: stops, never what a unit computes.
@@ -241,8 +246,14 @@ class _Search:
     space: SearchSpace
     problem: tp.SearchProblem
     control: tp.SearchProblem
-    ladder: tp.Ladder
-    control_ladder: tp.Ladder
+    ladder: tp.Ladder | None            # None: no free parameter, scored once
+    control_ladder: tp.Ladder | None
+
+    @property
+    def fixed(self) -> bool:
+        """No free parameter: every random structure is the same one, so its J
+        spread is 0 and no ladder can be planned (#2077)."""
+        return self.space.n_par == 0
 
     def layout(self) -> SearchLayout:
         sp = self.space
@@ -258,6 +269,87 @@ def _group_phase(phase, group: str):
         return phase
     return phase.model_copy(update={"space_group": group, "symmetry_operations": None},
                             deep=True)
+
+
+
+
+def _list_misfit(cost, phase, group: str) -> str | None:
+    """Why the cost's reflection list cannot hold candidate ``group``, or
+    ``None`` when it can (#2076).
+
+    The list is the extraction's: one representative per orbit of
+    ``phase``'s group (its Laue group with Friedel mates), with that orbit's
+    multiplicity, so ``phase`` is the cost's group by ``solve_structure``'s
+    contract.  A candidate is scored exactly on it when two things hold, and
+    both are tested on the operations in the one cell, never on symbols:
+    every orbit the list merged is inside one of the candidate's orbits (the
+    cost's Laue group is contained in the candidate's), and every reflection
+    the candidate allows over the list's d range is a member of some orbit of
+    the list.  A candidate of higher symmetry than the cost passes both."""
+    from ..crystallography.symmetry import generate_reflections, reflection_orbits
+
+    def reflection_label(h) -> str:
+        return str(tuple(int(v) for v in h))
+
+    own = resolve_group(phase.space_group, phase.symmetry_operations)
+    cand = resolve_group(group, None)
+    hkl = np.asarray(cost.hkl, dtype=np.int64)
+    merged = reflection_orbits(own, hkl)
+    theirs = reflection_orbits(cand, hkl)
+    for h, a, b in zip(hkl, merged, theirs, strict=True):
+        inside = {tuple(x) for x in b}
+        outside = [tuple(x) for x in a if tuple(x) not in inside]
+        if outside:
+            return (f"the list merges {reflection_label(h)} with "
+                    f"{reflection_label(outside[0])}, which {group!r} does not relate: its "
+                    f"Laue group does not contain the Laue group of {phase.space_group!r}, so "
+                    "the merged intensity is not one of its reflections")
+    held = {tuple(x) for orbit in merged for x in orbit}
+    d = np.asarray(cost.d, dtype=np.float64)
+    lo, hi = float(d.min()), float(d.max())
+    # the candidate's d are read at the cell the cost's d were (its G*), never
+    # at phase.cell: a phase whose cell differs from the fit's by 1e-4 moves
+    # reflections just past the list's edge into its d range, and they are
+    # absent from the list for that reason alone
+    gstar = getattr(cost, "gstar", None)
+    if gstar is not None:
+        from ..crystallography.metric import cell_from_metric
+
+        gstar = np.asarray(gstar, dtype=np.float64)
+        cell = cell_from_metric(np.linalg.inv(gstar))
+    else:
+        cell = tuple(float(getattr(phase.cell, k).value)
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+    gen = generate_reflections(cand, cell, 2.0 * lo * (1.0 - 1e-6), 180.0)
+    index = np.asarray(gen.index, dtype=np.int64)
+    gd = (np.asarray(gen.d, dtype=np.float64) if gstar is None else
+          1.0 / np.sqrt(np.einsum("ni,ij,nj->n", index, gstar, index)))
+    keep = np.flatnonzero((gd >= lo * (1.0 - 1e-9)) & (gd <= hi * (1.0 + 1e-9)))
+    index = index[keep]
+    missing = [h for h, orbit in zip(index, reflection_orbits(cand, index), strict=True)
+               if not {tuple(x) for x in orbit} <= held]
+    if missing:
+        names = ", ".join(reflection_label(h) for h in missing[:NAMED_REFLECTIONS])
+        more = len(missing) - NAMED_REFLECTIONS
+        return (f"it allows {len(missing)} reflection(s) the list lacks over its d range "
+                f"({names}{f' and {more} more' if more > 0 else ''}), which "
+                f"{phase.space_group!r} extinguishes")
+    return None
+
+
+def _refuse_list_misfits(cost, phase, groups: Sequence[str]) -> None:
+    """Refuse, before any search, every candidate group the cost's list cannot
+    hold (:func:`_list_misfit`), naming the remedy."""
+    bad = [(g, why) for g in groups if g != phase.space_group
+           for why in [_list_misfit(cost, phase, g)] if why is not None]
+    if bad:
+        detail = "; ".join(f"{g!r}: {why}" for g, why in bad)
+        raise SolveRefused(
+            f"the cost's reflection list, extracted in {phase.space_group!r}, cannot score "
+            f"{', '.join(repr(g) for g, _ in bad)} ({detail}). Extract on the lowest "
+            "common list, a Pawley or Le Bail fit in the group of the race with the "
+            "lowest Laue class and only the absences every candidate shares, and build "
+            "the cost from that with its phase")
 
 
 def _ladder(problem: tp.SearchProblem, spec: SolveSpec, kind: str, index: int,
@@ -298,9 +390,11 @@ def _searches(cost, phase, instrument, priors, groups, composition, units, spec,
                             Radiation.from_instrument(instrument, space.species))
             problem = tp.SearchProblem(space, sc, cost, Clash.build(space, priors))
             control = tp.SearchProblem(space, sc, cost, Clash.build(space, priors.control()))
+            fixed = space.n_par == 0
             out.append(_Search(g, ai, sites, space, problem, control,
-                               _ladder(problem, spec, "ladder", ai or 0, gi),
-                               _ladder(control, spec, "control_ladder", ai or 0, gi)))
+                               None if fixed else _ladder(problem, spec, "ladder", ai or 0, gi),
+                               None if fixed else _ladder(control, spec, "control_ladder",
+                                                          ai or 0, gi)))
     return out
 
 
@@ -342,6 +436,47 @@ class _Run:
     def emit(self, kind: str, **data) -> None:
         if self.stream is not None:
             self.stream.emit(kind, **data)
+
+
+def _score_uid(search: _Search) -> str:
+    return f"score:{search.group}" + ("" if search.assignment is None
+                                      else f":a{search.assignment}")
+
+
+def _score_unit(run: _Run, search: _Search) -> UnitRecord:
+    """The one structure of a search with no free parameter, scored once with
+    the cost and the clash term (#2077), or its record from the checkpoint.
+    It has no ladder, chain or generator, so ``t_top`` and ``rng_seed`` are
+    ``None`` and every per-rung list is empty."""
+    uid = _score_uid(search)
+    if uid in run.finished:
+        run.progress.done += 1
+        return UnitRecord.model_validate(run.finished[uid]["record"])
+    run.progress.start(uid, unit_kind="score", space_group=search.group,
+                       assignment=search.assignment, seed=None, sweeps_planned=0,
+                       resumed_at=None)
+    t0 = time.perf_counter()
+    sc, clash = search.problem.scattering, search.problem.clash
+    used0 = sum(sc.compiled_used.values()) + clash.compiled_used
+    u = np.zeros((1, 0))
+    j, chi2, e = search.problem.evaluate(u)
+    compiled = sum(sc.compiled_used.values()) + clash.compiled_used > used0
+    run.timings[uid] = round(time.perf_counter() - t0, 3)
+    record = UnitRecord(
+        unit=uid, kind="score", space_group=search.group, assignment=search.assignment,
+        seed_index=0, rng_seed=None, sweeps=0, sweeps_planned=0, moves=0, t_top=None,
+        temperatures=[], move_acceptance=[], swap_attempts=[], swap_accepts=[], drift=0.0,
+        compiled=bool(compiled), best_j=[float(j[0])],
+        polished=[PolishedState(xyz=search.space.xyz(u)[0].tolist(), j=float(j[0]),
+                                chi2=float(chi2[0]), clash=float(e[0]))])
+    run.finished[uid] = {"record": record.model_dump(mode="json"), "end_state": None}
+    run.save(None, force=True)
+    run.progress.end(uid, unit_kind="score", space_group=search.group,
+                     assignment=search.assignment, seed=None, moves_done=0, moves_planned=0,
+                     search_complete=True, best_j=float(j[0]),
+                     provisional=[{"j": float(j[0]), "chi2_ratio": float(chi2[0]) / run.floor,
+                                   "provisional": True}])
+    return record
 
 
 def _record(uid, kind, search, idx, rng_seed, run: tp.SeedRun, sweeps, polished, round_):
@@ -532,6 +667,20 @@ def _consensus(phase, group: str, layout: SearchLayout, records: list[UnitRecord
                    eq=eq)
 
 
+def _scored(phase, group: str, layout: SearchLayout, record: UnitRecord, floor: float,
+            partial: bool) -> StructureCandidate:
+    """A ``score`` unit's one structure as a candidate: found by no seed
+    (``seeds`` empty, ``n_finders`` 0), one member, no control arm."""
+    p = record.polished[0]
+    return StructureCandidate(
+        rank=1, space_group=group, assignment=layout.assignment,
+        labels=[a.label for a in layout.atoms], species=[a.species for a in layout.atoms],
+        xyz=p.xyz, structure=_candidate_structure(phase, group, layout, np.array(p.xyz)),
+        chi2_data=p.chi2, chi2_ratio=p.chi2 / floor, clash_raw=p.clash, j=p.j, seeds=[],
+        n_finders=0, finder_rmsd=0.0, n_members=1, margin_to_next=None,
+        control_rmsd_ang=None, control_chi2_data=None, partial=partial)
+
+
 def _candidates(phase, group, layout, ranked, partial: bool) -> list[StructureCandidate]:
     return [StructureCandidate(
         rank=r.rank, space_group=group, assignment=layout.assignment, labels=list(r.labels),
@@ -577,13 +726,16 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
     candidates: list[StructureCandidate] = []
     took: list[str] = []
     for g in groups:
-        lay = [x for x in layouts if x.space_group == g
+        scored = {r.assignment: r for r in records if r.kind == "score" and r.space_group == g}
+        lay = [x for x in layouts if x.space_group == g and x.assignment not in scored
                and (g not in winners or x.assignment == winners[g])]
-        if not lay:
-            continue
-        ranked = _consensus(phase, g, lay[0], records, floor, spec.cluster_tol)
-        candidates.extend(_candidates(phase, g, lay[0], ranked, partial))
-        took.append(g)
+        if lay:
+            ranked = _consensus(phase, g, lay[0], records, floor, spec.cluster_tol)
+            candidates.extend(_candidates(phase, g, lay[0], ranked, partial))
+        candidates.extend(_scored(phase, g, x, scored[x.assignment], floor, partial)
+                          for x in layouts if x.space_group == g and x.assignment in scored)
+        if lay or scored:
+            took.append(g)
     candidates = _answer_order(candidates, groups)
     if progress is not None:
         # streamed after the merge, so a row is the answer's (index, rank, margin)
@@ -668,7 +820,11 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     :class:`~rietx.solve.engines.SolveSpec` (or its request chair), with no
     default: every search setting is the caller's.  ``space_groups``
     defaults to ``phase``'s own; an empty list is refused, never read as that
-    default, and so is a group named twice or a bare string.  ``biso`` is every placed free site's B (Å²), required with
+    default, and so is a group named twice or a bare string.  So is a group
+    the cost's reflection list cannot hold (#2076): one whose Laue group does
+    not contain ``phase``'s, or which allows a reflection ``phase``'s group
+    extinguishes.  To race several groups, extract on their lowest common list
+    and pass that fit's cost and phase.  ``biso`` is every placed free site's B (Å²), required with
     ``composition=`` (declared units carry their own).
     ``events``, ``cancel``, ``telemetry`` and ``label`` are ``fit``'s.
     ``checkpoint`` is a path: written as the run goes, resumed when it
@@ -707,6 +863,7 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     if units is not None and any(_setting(g) != _setting(phase.space_group) for g in groups):
         raise SolveRefused("declared units sit on one group's site classes: search other "
                            "groups through composition=")
+    _refuse_list_misfits(cost, phase, groups)
     searches = _searches(cost, phase, instrument, priors, groups, composition, units, spec,
                          biso)
     floor = float(cost.chi2_floor)
@@ -730,14 +887,16 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     if spec.total_budget_seconds is not None:
         deadline = Deadline(spec.total_budget_seconds, cancel=token)
         token = deadline
-    by_group = {g: [s for s in searches if s.group == g] for g in groups}
+    by_group = {g: [s for s in searches if s.group == g and not s.fixed] for g in groups}
+    fixed = {g: [s for s in searches if s.group == g and s.fixed] for g in groups}
     total = sum((sum(_race_plan(len(by_group[g]))) if composition is not None else 0)
-                + len(spec.seeds) + len(spec.control_seeds) + 1 for g in groups)
+                + ((len(spec.seeds) + len(spec.control_seeds)) if by_group[g] else 0)
+                + len(fixed[g]) + 1 for g in groups)
     progress = Progress(stream, total=total, deadline=deadline)
     run = _Run(spec, stream, progress, token, deadline, floor, ck_path, header, resumed_from)
     try:
         run.emit("solve_start", engine=spec.engine, space_groups=groups,
-                 n_assignments={g: len(by_group[g]) for g in groups},
+                 n_assignments={g: len(by_group[g]) + len(fixed[g]) for g in groups},
                  seeds=list(spec.seeds), control_seeds=list(spec.control_seeds),
                  replicas=spec.replicas, sweeps=spec.sweeps, race_sweeps=spec.race_sweeps,
                  span=spec.span, step=list(spec.step), swap_every=spec.swap_every,
@@ -749,7 +908,15 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
         races: list[RaceRecord] = []
         records: list[UnitRecord] = []
         for g in groups:
+            for s in fixed[g]:
+                if run.stopped or (token is not None and token.is_set()):
+                    run.stopped = True
+                    run.not_run.append(_score_uid(s))
+                    continue
+                records.append(_score_unit(run, s))
             ss = by_group[g]
+            if not ss:
+                continue
             chosen: _Search | None = ss[0]
             if len(ss) > 1:
                 rec, recs, win = race_assignments(run, ss)
@@ -843,7 +1010,9 @@ def merge_seed_results(results: Sequence[SolutionResult | str | Path]) -> Soluti
         phase=first.phase, spec=spec, n_reflections=first.n_reflections,
         floor=first.chi2_floor, groups=list(first.space_groups_searched), races=first.races,
         layouts=first.layouts, records=list(records.values()), status=status,
-        units_not_run=sorted({u for r in got for u in r.units_not_run}), timings=timings,
+        # a race or score unit every process runs counts as run when any did
+        units_not_run=sorted({u for r in got for u in r.units_not_run} - set(records)),
+        timings=timings,
         resumed=any(r.resumed for r in got),
         provenance=SolveProvenance(package_version=first.provenance.package_version,
                                    created_utc=first.provenance.created_utc,
