@@ -514,6 +514,7 @@ FEATURES: dict[str, Feature] = {
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(
