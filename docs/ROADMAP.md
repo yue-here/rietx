@@ -575,10 +575,10 @@ scope creep. Each item names what fenced it.
   closes**, then cut T-1, T-2/T-3, T-5; **amended 2026-10-08: T-1 cut as
   [1927](wp/1927-tof-t1-the-axis-and-its-readers.md)**; **amended 2026-11-11: T-2/T-3
   (#1548), then T-5, then T-6 (magnetic), each after the previous merge** (#1868 is
-  T-6's moment term; #1867's absorption factor left it as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)); **amended 2026-12-04: Pawley on a bank (#1982) is a rung after T-5**; Stephens strain on a bank (#2091, 2026-12-08) is proposed for after T-6 and has no place in that order yet. Also #442 (a bank's CW
+  T-6's moment term; #1867's absorption factor left it as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)); **amended 2026-12-04: Pawley on a bank (#1982) is a rung after T-5**. Also #442 (a bank's CW
   width rows, decided inside T-1), #618 (Mantid's instrument values: with provenance,
-  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3) and #362 (an
-  accessor seam for the constant-wavelength reads, waiting for the second compiled-model
+  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3), #2091 (Stephens strain) and #362 (an
+  accessor seam for the CW reads, waiting for the second compiled-model
   class); difference Fourier /
   maximum-entropy maps (McCusker §6; the partition input exists in `lebail_update`, the consumer is
   structure completion; #197); internal-standard and amorphous QPA; **modulated
