@@ -144,6 +144,26 @@ same bank without the factor shows the long-d misfit, and both misuses raise.
 
 ## Handover log
 
+- **2026-12-08** — a ghostshift runner was sent to build this WP and stopped
+  before writing code, because the reporter has already built it. Checked at
+  `main` `be05e4760`. The fork branch `mustachefeeling/rietx:feat/tof-absorption-factor`
+  holds five commits on top of #1548's pre-merge head (last `725c3a4f1`,
+  2026-11-29). They cover every task here: the field, its Jacobian, the report
+  and its negative-value wording, help, audit, `capabilities()`, the theory
+  section, the skill rows, a GUI print format, a 449-line
+  `tests/test_tof_absorption_factor.py`, the freed-spectrum pin, and a TOPAS v6
+  cross-code record under `tests/data/tof/topas_absorption_factor/`. On #1867
+  (2026-11-29) the reporter wrote that the PR comes after the WP is filed. The
+  2026-11-27 ruling allows one time-of-flight PR open at a time, and T-5 (#2018)
+  is open, so the PR waits on it. A second build here would duplicate that
+  branch. Two items are open on the thread and unanswered. (1) The reporter asks
+  whether the `SPECIMEN_ABSORPTION_TOF` line should name the incident-spectrum
+  coefficients freed beside the factor, since pairwise correlations cannot show
+  why its esd grew (8.8e-4 freed against 6.5e-6 held). That is a reader-output
+  change and a ToF design call. (2) Their dataset's net factor comes from a
+  vanadium can around the specimen and a bare vanadium rod, so they read A_B as
+  a net factor of the histogram. Next: no runner takes this WP. Review the
+  reporter's PR when it opens, after #2018.
 - **2026-12-01** — PR #1548 merged (`bf76c1009`), so the bank this WP extends
   is on `main` and nothing blocks the work. Priority back up to P2, the rung
   the rubric gives it; it went down a rung on 2026-11-27 only to wait for
