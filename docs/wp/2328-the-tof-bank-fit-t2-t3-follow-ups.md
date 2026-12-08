@@ -162,6 +162,44 @@ pull `alpha1` down.
   unmeasured note in Context above: in that fit's `profile` stage the first
   trial step put `alpha1` below zero on three banks (−2.3, −1.2, −0.24); the
   step was rejected on cost, so nothing is built on it alone.
+- **2026-12-08, from the second issue triage of the day: #2091, Stephens
+  anisotropic strain on a bank.** A proposal with no code. Not a task here:
+  this WP's non-goals put strain anisotropy on a bank out, and the work is a
+  rung of #193 like #1982, so ROADMAP § v2+ names it beside the rung order.
+  Recorded here because this is the open bank-fit WP a rung's session reads.
+  **Checked against the tree at `9b9880b64`:** `compile_tof_model` refuses a
+  phase whose `microstrain` is set (`model/forward_tof.py`), and the refusal
+  names #193. `sample_broadening_terms` reads `lor_strain` on a bank through the
+  constant-wavelength arm's own `microstrain_width`, so the two arms share one
+  strain column with one meaning; `strain_width_deg` returns Λ(hkl) in the
+  units of `lor_strain`. The S_HKL coefficients name neither λ nor 2θ, so one
+  block could be shared between a scan and a bank without the size unit's
+  conversion. **The proposal:** feed `microstrain_width(Λ(hkl))` to
+  `tof_sample_gamma` per reflection, where `strain_l` goes per phase today; the
+  Laue-allowed basis, the positivity cone, `STEPHENS_STRAIN_NOT_POSITIVE`,
+  `Stage.strain_seed` and the lock on `lor_strain` carry over unchanged.
+  Verification: one block gives the same Δd/d(hkl) on a scan and a bank at a
+  few hkl (an exact identity); a block on the isotropic ray reproduces the
+  isotropic bank fit; a public bank whose widths depend on hkl as the
+  real-data arm (the reporter offers to find one). The motivating case is a
+  joint fit of one specimen on both probes after T-5 (#2018), on private data.
+  **The reporter's two questions, neither ruled here.** (1) Where the width
+  enters on a bank: the per-reflection Lorentzian, or the Gaussian σ² (the
+  `sig` coefficients) that the refusal's own text names. The constant-wavelength
+  arm adds Λ(hkl)·tanθ to the Lorentzian FWHM, and the joint case shares one
+  block across both arms, so Rule 5 *Convention* leans to the Lorentzian:
+  the block would otherwise carry two meanings for one column. Practice is not
+  surveyed (GSAS-II carries a Gaussian-Lorentzian mixing coefficient on its
+  microstrain, by recall). It is a time-of-flight design call, which
+  `docs/rulings.md` (2026-12-04) leaves with Yue. If the Lorentzian is chosen,
+  the refusal's `sig` wording goes with the rung. (2) The order: the reporter
+  suggests after T-5 and T-6, one time-of-flight PR at a time, and is not
+  asking to schedule it now. Placing it amends the rung order Yue ruled on
+  2026-11-11 (and amended for #1982 on 2026-12-04), so it goes to him when the
+  rung is asked for. **A sibling on the same seam:** WP-2061's AS-4 (size
+  anisotropy on a bank, from #1065) also needs a per-reflection width on a
+  bank where `tof_sample_gamma` takes one per phase today. The session that
+  cuts either rung reads the other.
 
 ## Non-goals
 
