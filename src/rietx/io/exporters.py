@@ -891,7 +891,7 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
     from ..crystallography.dispersion import normalize_element, resolve
 
     source = instrument.source
-    if (source.kind in ("neutron_cw", "neutron_tof") or source.dispersion is None
+    if (source.kind in NEUTRON_SOURCE_KINDS or source.dispersion is None
             or not phase.atoms):
         return None
     overrides = source.dispersion.overrides or {}
