@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Depends on: —
-Priority: P2 2026-12-07 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D3 and D4 ruled 2026-12-07, so part A can start; D2 gates task B2, D5 part C
+Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 and D7 ruled 2026-12-07, so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
 ## Goal
 
@@ -253,8 +253,8 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 ## For the maintainer
 
 Seven items. D1, D3 and D4 gated part A and were ruled 2026-12-07 (§ Rulings), except
-D4(b), deferred to part C. D2 gates only task B2. D5 gates only part C. Each is
-briefed for a reader without this session.
+D4(b), deferred to part C. D2, D6 and D7 were ruled the same day. Two stay open, D4(b) and
+D5, and each gates only part C. Each is briefed for a reader without this session.
 
 ### D1. Where a parameter set to refine joins a staged plan
 
@@ -558,6 +558,36 @@ measured number.
 
 ## Handover log
 
+- **2026-12-08 (renumbered and handed over, ghostshift runner)** — This plan was filed as
+  WP-2340 on a branch that never reached `main`, and `main` gave 2340 to the strain-surface
+  WP first. It is now WP-2341, the next number free on `main` and on every remote branch, and
+  it goes to `main` on its own PR so a session can find it. Nothing in the design changed. Two
+  decisions still wait on Yue, and both gate only part C: D4(b), how the `.rxt` text document
+  marks a row left to the plan, and D5, how the GUI draws the three states. Parts A and B can
+  start.
+  - **Done.** Branch `wp2341-refine-flag-rulings`, cut from `refine-flag-rulings` (4 commits,
+    242 behind) and merged with `origin/main`. The file and its `2341-design/` and
+    `2341-measure/` directories renamed, and every `WP-2340` and directory path inside the
+    file rewritten. The bare "2340" in the 12-07 entry below is history and stays, as do the
+    `FilePar.java:2340` source-line citations in `2341-design/`. Priority line and § For the
+    maintainer updated to the rulings. WP-2335's `### Inherited` now says it closes into this
+    WP under D7, and its Priority falls to P4.
+  - **Gotchas.** The four plan commits keep their `WP-2340:` subjects (left unrewritten on
+    the lead's instruction). The session-start hook credits a `WP-NNNN:` commit to whichever
+    file holds that number, so until those commits leave its window it flags the
+    strain-surface WP-2340 for a repair it does not owe.
+  - **For the shift lead.** Memory note `refine-flag-design-open.md` names the old number and
+    branch: repoint it to WP-2341 and branch `wp2341-refine-flag-rulings`.
+  - **Next.** Yue rules D4(b) and D5 (§ For the maintainer); neither blocks part A. Part A
+    starts with task A1, and A10's sentence on the nine `late_join.py` cases is rewritten
+    first, since no join rule exists to test (12-07 entry).
+- **2026-12-08 (D2's second half, decisions session; reconstructed post hoc)** — Commit
+  `7d91f6d02` recorded Yue's "Imported only" ruling on D2's second half: a plan replaces
+  flags that arrived from a file, and a fix set in rietx holds through any plan. It rewrote
+  the D2 entry in § Rulings, the D2 brief and task B2 to match, and extended the 12-07 entry
+  below (11 lines added, 7 removed, this file only). Task B2 now records where each setting
+  came from. This entry exists because the commit is dated 2026-12-08 UTC, a day after the
+  entry that names it. Open after it: D4(b), D5.
 - **2026-12-07 (rulings recorded, decisions session)** — Yue ruled D1, D3 and D4 (§ Rulings).
   Recorded: clause 3, the tier note, tasks A4, A6, A8, A10 and C1 rewritten to match; the D1,
   D3 and D4 briefs marked ruled and kept. Still to rewrite when part A starts: A10's sentence
