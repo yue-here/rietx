@@ -65,8 +65,8 @@ different hypotheses about *this* cell, and both are enumerated.
    enough — the position is not evidence at all** (WP-1077).  A window filled by
    a neighbour's tail measures the accuracy of that tail, and a profile model is
    wrong there in a way counting statistics do not describe.  Measured on the
-   certified corundum pattern (``tests/data/qarr/corundum.prn``, SRM 676a,
-   R -3 c, 20-90°): at **sham** positions where no reflection of any kind is
+   round-robin corundum pattern (``tests/data/qarr/corundum.prn``, a corundum
+   specimen rather than SRM 676a, R -3 c, 20-90°): at **sham** positions where no reflection of any kind is
    predicted, placed 1-3 FWHM from an allowed line, the same test clears 3 σ in
    **40-50 %** of cases, up to 24.7 σ — and it does so on the low-angle flank
    only (median +2.4 σ below a line against +0.1 σ above it), which names the
@@ -96,7 +96,7 @@ peaks a class forbidding the line did not, and on a 1082-row synthetic sweep at
 a correct cell main named a class excluding the true group on 318.  So every
 compared fit is a Pawley (:data:`SCREEN_MODE`), and a class is scored on the
 lattice less only its *testable* forbidden lines — the ``n_added`` its ΔBIC
-counts.  Both halves were needed: Pawley alone lost certified corundum's
+counts.  Both halves were needed: Pawley alone lost round-robin corundum's
 ``R - c -``, because the reference's four untestable lines soaked up
 neighbouring tails that the BIC did not charge for.  Under both, the wrong count
 fell to 10 and corundum keeps its class at ΔBIC −46.
@@ -1204,7 +1204,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
        only the forbidden lines this class can be tested at (a second fit,
        when some of its forbidden lines are untestable).  Scoring the class's
        own fit charged it, or credited it, for lines its ``n_testable`` does
-       not count: on certified corundum the reference's untestable lines soak
+       not count: on round-robin corundum the reference's untestable lines soak
        up neighbouring tails, and Pawley alone then lost ``R - c -`` (WP-2076);
     4. **the absence test** at each class's own testable forbidden positions,
        read against **that class's own calculated pattern** — one position
@@ -1225,8 +1225,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     holds the cell at ``candidate.cell``, so the screen takes it as certified
     quality: a cell off by more than a few parts in 10⁴ leaves a tan θ position
     error the shared fit's one shift cannot absorb, and the true class can be
-    refuted at an absent-line position (SRM 676a corundum: ``R - c -`` at the
-    certified cell, ``R - - -`` once the cell is scaled by 1.0012, #726).
+    refuted at an absent-line position (round-robin corundum: ``R - c -`` at the
+    SRM 676a certified cell, ``R - - -`` once the cell is scaled by 1.0012, #726).
 
     **The reference fit is gated** (:data:`REFERENCE_NET_RWP_MAX`): when the
     absence-free class's own fit leaves more than half of the net signal's

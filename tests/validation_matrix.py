@@ -190,8 +190,10 @@ DATASETS: dict[str, Dataset] = {
         state="development"),
     "srm676a": Dataset(
         "qarr/corundum.prn",
-        "NIST SRM 676a corundum, lab Cu Ka; the round robin's pure-phase "
-        "pattern doubles as the cell-anchor specimen",
+        "The IUCr CPD round robin's pure corundum pattern, lab Cu Ka, standing "
+        "in as a corundum specimen for the SRM 676a certified cell.  NIST "
+        "publishes no 676a pattern, and this file is not documented as 676a "
+        "(tests/data/README.md)",
         "absolute",
         state="development"),
     "lab6_cbn": Dataset(
@@ -3368,7 +3370,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "extinction_symbols": (
         "test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table",
-        "test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names",
+        "test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group",
     ),
     "derived_geometry": (
         "test_geometry_table.py::test_corundum_matches_the_published_geometry",
