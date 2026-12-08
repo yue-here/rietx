@@ -227,9 +227,11 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 - **2026-12-07, Yue**, on D2, verbatim: "I'd expect the behavior to be faithful to the
   original file. If I were refining from another file, I'd likely not use a plan. If I did use
   a plan, I'd probably expect it to reset the refinement flags and refine based on its own
-  sequence." An imported project's flags arrive faithful. Open, asked the same day: whether
-  "a plan resets the flags" covers only flags that arrived from a file, or every fix, which
-  would amend the 2026-12-05 ruling and clause 2. Task B2 waits on the answer.
+  sequence." An imported project's flags arrive faithful. Asked the same day whether "a plan
+  resets the flags" covers only flags that arrived from a file or every fix, Yue chose
+  "Imported only": a plan replaces flags that came from a file, and a fix set in rietx still
+  holds through any plan (the 2026-12-05 ruling and clause 2 stand). So the model records
+  where each setting came from. Task B2 builds it.
 - **2026-12-07, Yue**, on D7 and D6 call 2, verbatim: "2041. Follow your clear Calls." Close
   PR #2041 without merging its backend; carry its GUI commits, NAC tests and the
   `fit(plan=None)` fix into this WP; close WP-2335 into this one. `hold` and `unhold` retire
@@ -288,8 +290,7 @@ lands right, which task A10 is written to look for.
 
 ### D2. What an imported project's flags become
 
-*Ruled 2026-12-07: faithful. What a plan then does with imported flags is still open
-(§ Rulings).*
+*Ruled 2026-12-07: faithful; a plan replaces imported flags only (§ Rulings).*
 
 *Trigger: rests on an unobserved guess about how scientists use the software.* A GSAS-II,
 GSAS, FullProf or TOPAS project states which parameters its author refined. Today rietx
@@ -509,7 +510,9 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       the default plan leaves the zero shift and U, V, W, X, Y where they were, and
       `lab_sample_refine` still refines the displacement.
 - [ ] B2. The project readers and the recipe reader write the setting per D2: faithful
-      (ruled). Waits on the open half of D2, what a plan does with imported flags.
+      (ruled). Each setting records that it came from a file, and a plan treats those as
+      left to it, while a setting the caller wrote in rietx holds (D2's second half, ruled).
+      Write down in A2 where that record lives, so A4's schema change carries it.
 - [ ] B3. `topas_ties.apply_ties`: a `!` name writes `False`.
 - [ ] B4. Series: `Declaration(held=)` writes `False` on the series' models.
       `_keep_held_values` and `SeriesEntry.held_values` read the setting. A model's own
@@ -563,7 +566,8 @@ measured number.
   `main` by #2062's strain-surface WP, so this file needs a new number before it lands. Open:
   D2, D5, D6 (confirm), D7. No code. Later the same day: D2 ruled faithful with one half
   open (§ Rulings); D7 and D6 call 2 ruled; D6's other five stand as settled. Open: D2's
-  second half, D4(b), D5.
+  second half, D4(b), D5. D2's second half then ruled "Imported only". #2041 closed with
+  a comment (2026-12-07). Open: D4(b), D5.
 - **2026-12-07 (filed, planning session)** — no open WP owns this: WP-2335 owns the single
   fit's `set_vary` trap and its ruled fix was a hold, which the 2026-12-07 ruling replaces
   with a setting on the model that spans readers, series, joint fits and the GUI and changes
