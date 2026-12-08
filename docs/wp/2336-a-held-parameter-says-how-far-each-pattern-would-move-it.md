@@ -102,7 +102,7 @@ known to be off.
 ## Handover log
 
 - **2026-12-08** — built and measured; the field's name waits on the maintainer (a
-  ghostshift runner, PR #@@PR@@).
+  ghostshift runner, PR #2093).
 
   A series that declares a parameter held now says, on every pattern, how many esds that
   pattern's data would move the held value if it were freed. The number is exact for one
@@ -165,6 +165,14 @@ known to be off.
   guide's ramp with the zero shift declared held reads −1.2, −1.28, 1.1, 1.35, −0.18, −2.03,
   −1.74, cells identical to the undeclared run. Cost: 25-36 ms per pattern beside a 540-606 ms
   cold staged fit (5-7 %), paid only where something is held.
+
+  *Gates* (`[dev]` venv, macOS arm64, `origin/main` d53513d9b merged). Fast selection,
+  through `serial.py`: 17334 passed, 497 skipped, 31 xfailed, 0 failed. The previous run
+  had five failures, all this branch's: the GUI help-key fixture (regenerated; vitest 1176
+  passed), the new Theory heading belonging to no feature (it joins `sequential_series`
+  in `features.py`), and `reference/series.md` 216 characters over its 50000 cap (the new
+  row and seven sentences elsewhere tightened, no fact dropped; 49985 now). Seven added
+  tests take 3.84 s. ruff, ruff format and Vale (CI's steps) clean; Sphinx `-W` exit 0.
 
   *Gotchas.* The preset `series_sample_refine` holds the instrument by never freeing it, so
   `held_values` and this field are `None` under it (Context corrected in place). A held
