@@ -930,8 +930,9 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
     an enlargement multiplies the number of lattice points, which is exactly
     what |det| > 1 measures, while a permutation of the child's own axes
     (|det| = 1, non-identity) is a setting choice on the magnetic cell and not
-    an enlargement of it.  A child transform that does not parse is named as
-    such and refused, since it states *something* the reader cannot check.
+    an enlargement of it.  A child transform that does not parse, or parses
+    to a singular matrix, is named as such with the parser's reason and
+    refused, since it states *something* the reader cannot check.
     """
     child = _value(block, "_parent_space_group.child_transform_Pp_abc")
     tagged = _tagged_propagation_vectors(text)
@@ -952,11 +953,18 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
     if is_supercell_transform:
         transform = f"_parent_space_group.child_transform_Pp_abc {child!r}"
         if child_det is None:
+            from .magnetic.operators import parse_transform
+
+            try:
+                parse_transform(child)
+                why = "it was not read"
+            except ValueError as exc:
+                why = str(exc)
             raise MagCifError(
                 f"{path} states its magnetic structure in a cell related to "
-                f"the parent by {transform}, which does not parse as a (P,p) "
-                f"transform, so whether the cell is the parent's cannot be "
-                f"checked{'; it also states ' + '; '.join(stated_k) if stated_k else ''}. "
+                f"the parent by {transform}, which is not a usable (P,p) "
+                f"transform ({why}), so whether the cell is the parent's "
+                f"cannot be checked{'; it also states ' + '; '.join(stated_k) if stated_k else ''}. "
                 f"{model}, so the file is refused rather than read in a cell "
                 f"it may not be stated in. What would be needed: the "
                 f"child transform in the (P,p) form 'a,b,c;0,0,0' takes. The file is "

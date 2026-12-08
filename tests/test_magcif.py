@@ -1425,8 +1425,18 @@ def test_a_child_transform_that_does_not_parse_is_named(tmp_path):
     with pytest.raises(magcif.MagCifError) as err:
         _read(tmp_path, "LaMnO3", child="a,b;0,0,0", k="0 0 0")
     msg = str(err.value)
-    assert "does not parse as a (P,p) transform" in msg
+    assert "is not a usable (P,p) transform" in msg
     assert "magnetic supercell" not in msg
+
+
+def test_a_singular_child_transform_is_named_as_singular(tmp_path):
+    """A child transform that parses to a singular matrix has no cell; the
+    refusal quotes the parser's reason instead of calling it unparsed."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,0;0,0,0", k="0 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "is not a usable (P,p) transform" in msg
+    assert "is singular: |P| = 0" in msg
 
 
 def test_a_rational_k_with_no_supercell_names_the_missing_transform(tmp_path):
