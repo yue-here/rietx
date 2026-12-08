@@ -169,10 +169,10 @@ L \;\ge\; \frac{180}{\pi}\cdot\frac{K\lambda}{c + z\,\sigma_c},
 
 {source}`rietx.model.microstructure.BOUND_QUANTILE`
 
-with $z = \Phi^{-1}(0.95) = 1.645$, the one-sided normal quantile. The test is
+with $z = \Phi^{-1}(0.95)$ = {{ BOUND_QUANTILE }}, the one-sided normal quantile. The test is
 the Wald form of the one-sided test of $c = 0$. A parameter on the boundary of
 its space follows the mixture $\tfrac12\chi^2_0 + \tfrac12\chi^2_1$
-{cite}`self1987`, and $z^2 = 2.71$ is its 95 % point. The bound is the upper
+{cite}`self1987`, and $z^2$ = {{ BOUND_QUANTILE_SQ }} is its 95 % point. The bound is the upper
 limit $c + z\sigma_c$ on the coefficient, mapped through the monotone
 conversions {eq}`ms-size-coefficient` and {eq}`ms-strain-coefficient`. For the
 Gaussian pair the test and the limit are on the stored variance, and the

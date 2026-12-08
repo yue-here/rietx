@@ -94,7 +94,7 @@ def _width_reading(kind: str, fwhm_coefficient: float,
 
 def _bound(kind: str, coefficient: float, variance: bool,
            sigma: float | None, wavelength: float | None, k: float,
-           tof: bool) -> tuple[float | None, float | None]:
+           tof: bool, on_floor: bool = False) -> tuple[float | None, float | None]:
     """(lower, upper): the one-sided bound a width the data cannot tell from
     zero reads as, or ``(None, None)`` where the reading stands as value ± esd.
 
@@ -105,11 +105,12 @@ def _bound(kind: str, coefficient: float, variance: bool,
     through the same monotone conversion.  A size has no upper end and a
     strain's lower end is no broadening, so a size fills ``lower`` and a
     strain ``upper``.  A coefficient on its floor is tested the same way,
-    from its marginal esd, at c = 0 (WP-1929 keeps that esd).
+    from its marginal esd, at c = 0 (WP-1929 keeps that esd), whatever it
+    stores: ``solver="trf"`` leaves such a row a hair above its floor.
     """
     if sigma is None or not sigma > 0.0 or not math.isfinite(sigma):
         return None, None
-    c = max(coefficient, 0.0)
+    c = 0.0 if on_floor else max(coefficient, 0.0)
     if not c < BOUND_QUANTILE * sigma:
         return None, None
     top = c + BOUND_QUANTILE * sigma
@@ -155,7 +156,8 @@ def _reading(kind: str, coefficient: float, variance: bool,
     which stay as they are: a coefficient on its floor keeps ``at_zero``
     and gains a bound where it has an esd.
     """
-    lower, upper = _bound(kind, coefficient, variance, sigma, wavelength, k, tof)
+    lower, upper = _bound(kind, coefficient, variance, sigma, wavelength, k,
+                          tof, on_floor)
     if on_floor or not coefficient > 0.0:
         return None, None, "at_zero", lower, upper
     fwhm_coefficient = math.sqrt(coefficient) if variance else coefficient
@@ -281,9 +283,14 @@ def _agreement(block: PhaseMicrostructure, numerator: str,
     measures the consistency the constrained model would have imposed, which
     was previously unmeasured.  Far from 1 means the two describe different
     specimens and neither is quotable alone.
+    ``None`` too where either term reads as a one-sided bound (WP-2232): its
+    value is no point reading, and a ratio of it would read as a verdict.
     """
     top, bottom = block.term(numerator), block.term(denominator)
     if top is None or bottom is None:
+        return None
+    # a term read as a bound has no point reading to compare (WP-2232)
+    if any(t.lower is not None or t.upper is not None for t in (top, bottom)):
         return None
     if top.value is None or bottom.value is None or not bottom.value > 0.0:
         return None

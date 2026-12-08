@@ -305,7 +305,10 @@ def test_a_coefficient_on_its_floor_reads_at_zero_whatever_it_stores():
     unread = microstructure_table(_one_phase(), values, wavelength=LAM_LONG,
                                   esds=esds)
     assert unread[0].term("gauss_size").value > 1e12
-    assert unread[0].size_agreement > 1e9
+    # since WP-2232 that row reads as a bound even unfloored, so it is not
+    # compared; the stored value still says what the table was handed
+    assert unread[0].term("gauss_size").lower is not None
+    assert unread[0].size_agreement is None
 
     floors = {"phases.0.gauss_size", "phases.0.gauss_strain"}
     blocks = microstructure_table(_one_phase(), values, wavelength=LAM_LONG,
@@ -380,11 +383,31 @@ def test_a_floored_width_takes_its_bound_from_its_esd_and_says_at_zero():
     assert row.unavailable == "at_zero" and row.value is None and row.esd is None
     assert row.lower == pytest.approx(apparent_size_from_size_coefficient(
         BOUND_QUANTILE * sigma, LAM_LONG), rel=1e-12)
+    # a TRF row a hair above its floor (or one stored far above it) reads at c = 0
+    above = _bound_block(10 * sigma, sigma, floors={"phases.0.lor_size"})
+    assert above.unavailable == "at_zero" and above.lower == pytest.approx(row.lower)
     bare = microstructure_table(_one_phase(), _phase_values(), wavelength=LAM_LONG,
                                 esds={})[0]
     for term in bare.terms:
         assert term.unavailable == "at_zero"
         assert term.lower is None and term.upper is None
+
+
+def test_a_bound_has_no_point_reading_to_compare():
+    """WP-2232: the agreement ratio is ``None`` beside a bound, as beside
+    ``at_zero``, since a bounded term's value is no point reading."""
+    lor = size_coefficient_for_size(400.0, LAM_LONG)
+    measured = microstructure_table(
+        _one_phase(), _phase_values(lor_size=lor, gauss_size=lor ** 2),
+        wavelength=LAM_LONG, esds={"phases.0.lor_size": 0.01 * lor,
+                                   "phases.0.gauss_size": 0.01 * lor ** 2})[0]
+    assert measured.size_agreement == pytest.approx(1.0, rel=1e-12)
+    bounded = microstructure_table(
+        _one_phase(), _phase_values(lor_size=lor, gauss_size=lor ** 2),
+        wavelength=LAM_LONG, esds={"phases.0.lor_size": 0.01 * lor,
+                                   "phases.0.gauss_size": lor ** 2})[0]
+    assert bounded.term("gauss_size").lower is not None
+    assert bounded.size_agreement is None
 
 
 def test_no_bound_where_the_reading_itself_is_absent():
