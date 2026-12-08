@@ -62,6 +62,7 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ```sh
 .venv/bin/python -m pytest tests/ -k "zmatrix or rigid_bod" -q
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_acceptance_acridine_ix.py -k freed_bond
 .venv/bin/python -m ruff check src tests examples
 ```
 

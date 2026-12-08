@@ -562,8 +562,8 @@ The point $\mathbf{c}_0$ is frozen when the body is declared
 changes would turn the stretch of one bond into a shift of every atom. Named
 torsions turn the placed template before the pose, as they turn any template.
 
-Each line's $r$, $\vartheta$ and $\varphi$ refine as absolute parameters,
-`phases.i.rigid_bodies.b.zmatrix.k.r`, `.angle` and `.dihedral`. Their columns
+Each line's $r$, $\vartheta$ and $\varphi$ refine as absolute parameters, the
+line's `r`, `angle` and `dihedral` under the body's `zmatrix`. Their columns
 are exact. The six partials of {eq}`par-zmatrix-place` are in closed form, and
 the tangent $\partial\mathbf{Z}/\partial\boldsymbol{\zeta}$ is carried forward
 line by line, each line taking its own column plus the chain through its three
@@ -578,10 +578,10 @@ line placed from it, so the closure bond changes too.
 it, because the choice decides which bond each refined length describes.
 A stage refuses at its start a free internal the construction cannot carry,
 and names the body and the line. Among the refused cases are a dihedral on a
-line at exactly 0° or 180°, where it moves nothing, and an angle over a
-collinear $B$, $C$, $D$. So are an internal of a riding hydrogen, an internal
-that moves only dummy points, and a dihedral beside a free named torsion on
-its bond that moves a different set of atoms.
+line whose angle is exactly 0° or 180°, where the dihedral moves nothing, and
+an angle over a collinear $B$, $C$, $D$. So are an internal of a riding
+hydrogen, an internal that moves only dummy points, and a dihedral beside a
+free named torsion about the same bond, whatever atoms each moves.
 
 ## Distortion-mode amplitudes
 
