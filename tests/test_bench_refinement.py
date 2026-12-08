@@ -160,7 +160,6 @@ def test_a_baseline_case_builds_a_compiled_model(bench):
     assert setup.patterns is None, "cpd-1a is a single fit, not a series"
 
 
-
 # -- a session at size (WP-2347) ---------------------------------------------
 #
 # Structure only, like everything above: which calls a session times, that a
@@ -235,6 +234,49 @@ def test_a_sweep_prints_one_row_per_rung(bench, monkeypatch, capsys):
 def test_a_sweep_of_a_case_with_no_ladder_is_refused_by_name(bench):
     with pytest.raises(SystemExit, match="no ladder for nac"):
         bench.main(["--sweep", "--cases", "nac"])
+
+
+def test_a_session_skips_a_series_case_it_swept_in_and_refuses_a_named_one(
+        bench, monkeypatch, capsys):
+    """An empty ``--cases`` is every case, and the table must outlive the
+    first series among them; a series case asked for by name is a mistake."""
+    from dataclasses import replace
+
+    setup = _short(bench)
+    series = replace(setup, patterns=[setup.data])
+    monkeypatch.setattr(bench, "CASES", (
+        bench.Case("a-series", lambda: series, "stub"),
+        bench.Case("a-fit", lambda: setup, "stub")))
+    made = []
+
+    def stub(given):
+        made.append(given)
+        return bench.Session(dict.fromkeys(bench.SESSION_CALLS, 0.25), 0.1, 3)
+
+    monkeypatch.setattr(bench, "_session_once", stub)
+    assert bench.main(["--session", "--repeats", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "a-series" in out and "a series case has no session" in out
+    assert made == [setup], "the single fit after the series still ran"
+    made.clear()
+    with pytest.raises(SystemExit, match="a-series is a series case"):
+        bench.main(["--session", "--cases", "a-series,a-fit"])
+    assert not made, "refused before any session ran"
+
+
+@pytest.mark.parametrize("argv, named", [
+    (["--session", "--profile"], "--profile"),
+    (["--sweep", "--configs", "record"], "--configs"),
+    (["--repeats", "0"], "--repeats"),
+    (["--session", "--repeats", "0"], "--repeats"),
+])
+def test_an_argument_the_run_could_not_honour_is_refused(bench, argv, named,
+                                                         capsys):
+    assert "record" in {config.key for config in bench.CONFIGS}
+    with pytest.raises(SystemExit) as refused:
+        bench.main(argv)
+    assert refused.value.code == 2, "argparse's own refusal, before any case"
+    assert named in capsys.readouterr().err
 
 
 def test_the_real_series_case_is_the_acceptance_chain(bench):

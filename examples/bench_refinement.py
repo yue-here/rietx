@@ -1335,8 +1335,14 @@ def _session_row(label: str, size: str, pts: int, sessions: list[Session]) -> No
               f"not the same fit, so no range on this row is one either")
 
 
-def _session_main(selected: list[Case], repeats: int, sweep: bool) -> int:
-    """The ``--session`` table, and under ``--sweep`` one row per rung."""
+def _session_main(selected: list[Case], repeats: int, sweep: bool,
+                  named: frozenset[str] = frozenset()) -> int:
+    """The ``--session`` table, and under ``--sweep`` one row per rung.
+
+    ``named`` holds the keys ``--cases`` spelled out.  A series case among
+    them is refused; one that an empty ``--cases`` swept in is skipped with a
+    line, or the table would stop at the first of them.
+    """
     ladders = {ladder.case: ladder for ladder in LADDERS}
     if sweep:
         missing = [c.key for c in selected if c.key not in ladders]
@@ -1344,23 +1350,34 @@ def _session_main(selected: list[Case], repeats: int, sweep: bool) -> int:
             raise SystemExit(
                 f"no ladder for {', '.join(missing)}: --sweep runs "
                 f"{', '.join(ladders)} — name one with --cases")
-    print(_header(repeats, [CONFIGS[0]]))
-    print("a session, call by call, seconds as min-max; under --sweep the "
-          "rungs of a ladder are interleaved within each repeat")
-    print()
-    print(SESSION_HEAD)
+    # every case is built before any is timed, so a refusal costs no session
+    built: list[tuple[Case, list[tuple[str, Setup]] | str]] = []
     for case in selected:
         rungs = (ladders[case.key].rungs if sweep
                  else (Rung("-", case.build),))
         try:
             setups = [(rung.size, rung.build()) for rung in rungs]
         except (FileNotFoundError, OSError) as exc:        # dataset absent
-            print(f"  {case.key:10s} skipped ({exc})")
+            built.append((case, f"skipped ({exc})"))
             continue
         if any(setup.patterns is not None for _, setup in setups):
-            raise SystemExit(
-                f"{case.key} is a series case and has no session: --session "
-                f"times the calls around one fit — name a single-fit case")
+            if case.key in named:
+                raise SystemExit(
+                    f"{case.key} is a series case and has no session: "
+                    f"--session times the calls around one fit — name a "
+                    f"single-fit case")
+            built.append((case, "skipped (a series case has no session)"))
+            continue
+        built.append((case, setups))
+    print(_header(repeats, [CONFIGS[0]]))
+    print("a session, call by call, seconds as min-max; under --sweep the "
+          "rungs of a ladder are interleaved within each repeat")
+    print()
+    print(SESSION_HEAD)
+    for case, setups in built:
+        if isinstance(setups, str):
+            print(f"  {case.key:18s} {setups}")
+            continue
         if sweep:
             print(f"    axis: {ladders[case.key].axis}")
         by_rung: list[list[Session]] = [[] for _ in setups]
@@ -1538,13 +1555,24 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         ap.error(f"unknown case(s): {', '.join(sorted(unknown))}")
     selected = [c for c in CASES if not wanted or c.key in wanted]
+    if args.repeats < 1:
+        ap.error("--repeats must be at least 1: a table of no runs has no "
+                 "range to print")
 
     if args.session or args.sweep:
+        ignored = [flag for flag, given in (
+            ("--configs", args.configs != CONFIGS[0].key),
+            ("--profile", args.profile)) if given]
+        if ignored:
+            ap.error(f"{' and '.join(ignored)} would be ignored: a session "
+                     f"runs under the {CONFIGS[0].key} configuration and "
+                     f"profiles nothing — drop {' and '.join(ignored)}")
         if args.sweep and not wanted:
             # empty means every ladder here, never every case: most have none
             selected = [c for c in CASES
                         if c.key in {ladder.case for ladder in LADDERS}]
-        return _session_main(selected, args.repeats, args.sweep)
+        return _session_main(selected, args.repeats, args.sweep,
+                             frozenset(wanted))
 
     asked = [c.strip() for c in args.configs.split(",") if c.strip()]
     unknown = set(asked) - {c.key for c in CONFIGS}
