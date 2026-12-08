@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift MacBook-Air-c4aacd for parts 3-4
+Milestone: unscheduled · Status: 🔄 2026-12-08 — every part built or settled (parts 3 and 4 settled unbuilt, PR #2099); the month-on acceptance figures fall due about 2026-12-22
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -275,6 +275,50 @@ rises; the reversal rate on the audit sample stays under the pre-change rate. Th
 count is re-measured by hand: no signal a script can read caught a stale line (2026-12-08).
 
 ## Handover log
+
+- **2026-12-08** — The last two parts of the plan are closed without building anything.
+  Part 3 would have changed one word in Rule 1. The ruling it served already sits in Rule 1's
+  last paragraph, and another WP has since applied that paragraph to a new case. The new
+  word would also have narrowed Rule 1, since joint fits and series rank on several
+  patterns. Part 4 would have added a structured "waits on Yue" token with two automatic
+  stale flags. Today 2 of 16 such waits were stale, against 5 of 12 on 2026-11-21. Neither
+  flag would have caught either stale line, and the merged-PR flag would have fired on four
+  waits that are still real. The two stale lines are corrected by hand.
+
+  *Done.* Plan parts 3 and 4 carry *As settled* notes, and both tasks are ticked with the
+  reason. The Acceptance paragraph records today's count and drops its "a test" clause,
+  since no signal a script can read found a stale line. WP-2005's Status line now says the
+  batch was answered on 2026-11-22, with `HIGH_CORRELATION` deferred and two items with
+  Mike. WP-2062's line now says option D replaced the overlap weight, and the overlap
+  width's re-approval still waits on Yue. That row carries `approved="2026-10-28"`, and its
+  grounds send re-approval to him.
+
+  *Measured.* The 16 open WPs whose Status line names the maintainer as a pending party
+  were read by one Sonnet agent (about 140k tokens), and its two stale findings were checked
+  here. WP-2005's answer sits in `2005-batch/rulings.md`, a sibling file, and no entry in the
+  WP file records it. WP-2062's line adds clauses newest-last and kept one that option D had
+  overtaken. WP-2249's line names PR #2038 as open, though it merged; its two questions are
+  still open. The 2026-11-21 list of 12 was never recorded, so why five went stale then
+  cannot be recovered. Today's cause is a Status line not rewritten when the answer landed
+  elsewhere.
+
+  *Settled by Claude, checked blind.* The `decision-check` agent (about 105k tokens) saw
+  the evidence and the options without the picks, and chose the same on both. (A) Part 3:
+  no edit. Rejected: the one-word replacement, which narrows Rule 1 for joint fits and
+  series and so amends his rule; another wording. Crux, a fact: the case is already in the
+  rule's text. (B) Part 4: nothing built; the two lines corrected. Rejected: the token with
+  both flags; the token with a generated list and no flags, which is a new convention
+  without its check. Crux, a fact: neither flag detects the staleness measured. The checker
+  added one fact. The overlap-width row is approved, so its wait is a re-approval. The
+  one-in-ten draw (0.87) sampled neither call.
+
+  *Review.* Prose-only branch, so no `/code-review`. Generality not dispatched: `_audit.py`
+  untouched and no heuristic added. No DESIGN-RULES.md edit, so no rules review was owed.
+
+  PR #2099.
+
+  Next: the month-on acceptance figures, due about 2026-12-22. Count brought items a week,
+  the reversal rate on the audit sample, and stale waits by hand. Then close the WP.
 
 - **2026-12-04, ruling** — The maintainer declined question 2 of the PR #2009 entry,
   part 5's clause in his global instructions: "yes, let's drop it". He gave the reason
