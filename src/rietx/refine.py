@@ -5300,7 +5300,14 @@ class Refinement:
             return None
         free_before = set(table.free_paths)
         table.set_held(paths, False)
-        table.set_vary(paths, True)
+        # a wavelength first, while a held cell is still held: ``set_vary``
+        # declines one beside a free cell, and in one call the held cell
+        # (earlier in the table) was freed first, so a held wavelength read
+        # ``None`` though each path is scored with the others held (suggest's
+        # WP-2002 ordering)
+        lam = set(table._wavelength_paths())
+        table.set_vary([p for p in paths if p in lam], True)
+        table.set_vary([p for p in paths if p not in lam], True)
         reach = table.column_reach()
         pmodes = phase_modes(self.structure, mode)
         for path in [p for p in table.free_paths

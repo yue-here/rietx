@@ -1024,8 +1024,15 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
     try:
         shifts = ref._held_shift_over_esd(data)
     except Exception:   # noqa: BLE001 - the package's own extra
-        holds = getattr(ref, "_user_holds", None)
-        shifts = dict.fromkeys(sorted(holds)) if holds else None
+        # the paths the measurement would have keyed, as _held_values reads
+        # them: a held path absent from this model is left out either way
+        holds = getattr(ref, "_user_holds", None) or set()
+        try:
+            present = [e.path for e in ref._working_table().entries
+                       if e.path in holds]
+        except Exception:   # noqa: BLE001 - the package's own extra
+            present = sorted(holds)
+        shifts = dict.fromkeys(present) if present else None
     if shifts is None:
         return None
     return {renumber_path(path, moves) or path: v for path, v in shifts.items()}

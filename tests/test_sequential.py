@@ -782,6 +782,24 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     assert predicted[zero] < -10.0
 
 
+def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
+    """Each held path is scored with the others held, so a held wavelength
+    beside a held cell has a number: freed in one call, the cell (earlier in
+    the table) went free first and ``set_vary`` declined the wavelength."""
+    import warnings
+
+    lam = "instrument.source.lines.0.wavelength"
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref.hold(["phases.0.cell.a", lam])
+    ref.fit(thermal_patterns[0], plan="series_sample_refine")
+    shifts = ref._held_shift_over_esd(thermal_patterns[0])
+    assert shifts["phases.0.cell.a"] is not None
+    assert shifts[lam] is not None
+
+
 def test_a_series_holding_nothing_has_no_held_shift(thermal_series):
     """Nothing held, nothing measured: ``None`` on every pattern, never an
     empty mapping that would read as "held, and nothing to say"."""

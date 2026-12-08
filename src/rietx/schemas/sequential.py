@@ -258,7 +258,9 @@ class SeriesEntry(Base):
     #: ``SequentialRefinement._chain`` through ``sequential._held_values``.
     held_values: dict[str, float] | None = None
     #: How far this pattern's data would move each held path if it were
-    #: freed, in esds (WP-2336), keyed as :attr:`held_values` is.  One
+    #: freed, in esds (WP-2336), keyed by held path in the series numbering
+    #: as :attr:`held_values` is, site DOFs included (a shift needs no
+    #: anchor).  One
     #: Gauss-Newton step from the kept answer, every free parameter refitted
     #: with it, over the esd the freed fit would quote: the shift/esd of that
     #: fit's first cycle (McCusker et al. 1999 §7), and the signed square root
@@ -271,8 +273,9 @@ class SeriesEntry(Base):
     #: call to make.  No threshold and no code (series rule 5).  ``None``
     #: where nothing was held and in a document written before the field; a
     #: path maps to ``None`` where a freed fit could not move it (locked,
-    #: tied, force-fixed by the mode) or would quote no esd for it (no
-    #: gradient, or absorbed by the free set).  Written by
+    #: tied, force-fixed by the mode), would quote no esd for it (no
+    #: gradient, or absorbed by the free set), or where the probe raised.
+    #: Written by
     #: ``SequentialRefinement._chain`` through
     #: ``Refinement._held_shift_over_esd``.
     held_shift_over_esd: dict[str, float | None] | None = None
