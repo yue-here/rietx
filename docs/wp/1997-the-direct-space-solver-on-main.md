@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-12-07 — the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
+Milestone: structure-solution · Status: 🔄 2026-12-08 — claimed by @ghostshift runner for #2081, #2077, #2075, #2076; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
