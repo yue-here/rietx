@@ -52,7 +52,7 @@ could tier otherwise goes through `docs/rulings.md`'s blind `decision-check`.
 ## Tasks
 
 - [x] Group 1: the correlation display cap and its two codes and suggestion.
-- [ ] Group 2: the migration and microabsorption suggestions.
+- [x] Group 2: the migration and microabsorption suggestions.
 - [ ] Group 3: the parametric codes and suggestions.
 - [ ] Group 4: the suggestion gates, measured on three families at their protocols' answers.
 - [ ] Group 5: the width floors, tiered as they stand; the per-stage freeze recorded as an

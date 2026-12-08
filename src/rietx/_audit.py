@@ -9012,7 +9012,11 @@ ROWS: tuple[Row, ...] = (
     Row("DATA_SUPPORT_LOW.suggestion", "suggestion", value=1),
     Row("DECLARED_RANGE_NOT_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the act that restores a limit"),
-    Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", value=1),
+    Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the act that keeps a range other than the declared one, "
+                  "an explicit range on the Parameter; its 'max=60 for a hot specimen's biso' "
+                  "illustrates the call and sets no limit (schemas/migrate.py "
+                  "_restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
     Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", value=1),
     Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", value=1),
@@ -9179,7 +9183,15 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_WIDTH_MOVED_MOMENT.suggestion", "suggestion", value=1),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", value=2),
     Row("MAGNETIC_WIDTH_UNMODELLED.suggestion", "suggestion", value=1),
-    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", value=1),
+    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: each branch names the remedy for the cause the skip records, "
+                  "read off the record and never guessed: a phase with no fraction by "
+                  "qpa.unmeasured_causes (no line in range, a held scale, structure-free), "
+                  "the phases still lacking a radius by _radius_advice, a calibrated cell "
+                  "mass with no composition by quoting the uncorrected fractions, else a "
+                  "radius on every phase and a wavelength inside the attenuation tables; "
+                  "where one cause has two remedies (widen the range or remove the phase) it "
+                  "ranks neither (optimize/qpa.py microabsorption_diagnostics)")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
@@ -9564,7 +9576,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "COVARIANCE_UNAVAILABLE.suggestion",
     "DATA_SUPPORT_LOW",
     "DATA_SUPPORT_LOW.suggestion",
-    "DECLARED_RANGE_RESTORED.suggestion",
     "DISPERSION_NEGLECTED",
     "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_CONDITIONS_PARTIAL",
@@ -9655,7 +9666,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
-    "MICROABSORPTION_SKIPPED.suggestion",
     "MODEL_FAR_FROM_DATA",
     "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
