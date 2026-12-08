@@ -27,6 +27,7 @@ import pytest
 import rietx as rx
 from rietx.crystallography.magnetic import scattering, validate
 from rietx.crystallography.magnetic.operators import MagneticOperator
+from rietx.crystallography.magnetic.p1 import restate_in_p1
 from rietx.crystallography.magnetic.validate import validate_magnetic_phase
 from rietx.io.projects.topas import write_topas_inp
 from rietx.schemas.common import Parameter
@@ -272,8 +273,9 @@ def test_the_reader_is_silent_on_the_same_file_with_the_fix(tmp_path):
 
 
 def test_the_reader_runs_no_check_without_a_list(tmp_path, m1_planted):
-    """No ``diagnostics=``, no check: the read is the read it was, and the
-    writers are where such a phase is stopped."""
+    """No ``diagnostics=``, no check: the read is the read it was, so the
+    phase can still be restated in P 1, and ``Refinement`` and the writers are
+    where such a phase is stopped."""
     assert _read(BCT, tmp_path).phases[0].atoms[0].moment is not None
 
 
@@ -287,9 +289,25 @@ def test_the_writers_refuse_a_phase_in_error(tmp_path, m1_planted):
 
 
 def test_verify_false_writes_it(tmp_path, m1_planted):
+    """Both writers take the same opt-out, and the magCIF it writes is the
+    phase's own numbers: a firing is the forward model's disagreement, not
+    the file's, so the symmetric file reads back as the phase was."""
     structure = rx.Structure(phases=[primitive_in_body_centred()])
     write_topas_inp(structure, tmp_path / "x.inp", p1_expand=True, verify=False)
     assert (tmp_path / "x.inp").read_text(encoding="utf-8")
+    structure.to_cif(tmp_path / "x.mcif", verify=False)
+    back = rx.Structure.from_cif(tmp_path / "x.mcif").phases[0]
+    assert back.magnetic_symmetry.bns_number == structure.phases[0].magnetic_symmetry.bns_number
+    def moments(phase):
+        return [tuple(getattr(a.moment, f"crystalaxis_{c}").value for c in "xyz")
+                for a in phase.atoms]
+    assert moments(back) == moments(structure.phases[0])
+
+
+def test_the_refusal_names_the_opt_out(tmp_path, m1_planted):
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    with pytest.raises(ValueError, match="Pass verify=False to write it anyway"):
+        structure.to_cif(tmp_path / "x.mcif")
 
 
 def test_the_writers_write_a_consistent_phase(tmp_path):
@@ -305,6 +323,29 @@ def test_verify_takes_a_bool_only(tmp_path, verify):
     structure = rx.Structure(phases=[primitive_in_body_centred()])
     with pytest.raises(ValueError, match="verify must be True or False"):
         write_topas_inp(structure, tmp_path / "x.inp", verify=verify)
+    with pytest.raises(ValueError, match="verify must be True or False"):
+        structure.to_cif(tmp_path / "x.mcif", verify=verify)
+    assert not (tmp_path / "x.mcif").exists()
+
+
+def _instrument():
+    return rx.Instrument.constant_wavelength_neutron(1.5)
+
+
+def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
+    """``Refinement.__init__`` refuses it (WP-1918's 2026-11-01 decision): its
+    ``predict()`` disagrees with the same structure in P 1.  The refusal says
+    what to fit instead, and that fits: the P 1 statement has no mask."""
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    with pytest.raises(ValueError, match="Refinement refuses phase 'bct'") as caught:
+        rx.Refinement(structure, _instrument())
+    assert "restate_in_p1(), instead" in str(caught.value)
+    rx.Refinement(restate_in_p1(structure), _instrument())
+
+
+def test_a_fit_of_a_consistent_phase_is_not_refused():
+    structure = rx.Structure(phases=[primitive_in_body_centred(), fcc_type_one()])
+    rx.Refinement(structure, _instrument())
 
 
 @pytest.mark.parametrize(("name", "values"), [

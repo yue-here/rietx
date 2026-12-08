@@ -3948,7 +3948,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "export of the phase would carry that error. Sites are first placed exactly "
             "on their special positions, so coordinates printed a few 1e-5 off are not "
             "the cause. The message gives the largest difference and the line it is "
-            "on. Writing the phase to a magnetic CIF or a TOPAS file is refused."
+            "on. A fit of the phase is refused; fit its P 1 restatement instead. Writing it "
+            "to a magnetic CIF or a TOPAS file is refused unless verify=False."
         ),
     ),
     "MAGNETIC_SITES_OVERLAP": HelpEntry(

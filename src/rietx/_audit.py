@@ -2018,7 +2018,8 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_P1_MISMATCH", "code", tier=1, ambiguity=1,
         response="error",
         responds=("do not fit or export the phase: compare restate_in_p1()'s every-atom list "
-                  "with the symmetric statement and report the file; the writers refuse it"),
+                  "with the symmetric statement and report the file; Refinement and the writers "
+                  "refuse it"),
         evidence=("arithmetic: fires exactly when the forward model's per-line sums of "
                   "m<|F_N|^2> or m p^2<|F_perp|^2> (d >= P1_CHECK_DMIN) for the phase and for "
                   "restate_phase_in_p1 of it differ by more than P1_CHECK_REL_TOL of the "

@@ -332,7 +332,8 @@ Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 giv
 
 `rietx.crystallography.magnetic.validate.validate_magnetic_phase` runs the same checks on a phase from anywhere and returns the diagnostics.
 A phase with no moment has nothing to check and returns an empty list.
-`Structure.to_cif` and `write_topas_inp` refuse a phase it finds in error, and `write_topas_inp(..., verify=False)` writes it anyway.
+`Refinement` refuses to fit a phase it finds in error, since the fit's `predict()` would disagree with the same structure stated in P 1; fit `restate_in_p1` of it instead.
+`Structure.to_cif` and `write_topas_inp` refuse to write one, and `verify=False` on either writes it anyway: a written file holds the phase's own numbers, not the intensities that disagree.
 
 The other checks a magCIF gets are refusals at read: a moment outside its site's allowed directions, an image reached with two moments, a group that is not a symmetry of the structure, and a stated BNS or OG number against the operators.
 

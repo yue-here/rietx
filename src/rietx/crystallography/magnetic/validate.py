@@ -1,8 +1,8 @@
 """One validator for a magnetic phase: its symmetric statement against its own P 1 list.
 
-:func:`validate_magnetic_phase` is the one authority the readers and the
-writers call (issue #758, WP-1918 V-a).  It holds the two checks that found
-silent misreads on the 2026-10-06 sweep of the MAGNDATA collection (Gallego
+:func:`validate_magnetic_phase` is the one authority the readers, the
+writers and ``Refinement.__init__`` call (issue #758, WP-1918 V-a).  It
+holds the two checks that found silent misreads on the 2026-10-06 sweep of the MAGNDATA collection (Gallego
 et al., 2016), each run on a structure rietx has already accepted:
 
 ``MAGNETIC_P1_MISMATCH`` (error)
@@ -135,9 +135,9 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0") -> list[Diagnost
 def refuse_if_invalid(phase, what: str, opt_out: str) -> None:
     """Raise ``ValueError`` when :func:`validate_magnetic_phase` finds ``phase`` in error.
 
-    The writers' gate: ``what`` names the writer in the message and
-    ``opt_out`` the sentence saying how to write the phase anyway.  A warning
-    does not stop a write.  Nor does a phase the forward model cannot compile
+    The writers' gate and the fit's: ``what`` names the caller in the message
+    and ``opt_out`` the sentence saying what to do instead.  A warning does
+    not stop a write or a fit.  Nor does a phase the forward model cannot compile
     (a group that leaves an image without a moment): there is no model to
     compare, and what the writer does with such a phase, its own refusal or a
     file a reader will refuse, is the writer's as it was before this gate.

@@ -2073,8 +2073,8 @@ def write_magnetic_block(block, phase, *,
     if verify:
         refuse_if_invalid(
             phase, "the magCIF writer",
-            "Its P 1 restatement, restate_in_p1(), writes; the symmetric "
-            "phase is not written while the two disagree.")
+            "Pass verify=False to write it anyway, or write its P 1 "
+            "restatement, restate_in_p1().")
     # every value of this half is formatted before its first is set, so a
     # refused moment leaves no operator loop behind it
     operations = [[str(i), text("_space_group_symop_magn_operation.xyz", xyz)]
