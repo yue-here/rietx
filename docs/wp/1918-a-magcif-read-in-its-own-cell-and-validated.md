@@ -442,11 +442,12 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 - [x] I-a: the supercell refusal names its case; reads unchanged (2026-12-08;
       no "one moment per orbit" / "several" split, ruled by Mike 2026-12-08)
 - [ ] I-b: the parent record, read from `_parent_*`; `SCHEMA_VERSION` bump
-- [ ] V-a: `validate_magnetic_phase` with `MAGNETIC_P1_MISMATCH`, at read and
-      before `write_magnetic_block` and `write_topas_inp`
+- [x] V-a: `validate_magnetic_phase` with `MAGNETIC_P1_MISMATCH`, at read and
+      before `write_magnetic_block` and `write_topas_inp` (PR #2103)
 - [ ] I-c: a rational k ≠ 0 file read under tiers 2/3,
       `CIF_MAGNETIC_SUPERCELL_READ`
-- [ ] V-b: the check at `Refinement.__init__`; `net_moment_per_cell` and
+- [ ] V-b: ~~the check at `Refinement.__init__`~~ (landed with V-a, PR #2103,
+      2026-12-08); `net_moment_per_cell` and
       `ferromagnetic_component_allowed` on `FitReport.magnetic`
 - [ ] I-d: untabulated orientation, read in the file's axes through
       `Phase.parent_cell`, after PR #1108 merges. To build: read
@@ -541,6 +542,30 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   *Measured:* `tests/test_magcif.py` passes (Mac arm64, Python 3.12, `.venv-test`); the fast
   suite on the workstation is in the PR body.
   Next: I-b (the parent record, its own PR); then I-c once V-a and I-b are on main.
+
+- **2026-12-08** (V-a, PR #2103) — `validate_magnetic_phase` in
+  `crystallography/magnetic/validate.py`. `MAGNETIC_P1_MISMATCH` (error) compares the forward
+  model's per-line m⟨|F_N|²⟩ and m·p²⟨|F_⊥|²⟩ to d = 1 Å against `restate_phase_in_p1`, both
+  after snapping sites. `MAGNETIC_SITES_OVERLAP` (warning) is the 0.3 Å test. Three constants are
+  chosen this day, each tagged in the module: `P1_CHECK_DMIN` = 1 Å (#758's bound; the fcc type-I
+  reproducer's first dropped line is at 1.97 Å, so the reach is not free), `P1_CHECK_REL_TOL` =
+  1e-8 (#758's; four decades above the measured roundoff, five below the smallest fault) and the
+  0.3 Å overlap distance (the 2026-10-06 sweep's closest legitimate pair was 0.20 Å apart).
+  *Where it runs.* The reader runs it into `diagnostics=` only and does not raise, because raising
+  would make `restate_in_p1()` of the read phase unreachable. `Refinement.__init__` refuses the
+  error with no opt-out, through `_judge_magnetic_groups`, so joint and sequential fits too: V-b's
+  check, pulled forward. `write_magnetic_block` (so `Structure.to_cif`) and `write_topas_inp`
+  refuse it, with `verify=False` on both writers.
+  *Ruled by Mike, 2026-12-08:* (1) the overlap warning stays in the validator (it meets the
+  silence test, fires at most once a phase, and fired on 0 of 1122 MAGNDATA files); (2)
+  `Structure.to_cif` takes `verify=`; (3) the read does not raise and the fit refuses. Against
+  this WP's 2026-11-02 wording ("`verify=True` is the default" at read and at `__init__`), the PR
+  has no keyword on either, and says why, for Yue.
+  *MAGNDATA sweep* (2447 files of the 2026-09-15 snapshot, our workstation, head `f20ed17f2`;
+  counts only): 1122 read; 0 fire as shipped; the pre-#763 rule, planted, fires on exactly the
+  2026-10-06 sweep's 20 M1 entries. Cost on a read phase: median 0.038 s (2.7× a bare read), at
+  most 1.06 s.
+  *Next:* V-b is the two `FitReport.magnetic` fields; I-a, I-b; V-c's oracle and slow mirror.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1378 merged from outside
   as `917b74174`. It closes the four follow-ups the 2026-11-03 entry listed for the two k readers.
