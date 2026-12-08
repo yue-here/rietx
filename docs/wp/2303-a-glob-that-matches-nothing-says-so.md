@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069); the GUI channel remains
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by a ghostshift runner for the GUI channel; the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069)
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
