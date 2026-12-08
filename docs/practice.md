@@ -2473,7 +2473,7 @@ and the rest do not state it.
 
 | Program | What it reports | Mark |
 |---|---|---|
-| rietx (tree 2ad1d923) | Every event carries `t`, so a stage's span can be read off `stage_start` and `stage_end` (`history/events.py`). `fit_end.stage_report_seconds` holds the seconds a `fit(stage_reports=True)` spent building its rungs (WP-1335). A result carries `StageResult.n_iterations` and no seconds. A `report()` called on its own, a verb and a CIF read record nothing, and the work between the last `stage_end` and `fit_end` belongs to no span. `examples/bench_refinement.py` times `fit` and nothing else, at one size per case | checked (source) |
+| rietx (tree 2ad1d923) | Every event carries `t`, and `rietx events` prints seconds and evaluations per stage and per fit from the log (`history/aggregate.py`: `StageTiming`, `RunSummary.fit_seconds`; WP-1322). `fit_end.stage_report_seconds` holds the seconds a `fit(stage_reports=True)` spent building its rungs, and the same view counts that share (WP-1335). A stage's span holds its compile, its solves, its guards and a closing evaluation, with no split between them. A result carries `StageResult.n_iterations` and no seconds. A `report()` called on its own, a verb and a CIF read record nothing, and the work between the last `stage_end` and `fit_end` belongs to no span. `examples/bench_refinement.py` times `fit` and nothing else, at one size per case | checked (source) |
 | GSAS-II 5.8.4 | Total and mean per cycle in the `.lst`: "Refinement time = …s, …s/cycle, for N cycles" (`GSASIIstrMain.py:373`), and seconds per cycle on the console. By part of the work (profile, derivatives, Fobs extraction) only under the config `Show_timing`, default False (`config_example.py:187`); the matrix solve has no timer | checked (source) |
 | MAUD 3.07 | The total, on stdout (`comp/launchRefine.java:109`); per function evaluation under a debug preference | checked (source) |
 | EasyDiffraction 0.21.1 | "Fitting time (s)" in the result (`analysis/categories/fit_result/base.py:81-86`) and cumulative seconds in the live table | checked (source) |
@@ -2551,9 +2551,9 @@ and the rest do not state it.
   rietx's guards and report unasked, so none sets a level for them. The nearest precedents are
   GSAS-II's one extra profile pass and the rule above that a refit is requested.
 
-Where rietx stands against these (checked (source), tree 2ad1d923): it has the per-stage
-timestamps and one field for a stage report's seconds, and no breakdown by part of the work,
-no remainder, and no seconds for a report, a verb or a read. Its bench times the fit alone at
+Where rietx stands against these (checked (source), tree 2ad1d923): `rietx events` gives a
+fit's seconds by stage and the share its stage reports took. It has no split inside a stage,
+and no seconds for a report called on its own, a verb or a read. Its bench times the fit alone at
 one size per case. Its cost tests assert counts (`n_iterations`, the memo counters), which is
 the practice. For threads in a pool of fits see § Inner threads in a process pool.
 

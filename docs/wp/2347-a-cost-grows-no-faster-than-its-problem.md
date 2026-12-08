@@ -1,23 +1,23 @@
-# WP-2347 — a cost grows no faster than its problem: a run that says where its time went, a bound that is counted, and the audit behind both
+# WP-2347 — a cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows growth
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — audit done; plan revised the same day after a practice survey (second handover entry); nothing built
+Milestone: unscheduled · Status: 🔄 2026-12-08 — audit done; plan rewritten twice the same day, after a practice survey and after a clean review (second handover entry); nothing built
 Track: A large cell
 Depends on: —
-Priority: P2 2026-12-08 — a scoping WP with a named user: the maintainer met the report's growth on a large cell and asked for a guard (2026-12-08); WP-1335 and the fix WPs task 6 files read its table and its bounds
+Priority: P2 2026-12-08 — a scoping WP with a named user: the maintainer met the report's growth on a large cell and asked for a guard (2026-12-08); the guard for the six worst sites arrives with the fix WPs task 1 files
 
 ## Goal
 
-Three things exist when this WP is done.
+Four things are true when this WP is done.
 
-- Every fit and every report records where its time went: seconds by part of
-  the work, the counts beside them, and the remainder no part claimed.
-- Each operation on a short named list declares an upper bound on a count,
-  with its reason, and a fast-tier test counts and asserts it.
-- The bench runs a whole session (read, build, fit, report, verbs) on a ladder
-  of sizes and prints the same table for a person to read.
+- The audit's six worst sites each have an owner WP, and each of those WPs
+  names the count test its fix lands with. That test is the guard.
+- The maintainer has ruled, or declined to rule, on what a verb and what the
+  package's own unasked work may cost, with the audit's numbers in hand.
+- The bench times a whole session (read, build, fit, report, verbs) on a
+  ladder of sizes and prints it for a person to read.
+- `tests/CLAUDE.md` carries the rule for how a size-dependent cost is tested.
 
-The audit's inventory (§ Context) is handed to fix WPs. No fix is built here,
-and no level is set on what a part may cost (§ What is not decided here).
+No fix is built here.
 
 ## Context
 
@@ -40,9 +40,8 @@ DESIGN-RULES Rule 1 prices every default on "a fit costs seconds", so a cost
 nobody sees undoes the arithmetic the defaults rest on. An exponent above 1 is
 how most of the audit's findings came about. It is not what a user meets, and
 two of the six worst are constants: A2's windows cover 38 % of the pattern,
-and A3's rigid-body table rebuild takes 352 ms. So the instruments below are
-aimed at the wait, on the user's own run. The count is how a cost that was
-fixed stays fixed.
+and A3's rigid-body table rebuild takes 352 ms. So this WP measures the wait,
+at size, and pins each fixed cost with a count.
 
 **The constraint.** `tests/CLAUDE.md` § Budgets in tests: a wall-clock budget
 in a test is a runaway guard, never a timer, and a time ratio is still a load
@@ -51,125 +50,134 @@ loaded 4-core box, one 2250 × 424 `gelsd` took 4.9 s under default OpenBLAS
 threading and 0.08 s with `OPENBLAS_NUM_THREADS=1`. The same probe's
 end-to-end `report()` times under load were non-monotonic in size (13.2, 10.0,
 139, 83 s at 12, 24, 48, 96 atoms) and orderly when idle. So no test in this
-WP asserts on a second.
+WP, or in a fix it hands off, asserts on a second.
 
 **What practice does** (`docs/practice.md` § What a run costs, surveyed
-2026-12-08 for this WP; each claim's mark is there).
+2026-12-08 for this WP; each claim's mark is there, and several rows are
+search excerpts, not pages read).
 
-- A program reports its own time. LAMMPS and GROMACS print a table by part of
-  the work with every run, with counts beside the seconds, and GROMACS adds a
-  "Rest" row for time no counter claimed. PETSc prints time and operation
-  counts per stage. Among the Rietveld programs only GSAS-II splits its time,
-  behind a debug switch.
-- A timed benchmark is read by a person. NumPy, SciPy and pandas track timings
-  and none fails a pull request on one.
-- Where a number decides, it is a count: SQLite's cachegrind cycles, the Rust
-  compiler's instruction counts.
-- An operation's growth is stated as an upper bound on a count (the C++
-  library, per function) and tested by counting (libc++ asserts
-  `compared <= n * logn`). A slope fitted over several sizes is a profiler's
-  report (Goldsmith et al. 2007; Google Benchmark). As a test assertion it was
-  found only in two small packages.
-- Unasked work at the end of a fit is what the last normal matrix gives:
-  esds, R factors, a correlation list. A refit is requested. No program
-  surveyed runs a default diagnostic pass like rietx's, so none sets a level
-  for one.
+- A timed benchmark is parameterised by size and read by a person (asv, as
+  NumPy, SciPy and pandas run it). None of the three fails a pull request on
+  one.
+- Where a number decides, it is a count. An operation's growth is stated as an
+  upper bound on a count (the C++ library, per function) and tested by
+  counting against the formula (libc++ asserts `compared <= n * logn`).
+- A slope fitted over several sizes is a profiler's report (Goldsmith et al.
+  2007; Google Benchmark). As a test assertion it was found in two small
+  packages; the NumPy, SciPy and pandas test suites were not searched.
+- A program reports its own time. The Rietveld programs print a total, and
+  GSAS-II splits it by part behind a debug switch. The simulation codes print
+  a table by part with every run.
+- Unasked work at the end of a fit is what the last normal matrix gives. No
+  program surveyed runs a default diagnostic pass like rietx's, so none sets
+  a level for one.
 
-**The design: three instruments.** The first finds a cost on a user's own run.
-The second keeps a fixed cost fixed. The third shows growth before a user
-meets it.
+**What rietx already has** (read 2026-12-08).
 
-*1. The run's timing table.*
+- *Its own time, per stage.* Every event carries `t`, and `rietx events`
+  (`history/aggregate.py`: `RunSummary.fit_seconds`, `StageTiming`) prints
+  seconds and evaluations per stage and per fit from the log, with the share
+  `fit_end.stage_report_seconds` records. It has nothing for a `report()`
+  called on its own, a verb or a read, and no split inside a stage: a stage's
+  span holds its compile, up to two solves, its guards and a closing
+  evaluation.
+- *Count tests for a cost.* `tests/test_report_cost.py` (WP-1335) wraps
+  `optimize.lapack.lstsq` and asserts on the calls and their operand shapes
+  (`_counting_lstsq`), and asserts "computed once" on the strain basis.
+  `tests/test_scalar_memo.py` counts memo hits. These are the form a fix's
+  guard takes.
 
-- **What.** One row per part of the work: seconds, calls, and the counts the
-  part already holds (residual evaluations, Jacobians, factorisations). For a
-  fit the parts are: compile, each stage's solve (the stage span exists),
-  guards, covariance and esds, profile intervals, history commit, recording.
-  For a report: the reading-model compile, Layer 0, Layer 1's bases, strain,
-  the texture screen, background, microstructure, Layer 2. Task 1 fixes the
-  lists by profiling, not from this paragraph. The part names are one closed
-  tuple in one module, so a new part is one edit (`model/rows.BLOCK_ORDER` is
-  the pattern).
-- **The remainder.** Total minus the sum of the parts is its own row. A part
-  that did not run is absent, and one that could not be timed is `None`,
-  never 0 (DESIGN-RULES Rule 4).
-- **Where it lives.** On `fit_end`'s data, beside `stage_report_seconds`
-  (WP-1335's precedent: a new field on an existing kind moves no
-  `EVENT_SCHEMA_VERSION`), and on an attribute beside the result for a caller
-  with no stream. A report's table rides beside the report. Neither goes
-  inside `RefinementResult`, `FitReport` or a history node: a companion rides
-  beside an answer (WP-1303), and an answer that carries a clock no longer
-  equals its own replay. No `status.json` or `/api/runs` row takes one either,
-  since a row carrying a clock can never be told it has not changed (WP-1427).
-- **Its own cost.** A per-stage charge is judged on the shortest fit
-  (WP-1413). The timers are measured on `nac`, interleaved, with the bench,
-  and the number goes in the handover entry.
-- **Its kind.** A new output that reports a number and stops (Rule 1's third
-  kind): whether a slow part matters depends on the user's case. No diagnostic
-  code fires on it in this WP. An agent can write its next call from it, for
-  example one `report()` in place of `stage_reports=True`.
-- **Verification** (Rule 2). The parts and the remainder sum to the total
-  exactly. Each count equals the one the record already carries
-  (`StageResult.n_iterations`).
+**The design.**
 
-*2. A declared bound, counted.*
+*1. The guard is a count test that lands with each fix.*
 
-- **The form is libc++'s.** A row names an operation, what is counted, the
-  bound as a function of a size, and the reason. Example: "`parameters()`
-  builds the table once, at any number of free paths: a verb changes flags,
-  not the table's shape."
-- **What is counted** is a named primitive (table builds, `site_orbit` calls,
-  factorisations of one Jacobian), or the Python-level calls inside the
-  operation where the loop itself is the defect. Where the cost sits inside
-  one library call (A1's dense solve), the counted quantity is that call's
-  operand shape, recorded by wrapping the one entry point the module uses.
-- **The assertion is exact where it can be.** A count that is constant in the
-  size is asserted equal at two sizes. One that is affine is asserted to have
-  equal first differences at three equally spaced sizes. Neither needs a
-  constant of ours. Only where an upper bound is all that holds does the row
-  write a constant, with its reason.
-- **No fitted slope, no memory proxy, no flop ledger.** The first draft of
-  this WP had all three. Practice asserts counts against a formula. A slope
-  fitted at fast-tier sizes cannot see a quadratic term until it dominates
-  the proxy, and its margin would be a number chosen by eye. § Non-goals says
-  when to revisit.
-- **A row lands with its fix**, green, in the fix's own PR. The rows this WP
-  writes itself (task 3) are for operations the audit found already within
-  bound (§ Checked and clean), so the helper is proved on passing rows and the
-  clean list is pinned.
-- **Precedent in the tree:** `tests/test_scalar_memo.py`'s counted memo, and
-  the bench's `_counting` scaffold with its put-back test
-  (`tests/test_bench_refinement.py`).
+- **Form.** An upper bound on a count, written as a formula of a size, with
+  its reason. Example: "`parameters()` rebuilds the table at most once, at
+  any number of free paths: a verb changes flags, not the table's shape."
+  The counted thing is one named function or one library entry point,
+  wrapped where the module under test looks it up
+  (`tests/test_report_cost.py::_counting_lstsq` is the pattern). Where the
+  cost sits inside one library call, the bound is on the operand's shape.
+- **It is shown failing.** The row is run once against the unfixed tree and
+  fails there, and the fix's handover entry says so (`tests/CLAUDE.md`
+  § Guards that go quiet). A row that cannot fail on the defect it guards is
+  not a guard.
+- **What makes a count unstable, to be kept out of a row.** Python-level call
+  totals over anything that evaluates a model: the compiled tier submits one
+  call per pool chunk, split on the worker count (`model/compiled.py`), and a
+  pool thread's calls are invisible to a per-thread profiler. A function
+  imported by name elsewhere: patch it where it is looked up.
+  `crystallography/symmetry.py`'s process-wide `lru_cache`s: clear them in the
+  row, or its count depends on test order.
+- **No shared helper yet.** Each fix writes its counter beside its test. A
+  helper is extracted when two rows share one.
+- **No fitted slope, no memory proxy, no flop ledger.** This WP's first draft
+  had all three. Practice asserts a count against a formula, and a slope
+  fitted at fast-tier sizes cannot see a quadratic term until it dominates the
+  proxy. § Non-goals says when to revisit.
+- **What a count cannot hold.** A2 is a window's share of the pattern, a
+  constant set by an accuracy tolerance. Its guard is the ruling WP-1335
+  asks for, and the bench below is where it shows.
 
-*3. The bench's session ladder.*
+*2. The bench's session ladder finds the next one.*
 
-- `examples/bench_refinement.py --session` prints instrument 1's table for
-  one session per case: read the structure, build the table, fit, `report()`,
-  `parameters()`, one `set_vary`, `summary()`.
-- `--sweep` prints the same over a ladder of sizes: bigcell at 2θ max 50, 70,
-  90 and 120°; the P1 cell with N atoms (`docs/wp/2347-probe/size_sweep.py`);
-  a rigid-body case; an F-centred case.
-- The bench reads the run's own table and times nothing for itself, so the
-  bench and a user's run cannot disagree about what a part is.
-- It is read by a person. Nothing asserts on its seconds.
-  `tests/test_bench_refinement.py` checks that the new modes build and print.
+- `examples/bench_refinement.py --session` times one session per case from
+  outside, call by call: read the structure, build the table, fit, `report()`,
+  `parameters()`, one `set_vary`, `summary()`. It follows the bench's own
+  rules: repeats with min and max, interleaved arms, a stamped header. No
+  production code changes (the bench's first rule).
+- `--sweep` runs the same over a ladder of sizes and prints seconds per call
+  per size. Two ladders exist today: bigcell at 2θ max 50, 70, 90 and 120°
+  (`_bigcell`), and the P1 cell with N atoms
+  (`docs/wp/2347-probe/size_sweep.py`). A rigid-body ladder and an F-centred
+  one are written by the fix WPs that need them for their before and after
+  (A3 and A4), and join the sweep then.
+- It is run by a person, alone on an idle machine, and read by a person.
+  Nothing asserts on its seconds. `tests/test_bench_refinement.py` checks
+  that the two modes build and print on the cheapest case.
+- For where the time went inside one call, the tool is a profiler
+  (`--profile` exists), as the audit used.
 
-**What is not decided here: the level.** How much a verb or a default check
-may cost is the maintainer's to rule, with task 5's table in hand. The two
-questions, and what is known:
+*3. A split of time inside a fit or a report waits for a case.*
 
-- *Bookkeeping.* Usability practice gives 0.1 s for a response to feel instant
-  (Nielsen 1993; Google's RAIL, both in `docs/practice.md`). The question is
-  whether that is the bar for a verb at the ladder's largest case.
-- *Work the package adds on its own.* Practice sets no level. What the tree
-  does today (read 2026-12-08): the report's refits are on request
-  (`report.layer2.predict_then_verify`, `compare_rivals`);
-  `stage_reports` is off by default; `attach_stationary_intervals` refits by
-  default, but only for an angle the answer stage left out of its covariance.
-  Unasked and not a refit: each stage's guards, the answer stage's
-  exchangeability scan, the covariance. `report()` is a call, but it is the
-  default reading path (`summary()`, the skill, the GUI) and one call bundles
-  every analysis.
+No user has yet been unable to find a cost that this would have shown, and
+`rietx events` already gives the fit by stage. Build it when WP-2317's user's
+log cannot say where their time went, or when the ladder shows the same part
+needing a profile twice. If it is built:
+- it extends the event stream and `rietx events`, with one clock and one
+  view, and adds no second table;
+- one lap clock assigns each interval to exactly one part, so parts are
+  disjoint and the remainder is measured, not defined;
+- `stage_report_seconds` keeps its meaning (`history/events.py`: a change of
+  a field's meaning moves the version);
+- a report's seat needs designing first, since `report.build_report` is a
+  public function that returns a `FitReport` (the `diagnostics=[]` list of
+  `read_pattern` is the tree's pattern for a companion to a function);
+- it answers DESIGN-RULES Rule 4's test for a new output and a new API,
+  including the likeliest misuse and its test.
+
+**The level: two questions for the maintainer, askable now.** The audit's
+numbers are enough to rule on, and the answers set how far each fix must go.
+
+- *A verb or a read.* Measured: `parameters()` 2.3 s at 714 free paths and
+  82 s with three rigid bodies; a 40-atom Fm-3m CIF read 29 s. Usability
+  practice gives 0.1 s to feel instant and 1 s to keep a train of thought
+  (Nielsen 1993, a search excerpt; Google's RAIL, read). Is one of those the
+  bar for a verb at the ladder's largest case?
+- *Work the package adds on its own that is not the solve.* Measured: a
+  report at 1.6× to 3.5× a four-iteration fit on 12 to 96 atoms, and 27× on
+  WP-1335's three-phase case before its first cut. Practice sets no level.
+  What runs unasked today: each stage's guards, the answer stage's
+  exchangeability scan, the covariance, and `attach_stationary_intervals`,
+  which refits, for an angle the answer stage left out of its covariance.
+  `report()` is a call, but it is the default reading path (`summary()`, the
+  skill, the GUI) and one call bundles every analysis. The report's own
+  refits (`report.layer2.predict_then_verify`, `compare_rivals`) are calls a
+  caller makes, and `stage_reports` is off by default.
+- *Not in question here:* the solves a plan adds to reach its answer (the
+  closing stage, a stale-window or Pawley-regroup re-solve, a released
+  phase's second solve, the refit ladder). Those are the fit, ruled under
+  DESIGN-RULES Rule 5 *Arithmetic accuracy* and owned by WP-2222 and WP-2317.
 
 **The inventory (2026-12-08 audit).** Ranked by who pays and how badly. "R"
 marks a finding read off the code and not timed. Every timing is a single run
@@ -183,10 +191,10 @@ common paths.*
 |---|---|---|---|---|
 | A1 | `report/strain.py:190 _strain_errors` | 4 dense `gelsd` on an npts × 2·n_refl design per phase: O(npts·n_refl²) time, about 3·npts·2·n_refl·8 B memory → overlap-cluster solves, or banded or sparse QR | every `report()`, ×stages under `stage_reports=True` | WP-1335 (folded 2026-12-08) |
 | A2 | `model/forward.py:381 window_fwhm_mult` at `schemas.plan.CLOSING_WINDOW_TOL = 1e-3` | a pure Lorentzian window of ±318 FWHM (k = 1/(π·tol)), a mean window of roughly 38 % of the pattern: O(n_refl·n_points) → an O(FWHM) core plus an analytic or coarse-grid far tail | every report (`report/__init__.py:249 _reading_models` compiles a closing twin), `predict()`, simulation, `seed_phase_scales`, a closing stage | WP-1335 (folded 2026-12-08), WP-2222 is the closing stage's default |
-| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | this WP's task 6 |
-| A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | this WP's task 6 |
-| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | this WP's task 6 |
-| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | this WP's task 6 |
+| A3 | `refine.py:5469 _prepare_table(restore=True)` frees one path per `set_vary` call; `params/vector.py:4468 set_vary` and `:4526 _glob_reaches` fnmatch literal paths; `:3315 _rebuild_derived` adds sparse rows one at a time | O(p·E) fnmatch plus p rebuilds per verb → one `set_vary(paths)` reporting per-path hits, a literal-path dict lookup, and one sparse matmul for the derived block | every `parameters()`, `set_vary`, `set_values`, `tie*`, `hold`/`unhold`, `add_parameter`, `run_stage` and GUI read; `replay` (`refine.py` ~14613); `MultiParameterTable.set_vary` per pattern | this WP's task 1 |
+| A4 | `crystallography/symmetry.py:1175 site_orbit` step 4, a Python O(\|G\|·m) coset loop; `:1905 generate_reflections` images all 192 operations of an F group (48 distinct) plus the ± stack | per atom, many times per CIF read, table build and compile → a vectorised \|G\|×\|G\| periodic compare (`wyckoff.stabilizer_rotations` should call `_snapped_stabilizer`); `np.unique(concat(Rᵀ, −Rᵀ))` before the einsum, as `lattice_coincidences` already does | every CIF read, `ParameterTable` build and stage compile in a high-symmetry group | this WP's task 1 |
+| A5 | `optimize/identifiability.py:221 exchangeability_scan` | one `lstsq(Jf, col)` per held candidate, re-factorising the same N×p `Jf` that `block_projection_r2` has just taken a QR of → one multi-RHS solve, or β = R⁻¹Qᵀc | every fit's answer stage (`check_guards(scan_exchangeability=True)`) | this WP's task 1 |
+| A6 | `identifiability.py:110 top_correlations` (every p²/2 pair as a Python tuple, fully sorted); `strategy/staged.py:2781 _correlation_findings` (a Python double loop) | O(p² log p) in Python, every stage → `np.triu_indices` + `argpartition` + a vectorised threshold mask | every stage of every fit; joint fits at p in the thousands (`joint.py` ~3553, ~3771) | this WP's task 1 |
 
 *Tier B: seconds to minutes, on narrower paths.*
 
@@ -241,18 +249,16 @@ and each rung recompiles twice (`_twin`).
 - **Small.** `BatchLayout` padding is 1.18-1.29× on bigcell. The background
   modules are small or banded.
 - **Budgeted.** Indexing's n² is documented and budgeted (WP-1924).
-**Rule tiers.** Instrument 1 is a new output of Rule 1's third kind: it
-reports seconds and counts and takes no action. Instruments 2 and 3 add no
-physics and no default. Each row's declared bound is a statement about an
-algorithm, either intrinsic (the textbook count) or the target its fix met,
-and its reason says which. Every fix the inventory hands off is a speed
-change under DESIGN-RULES Rule 5 *Arithmetic accuracy*. It leaves the model
-as it was. One that only regroups arithmetic is verified at fixed parameters,
-with its goldens re-pinned in the same change (B3, A1's cluster split). One
-that moves a number (A2's tail truncation) needs the maintainer's ruling
-first. Two were checked bit-identical on 2026-12-08: A4's reflection dedup
-(same `hkl` and `multiplicity`) and A3's single `set_vary` call (same free
-set).
+**Rule tiers.** This WP adds no physics, no default and no output. A count
+row's bound is a statement about an algorithm, either intrinsic (the textbook
+count) or the target its fix met, and its reason says which. Every fix the
+inventory hands off is a speed change under DESIGN-RULES Rule 5 *Arithmetic
+accuracy*. It leaves the model as it was. One that only regroups arithmetic is
+verified at fixed parameters, with its goldens re-pinned in the same change
+(B3, A1's cluster split). One that moves a number (A2's tail truncation) needs
+the maintainer's ruling first. Two were checked bit-identical on 2026-12-08:
+A4's reflection dedup (same `hkl` and `multiplicity`) and A3's single
+`set_vary` call (same free set).
 
 ### Inherited
 
@@ -260,10 +266,10 @@ set).
 
 ## Non-goals
 
-- The fixes themselves, beyond filing or folding them (task 6). Each lands
-  under its owner's WP with its own count row.
-- A level on any cost, and a diagnostic code that fires on a slow part
-  (§ What is not decided here).
+- The fixes themselves, beyond filing or folding them (task 1).
+- A split of time inside a fit or a report (§ The design, 3: it waits for a
+  case).
+- A diagnostic code that fires on a slow part.
 - A fitted exponent, a memory proxy or a flop ledger. Revisit only if a
   regression gets past both a count row and the ladder, and record it here.
 - Any wall-clock assertion (§ The constraint).
@@ -275,69 +281,56 @@ set).
 
 ## Tasks
 
-- [ ] **1. A fit's timing table.**
-  - Profile `fit()` on `nac` and on bigcell to fix the part list, then time
-    each part and the total, and emit the table on `fit_end` and on an
-    attribute beside the result.
-  - Tests: the sum identity; each count against the record's own; a cancelled
-    fit and an internal trial (`telemetry=False`) behave as their events do
-    today.
-  - Measure the timers' cost on `nac`, interleaved, against WP-1413's budget.
-- [ ] **2. A report's timing table**, the same way, one row per layer and per
-  analysis. A `fit(stage_reports=True)` keeps `stage_report_seconds` as the
-  sum of its rungs' totals.
-- [ ] **3. The counting helper and the first rows.**
-  - `tests/counting.py`: count calls to a named primitive, count Python-level
-    calls inside an operation, record the operand shapes of one wrapped entry
-    point. Each puts back what it patched.
-  - Self-tests: two runs give identical counts; a deliberately quadratic toy
-    fails its row with the message the row promises (`tests/CLAUDE.md`
-    § Guards that go quiet).
-  - `tests/test_cost_bounds.py`: rows for what the audit found within bound,
-    from § Checked and clean: `decode`, `moving_paths` and `column_reach`, a
-    history commit, `tail_events`.
-- [ ] **4. The bench's `--session` and `--sweep`**, reading the tables of
-  tasks 1 and 2, with the structure tests.
-- [ ] **5. Measure, then ask.** Run the ladder alone on an idle machine and
-  record the table in the handover entry. Put § What is not decided here to
-  the maintainer with those numbers.
-- [ ] **6. Hand off the inventory.** This does not wait for tasks 1 to 5.
+- [ ] **1. Hand off the inventory.** Nothing below waits for it.
   - A1 and A2 are folded into WP-1335 (2026-12-08).
   - B12 and Tier C's Le Bail items need nothing: WP-2316 already records the
     dense Hessian and measures `_partition_terms` and `np.add.at`.
   - File, or fold after a `grep -rln` for an owner: A3 (table rebuild), A4
-    (symmetry), A5 + A6 + Tier C's triple `eigh` (identifiability), then
-    Tier B by module. A3 and A4 first: both gave equal output on 2026-12-08.
-  - Each fix WP names its row: the operation, what is counted, the bound and
-    the reason. Tier B and C items with no measured user wait for task 5's
-    table to show them.
-- [ ] **7. The rule.** One line in `tests/CLAUDE.md` § Budgets in tests: a
+    (symmetry), A5 + A6 + Tier C's triple `eigh` (identifiability). A3 and A4
+    first: both gave equal output on 2026-12-08.
+  - Each fix WP names its count row in the form of § The design, 1: the
+    operation, the counted function, the bound, the reason, and that the row
+    is shown failing on the unfixed tree.
+  - Tier B and Tier C stay in this file's inventory, unfiled, until the
+    ladder or a user shows one. Say so on each when it moves.
+- [ ] **2. Put the two level questions to the maintainer** (§ The level), and
+  write each answer into the fix WP it bounds: the verb answer into A3's and
+  A4's, the unasked-work answer into WP-1335 and A5 + A6's.
+- [ ] **3. The bench's `--session` and `--sweep`**
+  (`examples/bench_refinement.py`: `Case`, `Setup`, `CASES`, `_bigcell`,
+  `main`'s argument parser; `docs/wp/2347-probe/size_sweep.py` moves in as the
+  P1 ladder's builder). Structure tests in `tests/test_bench_refinement.py`,
+  on the cheapest case only.
+- [ ] **4. Run the ladder** alone on an idle machine, single-threaded BLAS,
+  and record the table in the handover entry with its platform and venv. A
+  call whose seconds grow faster than its fit's is named there.
+- [ ] **5. The rule.** One line in `tests/CLAUDE.md` § Budgets in tests: a
   cost that depends on a size is guarded by a count against a declared bound,
-  never by seconds, with this WP as the pointer. A design-test line in
-  DESIGN-RULES Rule 4 (a new per-fit or per-verb cost says what it is charged
-  against) is proposed to the maintainer with task 5, not written here.
-- [ ] Tests: as listed per task. Quote the fast selection's count move (+N)
-  and the added tests' seconds (`python -m tests.added_test_times`).
-- [ ] Manual and skill: the two attributes are public, so
-  `tests/test_manual_api.py` fails until each is documented or deferred, and
-  the events page takes the new `fit_end` field. The skill takes one
-  reference row keyed by the attribute's name.
+  shown failing on the unfixed tree, never by seconds; this WP is the
+  pointer. A design-test line for DESIGN-RULES Rule 4 (a new per-fit or
+  per-verb cost says what it is charged against) is proposed to the
+  maintainer with task 2, not written here.
+- [ ] Tests: task 3's structure tests. Quote the fast selection's count move
+  (+N) and the added tests' seconds (`python -m tests.added_test_times`).
+- [ ] Skill: none. No call an agent makes changes, and the bench is a
+  developer's tool.
 
 ## Acceptance
 
-- A fit's and a report's parts and remainder sum to the total, exactly, in a
-  fast-tier test.
-- The timers' cost on `nac` is in the handover entry, measured interleaved.
-- `tests/test_cost_bounds.py` runs in the fast tier, and its helper's
-  self-tests include the row that fails on purpose.
-- `bench_refinement.py --session --sweep` prints the table for the four
-  ladders.
-- The maintainer has the ladder's table and the two level questions.
+- A3, A4 and A5 + A6 each have an owner WP whose text names its count row;
+  the index shows them.
+- Both level questions carry the maintainer's answer, or his word that he
+  leaves one open, in this file and in the fix WPs.
+- `bench_refinement.py --session --sweep` prints the table for the bigcell
+  and P1 ladders, and the table from an idle run is in a handover entry.
+- `tests/CLAUDE.md` carries the rule.
+- Until the fix WPs land, no Tier A site is guarded. This WP closing does not
+  mean one is.
 
 ```sh
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
-.venv/bin/python -m pytest tests/test_cost_bounds.py tests/test_bench_refinement.py
-.venv/bin/python examples/bench_refinement.py --session --sweep
+.venv/bin/python -m pytest tests/test_bench_refinement.py tests/test_docs_consistency.py
+.venv/bin/python examples/bench_refinement.py --session --sweep   # minutes: alone, idle, by hand
 .venv/bin/python -m ruff check src tests examples
 ```
 
@@ -345,7 +338,10 @@ set).
 
 - `docs/practice.md` § What a run costs: unasked work, reported time, and a
   cost that grows (the survey this plan rests on).
-- `tests/CLAUDE.md` § Budgets in tests: why seconds are not the measure.
+- `tests/CLAUDE.md` § Budgets in tests and § Guards that go quiet instead of
+  red.
+- `tests/test_report_cost.py` (the count-test form), `history/aggregate.py`
+  (`rietx events`).
 - WP-1335 (the report's cost), WP-1413 (a per-stage charge is judged on the
   shortest fit), WP-2222 (the closing stage), WP-2314 to WP-2317 (the large
   cell).
@@ -354,45 +350,64 @@ set).
 
 ## Handover log
 
-### 2026-12-08 (2nd session) — the plan revised after a practice survey: the run reports its time, a bound is counted, the level waits for a ruling
+### 2026-12-08 (2nd session) — the plan rewritten after a practice survey and a clean review: fixes first with a count test each, a bench ladder, two questions asked now
 
-The first plan guarded an exponent. This one aims at what a user meets, a
-wait nobody chose, and takes its three instruments from what established
-software does. A run prints where its time went. A fixed cost is pinned by a
-count against a declared bound. The bench shows growth on a ladder of sizes
-for a person to read. How much a verb or a default check may cost is left to
-the maintainer, to rule once the ladder has numbers.
+The first plan built an exponent harness and made every fix wait for it. This
+one takes its shape from what established software does and from what rietx
+already has. The guard for each of the six worst sites is a count test that
+lands with its fix, in the form `tests/test_report_cost.py` already uses. The
+bench gains a size ladder over a whole session, read by a person, which is
+how the next such cost gets found. What a verb or the package's own unasked
+work may cost is put to the maintainer now, with the audit's numbers.
 
 *Done.*
 - Surveyed practice and wrote `docs/practice.md` § What a run costs (five
   agents; the quotes the conclusions rest on re-read by the lead; rows not
   reached are marked search excerpt).
-- Rewrote Goal, Context's design, Non-goals, Tasks and Acceptance. The
+- Rewrote Goal, Context's design, Non-goals, Tasks and Acceptance, twice. The
   inventory, the clean list and the first entry's measurements stand as
   written.
 - Updated WP-1335's Inherited entry: its last bullet named this WP's old
   exponent row.
 - No code changed.
 
-*What changed from the first plan, and why.*
-- The three-proxy slope harness is gone. Practice asserts a count against a
-  formula; a fitted slope is a profiler's report.
-- "Every entry point has a row" became a short named list. The C++ library
-  bounds named functions, and a universal claim could not be met.
-- The fixes no longer wait for a row to exist first. A row lands with its fix.
-- The run's own timing table is new, and first. The audit found the report's
-  cost by hand; a table by part of the work would have shown it on the first
-  large fit, and it shows constants an exponent cannot.
+*The clean review, and what it changed.* A fresh agent reviewed the first
+rewrite, which had three instruments: an always-on timing table by part of
+the work, a shared counting helper, and the ladder. It would not approve it.
+Taken:
+- `rietx events` already times a fit by stage, and the rewrite ignored it. A
+  second table on a second clock breaks Rule 5 *Convention*. The by-part
+  split is now deferred, with the conditions under which it is built.
+- The table's "sum identity" verified nothing: the parts it listed nest
+  inside a stage's span, and a remainder defined as the difference always
+  sums.
+- A generic count of Python-level calls is unstable (the compiled tier's
+  pool chunks, pool threads, `lru_cache`s, by-name imports), and rows on
+  operations already within bound could not fail. Both are gone. The count
+  form in `tests/test_report_cost.py` was already in the tree and uncited.
+- "Equal at two sizes, equal first differences at three" was this session's
+  invention, not libc++'s form. The form is now an upper bound against a
+  formula.
+- Acceptance passed with none of A1 to A6 guarded, against a Priority line
+  that says a guard was asked for. Acceptance now says who owns each and that
+  closing this WP guards nothing by itself.
+- The level questions could be asked today. They are now task 2, before the
+  build.
+- The list of unasked work left out the solves a plan adds. They are named
+  as the fit's, not in question here.
+Declined: splitting this file into three WPs. With the timing table deferred
+and the helper gone, what remains is triage, two questions, one bench change
+and one rule.
 
-*Corrected on the way.* An earlier reading in this session had the report's
-suggestion checks refitting by default. They do not:
-`predict_then_verify` and `compare_rivals` are calls a caller makes. The one
-default refit found is `attach_stationary_intervals`, for an angle left out of
-the covariance. The first entry's gotcha "suggestion rungs refit" was not
-re-checked against this.
+*Corrected on the way.*
+- The first entry's gotcha "suggestion rungs refit" is wrong:
+  `report.build_report` takes no data, and the report's refits
+  (`predict_then_verify`, `compare_rivals`) are calls a caller makes.
+- `docs/practice.md`'s rietx row first said rietx had no view of its own
+  time. It has `rietx events`; the row now says so.
 
-*Next.* Task 6's A3 and A4 fix WPs can be filed at once. Task 1 is the first
-build.
+*Next.* Task 1: file the A3 and A4 fix WPs. Task 2 can go to the maintainer
+in the same sitting.
 
 ### 2026-12-08 — filed from a whole-package scaling audit; the guard is designed, not built
 
