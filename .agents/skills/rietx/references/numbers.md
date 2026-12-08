@@ -153,3 +153,13 @@ which every esd is `None`. A result saved before schema 0.60 reopens with
 found; `ref.geometry()` lists them, without esds. (Measured: WP-1815, the
 published torsion loops of a TOPAS-6 and a SHELXL refinement reproduced to
 their printed digits.)
+
+**A bond inside a rigid body has no esd until the body refines it.** Its row
+in `result.geometry.distances` has `stderr` `None`, because the template fixes
+it. To quote it, build the body as a Z-matrix,
+`zmatrix_body_from_atoms(phase, labels, name, tree=bonds)`, and free that
+line's length, `phases.i.rigid_bodies.b.zmatrix.k.r`; the row then carries the
+length's esd. The tree leaves one bond of each ring out, and a freed length
+moves that bond too, so put the bond you quote in the tree. (Measured:
+WP-1814, acridine IX, C2–C3 1.415(11) Å freed in the body, 1.421(16) Å with
+every atom free.)

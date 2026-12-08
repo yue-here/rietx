@@ -255,7 +255,7 @@ Fractional coordinates and site-symmetry DOFs.
 
 ### `rigid_bodies`
 
-Rigid bodies (origin, rotation, torsions; riding H).
+Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H).
 
 **Verified by:** unit tests `tests/test_rigid_body.py::test_body_esds_equal_the_central_fd_chain`, `tests/test_rigid_body.py::test_orientation_recovered_from_a_synthetic_pattern`
 
@@ -2308,6 +2308,26 @@ WP-1806: the rigid body on acridine form IX (COD 2242872, CC0), whose synchrotro
 **Measured:** Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)
 
 **Diagnostics:** `RIGID_BODY_MISFIT` asserted *absent*
+
+#### `test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it`
+
+`own_result` `ceiling` · dataset `acridine_ix`
+
+**Claims:** the molecule as a Z-matrix body over a declared bond tree, with the one length C2-C3 free beside the pose, reports that bond where the free-atom control puts it, within four esds of the difference; the bond's geometry row is the internal and its esd; the ring closure C3-C4 moves with it and a bond out of its reach has no esd
+
+**Referenced to:** the free-atom control fit of the same pattern (Yue's bar for this dataset, 2026-11-05) with the Hausman (1978) esd of a nested difference; the deposit's 1.41(2) A, a restrained TOPAS answer, is a record that asserts nothing
+
+**Measured:** C2-C3 1.4154(113) A in the body, 1.4206(162) A in the control, |delta|/esd 0.44 (bar 4); the deposit 1.41(2) A
+
+#### `test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long`
+
+`own_result` `ceiling` · dataset `acridine_ix` · survives 2 starts
+
+**Claims:** the free C2-C3 length started 0.3 A long (1.7045 A, #1008's stretch) returns to where the deposited start puts it
+
+**Referenced to:** the deposited-start fit of the same pattern under the same protocol
+
+**Measured:** 1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)
 
 ## The one default this matrix decided
 

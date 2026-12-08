@@ -238,11 +238,11 @@ The difference is a slope in flight time, not a scale, and a fit that gets it wr
 | File | What it declares |
 |---|---|
 | GSAS bank whose header says `with Y multiplied by the bin widths` | `"counts"`. Mantid's `SaveGSS` writes that line when, and only when, its `MultiplyByBinWidth` option was on, and that option defaults to on. |
-| GSAS bank of `STD` or `ESD` records | `"counts"`. Neither layout can express a density: an `STD` record is a repeat count and a six-character integer. |
+| GSAS bank of `STD` records | `"counts"`. The layout cannot express a density: an `STD` record is a repeat count and a six-character integer. |
 | GSAS bank of `TIME_MAP` bintype | `"counts"`. A tabulated acquisition-clock map, which is not a form Mantid writes. |
 | `.xy` or `.xye` stating a y-axis unit per unit of flight time | `"density"` |
 | `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
-| anything else | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers |
+| anything else, a GSAS bank of `ESD` records included | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
 
 A Mantid header is not by itself evidence of a density.
 A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.
