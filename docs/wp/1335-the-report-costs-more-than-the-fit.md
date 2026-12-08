@@ -169,8 +169,11 @@ choice.
     second fix, and the one that also makes a 1e-3 strain design sparse. The
     tail change moves numbers, so it needs a ruling under DESIGN-RULES
     Rule 5 *Arithmetic accuracy*.
-  - WP-2347's `tests/test_scaling.py` will carry a strict-`xfail` exponent
-    row for `report()`. The fix flips it.
+  - *The guard* (revised 2026-12-08). The fix lands with its own count row
+    in `tests/test_cost_bounds.py`, in WP-2347's form: the widest dense solve
+    in `_strain_errors` is no wider than the largest overlap cluster, read
+    off the solve's operand shape. WP-2347's task 2 gives `report()` a timing
+    table by analysis, which is where this cost will show on a user's run.
 
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off
