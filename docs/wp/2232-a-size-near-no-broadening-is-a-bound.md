@@ -1,6 +1,6 @@
 # WP-2232 — A size near no broadening is quoted as a bound
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: 2060 soft (the profile interval and its one-sided cut)
 Priority: P3 2026-11-21 — a well-crystallised sample is common; its size reads as a symmetric ± esd where the data give only a lower bound, and nothing says so
