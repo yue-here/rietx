@@ -145,6 +145,9 @@ def test_a_1_9_coefficient_row_opens_with_its_tie_key_read_as_equation():
     (dict(name="a.b"), "single identifier"),
     (dict(basis="expression", terms=None, expression="a0", target="phases.0.cell.*"),
      "glob, which an expression equation cannot take"),
+    # each reading of the glob is given its declaration (WP-2327)
+    (dict(basis="expression", terms=None, expression="a0", target="phases.0.cell.*"),
+     r"same expression on each path.*its own variable names.*linear basis"),
     (dict(target="pattern.0.phases.0.cell.a"), "model parameter"),
     (dict(target="vars.x"), "model parameter"),
     (dict(basis="constant"), "takes no terms"),
@@ -519,6 +522,23 @@ def test_a_glob_member_named_like_another_declaration_is_refused():
     with pytest.raises(ValueError, match="two parametric equations are named 'cell'"):
         MultiParameterTable(s, _lab6_instruments(2), coordinates=_coords(300.0, 400.0),
                             parametric=[glob, clash.model_copy(update={"name": "cell"})])
+
+
+def test_the_expression_glob_refusals_first_route_gives_the_group_one_value():
+    """The refusal of an expression on a glob names, for one value over a
+    group, the same expression on each path (WP-2327): its variables are one
+    column, so every path follows them and the paths stay equal."""
+    s, _ = perturbed_inputs()
+    same = [ParametricEquation(name=f"biso{i}", target=f"phases.0.atoms.{i}.biso",
+                               basis="expression", expression="b0 + k*T") for i in (0, 1)]
+    mt = MultiParameterTable(s, _lab6_instruments(3), coordinates=_coords(300.0, 400.0, 500.0),
+                             parametric=same, variables={"b0": Parameter(value=0.4),
+                                                         "k": Parameter(value=1e-3)})
+    assert mt.sharing.is_shared("vars.b0") and mt.sharing.is_shared("vars.k")
+    for t, temp in zip(mt.tables, (300.0, 400.0, 500.0), strict=True):
+        values = t.decode(t.x0())
+        assert values["phases.0.atoms.0.biso"] == values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.0.biso"] == pytest.approx(0.4 + 1e-3 * temp, rel=1e-14)
 
 
 # -- the joint table's wiring ------------------------------------------------

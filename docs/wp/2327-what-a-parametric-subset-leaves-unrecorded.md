@@ -138,7 +138,7 @@ are recorded. Where they differed only in judgement, the call goes to the mainta
       the steps to a subset.
 - [ ] The `rietx events` line per equation, pairing events in file order. Waits on the
       maintainer (decision 6).
-- [ ] The refusal messages of items 5 and 6 as decided. Item 6's stands unchanged
+- [x] The refusal messages of items 5 and 6 as decided. Item 6's stands unchanged
       (decision 4).
 - [ ] Tests; the fast count moves by exactly the tests added.
 - [ ] Skill: the new field's row in the parametric reference, or none and why.

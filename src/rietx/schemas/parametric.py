@@ -205,10 +205,16 @@ class ParametricEquation(Base):
         elif not t:
             raise ValueError("target must be a dot-path, or None for an intermediate")
         elif _GLOB_CHARS & set(t) and self.basis == "expression":
+            # both readings are named, since the old "one expression per path"
+            # gave a caller who copied it one value everywhere (WP-2327)
             raise ValueError(
                 f"target {t!r} is a glob, which an expression equation cannot take: "
                 "its variables are shared, so every matched path would take one "
-                "value. Declare one expression per path")
+                "value, where a glob gives each path its own. For one value over "
+                "the group, declare the same expression on each path, one equation "
+                "each. For a curve per path, give each path's expression its own "
+                "variable names, or use a linear basis, whose glob gives each path "
+                "its own coefficients")
         elif not t.startswith(("phases.", "instrument.")):
             raise ValueError(
                 f"target {t!r} must be a model parameter, a dot-path under "
