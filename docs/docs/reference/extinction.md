@@ -98,7 +98,7 @@ By default the screen refines the cell before it screens anything: a `pawley_def
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
 A held cell has to be good.
 With `refine_cell=False` a cell off by a few parts in 10⁴ leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids then shows intensity at its position.
-On the IUCr round-robin SRM 676a corundum (`tests/data/qarr/corundum.prn`), the certified cell gives `R - c -` and the same cell scaled by 1.0012 gives `R - - -`, whose members exclude `R -3 c`.
+On the IUCr round-robin corundum (`tests/data/qarr/corundum.prn`, a corundum specimen rather than SRM 676a), the SRM 676a certified cell gives `R - c -` and the same cell scaled by 1.0012 gives `R - - -`, whose members exclude `R -3 c`.
 On the X-ray pattern of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
 From an unseeded background it lands on the same cell to 3 parts in 10⁶.
 The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBIC 17, under the bar of 2·ln N + d that [When the screen answers](#when-the-screen-answers) sets, and the two differ at only two positions.
@@ -111,7 +111,7 @@ Above it the screen still ranks the classes, sets `ExtinctionScreen.status` to `
 A cell outside the basin the screen can refine it from lands there rather than on a confident wrong class.
 On a synthetic Si pattern at synchrotron resolution that basin ends between 1 % and 1.5 % long with the cell-free fit, and below 0.4 % with the cell held; the two out-of-basin cells read 0.78 and 0.79 against 0.02 at the true cell.
 Real patterns behave the same way.
-SRM 676a corundum at 1.02 times its certified cell reads 0.87, where the certified cell reads 0.15.
+The round-robin corundum at 1.02 times the SRM 676a certified cell reads 0.87, where the certified cell reads 0.15.
 The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
 In both the cell-free fit leaves the cell more than 1 % off.
 The gate is not proved to catch every such cell.

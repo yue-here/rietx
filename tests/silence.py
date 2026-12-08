@@ -1218,7 +1218,7 @@ def _binding_limit_silent() -> list:
 def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
     """``read_pattern``'s diagnostics for a small GSAS flight-time bank, as
     ``tests/test_tof_intensity_basis.py`` writes one: a ``RALF`` ``FXYE`` bank,
-    or a ``TIME_MAP`` ``ESD`` bank (a raw histogram by its layout)."""
+    or a ``TIME_MAP`` ``ESD`` bank (a raw histogram by its bintype, #1980)."""
     import rietx as rx
 
     if time_map:
