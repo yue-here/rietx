@@ -149,6 +149,17 @@ Claude, and listed under **Settled for you**.
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
 
+- **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
+  package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
+  be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
+  a file ("Imported only"), and a fix set in rietx holds through any plan. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+- **2026-12-07, Yue.** The package does not guess where an extra parameter joins a plan: "if
+  people want different parameters in a plan, they should make a new plan rather than us
+  assuming for them where freeing that parameter goes". A request the plan cannot honour is
+  refused, naming the fix. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+
 ### Names and stored files
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
