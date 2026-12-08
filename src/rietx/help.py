@@ -1228,7 +1228,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few hundredths of an Å of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.angle": HelpEntry(
         title="Z-matrix bond angle",
@@ -1239,7 +1239,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few degrees of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.dihedral": HelpEntry(
         title="Z-matrix dihedral angle",
@@ -1251,7 +1251,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="a few degrees to a few tens of degrees from the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.distortion_modes.modes.*.amplitude": HelpEntry(
         title="Distortion-mode amplitude",
