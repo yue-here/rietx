@@ -1,6 +1,6 @@
 # WP-2112 — an engine's first cell stays in the reported list
 
-Milestone: unscheduled · Status: ⬜ 2026-12-08 — two `preset="full"` re-runs never filled the cap of 12 (4 lattices at most); the true cell is now reported at rank 1 with two finders; next, the maintainer's call: close, or task 3's corpus count
+Milestone: unscheduled · Status: ⬜ 2026-12-08 — two `preset="full"` re-runs never filled the cap of 12 (4 lattices at most); stays open (settled by Claude, 2026-12-08); next, task 5's synthetic cap-filling test
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-05 — a ranking defect on one synthetic list, seen before WP-2079 and WP-2082 changed the ranking key and not re-run; a caller's workaround is a larger `max_candidates`
@@ -62,7 +62,7 @@ known-cell corpus as its family and each row's truth as its reference. Nothing h
 - [ ] Re-run devitrite with enough budget for all three engines to build their lists: `preset="full"`, or a `total_budget_seconds` well over the first re-run's 271 s wall. Record each engine's rank 1 and the reported list. Close this WP only if the true cell is in the reported list once the cap of 12 is full; a one-cell list proves nothing. (2026-12-08, run twice at `preset="full"`. At the default 30 s per unit nothing changed from task 1. At 240 s per unit trial_error found the true cell too, so it was reported at rank 1 with two finders, but dichotomy still built nothing and only 4 lattices were merged. The cap never filled, so the close condition is unmet. Numbers in the handover entry.)
 - [ ] If it is still dropped: measure how often an engine's rank 1 falls outside the reported 12 on the known-cell corpus (`tests/test_acceptance_indexing.py`'s lists and `tests.bethanechol_benchmark`'s).
 - [ ] Decide between a seat per engine, and a sentence in `INDEX_CANDIDATES_TRUNCATED` naming the engine whose first choice went. The second changes no answer.
-- [ ] Tests: a synthetic list that fills the cap with corroborated cells, with the single finder's rank 1 asserted in the list or named in the diagnostic.
+- [ ] Tests: a synthetic list that fills the cap with corroborated cells, with the single finder's rank 1 asserted in the list or named in the diagnostic. *Next (2026-12-08): run before tasks 3-4, which run only if this test shows the drop.*
 - [ ] Skill: the `INDEX_CANDIDATES_TRUNCATED` row if its text changes, or "none" if the re-run closes this.
 
 ## Acceptance
@@ -77,6 +77,16 @@ known-cell corpus as its family and each row's truth as its reference. Nothing h
 - Issues #1375 and #780 (the reporter's 2026-10-14 table); WP-1046; WP-1924; WP-2079; WP-2082.
 
 ## Handover log
+
+- **2026-12-08 (second)** — the WP stays open, and task 5's synthetic test comes next. Settled
+  by Claude under the maintainer's 2026-11-13 ruling to keep it open, and under
+  `src/rietx/indexing/CLAUDE.md`'s WP-1046 rule that a cap applied above the layer that ranks
+  is a ranking. Checked blind by the `decision-check` agent, which agreed (a lean). The seam
+  still drops a single finder's cell by construction, and a synthetic list of 12 corroborated
+  cells shows it in seconds; task 3's corpus count costs the acceptance suite and the
+  hour-long benchmark. Tasks 3-4 run only if that test shows the drop. Alternatives weighed:
+  close the WP, which reads the maintainer's close condition as unreachable and so goes to
+  him; or run task 3 first. Recorded by the rulings PR (ghostshift runner); nothing built.
 
 - **2026-12-08** — task 2 run twice, with the close condition unmet; a ghostshift runner, PR #2098. Devitrite's true cell is now reported first, and two engines found it. At the default 30 s per engine and system nothing changed from task 1: svd found the truth alone, and the other two engines built nothing. At 240 s per unit trial_error found the truth too, so the merged cell has two finders and grades `medium`. Dichotomy still built nothing. Only 4 lattices were merged, so the cap of 12 never filled and the drop the issue describes could not arise. The seam is unchanged: a list with 12 or more cells found by two engines would still report no cell found by one. Nothing in the package changed.
   - *Measured, run 1.* Tree `b4c19b945` (origin/main, plus this WP's claim commit). Worktree `.venv`, CPython 3.12, `[dev]`, macOS arm64, 10 cores. The list as task 1 built it: 57 lines, 8.95-30.01°. `index_pattern(peaks, preset="full")`, so `budget_seconds` 30 s, no ceiling, no validation. Wall 263 s. Load average 12.7 at start, 3.0 at end, with other runners' suites beside it. svd: one candidate, the truth. trial_error and dichotomy: no candidate. Cut by the 30 s slice: dichotomy monoclinic and triclinic; trial_error orthorhombic, monoclinic and triclinic; svd orthorhombic. Reported: the truth alone, `found_by=['svd']`. Budget-limited, so inconclusive.

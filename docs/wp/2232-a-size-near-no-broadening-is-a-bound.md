@@ -1,6 +1,6 @@
 # WP-2232 — A size near no broadening is quoted as a bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — the maintainer chose (d), the bound read off the esd with no refits; the build is next
+Milestone: unscheduled · Status: 🔄 2026-12-08 — option (d) built, PR #2114 waits on the maintainer's merge
 Track: What fires, and what stays silent
 Depends on: 2060 soft (the profile interval and its one-sided cut)
 Priority: P3 2026-11-21 — a well-crystallised sample is common; its size reads as a symmetric ± esd where the data give only a lower bound, and nothing says so
@@ -52,7 +52,8 @@ Stram & Lee 1994).
 ## Non-goals
 
 - Changing the parametrisation. The coefficients stay (#1743's survey).
-- A coefficient on its floor. It already reads `at_zero`.
+- ~~A coefficient on its floor. It already reads `at_zero`.~~ Superseded 2026-12-08 by the
+  ruling: a floored coefficient with an esd carries the bound too, and still reads `at_zero`.
 - The moment and aperture cases. WP-2060 and WP-1955 own them.
 
 ## Tasks
@@ -72,8 +73,9 @@ Stram & Lee 1994).
       c < 1.645 σ_c, a size prints as size ≥ Kλ/(c + 1.645 σ_c) and a strain as its matching
       upper bound, in place of value ± esd. The value and esd stay in their fields. No refit.
       — *2026-12-08 (third): `MicrostructureTerm.lower`/`.upper`, `BOUND_QUANTILE`.*
-- [ ] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
-      any threshold, and the reader-output diff (`python -m tests.reader_output`).
+- [x] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
+      any threshold, and the reader-output diff (`python -m tests.reader_output`). — *2026-12-08
+      (third); the standard fit's printout is unchanged, so the diff is the WP's own fits.*
 
 ## Acceptance
 
