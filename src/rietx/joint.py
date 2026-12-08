@@ -306,8 +306,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "McCusker's observations-per-parameter has no agreed "
                       "joint definition — one pattern's reflections against "
                       "the shared columns would warn on a fit the other "
-                      "patterns support (no agreed joint definition; WP-2028 task 8 "
-                      "measured three candidates on #1124)"),
+                      "patterns support.  WP-2028 task 8 measured three "
+                      "candidates on #1124: two warn on fits the other "
+                      "patterns support, and the third over-counts repeats of "
+                      "one radiation.  None was taken (2026-10-31)"),
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
@@ -428,9 +430,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- deliberately not computed ---------------------------------------------
     "_site_glob_diagnostics": (
         (ABSENT,), "not called from joint.py yet: a single fit reports a glob "
-                   "naming one site that frees nothing (WP-1951), and wiring it "
-                   "beside _joint_fixed_literals waits on PR #1270 reshaping "
-                   "that wrapper; the follow-up is in WP-2028's Inherited"),
+                   "naming one site that frees nothing (WP-1951); wiring it "
+                   "beside _joint_fixed_literals is a WP-2028 task, unblocked "
+                   "since PR #1270 merged"),
     "_hold_diagnostics": (
         (FIT,), "the caller's holds (JointRefinement.hold, WP-2103) "
                 "are the fit's declarations, read off every stage's "

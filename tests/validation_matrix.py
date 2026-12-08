@@ -190,8 +190,10 @@ DATASETS: dict[str, Dataset] = {
         state="development"),
     "srm676a": Dataset(
         "qarr/corundum.prn",
-        "NIST SRM 676a corundum, lab Cu Ka; the round robin's pure-phase "
-        "pattern doubles as the cell-anchor specimen",
+        "The IUCr CPD round robin's pure corundum pattern, lab Cu Ka, standing "
+        "in as a corundum specimen for the SRM 676a certified cell.  NIST "
+        "publishes no 676a pattern, and this file is not documented as 676a "
+        "(tests/data/README.md)",
         "absolute",
         state="development"),
     "lab6_cbn": Dataset(
@@ -3241,6 +3243,32 @@ CLAIMS: tuple[Claim, ...] = (
         measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)",
         diagnostics=("!RIGID_BODY_MISFIT",),
     ),
+    # ---- acridine form IX: a refined Z-matrix bond length (WP-1814) ----
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the molecule as a Z-matrix body over a declared bond tree, with the "
+        "one length C2-C3 free beside the pose, reports that bond where the "
+        "free-atom control puts it, within four esds of the difference; the "
+        "bond's geometry row is the internal and its esd; the ring closure "
+        "C3-C4 moves with it and a bond out of its reach has no esd",
+        reference="the free-atom control fit of the same pattern (Yue's bar "
+                  "for this dataset, 2026-11-05) with the Hausman (1978) esd "
+                  "of a nested difference; the deposit's 1.41(2) A, a "
+                  "restrained TOPAS answer, is a record that asserts nothing",
+        measured="C2-C3 1.4154(113) A in the body, 1.4206(162) A in the "
+                 "control, |delta|/esd 0.44 (bar 4); the deposit 1.41(2) A",
+    ),
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the free C2-C3 length started 0.3 A long (1.7045 A, #1008's "
+        "stretch) returns to where the deposited start puts it",
+        reference="the deposited-start fit of the same pattern under the same "
+                  "protocol",
+        measured="1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)",
+        starts=2,
+    ),
 )
 
 
@@ -3346,7 +3374,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "extinction_symbols": (
         "test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table",
-        "test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names",
+        "test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group",
     ),
     "derived_geometry": (
         "test_geometry_table.py::test_corundum_matches_the_published_geometry",
