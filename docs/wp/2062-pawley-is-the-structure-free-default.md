@@ -188,17 +188,19 @@ above, which come from lab and synchrotron single-phase patterns
   *Two proposals the issue made, not taken.* Settled by Claude, 2026-12-08, checked blind:
   - An info-level diagnostic (the issue's `PROFILE_NOT_STRUCTURE_FREE`) when a Rietveld fit
     frees profile terms with no Pawley or Le Bail fit in the history. Declined under Rule 1's
-    unanimity gate and two standing rulings. Refining a known structure directly is common
-    practice, so a competent refiner who would not run Pawley first can be named. The
-    2026-10-23 ruling says a diagnostic fires only where it tells one fit from another, and
-    the 2026-11-04 ruling says findability means documentation. The history already records
-    each fit's mode.
+    unanimity gate and the 2026-10-23 ruling. A dissenting competent refiner can be named:
+    McCusker et al. (1999)'s staged order, which the `mccusker_*` presets follow, reaches the
+    structure with no structure-free fit. The 2026-10-23 ruling says a diagnostic fires only
+    where it tells one fit from another, and this one would fire on most correct first fits.
+    Each history node already records its fit's mode (`RefinementState.mode`).
   - A preset plan (the issue's `pawley_then_structural`) running both halves with the hold
-    between. Not built under Rule 5 *Practice* and *Direction*. Every surveyed program runs
-    the structure-free fit and the Rietveld fit as two jobs (`docs/practice.md` § Pawley or
-    Le Bail first, then Rietveld), and the case is met by the table row. It also names a
-    preset, which would go to Yue. Reopen if an agent that has read the corrected §2 still
-    starts at `mccusker_default`.
+    between. Not built under Rule 5 *Direction*: the table row meets the reported case. In
+    *Practice* (`docs/practice.md` § Pawley or Le Bail first, then Rietveld), TOPAS, FullProf
+    and RIETAN-FP run the two fits as two jobs. GSAS-II's scripted recipe runs them as steps
+    of one job but keeps the profile refining, so no surveyed program ships fit, hold, refit
+    as one preset. A stage cannot switch mode today (`schemas/plan.py` has no per-stage
+    `mode`), so building it means new plan machinery, and its preset name would go to Yue.
+    Reopen if an agent that has read the corrected §2 still starts at `mccusker_default`.
 
 - **2026-11-30, from a user's benchmark against TOPAS: Le Bail from the skill's background seed
   stays stuck where Pawley from the same start does not.** On a user's two-phase capillary
