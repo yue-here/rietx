@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-11-24 — a joint fit holds, ties, sets values and restarts from its answer in one stage; all tasks ticked, PR #1643 in review (closes with the maintainer after it merges; follow-ups #1649)
+Milestone: parametric · Status: 🔄 2026-11-24 — a joint fit holds, ties, sets values and restarts from its answer in one stage; all tasks ticked, PR #1643 merged 2026-12-07 (the close is the maintainer's; follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -139,6 +139,15 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-07** — PR #1643 merged from outside (a ghostshift runner, close-only PR
+  #2068). A joint fit now has `hold`, `tie`, `add_variable`, `set_values` and `refit` on
+  `main`. Every task is ticked. The status stays 🔄 because closing this WP is the
+  maintainer's call.
+  *Done.* Merged on 2026-12-07 as `7b8a20cfe`. The status line now says merged. No task
+  box changed. Not run here.
+  *Next.* The maintainer closes the WP. The follow-ups live on issue #1649 (open): the
+  mirrored WO₃ run, a joint profile interval, and taking a formula or variable back.
 
 - **2026-11-22/23 (review rounds on #1643)** — Round 1 (d338b5147): a tie whose source is
   a scaled size row is refused in `MultiParameterTable.tie` with `apply_value_scale`'s

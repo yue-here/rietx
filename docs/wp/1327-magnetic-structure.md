@@ -140,6 +140,15 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-08, from [2308](2308-the-extinction-symbols-against-published-space-groups.md):
+  the Moussa question is not settled by WP-2308's.** WP-2308 brought the maintainer whether a
+  published space group from another specimen validates under Rule 2. A blind check found
+  the Moussa case differs in two ways, so his answer there does not carry over unread. A
+  moment depends on the specimen (oxygen content moves LaMnO₃'s magnetism), where a space
+  group of a stable phase does not. And Moussa's value is a powder refinement under the same
+  kind of magnetic model, so it can share the model's error (Rule 2's test for a reference
+  that only verifies). Placing the LaMnO₃ row stays Mike's under the magnetic-path trigger.
+
 - **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
   that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
   (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
@@ -156,7 +165,13 @@ rule above applies to the form factors.
   (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
   shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
   1e-6 constant are as the issue names them; the NiO table was not re-run. Both
-  expectations are magnetic-path calls, so Mike's under #1075.
+  expectations are magnetic-path calls, so Mike's under #1075. *Re-run
+  2026-12-08 at `be05e4760`* (macOS arm64, `[dev]`, the issue's script): all
+  four arms hold `dof2`, |m| 1.9434-1.9436 ± 0.0082 μB (1.9416 ± 0.0113 for the
+  `a`-only arm at seed 60.002), and none fires `FLAT_DIRECTION` or
+  `MOMENT_UNSUPPORTED`. So (1) holds on `main`, and no arm of the script reaches
+  (2). The issue stays open for (2): closing it would decide a magnetic
+  diagnostic, which is Mike's, and he left it open after #1908.
 
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
