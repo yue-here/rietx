@@ -70,7 +70,7 @@ surveyed yet; the first task does it, and adds the survey to
   for the solve, occupancy first and then which content sits on a site.** A
   proposal with no code, by the reporter of #2071, who also commented on #2071
   the same morning (2026-12-08 00:20Z, after this WP was written). Folded here
-  because it answers #2071's open question 1 and reorders this WP. **The
+  because it answers half of #2071's open question 1 and reorders this WP. **The
   proposal.** A slot on a site class holds one of a declared set of contents
   (a species, a vacancy, later a fragment template), each with an occupancy.
   Step 1 makes a free site's occupancy a bounded search variable, with
@@ -79,8 +79,10 @@ surveyed yet; the first task does it, and adds the survey to
   whose occupancies sum to at most 1. A list of compositions is raced. Step 2
   makes the content a label changed by an inventory-conserving move; today's
   two-atom site exchange is its two-species case, and fragments join after
-  #2070. On #2071 the reporter answers that question's Q1: a vacancy is one of
-  the declared contents, never a separate kind of slot. **Checked against the
+  #2070. On #2071 the reporter answers the "empty" half of that question's
+  Q1: a vacancy is one of the declared contents, never a separate kind of
+  slot. Where the set and the composition are declared stays open, as he
+  says there. **Checked against the
   tree at `9b9880b64`** (the issue measured `be05e4760`): `workflow.py` builds
   every composition-route atom as a `FreeSite` at occupancy 1.0 and raises
   `SolveRefused` when no placement exists; `{"O": 1}` in P6₃/m has 0
@@ -95,9 +97,11 @@ surveyed yet; the first task does it, and adds the survey to
   open question 2, one of the six questions put to the maintainer on
   2026-10-05 and still unruled; the reporter's answer from his side is in his
   2026-12-08 comment on #677 (ΔBIC at the winner's N/f² with a tie of 6, the
-  convention `SOLVE_TIE_DELTA_BIC` already uses). A tie on a statistic is a
-  thresholded verdict, which `docs/rulings.md` § Triggers (2026-11-16) sends to
-  the maintainer. (3) The race needs #2077's fix first (a composition whose
+  convention `SOLVE_TIE_DELTA_BIC` already uses). It stays the maintainer's:
+  the question was put to him, the constant is a tier-3 audit row approved for
+  the magnetic solve, so a new seat in the nuclear solve meets the 2026-11-22
+  trigger, and the nuclear solve reaches non-magnetic fits, which he keeps
+  (`docs/rulings.md` § Triggers). (3) The race needs #2077's fix first (a composition whose
   assignment has no free parameter stops the run), which is folded into
   WP-1997. The issue's options: status quo; (a) occupancy then identity, as
   above; (b) both at once; (c) FOX's merge of close atoms followed by an

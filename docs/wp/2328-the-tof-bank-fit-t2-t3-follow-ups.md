@@ -187,12 +187,13 @@ pull `alpha1` down.
   enters on a bank: the per-reflection Lorentzian, or the Gaussian σ² (the
   `sig` coefficients) that the refusal's own text names. The constant-wavelength
   arm adds Λ(hkl)·tanθ to the Lorentzian FWHM, and the joint case shares one
-  block across both arms, so Rule 5 *Convention* leans to the Lorentzian:
-  the block would otherwise carry two meanings for one column. Practice is not
-  surveyed (GSAS-II carries a Gaussian-Lorentzian mixing coefficient on its
-  microstrain, by recall). It is a time-of-flight design call, which
-  `docs/rulings.md` (2026-12-04) leaves with Yue. If the Lorentzian is chosen,
-  the refusal's `sig` wording goes with the rung. (2) The order: the reporter
+  block across both arms. Rule 5 *Convention* and the root CLAUDE.md's
+  Stephens invariant (a block locks `lor_strain` and replaces it, and on a
+  bank `lor_strain` feeds the Lorentzian γ) both point to the Lorentzian; a
+  Gaussian form would give one column two meanings. Practice is not surveyed
+  (GSAS-II carries a Gaussian-Lorentzian mixing coefficient on its
+  microstrain, by recall). The session that cuts the rung settles it under
+  the funnel, and the refusal's `sig` wording goes with the rung. (2) The order: the reporter
   suggests after T-5 and T-6, one time-of-flight PR at a time, and is not
   asking to schedule it now. Placing it amends the rung order Yue ruled on
   2026-11-11 (and amended for #1982 on 2026-12-04), so it goes to him when the

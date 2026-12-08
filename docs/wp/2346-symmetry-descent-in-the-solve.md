@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: Data and metadata in, a structure out
 Depends on: 1997 (#2076's fix: a cost whose reflection list holds every candidate)
-Priority: P4 2026-12-08 — P3 by its row (a workaround covers it: a composition race per subgroup, under the assignment cap), down a rung: nothing can start until #2076's list fix lands in WP-1997 and #677's comparison statistic is ruled
+Priority: P4 2026-12-08 — P3 by its row (a workaround covers it: refine a child by WP-1419's candidate route, or build it by hand, from the solved parent), down a rung: nothing can start until #2076's list fix lands in WP-1997 and #677's comparison statistic is ruled
 
 ## Goal
 
@@ -36,8 +36,9 @@ item 7, the descent, with the mode amplitudes added.
   #1189) gives each maximal subgroup with its setting change in exact
   arithmetic; `distortion_candidates`
   (`crystallography/magnetic/isotropy.py`) gives a parent's displacive
-  isotropy children at a k. The refinement's descent audit,
-  `MAGNETIC_SUBGROUP_PREFERRED`, is the pattern #677 item 7 names.
+  isotropy children at a k. The magnetic solve's descent audit,
+  `MAGNETIC_SUBGROUP_PREFERRED` (`strategy/magnetic.py`), is the pattern
+  #677 item 7 names.
 
 No open WP owns it: WP-1997 fences space-group competition (S9, #677) out,
 no S9 WP has been cut, and WP-1419 refines a child on its mode amplitudes but
@@ -75,9 +76,11 @@ margin every competent refiner accepts).
   maintainer on 2026-10-05 and unruled. On 2026-12-08 the reporter proposed
   on #677 the convention the package already has, ΔBIC at the winner's own
   N/f² with a tie of 6 (`SOLVE_TIE_DELTA_BIC`), measured against N_clump with
-  a tie of 10 on two pairs where the two ranked alike in 31 of 32 seeds. A tie
-  on a statistic is a thresholded verdict, which `docs/rulings.md`
-  § Triggers (2026-11-16) sends to the maintainer. His comment's limit holds
+  a tie of 10 on two pairs where the two ranked alike in 31 of 32 seeds. It
+  stays the maintainer's: the question was put to him, the constant is a
+  tier-3 audit row approved for the magnetic solve, so a new seat here meets
+  the 2026-11-22 trigger, and the nuclear solve reaches non-magnetic fits,
+  which he keeps (`docs/rulings.md` § Triggers). His comment's limit holds
   for the verdict text: a ranking that prefers the parent reads "these data do
   not support the extra freedom", never "there is no distortion".
 - Who decides step 2. Distortion modes are delegated to the reporter
