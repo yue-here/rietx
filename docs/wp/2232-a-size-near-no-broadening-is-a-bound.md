@@ -95,8 +95,8 @@ coefficient interval reaches 0 prints as a lower bound.
 
 ## Handover log
 
-- **2026-12-08** — the probe and the real-data measurement ran, and the rule now waits on
-  the maintainer. On a correct model, today's value ± esd already covers the truth about as often
+- **2026-12-08** — (PR #2094) the probe and the real-data measurement ran, and the rule now waits
+  on the maintainer. On a correct model, today's value ± esd already covers the truth about as often
   as it claims (94 % for a size, 97.5 % for a strain). The defect is its shape. In a third of
   replicates the ± reaches negative sizes, and it never shows that the upper end is open. On
   SRM 660c, with sample widths freed over the instrument fit, today's output reads LaB6's size as
