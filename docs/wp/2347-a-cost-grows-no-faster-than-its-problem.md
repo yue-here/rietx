@@ -1,9 +1,9 @@
 # WP-2347 — a cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — audit done, plan settled, fix WPs filed (task 1); the bench mode and the rule line remain
+Milestone: unscheduled · Status: 🔄 2026-12-08 — every task done (fix WPs filed, the bench's session and sweep, the rule line); closes at the handover
 Track: A large cell
 Depends on: —
-Priority: P3 2026-12-08 — was P2: the fix WPs are filed (2348, 2349, 2350), so nothing waits on this file; what remains is a developer's bench mode and one rule line
+Priority: P4 2026-12-08 — was P3: every task is done, and only the closing handover remains
 
 ## Goal
 
@@ -190,7 +190,9 @@ in the second handover entry).
    comparable (the bench's rule 3), a shared CI runner is not a benchmarking
    machine (asv; pandas; astropy), and a release step is the maintainer's
    process to change. So the ladder shows a fix at size. It does not find
-   the next cost.
+   the next cost. Put to the maintainer on 2026-12-08 with a release-cut run
+   on his own machine as the one option left, he answered: "I think it's
+   fine without the Guard." Nothing guards against a new site.
 5. *The package gains no timing split and no report total now.* `rietx
    events` takes a fit's cost as `fit_start` to `fit_end`, so the total a
    user reads already holds what no stage span claims. A seconds field would
@@ -319,25 +321,25 @@ single `set_vary` call (same free set).
     dense Hessian and measures `_partition_terms` and `np.add.at`.
   - The rest of Tier B and Tier C stays in this file's inventory, unfiled,
     until a user or a profile shows one. Say so on each when it moves.
-- [ ] **2. The bench's `--session` and `--sweep`**
+- [x] **2. The bench's `--session` and `--sweep`** (2026-12-08)
   (`examples/bench_refinement.py`: `Setup`, `_bigcell`, `_run_once`, `main`'s
   argument parser). The ladder is a registry of `(key, size, build)` rows
   beside `CASES`, with the large cell at 2θ max 50, 70, 90 and 120° as its
   first entry. Structure tests in `tests/test_bench_refinement.py`, on the
   cheapest case only: both modes build and print, and a series case refuses
   `--session` by name.
-- [ ] **3. Run the ladder once**, alone on an idle machine with
+- [x] **3. Run the ladder once** (2026-12-08; the table is in the handover entry), alone on an idle machine with
   single-threaded BLAS, and record the table in the handover entry with its
   platform and venv. Name there each call whose seconds grow faster than its
   fit's.
-- [ ] **4. The rule.** One line in `tests/CLAUDE.md` § Budgets in tests: a
+- [x] **4. The rule** (2026-12-08). One line in `tests/CLAUDE.md` § Budgets in tests: a
   fix for a size-dependent cost lands with a count against a declared bound
   where it changes a count, and otherwise with a runaway ceiling several
   times the serial time; either is shown failing on the unfixed tree; this
   WP is the pointer.
-- [ ] Tests: task 2's structure tests. Quote the fast selection's count move
+- [x] Tests: task 2's structure tests (five; the counts are in the handover entry). Quote the fast selection's count move
   (+N) and the added tests' seconds (`python -m tests.added_test_times`).
-- [ ] Skill: none. No call an agent makes changes, and the bench is a
+- [x] Skill: none. No call an agent makes changes, and the bench is a
   developer's tool.
 
 ## Acceptance
@@ -511,7 +513,43 @@ reflection row changed on the way: a helper that exists only after the fix
 cannot fail on the unfixed tree, so the helper is lifted out first in a
 commit of its own.
 
-*Next.* Task 2, the bench's `--session` and `--sweep`.
+*Tasks 2 to 4, the same session.*
+- `examples/bench_refinement.py --session` and `--sweep`, with `LADDERS`,
+  `Rung`, `Session` and `_session_once`. `_bigcell_structural` takes its 2θ
+  max. Five structure tests in `tests/test_bench_refinement.py`; the one real
+  session runs a two-iteration plan (1.8 s serial). Shown failing once: with
+  the `summary` call removed, `test_a_session_times_every_call_it_names`
+  went red.
+- The rule is one paragraph in `tests/CLAUDE.md` § Budgets in tests.
+- The fast selection on the final tree: 17 327 passed, 510 skipped, 31
+  xfailed, none failed (repo `.venv` `[dev]`, Python 3.12, Linux x86_64, 4
+  cores, `-n auto`). `tests/test_bench_refinement.py` went from 15 tests to
+  20, so +5 passed. The five add 1.93 s serial
+  (`tests.added_test_times`, this box).
+
+*The ladder* (`--session --sweep --cases bigcell-structural`, three repeats
+interleaved, the same platform and venv as above, idle at the start,
+`OPENBLAS_NUM_THREADS=1`; seconds as min-max; 117 free paths at every rung).
+
+| 2θ max | points | table | fit | `report()` | `parameters()` | `set_vary` | `summary()` |
+|---|---|---|---|---|---|---|---|
+| 50° | 2 250 | 0.33-0.43 | 14.21-15.01 | 0.49-0.57 | 0.07-0.08 | 0.06-0.06 | 0.92-0.96 |
+| 70° | 3 250 | 0.33-0.46 | 6.42-7.46 | 2.49-2.88 | 0.07-0.07 | 0.06-0.06 | 2.60-2.94 |
+| 90° | 4 250 | 0.33-0.34 | 9.67-10.28 | 9.71-11.09 | 0.08-0.11 | 0.06-0.08 | 10.35-12.13 |
+| 120° | 5 750 | 0.32-0.45 | 12.28-13.08 | 41.30-45.06 | 0.07-0.09 | 0.06-0.06 | 46.47-49.30 |
+
+- `report()` grows faster than the fit: it passes the fit at 90° and is more
+  than three times it at 120°. That is A1 and A2, WP-1335's.
+- `summary()` costs a report again, since it builds its own unless handed
+  one (`summary(report=)`, issue #251).
+- The table, `parameters()` and `set_vary` are flat on this axis. A3 grows
+  with free paths and rigid bodies, which WP-2348's ladder will vary.
+- The fit is slowest at 50°, as in the by-part table above. Not looked into.
+
+*The maintainer's word on the guard* (2026-12-08): "I think it's fine
+without the Guard." No mechanism watches for a new site, and none is owed.
+
+*Next.* Close this WP at the handover. WP-2348 is the first fix to build.
 
 ### 2026-12-08 — filed from a whole-package scaling audit; the guard is designed, not built
 
