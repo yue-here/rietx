@@ -1,6 +1,6 @@
 # WP-2338 — The PSI HRPT pattern reads: a counts block, then a σ block
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift runner
+Milestone: unscheduled · Status: 🔄 2026-12-08 — the reader landed (PR #2092); three refusals of ambiguous input wait on Yue's placement, and the real NAC8 file is still to read once
 Track: The formats a lab still has
 Depends on: — (2309 soft: its `fullprof_ins0` reader claims the same header shape and refuses these files today)
 Priority: P3 2026-12-05 — a reader with one asker; the file is refused by name today, so no pattern is read wrong, and the workaround is a parser by hand
@@ -115,6 +115,70 @@ The NAC8 file (or its synthetic stand-in, if it cannot be vendored) reads to 322
 
 ## Handover log
 
+- **2026-12-08** — `read_pattern` now reads the `.dat` file PSI's HRPT diffractometer
+  writes (FullProf's `Ins = 8`): the counts, the file's own σ, and the wavelength and
+  temperature as metadata. A user with HRPT data no longer needs a parser by hand, and
+  WP-2324 can read its NAC fixture directly. The real NAC8 file was not read: PSI's terms
+  allow non-commercial use only, so it is not vendored, and this unattended session did not
+  download it. Every fact comes from the FullProf manual, PSI's page and `.pcr`, and the
+  layout issue #2019 read off the file. Three refusals of ambiguous input wait on Yue's
+  placement (below); each is a refusal now, the conservative form.
+
+  *Done.* Licence checked and recorded (`tests/data/README.md` § PSI HRPT pattern files,
+  with the spec table); `ATTRIBUTION.md` § Format specifications row; reader
+  `io/formats/fullprof_ins8.py`, registered directly above `fullprof_ins0`; the
+  `fullprof_ins0` refusal names it; manual `reference/pattern-files.md` table, order list
+  and note; a clause on `io/CLAUDE.md`'s `fullprof_ins0` row (the file is at its byte budget, so two evidence clauses were cut to pay for it); `_audit.py` walks the module (two tier-1 format
+  rows, `FIELD_CHARS` 8 and `FIELDS_PER_ROW` 10). Tests in `test_readers.py` (3220 points
+  3.55-164.5° with σ, with and without the `key=value` footer; one value short or over
+  refused naming both counts; fused full fields read by column; a row out of columns, a
+  straddling token, a σ block run on from a short line refused; λ and T without commas; an
+  xye file under a `lambda=` line stays `xy`; one block refused naming the Ins = 0 shape)
+  and a synthetic arm plus a non-finite arm in `test_readers_robust.py`. Skill: none, since
+  `read_pattern` dispatches on content and every refusal names its cause. Obs plot of the
+  synthetic read: `tests/output/wp2338_fullprof_ins8_obs.png` (looked at: 3220 points,
+  counts and σ distinct).
+
+  *Review.* `/code-review high --fix` found three important and six minor issues and fixed
+  eight of them in one commit: the sniff stole a three-column xye file under a `lambda=`
+  line (now it needs line 4 to hold min(10, npts) values); a token straddling a column
+  boundary read as two wrong numbers (now refused); line 2 without commas lost λ and T; a
+  one-block file now names the Ins = 0 shape; a BOM in the title; message wording; the
+  manual's `Ins = 10` mention. The ninth (walk the module in `_audit.py`) landed as its own
+  commit. The blind decision check then picked "ignore everything after the data" for a
+  row of numbers after the footer (FullProf's reading, and `xy`'s rule that a footer
+  cannot be a lost point), over the author's refusal, because a numeric line in the real
+  trailer would refuse the only real file. Adopted.
+
+  *Settled by Claude* (checked blind by `decision-check`; settled by Claude under the grounds named): not vendoring NAC8 (root
+  CLAUDE.md § Licensing); the name `fullprof_ins8` (PSI's own "format #8 for Fullprof" and
+  the sibling `fullprof_ins0`, Rule 5); `T` as `temperature_k` (SINQ records kelvin, the
+  file's 298.998 is its room-temperature run, and `xy` reads FullProf's `TEMP` the same
+  way); ignoring the lines after the σ block (above).
+
+  *For Yue* (docs/rulings.md, 2026-11-28: each new ambiguous-input case on a non-magnetic
+  reader goes to him). Each is a refusal now, naming the line or the counts:
+  (1) a `lambda=` file holding one block of counts and no σ: refuse, or read as Ins = 0 with
+  σ = √y, or read with σ withheld and `PATTERN_INTENSITY_SCALED`; (2) a value that
+  straddles an 8-character column boundary: refuse, or read by column as FullProf does
+  (the `gsas` ESD reader reads it by column silently, so a refusal here makes that a
+  sibling to change too); (3) exactly 2n values not on rows of ten with the σ block on a
+  new line: refuse, or read the values in order. No real file of any of the three shapes
+  is known.
+
+  *Generality* (`generality-review`, unedited verdicts): FIELD_CHARS holds; FIELDS_PER_ROW
+  holds; WALKED entry holds; the inline 1.005 holds; dispatch order holds (a DMC file
+  would show whether "and DMC" in the title is earned); the column refusal holds; the
+  one-block refusal holds (it could name the direct `read_fullprof_ins0` call).
+
+  *Measured* (`.venv` `[dev]`, macOS arm64, load ~65): fast selection on this branch with `main` merged in (`1728e1856`): 17337 passed, 497 skipped, 31 xfailed, one run of 10-20 min. The run before the last fix had 1 failure, `test_portability`'s newline check on a test's append handle, fixed in `001d4aea8`. The 12 added test functions cost 0.13 s together (local junit), plus the parametrised `fullprof_ins8` arms in `test_readers_robust.py`. Reader output:
+  `python -m tests.reader_output` exit 0, unchanged against `be05e4760`.
+
+  Next: (a) Yue places the three cases above; (b) a session allowed to download the NAC8
+  zip registers it in `tests/local_data.py` by URL and sha256, reads it once, and records
+  its point count, range, first values and footer here; that confirms the 8-character
+  columns and whether the footer holds a numeric line; (c) WP-2324 reads its fixture with
+  this reader.
 - **2026-12-05** — created, from the 2026-12-05 issue triage (issue #2019). Checked against
   the tree at `e40199d9f`: a synthetic file of the reported layout is claimed by
   `fullprof_ins0` and refused by name, with and without the trailing `key=value` lines, so the
