@@ -804,8 +804,9 @@ def read_parent(block, text: str, path: str):
     ``_parent_space_group.name_H-M_alt`` (or FullProf's undefined spelling,
     :data:`PARENT_HM_UNDEFINED`), ``_parent_space_group.child_transform_Pp_abc``
     and every parent k, each **as stated** (WP-1918 I-b).  k is read by
-    :func:`propagation_vectors`, so the draft's tag counts too, in file order;
-    a k stated twice (under both tags) is kept once.  No k is reduced modulo
+    :func:`propagation_vectors`, in file order; a k under the draft's tag is
+    added only where the 2016 tag does not already state it, since a file
+    writing both is stating one k twice.  No k is reduced modulo
     the lattice: an integer k in a centred parent is a zone-boundary vector,
     kept as written, even where :func:`is_commensurate_zero` lets the file
     read in the parent cell.  Several k are all kept (cif_mag.dic's own
@@ -824,7 +825,10 @@ def read_parent(block, text: str, path: str):
     except MagCifError:
         symbol = None
     child = _value(block, "_parent_space_group.child_transform_Pp_abc")
-    stated = tuple(dict.fromkeys(propagation_vectors(text)))
+    tagged = _tagged_propagation_vectors(text)
+    stated = tuple(k for tag, k in tagged if tag == PARENT_KVEC_TAG)
+    stated += tuple(dict.fromkeys(k for tag, k in tagged
+                                  if tag != PARENT_KVEC_TAG and k not in stated))
     if symbol is None and child is None and not stated:
         return None
     return MagneticParent(space_group=symbol, child_transform_Pp_abc=child,

@@ -120,7 +120,10 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 | `MagneticSymmetry.bns_number`, `MagneticSymmetry.og_number`, `MagneticSymmetry.uni_number` | the group's numbers, filled when the group was given as a number |
 | `MagneticSymmetry.symbol` | a record you may set; nothing reads it |
 | `MagneticSymmetry.setting` | the magCIF `transform_BNS_Pp_abc` to the BNS standard setting, a record |
-| `MagneticSymmetry.parent` | the parent the phase is stated against, a record (`MagneticParent`): `space_group`, `child_transform_Pp_abc` and every parent k, `propagation_vectors`, each as stated |
+| `MagneticSymmetry.parent` | the parent the phase is stated against, a `MagneticParent` record, or `None` where nothing names one |
+| `MagneticParent.space_group` | the parent's symbol, magCIF's `_parent_space_group.name_H-M_alt` |
+| `MagneticParent.child_transform_Pp_abc` | the (P,p) from the parent's setting to this phase's cell, `_parent_space_group.child_transform_Pp_abc`, as in `"2a,b,c;0,0,0"` |
+| `MagneticParent.propagation_vectors` | every parent k the file states, in its order, each three strings as written and never reduced, so an integer k in a centred parent stays a zone-boundary vector; `None` where none is stated |
 
 The operator list is the model.
 A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers with `setting` `"a,b,c;0,0,0"`.

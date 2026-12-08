@@ -1328,6 +1328,8 @@ class MagneticSymmetry(Base):
         if k is None:
             return out
         parent = out.get("parent")
+        if isinstance(parent, MagneticParent):
+            parent = parent.model_dump()
         if parent is None:
             out["parent"] = {"propagation_vectors": [k]}
         elif isinstance(parent, dict) and parent.get("propagation_vectors") is None:

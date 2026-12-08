@@ -4791,9 +4791,8 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"state no mlx/mly/mlz, so the group would be lost on the way "
             f"back. A group with no moment constrains nothing; drop "
             f"magnetic_symmetry, or give the magnetic sites their moments")
-    parent_k = next((k for k in (mag.parent.propagation_vectors or ())
-                     if not is_commensurate_zero(k)),
-                    None) if mag.parent is not None else None
+    stated_k = mag.parent.propagation_vectors if mag.parent is not None else None
+    parent_k = next((k for k in stated_k or () if not is_commensurate_zero(k)), None)
     if parent_k is not None:
         raise _GroupIdentityRefusal(
             f"{where}: it is a magnetic supercell built from the parent "

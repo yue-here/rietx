@@ -1013,6 +1013,10 @@ def test_every_parent_k_is_kept_in_file_order(tmp_path):
                   extra="\n_magnetic_propagation_vector_kxkykz '0 0 0'\n")
     assert twice.phases[0].magnetic_symmetry.parent.propagation_vectors == (
         ("0", "0", "0"),)
+    # two rows of the dictionary's own loop are two statements, both kept
+    rows = _read(tmp_path, "LaMnO3", k="1 0 0]\nk2 [1 0 0")
+    assert rows.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("1", "0", "0"), ("1", "0", "0"))
 
 
 def test_a_document_with_propagation_vector_parent_opens(tmp_path):
@@ -1045,6 +1049,11 @@ def test_a_document_with_propagation_vector_parent_opens(tmp_path):
         MagneticParent(child_transform_Pp_abc="2a,b")
     with pytest.raises(ValueError, match="propagation_vectors=None"):
         MagneticParent(propagation_vectors=())
+    # an instance takes the old k too, never drops it
+    assert MagneticSymmetry(
+        operations=["x,y,z,+1"], parent=MagneticParent(space_group="P n m a"),
+        propagation_vector_parent=("1/2", "0", "0")).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
 
 
 def test_the_manual_describes_the_transform_tag_the_writer_writes():
