@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-07 — the size unit (PR #1942) and the hump-width guard on a bank (PR #2016) merged from outside; the bank hump's stored unit and nine other follow-ups remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P3 2026-12-07 — was P2 for the size unit, which PR #1942 fixed; what remains is a stored label (the bank hump's unit), text, and views a bank fit lacks, each with a workaround
+Priority: P2 2026-12-08 — was P3: #2073, every two-phase Rietveld fit of a bank raises building its result and no structure-free route exists on a bank; that item goes first, the rest (a stored label, text, views a bank fit lacks) each has a workaround
 
 ## Goal
 
@@ -118,6 +118,50 @@ pull `alpha1` down.
   (the 2026-12-03 triage batch). Not a task here: the answer names the rung
   that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
   ROADMAP § v2+ records the amended order.
+- **2026-12-08, from the issue triage: #2073, every two-phase Rietveld fit of a
+  bank raises while its result is built.** `refine._qpa_intensity_factor_diagnostics`
+  (WP-2107, ✅) reads the fitted range as `np.min(model.tt)` as soon as two phases
+  are measured, before it asks whether any phase carries an `intensity_factor`
+  equation, and `CompiledTOFModel.tt` refuses on a bank. A one-phase bank returns
+  early (`len(measured) < 2`), which is why every bank test, all silicon alone,
+  missed it. Reproduced at `be05e4760` (macOS arm64, `[dev]`) with the issue's own
+  two-silicon synthetic script: `ValueError: CompiledTOFModel.tt is a 2θ-only
+  accessor …` from `_build_result` → `_quantify_phases`. It is #1985's class (a
+  constant-wavelength read meeting a `CompiledTOFModel` after a converged bank
+  fit), and the post-fit-verb test below catches it on the same fixture if it
+  fits two phases. No workaround exists on a bank, since Le Bail and Pawley are
+  refused there, so this fold re-rates the WP to P2 and the item goes first. The
+  issue's acceptance: a two-phase bank fit returns with `qpa` filled, and the
+  constant-wavelength path is unchanged. Its first fix (return `[]` before
+  reading the range when no measured phase has the equation) is mechanical. Its
+  second branch, a bank phase that does carry `intensity_factor` (refuse in
+  words, or read the range in the bank's own d), is a time-of-flight design call
+  and goes to Yue (`docs/rulings.md`, 2026-12-04: "Other time-of-flight calls
+  still go to Yue").
+- **2026-12-08, from the issue triage: #2074, a free TOF rise rate walks to a
+  switched-off exponential with no code.** The reporter's case: a five-bank GEM
+  joint fit (private data) in which bank 6's `alpha1` reached 129 770 ± 1.1e11
+  with every stage `converged`. His follow-ups of 2026-12-07 correct the case
+  (bank 2 walked in the base fit too), give a reproducer on `main`, explain the
+  mechanism (the back-to-back pair's centroid sits 1/β − 1/α after the flight
+  time, so a held, wrong TZERO pushes 1/α to its floor at zero, which in α is
+  infinity), and **withdraw both proposals**: a `CELL_RUNAWAY`-style reset (a
+  competent refiner fixes the calibration instead, and the hold raised χ² from
+  2.19 to 3.35), and a general "moved by orders of magnitude and esd ≫ value"
+  flag (it fired on 18 ordinary rows across 7 of the 8 comparison standards).
+  His question 2 he answered himself: `COVARIANCE_DIRECTION_DISCARDED` drops
+  only numerically singular directions (`PINV_RCOND`), so not firing was right.
+  Reproduced at `be05e4760`: `alpha1` 1.2e6 ± 1.7e11, χ² 2.2, no code. The one
+  action he left is a help sentence on `profile_tof.alpha*`/`beta*` (the rates
+  also move the peak, so refine them against a held calibration), open as his
+  PR #2080, which he says does not close the issue. It stays open: the
+  2026-10-20 ruling (`docs/rulings.md`, "loudly report degeneracies") leaves a
+  report of this degeneracy owed. Any thresholded flag for it meets the
+  2026-11-16 trigger (thresholded verdicts over fit metrics go to Yue), and its
+  design is a time-of-flight call, also Yue's. His last datum bears on the
+  unmeasured note in Context above: in that fit's `profile` stage the first
+  trial step put `alpha1` below zero on three banks (−2.3, −1.2, −0.24); the
+  step was rejected on cost, so nothing is built on it alone.
 
 ## Non-goals
 

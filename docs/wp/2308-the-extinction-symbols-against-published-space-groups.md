@@ -1,6 +1,6 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — sources recorded; whether another specimen's space group validates waits on the maintainer (PR #2088)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
 Priority: P3 2026-11-29 — a validation-matrix row over data already in the tree; changes no number a user gets; nothing blocks it since PR #1738 merged (WP-2076)
@@ -19,33 +19,33 @@ WP-2010's last open task asked for this as one of three follow-ups "for data alr
 tree". The other two are owned: the Le Bail and Pawley cell against SRM 660c is WP-2072
 (issue #1259), and LaMnO₃'s Pn′ma′ sits in WP-1327's `### Inherited` (issue #1260).
 
-The real patterns whose screen a test runs, at the tree of 2026-11-25:
+The real patterns whose screen a test runs, re-measured on 2026-12-08 at `be05e4760`
+(macOS arm64, `[dev]`, Python 3.12; ΔBIC is each class's score against the absence-free
+reference fit, negative favouring the class):
 
-| Pattern | Test | Answer pinned today |
-|---|---|---|
-| Corundum, lab Cu | `test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names` | `R - c -` |
-| NAC, 11-BM | `test_extinction_symbol.py::test_nac_returns_the_centred_class_and_claims_nothing_more` | `I - - -` |
-| Fluorapatite | `test_extinction_symbol.py::test_fap_leads_with_the_p63_class_and_abstains_on_one_position` | abstains |
-| PbSO₄, lab X-ray | `test_extinction_gate.py::test_pbso4_xray_gets_its_class_only_through_the_seeded_prefit` | `P c - a`, a known wrong answer; PR #1738 makes it `None` |
+| Pattern | Test | Answer today | Published group (source) | Does the answer list it? |
+|---|---|---|---|---|
+| Corundum, lab Cu (`qarr/corundum.prn`) | `test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group` (renamed on this branch) | `R - c -` = {R 3 c, R -3 c}, ΔBIC −45.8 | R -3 c: Lewis, Schwarzenbach & Flack (1982), *Acta Cryst.* A38, 733 (COD 9007496) | yes, listed and not chosen |
+| NAC, 11-BM | `test_extinction_symbol.py::test_nac_returns_the_centred_class_and_claims_nothing_more` | `I - - -`, six groups; every other class refuted | I 2₁3: Courbion & Férey (1988), *J. Solid State Chem.* 76, 426 (COD 1000236) | yes, one of six; the 2₁ adds no absence under I |
+| Fluorapatite, lab Cu (`FAP.XRA`) | `test_extinction_symbol.py::test_fap_leads_with_the_p63_class_and_abstains_on_one_position` | abstains; `P 63 - -` = {P 6₃, P 6₃/m, P 6₃22} leads at ΔBIC −8.2 on one testable position | P 6₃/m: Hughes, Cameron & Crowley (1989), *Am. Mineral.* 74, 870 (COD 9001232); Comodi et al. (2001), *Phys. Chem. Minerals* 28, 219 (COD 9006952) | abstains; the leading class lists it |
+| PbSO₄, lab X-ray (`gsas2_pbso4.gpx`, Hill 1992) | `test_extinction_gate.py::test_pbso4_xray_abstains_on_two_silent_positions` (renamed since filing) | abstains; `P c - a` leads at −66.6, `P c - n` second at −49.6 | Pbnm = Pnma, here `P c m n` in the `P c - n` class: Miyake et al. (1978), *Am. Mineral.* 63, 506 (COD 9000652); also Jacobsen et al. (1998) and Antao (2012) | abstains; the leader does not list it, the runner-up does |
 
-**The tier is the open question.** A published space group of the compound comes from another
-specimen, usually a single-crystal study. Rule 2's examples of an independent measurement
-(a certified cell, a weighed composition, a composition from another probe) do not say
-whether that counts. WP-1327 carries the same question for Moussa et al.'s LaMnO₃ moment.
-Settle both the same way.
+The groups were read from the COD depositions of each paper (public domain). The papers
+are not held on this machine (`paper-reader find` returned no match for any of the four),
+so the single-crystal method is read from the deposition's title for Comodi et al. and
+recalled for the other three. Each pattern is a different specimen from its study.
 
-**A gotcha.** The corundum test calls its reference "a certificate" and names SRM 676a. WP-2072
-found that `qarr/corundum.prn` is documented as a corundum specimen and not as 676a
-(`tests/data/README.md`). Check which file `corundum_screen` loads before the row cites a
-certificate.
+**The corundum file is not SRM 676a.** `corundum_screen` loads `qarr/corundum.prn`, the
+IUCr CPD round robin's pure corundum pattern, which `tests/data/README.md` documents as a
+corundum specimen and not as 676a. A row on it cites the published group, not a
+certificate, and names the `qarr` dataset. The matrix's `srm676a` dataset description
+called the file "NIST SRM 676a corundum"; corrected on this branch.
 
-### Inherited
-
-- **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
-  at its close: PR #1738 merged as `465ecdc51`.** The PbSO₄ row above now pins `None`, with the
-  right class `P c - n` as runner-up, so the third task may start. The ×0.99 PbSO₄ cell
-  (`test_the_gate_misses_pbso4_at_one_percent_short`) moved from a strict xfail to a plain test
-  pinned at `None`. WP-2076 is closed, so WP-1910 alone owns the screen's behaviour now.
+**The tier is the open question, and it went to the maintainer on 2026-12-08** (§ Handover
+log). A published space group comes from another specimen. Rule 2's examples of an
+independent measurement (a certified cell, a weighed composition, a composition from
+another probe) do not say whether that counts. WP-1327 carries a related question for
+Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 
 ## Non-goals
 
@@ -56,8 +56,11 @@ certificate.
 
 - [ ] Settle the tier of a published space group from another specimen, with WP-1327's
       Moussa question. Bring it to the maintainer only if Rule 2's text does not settle it.
-- [ ] Per pattern above, the published space group with its source (author, year, journal),
+      *2026-12-08:* brought (handover log); Moussa differs and is noted in WP-1327.
+- [x] Per pattern above, the published space group with its source (author, year, journal),
       read through the paper-reader skill. Confirm the corundum file's provenance.
+      *2026-12-08:* in § Context, read from the COD depositions because no paper is held.
+      The corundum file is a round-robin specimen, not 676a.
 - [ ] The validation-matrix claims, `features=("extinction_symbols",)`, after PR #1738 lands,
       each stating whether the named class lists the published group. A screen that abstains
       is recorded as abstaining, never as agreement.
@@ -77,6 +80,126 @@ certificate.
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-08** — sources found, a mislabel fixed, the tier question brought (PR #2088;
+  ghostshift runner).
+
+  Each of the four compounds now has a published space group from a single-crystal study
+  of another specimen, and the record says what the screen answers against it. Two name it
+  in their class (corundum, NAC). Two abstain, and in PbSO₄ the leading class would have
+  been the wrong one. No validation row has landed. Whether a study of another specimen
+  counts as an independent measurement is a reading of Rule 2 that its text does not make,
+  so it waits on the maintainer (below). The corundum pattern was called SRM 676a across
+  the tree; it is a round-robin corundum specimen. The extinction screen's own texts now say
+  so, and the rest are listed under *Done* as not generalised.
+
+  *Done.* § Context carries the four groups with their sources and the screen's answers,
+  re-measured on this tree; the `### Inherited` note (PR #1738's merge) is folded into it.
+  The `srm676a` dataset description in `tests/validation_matrix.py` no longer calls
+  `qarr/corundum.prn` SRM 676a. Its siblings are corrected too: the corundum fixture's
+  and test's docstrings, four docstrings in `src/rietx/indexing/extinction.py` and two in
+  `tests/test_extinction_gate.py`; and, from the branch's review, three `src/rietx/help.py`
+  entries (two in `EXTINCTION_SCREEN_UNRELIABLE`, one in `INDEX_PREDICTED_BUT_ABSENT`) and
+  two sentences of `docs/docs/reference/extinction.md`. The corundum test is renamed
+  `test_corundum_returns_the_class_listing_its_published_group` (`FEATURE_TESTS` follows),
+  since its old name claimed a certificate. `docs/VALIDATION.md` regenerated. Not
+  generalised: the `srm676a` dataset key and the test id `srm676a-x1.02` keep the name,
+  since renaming them churns every row and node id for no change in meaning. The
+  `certificate` rows on that dataset are the maintainer's question below. Also not
+  generalised, and still calling the pattern SRM 676a: `docs/docs/reference/indexing.md`
+  and `cli.md`, the landing page's results table (public copy, the maintainer's to word),
+  `tests/indexing_gallery.py`'s corundum title, `viz/compare.py`'s standard title, docstrings
+  in `indexing/dichotomy.py`, `indexing/consensus.py` and `schemas/indexing.py`, the
+  `_audit.py` evidence strings, and test docstrings in `test_extinction_refine_cell.py`,
+  `test_acceptance_stephens.py`, `test_acceptance_indexing.py` and `test_backend_torch.py`.
+  Their fix waits on the maintainer's answer, since under (c) the landing page's and the
+  gallery's certificate claims change too.
+
+  *Settled by Claude* (checked blind by the `decision-check` agent, picks agreed or
+  adopted):
+  - Where the rows' tests live, once rows land: they stay where they are, and the guard
+    `test_every_matrix_row_names_a_live_test` learns to find a test by AST in whichever
+    module a row names, as `FEATURE_TESTS` already does; the three declaration guards
+    (`dispersion`, `intermediate_ftol`, `closing_window_tol`) extend to those modules.
+    Grounds: the `FEATURE_TESTS` convention, and run time (moving the four into a new
+    acceptance module recomputes the corundum and FAP screens, and a new PbSO₄ test
+    recomputes a ~90-120 s screen). The checker's pick; the author had leaned to a new
+    `test_acceptance_extinction.py`, and the checker's reason decided.
+  - The corundum row names the `qarr` dataset, and the `srm676a` description is
+    corrected. Grounds: `tests/data/README.md` § SRM 676a and `test_acceptance_srm676a.py`'s
+    docstring already say the file is not 676a. Both agreed.
+
+  *Brought to the maintainer.* Two calls, one brief, since the second exists only if the
+  first goes one way.
+
+  1. **The decision.** Whether a space group published from a single-crystal study of
+     another specimen counts as an independent measurement under Rule 2, so that a row
+     comparing the screen's answer with it validates; and if so, which tier carries it.
+     Trigger: it reads into Rule 2 a meaning its text does not state, and the second half
+     amends Rule 2's list of validating tiers.
+  2. **Why it matters.** The validation matrix is the developers' record of what each
+     feature has been checked against. The extinction screen today is verified by two unit
+     tests and validated by nothing. Rule 2's validation examples are a certified cell, a
+     weighed composition and a composition from another probe, all on the same specimen.
+     WP-2306 records the #1051 answer as covering other laboratories on the *same*
+     specimen. A space group of a stable phase is the same in every specimen, so the
+     single-crystal group is a strong reference here. Nothing a user or agent sees
+     changes either way: Rule 2 keeps validation verdicts off every agent-facing surface.
+     The same reading also decides the four existing `certificate` rows on `srm676a`,
+     which compare SRM 676a's certified cell with a corundum specimen that is not 676a.
+     Importance: minor.
+  3. **Aim.** An honest developers' record: a feature is called validated only on
+     evidence the field would call independent.
+  4. **Options.**
+     - (a) Yes, and add a validating tier for a value measured by another experiment
+       (another probe, or another specimen of the phase where the quantity belongs to the
+       phase), with Rule 2's sentence "So `certificate` and `spread` validate…" gaining
+       its name. Then four rows land under `extinction_symbols`. The FAP and PbSO₄ rows
+       record an abstention, and PbSO₄'s says the leading class excludes the group. Cost:
+       a DESIGN-RULES edit (fresh-agent review), one tier, four rows and the guard change
+       above, about one session. Undoable.
+     - (b) Yes, under an existing tier. Checked and refused: `certificate` says "a certified
+       value with its stated uncertainty"; `prediction` says "written down before the
+       measurement", and the PbSO₄ and FAP answers were reworked by WP-2076 after the
+       groups were known.
+     - (c) No: another specimen does not validate. The groups and the screen's answers go
+       into a `GAPS` note, and the feature stays "not yet validated". Cost: a paragraph.
+       The `srm676a` certificate rows would then need retiering too.
+     - Do nothing: the evidence stays in this WP file only.
+     - Dropped: tiering the rows `cross_code` against the same-pattern refinements (FAP's
+       GSAS-II tutorial, Hill's PbSO₄). Their space groups were the operators' inputs, not
+       the codes' results.
+  5. **Practice.** Not checked against the literature this session. From recall:
+     extinction-symbol programs (ExtSym, Markvardsen et al. 2001) are tested on compounds
+     of known structure, which favours (a). Oberkampf & Roy's validation needs data not used
+     for calibration; these four are development data under Rule 2 either way, and the
+     record would say so.
+  6. **Recommendation.** (a), a lean. The crux is whether Rule 2's "matches the specimen"
+     means this specimen or this phase. For a quantity that belongs to the phase, such as a
+     stable compound's space group, another specimen measures the same thing, so (a) holds;
+     for a specimen-dependent quantity, such as LaMnO₃'s moment, it would not (WP-1327's
+     `### Inherited`). (c) loses on that crux: it would refuse the strongest reference the
+     field has for a space group. An observation that flips it: a polymorph or ordering
+     variant of one of the four compounds whose group differs between specimens.
+
+  *Measured.* `.venv/bin/python -m pytest tests/test_validation_matrix.py
+  tests/test_extinction_symbol.py tests/test_extinction_gate.py` (`[dev]`, macOS arm64,
+  Python 3.12), at `-n 4 --dist loadgroup` with load average ~18 from a concurrent shift:
+  1319 passed, 0 skipped, in 175 s; the branch's review re-ran it at `-n auto` after its
+  fixes with the same count. The fast selection did not run here: another runner held
+  the machine's suite lock at load ~100. The branch adds no test (one rename), so CI's
+  fast matrix carries the count. Serial screen
+  times under that load: corundum 2.0-2.9 s, NAC 5.3-5.6 s, FAP 4.2-6.2 s, PbSO₄ 107-177 s
+  (the test runs two screens).
+
+  *Gotchas.* No paper is held on this machine; COD's main host timed out, and its mirror
+  `qiserver.ugr.es/cod/` answered. The papers to ask for, if a row is to cite pages:
+  Lewis, Schwarzenbach & Flack (1982); Courbion & Férey (1988); Hughes, Cameron & Crowley
+  (1989) or Comodi et al. (2001); Miyake et al. (1978).
+
+  Next: the maintainer answers the brief. On (a): the DESIGN-RULES sentence with a fresh
+  review, the tier, the guard change, four rows, `docs/VALIDATION.md` regenerated. On (c):
+  the `GAPS` note and the `srm676a` retier.
 
 - **2026-11-25** — filed by WP-2010's closing handover (PR #1839), as the third of its "references for
   data already in the tree". No open WP owns it. WP-2076 owns the screen's real-data rows, but
