@@ -86,7 +86,7 @@ maintainer's per-release reading (`python -m tests.reader_output`).
       `tests/data/README.md`.
 - [x] The spec table from the FullProf manual and the file, in `tests/data/README.md`, and
       the `ATTRIBUTION.md` § Format specifications row.
-- [ ] The reader: one module under `io/formats/`, its `PATTERN_FORMATS` position argued above
+- [x] The reader: one module under `io/formats/`, its `PATTERN_FORMATS` position argued above
       `fullprof_ins0`, the 2n count refused by name, `lambda` and `T` into metadata.
 - [ ] Tests: the real or synthetic fixture in `test_readers_robust.py`, a 2n-mismatch refusal,
       a file with and without the trailing `key=value` lines; obs plot of the read pattern to
