@@ -5785,6 +5785,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.geometry._COINCIDENT_D2", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: any value between roundoff and the shortest real interatomic "
                   "d^2 (>0.1 A^2) gives the same lists")),
+    Row("rietx.model.microstructure.BOUND_QUANTILE", "constant", tier=1,
+        value=1.6448536269514715,
+        evidence=("arithmetic: the one-sided normal quantile at PARAMETER_INTERVAL_LEVEL (0.95, "
+                  "its own tier-2 row); its square 2.71 is the 95 % point of Self & Liang's (1987) "
+                  "boundary mixture. Measured coverage of the bound on WP-2232's probe: 0.950 "
+                  "strain, 0.910 size (band 0.920-0.980). Rule ruled by the maintainer "
+                  "2026-12-08, WP-2232 option (d)")),
     Row("rietx.model.origin.A5_CLIP", "constant", tier=1, value=1e-4,
         evidence=("numerical setting with a domain test (tests/test_floating_origin.py, "
                   "test_the_clipped_centroid_stays_within_an_esds_own_error_of_the_hold): moves only "

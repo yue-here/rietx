@@ -24,10 +24,12 @@ import numpy as np
 import pytest
 
 from rietx import Instrument, Parameter, PatternData, Refinement, replay
+from rietx.model import microstructure as microstructure_module
 from rietx.model.forward import compile_model
-from rietx.model.microstructure import floored_paths, microstructure_table
+from rietx.model.microstructure import BOUND_QUANTILE, floored_paths, microstructure_table
 from rietx.model.profiles.caglioti import (
     SCHERRER_K,
+    apparent_size_from_d_size_coefficient,
     apparent_size_from_size_coefficient,
     lorentzian_fwhm,
     microstrain_from_strain_coefficient,
@@ -314,9 +316,85 @@ def test_a_coefficient_on_its_floor_reads_at_zero_whatever_it_stores():
         assert row.value is None and row.esd is None
         # the stored number is still the stored number
         assert row.coefficient > 0.0
+    # each floored row has an esd, so it carries its one-sided bound (WP-2232)
+    assert blocks[0].term("gauss_size").lower is not None
+    assert blocks[0].term("gauss_strain").upper is not None
     assert blocks[0].term("lor_size").value == pytest.approx(300.0, rel=1e-12)
     assert blocks[0].size_agreement is None
     assert blocks[0].strain_agreement is None
+
+
+def _bound_block(coefficient, sigma, name="lor_size", *, floors=(),
+                 wavelength=LAM_LONG, tof=False):
+    return microstructure_table(
+        _one_phase(), _phase_values(**{name: coefficient}), wavelength=wavelength,
+        esds={f"phases.0.{name}": sigma}, floors=floors,
+        tof=tof)[0].term(name)
+
+
+@pytest.mark.parametrize("name", ["lor_size", "gauss_size", "lor_strain", "gauss_strain"])
+def test_a_width_the_data_cannot_tell_from_zero_reads_as_a_one_sided_bound(name):
+    """WP-2232, ruled 2026-12-08 option (d): c < z·σ_c reads as a bound.
+
+    The bound is the conversion applied to c + z·σ_c on the *stored*
+    coefficient, so the Gaussian pair takes its square root first.  A size
+    fills ``lower`` alone, a strain ``upper`` alone, and the value and esd
+    stay in their fields.
+    """
+    variance = name.startswith("gauss")
+    kind = name.split("_")[1]
+    c = 1e-6 if variance else 1e-3
+    row = _bound_block(c, c, name)          # one esd above zero
+    top = c + BOUND_QUANTILE * c
+    fwhm = math.sqrt(top) if variance else top
+    if kind == "size":
+        assert row.lower == pytest.approx(
+            apparent_size_from_size_coefficient(fwhm, LAM_LONG), rel=1e-12)
+        assert row.upper is None
+    else:
+        assert row.upper == pytest.approx(
+            microstrain_from_strain_coefficient(fwhm), rel=1e-12)
+        assert row.lower is None
+    assert row.value is not None and row.esd is not None
+    assert row.unavailable is None
+
+
+def test_the_bound_fires_below_the_one_sided_quantile_and_not_above():
+    """The cut is z = Φ⁻¹(0.95) on c/σ_c: 1.645, whose square is the 2.71 of
+    Self & Liang's boundary mixture."""
+    assert BOUND_QUANTILE == pytest.approx(1.6448536, abs=1e-7)
+    assert BOUND_QUANTILE ** 2 == pytest.approx(2.7055, abs=1e-4)
+    sigma = 1e-3
+    assert _bound_block(0.99 * BOUND_QUANTILE * sigma, sigma).lower is not None
+    above = _bound_block(1.01 * BOUND_QUANTILE * sigma, sigma)
+    assert above.lower is None and above.upper is None
+    assert above.esd is not None
+
+
+def test_a_floored_width_takes_its_bound_from_its_esd_and_says_at_zero():
+    """A coefficient on its floor reads ``at_zero`` as before, and where the
+    fit left it an esd the bound reads off it at c = 0.  With no esd there is
+    nothing to read one from, and the row is exactly what it was."""
+    sigma = 2e-4
+    row = _bound_block(0.0, sigma, floors={"phases.0.lor_size"})
+    assert row.unavailable == "at_zero" and row.value is None and row.esd is None
+    assert row.lower == pytest.approx(apparent_size_from_size_coefficient(
+        BOUND_QUANTILE * sigma, LAM_LONG), rel=1e-12)
+    bare = microstructure_table(_one_phase(), _phase_values(), wavelength=LAM_LONG,
+                                esds={})[0]
+    for term in bare.terms:
+        assert term.unavailable == "at_zero"
+        assert term.lower is None and term.upper is None
+
+
+def test_no_bound_where_the_reading_itself_is_absent():
+    """No wavelength: no size, so no bound on it either.  A bank's size reads
+    with no wavelength, and so does its bound."""
+    row = _bound_block(1e-3, 1e-3, wavelength=None)
+    assert row.unavailable == "no_wavelength" and row.lower is None
+    tof = _bound_block(1e-3, 1e-3, wavelength=None, tof=True)
+    assert tof.lower == pytest.approx(apparent_size_from_d_size_coefficient(
+        1e-3 * (1 + BOUND_QUANTILE), SCHERRER_K), rel=1e-12)
 
 
 def test_a_joint_fit_hands_histogram_0_its_own_floor_spelling():
@@ -344,12 +422,16 @@ def test_a_joint_fit_hands_histogram_0_its_own_floor_spelling():
 OUT = Path(__file__).parent / "output"
 
 
-def _lab6_size_and_strain_pattern() -> PatternData:
-    """LaB6 with a 400 Å Lorentzian domain, Δd/d = 1e-3, no Gaussian term."""
+def _lab6_size_and_strain_pattern(size_a: float | None = 400.0,
+                                  seed: int = 3) -> PatternData:
+    """LaB6 with a 400 Å Lorentzian domain, Δd/d = 1e-3, no Gaussian term.
+
+    ``size_a=None`` builds no size broadening at all."""
     lam = LAM_LONG
     truth = make_lab6()
     truth.phases[0].scale.value = 5e-4
-    truth.phases[0].lor_size.value = size_coefficient_for_size(400.0, lam)
+    truth.phases[0].lor_size.value = (
+        0.0 if size_a is None else size_coefficient_for_size(size_a, lam))
     truth.phases[0].lor_strain.value = strain_coefficient_for_microstrain(1e-3)
     ins = Instrument.debye_scherrer(wavelength=lam)
     ins.profile.w.value = 3e-4
@@ -362,15 +444,13 @@ def _lab6_size_and_strain_pattern() -> PatternData:
     model = compile_model(truth, ins, blank, mode="rietveld")
     table = ParameterTable(truth, ins)
     y = model.evaluate(table.decode(table.x0()))
-    y = np.random.default_rng(3).poisson(np.maximum(y, 1.0)).astype(float)
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
     return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
 
 
-@pytest.fixture(scope="module")
-def size_and_strain_fit():
-    """One LaB6 pattern with a 400 Å domain and Δd/d = 1e-3, refined."""
+def _size_and_strain_refinement(pattern, name):
+    """The module's three-stage fit of ``pattern``, plotted as ``name``."""
     lam = LAM_LONG
-    pattern = _lab6_size_and_strain_pattern()
     start = make_lab6()
     start.phases[0].scale.value = 5e-4
     ins2 = Instrument.debye_scherrer(wavelength=lam)
@@ -387,8 +467,78 @@ def size_and_strain_fit():
     ])
     result = ref.fit(pattern, plan=plan)
     OUT.mkdir(exist_ok=True)
-    result.plot(OUT / "wp1131_microstructure_fit.png")
+    result.plot(OUT / name)
     return ref, result
+
+
+@pytest.fixture(scope="module")
+def size_and_strain_fit():
+    """One LaB6 pattern with a 400 Å domain and Δd/d = 1e-3, refined."""
+    return _size_and_strain_refinement(_lab6_size_and_strain_pattern(),
+                                       "wp1131_microstructure_fit.png")
+
+
+def test_a_measured_size_prints_value_and_esd_as_before(size_and_strain_fit):
+    """WP-2232's other side: a width many esds above zero carries no bound,
+    and its row prints value(esd) exactly as before the rule."""
+    from rietx._display import _number
+    _, result = size_and_strain_fit
+    block = result.microstructure[0]
+    for name in ("lor_size", "lor_strain"):
+        term = block.term(name)
+        assert term.lower is None and term.upper is None
+    size = block.term("lor_size")
+    row = next(line for line in str(block).splitlines() if "lor_size" in line)
+    assert row.split() == ["phases.0.lor_size", _number(size.value, size.esd), "Å"]
+
+
+def test_a_size_near_no_broadening_prints_its_bound_and_runs_no_extra_solve(
+        monkeypatch):
+    """WP-2232 end to end: a specimen with no size broadening, freed.
+
+    On this seed the size coefficient lands 1.2 esds above zero, where
+    value ± esd reads 194 000 ± 162 000 Å.  The row prints the one-sided bound
+    instead.  The same fit with the rule switched off (z = 0, so c < z·σ_c
+    never holds) runs the same number of solves and forward evaluations: the
+    bound is read off the esd and costs the fit nothing.
+    """
+    import importlib
+
+    from rietx.model.forward import CompiledModel
+    # ``rietx.refine`` the attribute is the function; the module is the seat
+    refine_module = importlib.import_module("rietx.refine")
+
+    counts = {"solve": 0, "evaluate": 0}
+    solve, evaluate = refine_module.run_least_squares, CompiledModel.evaluate
+
+    def counted_solve(*a, **kw):
+        counts["solve"] += 1
+        return solve(*a, **kw)
+
+    def counted_evaluate(self, *a, **kw):
+        counts["evaluate"] += 1
+        return evaluate(self, *a, **kw)
+
+    pattern = _lab6_size_and_strain_pattern(size_a=None, seed=3)
+    monkeypatch.setattr(refine_module, "run_least_squares", counted_solve)
+    monkeypatch.setattr(CompiledModel, "evaluate", counted_evaluate)
+
+    _, result = _size_and_strain_refinement(pattern, "wp2232_size_bound_fit.png")
+    with_rule = dict(counts)
+    size = result.microstructure[0].term("lor_size")
+    assert result.status == "converged"
+    assert size.unavailable is None and size.value is not None and size.esd is not None
+    assert size.lower is not None and size.upper is None
+    row = next(line for line in str(result.microstructure[0]).splitlines()
+               if "lor_size" in line)
+    assert "≥" in row and "(" not in row, row
+
+    counts.update(solve=0, evaluate=0)
+    monkeypatch.setattr(microstructure_module, "BOUND_QUANTILE", 0.0)
+    _, off = _size_and_strain_refinement(pattern, "wp2232_size_bound_off_fit.png")
+    assert off.microstructure[0].term("lor_size").lower is None
+    assert counts == with_rule
+    assert with_rule["solve"] > 0 and with_rule["evaluate"] > 0
 
 
 def test_a_converged_fit_reports_a_domain_size_with_an_esd(size_and_strain_fit):

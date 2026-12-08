@@ -68,9 +68,10 @@ Stram & Lee 1994).
 - [x] Choose the rule by its kind (DESIGN.md § Rules 1 and 4) from the probe. The maintainer
       approves any new default and the reader-output change. — *2026-12-08: the brief is in that
       day's entry. Ruled the same day: option (d), no refits (second 2026-12-08 entry).*
-- [ ] Implement the chosen rule in `microstructure.py`. Where the width coefficient
+- [x] Implement the chosen rule in `microstructure.py`. Where the width coefficient
       c < 1.645 σ_c, a size prints as size ≥ Kλ/(c + 1.645 σ_c) and a strain as its matching
       upper bound, in place of value ± esd. The value and esd stay in their fields. No refit.
+      — *2026-12-08 (third): `MicrostructureTerm.lower`/`.upper`, `BOUND_QUANTILE`.*
 - [ ] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
       any threshold, and the reader-output diff (`python -m tests.reader_output`).
 
