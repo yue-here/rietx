@@ -2296,6 +2296,40 @@ class JointRefinement:
             if recorder is not None:
                 recorder.close()
 
+    # -- the single fit's body verbs a joint fit does not have (WP-2332) -----
+    def check_rigid_bodies(self, data: list[PatternData], **kw):
+        """Refused: :meth:`Refinement.check_rigid_bodies
+        <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
+
+        Its released arm holds each body's atoms near the template with bond
+        and angle restraints, and a joint fit refuses soft restraints.  Raises
+        ``NotImplementedError`` before any work, naming the single-pattern
+        route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no check_rigid_bodies: the check refits each "
+            "body against a released arm that bond and angle restraints hold "
+            "near its template, and a joint fit refuses soft restraints. Check "
+            "a body on one pattern: fit rx.Refinement(joint.fitted_structures[h], "
+            "joint.fitted_instruments[h]) to data[h], then call its "
+            "check_rigid_bodies(data[h]).")
+
+    def geometry(self, request=None):
+        """Refused: :meth:`Refinement.geometry <rietx.refine.Refinement.geometry>`
+        has no joint form.
+
+        Its esds would carry the joint covariance through one pattern's
+        table, which is not built, and a joint result carries no bonding
+        table.  Raises ``NotImplementedError`` before any work, naming the
+        single-pattern route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no geometry: a joint fit's distances and angles "
+            "would need the joint covariance carried through one pattern's "
+            "table, which is not built. Fit rx.Refinement("
+            "joint.fitted_structures[h], joint.fitted_instruments[h]) to "
+            "data[h] and call its geometry(); its esds are that pattern's alone.")
+
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
         """The :class:`~rietx.report.FitReport` for one pattern of the last fit.

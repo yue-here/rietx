@@ -39,6 +39,13 @@ here.
 - WP-1811 (bodies in a series) lists "Bodies in a joint fit (`multi.py`)" as a
   non-goal. No other open WP takes them.
 
+*Superseded in part, 2026-12-08 (checked at `9b9880b64`).* WP-2305 renamed
+`MultiHistogramRefinement` to `JointRefinement`, in `joint.py`, and a
+per-pattern path is scoped `pattern.N.`; read `multi.py` above as
+`joint.py`. PR #1643 (WP-2103) merged on 2026-12-07, so the joint class has
+`hold` and the tie verbs, and `test_the_joint_runner_refuses_a_partial_turn_too`
+now runs a held and a tied body to convergence. It checks no answer.
+
 **The census fix.** The issue proposes the census keys on what a helper
 returns (a list of `Diagnostic`) rather than on its name, so the next helper
 like this one is caught. A return annotation is the cheapest key that does
@@ -51,12 +58,6 @@ today, which tells a user nothing about joint fits. DESIGN-RULES.md Rule 4
 the argument and the fix. So each verb not built here is defined and raises
 `NotImplementedError` saying joint fits do not support it yet and what to do
 instead (fit the histograms separately, or the single-fit verb on one).
-
-### Inherited
-
-- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
-  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
-  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
 
 ## Non-goals
 
@@ -71,15 +72,27 @@ instead (fit the histograms separately, or the single-fit verb on one).
       `list[Diagnostic]`, and it fails if `_rigid_body_unsupported` is
       unplaced. A positive arm: a joint fit with a body whose turn moves only
       zero-occupancy atoms gets the finding naming the DOF.
-- [ ] The answer test: a body in a two-histogram joint fit runs to an answer,
+- [x] The answer test: a body in a two-histogram joint fit runs to an answer,
       with the body's anchors equal across the histograms' tables, and a
       positive arm that fails when one table's anchor drifts.
-- [ ] `check_rigid_bodies` and `geometry` on the joint class, or each refused
+- [x] `check_rigid_bodies` and `geometry` on the joint class, or each refused
       by name. Measure what each costs on the answer test before choosing.
-- [ ] `hold` and `tie` with bodies: if WP-2103 has merged, a test that holds
+      *Both refused (2026-12-08).* Runtime did not decide it: on the answer
+      test's body a single fit's `geometry()` took 0.04 s and
+      `check_rigid_bodies` 0.8 s. The check's released arm needs soft
+      restraints, which a joint fit refuses (WP-1995). `geometry` needs the
+      joint covariance carried through one pattern's table, and a joint
+      result carries no bonding table at all.
+- [x] `hold` and `tie` with bodies: if WP-2103 has merged, a test that holds
       and ties a body DOF in a joint fit; otherwise a refusal by name.
-- [ ] Skill: the joint-fit reference row says which body verbs a joint fit
+      *WP-2103 merged; tested.*
+- [x] Skill: the joint-fit reference row says which body verbs a joint fit
       has, or "none" if every verb is built.
+      *No row (2026-12-08).* The skill has no joint-fit reference row, and
+      each refusal's own message names the single-pattern route. CLAUDE.md
+      § Roadmap (WP-1338) puts guidance in the package's own output before a
+      reference row, since no upgrade leaves that stale. The manual's
+      `reference/joint.md` § Rigid bodies says which verbs a joint fit has.
 
 ## Acceptance
 
