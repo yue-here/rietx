@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — the size unit (PR #1942) and the hump-width guard on a bank (PR #2016) merged from outside; the bank hump's stored unit and nine other follow-ups remain
+Milestone: unscheduled · Status: 🔄 2026-12-08 — #2073 fixed and three small follow-ups done (PR #2107); the bank hump's stored unit waits on Yue; the reflection table, the TOFSource refusals, the ESD basis and Layer 0 remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-08 — was P3: #2073, every two-phase Rietveld fit of a bank raises building its result and no structure-free route exists on a bank; that item goes first, the rest (a stored label, text, views a bank fit lacks) each has a workaround
+Priority: P3 2026-12-08 — was P2 for #2073, which PR #2107 fixes; each item left (a stored label, the post-fit verbs, views a bank fit lacks) has a workaround
 
 ## Goal
 
@@ -101,16 +101,6 @@ pull `alpha1` down.
   the reader is a time-of-flight one, so Yue sent the call to Mike: "send this
   to mike if it's ToF". His answer was posted on #1980 that day. The form is
   Mike's, recorded there as "Ruled by Mike".
-- **2026-12-03, from the issue triage: #1981, the design record still fences
-  time-of-flight.** `docs/DESIGN.md` says "FPA/neutron/TOF fenced in v2"
-  (§ Scope discipline) and lists TOF under "What stays fenced" (the
-  2026-09-02 magnetic-fence entry). `docs/milestones/magnetic.md` says
-  "Neutron time-of-flight stays at v2+". What moved the gate is already
-  recorded in ROADMAP § v2+: decided 2026-09-24 (held until magnetic closes),
-  amended 2026-10-08 (T-1 cut as WP-1927) and 2026-11-11 (T-2/T-3, then T-5,
-  then T-6, each after the previous merge). The three sentences need a
-  pointer to those amendments, so that a reader of the design record does
-  not take the merged bank fit for a breach of the fence.
 - **2026-12-03, from the issue triage: #1982, Pawley and Le Bail on a bank.**
   A bank refuses both by name, so a bank user has no structure-free route.
   Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
@@ -118,26 +108,6 @@ pull `alpha1` down.
   (the 2026-12-03 triage batch). Not a task here: the answer names the rung
   that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
   ROADMAP § v2+ records the amended order.
-- **2026-12-08, from the issue triage: #2073, every two-phase Rietveld fit of a
-  bank raises while its result is built.** `refine._qpa_intensity_factor_diagnostics`
-  (WP-2107, ✅) reads the fitted range as `np.min(model.tt)` as soon as two phases
-  are measured, before it asks whether any phase carries an `intensity_factor`
-  equation, and `CompiledTOFModel.tt` refuses on a bank. A one-phase bank returns
-  early (`len(measured) < 2`), which is why every bank test, all silicon alone,
-  missed it. Reproduced at `be05e4760` (macOS arm64, `[dev]`) with the issue's own
-  two-silicon synthetic script: `ValueError: CompiledTOFModel.tt is a 2θ-only
-  accessor …` from `_build_result` → `_quantify_phases`. It is #1985's class (a
-  constant-wavelength read meeting a `CompiledTOFModel` after a converged bank
-  fit), and the post-fit-verb test below catches it on the same fixture if it
-  fits two phases. No workaround exists on a bank, since Le Bail and Pawley are
-  refused there, so this fold re-rates the WP to P2 and the item goes first. The
-  issue's acceptance: a two-phase bank fit returns with `qpa` filled, and the
-  constant-wavelength path is unchanged. Its first fix (return `[]` before
-  reading the range when no measured phase has the equation) is mechanical. Its
-  second branch, a bank phase that does carry `intensity_factor` (refuse in
-  words, or read the range in the bank's own d), is a time-of-flight design call
-  and goes to Yue (`docs/rulings.md`, 2026-12-04: "Other time-of-flight calls
-  still go to Yue").
 - **2026-12-08, from the issue triage: #2074, a free TOF rise rate walks to a
   switched-off exponential with no code.** The reporter's case: a five-bank GEM
   joint fit (private data) in which bank 6's `alpha1` reached 129 770 ± 1.1e11
@@ -211,6 +181,14 @@ pull `alpha1` down.
 
 ## Tasks
 
+- [x] **A two-phase bank fit returns its result (#2073, Inherited 2026-12-08).**
+      `_qpa_intensity_factor_diagnostics` reads the 2θ range only once a
+      measured phase carries an `intensity_factor` equation. The second
+      branch needs no new decision: `compile_tof_model` already refuses any
+      peak equation on a bank phase by name (WP-2107's refusal), so no bank
+      phase reaches the read. A test fits two phases on the synthetic bank,
+      checks the fractions against the generating scales, and makes the
+      refused call. *(2026-12-08, this WP's PR #2107.)*
 - [x] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
       a bank, by name, before any work. The stored-format change goes to the
       maintainer with its own diff. Help entry, audit row and the skill's
@@ -235,15 +213,26 @@ pull `alpha1` down.
       unit back for a phase's `lor_size` and `gauss_size` and left the hump.
       Write `µs` back on a bank hump the same way. The round-1 review of
       #2016 (follow-up 4) promised this item an owner here.
-- [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
+- [x] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
-- [ ] Three text trims (round 4 item 3, round 5 item 3):
+      *(Superseded 2026-12-08: already done by PR #1940, merged 2026-12-01,
+      before this WP was filed; `test_a_banks_summary_does_not_offer_to_draw_regions_it_has_none_of`
+      pins it.)*
+- [x] Three text trims (round 4 item 3, round 5 item 3):
       `SPECIMEN_ABSORPTION_TOF`'s suggestion without "nothing to do";
       `TOPAS_TOF_FLAG_HELD` naming `TOF_PV`'s two arguments once; the
       undeclared-basis refusal stating the Biso figure once. Each is reader
       output (`tests.reader_output`).
-- [ ] "where it needs giving" back into `reference/instrument.md`'s hump-width
+      *(The first and third landed in PR #1940. Its author could not find
+      the `TOPAS_TOF_FLAG_HELD` repeat; it was the parenthesis, which named
+      both arguments again for each of σ₁ and γ₁. Done 2026-12-08 here: the
+      coefficients are grouped by the names they follow, so each name
+      appears once.)*
+- [x] "where it needs giving" back into `reference/instrument.md`'s hump-width
       row if the page gains room (round 6 item 1). Declining it is an answer.
+      *(Declined 2026-12-08: the page's built twin measured 49 980 characters
+      at `1f9ea5d0c`, 20 under the 50 000 cap, and ", where it needs giving"
+      is 23. The `fwhm` help entry already says "give it"; `test_a_humps_units_are_stated_for_a_bank` pins it.)*
 - [ ] From WP-1927 § What T-1 leaves for T-2: `TOFSource.lines`,
       `primary_wavelength` and `wavelength_parameters` as properties that refuse
       by name; the `neutron_tof` capabilities note read from a registry rather
@@ -255,8 +244,11 @@ pull `alpha1` down.
       runs each post-fit verb on a fitted bank.
 - [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
-- [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
+- [x] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
       amendments (#1981, Inherited 2026-12-03).
+      *(2026-12-08: DESIGN.md § Scope discipline and its magnetic-fence entry,
+      and `milestones/magnetic.md`'s scope paragraph, each name the rungs as
+      cut one at a time and point at ROADMAP § v2+.)*
 - [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
       2026-12-04). The census and the region list run in the fit's own
       abscissa. The matching tolerance is read in units of the local FWHM.
@@ -283,6 +275,73 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-08** — A Rietveld fit of a time-of-flight bank with two or more
+  phases now returns its result with the weight fractions filled; before, every
+  such fit converged and then raised while its result was built (#2073). Three
+  smaller follow-ups are done or answered: a TOPAS import warning names each
+  refined argument once, the design record no longer reads as fencing the bank
+  fit it already ships (#1981), and the manual's hump-width row stays as it is
+  because the page has no room. One task waits on Yue: the unit a bank hump's
+  position and width are stored in. The rest of the list is larger work.
+  *Done.* `4792b4545`: `_qpa_intensity_factor_diagnostics` reads the 2θ range
+  only once a measured phase carries an `intensity_factor` equation; a test
+  fits two silicon phases on the synthetic bank and checks the fractions against
+  the generating scales (W₀ = S₀V₀/(S₀V₀ + S₁V₁), within 5e-3; measured 0.6382
+  against 0.6389, GoF 1.02, plot looked at), and it failed on the unfixed tree
+  with the issue's `ValueError`. `fa096c295` and `51a97a8af`: `TOPAS_TOF_FLAG_HELD`
+  groups the held coefficients by the names they follow, so TOF_PV's two
+  refined arguments appear once instead of three times. `1f9ea5d0c`: DESIGN.md's
+  two fence sentences and `milestones/magnetic.md`'s scope paragraph point at
+  ROADMAP § v2+'s dated amendments. `cb3713d62`: the manual row declined (the
+  `reference/instrument.md` twin measured 49 980 characters, 20 under the cap;
+  the phrase is 23). The `summary()` task and two of the three trims were
+  already done by PR #1940 (2026-12-01), before this WP was filed; ticked with
+  that note. Inherited entries for #2073 and #1981 removed, both now ticked
+  tasks.
+  *The class of #2073.* Every other `model.tt`, `tt_min`, `tt_max` and
+  wavelength read in `refine.py`'s result build already skips a bank
+  (`_is_tof`) or sits behind a feature a bank refuses. A probe fitted two and
+  three phases (one absent, held) with cell and Biso stages and ran `summary`,
+  `report`, `str(result)`, `write_qpa_table`, `parameters`, `geometry`,
+  `predict` and `plot(x_axis="tof")`: all run. `reflection_table` still raises
+  (#1985, this WP's own task, not touched here), and `profile_fraction`
+  refuses a bank by name, on purpose. Not generalised: no `_is_tof` skip in the
+  QPA finding, because a later rung that lets a bank evaluate a peak equation
+  should meet the read and decide it, rather than find the finding silently
+  absent (the code review's third finding, declined for that reason).
+  *Settled by Claude* (blind-checked; the checker agreed on all three).
+  (1) #2073's second branch, a bank phase carrying `intensity_factor`: no
+  decision is left, because `compile_tof_model` refuses any peak equation on a
+  bank by name before any work (WP-2107's refusal); the test makes that call.
+  The triage's "goes to Yue" rested on a premise the tree does not hold.
+  (2) The `TOPAS_TOF_FLAG_HELD` wording, under the reader-output delegation of
+  2026-11-22; the checker's wording nit was taken.
+  *Review.* `/code-review high --fix` found three nits: a name set met in two
+  orders made two groups (fixed), an absence assertion that could not fail
+  (removed), and the missing `_is_tof` skip above (declined).
+  *Measured.* Fast suite on `ab1fc1e94` (before the wording-only
+  `51a97a8af`; its file's 50 tests re-run after), `[dev]` venv, darwin/arm64,
+  alone on the machine through the serial queue: 17336 passed, 497 skipped,
+  31 xfailed. One test added: 0.36 s. `tests.reader_output` exits 0 (the
+  standard constant-wavelength fit is unchanged). Full suite not run: no
+  measured number moves.
+  *For Yue: the bank hump's stored unit.* On a bank a hump's `position` and
+  `fwhm` are in µs, but their stored `Parameter.unit` says `"deg"`, the schema
+  default. The task said to write µs back "the same way" as PR #1942 did for the
+  crystallite size. That mechanism does not transfer: the size write-back
+  relabels only a value that was zero, and leaves a non-zero size in the wrong
+  unit for the fit to refuse, while a hump's position and width are never
+  zero. So it needs a new design (set µs where a bank's hump is registered and
+  write it back whatever the value, or refuse a `"deg"` hump on a bank, which
+  would refuse every bank hump saved so far). It changes what a saved bank
+  instrument stores, and it widens the 2026-11-26 size ruling, so it goes to
+  Yue (`docs/rulings.md` § Triggers: other time-of-flight calls; a ruling
+  applies to its own case). Not built.
+  *Next.* Yue's answer on the hump unit, then the post-fit verbs on a bank
+  (#1985: the reflection table, the refinement CIF and `plot()`'s default
+  axis), then the `TOFSource` refusals and the `api-tof.md` placement. The
+  `ESD` basis is Mike's form; Layer 0 on a bank is Mike's to build.
 
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
   close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A

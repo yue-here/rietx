@@ -458,3 +458,20 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     assert "refines 2 names" in d.message
     assert "2 free parameters fewer" in d.message
     assert "larger space" not in d.suggestion
+    # round 4 item 3: both arguments feed σ and γ alike, so each is named
+    # once and the coefficients are listed bare
+    assert d.message.count("TOF_PV's FWHM") == 1
+    assert d.message.count("TOF_PV's Lorentzian fraction") == 1
+    assert "(sig1, gam1)" in d.message
+
+    # names feeding different coefficients: grouped, each name still once
+    (tmp_path / "mixed").mkdir()
+    model, bank = _bank(tmp_path / "mixed", phase=_PHASE + _SHAPE.replace(
+        "TOF_PV(@, 50, @, 0.3", "TOF_PV(@fw, 50, !lor, 0.3").replace(
+        "!a0, 20", "@a0, 20"))
+    diagnostics = []
+    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0,
+                         diagnostics=diagnostics)
+    (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
+    assert "sig1, gam1 from fw; alpha0, alpha1, beta0, beta1 from a0" in d.message
+    assert d.message.count(" fw") == 1 and d.message.count(" a0") == 1

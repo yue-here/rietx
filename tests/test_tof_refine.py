@@ -1410,6 +1410,54 @@ def test_a_declared_peak_equation_or_sharp_extra_peak_is_refused_on_a_bank():
     compile_tof_model(silicon(), ins, _blank_bank())
 
 
+def test_a_two_phase_bank_fit_returns_its_weight_fractions():
+    """#2073.  Every bank fit above is silicon alone, and the QPA finding on a
+    peak equation's ``intensity_factor`` returns early for one phase.  With
+    two phases it read the 2θ range first, and ``CompiledTOFModel.tt``
+    refuses, so every two-phase Rietveld fit of a bank raised while its
+    result was built.  It now reads the range only for a phase carrying the
+    equation, and a bank refuses that equation at compile (the second arm).
+
+    The fractions are checked against the generating scales: both phases are
+    Si with Z·M equal, so W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    def two_phase(s0=1.0, s1=1.0):
+        s = silicon()
+        s.phases.append(silicon(a=5.6575).phases[0].model_copy(
+            update={"name": "Si_b"}, deep=True))
+        s.phases[0].scale.value, s.phases[1].scale.value = s0, s1
+        return s
+
+    def ins():
+        out = bank()
+        out.background.coefficients[0].value = 40.0
+        return out
+
+    truth = two_phase(12.0, 6.0)
+    t = ParameterTable(truth, ins())
+    y = np.asarray(compile_tof_model(truth, ins(), _blank_bank())
+                   .evaluate(t.decode(t.x0())))
+    noisy = np.random.default_rng(1).poisson(np.maximum(y, 0)).astype(float)
+    data = _blank_bank().model_copy(update={"intensity": noisy.tolist()})
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "scale_bkg", ["phases.*.scale", "instrument.background.c*"])])
+    result = rx.Refinement(two_phase(), ins(), history=False).fit(data, plan=plan)
+
+    assert result.qpa is not None
+    w = [p.weight_fraction for p in result.qpa.phases]
+    v0, v1 = A_GEN ** 3, 5.6575 ** 3
+    assert w[0] == pytest.approx(12.0 * v0 / (12.0 * v0 + 6.0 * v1), abs=5e-3)
+
+    # the second arm: a bank phase carrying the factor never reaches the read
+    carrying = two_phase()
+    carrying.phases[1].peak_equations = [rx.PeakEquation(
+        target="intensity_factor", expression="p",
+        coefficients={"p": P(value=0.8)})]
+    with pytest.raises(ValueError, match=r"phases\.1 declares 1 peak equation"):
+        compile_tof_model(carrying, ins(), _blank_bank())
+
+
 def test_a_propagation_vector_is_refused_on_a_bank():
     """The bank builds no satellite list, so a k with no moment would be read
     by nothing and its ticks would be missing without a word; it is refused by

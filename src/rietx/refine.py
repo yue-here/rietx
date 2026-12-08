@@ -13158,6 +13158,10 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
     low.  The finding quotes the factor's range and mean over the phase's
     reflections in the fitted range on the primary line.  Silent with one
     phase in the analysis, whose fraction is 1 whatever its scale.
+
+    The 2θ range is read only once a phase carries the equation (#2073).  A
+    time-of-flight bank refuses ``tt``, and it refuses a peak equation at
+    compile (``compile_tof_model``), so on a bank no phase reaches that read.
     """
     import numpy as np
 
@@ -13165,12 +13169,15 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
                 if ip not in set(unmeasured)]
     if len(measured) < 2:
         return []
+    carrying = [ip for ip in measured
+                if (peq := model.phases[ip].peq) is not None
+                and peq.has("intensity_factor")]
+    if not carrying:
+        return []
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[Diagnostic] = []
-    for ip in measured:
+    for ip in carrying:
         cp = model.phases[ip]
-        if cp.peq is None or not cp.peq.has("intensity_factor"):
-            continue
         cell = model._phase_cell(ip, values)
         d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
         tt = np.asarray(tt_lines[0], dtype=np.float64)
