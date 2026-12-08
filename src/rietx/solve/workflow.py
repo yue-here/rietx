@@ -87,6 +87,7 @@ from ..crystallography.site_classes import site_assignments, site_classes
 from ..crystallography.symmetry import resolve_group
 from . import cluster as cl
 from . import tempering as tp
+from .cost import NAMED_REFLECTIONS
 from .engines import SolveSpec, register_engine, unit_seed
 from .moves import Clash, FreeSite, Radiation, Scattering, SearchSpace
 from .solution import (
@@ -270,8 +271,6 @@ def _group_phase(phase, group: str):
                             deep=True)
 
 
-#: How many reflections a list refusal names before it counts the rest.
-_NAMED = 5
 
 
 def _list_misfit(cost, phase, group: str) -> str | None:
@@ -330,8 +329,8 @@ def _list_misfit(cost, phase, group: str) -> str | None:
     missing = [h for h, orbit in zip(index, reflection_orbits(cand, index), strict=True)
                if not {tuple(x) for x in orbit} <= held]
     if missing:
-        names = ", ".join(reflection_label(h) for h in missing[:_NAMED])
-        more = len(missing) - _NAMED
+        names = ", ".join(reflection_label(h) for h in missing[:NAMED_REFLECTIONS])
+        more = len(missing) - NAMED_REFLECTIONS
         return (f"it allows {len(missing)} reflection(s) the list lacks over its d range "
                 f"({names}{f' and {more} more' if more > 0 else ''}), which "
                 f"{phase.space_group!r} extinguishes")
