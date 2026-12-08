@@ -975,10 +975,10 @@ def test_a_presets_null_closing_from_1_13_reads_auto_and_others_keep_it(
     doc_path = project.path / PROJECT_JSON
 
     def reopened(version: str, **plan_edit) -> rx.Project:
-        doc = json.loads(doc_path.read_text())
+        doc = json.loads(doc_path.read_text(encoding="utf-8"))
         doc["package_version"] = version
         doc["plan"].update({"closing_window_tol": None, **plan_edit})
-        doc_path.write_text(json.dumps(doc))
+        doc_path.write_text(json.dumps(doc), encoding="utf-8")
         return rx.Project.open(project.path)
 
     # lab_calibrate's own value is 1e-3, so its null was always a choice
