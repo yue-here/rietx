@@ -310,8 +310,9 @@ def _source_kinds() -> set[str]:
 
 def _compiled_for(kind: str):
     """The forward model's compile of one Si phase under a source of ``kind``."""
-    from rietx.model.forward_tof import compile_tof_model
     from test_tof_refine import bank
+
+    from rietx.model.forward_tof import compile_tof_model
 
     si = rx.Phase(name="Si", space_group="F d -3 m :2",
                   cell=rx.Cell(**{k: rx.Parameter(value=v) for k, v in zip(
