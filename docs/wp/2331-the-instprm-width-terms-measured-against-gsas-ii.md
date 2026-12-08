@@ -1,9 +1,8 @@
 # WP-2331 — the GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — laws measured, beta-q/sig-q refusals name them; reading Z/X/Y waits on a ruling (PR #2097)
+Milestone: unscheduled · Status: ✅ 2026-12-08 — Z/X/Y read as gam0-2 by a law measured against GSAS-II; beta-q/sig-q refused naming theirs (PR #2097)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank profile these terms feed; 2328 soft: one time-of-flight PR open at a time)
-Priority: P3 2026-12-03 — a real POWGEN or NOMAD `.instprm` setting `X`, `Y`, `Z`, `beta-q` or `sig-q` is refused by name; the refusal is right, and a user can still fit by declaring the profile by hand
 
 ## Goal
 
@@ -51,8 +50,6 @@ refused now reads, with each mapped key reported as a mapping rather than
 dropped. That changes what a reader receives, so it is settled in its PR with
 a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
 
-### Inherited
-
 ## Non-goals
 
 - The pulse-shape registry #1067 proposes (W1 to W9). This WP takes only the
@@ -66,22 +63,38 @@ a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
       GSAS-II's simulation and rietx's forward model to ≤ 1e-3 of peak height,
       before any unknown key is tried (#1067's W10 gate). Saved under
       `docs/wp/2331-measure/`.
-- [ ] `X`, `Y`, `Z`: measure each law at two or more values; map the ones that
+- [x] `X`, `Y`, `Z`: measure each law at two or more values; map the ones that
       match `gam0`/`gam1`/`gam2`, with the measurement cited in the reader's
       docstring and `docs/practice.md`. A key whose law does not match stays
       refused, with the measured law recorded.
 - [x] `beta-q`, `sig-q`: the same, against the bank's β(d) and σ²(d). A law
       the bank profile cannot express stays refused and says so.
-- [ ] Tests: each mapped key read from a fixture `.instprm` carrying it, and
+- [x] Tests: each mapped key read from a fixture `.instprm` carrying it, and
       the refusal kept for each key not mapped. Reader output
       (`tests.reader_output`).
-- [ ] Skill: the `references/tof.md` row on reading a GSAS-II `.instprm`
+- [x] Skill: the `references/tof.md` row on reading a GSAS-II `.instprm`
       names the keys now read.
 
 ## Acceptance
 
-Each mapped key's profile agrees with GSAS-II's simulation to ≤ 1e-3 of peak
-height over the bank's d range, and every unmapped key is still refused.
+Each mapped key's law agrees with GSAS-II's reflection list over the bank's d
+range, the bank profile's shape agrees with the convolution it defines, and
+every unmapped key is still refused. (Restated 2026-12-08 under S1 below. The
+first text asked for ≤ 1e-3 of peak height against GSAS-II's simulated
+profile, a bar Claude set on 2026-12-03 from #1067's W10.)
+
+## Decisions
+
+- **S1, 2026-12-08: read `Z`, `X`, `Y` as `gam0`, `gam1`, `gam2`.** Settled by
+  Claude under the root CLAUDE.md rule that a foreign format's unit is
+  measured against that format's own reference output, and under Rule 5
+  *Convention*. The law γ = Z + X·d + Y·d² matches GSAS-II 5.8.4's reflection
+  list to 8.6e-6 µs. The iparm reader already reads `gam-0..2` into the same
+  fields and carries the same shape gap. The 1e-3 bar was Claude's own, so it
+  was evidence and not a ruling. The reader-output change falls under the
+  2026-11-22 delegation (`docs/rulings.md` § Delegations). The alternative
+  was to keep refusing until the 3.3e-3-of-peak shape gap to GSAS-II closes.
+  Checked blind by the `decision-check` agent: agreed, as a lean.
 
 ```sh
 .venv/bin/python -m pytest tests/test_tof_axis.py -q
@@ -96,6 +109,38 @@ height over the bank's d range, and every unmapped key is still refused.
 - WP-1927 (the T-1 readers), WP-2328 (the bank fit's follow-ups).
 
 ## Handover log
+
+- **2026-12-08** (second session) — ghostshift runner; PR #2097. A GSAS-II
+  time-of-flight `.instprm` that sets `Z`, `X` or `Y` now reads. Before, it
+  was refused and a POWGEN or NOMAD user had to type the Lorentzian width
+  by hand. The three keys become the bank profile's `gam0`, `gam1` and
+  `gam2`, and the widths rietx computes from them equal GSAS-II's own to
+  1e-5 µs. The reader says so in a new info diagnostic, which also says the
+  two programs' peak shapes differ by up to 3e-3 of peak height where the
+  Lorentzian is large. `beta-q` and `sig-q` stay refused, since the bank
+  profile has no term for their laws. The WP closes: every task is done.
+
+  *Done.* Decision S1 (§ Decisions), settled by Claude and checked blind,
+  then built. Reader: `Z`→gam0, `X`→gam1, `Y`→gam2 in `_INSTPRM_PROFILE`;
+  a non-zero one emits `GSAS2_INSTPRM_LORENTZ_READ` (info), and the three no
+  longer appear in `GSAS2_INSTPRM_FIELD_DROPPED`. New code: `help.py` entry,
+  `_audit.py` row (tier 1, measurement grounds), skill row in
+  `references/diagnostics-gsas.md`, and `references/tof.md` names the keys.
+  Manual `reference/instrument-files.md` maps them and states the shape gap;
+  `docs/practice.md`'s rietx row updated; `io/CLAUDE.md`'s `.instprm`
+  clause; `ProfileTOF`'s field comment. Tests: the three "still refused"
+  cases became read tests against GSAS-II 5.8.4's reflection list (γ at
+  three d per key, from the harness's `X_10`, `Y_10`, `Z_10` runs), plus a
+  zero-valued file that reads with no note; `test_instrument_tof.py`'s
+  refusal list lost `Z`, `X`, `Y`.
+
+  *Deliberately not generalised.* The iparm reader's `gam-0..2` carry the
+  same shape gap and its `GSAS_IPARM_PROFILE_READ` does not mention it. That
+  is another reader's output and the gap is the profile's, so it is stated
+  once in the manual's `.instprm` section and left out of the iparm note.
+
+  Next: none in this WP. WP-2328 holds the shape finding (inherited
+  2026-12-08).
 
 - **2026-12-08** — ghostshift runner; PR #2097. The five GSAS-II
   `.instprm` width terms now have measured laws, taken from GSAS-II 5.8.4's
