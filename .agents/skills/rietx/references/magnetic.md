@@ -1,10 +1,10 @@
 # 7j. The magnetic family: a satellite, a stated moment and the child group it implies
 
-Load it when a magnetic `Diagnostic` fired — from `analyse_moments` on a fit's `FitReport.magnetic` rows, from `solve_magnetic`'s `MagneticSolution`, from `magnetic_supercell`'s returned statement, or from a magCIF/TOPAS/FullProf import — when you were handed a magnetic structure to read, or before you read `FitReport.satellites`.
+Load it when a magnetic `Diagnostic` fired — from `analyse_moments` on a fit's `FitReport.magnetic` rows, from `solve_magnetic`'s `MagneticSolution`, or from `magnetic_supercell`'s returned statement — when you were handed a magnetic structure to read, or before you read `FitReport.satellites`.
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
-The magnetic diagnostic family lives in this one file rather than in §7's tables (`references/diagnostics.md`; maintainer ruling, issue #286): one order-parameter question, one file. **The channel varies by table**, and each row says which:
+The magnetic diagnostic family lives in this file and `magnetic-interchange.md`, not in §7's tables (`references/diagnostics.md`; maintainer ruling, issue #286, and its approval of this split, PR #2063): one order-parameter question, kept out of §7. **The channel varies by table**, and each row says which:
 
 * **Moment codes** are about a refined moment (WP-1327) and ride on the report's `MomentEvidence` rows (`analyse_moments`, `FitReport.magnetic`); the **magnetic-width codes** (WP-1343) ride on `result.diagnostics`.
 * **Candidate codes** are not on `result.diagnostics` at all: they are on the `SupercellStatement` `magnetic_supercell` returns, because the question — does a Hermann-Mauguin symbol name the child group this cell carries — is settled before a fit exists, the same way a project reader's own codes are.
