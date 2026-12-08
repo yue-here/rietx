@@ -171,7 +171,14 @@ read here is an *observed* subset, not a specification:
   last three variance coefficients, used as written);
 * named but unmappable — ``beta-q``, ``sig-q``, ``Z``, ``X``, ``Y`` and the
   constant-wavelength names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted
-  only at exactly 0 (reported as dropped) and refused otherwise;
+  only at exactly 0 (reported as dropped) and refused otherwise.  Two of
+  these laws are now measured against GSAS-II 5.8.4's own simulation, which
+  is run and never read (WP-2331, ``docs/wp/2331-measure/``): ``beta-q``
+  adds beta-q/d² to β and ``sig-q`` adds sig-q·d to σ², and the bank profile
+  has a slot for neither, so their refusal says so.  ``Z``, ``X`` and ``Y``
+  measure as exactly γ's ``gam0``, ``gam1`` and ``gam2``; they stay refused
+  while the bank profile's Lorentzian shape and GSAS-II's differ by up to
+  3e-3 of peak height (the WP's handover);
 * observed metadata ``Bank``, ``fltPath``, ``Azimuth`` are reported as
   dropped;
 * **any other key is refused, spelled out** — never read as zero.
@@ -264,6 +271,14 @@ _INSTPRM_PROFILE = {"alpha": "alpha1", "beta-0": "beta0", "beta-1": "beta1",
                     "sig-0": "sig0", "sig-1": "sig1", "sig-2": "sig2"}
 #: Named in the documentation but with no d-law (or no TOF meaning) published.
 _INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "Z", "X", "Y", "SH/L", "Polariz.", "Lam")
+#: The two of those whose law was measured against GSAS-II 5.8.4's own
+#: simulation and has no slot in the bank profile (WP-2331,
+#: ``docs/wp/2331-measure/``: each key alone at two values, the law exact to
+#: 3e-16 of β and 2e-14 of σ² over d = 0.91-2.94 Å).
+_INSTPRM_MEASURED_NO_SLOT = {
+    "beta-q": ("β by beta-q/d²", "β = β₀ + β₁/d⁴ has no 1/d² term"),
+    "sig-q": ("σ² by sig-q·d", "σ² = sig0 + sig1·d² + sig2·d⁴ has no term in d"),
+}
 _INSTPRM_METADATA = ("Bank", "fltPath", "Azimuth")
 
 
@@ -1078,6 +1093,13 @@ def read_tof_instprm(path: str | Path, *,
     for key in _INSTPRM_ZERO_ONLY:
         if key in items:
             value = number(key)
+            if value != 0.0 and key in _INSTPRM_MEASURED_NO_SLOT:
+                law, lack = _INSTPRM_MEASURED_NO_SLOT[key]
+                raise ValueError(
+                    f"{path}: {key} is {value!r}: GSAS-II widens {law} "
+                    f"(measured against its own simulation), and this "
+                    f"package's bank profile {lack}, so a non-zero value is "
+                    f"refused rather than dropped")
             if value != 0.0:
                 raise ValueError(
                     f"{path}: {key} is {value!r}: its law is not published "

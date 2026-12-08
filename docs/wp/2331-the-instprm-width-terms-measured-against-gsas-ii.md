@@ -62,7 +62,7 @@ a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
 
 ## Tasks
 
-- [ ] The oracle harness: a known back-to-back `.instprm` round-trips through
+- [x] The oracle harness: a known back-to-back `.instprm` round-trips through
       GSAS-II's simulation and rietx's forward model to ≤ 1e-3 of peak height,
       before any unknown key is tried (#1067's W10 gate). Saved under
       `docs/wp/2331-measure/`.
@@ -70,7 +70,7 @@ a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
       match `gam0`/`gam1`/`gam2`, with the measurement cited in the reader's
       docstring and `docs/practice.md`. A key whose law does not match stays
       refused, with the measured law recorded.
-- [ ] `beta-q`, `sig-q`: the same, against the bank's β(d) and σ²(d). A law
+- [x] `beta-q`, `sig-q`: the same, against the bank's β(d) and σ²(d). A law
       the bank profile cannot express stays refused and says so.
 - [ ] Tests: each mapped key read from a fixture `.instprm` carrying it, and
       the refusal kept for each key not mapped. Reader output

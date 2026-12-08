@@ -726,6 +726,20 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## A GSAS-II time-of-flight `.instprm`'s width terms
+
+Measured 2026-12-08 for WP-2331 (issues #1979, #1067). The question: what d-law
+does GSAS-II give `X`, `Y`, `Z`, `beta-q` and `sig-q` on a time-of-flight bank?
+Its documentation names the keys and gives no law. GSAS-II 5.8.4 was run, never
+read: each key alone at two values on a simulated LaB6 bank, d from 0.91 to 2.94 Å,
+against GSAS-II's own reflection list (`docs/wp/2331-measure/`).
+
+| Program | What it does |
+|---|---|
+| rietx | Reads none of the five. `beta-q` and `sig-q` are refused naming the measured law and the missing bank-profile term. `Z`, `X`, `Y` are refused as before (`io/instrument_tof.py`, checked (source)) |
+| GSAS-II 5.8.4 | γ = Z + X·d + Y·d² in µs, exactly rietx's `gam0 + gam1·d + gam2·d²`; β gains beta-q/d²; σ² gains sig-q·d (each law to ≤ 2e-14 relative, checked (run)). Its function-3 profile and rietx's differ by up to 3.3e-3 of peak height where γ carries about 40 % of the width, at 0.27 Γ on the rising edge, with every width equal (checked (run)) |
+| FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
 ## A magCIF in a non-standard orientation
 
 Surveyed 2026-11-01 for WP-1918's decision on the 91 untabulated orientations, by a research

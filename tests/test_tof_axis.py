@@ -1149,11 +1149,31 @@ def test_a_nonzero_difb_round_trips(tmp_path):
         "drop it with nothing said")
 
 
-def test_a_gsas_ii_width_term_this_package_has_no_slot_for_is_refused_at_drift(tmp_path):
-    """Dropped at 0, refused away from it — the ``read_gsas_prm`` rule."""
-    p = tmp_path / "betaq.instprm"
-    p.write_text(INSTPRM.replace("beta-q:0.0", "beta-q:0.31"), encoding="utf-8")
-    with pytest.raises(ValueError, match="beta-q is 0.31"):
+@pytest.mark.parametrize("key, law", [
+    ("beta-q", r"β by beta-q/d².*no 1/d² term"),
+    ("sig-q", r"σ² by sig-q·d.*no term in d"),
+])
+def test_a_gsas_ii_width_term_this_package_has_no_slot_for_is_refused_at_drift(
+        tmp_path, key, law):
+    """Dropped at 0, refused away from it — the ``read_gsas_prm`` rule.
+
+    The refusal names the law measured against GSAS-II's simulation (WP-2331,
+    ``docs/wp/2331-measure/``) and the bank-profile term it would need.
+    """
+    p = tmp_path / "q.instprm"
+    p.write_text(INSTPRM.replace(f"{key}:0.0", f"{key}:0.31"), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{key} is 0.31: GSAS-II widens {law}"):
+        read_gsas2_instprm(str(p))
+
+
+@pytest.mark.parametrize("key", ["Z", "X", "Y"])
+def test_a_lorentzian_instprm_term_stays_refused_until_the_shape_agrees(tmp_path, key):
+    """``Z``, ``X``, ``Y`` measure as exactly ``gam0``, ``gam1``, ``gam2``
+    (WP-2331), but are not read while the bank profile's Lorentzian shape and
+    GSAS-II's differ by more than the 1e-3 round-trip bar."""
+    p = tmp_path / "xyz.instprm"
+    p.write_text(INSTPRM.replace(f"\n{key}:0.0", f"\n{key}:2.0"), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{key} is 2.0: its law is not published"):
         read_gsas2_instprm(str(p))
 
 
