@@ -70,6 +70,8 @@ it writes beside them.
 
 **Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an unresolved overlap, within one phase or between two. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
+**Where an extraction's reflections overlap.** `result.data_support.shells` splits the reflection count and the overlap-corrected count (Altomare 1995) by d, largest d first. `SolveCost.from_pawley(...).shells` carries the same table into a solve. Where a shell's effective count falls behind its count, the extraction could not split those intensities. A weak line beside a strong one lowers it too, and so does an exact coincidence (cubic (300)/(221)) at any resolution. It cuts no data.
+
 ## §3 rule 7 — what tying three oxygens actually bought
 
 A constraint *removes* a parameter and so raises the observation-to-parameter ratio. A restraint adds a weighted observation and leaves the count alone. The two cases worth reaching for are
