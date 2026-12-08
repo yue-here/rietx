@@ -229,7 +229,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -244,6 +244,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
