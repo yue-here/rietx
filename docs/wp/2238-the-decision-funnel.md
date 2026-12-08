@@ -257,7 +257,10 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [x] Rule 1's one-word replacement (part 3). *(Settled by Claude 2026-12-08, checked blind:
       not made. The ruling it served is Rule 1's last paragraph already.)*
-- [ ] The queue token (part 4), after measuring why the five went stale.
+- [x] The queue token (part 4), after measuring why the five went stale. *(Settled by Claude
+      2026-12-08, checked blind: not built. The 2026-11-21 list was never recorded; the
+      2026-12-08 count and causes are in that day's entry. WP-2005's and WP-2062's lines
+      corrected.)*
 - [x] The printout cap (part 6): `tests/reader_output.py --cap` in CI's lint job, a budget of lines and diagnostics read from the base.
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
@@ -266,9 +269,10 @@ The same reading covers the other tier-3 rows dated by a delegation
 ## Acceptance
 
 Measured a month after landing, against the baselines here: 47 consent lines pending,
-5 of 12 waits stale, 11 reversals in three weeks, root CLAUDE.md 995 lines. Items brought a
-week fall; the share answered without a request for background rises; the reversal rate on
-the audit sample stays under the pre-change rate; no wait is stale (a test).
+5 of 12 waits stale (2 of 16 on 2026-12-08), 11 reversals in three weeks, root CLAUDE.md
+995 lines. Items brought a week fall; the share answered without a request for background
+rises; the reversal rate on the audit sample stays under the pre-change rate. The stale-wait
+count is re-measured by hand: no signal a script can read caught a stale line (2026-12-08).
 
 ## Handover log
 
