@@ -180,6 +180,7 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.kind` | `"size"` or `"strain"` | which conversion produced `MicrostructureTerm.value`: a coherent domain size in ångströms, or a dimensionless Δd/d |
 | `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, so a row can be checked against `RefinementResult.parameters` without converting anything |
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
+| `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the source's longest declared line, and the Scherrer K, so a size can be rescaled to another convention |
 | `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent |
@@ -228,6 +229,21 @@ The two are read separately and compared through `PhaseMicrostructure.size_agree
 | `"no_wavelength"` | the source declares no emission line, so no size can be read; a strain has no wavelength in it and never says this |
 | `"not_measured"` | the coefficient has no esd, so `MicrostructureTerm.value` stands and `MicrostructureTerm.esd` does not: the parameter was never freed, its column measured nothing, or the result came from `rietx.replay` |
 | `None` | nothing is missing |
+
+### A width the data cannot tell from zero
+
+A size is one over its coefficient.
+Within an esd or two of zero, a symmetric value ± esd reaches sizes the data exclude and hides that the upper end is open.
+On SRM 660c, with the sample widths freed over the instrument fit, it read LaB6's size as 1.07 mm ± 163 mm.
+So where the coefficient lies under 1.645 of its own esds, the term carries a one-sided 95 % bound and prints it in place of the value and esd.
+A size reads as `MicrostructureTerm.lower` and prints as `≥` and the bound in Å.
+A strain reads as `MicrostructureTerm.upper` and prints as `≤` and the bound.
+[A width the data cannot tell from zero](../theory/microstructure.md#a-width-the-data-cannot-tell-from-zero) states the rule as equation {eq}`ms-width-bound`.
+
+`MicrostructureTerm.value` and `MicrostructureTerm.esd` keep their numbers, so nothing a caller already reads moves.
+A coefficient on its floor still says `"at_zero"`, and carries the bound too where the fit gave it an esd.
+The bound is read off the esd, and no refit runs.
+`Refinement.profile_interval` gives the same kind of bound from the data's χ², for a caller who will pay its refits.
 
 ### Size in a joint fit
 
