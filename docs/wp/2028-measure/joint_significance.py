@@ -10,14 +10,16 @@ the scale's marginal z off the joint normal matrix at unit weights.  Before,
 it read the screen alone.  Each dataset is fitted twice on the current tree:
 
 * ``aligned``: the default.
-* ``screen``: ``_joint_answer_significance`` patched to return the screen, the
-  pre-C10 reading at both the answer and the next stage's start.
+* ``screen``: ``_joint_answer_significance`` patched to return the screen,
+  and ``_hold_unsupported_phases_multi`` called with no ``prior``: the pre-C10
+  reading at both the answer and the next stage's start.  C10's other change,
+  the instrument ``tried`` prior, runs in both arms.
 
 Datasets, the three WP-2028's Context names:
 
 * ``lab6``: ``tests/test_multi_histogram.py``'s LaB6 pair (0.4139 and
-  0.7107 Å), ``mccusker_default``, and the same pair with every phase path
-  declared per pattern.
+  0.7107 Å), ``mccusker_default`` and ``mccusker_structural``, and the same
+  pair with every phase path declared per pattern.
 * ``blank``: #481's seed-107 blank frame twice
   (``tests/test_joint_phase_significance.py``), shared and per pattern,
   ``mccusker_default`` as a caller runs it.
@@ -39,6 +41,7 @@ import dataclasses
 import importlib.util
 import os
 import platform
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -50,6 +53,7 @@ import numpy as np  # noqa: E402
 
 import rietx as rx  # noqa: E402
 from rietx import joint  # noqa: E402
+from rietx.model.forward import PHASE_SUPPORT_SIGMA  # noqa: E402
 from rietx.optimize.statistics import data_support, structural_free_paths  # noqa: E402
 
 SUPPORT_CODES = ("PHASE_UNCONSTRAINED", "PHASE_HELD_IN_PATTERNS",
@@ -70,6 +74,7 @@ class Arm:
 
     def __enter__(self):
         self._saved = joint._joint_answer_significance
+        self._saved_hold = joint._hold_unsupported_phases_multi
         inner = self._saved if self.name == "aligned" else _screen_only
 
         def spy(models, mtable, outcome, held, reach, backend, **kw):
@@ -80,10 +85,19 @@ class Arm:
             return out
 
         joint._joint_answer_significance = spy
+        if self.name != "aligned":
+            hold = self._saved_hold
+
+            def screen_start(*args, **kw):
+                # pre-C10, a stage's start read the screen alone: no prior
+                return hold(*args, **{**kw, "prior": None})
+
+            joint._hold_unsupported_phases_multi = screen_start
         return self
 
     def __exit__(self, *exc):
         joint._joint_answer_significance = self._saved
+        joint._hold_unsupported_phases_multi = self._saved_hold
 
 
 def fit(arm: str, make, patterns, **fit_kw) -> dict:
@@ -127,7 +141,7 @@ def report(label: str, run: dict) -> None:
           f"structural free per pattern {run['struct']}")
     if run["support"]:
         sp = run["support"]
-        print(f"    task 8: (a) per pattern {[round(x, 2) for x in sp['a']]}; "
+        print(f"    task 8: (a) per pattern {[None if x is None else round(x, 2) for x in sp['a']]}; "
               f"(c) Σ M_ind over {sp['n_joint']} joint columns {sp['c']:.2f}")
     for k, st in enumerate(r.stages):
         if st.held or st.released or st.collapsed:
@@ -135,16 +149,17 @@ def report(label: str, run: dict) -> None:
                   f"{len(st.released)}, collapsed {len(st.collapsed)}")
     rec = run["record"]
     if rec:
-        # per stage answer: the smallest (screen, z) over patterns, per phase
+        # per reading, in call order (a stage that solves twice reads twice):
+        # the smallest (screen, z) over patterns, per phase
         for k, row in enumerate(rec):
             cells = []
             for ip in range(len(row[0])):
                 s = min(p[ip][0] for p in row)
                 z = min(p[ip][1] for p in row)
                 cells.append(f"p{ip} {s:.3g}/{z:.3g}")
-            n_below = sum(1 for p in row for ip in range(len(p)) if p[ip][1] < 3.0)
-            print(f"    answer {k}: min screen/z {'; '.join(cells)}; "
-                  f"{n_below} (pattern, phase) below 3σ")
+            n_below = sum(1 for p in row for ip in range(len(p)) if p[ip][1] < PHASE_SUPPORT_SIGMA)
+            print(f"    reading {k}: min screen/z {'; '.join(cells)}; "
+                  f"{n_below} (pattern, phase) below {PHASE_SUPPORT_SIGMA:g}σ")
     for d in r.diagnostics:
         if d.code in SUPPORT_CODES:
             print(f"    {d.code} value={d.value!r} where={_short(d.where)}")
@@ -263,7 +278,8 @@ def ramp() -> None:
 
 def main() -> None:
     which = sys.argv[1:] or ["lab6", "blank", "ramp"]
-    head = os.popen("git -C " + str(REPO) + " rev-parse --short HEAD").read().strip()
+    head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
+                          capture_output=True, text=True).stdout.strip()
     print("WP-2028 task 4: the joint significance test against the screen alone")
     print(f"machine   {platform.system()} {platform.machine()}, {os.cpu_count()} CPUs, "
           f"python {platform.python_version()}, numpy {np.__version__}")

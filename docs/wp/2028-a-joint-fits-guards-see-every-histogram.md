@@ -70,8 +70,8 @@ entry a column reaches in its own histogram, and joint stages write
    the patterns `_unseen` holds.
    *Superseded, 2026-12-08:* the choice was taken by WP-2003 C10 q2 (a),
    ruled by the maintainer 2026-11-03 and landed as `5ac0a8aff`. The joint
-   hold reads `joint._joint_answer_significance` (`joint.py:650`), and
-   `_joint_unsupported_phases`' docstring (`joint.py:561-567`) declares it.
+   hold reads `joint._joint_answer_significance` (`joint.py:652`), and
+   `_joint_unsupported_phases`' docstring (`joint.py:563-569`) declares it.
    Histograms combine through the joint covariance's own marginal: each
    pattern keeps the smaller of its own screen and the scale's marginal z off
    the joint normal matrix at unit weights. Task 4's measurement records
@@ -112,8 +112,9 @@ entry a column reaches in its own histogram, and joint stages write
    definition, and calls it "WP-1341's territory". 1341 closed without a definition.
    Three more comments name WP-1341 as the owner of future work: `multi.py:411`,
    `:1920` and `:1923`.
-   *Superseded, 2026-12-08:* decided. Task 8's measurement on #1124 found each
-   candidate ratio firing only where it is wrong, and the triage reply there
+   *Superseded, 2026-12-08:* decided. Task 8's measurement on #1124 found two
+   candidate ratios warning on fits the other patterns support and the third
+   over-counting repeats of one radiation, and the triage reply there
    (2026-10-31, a settlement by Claude) took none. PR #1277 wrote the reason into the scope
    row and re-pointed the comments. The module is now `joint.py`
    (`DIAGNOSTIC_SCOPES['_data_support_diagnostics']`, `joint.py:302`).
@@ -216,7 +217,7 @@ that caveat until 1421 lands.
       (`phases.0.atoms.0.dof.*`) that frees nothing, through
       `refine._site_glob_diagnostics`. The joint fit does not:
       `DIAGNOSTIC_SCOPES` still files that helper `ABSENT`, waiting on PR #1270
-      (`joint.py:429`). #1270 merged 2026-11-02, so this is unblocked. Give the
+      (`joint.py:431`). #1270 merged 2026-11-02, so this is unblocked. Give the
       site builder the literal one's `canonical` argument and call it per
       pattern beside `_joint_fixed_literals`. Check first that a site glob
       matching nothing anywhere cannot also draw `STAGE_FREED_NOTHING`. It adds
@@ -233,7 +234,7 @@ that caveat until 1421 lands.
 - [ ] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
       CuCr2O4 ramp, 2026-11-17). That entry said a held declared-common width
       term was named by no code. Stale since WP-2225 (PR #1722): the joint
-      path calls `_instrument_width_held_diagnostics` (`joint.py:3320`). What
+      path calls `_instrument_width_held_diagnostics` (`joint.py:3321`). What
       remains is a test gap: `tests/test_width_twin_hold.py` exercises only
       `_hold_width_twins_multi`, never the code on a joint result.
 - [ ] Two texts beside the joint cone and texture holds (from WP-2239, PR
