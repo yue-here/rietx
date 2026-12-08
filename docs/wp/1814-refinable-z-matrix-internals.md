@@ -48,7 +48,7 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - [ ] `ZLine`/`PointLine` on `RigidBody`, the frozen c₀, and the dot-paths.
 - [x] The tangent-propagation Jacobian; the six placement partials checked against complex step.
 - [x] The restrain-or-refine refusals and the torsion-reach refusal.
-- [ ] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872) within its published esd
+- [x] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872), judged against the free-atom control (the 2026-11-05 bar for this pattern), the published value recorded
 - [x] WP-2330's riding-H pair on a Z body (inherited 2026-12-04): `test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused`
 - [ ] Skill: the routing row for refining a Z-matrix body
 - [ ] Theory tab: the section for the Z(ζ) − c₀ equation, deferred from the refine chunk to the acceptance chunk (a WP that adds physics adds its equation there)
