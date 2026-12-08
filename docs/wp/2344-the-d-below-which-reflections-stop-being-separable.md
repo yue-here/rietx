@@ -1,6 +1,6 @@
 # WP-2344 — the d below which reflections stop being separable, reported beside an extraction
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by ghostshift runner MacBook-Air-9db21f
 Track: Render what the fit already knows
 Depends on: — (1997 soft: the `SolveCost` it would also report on)
 Priority: P3 2026-12-08 — a report over quantities the fit already computes; today a user works the d out by hand from the profile widths
