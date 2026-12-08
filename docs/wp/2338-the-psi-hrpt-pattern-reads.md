@@ -91,7 +91,7 @@ maintainer's per-release reading (`python -m tests.reader_output`).
 - [x] Tests: the real or synthetic fixture in `test_readers_robust.py`, a 2n-mismatch refusal,
       a file with and without the trailing `key=value` lines; obs plot of the read pattern to
       `tests/output/`.
-- [ ] Skill: none expected, since `read_pattern` dispatches on content and the refusal names
+- [x] Skill: none expected, since `read_pattern` dispatches on content and the refusal names
       the cause; say so or add the row.
 
 ## Acceptance
