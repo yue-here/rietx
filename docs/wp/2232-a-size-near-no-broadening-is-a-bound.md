@@ -93,6 +93,33 @@ coefficient interval reaches 0 prints as a lower bound.
 
 ## Handover log
 
+- **2026-12-08 (registration)** — the coverage probe, registered before its first replicate
+  ran. Premises checked against `d333e88d9`: `_reading` still returns value ± one-parameter esd
+  above the floor (now `microstructure.py:91-108`), no surface reads a near-zero width as a
+  bound, and `profile_interval` is at `refine.py:5294`, `parameter_interval.py:403`.
+  - *Family.* LaB6 (`tests.test_schemas.make_lab6`), Cu Kα1 1.5406 Å, Debye-Scherrer,
+    15-90° 2θ at 0.01°, scale 2e-4, Chebyshev background (60, −8, 2), Poisson counts. Instrument
+    U = V = X = 0, W = 4e-3 deg² (Gaussian FWHM 0.063°), Y = 0.02°. Two cells of truth, each
+    one coefficient alone: `lor_size` = 1.0e-3° (L = 7.99 µm, about 2 esd above the floor in a
+    pilot) and `lor_strain` = 2.5e-3° (Δd/d = 2.2e-5, about 2 esd). The fit frees scale,
+    background and that one coefficient (seed 1e-3); the cell is held at truth.
+  - *Models.* Correct: the fit's instrument is the truth's. Misspecified: the fit's instrument
+    FWHM is 30 % too large (W × 1.69, Y × 1.3), so the sample term must give width back.
+  - *Replicates.* N = 200 per cell, seeds 1000-1199 (size) and 2000-2199 (strain), the same
+    patterns under both models. Four cells.
+  - *Rules compared, all at 95 %.* (a) Delta: value ± 1.96 × the reported esd, as
+    `MicrostructureTerm` gives it; a row reading `at_zero` has no interval and counts as a
+    miss, reported beside the count. (b) Profile: `Refinement.profile_interval` as shipped
+    (two-sided at Δχ² 3.84·χ²_red·f², one-sided at 2.71 on a floored row), mapped to the size
+    through L = Kλ/c. (c) Bound: where the data cannot exclude no broadening (a floored row, or
+    the 90 % two-sided profile's lower side reaching 0, i.e. Δχ²(c = 0) < 2.71·χ²_red·f², the χ̄²
+    cut of Self & Liang), report c ≤ the one-sided upper end (Δχ² 2.71), so a size ≥ Kλ/c_up and
+    a strain ≤ its value there; elsewhere report (b).
+  - *Read.* Coverage of the truth per rule and cell, with its 95 % binomial band
+    (0.92-0.98 at N = 200), and the fraction of replicates where (c) reads as a bound. The
+    acceptance cell is (c) on the correct model; the misspecified cells are stated beside it.
+  - *Probe.* Maintainer-local, `~/.cache/ghostshift/rietx/wp-2232/probe/` (`family.py`
+    sha256 `1f15b37f33ca…`, `run.py` `93d84d70d65b…`), a plot per replicate under `plots/`.
 - **2026-11-21** — created from the maintainer's review of the width parametrisation
   (PR #1743). No open WP owns a derived size or strain near zero: WP-2060, now closed, left
   widths with the flag alone after its width coverage cell, and WP-2061 owns the hkl-dependent
