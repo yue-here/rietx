@@ -54,7 +54,7 @@ shows the solve degrades when low-d data are kept (the issue's own fence).
 
 - [x] The per-reflection Altomare fraction exposed beside `M_ind`, and binned
       by d; or, if it fails the issue's acceptance, the measured reason to depart
-- [ ] The table on a Pawley and a Le Bail result and on a `SolveCost`
+- [x] The table on a Pawley and a Le Bail result and on a `SolveCost`
 - [ ] Tests: the table equals a brute-force computation over the reflection
       list on a public pattern; a simulated small cell with narrow peaks shows
       no overlap in any bin; every fitted number is identical with and without
