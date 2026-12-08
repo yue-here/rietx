@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Depends on: —
-Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 and D7 ruled 2026-12-07, so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
+Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
 ## Goal
 
@@ -190,8 +190,9 @@ Occupancy, a free wavelength, rigid-body rows, named variables are placed by no 
 `2341-design/practice-draft.md`, to be moved into `docs/practice.md` by task A1. In TOPAS,
 GSAS-II and FullProf the user's mark lives in the model file and no step of the program frees
 a parameter the user fixed. GSAS-II and FullProf deliver a loaded calibration fixed. MAUD's
-wizard re-frees user fixes, as rietx does today. No surveyed program has a plan that rewrites
-user flags, so the third value is rietx's own need. The stage order is McCusker et al. (1999).
+wizard re-frees user fixes, as rietx does today, and records nothing. Apart from that wizard,
+no surveyed program has a plan that rewrites user flags, so the third value is rietx's own
+need. The stage order is McCusker et al. (1999).
 RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 (`docs/practice.md` § A stage that fixes a parameter).
 
@@ -489,12 +490,10 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       and a trial asked to scan a row the caller fixed refuses, naming `set_vary`.
 - [ ] A10. Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
       10.251394(20)). A row set to refine that the plan lacks is refused before any work, and the message
-      names the row and the fix (D1, ruled). The join rule on
-      the nine `late_join.py` cases with placement taken from the registry, plus one
-      magnetic preset with an extra, one out-of-order custom plan, and one extra occupancy:
-      each must return to its shipped-start answer from the rough starts, or the case is
-      brought to Yue. A model's `vary=True` counts in `run_stage` whether or not another
-      verb ran first. Obs/calc/diff PNGs to `tests/output/`, looked at.
+      names the row and the fix (D1, ruled), under a Rietveld preset, a magnetic preset and a
+      custom plan. No join rule exists, so none is tested. A model's `vary=True` counts in
+      `run_stage` whether or not another verb ran first. Obs/calc/diff PNGs to
+      `tests/output/`, looked at.
 - [ ] A11. Help entries, `capabilities()`, the `_audit` table, the manual's parameter-table
       and fit pages and its API-coverage partition, the release note, `docs/rulings.md`, and
       root CLAUDE.md § A hold rewritten as the new rule.
@@ -578,9 +577,17 @@ measured number.
     strain-surface WP-2340 for a repair it does not owe.
   - **For the shift lead.** Memory note `refine-flag-design-open.md` names the old number and
     branch: repoint it to WP-2341 and branch `wp2341-refine-flag-rulings`.
+  - **Review** (`/code-review high`, 8 findings, 5 applied). Task A10 rewritten to D1's
+    ruling: the refusal test under a Rietveld, a magnetic and a custom plan, and no join rule
+    to test (the 12-07 entry's "still to rewrite" is now done). The Priority line says only
+    D6 call 2 was ruled. § Practice no longer contradicts its MAUD sentence. `late_join.py`'s
+    docstring now says what it compares and what it cannot see, and its stage copies use
+    `dataclasses.replace` (checked to build the same stages, so `late_join.txt` still
+    matches). Declined: changing what `worst()` compares (rows missing from one run, DOF
+    rows), since the recorded output would no longer match the script; and the stale
+    pointers in `2341-design/refine-flag-design.md`, a dated copy of the 12-06 write-up.
   - **Next.** Yue rules D4(b) and D5 (§ For the maintainer); neither blocks part A. Part A
-    starts with task A1, and A10's sentence on the nine `late_join.py` cases is rewritten
-    first, since no join rule exists to test (12-07 entry).
+    starts with task A1.
 - **2026-12-08 (D2's second half, decisions session; reconstructed post hoc)** — Commit
   `7d91f6d02` recorded Yue's "Imported only" ruling on D2's second half: a plan replaces
   flags that arrived from a file, and a fix set in rietx holds through any plan. It rewrote

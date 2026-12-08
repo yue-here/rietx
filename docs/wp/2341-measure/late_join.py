@@ -8,10 +8,21 @@ three-valued switch does not exist yet:
               (RefinementPlan.mccusker_structural) puts it
   last stage  every extra is freed together in one stage after the plan's last
 
-Same model, same start, same final free set in all three.  The reference for
-each (case, start) is the "own place" run, which is what a staged plan written
-by hand in the standard order does.
+Same model, same start, same final free set in all three.  Each row's "worst"
+column compares the run with the "own place" run from the same start, so the
+"own place" rows read 0.00 by construction.  The "against its shipped-start
+run" lines compare each rough start's "own place" run with the shipped
+start's.  The WP's reference (the three rules' common answer from the shipped
+start) is reached through those two comparisons.
+
+worst() looks only at paths both runs report, so a row that leaves
+RefinementResult.parameters in one run (a held phase, WP-1999) is not counted.
+It also compares coordinate DOF rows, which CLAUDE.md says a judgement across
+fits should skip; no reported worst path is one.
+
+Run from the repository root (it imports from examples/).
 """
+import dataclasses
 import sys
 import time
 import warnings
@@ -37,7 +48,8 @@ BISO = S("biso", ["phases.*.atoms.*.biso"])
 
 
 def copy(stage):
-    return S(stage.name, list(stage.turn_on))
+    return dataclasses.replace(stage, turn_on=list(stage.turn_on),
+                               turn_off=list(stage.turn_off))
 
 
 def plans(base, extras, after):
@@ -45,7 +57,7 @@ def plans(base, extras, after):
     own stages follow; None appends them."""
     globs = [g for e in extras for g in e.turn_on]
     one = [copy(s) for s in base]
-    one[0] = S(one[0].name, list(one[0].turn_on) + globs)
+    one[0] = dataclasses.replace(one[0], turn_on=list(one[0].turn_on) + globs)
     own = [copy(s) for s in base]
     at = len(own) if after is None else [s.name for s in own].index(after) + 1
     own[at:at] = [copy(e) for e in extras]
