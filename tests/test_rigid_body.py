@@ -1393,6 +1393,27 @@ def test_a_joint_fit_names_a_body_dof_the_patterns_cannot_see():
     assert result.parameter("phases.0.rigid_bodies.0.origin.dof.0").stderr is not None
 
 
+def test_a_per_pattern_body_turn_is_named_and_held_in_its_own_pattern():
+    """A turn declared per pattern: one direction of pattern 1's measured
+    nothing, so the finding names ``pattern.1.…`` and nothing of pattern 0.
+    Holding that one direction would leave two of three free, so the
+    suggestion names the whole turn, and names pattern 1's alone, since a
+    bare glob would hold pattern 0's turn too, which its data measure."""
+    import rietx as rx
+    from rietx.joint import JointRefinement, _rigid_body_once
+
+    joint = JointRefinement(body_structure(Q_TRUE), [INS, MO],
+                            declare=rx.Declaration(per_pattern=[f"{ROT}.*"]))
+    mt = joint.mtable
+    mt.set_vary(BODY_GLOBS, True)
+    per_esds = [dict.fromkeys(t.free_paths, 1e-3) for t in mt.tables]
+    del per_esds[1][f"{ROT}.0"]
+    (found,) = _rigid_body_once(mt, per_esds)
+    assert found.where == [f"pattern.1.{ROT}.0"]
+    assert found.message.endswith("(pattern 1)")
+    assert f"(pattern.1.{ROT}.*) with JointRefinement.hold" in found.suggestion
+
+
 def test_a_joint_fit_holds_and_ties_a_body_turn():
     """The joint fit's ``hold`` and ``tie_equal`` (WP-2103) on a body's
     rotation: held, the body keeps its starting orientation and the plan

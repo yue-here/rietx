@@ -4000,10 +4000,11 @@ def _rigid_body_once(mtable, per_esds) -> list[Diagnostic]:
     :func:`_occupancy_once`'s shape.  A body DOF is the structure's, so a
     shared one is one finding named bare; one made per pattern
     (``Declaration.per_pattern``) is a finding per pattern whose column
-    measured nothing, named ``pattern.h.…``.  ``per_esds`` are each
-    pattern's physical esds off its slice of the joint covariance, where an
-    unmeasured column is absent; the caller asks only when there is a
-    covariance, as the single fit does.
+    measured nothing, named ``pattern.h.…``, with the turn its suggestion
+    names to hold scoped the same way, since a bare glob holds every
+    pattern's copy.  ``per_esds`` are each pattern's physical esds off its
+    slice of the joint covariance, where an unmeasured column is absent; the
+    caller asks only when there is a covariance, as the single fit does.
     """
     seen: dict[tuple[str, ...], Diagnostic] = {}
     for h, table in enumerate(mtable.tables):
@@ -4014,8 +4015,13 @@ def _rigid_body_once(mtable, per_esds) -> list[Diagnostic]:
                 message = d.message
                 for bare, scoped in zip(d.where, where, strict=True):
                     message = message.replace(bare, scoped, 1)
+                # phases.<i>.rigid_bodies.<k>, the base the advice names
+                turn = ".".join(d.where[0].split(".")[:4]) + ".rotation."
+                suggestion = d.suggestion.replace(
+                    f"{turn}*", _specimen_path(mtable, h, f"{turn}0")[:-1] + "*")
                 d = d.model_copy(update={"where": where,
-                                         "message": f"{message} (pattern {h})"})
+                                         "message": f"{message} (pattern {h})",
+                                         "suggestion": suggestion})
             seen.setdefault(tuple(where), d)
     return list(seen.values())
 
