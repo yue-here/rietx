@@ -486,6 +486,10 @@ def test_fewer_reflections_than_shells_gives_one_shell_each():
     assert [(s.d_res_low, s.n_unique_reflections, s.n_effective_observations)
             for s in shells] == [(3.0, 1, 0.5), (2.0, 1, 0.0), (1.0, 1, 1.0)]
     assert effective_shells(np.array([]), np.array([])) == []
+    with pytest.raises(ValueError, match="n_shells"):
+        effective_shells(np.array([1.0]), np.array([1.0]), n_shells=0)
+    with pytest.raises(ValueError, match="one entry per reflection"):
+        effective_shells(np.array([1.0, 2.0]), np.array([1.0]))
 
 
 @pytest.fixture(scope="module")
@@ -502,6 +506,7 @@ def nac_extractions():
     return out
 
 
+@pytest.mark.xdist_group("data-support-nac-extractions")
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
 def test_an_extraction_and_its_solve_cost_carry_the_shells(nac_extractions, mode):
     """Issue #2078's placement: on the extraction's result, and on the

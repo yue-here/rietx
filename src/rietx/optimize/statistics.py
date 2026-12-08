@@ -1728,6 +1728,12 @@ def effective_shells(d: np.ndarray, fraction: np.ndarray, *,
     """
     d = np.asarray(d, dtype=np.float64)
     fraction = np.asarray(fraction, dtype=np.float64)
+    if int(n_shells) < 1:
+        raise ValueError(f"n_shells must be at least 1, got {n_shells!r}")
+    if d.shape != fraction.shape:
+        raise ValueError(
+            f"d and fraction must be one entry per reflection, got shapes "
+            f"{d.shape} and {fraction.shape}: pass effective_fractions' pair")
     if not len(d):
         return []
     order = np.argsort(-d, kind="stable")

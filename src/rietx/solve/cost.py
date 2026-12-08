@@ -642,8 +642,10 @@ class SolveCost:
         # the extraction's own shells, read and never recomputed: the cost's
         # compile carries dummy-atom intensities, and the fraction is a
         # comparison of intensities (WP-2344)
+        # copied, so an edit to the cost's table cannot reach the result's
         support = result.data_support
-        cost.shells = None if support is None else support.shells
+        cost.shells = (None if support is None or support.shells is None
+                       else [s.model_copy() for s in support.shells])
         return cost
 
     @classmethod
