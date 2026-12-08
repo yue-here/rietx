@@ -882,25 +882,34 @@ def _stated_group_size(tag: str, stated: str) -> str:
 
 
 def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
-    """Raise where the file states its structure in a **supercell** of the parent.
+    """Raise where the file states its structure in a cell that is not the
+    parent's, or states a k ≠ 0 in the parent cell, naming which case it is.
 
-    This is the k ≠ 0 case, and the refusal is a statement about WP-1327's
-    model rather than about magCIF.  A supercell file — ``child_transform_Pp_abc
-    '2a,b,c;0,0,0'`` with ``_parent_propagation_vector.kxkykz [1/2 0 0]``, the
-    generic commensurate k ≠ 0 record — lists the asymmetric unit of the
-    *magnetic* group in the *magnetic* cell, and that unit is generally larger
-    than the nuclear one: one nuclear orbit splits into two or more magnetic
-    sites carrying different moments.  WP-1327 stores **one moment per atom of
-    the nuclear asymmetric unit** and propagates it over the site's magnetic
-    orbit, so it cannot express two independent moments on one nuclear orbit —
-    and building the phase from the magnetic asymmetric unit under a nuclear
-    space group would count those atoms twice in |F_N|².
+    The refusal is a statement about WP-1327's model rather than about magCIF:
+    a magnetic phase is built in the parent cell, one moment per atom of the
+    nuclear asymmetric unit, propagated over that site's magnetic orbit.  A
+    file outside that shape is named and refused rather than half-read, and
+    the message says which of four cases it is, because each needs something
+    different (WP-1918 I-a; the wording of #1833):
 
-    So the construct is named and refused rather than half-read.  What would be
-    needed is stated in the message and in the report: the nuclear space group
-    of the supercell (derivable from the magnetic group with ε discarded,
-    carried through ``MagneticGroup.transformed``) *and* a moment model that
-    admits several moments on one nuclear orbit.  Neither is this rung's.
+    * **a commensurate k ≠ 0 supercell**: the child transform enlarges the
+      cell and the file states a k that is not Γ.  The determinant is what
+      settles commensurability, so a k written as decimals (``0.5``) is
+      quoted as written and not called incommensurate (#1833, item 1).  The
+      file lists the asymmetric unit of its own magnetic group in the
+      magnetic cell;
+    * **a k = 0 nuclear superstructure**: the child transform enlarges the
+      cell and the file states k = 0 or no k, so the enlargement is the
+      nuclear structure's own.  A child cell *smaller* than the parent's
+      (|det| < 1, the primitive cell of a centred parent) is named as that;
+    * **a k ≠ 0 written as decimals in the parent cell**: no child transform
+      enlarges the cell, so no commensurate cell is stated, and a decimal is
+      not judged commensurate or incommensurate (review of #478).  It gets
+      its own lead-in and its own "what would be needed", a modulated-moment
+      (superspace) model, #678 (#1833, item 2);
+    * **a rational k ≠ 0 in the parent cell**: a commensurate order repeats
+      only in a supercell, so either the child transform is missing or the
+      file states an order no moment arrangement in the parent cell fits.
 
     **The predicate is about the *child* transform and k, never the parent
     one.**  ``_parent_space_group.transform_Pp_abc`` records how the parent
@@ -917,7 +926,8 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
     an enlargement multiplies the number of lattice points, which is exactly
     what |det| > 1 measures, while a permutation of the child's own axes
     (|det| = 1, non-identity) is a setting choice on the magnetic cell and not
-    an enlargement of it.
+    an enlargement of it.  A child transform that does not parse is named as
+    such and refused, since it states *something* the reader cannot check.
     """
     child = _value(block, "_parent_space_group.child_transform_Pp_abc")
     tagged = _tagged_propagation_vectors(text)
@@ -926,34 +936,90 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
     is_supercell_transform = child_det is None or abs(child_det) != 1
     if not is_supercell_transform and not nonzero:
         return
-    reason = []
+    stated_k = []
+    for tag in dict.fromkeys(t for t, _k in nonzero):
+        stated_k.append(tag + " " + ", ".join(
+            "[" + " ".join(k) + "]" for t, k in nonzero if t == tag))
+    model = ("rietx builds a magnetic phase in the parent cell, one moment "
+             "per atom of the nuclear asymmetric unit propagated over that "
+             "site's magnetic orbit (WP-1327)")
+    own_cell = ("reading the file in its own cell under its own group, which "
+                "WP-1918 plans")
     if is_supercell_transform:
-        reason.append(f"_parent_space_group.child_transform_Pp_abc {child!r}")
-    if nonzero:
-        for tag in dict.fromkeys(t for t, _k in nonzero):
-            reason.append(tag + " " + ", ".join(
-                "[" + " ".join(k) + "]" for t, k in nonzero if t == tag))
-    incommensurate = [k for _t, k in nonzero
-                      if any(not (_RATIONAL.match(c) or _INTEGER_DECIMAL.match(c))
-                             for c in k)]
-    fence = (" The k stated here is not a rational, so this is an "
-             "incommensurate structure and no commensurate cell exists to read "
-             "it in."
-             if incommensurate else
-             " A commensurate k ≠ 0 structure is stated in its magnetic "
-             "supercell, and the asymmetric unit of the magnetic group in that "
-             "cell generally splits one nuclear orbit into several sites with "
-             "different moments.")
+        transform = f"_parent_space_group.child_transform_Pp_abc {child!r}"
+        if child_det is None:
+            raise MagCifError(
+                f"{path} states its magnetic structure in a cell related to "
+                f"the parent by {transform}, which does not parse as a (P,p) "
+                f"transform, so whether the cell is the parent's cannot be "
+                f"checked{'; it also states ' + '; '.join(stated_k) if stated_k else ''}. "
+                f"{model}, so the file is refused rather than read in a cell "
+                f"it may not be stated in. What would be needed: the "
+                f"child transform in the (P,p) form 'a,b,c;0,0,0' takes. The file is "
+                f"not misread and it is not dropped — it is named here.")
+        size = abs(child_det)
+        if nonzero:
+            raise MagCifError(
+                f"{path} states its magnetic structure in a cell that is not "
+                f"the parent cell: {transform}, |det| = {size}, and "
+                f"{'; '.join(stated_k)}. This is a commensurate k ≠ 0 "
+                f"structure stated in its magnetic supercell of {size} parent "
+                f"cells; the determinant settles that k is "
+                f"commensurate, however its components are written. The file "
+                f"lists the asymmetric unit of its own magnetic group in that "
+                f"cell. {model}, and building the phase from these sites "
+                f"under the parent's operators would place atoms the file "
+                f"does not state or count one nuclear orbit more than once. "
+                f"What would be needed: {own_cell}. The file is not misread "
+                f"and it is not dropped — it is named here.")
+        k_said = ("states k = 0" if tagged else "states no propagation vector")
+        if size > 1:
+            raise MagCifError(
+                f"{path} states its structure in a cell that is not the "
+                f"parent cell: {transform}, |det| = {size}, and it "
+                f"{k_said}. So the enlargement is the nuclear structure's own: "
+                f"a k = 0 nuclear superstructure of the parent the file names, "
+                f"with the magnetic order at k = 0 in that cell. {model}, and "
+                f"reading these sites under the parent's operators would place "
+                f"atoms the file does not state. What would be needed: "
+                f"{own_cell}. The file is not misread and it is not dropped — "
+                f"it is named here.")
+        raise MagCifError(
+            f"{path} states its structure in a cell smaller than the parent "
+            f"cell: {transform}, |det| = {size}, and it {k_said}. A child "
+            f"cell holding a fraction of the parent's lattice points, such as "
+            f"the primitive cell of a centred parent, is not the parent cell. "
+            f"{model}, and reading these sites under the parent's operators "
+            f"would place them in the wrong cell. What would be needed: "
+            f"{own_cell}. The file is not misread and it is not dropped — it "
+            f"is named here.")
+    decimal = [k for _t, k in nonzero
+               if any(not (_RATIONAL.match(c) or _INTEGER_DECIMAL.match(c))
+                      for c in k)]
+    if decimal:
+        raise MagCifError(
+            f"{path} states a k ≠ 0 in the parent cell: "
+            f"{'; '.join(stated_k)}, and no child transform enlarges the "
+            f"cell. A k written as decimals is not judged commensurate or "
+            f"incommensurate here, and with no supercell stated this is an "
+            f"incommensurate structure or a commensurate one stated without "
+            f"its supercell. {model}, so a moment that varies from cell to "
+            f"cell has no shape in it. What would be needed: for an "
+            f"incommensurate structure, a modulated-moment (superspace) model, "
+            f"which this version does not have (#678); for a commensurate "
+            f"one, the file restated in its magnetic supercell with "
+            f"_parent_space_group.child_transform_Pp_abc. The file is not "
+            f"misread and it is not dropped — it is named here.")
     raise MagCifError(
-        f"{path} states its magnetic structure in a cell that is not the "
-        f"parent cell: {'; '.join(reason)}.{fence} rietx stores one moment per "
-        f"atom of the nuclear asymmetric unit and propagates it over that "
-        f"site's magnetic orbit (WP-1327), so this file's moments have nowhere "
-        f"to go and building the phase from them would count the nuclear atoms "
-        f"more than once. What would be needed: the nuclear space group of the "
-        f"supercell and a moment model admitting several moments on one "
-        f"nuclear orbit. The file is not misread and it is not dropped — it is "
-        f"named here.")
+        f"{path} states a commensurate k ≠ 0 in a cell that is not enlarged: "
+        f"{'; '.join(stated_k)}, and no child transform with |det| > 1. A "
+        f"commensurate k ≠ 0 order repeats only in a magnetic supercell, so "
+        f"either the file's sites are the supercell's and its "
+        f"_parent_space_group.child_transform_Pp_abc is missing, or it states "
+        f"an order that no moment arrangement in the parent cell fits. "
+        f"{model}. What would be needed: the child transform giving the cell "
+        f"the sites are stated in. The file is not misread and it is not "
+        f"dropped — it is named here.")
 
 
 #: The parent symbol's tag as FullProf writes it (issue #1063, item 2).

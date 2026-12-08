@@ -1134,7 +1134,7 @@ def test_a_decimal_k_that_is_exactly_an_integer_is_gamma(tmp_path):
         assert _stored(_read(tmp_path, "LaMnO3", k=k).phases[0]) == baseline
     assert magcif.is_commensurate_zero(("0.0", "1.0", "-2.000"))
     assert not magcif.is_commensurate_zero(("0.0", "0.0", "0.5"))
-    with pytest.raises(magcif.MagCifError, match="incommensurate"):
+    with pytest.raises(magcif.MagCifError, match="not judged commensurate or incommensurate"):
         _read(tmp_path, "LaMnO3", k="0.0 0.0 0.5")
     with pytest.raises(magcif.MagCifError, match="magnetic supercell"):
         _read(tmp_path, "LaMnO3", k="0.0 0.0 1/2")
@@ -1365,11 +1365,79 @@ def test_a_loop_holding_a_text_field_never_hides_a_k(tmp_path):
         ("0", "0", "0"), ("1/2", "0", "0"))
 
 
-def test_an_incommensurate_k_is_refused_with_its_own_sentence(tmp_path):
-    """A k that is not a rational has no commensurate cell to be read in at
-    all, which is a different refusal from the supercell one and says so."""
-    with pytest.raises(magcif.MagCifError, match="incommensurate"):
-        _read(tmp_path, "LaMnO3", child="a,b,7c;0,0,0", k="0 0 0.128")
+def test_a_decimal_k_in_the_parent_cell_is_refused_with_its_own_sentence(tmp_path):
+    """#1833, item 2 (WP-1918 I-a): a decimal k with no supercell transform
+    gets its own lead-in and its own "what would be needed", a modulated-moment
+    model naming #678, and none of the supercell sentences.  The k is not
+    called incommensurate either: a decimal is not judged (review of #478).
+    Shaped on Fe₂SiO₄'s file (k [0.7757 0 0] in the parent cell; the deposit
+    doi:10.7488/ds/2439), synthetic here."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", k="0.7757 0 0")
+    msg = str(err.value)
+    assert "states a k ≠ 0 in the parent cell" in msg
+    assert "[0.7757 0 0]" in msg
+    assert "not judged commensurate or incommensurate" in msg
+    assert "modulated-moment (superspace) model" in msg and "#678" in msg
+    assert "not the parent cell" not in msg
+    assert "nuclear space group of the supercell" not in msg
+
+
+def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
+    """#1833, item 1 (WP-1918 I-a): a k written as decimals in a file whose
+    child transform is a supercell is commensurate, since the determinant
+    settles it, and is never called incommensurate.  Shaped on MnO's file
+    (k [0.5 0.5 0.5], '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  The same
+    wording holds for a k whose decimals do not match the cell: that
+    inconsistency is a check of its own, not this refusal's."""
+    for child, k, size in (("2a,2b,2c;0,0,0", "0.5 0.5 0.5", 8),
+                           ("a,b,7c;0,0,0", "0 0 0.128", 7)):
+        with pytest.raises(magcif.MagCifError) as err:
+            _read(tmp_path, "LaMnO3", child=child, k=k)
+        msg = str(err.value)
+        assert f"[{k}]" in msg
+        assert f"commensurate k ≠ 0 structure stated in its magnetic supercell " \
+               f"of {size} parent cells" in msg
+        assert "incommensurate" not in msg
+
+
+def test_a_k_zero_superstructure_is_named_as_one(tmp_path):
+    """WP-1918 I-a: an enlarged child cell with k = 0 is the nuclear
+    structure's own superstructure, not a magnetic supercell, and a child cell
+    smaller than the parent's is named as that."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="2a,b,c;0,0,0", k="0 0 0")
+    msg = str(err.value)
+    assert "|det| = 2, and it states k = 0" in msg
+    assert "k = 0 nuclear superstructure of the parent" in msg
+    assert "magnetic supercell" not in msg
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a/2,b,c;0,0,0", k="0 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "a cell smaller than the parent cell" in msg
+    assert "|det| = 1/2" in msg
+    assert "superstructure" not in msg
+
+
+def test_a_child_transform_that_does_not_parse_is_named(tmp_path):
+    """WP-1918 I-a: a child transform the reader cannot parse states
+    *something*; the refusal names it as unparsed rather than as a
+    supercell."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b;0,0,0", k="0 0 0")
+    msg = str(err.value)
+    assert "does not parse as a (P,p) transform" in msg
+    assert "magnetic supercell" not in msg
+
+
+def test_a_rational_k_with_no_supercell_names_the_missing_transform(tmp_path):
+    """WP-1918 I-a: a rational k ≠ 0 with no child transform enlarging the
+    cell names the transform as what would be needed."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", k="1/2 0 0")
+    msg = str(err.value)
+    assert "states a commensurate k ≠ 0 in a cell that is not enlarged" in msg
+    assert "child_transform_Pp_abc is missing" in msg
 
 
 def test_a_parent_setting_change_is_read_not_refused(tmp_path):
