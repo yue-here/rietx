@@ -1609,8 +1609,8 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
                              if split_group_label(parent.space_group) is None
                              else None),
                 child_transform_Pp_abc=transform,
-                propagation_vector=(None if k is None
-                                    else tuple(str(c) for c in k)))),
+                propagation_vectors=(None if k is None
+                                     else (tuple(str(c) for c in k),)))),
         # |det P|² is |F_child / F_parent|² on every parent reflection (the
         # docstring's scale sentence), so this is the parent's intensity scale
         # restated, not a seed

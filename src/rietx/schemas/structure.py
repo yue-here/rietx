@@ -1218,20 +1218,33 @@ class MagneticParent(Base):
     ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
     ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
     parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
-    doubled along a.  ``propagation_vector`` is the parent's k, three strings
-    as written, in the parent's reciprocal-lattice units.  It is **not**
-    reduced modulo the lattice: an integer k in a centred parent, (1, 0, 0) in
-    an F-centred cell, is a zone-boundary vector and not Γ, so it is kept as
-    the file wrote it.
+    doubled along a.  ``propagation_vectors`` is every parent k the file
+    states, in its order, each as three strings as written, in the parent's
+    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    No k is **reduced** modulo the lattice: an integer k in a centred parent,
+    (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
+    is kept as the file wrote it.  ``None`` is a file that states no k; an
+    empty tuple is refused, since it would say the same thing a second way.
 
-    One k, because a structure with several (multi-k) waits for the multi-k
-    model; a file stating several keeps none and the reader says so
-    (``CIF_MAGNETIC_PARENT_K_NOT_KEPT``).
+    A record of what the file states, not a multi-k model: several k are kept
+    so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
+    of the singular field decided on 2026-11-01).  Which k belong to one star
+    or one irrep is the multi-k model's question, not this record's.
     """
 
     space_group: str | None = None
     child_transform_Pp_abc: str | None = None
-    propagation_vector: tuple[str, str, str] | None = None
+    propagation_vectors: tuple[tuple[str, str, str], ...] | None = None
+
+    @field_validator("propagation_vectors")
+    @classmethod
+    def _none_not_empty(cls, value):
+        """Refuse ``()``: a file stating no k is ``None``."""
+        if value is not None and not value:
+            raise ValueError(
+                "parent.propagation_vectors is empty; a parent that states no "
+                "k is propagation_vectors=None")
+        return value
 
     @field_validator("child_transform_Pp_abc")
     @classmethod
@@ -1300,11 +1313,12 @@ class MagneticSymmetry(Base):
     @classmethod
     def _fold_parent_k(cls, value):
         """A document from before schema 0.63 opens: its
-        ``propagation_vector_parent`` is ``parent.propagation_vector``.
+        ``propagation_vector_parent`` is the one k of
+        ``parent.propagation_vectors``.
 
         The field vanished with no alias (WP-1918 I-b): the maintainer's
         standing ruling is that old files always open and old code need not.
-        An explicit ``parent.propagation_vector`` wins, as in every renamed
+        An explicit ``parent.propagation_vectors`` wins, as in every renamed
         field's migration.
         """
         if not isinstance(value, dict) or "propagation_vector_parent" not in value:
@@ -1315,9 +1329,9 @@ class MagneticSymmetry(Base):
             return out
         parent = out.get("parent")
         if parent is None:
-            out["parent"] = {"propagation_vector": k}
-        elif isinstance(parent, dict) and parent.get("propagation_vector") is None:
-            out["parent"] = {**parent, "propagation_vector": k}
+            out["parent"] = {"propagation_vectors": [k]}
+        elif isinstance(parent, dict) and parent.get("propagation_vectors") is None:
+            out["parent"] = {**parent, "propagation_vectors": [k]}
         return out
 
     @model_validator(mode="before")

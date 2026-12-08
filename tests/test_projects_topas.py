@@ -4323,7 +4323,7 @@ def test_write_topas_inp_refuses_a_group_with_no_moment():
 def test_write_topas_inp_refuses_a_parent_propagation_vector():
     phase = _magnetic_phase("oblique")
     mag = phase.magnetic_symmetry.model_copy(
-        update={"parent": MagneticParent(propagation_vector=("0", "0", "1/2"))})
+        update={"parent": MagneticParent(propagation_vectors=(("0", "0", "1/2"),))})
     _refused(phase.model_copy(update={"magnetic_symmetry": mag}),
              r"parent propagation vector k = \(0, 0, 1/2\)")
 
@@ -4335,7 +4335,7 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     of that sentence are checked against what the two writers do."""
     phase = _magnetic_phase("oblique")
     mag = phase.magnetic_symmetry.model_copy(
-        update={"parent": MagneticParent(propagation_vector=("0", "0", "1/2"))})
+        update={"parent": MagneticParent(propagation_vectors=(("0", "0", "1/2"),))})
     st = rx.Structure(phases=[phase.model_copy(update={"magnetic_symmetry": mag})])
     with pytest.raises(ValueError) as err:
         from_structure(st)
@@ -4350,8 +4350,8 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     assert back.parent is None
     # the JSON route: it does
     js = rx.Structure.model_validate_json(st.model_dump_json())
-    assert js.phases[0].magnetic_symmetry.parent.propagation_vector == (
-        "0", "0", "1/2")
+    assert js.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "1/2"),)
 
 
 def test_write_topas_inp_refuses_a_k_hypothesis_on_a_nuclear_phase():

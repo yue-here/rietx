@@ -966,7 +966,7 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
     """WP-1918 I-b: ``_parent_space_group`` and ``_parent_propagation_vector``
     are read into one ``MagneticSymmetry.parent`` record, each as stated, and
-    k is not reduced: a decimal Γ keeps its spelling.  The writer does not
+    no k is reduced: a decimal Γ keeps its spelling.  The writer does not
     write the record back yet; WP-1911's C-f does, and inverts the last
     assertion."""
     from rietx.schemas.structure import MagneticParent
@@ -974,10 +974,10 @@ def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
     structure = _read(tmp_path, "LaMnO3")
     assert structure.phases[0].magnetic_symmetry.parent == MagneticParent(
         space_group="P n m a", child_transform_Pp_abc="a,b,c;0,0,0",
-        propagation_vector=("0", "0", "0"))
+        propagation_vectors=(("0", "0", "0"),))
     stated = _read(tmp_path, "LaMnO3", k="0.0 1 -1.00").phases[0]
-    assert stated.magnetic_symmetry.parent.propagation_vector == (
-        "0.0", "1", "-1.00")
+    assert stated.magnetic_symmetry.parent.propagation_vectors == (
+        ("0.0", "1", "-1.00"),)
     path = tmp_path / "out.mcif"
     structure.to_cif(str(path))
     assert structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent is None
@@ -985,56 +985,52 @@ def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
 
 def test_an_integer_k_in_a_centred_parent_is_kept_not_read_as_gamma(tmp_path):
     """WP-1918 I-b and its acceptance: an integer k in an F-centred parent is a
-    zone-boundary vector, not Γ.  The file reads in the parent cell, as it did,
-    and the record keeps k = (1, 0, 0) as the file wrote it."""
+    zone-boundary vector, not Γ.  The file is stated in the parent's own cell
+    (|det| = 1), so it reads there as it did, and the record keeps
+    k = (1, 0, 0) as the file wrote it, never (0, 0, 0)."""
     phase = _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0]
     assert phase.magnetic_symmetry.parent.space_group == "F m -3 m"
-    assert phase.magnetic_symmetry.parent.propagation_vector == ("1", "0", "0")
+    assert phase.magnetic_symmetry.parent.propagation_vectors == (("1", "0", "0"),)
 
 
-def test_several_parent_k_keep_none_and_say_so(tmp_path):
-    """WP-1918 I-b: the record holds one k.  A file stating several (the star
-    of X in an F-centred parent, cif_mag.dic's own example) keeps none, and
-    ``CIF_MAGNETIC_PARENT_K_NOT_KEPT`` lists them; the structure reads as
-    before.  One k stated twice is one k."""
-    diagnostics: list = []
-    path = _fixture(tmp_path, "LaMnO3", parent="F m -3 m",
-                    k="1 0 0]\nk2 [0 1 0]\nk3 [0 0 1")
-    structure = structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"],
-                                   diagnostics=diagnostics)
+def test_every_parent_k_is_kept_in_file_order(tmp_path):
+    """WP-1918 I-b (ruled by Mike, 2026-12-08): the record keeps every k the
+    file states, in its order, so a read and a write keep them all.
+    cif_mag.dic's own example, the star of X in an F-centred parent (k1
+    [0 0 1], k2 [0 1 0], k3 [1 0 0]), keeps all three and none reads as Γ;
+    before this record the file's k was read for the refusal alone and then
+    forgotten.  The structure reads exactly as it did with one k.  One k stated
+    under both tags is kept once."""
+    structure = _read(tmp_path, "LaMnO3", parent="F m -3 m",
+                      k="0 0 1]\nk2 [0 1 0]\nk3 [1 0 0")
     parent = structure.phases[0].magnetic_symmetry.parent
-    assert parent.propagation_vector is None
     assert parent.space_group == "F m -3 m"
-    (note,) = [d for d in diagnostics if d.code == "CIF_MAGNETIC_PARENT_K_NOT_KEPT"]
-    assert note.level == "info"
-    assert "[1 0 0], [0 1 0], [0 0 1]" in note.message
+    assert parent.propagation_vectors == (
+        ("0", "0", "1"), ("0", "1", "0"), ("1", "0", "0"))
     assert _stored(structure.phases[0]) == _stored(
         _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0])
-    diagnostics = []
-    path = _fixture(tmp_path, "LaMnO3", k="0 0 0]\nk2 [0 0 0")
-    once = structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"],
-                              diagnostics=diagnostics)
-    assert once.phases[0].magnetic_symmetry.parent.propagation_vector == (
-        "0", "0", "0")
-    assert "CIF_MAGNETIC_PARENT_K_NOT_KEPT" not in {d.code for d in diagnostics}
+    twice = _read(tmp_path, "LaMnO3", k="0 0 0",
+                  extra="\n_magnetic_propagation_vector_kxkykz '0 0 0'\n")
+    assert twice.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "0"),)
 
 
 def test_a_document_with_propagation_vector_parent_opens(tmp_path):
     """WP-1918 I-b: ``propagation_vector_parent`` vanished with no alias, and a
-    document written before still opens, its k folded into
-    ``parent.propagation_vector``.  An explicit new-name value wins."""
+    document written before still opens, its k the one entry of
+    ``parent.propagation_vectors``.  An explicit new-name value wins."""
     from rietx.schemas.structure import MagneticParent, MagneticSymmetry
 
     old = {"operations": ["x,y,z,+1"], "propagation_vector_parent": ["1/2", "0", "0"]}
     assert MagneticSymmetry.model_validate(old).parent == MagneticParent(
-        propagation_vector=("1/2", "0", "0"))
+        propagation_vectors=(("1/2", "0", "0"),))
     both = {**old, "parent": {"space_group": "P n m a",
-                              "propagation_vector": ["0", "0", "1/2"]}}
+                              "propagation_vectors": [["0", "0", "1/2"]]}}
     assert MagneticSymmetry.model_validate(both).parent == MagneticParent(
-        space_group="P n m a", propagation_vector=("0", "0", "1/2"))
+        space_group="P n m a", propagation_vectors=(("0", "0", "1/2"),))
     partial = {**old, "parent": {"space_group": "P n m a"}}
     assert MagneticSymmetry.model_validate(partial).parent == MagneticParent(
-        space_group="P n m a", propagation_vector=("1/2", "0", "0"))
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
     assert MagneticSymmetry.model_validate(
         {**old, "propagation_vector_parent": None}).parent is None
     # through a whole saved Structure, as a project's JSON stores it
@@ -1043,10 +1039,12 @@ def test_a_document_with_propagation_vector_parent_opens(tmp_path):
     blob["phases"][0]["magnetic_symmetry"].pop("parent")
     blob["phases"][0]["magnetic_symmetry"]["propagation_vector_parent"] = ["0", "0", "1/2"]
     back = rx.Structure.model_validate(blob)
-    assert back.phases[0].magnetic_symmetry.parent.propagation_vector == (
-        "0", "0", "1/2")
+    assert back.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "1/2"),)
     with pytest.raises(ValueError, match="child_transform_Pp_abc"):
         MagneticParent(child_transform_Pp_abc="2a,b")
+    with pytest.raises(ValueError, match="propagation_vectors=None"):
+        MagneticParent(propagation_vectors=())
 
 
 def test_the_manual_describes_the_transform_tag_the_writer_writes():
@@ -1108,7 +1106,7 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
             if a.moment is not None} == {
         a.label: (a.moment.values(), a.moment.ion) for a in phase.atoms
         if a.moment is not None}
-    assert phase.magnetic_symmetry.parent.propagation_vector is not None
+    assert phase.magnetic_symmetry.parent.propagation_vectors is not None
     assert back.magnetic_symmetry.parent is None
 
     # the phase scale is a fit quantity a magCIF does not carry, and the

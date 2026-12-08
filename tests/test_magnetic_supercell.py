@@ -578,8 +578,8 @@ def test_the_same_parent_is_accepted_at_a_k_the_cell_does_carry():
     assert statement.index == 2
     assert statement.phase.magnetic_symmetry is not None
     assert statement.phase.magnetic_symmetry.bns_number == cand.bns_number
-    assert statement.phase.magnetic_symmetry.parent.propagation_vector == \
-        ("0", "0", "1/2")
+    assert statement.phase.magnetic_symmetry.parent.propagation_vectors == \
+        (("0", "0", "1/2"),)
     assert statement.phase.magnetic_symmetry.parent.child_transform_Pp_abc == \
         statement.transform == "a,b,2c;0,0,0"
     assert statement.phase.magnetic_symmetry.parent.space_group == "P 4/m m m"

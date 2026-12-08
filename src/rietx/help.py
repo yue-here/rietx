@@ -2422,15 +2422,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "which one is wrong."
         ),
     ),
-    "CIF_MAGNETIC_PARENT_K_NOT_KEPT": HelpEntry(
-        title="Several parent propagation vectors, none kept",
-        description=(
-            "The file states more than one parent propagation vector, as a multi-k "
-            "structure does. The phase's parent record holds one k, so it keeps none "
-            "and magnetic_symmetry.parent.propagation_vector is None. The message lists "
-            "every k the file states. The structure itself reads as before."
-        ),
-    ),
     "CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED": HelpEntry(
         title="Spherical moment uncertainties dropped",
         description=(
