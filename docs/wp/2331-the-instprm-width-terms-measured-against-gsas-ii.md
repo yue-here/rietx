@@ -129,6 +129,11 @@ height over the bank's d range, and every unmapped key is still refused.
   Three probes rule out a spelling fix on rietx's side: the manual's printed
   Lorentzian argument (2e-2), the three other σ/Γ assignments to the blend's
   halves (7e-2 to 1.7e-1), a free η (still 3.3e-3).
+  Fast selection on this branch merged with main at `b4c19b945` (macOS
+  arm64, `[dev]` venv): 17337 passed, 497 skipped, 31 xfailed. This branch
+  adds four test cases (`sig-q` beside the existing `beta-q` case, and `Z`,
+  `X`, `Y`), 0.01 s in all. Full selection not run: no measured number can
+  move, since only refusal text changed. `tests.reader_output` unchanged.
 
   *Review.* `/code-review high --fix` found six, fixed five: the `Z`, `X`,
   `Y` refusal now names the measured law, the `ProfileTOF.gam*` field it
