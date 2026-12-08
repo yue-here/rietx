@@ -40,7 +40,7 @@ from pydantic import Field
 from ..schemas.common import Base
 from ..schemas.structure import Phase, Structure
 
-UnitKind = Literal["race", "seed", "control"]
+UnitKind = Literal["race", "seed", "control", "score"]
 SolveStatus = Literal["done", "cancelled", "budget"]
 
 
@@ -116,19 +116,22 @@ class UnitRecord(Base):
 
     ``stopped`` is ``None`` for a unit that ran its sweeps, ``"cancelled"`` or
     ``"wall_seconds"`` otherwise.  ``best_j`` is each rung's lowest J; a seed or
-    control unit also carries its rungs' polished states (``polished``)."""
+    control unit also carries its rungs' polished states (``polished``).  A
+    ``score`` unit is a search with no free parameter, evaluated once (#2077):
+    it ran no chain, so ``t_top`` and ``rng_seed`` are ``None``, the per-rung
+    lists are empty, and ``best_j`` and ``polished`` hold its one structure."""
 
     unit: str
     kind: UnitKind
     space_group: str
     assignment: int | None
     seed_index: int
-    rng_seed: int
+    rng_seed: int | None
     round: int | None = None
     sweeps: int
     sweeps_planned: int
     moves: int
-    t_top: float
+    t_top: float | None
     temperatures: list[float]
     move_acceptance: list[float]
     swap_attempts: list[int]
@@ -155,7 +158,9 @@ class RaceRound(Base):
 
 class RaceRecord(Base):
     """The race over one space group's site-class assignments
-    (:func:`~rietx.solve.workflow.race_assignments`)."""
+    (:func:`~rietx.solve.workflow.race_assignments`).  ``n_assignments``
+    counts those with a free parameter: one with none is scored once (a
+    ``score`` unit) and listed, never raced."""
 
     space_group: str
     n_assignments: int
@@ -171,14 +176,16 @@ class StructureCandidate(Base):
     are new, so it carries none of the input's declarations that name atoms
     (restraints, rigid bodies, distortion modes).  ``seeds``
     are the seed indices whose polished states joined the cluster, so
-    ``n_finders`` is how many independent starts reached it, and
+    ``n_finders`` is how many independent starts reached it (0 for the one
+    structure of an assignment with no free parameter, scored once), and
     ``finder_rmsd`` the largest member's RMSD from the leader after alignment
     (Å).  ``chi2_ratio`` is χ²_data/χ²_floor.  ``margin_to_next`` is
     (χ²_next − χ²)/χ² to the next candidate of the answer, whatever its space
     group, ``None`` for the last.  ``control_rmsd_ang`` is the
     leader's RMSD (Å) from the prior-off control arm's best leader and
     ``control_chi2_data`` that leader's χ²_data, both ``None`` when the run
-    had no control seeds (:class:`~rietx.solve.cluster.RankedSolution`).
+    had no control seeds or the candidate was scored once
+    (:class:`~rietx.solve.cluster.RankedSolution`).
     ``partial`` is true when the run stopped before its units finished."""
 
     rank: int

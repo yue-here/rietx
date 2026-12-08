@@ -245,9 +245,9 @@ Each item is one PR off `main`. Check off as they land.
       public synthetic set
 - [x] #2081: `SolveCost.from_model` refuses by name a reflection whose column the
       compiled atoms leave empty (the issue's option (a), read-only)
-- [ ] #2077: an assignment with no free parameter is scored once and listed,
+- [x] #2077: an assignment with no free parameter is scored once and listed,
       never handed a ladder
-- [ ] #2075: the solve's radiation reads every neutron source kind as neutron,
+- [x] #2075: the solve's radiation reads every neutron source kind as neutron,
       checked against the forward model's own choice per kind
 - [ ] #2076: a candidate group checked against the cost's reflection list
       (settled under the decision funnel, or written up for Yue)

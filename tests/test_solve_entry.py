@@ -813,7 +813,12 @@ def test_no_two_ladders_share_a_generator_however_many_assignments(acr, monkeypa
     ladders or the next group's.  The old key, 1000·group + assignment and
     500 + that, put the 501st assignment's problem ladder on the 1st's
     control ladder."""
-    one = types.SimpleNamespace(sites=[("C", 0)])
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+
+    # a class with a free parameter: one with none is scored, never laddered (#2077)
+    free = next(i for i, c in enumerate(site_classes(resolve_group(GROUP))) if c.dof > 0)
+    one = types.SimpleNamespace(sites=[("C", free)])
     monkeypatch.setattr(wf, "site_assignments", lambda classes, comp: [one] * 1584)
     seen: list[tuple[str, int, int, int]] = []
 
@@ -827,6 +832,111 @@ def test_no_two_ladders_share_a_generator_however_many_assignments(acr, monkeypa
     assert {k for k, *_ in seen} == {"ladder", "control_ladder"}
     assert len({(k, i, g) for k, i, g, _ in seen}) == len(seen)
     assert len({sd for *_, sd in seen}) == len(seen), "two ladders share a generator"
+
+
+# ===================================================================================
+# an assignment with no free parameter (#2077)
+# ===================================================================================
+class CsCl:
+    """A CsCl-type SrO toy in P4/m, Sr on 1a and O on 1d: no free coordinate.
+    Its random structures are all one structure, so the J spread a ladder is
+    planned from is 0, and on main the run raised before any search."""
+
+    def __init__(self):
+        from rietx.model.forward import compile_model
+        from rietx.params.vector import ParameterTable
+
+        self.ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+        self.ins.source.dispersion = None
+        p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+        cell = rx.Cell(a=p(3.6), b=p(3.6), c=p(3.9), alpha=p(90), beta=p(90), gamma=p(90))
+        atoms = [rx.Atom(label="Sr1", species="Sr", x=p(0), y=p(0), z=p(0), biso=p(1.0)),
+                 rx.Atom(label="O1", species="O", x=p(.5), y=p(.5), z=p(.5), biso=p(1.0))]
+        self.phase = rx.Phase(name="t", space_group="P 4/m", cell=cell, atoms=atoms,
+                              scale=p(1.0))
+        st = rx.Structure(phases=[self.phase])
+        tab = ParameterTable(st, self.ins)
+        v = tab.decode(tab.x0())
+        t = np.arange(15.0, 120.0, 0.02)
+        flat = rx.PatternData(two_theta=list(t), intensity=list(np.ones_like(t)))
+        y = np.asarray(compile_model(st, self.ins, flat, mode="rietveld").evaluate(v))
+        y = y / y.max() * 1e4 + 300.0
+        yo = np.random.default_rng(0).poisson(y).astype(float)
+        data = rx.PatternData(two_theta=list(t), intensity=list(yo),
+                              sigma=list(np.sqrt(np.maximum(yo, 1))))
+        self.cost = SolveCost.from_model(compile_model(st, self.ins, data, mode="rietveld"), v)
+
+    def solve(self, **kw):
+        kw.setdefault("telemetry", False)
+        return wf.solve_structure(self.cost, self.phase, instrument=self.ins, priors=_priors(),
+                                  spec=_spec(seeds=(0,), control_seeds=(0,), sweeps=1000,
+                                             race_sweeps=1000), **kw)
+
+    def scored_once(self, xyz) -> float:
+        """χ²/floor of the fixed truth, evaluated directly: the issue's number."""
+        from rietx.crystallography.site_classes import site_classes
+        from rietx.crystallography.symmetry import resolve_group
+        from rietx.solve.moves import FreeSite, Radiation, Scattering
+
+        gen = site_classes(resolve_group("P 1"))[0]
+        p1 = self.phase.model_copy(update={"space_group": "P 1"}, deep=True)
+        space = SearchSpace([FreeSite("Sr", gen, "Sr1", 1.0, 1.0),
+                             FreeSite("O", gen, "O1", 1.0, 1.0)], p1)
+        sc = Scattering(space, self.cost.hkl, self.cost.d,
+                        Radiation.from_instrument(self.ins, space.species))
+        chi2, _ = self.cost.chi2(sc.f2(space.xyz(np.array([np.ravel(xyz)])))[0])
+        return chi2 / self.cost.chi2_floor
+
+
+@pytest.fixture(scope="module")
+def cscl():
+    return CsCl()
+
+
+def test_an_assignment_with_no_free_parameter_is_scored_once_and_listed(cscl):
+    """All 12 assignments of SrO in P4/m are fixed: each is one ``score``
+    unit, none is raced or tempered, and the truth leads at the χ²/floor it
+    scores when evaluated directly (1.0057 in the issue)."""
+    res = cscl.solve(composition={"Sr": 1, "O": 1}, biso=1.0)
+    assert res.status == "done" and not res.races
+    assert [r.kind for r in res.records] == ["score"] * 12
+    assert all(r.t_top is None and r.rng_seed is None and r.temperatures == []
+               for r in res.records)
+    assert len(res.candidates) == 12 and res.seeds_run == [] == res.control_seeds_run
+    lead = res.candidates[0]
+    assert lead.chi2_ratio == pytest.approx(cscl.scored_once(lead.xyz), rel=1e-12)
+    assert lead.chi2_ratio == pytest.approx(1.0057, abs=5e-5)
+    assert lead.n_finders == 0 and lead.seeds == [] and lead.control_rmsd_ang is None
+    assert sorted(lead.species) == ["O", "Sr"]
+    assert [c.rank for c in res.candidates] == list(range(1, 13))
+
+
+def test_a_mixed_composition_scores_the_fixed_and_races_the_rest(cscl):
+    """SrO₂ in P4/m: 28 assignments, 20 fixed.  The 20 are scored once; the
+    race and the seeds run on the 8 with a free parameter, as before."""
+    res = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0)
+    kinds = [r.kind for r in res.records]
+    assert res.status == "done" and kinds.count("score") == 20
+    assert res.races[0].n_assignments == 8 and len(res.races[0].rounds[0].ran) == 8
+    scored = {r.assignment for r in res.records if r.kind == "score"}
+    assert res.races[0].winner not in scored
+    assert sum(c.n_finders == 0 for c in res.candidates) == 20
+    assert {c.assignment for c in res.candidates if c.n_finders > 0} == {res.races[0].winner}
+
+
+def test_declared_units_with_no_free_parameter_are_scored_once(cscl):
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+    from rietx.solve.moves import FreeSite
+
+    classes = site_classes(resolve_group("P 4/m"))
+    one_a = next(c for c in classes if c.dof == 0 and np.allclose(c.point, 0.0))
+    one_d = next(c for c in classes if c.dof == 0 and np.allclose(c.point, 0.5))
+    res = cscl.solve(units=[FreeSite("Sr", one_a, "Sr1", 1.0, 1.0),
+                            FreeSite("O", one_d, "O1", 1.0, 1.0)])
+    assert [r.unit for r in res.records] == ["score:P 4/m"]
+    assert len(res.candidates) == 1
+    assert res.candidates[0].chi2_ratio == pytest.approx(1.0057, abs=5e-5)
 
 
 # ===================================================================================
