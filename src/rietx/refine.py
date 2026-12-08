@@ -5125,14 +5125,7 @@ class Refinement:
                                            known, literals=True,
                                            instrument=self.instrument))
 
-        table = self._working_table()
-        # the free block must be the set a stage in `mode` would actually
-        # leave free — mirror _run_stage's mode-fixed drop
-        reach = table.column_reach()
-        pmodes = phase_modes(self.structure, mode)
-        for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), pmodes)]:
-            table.set_vary([path], False)
+        table = self._probe_table(mode)
         free_before = set(table.free_paths)
 
         import fnmatch
@@ -5153,58 +5146,14 @@ class Refinement:
             table.set_vary([p for p in cand_paths if p in lam], True)
             table.set_vary([p for p in cand_paths if p not in lam], True)
 
-        from .optimize.least_squares import _jacobian_for, _make_residual
+        def probe():
+            """Compile the table's state on model copies; return (jac, resid)."""
+            jac, resid, n_data[0], blocks[0] = self._probe_state(
+                table, data, mode, limits)
+            return jac, resid
 
         n_data = [0]
         blocks = [()]
-
-        def probe():
-            """Compile the table's state on model copies; return (jac, resid)."""
-            structure = self.structure.model_copy(deep=True)
-            instrument = self.instrument.model_copy(deep=True)
-            table.apply_to_models(structure, instrument)
-            # at the windows the last answer was measured on: a closing
-            # stage's (WP-2002), or the 2 % truncation reads as a gain on
-            # every width and background candidate at a converged fit
-            model = _compile_for(structure, instrument, data, mode=mode,
-                                 limits=limits,
-                                 moving_paths=set(table.moving_paths),
-                                 window_area_tol=recorded_window_tol(
-                                     self._plan_settings["window_area_tol"]))
-            # a "centroid" phase's origin rows, or the probe's covariance
-            # reads the floating origin as a flat direction (WP-1912)
-            model.origin = compile_origin(model, table)
-            carried = False
-            structure_free = any(cp.mode != "rietveld" for cp in model.phases)
-            if (self._model is not None and structure_free
-                    and self._model.mode == mode):
-                _carry_lebail(self._model, model)
-                carried = True
-            elif structure_free and self._pending_reflections:
-                # a checkout's pending intensities seed the probe too — but
-                # they stay pending: the next *stage* consumes them, not this
-                _restore_lebail(self._pending_reflections, model)
-                carried = True
-            probe = Stage("suggest", [])
-            # a Pawley probe with nothing carried partitions the data as a
-            # Le Bail one does.  A fit solves its flat start (WP-2062); the
-            # probe solves nothing, so at that start every candidate's column
-            # is drawn on equal-height peaks and χ²_red, which sets the noise
-            # floor, is 9-14x the partitioned one: cold on FAP and NAC it
-            # returned no suggestion at all, which reads as a converged fit.
-            # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
-            if mode == "lebail" or (model.pawley is not None and not carried):
-                model.lebail_update(table.decode(table.x0()),
-                                    n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
-            if model.pawley is not None:
-                model.build_pawley_restraint()
-            x0 = table.x0()
-            if model.pawley is not None:
-                x0 = np.concatenate([x0, model.pawley_x0()])
-            n_data[0] = model.n_points
-            blocks[0] = row_layout(model)
-            return (_jacobian_for(model, table, self._backend)(x0),
-                    _make_residual(model, table)(x0))
 
         # build 1 — the honest current state: residual, free block, and every
         # candidate column whose physical derivative is quotable there
@@ -5250,6 +5199,123 @@ class Refinement:
         return build_suggestion(jac, resid, free_idx, candidates,
                                 chi2_red=chi2_red, top_n=top_n,
                                 actions=actions, esd_inflation=inflation)
+
+    def _probe_table(self, mode: Mode) -> ParameterTable:
+        """The working table with the free set a stage in ``mode`` would leave
+        free: :meth:`_run_stage`'s mode-fixed drop, mirrored (WP-1050)."""
+        table = self._working_table()
+        reach = table.column_reach()
+        pmodes = phase_modes(self.structure, mode)
+        for path in [p for p in table.free_paths
+                     if mode_fixed_column(reach.get(p, [p]), pmodes)]:
+            table.set_vary([path], False)
+        return table
+
+    def _probe_state(self, table: ParameterTable, data: PatternData,
+                     mode: Mode, limits):
+        """``table``'s state compiled on model copies, nothing solved.
+
+        Returns ``(jac, resid, n_data, blocks)``: the solver's weighted rows
+        and their Jacobian over ``table``'s free columns (a Pawley block's
+        appended), the data row count and the row layout.  The one probe
+        :meth:`suggest` and :meth:`_held_shift_over_esd` read, so the two
+        cannot disagree about the state they score.
+        """
+        from .optimize.least_squares import _jacobian_for, _make_residual
+
+        structure = self.structure.model_copy(deep=True)
+        instrument = self.instrument.model_copy(deep=True)
+        table.apply_to_models(structure, instrument)
+        # at the windows the last answer was measured on: a closing
+        # stage's (WP-2002), or the 2 % truncation reads as a gain on
+        # every width and background candidate at a converged fit
+        model = _compile_for(structure, instrument, data, mode=mode,
+                             limits=limits,
+                             moving_paths=set(table.moving_paths),
+                             window_area_tol=recorded_window_tol(
+                                 self._plan_settings["window_area_tol"]))
+        # a "centroid" phase's origin rows, or the probe's covariance
+        # reads the floating origin as a flat direction (WP-1912)
+        model.origin = compile_origin(model, table)
+        carried = False
+        structure_free = any(cp.mode != "rietveld" for cp in model.phases)
+        if (self._model is not None and structure_free
+                and self._model.mode == mode):
+            _carry_lebail(self._model, model)
+            carried = True
+        elif structure_free and self._pending_reflections:
+            # a checkout's pending intensities seed the probe too — but
+            # they stay pending: the next *stage* consumes them, not this
+            _restore_lebail(self._pending_reflections, model)
+            carried = True
+        probe = Stage("suggest", [])
+        # a Pawley probe with nothing carried partitions the data as a
+        # Le Bail one does.  A fit solves its flat start (WP-2062); the
+        # probe solves nothing, so at that start every candidate's column
+        # is drawn on equal-height peaks and χ²_red, which sets the noise
+        # floor, is 9-14x the partitioned one: cold on FAP and NAC it
+        # returned no suggestion at all, which reads as a converged fit.
+        # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
+        if mode == "lebail" or (model.pawley is not None and not carried):
+            model.lebail_update(table.decode(table.x0()),
+                                n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
+        if model.pawley is not None:
+            model.build_pawley_restraint()
+        x0 = table.x0()
+        if model.pawley is not None:
+            x0 = np.concatenate([x0, model.pawley_x0()])
+        return (_jacobian_for(model, table, self._backend)(x0),
+                _make_residual(model, table)(x0), model.n_points,
+                row_layout(model))
+
+    def _held_shift_over_esd(self, data: PatternData) -> "dict[str, float | None] | None":
+        """How far ``data`` would move each held path if it were freed, in esds.
+
+        The writer of
+        :attr:`~rietx.schemas.sequential.SeriesEntry.held_shift_over_esd`
+        (WP-2336).  At the current state, each path the caller held
+        (:meth:`hold`) is freed alone in a probe table beside the free set a
+        stage would leave free, and scored by
+        :func:`~rietx.optimize.statistics.one_parameter_shifts`: one
+        Gauss-Newton step with every free column refitted, over the esd that
+        refit would quote.  One Jacobian build, no solve, read-only as
+        :meth:`suggest` is.  Each path is scored with the other held paths
+        still held.
+
+        ``None`` where nothing is held.  A held path that a freed fit could
+        not move (locked, tied, force-fixed by the intensity mode, a
+        wavelength beside a free cell), whose column has no gradient, or
+        whose column the free set absorbs, maps to ``None``.  A held path
+        absent from this model is left out.
+        """
+        from .optimize.statistics import one_parameter_shifts
+
+        holds = getattr(self, "_user_holds", None)
+        if not holds:
+            return None
+        mode = self._mode
+        table = self._probe_table(mode)
+        paths = [e.path for e in table.entries if e.path in holds]
+        if not paths:
+            return None
+        free_before = set(table.free_paths)
+        table.set_held(paths, False)
+        table.set_vary(paths, True)
+        reach = table.column_reach()
+        pmodes = phase_modes(self.structure, mode)
+        for path in [p for p in table.free_paths
+                     if p not in free_before
+                     and mode_fixed_column(reach.get(p, [p]), pmodes)]:
+            table.set_vary([path], False)
+        fp = table.free_paths
+        jac, resid, _, _ = self._probe_state(
+            table, data, mode, self._two_theta_limits)
+        free_idx = [i for i, p in enumerate(fp) if p in free_before]
+        # a Pawley intensity block co-refines with anything (suggest's reading)
+        free_idx += list(range(len(fp), jac.shape[1]))
+        targets = [(i, p) for i, p in enumerate(fp) if p not in free_before]
+        shifts = one_parameter_shifts(jac, resid, free_idx, targets)
+        return {p: shifts.get(p) for p in paths}
 
     def profile_fraction(self, data: PatternData, phase: int | str, *,
                          axes: "list[str] | None" = None,
