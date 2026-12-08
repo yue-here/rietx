@@ -88,7 +88,7 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 ## Handover log
 
 - **2026-12-08 (second)** — the maintainer ruled the tier question, and option (c) is built
-  (rulings PR, ghostshift runner). His words: "things of minor importance should definitely
+  (PR #2112, ghostshift runner). His words: "things of minor importance should definitely
   not change our core design rules." So Rule 2 gains no tier, and a space group from another
   specimen does not validate. The principle is a standing ruling in `docs/rulings.md`
   § Process.
