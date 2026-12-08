@@ -570,7 +570,10 @@ measured number.
     file rewritten. The bare "2340" in the 12-07 entry below is history and stays, as do the
     `FilePar.java:2340` source-line citations in `2341-design/`. Priority line and § For the
     maintainer updated to the rulings. WP-2335's `### Inherited` now says it closes into this
-    WP under D7, and its Priority falls to P4.
+    WP under D7, and its Priority falls to P4. `docs/rulings.md` § Defaults and bounds gains
+    two standing rulings from § Rulings, since each decides cases beyond this WP: a fix is
+    never freed later (12-05, scoped "Imported only" on 12-07), and the package does not
+    guess where an extra parameter joins a plan (D1).
   - **Gotchas.** The four plan commits keep their `WP-2340:` subjects (left unrewritten on
     the lead's instruction). The session-start hook credits a `WP-NNNN:` commit to whichever
     file holds that number, so until those commits leave its window it flags the
