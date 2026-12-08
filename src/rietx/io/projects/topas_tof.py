@@ -920,19 +920,31 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
                      f"larger a space than the file's, but in other "
                      f"parameters, so the esds and correlations are the "
                      f"coefficients' and not the file's names'")
+        # each name once (#1548 round 4, item 3): the coefficients are grouped
+        # by the names they follow, so both of TOF_PV's refined arguments,
+        # which feed σ and γ alike, are not repeated per coefficient.  One
+        # group is named in the opening clause, several in the parenthesis.
+        groups: dict[tuple[str, ...], list[str]] = {}
+        for path, ns in bank.held:
+            groups.setdefault(tuple(dict.fromkeys(ns)), []).append(
+                path.rsplit(".", 1)[-1])
+        if len(groups) == 1:
+            listed = f" ({', '.join(names)})"
+            derived = ", ".join(next(iter(groups.values())))
+        else:
+            listed = ""
+            derived = "; ".join(f"{', '.join(cs)} from {', '.join(ns)}"
+                                for ns, cs in groups.items())
         diagnostics.append(Diagnostic(
             level="warning", code="TOPAS_TOF_FLAG_HELD",
             where=[path for path, _ in bank.held],
             message=(f"{model.path or '<model>'}: dataset {dataset} refines "
-                     f"{n_names} name{plural} ({', '.join(names)}) through a "
+                     f"{n_names} name{plural}{listed} through a "
                      f"macro's arguments or an expression, and this bank "
                      f"derives {n_held} coefficient"
                      f"{'' if n_held == 1 else 's'} from "
                      f"{'it' if n_names == 1 else 'them'} rather than reading "
-                     f"each from one declaration ("
-                     + "; ".join(f"{path.rsplit('.', 1)[-1]} from "
-                                 f"{', '.join(ns)}"
-                                 for path, ns in bank.held)
+                     f"each from one declaration ({derived}"
                      + f"). Each is read as held, so the built model has "
                        f"{n_names} free parameter{plural} fewer than the "
                        f"file's refinement."),

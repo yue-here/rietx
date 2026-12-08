@@ -243,13 +243,21 @@ pull `alpha1` down.
       unit back for a phase's `lor_size` and `gauss_size` and left the hump.
       Write `µs` back on a bank hump the same way. The round-1 review of
       #2016 (follow-up 4) promised this item an owner here.
-- [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
+- [x] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
-- [ ] Three text trims (round 4 item 3, round 5 item 3):
+      *(Superseded 2026-12-08: already done by PR #1940, merged 2026-12-01,
+      before this WP was filed; `test_a_banks_summary_does_not_offer_to_draw_regions_it_has_none_of`
+      pins it.)*
+- [x] Three text trims (round 4 item 3, round 5 item 3):
       `SPECIMEN_ABSORPTION_TOF`'s suggestion without "nothing to do";
       `TOPAS_TOF_FLAG_HELD` naming `TOF_PV`'s two arguments once; the
       undeclared-basis refusal stating the Biso figure once. Each is reader
       output (`tests.reader_output`).
+      *(The first and third landed in PR #1940. Its author could not find
+      the `TOPAS_TOF_FLAG_HELD` repeat; it was the parenthesis, which named
+      both arguments again for each of σ₁ and γ₁. Done 2026-12-08 here: the
+      coefficients are grouped by the names they follow, so each name
+      appears once.)*
 - [ ] "where it needs giving" back into `reference/instrument.md`'s hump-width
       row if the page gains room (round 6 item 1). Declining it is an answer.
 - [ ] From WP-1927 § What T-1 leaves for T-2: `TOFSource.lines`,
