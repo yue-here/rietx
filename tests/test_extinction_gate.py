@@ -19,7 +19,7 @@ Synthetic Si (F d -3 m, a = 5.4311 Å) at λ = 0.8257 Å and a 0.004° step,
 generated here from the structure — public, and the generator of the drafted
 issue's reproducer.  The public rows behind
 :data:`~rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` (this pattern, the
-synthetic P 2₁/c, FAP, 11-BM NAC, SRM 676a corundum, PbSO₄): every right or
+synthetic P 2₁/c, FAP, 11-BM NAC, round-robin corundum, PbSO₄): every right or
 nearly right cell read ≤ 0.36, and every cell outside the refinable basin read
 ≥ 1.0 but one, PbSO₄ X-ray at ×0.99, which reads 0.45 and passes (a known miss,
 pinned below).  That was the Le Bail prefit's record.  Under the Pawley prefit
@@ -388,7 +388,7 @@ def _fap():
 def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, factor):
     """The firing side on real patterns, not only synthetic Si.
 
-    The cell is the right one scaled past the prefit's basin: for SRM 676a
+    The cell is the right one scaled past the prefit's basin: for round-robin
     corundum the basin is measured from ×0.9975 to ×1.0125
     (``test_extinction_margin``), so ×1.02 is past it; for the
     GSAS-II fluorapatite ×0.98: ×0.99 was the first of ±0.5 %, ±1 % the Le Bail
