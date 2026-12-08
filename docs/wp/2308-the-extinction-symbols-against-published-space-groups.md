@@ -25,7 +25,7 @@ reference fit, negative favouring the class):
 
 | Pattern | Test | Answer today | Published group (source) | Does the answer list it? |
 |---|---|---|---|---|
-| Corundum, lab Cu (`qarr/corundum.prn`) | `test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names` | `R - c -` = {R 3 c, R -3 c}, ΔBIC −45.8 | R -3 c: Lewis, Schwarzenbach & Flack (1982), *Acta Cryst.* A38, 733 (COD 9007496) | yes, listed and not chosen |
+| Corundum, lab Cu (`qarr/corundum.prn`) | `test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group` (renamed on this branch) | `R - c -` = {R 3 c, R -3 c}, ΔBIC −45.8 | R -3 c: Lewis, Schwarzenbach & Flack (1982), *Acta Cryst.* A38, 733 (COD 9007496) | yes, listed and not chosen |
 | NAC, 11-BM | `test_extinction_symbol.py::test_nac_returns_the_centred_class_and_claims_nothing_more` | `I - - -`, six groups; every other class refuted | I 2₁3: Courbion & Férey (1988), *J. Solid State Chem.* 76, 426 (COD 1000236) | yes, one of six; the 2₁ adds no absence under I |
 | Fluorapatite, lab Cu (`FAP.XRA`) | `test_extinction_symbol.py::test_fap_leads_with_the_p63_class_and_abstains_on_one_position` | abstains; `P 63 - -` = {P 6₃, P 6₃/m, P 6₃22} leads at ΔBIC −8.2 on one testable position | P 6₃/m: Hughes, Cameron & Crowley (1989), *Am. Mineral.* 74, 870 (COD 9001232); Comodi et al. (2001), *Phys. Chem. Minerals* 28, 219 (COD 9006952) | abstains; the leading class lists it |
 | PbSO₄, lab X-ray (`gsas2_pbso4.gpx`, Hill 1992) | `test_extinction_gate.py::test_pbso4_xray_abstains_on_two_silent_positions` (renamed since filing) | abstains; `P c - a` leads at −66.6, `P c - n` second at −49.6 | Pbnm = Pnma, here `P c m n` in the `P c - n` class: Miyake et al. (1978), *Am. Mineral.* 63, 506 (COD 9000652); also Jacobsen et al. (1998) and Antao (2012) | abstains; the leader does not list it, the runner-up does |
@@ -89,20 +89,31 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   in their class (corundum, NAC). Two abstain, and in PbSO₄ the leading class would have
   been the wrong one. No validation row has landed. Whether a study of another specimen
   counts as an independent measurement is a reading of Rule 2 that its text does not make,
-  so it waits on the maintainer (below). The corundum pattern was called SRM 676a in seven
-  places; it is a round-robin corundum specimen, and those places now say so.
+  so it waits on the maintainer (below). The corundum pattern was called SRM 676a across
+  the tree; it is a round-robin corundum specimen. The extinction screen's own texts now say
+  so, and the rest are listed under *Done* as not generalised.
 
   *Done.* § Context carries the four groups with their sources and the screen's answers,
   re-measured on this tree; the `### Inherited` note (PR #1738's merge) is folded into it.
   The `srm676a` dataset description in `tests/validation_matrix.py` no longer calls
   `qarr/corundum.prn` SRM 676a. Its siblings are corrected too: the corundum fixture's
   and test's docstrings, four docstrings in `src/rietx/indexing/extinction.py` and two in
-  `tests/test_extinction_gate.py`. The corundum test is renamed
+  `tests/test_extinction_gate.py`; and, from the branch's review, three `src/rietx/help.py`
+  entries (two in `EXTINCTION_SCREEN_UNRELIABLE`, one in `INDEX_PREDICTED_BUT_ABSENT`) and
+  two sentences of `docs/docs/reference/extinction.md`. The corundum test is renamed
   `test_corundum_returns_the_class_listing_its_published_group` (`FEATURE_TESTS` follows),
   since its old name claimed a certificate. `docs/VALIDATION.md` regenerated. Not
   generalised: the `srm676a` dataset key and the test id `srm676a-x1.02` keep the name,
   since renaming them churns every row and node id for no change in meaning. The
-  `certificate` rows on that dataset are the maintainer's question below.
+  `certificate` rows on that dataset are the maintainer's question below. Also not
+  generalised, and still calling the pattern SRM 676a: `docs/docs/reference/indexing.md`
+  and `cli.md`, the landing page's results table (public copy, the maintainer's to word),
+  `tests/indexing_gallery.py`'s corundum title, `viz/compare.py`'s standard title, docstrings
+  in `indexing/dichotomy.py`, `indexing/consensus.py` and `schemas/indexing.py`, the
+  `_audit.py` evidence strings, and test docstrings in `test_extinction_refine_cell.py`,
+  `test_acceptance_stephens.py`, `test_acceptance_indexing.py` and `test_backend_torch.py`.
+  Their fix waits on the maintainer's answer, since under (c) the landing page's and the
+  gallery's certificate claims change too.
 
   *Settled by Claude* (checked blind by the `decision-check` agent, picks agreed or
   adopted):
@@ -173,7 +184,9 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 
   *Measured.* `.venv/bin/python -m pytest tests/test_validation_matrix.py
   tests/test_extinction_symbol.py tests/test_extinction_gate.py` (`[dev]`, macOS arm64,
-  Python 3.12), load average ~18 from a concurrent shift: ACCEPT_COUNTS. Serial screen
+  Python 3.12), at `-n 4 --dist loadgroup` with load average ~18 from a concurrent shift:
+  1319 passed, 0 skipped, in 175 s; the branch's review re-ran it at `-n auto` after its
+  fixes with the same count. Serial screen
   times under that load: corundum 2.0-2.9 s, NAC 5.3-5.6 s, FAP 4.2-6.2 s, PbSO₄ 107-177 s
   (the test runs two screens).
 
