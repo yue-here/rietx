@@ -70,12 +70,12 @@ known to be off.
 
 ## Tasks
 
-- [ ] The statistic per held path per pattern, computed at the answer from one extra Jacobian
+- [x] The statistic per held path per pattern, computed at the answer from one extra Jacobian
       column, reusing `suggest`'s projection. Verified against a one-step refit on a fixture
       with a known calibration error.
 - [ ] The field on the series result, `None` where nothing was held or the column could not
       be built. Its name from the maintainer, recorded here with his words.
-- [ ] Tests: the issue #1556 § 5 LaB₆ ramp, calibration held with a known error, the
+- [x] Tests: the issue #1556 § 5 LaB₆ ramp, calibration held with a known error, the
       statistic's size across patterns; a series with nothing held gives `None`.
 - [ ] `help.py` entry, audit row, manual (`guides/series.md` beside the conditional-esd
       sentence) and the Theory tab's equation with its source.
