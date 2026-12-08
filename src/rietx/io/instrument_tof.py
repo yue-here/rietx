@@ -276,9 +276,13 @@ _INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "Z", "X", "Y", "SH/L", "Polariz.", "Lam
 #: ``docs/wp/2331-measure/``: each key alone at two values, the law exact to
 #: 3e-16 of β and 2e-14 of σ² over d = 0.91-2.94 Å).
 _INSTPRM_MEASURED_NO_SLOT = {
-    "beta-q": ("β by beta-q/d²", "β = β₀ + β₁/d⁴ has no 1/d² term"),
-    "sig-q": ("σ² by sig-q·d", "σ² = sig0 + sig1·d² + sig2·d⁴ has no term in d"),
+    "beta-q": ("beta-q/d² to β", "β = β₀ + β₁/d⁴ has no 1/d² term"),
+    "sig-q": ("sig-q·d to σ²", "σ² = sig0 + sig1·d² + sig2·d⁴ has no term in d"),
 }
+#: The three whose law was measured as exactly the bank profile's γ terms
+#: (WP-2331: γ = Z + X·d + Y·d² in µs), still refused while the function-3
+#: shape differs from GSAS-II's by up to 3.3e-3 of peak height.
+_INSTPRM_MEASURED_SHAPE_GAP = {"Z": "gam0", "X": "gam1", "Y": "gam2"}
 _INSTPRM_METADATA = ("Bank", "fltPath", "Azimuth")
 
 
@@ -1096,10 +1100,21 @@ def read_tof_instprm(path: str | Path, *,
             if value != 0.0 and key in _INSTPRM_MEASURED_NO_SLOT:
                 law, lack = _INSTPRM_MEASURED_NO_SLOT[key]
                 raise ValueError(
-                    f"{path}: {key} is {value!r}: GSAS-II widens {law} "
+                    f"{path}: {key} is {value!r}: GSAS-II adds {law} "
                     f"(measured against its own simulation), and this "
                     f"package's bank profile {lack}, so a non-zero value is "
                     f"refused rather than dropped")
+            if value != 0.0 and key in _INSTPRM_MEASURED_SHAPE_GAP:
+                field = _INSTPRM_MEASURED_SHAPE_GAP[key]
+                raise ValueError(
+                    f"{path}: {key} is {value!r}: GSAS-II adds it to the "
+                    f"Lorentzian width γ = Z + X·d + Y·d² in µs (measured "
+                    f"against its own simulation), which is this package's "
+                    f"ProfileTOF.{field}, but the bank profile's peak shape "
+                    f"differs from GSAS-II's by up to 3e-3 of peak height "
+                    f"where γ is a large share of the width, so a non-zero "
+                    f"value is refused rather than read; set "
+                    f"ProfileTOF.{field} yourself to accept that difference")
             if value != 0.0:
                 raise ValueError(
                     f"{path}: {key} is {value!r}: its law is not published "

@@ -29,8 +29,7 @@ pulse = np.where(t <= 0, norm * np.exp(alpha * np.minimum(t, 0)),
 conv_g = fftconvolve(pulse, gauss, mode="same") * h
 conv_l = fftconvolve(pulse, lor, mode="same") * h
 sel = np.abs(t) <= 3 * G
-conv_l_full = conv_l
-exact = (1 - eta) * conv_g[sel] + eta * conv_l_full[sel]
+exact = (1 - eta) * conv_g[sel] + eta * conv_l[sel]
 analytic = np.asarray(T.back_to_back_pseudovoigt(t[sel], alpha, beta, sigma, gam))
 scale = float(analytic @ exact / (exact @ exact))
 err = analytic - scale * exact

@@ -21,3 +21,10 @@ $PY $M/laws.py $OUT/base_0.npz $OUT/beta-q_0.1.npz 0.1 13
 $PY $M/laws.py $OUT/base_0.npz $OUT/beta-q_0.5.npz 0.5 13
 $PY $M/laws.py $OUT/base_0.npz $OUT/sig-q_1.npz 1 6
 $PY $M/laws.py $OUT/base_0.npz $OUT/sig-q_5.npz 5 6
+echo "--- probes"
+for n in X_10 Y_10; do
+  $PY $M/probe_lorentz_sign.py $OUT/$n.npz
+  $PY $M/probe_blend_widths.py $OUT/$n.npz
+  $PY $M/probe_free_eta.py $OUT/$n.npz
+done
+$PY $M/probe_exact_convolution.py

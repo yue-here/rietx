@@ -791,8 +791,9 @@ def test_an_unknown_instprm_key_is_refused_with_the_key_in_the_message(tmp_path)
 
 @pytest.mark.parametrize("key", ["beta-q", "sig-q", "Z", "X", "Y"])
 def test_a_non_zero_coefficient_with_no_published_law_is_refused(tmp_path, key):
-    """Beta-q, sig-q, Z and the TOF laws of X, Y are not
-    published, so a non-zero value is refused by name."""
+    """Beta-q, sig-q, Z, X and Y have no published TOF law, and the measured
+    ones have no slot or a shape gap (WP-2331), so a non-zero value is refused
+    by name."""
     text = INSTPRM.replace(f"\n{key}:0.0\n", f"\n{key}:0.31\n")
     with pytest.raises(ValueError, match=f"{key} is 0.31"):
         read_gsas2_instprm(write(tmp_path, text, "b.instprm"))
