@@ -156,7 +156,13 @@ rule above applies to the form factors.
   (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
   shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
   1e-6 constant are as the issue names them; the NiO table was not re-run. Both
-  expectations are magnetic-path calls, so Mike's under #1075.
+  expectations are magnetic-path calls, so Mike's under #1075. *Re-run
+  2026-12-08 at `be05e4760`* (macOS arm64, `[dev]`, the issue's script): all
+  four arms hold `dof2`, |m| 1.9434-1.9436 ± 0.0082 μB (1.9416 ± 0.0113 for the
+  `a`-only arm at seed 60.002), and none fires `FLAT_DIRECTION` or
+  `MOMENT_UNSUPPORTED`. So (1) holds on `main`, and no arm of the script reaches
+  (2). The issue stays open for (2): closing it would decide a magnetic
+  diagnostic, which is Mike's, and he left it open after #1908.
 
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
