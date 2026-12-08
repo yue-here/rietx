@@ -564,7 +564,7 @@ measured number.
   decisions still wait on Yue, and both gate only part C: D4(b), how the `.rxt` text document
   marks a row left to the plan, and D5, how the GUI draws the three states. Parts A and B can
   start.
-  - **Done.** Branch `wp2341-refine-flag-rulings`, cut from `refine-flag-rulings` (4 commits,
+  - **Done.** PR #2087, branch `wp2341-refine-flag-rulings`, cut from `refine-flag-rulings` (4 commits,
     242 behind) and merged with `origin/main`. The file and its `2341-design/` and
     `2341-measure/` directories renamed, and every `WP-2340` and directory path inside the
     file rewritten. The bare "2340" in the 12-07 entry below is history and stays, as do the
