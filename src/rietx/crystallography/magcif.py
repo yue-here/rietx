@@ -341,9 +341,8 @@ def propagation_vectors(text: str) -> tuple[tuple[str, str, str], ...]:
 
     Returned as three exact rational **strings** per vector, because k is
     exact and a float would put a tolerance where none belongs.  The reader
-    uses them for one decision only — :func:`refuse_a_magnetic_supercell`
-    refuses any k that is not Γ — so a file that reads states k = 0 or none,
-    and nothing about k is stored.  A component that is not a rational (``0.128``, the signature of
+    uses them twice: :func:`refuse_a_magnetic_supercell` refuses any k that is
+    not Γ, and :func:`read_parent` keeps a file's one k as stated.  A component that is not a rational (``0.128``, the signature of
     an incommensurate k) is returned verbatim, so the caller refuses it by name
     rather than rounding it into a commensurate one.  A loop is read by its
     header, whatever the order of its columns, and nothing in a comment or a
@@ -733,8 +732,8 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
     stored as the file wrote them, which is what makes a write/read round trip
     bit-identical rather than merely equivalent — with the BNS/OG numbers and
     names and the ``transform_BNS_Pp_abc`` string carried as the metadata they
-    are.  The parent k is not stored: a file that reaches here states k = 0 or
-    none (:func:`refuse_a_magnetic_supercell` refuses every other k first).
+    are.  The ``_parent_*`` items are kept as stated in ``parent``
+    (:func:`read_parent`).
     A stated BNS or OG number the operators do not generate is refused, never
     stored or replaced (:func:`_check_stated_numbers`).
 
@@ -794,7 +793,57 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
         symbol=symbol,
         setting=_value(block, "_space_group_magn.transform_BNS_Pp_abc"),
         uni_number=None if found is None else found.uni_number,
+        parent=read_parent(block, text, path, diagnostics=diagnostics),
     )
+
+
+def read_parent(block, text: str, path: str, *,
+                diagnostics: list[Diagnostic] | None = None):
+    """The parent record a magCIF states, or ``None`` where it names none.
+
+    A :class:`~rietx.schemas.structure.MagneticParent` holding
+    ``_parent_space_group.name_H-M_alt`` (or FullProf's undefined spelling,
+    :data:`PARENT_HM_UNDEFINED`), ``_parent_space_group.child_transform_Pp_abc``
+    and the parent k, each **as stated** (WP-1918 I-b).  k is read by
+    :func:`propagation_vectors`, so the draft's tag counts too, and it is
+    never reduced modulo the lattice: an integer k in a centred parent is a
+    zone-boundary vector, kept as written, even where
+    :func:`is_commensurate_zero` lets the file read in the parent cell.
+
+    The record holds one k.  A file stating several distinct ones (the
+    star of X in an F-centred parent, ``[1 0 0]``, ``[0 1 0]``, ``[0 0 1]``)
+    keeps none, and ``CIF_MAGNETIC_PARENT_K_NOT_KEPT`` (info) names them,
+    so a caller who needs k is told rather than handed ``None`` in silence
+    (#757, the comment of 2026-11-18).
+
+    No diagnostic is appended for the parent symbol's spelling here:
+    :func:`parent_space_group` says so where the reader uses the symbol.  A
+    file naming two different parent symbols keeps neither here, and is
+    refused where the symbol is used.
+    """
+    from ..schemas.structure import MagneticParent
+
+    try:
+        symbol = parent_space_group(block, path)
+    except MagCifError:
+        symbol = None
+    child = _value(block, "_parent_space_group.child_transform_Pp_abc")
+    stated = tuple(dict.fromkeys(propagation_vectors(text)))
+    k = stated[0] if len(stated) == 1 else None
+    if len(stated) > 1 and diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="CIF_MAGNETIC_PARENT_K_NOT_KEPT",
+            where=["phases.0.magnetic_symmetry.parent.propagation_vector"],
+            message=(f"{path} states {len(stated)} parent propagation "
+                     f"vectors, "
+                     + ", ".join("[" + " ".join(v) + "]" for v in stated)
+                     + "; the parent record holds one k, so it keeps none of "
+                       "them.  A structure with several k waits for the "
+                       "multi-k model.")))
+    if symbol is None and child is None and not stated:
+        return None
+    return MagneticParent(space_group=symbol, child_transform_Pp_abc=child,
+                          propagation_vector=k)
 
 
 def _check_stated_numbers(found, bns: str | None, og: str | None,

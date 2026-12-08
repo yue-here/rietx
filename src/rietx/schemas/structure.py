@@ -1208,6 +1208,46 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
              | AntiBumpRestraint | PlanarityRestraint | TorsionRestraint)
 
 
+class MagneticParent(Base):
+    """The parent a magnetic phase is stated against: magCIF's
+    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
+    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+
+    Every field is **as stated** and a record of provenance: nothing here
+    builds a group, a cell or a reflection.  ``space_group`` is
+    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
+    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
+    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
+    doubled along a.  ``propagation_vector`` is the parent's k, three strings
+    as written, in the parent's reciprocal-lattice units.  It is **not**
+    reduced modulo the lattice: an integer k in a centred parent, (1, 0, 0) in
+    an F-centred cell, is a zone-boundary vector and not Γ, so it is kept as
+    the file wrote it.
+
+    One k, because a structure with several (multi-k) waits for the multi-k
+    model; a file stating several keeps none and the reader says so
+    (``CIF_MAGNETIC_PARENT_K_NOT_KEPT``).
+    """
+
+    space_group: str | None = None
+    child_transform_Pp_abc: str | None = None
+    propagation_vector: tuple[str, str, str] | None = None
+
+    @field_validator("child_transform_Pp_abc")
+    @classmethod
+    def _a_transform(cls, value: str | None) -> str | None:
+        """Refuse a child transform that is not a (P,p) in magCIF's form."""
+        if value is None:
+            return value
+        from ..crystallography.magnetic.operators import parse_transform
+
+        try:
+            parse_transform(value)
+        except ValueError as exc:
+            raise ValueError(f"parent.child_transform_Pp_abc: {exc}") from exc
+        return value
+
+
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
@@ -1229,12 +1269,13 @@ class MagneticSymmetry(Base):
     which fills all four fields.  What is stored is still the operator list.
 
     A commensurate k ≠ 0 structure is stated in its **magnetic supercell**
-    with the parent's k recorded in ``propagation_vector_parent``: that is what
-    magCIF itself does, and it is what lets one reflection list and one scale
-    serve the nuclear and the magnetic contribution.  It is a *record* of
-    provenance, never a propagation vector that generates reflections (that is
-    WP-1326's route, which a moment model refuses:
-    :func:`refuse_moment_model_with_k`).
+    with the parent it came from recorded in ``parent``
+    (:class:`MagneticParent`: the parent's space group, the child transform
+    and k): that is what magCIF itself does, and it is what lets one
+    reflection list and one scale serve the nuclear and the magnetic
+    contribution.  It is a *record* of provenance, never a propagation vector
+    that generates reflections (that is WP-1326's route, which a moment model
+    refuses: :func:`refuse_moment_model_with_k`).
     """
 
     operations: list[str]
@@ -1248,11 +1289,36 @@ class MagneticSymmetry(Base):
     #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
     #: never applied; the writer omits a value that is not in that form (#610).
     setting: str | None = None
-    #: k of the parent cell this supercell was built from, as three rational
-    #: strings — a record of provenance for the report, never used to generate
-    #: a reflection (the supercell's own reflections are the satellites).
-    #: Written by ``magnetic.supercell.magnetic_supercell``.
-    propagation_vector_parent: tuple[str, str, str] | None = None
+    #: The parent structure this phase is stated against, magCIF's
+    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
+    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
+    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
+    parent: MagneticParent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_parent_k(cls, value):
+        """A document from before schema 0.63 opens: its
+        ``propagation_vector_parent`` is ``parent.propagation_vector``.
+
+        The field vanished with no alias (WP-1918 I-b): the maintainer's
+        standing ruling is that old files always open and old code need not.
+        An explicit ``parent.propagation_vector`` wins, as in every renamed
+        field's migration.
+        """
+        if not isinstance(value, dict) or "propagation_vector_parent" not in value:
+            return value
+        out = dict(value)
+        k = out.pop("propagation_vector_parent")
+        if k is None:
+            return out
+        parent = out.get("parent")
+        if parent is None:
+            out["parent"] = {"propagation_vector": k}
+        elif isinstance(parent, dict) and parent.get("propagation_vector") is None:
+            out["parent"] = {**parent, "propagation_vector": k}
+        return out
 
     @model_validator(mode="before")
     @classmethod

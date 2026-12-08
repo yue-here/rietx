@@ -4758,11 +4758,16 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
       no group back for it (:func:`_magnetic_specs`), so the write would lose
       it — and a group with no moment constrains nothing;
     * a **propagation vector** in either of its two forms: the parent k a
-      supercell records (``MagneticSymmetry.propagation_vector_parent``) and
+      supercell records (``MagneticSymmetry.parent.propagation_vector``, when
+      it is not Γ) and
       a phase's own k hypothesis (``Phase.propagation_vector``).  A ``str``
       states neither, and the file would read back as k = 0 in its cell.
     """
-    from ...crystallography.magcif import MagCifError, resolve_nuclear_symmetry
+    from ...crystallography.magcif import (
+        MagCifError,
+        is_commensurate_zero,
+        resolve_nuclear_symmetry,
+    )
     from ...crystallography.magnetic.operators import identification
     from ...crystallography.symmetry import resolve_group
     from ...schemas.structure import MagneticSymmetry
@@ -4786,10 +4791,11 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"state no mlx/mly/mlz, so the group would be lost on the way "
             f"back. A group with no moment constrains nothing; drop "
             f"magnetic_symmetry, or give the magnetic sites their moments")
-    if mag.propagation_vector_parent is not None:
+    parent_k = None if mag.parent is None else mag.parent.propagation_vector
+    if parent_k is not None and not is_commensurate_zero(parent_k):
         raise _GroupIdentityRefusal(
             f"{where}: it is a magnetic supercell built from the parent "
-            f"propagation vector k = ({', '.join(mag.propagation_vector_parent)}"
+            f"propagation vector k = ({', '.join(parent_k)}"
             f"), and a TOPAS `str` has no keyword for the parent k, so the file "
             f"would read back as a k = 0 structure in this cell. A magCIF "
             f"(Structure.to_cif) states it the same way, as k = 0 in this "

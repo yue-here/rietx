@@ -260,8 +260,26 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def _without_parent(structure):
+    """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
+
+    The parent record (WP-1918 I-b) is read from a magCIF and not yet written
+    back: WP-1911's C-f writes it.  Until then it is the one field a round
+    trip loses, pinned by
+    ``test_the_parent_record_is_read_as_stated_and_not_yet_written``.
+    """
+    return structure.model_copy(update={"phases": [
+        phase.model_copy(update={"magnetic_symmetry": (
+            None if phase.magnetic_symmetry is None
+            else phase.magnetic_symmetry.model_copy(update={"parent": None}))})
+        for phase in structure.phases]})
+
+
 def _stored(phase) -> str:
     """The magnetic half of a phase, as a canonical JSON blob to hash.
+
+    Less ``MagneticSymmetry.parent``, which a round trip does not carry yet
+    (:func:`_without_parent`).
 
     "Every stored field", spelled out rather than left to a model dump of the
     whole phase: the claim this file makes about a round trip is about the
@@ -269,7 +287,8 @@ def _stored(phase) -> str:
     when a field is added.
     """
     return json.dumps({
-        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(mode="json"),
+        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(
+            mode="json", exclude={"parent"}),
         "moments": {a.label: a.moment.model_dump(mode="json")
                     for a in phase.atoms if a.moment is not None},
     }, sort_keys=True)
@@ -944,6 +963,92 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 
 
 
+def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
+    """WP-1918 I-b: ``_parent_space_group`` and ``_parent_propagation_vector``
+    are read into one ``MagneticSymmetry.parent`` record, each as stated, and
+    k is not reduced: a decimal Γ keeps its spelling.  The writer does not
+    write the record back yet; WP-1911's C-f does, and inverts the last
+    assertion."""
+    from rietx.schemas.structure import MagneticParent
+
+    structure = _read(tmp_path, "LaMnO3")
+    assert structure.phases[0].magnetic_symmetry.parent == MagneticParent(
+        space_group="P n m a", child_transform_Pp_abc="a,b,c;0,0,0",
+        propagation_vector=("0", "0", "0"))
+    stated = _read(tmp_path, "LaMnO3", k="0.0 1 -1.00").phases[0]
+    assert stated.magnetic_symmetry.parent.propagation_vector == (
+        "0.0", "1", "-1.00")
+    path = tmp_path / "out.mcif"
+    structure.to_cif(str(path))
+    assert structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent is None
+
+
+def test_an_integer_k_in_a_centred_parent_is_kept_not_read_as_gamma(tmp_path):
+    """WP-1918 I-b and its acceptance: an integer k in an F-centred parent is a
+    zone-boundary vector, not Γ.  The file reads in the parent cell, as it did,
+    and the record keeps k = (1, 0, 0) as the file wrote it."""
+    phase = _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0]
+    assert phase.magnetic_symmetry.parent.space_group == "F m -3 m"
+    assert phase.magnetic_symmetry.parent.propagation_vector == ("1", "0", "0")
+
+
+def test_several_parent_k_keep_none_and_say_so(tmp_path):
+    """WP-1918 I-b: the record holds one k.  A file stating several (the star
+    of X in an F-centred parent, cif_mag.dic's own example) keeps none, and
+    ``CIF_MAGNETIC_PARENT_K_NOT_KEPT`` lists them; the structure reads as
+    before.  One k stated twice is one k."""
+    diagnostics: list = []
+    path = _fixture(tmp_path, "LaMnO3", parent="F m -3 m",
+                    k="1 0 0]\nk2 [0 1 0]\nk3 [0 0 1")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"],
+                                   diagnostics=diagnostics)
+    parent = structure.phases[0].magnetic_symmetry.parent
+    assert parent.propagation_vector is None
+    assert parent.space_group == "F m -3 m"
+    (note,) = [d for d in diagnostics if d.code == "CIF_MAGNETIC_PARENT_K_NOT_KEPT"]
+    assert note.level == "info"
+    assert "[1 0 0], [0 1 0], [0 0 1]" in note.message
+    assert _stored(structure.phases[0]) == _stored(
+        _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0])
+    diagnostics = []
+    path = _fixture(tmp_path, "LaMnO3", k="0 0 0]\nk2 [0 0 0")
+    once = structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"],
+                              diagnostics=diagnostics)
+    assert once.phases[0].magnetic_symmetry.parent.propagation_vector == (
+        "0", "0", "0")
+    assert "CIF_MAGNETIC_PARENT_K_NOT_KEPT" not in {d.code for d in diagnostics}
+
+
+def test_a_document_with_propagation_vector_parent_opens(tmp_path):
+    """WP-1918 I-b: ``propagation_vector_parent`` vanished with no alias, and a
+    document written before still opens, its k folded into
+    ``parent.propagation_vector``.  An explicit new-name value wins."""
+    from rietx.schemas.structure import MagneticParent, MagneticSymmetry
+
+    old = {"operations": ["x,y,z,+1"], "propagation_vector_parent": ["1/2", "0", "0"]}
+    assert MagneticSymmetry.model_validate(old).parent == MagneticParent(
+        propagation_vector=("1/2", "0", "0"))
+    both = {**old, "parent": {"space_group": "P n m a",
+                              "propagation_vector": ["0", "0", "1/2"]}}
+    assert MagneticSymmetry.model_validate(both).parent == MagneticParent(
+        space_group="P n m a", propagation_vector=("0", "0", "1/2"))
+    partial = {**old, "parent": {"space_group": "P n m a"}}
+    assert MagneticSymmetry.model_validate(partial).parent == MagneticParent(
+        space_group="P n m a", propagation_vector=("1/2", "0", "0"))
+    assert MagneticSymmetry.model_validate(
+        {**old, "propagation_vector_parent": None}).parent is None
+    # through a whole saved Structure, as a project's JSON stores it
+    structure = _read(tmp_path, "LaMnO3")
+    blob = json.loads(structure.model_dump_json())
+    blob["phases"][0]["magnetic_symmetry"].pop("parent")
+    blob["phases"][0]["magnetic_symmetry"]["propagation_vector_parent"] = ["0", "0", "1/2"]
+    back = rx.Structure.model_validate(blob)
+    assert back.phases[0].magnetic_symmetry.parent.propagation_vector == (
+        "0", "0", "1/2")
+    with pytest.raises(ValueError, match="child_transform_Pp_abc"):
+        MagneticParent(child_transform_Pp_abc="2a,b")
+
+
 def test_the_manual_describes_the_transform_tag_the_writer_writes():
     """Review of #628, item 1: ``using/exports.md`` still said a supercell's
     ``setting`` prose was copied into ``transform_BNS_Pp_abc``, which this
@@ -967,7 +1072,7 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
     above does not fire: it reads back as a k = 0 structure in that cell.
 
     Operators, moments, positions and the predicted pattern survive.  What does
-    not is ``propagation_vector_parent``, the record of which parent k the
+    not is ``MagneticSymmetry.parent``, the record of which parent and k the
     cell came from: writing it as magCIF does, beside a child transform, is
     exactly what the fence refuses.
     """
@@ -1003,8 +1108,8 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
             if a.moment is not None} == {
         a.label: (a.moment.values(), a.moment.ion) for a in phase.atoms
         if a.moment is not None}
-    assert phase.magnetic_symmetry.propagation_vector_parent is not None
-    assert back.magnetic_symmetry.propagation_vector_parent is None
+    assert phase.magnetic_symmetry.parent.propagation_vector is not None
+    assert back.magnetic_symmetry.parent is None
 
     # the phase scale is a fit quantity a magCIF does not carry, and the
     # statement's is the parent's over |det P|², so the read-back takes it
@@ -1527,7 +1632,7 @@ def test_a_setting_no_tabulated_symbol_names_is_read_as_its_operation_list(
     out = tmp_path / "shifted_p1bar_out.cif"
     structure.to_cif(str(out))
     again = structure_from_cif(str(out))
-    assert again.model_dump() == structure.model_dump()
+    assert again.model_dump() == _without_parent(structure).model_dump()
 
 
 def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
@@ -1573,7 +1678,8 @@ def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
     (back,) = structure_from_cif(str(out)).phases
     assert back.space_group == phase.space_group
     assert back.symmetry_operations == phase.symmetry_operations
-    assert back.magnetic_symmetry == phase.magnetic_symmetry
+    assert back.magnetic_symmetry == phase.magnetic_symmetry.model_copy(
+        update={"parent": None})
     assert back.atoms[0].moment == ref.fitted_structure.phases[0].atoms[0].moment
 
 

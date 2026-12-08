@@ -120,7 +120,7 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 | `MagneticSymmetry.bns_number`, `MagneticSymmetry.og_number`, `MagneticSymmetry.uni_number` | the group's numbers, filled when the group was given as a number |
 | `MagneticSymmetry.symbol` | a record you may set; nothing reads it |
 | `MagneticSymmetry.setting` | the magCIF `transform_BNS_Pp_abc` to the BNS standard setting, a record |
-| `MagneticSymmetry.propagation_vector_parent` | the parent cell's k a supercell was built from, a record |
+| `MagneticSymmetry.parent` | the parent the phase is stated against, a record (`MagneticParent`): `space_group`, `child_transform_Pp_abc` and the parent k, `propagation_vector`, each as stated |
 
 The operator list is the model.
 A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers with `setting` `"a,b,c;0,0,0"`.

@@ -934,6 +934,15 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("note that the parent symbol came from a tag no dictionary defines; the "
                   "phase is the one the _alt tag would have built")),
+    Row("CIF_MAGNETIC_PARENT_K_NOT_KEPT", "code", tier=1, ambiguity=1,
+        evidence=("a record of a value not carried: MagneticSymmetry.parent holds one k "
+                  "(WP-1918 I-b, decided 2026-11-01), and the file states several distinct "
+                  "_parent_propagation_vector.kxkykz (or draft-tag) values, which cif_mag.dic "
+                  "allows; keeping one of them would be a choice the file does not make, so "
+                  "none is kept and the code names all of them (#757, comment of 2026-11-18)"),
+        response="info",
+        responds=("read the stated k from the message, since "
+                  "magnetic_symmetry.parent.propagation_vector is None")),
     Row("CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED", "code", tier=1, ambiguity=1,
         evidence=('a record of a value not carried: read the raise site at magcif.py:2010-2020 '
                   "and _components_from_row's docstring (magcif.py:1250-1260); fires exactly "

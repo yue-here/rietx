@@ -223,7 +223,9 @@ This is the generic commensurate k ≠ 0 record.
 The asymmetric unit of the magnetic group in that cell splits one nuclear orbit into several sites with different moments, and the model stores one moment per nuclear site.
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
-The parent k is read for this test alone, and is not stored or written back.
+The parent's symbol, child transform and k are kept as stated in `MagneticSymmetry.parent`, k unreduced, so an integer k in a centred parent stays the zone-boundary vector it is.
+A file stating several k keeps none, and [`CIF_MAGNETIC_PARENT_K_NOT_KEPT`](diagnostics-structures.md#cif_magnetic_parent_k_not_kept) lists them.
+The record is not written back yet.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 

@@ -103,6 +103,7 @@ from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import (
     Atom,
     Cell,
+    MagneticParent,
     MagneticSymmetry,
     Moment,
     ParentCell,
@@ -116,6 +117,7 @@ from ..symmetry import (
     expand_positions,
     get_spacegroup,
     resolve_group,
+    split_group_label,
     unnamed_label,
 )
 from . import isotropy as _isotropy
@@ -1599,8 +1601,16 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
             # transform it does know is a different map, and stays on the
             # statement (``SupercellStatement.transform``) and in the name (#610)
             setting=None,
-            propagation_vector_parent=(None if k is None
-                                       else tuple(str(c) for c in k))),
+            # the parent this cell was built from, as magCIF's _parent_*
+            # records it; a bracketed label is not a symbol, so an unnamed
+            # parent group leaves the symbol out
+            parent=MagneticParent(
+                space_group=(parent.space_group
+                             if split_group_label(parent.space_group) is None
+                             else None),
+                child_transform_Pp_abc=transform,
+                propagation_vector=(None if k is None
+                                    else tuple(str(c) for c in k)))),
         # |det P|² is |F_child / F_parent|² on every parent reflection (the
         # docstring's scale sentence), so this is the parent's intensity scale
         # restated, not a seed

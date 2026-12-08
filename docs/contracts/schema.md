@@ -1052,3 +1052,15 @@ every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
 an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
+
+Also in 0.63 (WP-1918 I-b, decided 2026-11-01): ``MagneticSymmetry.parent``,
+one ``MagneticParent`` record mirroring magCIF's ``_parent_space_group`` and
+``_parent_propagation_vector`` categories: ``space_group``,
+``child_transform_Pp_abc`` and ``propagation_vector``, each as stated, k
+unreduced.  It replaces ``MagneticSymmetry.propagation_vector_parent``, which
+keeps no alias.  A document written before still opens: a ``mode="before"``
+validator on ``MagneticSymmetry`` reads the old key as
+``parent.propagation_vector``, and an explicit new-name value wins.  The
+magCIF reader fills the record on every file naming a parent, so a magnetic
+phase read from a magCIF serializes the new key, and an older build refuses
+it.
