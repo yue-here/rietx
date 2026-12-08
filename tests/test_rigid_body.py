@@ -1382,6 +1382,8 @@ def test_a_joint_fit_names_a_body_dof_the_patterns_cannot_see():
     joint = JointRefinement(_blind_start(s), [INS, MO])
     result = joint.fit(_two_radiations(s), plan=RefinementPlan(stages=[
         Stage("body", BODY_GLOBS)]), telemetry=False)
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_blind_pattern{h}")
     found = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
     assert len(found) == 1
     assert found[0].where == [f"{ROT}.0", f"{ROT}.1"]
@@ -1407,13 +1409,17 @@ def test_a_joint_fit_holds_and_ties_a_body_turn():
     result = held.fit(data, plan=plan, telemetry=False)
     assert result.status == "converged"
     assert "HOLD_BLOCKED_PLAN" in {d.code for d in result.diagnostics}
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_held_pattern{h}")
     for s in held.fitted_structures:
         assert s.phases[0].rigid_bodies[0].orientation == q_start
-    assert s.phases[0].rigid_bodies[0].origin.x.value != 0.33
+        assert s.phases[0].rigid_bodies[0].origin.x.value != 0.33
     tied = JointRefinement(start, [INS, MO])
     tied.tie_equal(f"{ROT}.*")
     result = tied.fit(data, plan=plan, telemetry=False)
     assert result.status == "converged"
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_tied_pattern{h}")
     q = tied.fitted_structures[0].phases[0].rigid_bodies[0].orientation
     rs = np.asarray(rotation.matrix_from_quaternion(np.asarray(q_start)))
     rf = np.asarray(rotation.matrix_from_quaternion(np.asarray(q)))
@@ -1424,7 +1430,7 @@ def test_a_joint_fit_holds_and_ties_a_body_turn():
 
 
 @pytest.mark.parametrize(("verb", "args"), [
-    ("check_rigid_bodies", ([],)), ("geometry", ())])
+    ("check_rigid_bodies", ([],)), ("check_rigid_bodies", ()), ("geometry", ())])
 def test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name(verb, args):
     """``check_rigid_bodies`` and ``geometry`` are the single fit's; on the
     joint class each raises before any work, naming the single-pattern

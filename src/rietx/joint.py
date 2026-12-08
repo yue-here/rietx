@@ -2297,7 +2297,7 @@ class JointRefinement:
                 recorder.close()
 
     # -- the single fit's body verbs a joint fit does not have (WP-2332) -----
-    def check_rigid_bodies(self, data: list[PatternData], **kw):
+    def check_rigid_bodies(self, data: list[PatternData] | None = None, **kw):
         """Refused: :meth:`Refinement.check_rigid_bodies
         <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
 
