@@ -7,8 +7,9 @@ Depends on: 2002
 ## Goal
 
 The fifteen rows of `rietx._audit` that WP-2002's walk reached and its hand-off table passed
-to no other WP are tiered, each with its evidence, and leave `UNAUDITED_BASELINE`. No value
-and no default moves.
+to no other WP are tiered, each with its evidence, and leave `UNAUDITED_BASELINE`, or are
+left there with the reason recorded. No value and no default moves. A suggestion whose text
+is false is corrected before it is tiered.
 
 ## Context
 
@@ -49,8 +50,22 @@ floor from the step at stage compile and freezes it there, as `strain_cap` is fr
 changes a default bound, so it is a design change for its own WP and the maintainer, not
 built here. Until it lands, `EXTRA_PEAK_FWHM_MIN` stays at `unaudited`: B9 widens a chosen
 limit with a named dissenter (`docs/wp/2002-batch/batch.md` ~546), and the dissenter here
-is a sharp impurity line on 11-BM or ID22 data. `HUMP_FWHM_MIN` has no dissenter and is
-tier 3.
+is a sharp impurity line on 11-BM or ID22 data. `HUMP_FWHM_MIN` stays there too. The
+generality review found its 0.1° is a chosen width, not the pole-and-underflow minimum: it
+is 100 channels on an 11-BM step of 0.001°, so it binds before `HUMP_TOO_NARROW` (4 × the
+instrument width, about 0.02°) can fire. On a time-of-flight bank the same 0.1 is read as
+µs, below the underflow on channels tens of µs wide. B9's precedent moved `MARCH_R_MIN` to
+the pole-only value, and the standing ruling of 2026-10-21 asks callers to set bounds
+themselves (`docs/rulings.md`). So both floors wait on the step-derived design.
+
+**Open: the microabsorption fallback advice.** `MICROABSORPTION_SKIPPED.suggestion`'s
+per-cause branches read the record, but its fallback sentence ("supply particle_radius_um on
+every phase, and use a wavelength inside the attenuation tables") covers four skip reasons in
+`qpa._apply_microabsorption` without reading which one fired. On a time-of-flight bank,
+`compute_qpa` gets no wavelength, and the advice names an act a bank cannot take (read, not
+run). The fix keys the fallback on the recorded reason, which today is only a message
+string. It needs a reason field or a decision about TOF advice, so the row stays at
+`unaudited`.
 
 **The tier of each rule this WP adds.** None: it tiers existing rows and changes no value.
 A tier-3 constant or suggestion row is approved by the `generality-review` judge's
@@ -101,14 +116,18 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 
 ## Tasks
 
-- [x] Group 1: the correlation display cap and its two codes and suggestion.
-- [x] Group 2: the migration and microabsorption suggestions.
-- [x] Group 3: the parametric codes and suggestions.
+- [x] Group 1: the correlation display cap and its two codes and suggestion; the suggestion
+      and two help entries now name `result.diagnostics`, which holds every row.
+- [x] Group 2: the migration suggestion (its stale biso example dropped); the
+      microabsorption suggestion left at `unaudited` (§ Open).
+- [x] Group 3: the parametric codes and suggestions; the form rejection no longer tells a
+      caller to free a coefficient they hold, and the unseen warning says to quote no
+      coefficient where every pattern is blind.
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
-- [x] Group 5: `HUMP_FWHM_MIN` at tier 3; `EXTRA_PEAK_FWHM_MIN` left at `unaudited` with the
-      step-derived floor recorded open.
-- [ ] Skill: none expected; no output changes.
+- [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
+      `result.diagnostics`; both committed copies re-synced.
 
 ## Acceptance
 

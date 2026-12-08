@@ -438,6 +438,20 @@ def test_a_held_slope_is_named_and_the_rejection_names_it_first():
         "before changing the equation. Revise the expression")
     # a fit-wide statement: every pattern's view carries it
     assert "VARIABLE_NOT_FREED" in {d.code for d in held.for_pattern(2).diagnostics}
+    # a slope the caller holds is meant to stay put: the rejection still fires but
+    # does not tell the caller to free it, as VARIABLE_NOT_FREED does not (WP-2350)
+    ref = JointRefinement(
+        structure, instruments,
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_expression(expression="a0 + a1*(T - 300)")]),
+        coordinates=coords,
+        variables={"a0": rx.Parameter(value=A0, vary=True),
+                   "a1": rx.Parameter(value=0.0, vary=False)})
+    assert ref.hold("vars.a1") == ["vars.a1"]
+    caller = ref.fit(patterns, plan="mccusker_default", telemetry=False)
+    assert not [d for d in caller.diagnostics if d.code == "VARIABLE_NOT_FREED"]
+    (rejected,) = [d for d in caller.diagnostics if d.code == "PARAMETRIC_FORM_REJECTED"]
+    assert rejected.suggestion.startswith("Revise the expression")
 
 
 @pytest.mark.xdist_group("parametric-expression")

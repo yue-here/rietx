@@ -2009,7 +2009,10 @@ ROWS: tuple[Row, ...] = (
                   "degrees of freedom, and gates nothing: the equation, its coefficients and "
                   "their esds are kept as fitted (joint.py _parametric_form_diagnostics). "
                   "Opt-in: a Declaration.parametric is the caller's, and no default path "
-                  "declares one")),
+                  "declares one. Raised per equation and once for the joint reading. With "
+                  "the chi2_red denominator it rejected 12 of 242 readings (5.0 %) on three "
+                  "real ramps (params/parametric.py form_tests docstring; development "
+                  "data)")),
     Row("PARAMETRIC_OUT_OF_RANGE", "code", tier="caller", ambiguity=1,
         response="warning",
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
@@ -7355,24 +7358,7 @@ ROWS: tuple[Row, ...] = (
                  "has no conditional form (MAGNETIC_SIZING_FLOOR's precedent): tier 3, with "
                  "WP-2017 measuring the start without the closing stage on three families."),
         approved="2026-10-23"),
-    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", tier=3, value=0.1,
-        evidence=("the default lower bound of HumpComponent.fwhm; the Gaussian divides by the "
-                  "width, a pole at 0 (tier 1), and a stored min at or under 1e-12 is repaired "
-                  "up to it (HumpComponent._fwhm_floor_is_reachable). The value is "
-                  "background.diagnostics.STEPS_PER_FWHM_MIN (5, McCusker et al. 1999, tier 2) "
-                  "times 0.02 deg, the finest step a routine scan uses, a factor of rietx's "
-                  "own. It keeps the column live on any step up to about 3 deg (the 0.03-of-"
-                  "a-step underflow, docs/wp/2002-batch/waiting.md, B8 and B9). The humps on "
-                  "disk are 2-6 deg wide: a Kapton halo on 11-BM "
-                  "(tests/test_acceptance_si640c.py) and an amorphous hump on acridine "
-                  "(tests/test_acceptance_acridine_ix.py)"),
-        grounds=("Kept under the B9 ruling (2026-10-19): a limit that keeps a value away from a "
-                 "pole stays. No dissenter found: a feature under five channels of a routine "
-                 "scan is a Bragg peak or a spike, PeakComponent's job, and diffuse "
-                 "scattering is degrees wide. A caller lowers it by stating fwhm.min, which "
-                 "zeroes the column below about 0.03 of the step with no check; the step-"
-                 "derived floor is an open item of WP-2350."),
-        approved="2026-12-08", approved_by="checked"),
+    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", value=0.1),
     Row("rietx.schemas.instrument.KA2_RATIO", "constant", tier=2, value=0.5,
         evidence=("GSAS-II 5.8.4's default lab instrument carries I(L2)/I(L1) = 0.5 "
                   "(defaultIparms.py:35, GSASIIpwd.py:5782; checked); the 2j+1 degeneracy ratio, "
@@ -9045,9 +9031,8 @@ ROWS: tuple[Row, ...] = (
         evidence="arithmetic: names the act that restores a limit"),
     Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the act that keeps a range other than the declared one, "
-                  "an explicit range on the Parameter; its 'max=60 for a hot specimen's biso' "
-                  "illustrates the call and sets no limit (schemas/migrate.py "
-                  "_restored_note)")),
+                  "an explicit range on the Parameter, and sets no limit itself "
+                  "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
     Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", value=1),
     Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", value=1),
@@ -9214,15 +9199,7 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_WIDTH_MOVED_MOMENT.suggestion", "suggestion", value=1),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", value=2),
     Row("MAGNETIC_WIDTH_UNMODELLED.suggestion", "suggestion", value=1),
-    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: each branch names the remedy for the cause the skip records, "
-                  "read off the record and never guessed: a phase with no fraction by "
-                  "qpa.unmeasured_causes (no line in range, a held scale, structure-free), "
-                  "the phases still lacking a radius by _radius_advice, a calibrated cell "
-                  "mass with no composition by quoting the uncorrected fractions, else a "
-                  "radius on every phase and a wavelength inside the attenuation tables; "
-                  "where one cause has two remedies (widen the range or remove the phase) it "
-                  "ranks neither (optimize/qpa.py microabsorption_diagnostics)")),
+    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", value=1),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
@@ -9251,8 +9228,10 @@ ROWS: tuple[Row, ...] = (
     Row("ORIGIN_NOT_FIXED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names two ways to fix the origin; picks neither"),
     Row("PARAMETRIC_FORM_REJECTED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
-        evidence=("arithmetic: first names any coefficient no stage freed, since one held at "
-                  "its start makes a right equation read as wrong (WP-2101); then names two "
+        evidence=("arithmetic: first names any coefficient no stage freed and the caller "
+                  "does not hold, since one left at its start makes a right equation read as "
+                  "wrong (WP-2101) and a caller's hold says the start is meant, as "
+                  "VARIABLE_NOT_FREED reads it (MultiParameterTable.held_by); then names two "
                   "levers, the next term or a narrower subset, and picks neither, since "
                   "whether the form should hold across the whole subset is the caller's; "
                   "where no equation's own reading rejects, the data cannot say which form is "
@@ -9265,8 +9244,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: at a blind pattern the target is the equation's, so it names "
                   "the coefficients as the quantity to quote, and a narrower subset only on "
                   "the caller's condition, whether the equation should hold where it is not "
-                  "measured, which the pattern cannot say (joint.py "
-                  "_parametric_unseen_diagnostics)")),
+                  "measured, which the pattern cannot say; where every pattern is blind the "
+                  "coefficients stand at their start, and it says to quote none of them "
+                  "(joint.py _parametric_unseen_diagnostics)")),
     Row("PARENT_STRAIN_HELD.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence="names the two verbs that free a held strain: set_values to seed it, turn_on to free it",
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
@@ -9598,9 +9578,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", value=1),
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
-        evidence=("arithmetic: names the two stored fields holding every row the printed "
-                  "view left out, result.identifiability's matrix and top_correlations "
-                  "(schemas/results.py _cap_one_code)")),
+        evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
+                  "row the printed view left out (schemas/results.py _cap_one_code; "
+                  "tests/test_high_correlation_dedup.py)")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
@@ -9709,6 +9689,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
+    "MICROABSORPTION_SKIPPED.suggestion",
     "MODEL_FAR_FROM_DATA",
     "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
@@ -10132,6 +10113,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.SMITH_VOLUME_C1",
     "rietx.schemas.indexing.SMITH_VOLUME_C2",
     "rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN",
+    "rietx.schemas.instrument.HUMP_FWHM_MIN",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
