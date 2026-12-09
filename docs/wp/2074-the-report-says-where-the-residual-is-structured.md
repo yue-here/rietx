@@ -1,6 +1,6 @@
 # WP-2074 — The report says where the residual is structured: a coherent-residual scan, the background's bulge, a replica scan on isolated lines
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @ghostshift-runner
 Track: Render what the fit already knows
 Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
 Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
