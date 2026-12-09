@@ -144,12 +144,47 @@ describe("the entries the Console draws", () => {
 });
 
 describe("a line's drawing", () => {
-  it("cuts a call into plain runs, strings and a trailing comment", () => {
+  // each kind of word is named for the Text tab's code token that colours it
+  const kinds = (text: string) => pieces(text).filter((p) => p.cls).map((p) => [p.text, p.cls]);
+
+  it("cuts a call into names, strings and a trailing comment, its punctuation plain", () => {
     expect(pieces('ref.hold("a.b")  # 2 path(s)')).toEqual([
-      { text: "ref.hold(", cls: "" }, { text: '"a.b"', cls: "str" }, { text: ")  ", cls: "" },
-      { text: "# 2 path(s)", cls: "cm" }]);
+      { text: "ref", cls: "path" }, { text: ".", cls: "" }, { text: "hold", cls: "path" },
+      { text: "(", cls: "" }, { text: '"a.b"', cls: "string" }, { text: ")  ", cls: "" },
+      { text: "# 2 path(s)", cls: "comment" }]);
     // a # inside a string is the string's
-    expect(pieces("x = '#1'").map((p) => p.cls)).toEqual(["", "str"]);
+    expect(pieces("x = '#1'").map((p) => p.cls)).toEqual(["path", "", "operator", "", "string"]);
+    // the pieces put the call back together
+    const call = 'ref.fit(plan="lab", ftol=1e-9)  # x';
+    expect(pieces(call).map((p) => p.text).join("")).toBe(call);
+  });
+
+  it("colours Python's keywords, True, False and None among them", () => {
+    expect(kinds("import rietx as rx")).toEqual(
+      [["import", "keyword"], ["rietx", "path"], ["as", "keyword"], ["rx", "path"]]);
+    expect(kinds("p.set_vary(g, True, None)").filter(([, c]) => c === "keyword"))
+      .toEqual([["True", "keyword"], ["None", "keyword"]]);
+    // a keyword inside a longer name is the name's
+    expect(kinds("ifs = notable")).toEqual([["ifs", "path"], ["=", "operator"], ["notable", "path"]]);
+  });
+
+  it("colours a number in each of Python's spellings, and never a name's digits", () => {
+    for (const n of ["12", "1_000", "0.5", ".5", "1e-3", "2.5E+4", "0x1f", "2j"])
+      expect(kinds(`f(${n})`)).toEqual([["f", "path"], [n, "number"]]);
+    expect(kinds("phases0 = x2")).toEqual([["phases0", "path"], ["=", "operator"], ["x2", "path"]]);
+    // a minus sign is an operator, the digits after it the number
+    expect(kinds("y = -3")).toEqual([["y", "path"], ["=", "operator"], ["-", "operator"], ["3", "number"]]);
+  });
+
+  it("colours a string whole, its prefix and its escaped quotes included", () => {
+    expect(kinds('print(f"{a}")')).toEqual([["print", "path"], ['f"{a}"', "string"]]);
+    expect(kinds("s = 'it\\'s'")).toEqual([["s", "path"], ["=", "operator"], ["'it\\'s'", "string"]]);
+  });
+
+  it("colours an operator and leaves brackets, commas and dots plain", () => {
+    expect(pieces("a[0] += b.c, d").map((p) => [p.text, p.cls])).toEqual([
+      ["a", "path"], ["[", ""], ["0", "number"], ["] ", ""], ["+=", "operator"], [" ", ""],
+      ["b", "path"], [".", ""], ["c", "path"], [", ", ""], ["d", "path"]]);
   });
 
   it("prints the time of day as the prototype does", () => {

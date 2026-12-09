@@ -25,11 +25,13 @@ const LINES: Line[] = [
 ];
 
 describe("the Console", () => {
-  it("draws each call behind its prompt, its strings in their own span", () => {
+  it("draws each call behind its prompt, each kind of word in its code token's span", () => {
     app = mount(Console, { target: document.body, props: { lines: LINES, dropped: 0 } });
     const calls = [...document.querySelectorAll('.ln[data-kind="call"]')];
     expect(calls.map((l) => l.querySelector(".pr")?.textContent?.trim())).toEqual([">>>", "...", ">>>"]);
-    expect(calls[0].querySelector(".str")?.textContent).toBe('"instrument.zero_shift"');
+    expect(calls[0].querySelector(".tok-string")?.textContent).toBe('"instrument.zero_shift"');
+    expect([...calls[1].querySelectorAll(".tok-number")].map((e) => e.textContent)).toEqual(["1"]);
+    expect([...calls[2].querySelectorAll(".tok-path")].map((e) => e.textContent)).toEqual(["p", "fit"]);
     expect(document.querySelectorAll(".entry .t")).toHaveLength(3);
   });
 
