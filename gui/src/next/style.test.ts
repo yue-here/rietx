@@ -76,10 +76,10 @@ describe("the rebuilt page's stylesheets", () => {
   // The maintainer's word of 2026-12-03, "We should strive for consistency on
   // font sizes": a pane's words, numbers, fields and controls are all at the
   // words' size. In a file listed here a size names `--text`, or `--text-xs`
-  // for a number set in a ring (a stage's badge, a step's number) or an
-  // exponent's superscript, and never the step below the words. A file joins
-  // the list when its pane is done (WP-2211 History, WP-2252 the rest,
-  // WP-2253 the four panes open PRs held back), and does not leave it.
+  // for a number set in a ring (a stage's badge, a step's number), and never
+  // the step below the words. A file joins the list when its pane is done
+  // (WP-2211 History, WP-2252 the rest, WP-2253 the four panes open PRs held
+  // back), and does not leave it.
   const ONE_SIZE = [
     "ActionBar.svelte", "Candidates.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte",
     "Indexing.svelte", "Interactive.svelte", "Params.svelte", "Pattern.svelte", "Plan.svelte",

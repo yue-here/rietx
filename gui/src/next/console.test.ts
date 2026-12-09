@@ -181,10 +181,10 @@ describe("a line's drawing", () => {
     expect(kinds("s = 'it\\'s'")).toEqual([["s", "path"], ["=", "operator"], ["'it\\'s'", "string"]]);
   });
 
-  it("colours an operator and leaves brackets, commas and dots plain", () => {
+  it("colours an operator and a comma, as the Text tab does, and leaves brackets and dots plain", () => {
     expect(pieces("a[0] += b.c, d").map((p) => [p.text, p.cls])).toEqual([
       ["a", "path"], ["[", ""], ["0", "number"], ["] ", ""], ["+=", "operator"], [" ", ""],
-      ["b", "path"], [".", ""], ["c", "path"], [", ", ""], ["d", "path"]]);
+      ["b", "path"], [".", ""], ["c", "path"], [",", "operator"], [" ", ""], ["d", "path"]]);
   });
 
   it("prints the time of day as the prototype does", () => {

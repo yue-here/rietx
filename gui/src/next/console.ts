@@ -206,8 +206,10 @@ export function clock(t: number): string {
 /** A call cut into Python's kinds of word, each named for the Text tab's code
  *  token that colours it (`app.css`'s `.tok-*`, the maintainer's scheme B,
  *  WP-2252): a keyword in the format's orange, a number blue, a string green,
- *  a name in the ink, and a comment and an operator muted. Brackets, commas
- *  and dots are plain, as VS Code draws Python's punctuation (WP-2253). */
+ *  a name in the ink, and a comment and an operator muted. A comma is an
+ *  operator, as the Text tab's highlighter counts it (`lib/rxt.ts`
+ *  `OPERATORS`); brackets and dots are plain, as VS Code draws Python's
+ *  punctuation (WP-2253, the maintainer's look pending). */
 export type Piece = {
   text: string;
   cls: "" | "keyword" | "number" | "string" | "comment" | "path" | "operator";
@@ -228,7 +230,7 @@ const TOKENS = new RegExp([
   /([A-Za-z_][A-Za-z0-9_]*)/.source,
   // a number: 12, 1_000, 0.5, .5, 1e-3, 0x1f, 2j
   /(0[xXoObB][0-9a-fA-F_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?[jJ]?)/.source,
-  /([-+*/%@=<>!&|^~]+)/.source,
+  /([-+*/%@=<>!&|^~]+|,)/.source,
 ].join("|"), "g");
 
 export function pieces(text: string): Piece[] {

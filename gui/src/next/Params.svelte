@@ -1767,9 +1767,11 @@
     color: var(--muted);
   }
 
+  /* the exponent at the browser's superscript size, as Interactive sets it;
+     a line height of 0 keeps it from opening the row (WP-2253) */
   .exp sup {
     color: var(--fg);
-    font-size: var(--text-xs);
+    line-height: 0;
   }
 
   .exp.edited sup {

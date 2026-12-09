@@ -62,7 +62,8 @@ names with the code tokens the Text tab already uses.
 - [x] The Console's `pieces` gives a call's keywords, numbers and names their `--code-*`
       tokens, with a vitest case per kind. Each piece is named for the Text tab's token and
       drawn through `app.css`'s `.tok-*` class, so the Console and the Text tab read one
-      mapping; operators take the muted ink, and brackets, commas and dots stay plain.
+      mapping; operators and commas take the muted ink, as the Text tab draws them, and brackets
+      and dots stay plain (the review page asks about those).
 - [ ] The review page, `2253-screenshots/README.md`, for the maintainer's look.
 - [x] The committed dist rebuilt.
 
