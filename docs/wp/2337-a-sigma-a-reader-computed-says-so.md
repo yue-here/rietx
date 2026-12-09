@@ -185,14 +185,23 @@ the author's pick. No stored format changes. The measurements are in
 
 - [x] Choose among the options above. If option 2, brief Yue (stored-format change). Done
       2026-12-09: A option 1, B (b), C reuse, D drop (§ Decisions); no stored format moves.
-- [ ] The reader change(s) and every label site in the table's consumer list.
-- [ ] `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_INTENSITY_NOT_COUNTS` on an Ins = 0 file say
-      what the reader did.
-- [ ] The dead-channel gate, decided and tested on a derived σ.
-- [ ] Tests: the pins listed above updated; a `uxd` `_CPS` and an Ins = 0 read assert the
+- [x] The reader change(s) and every label site in the table's consumer list. Done
+      2026-12-09: `fullprof_ins0` returns no σ, so every label site reads the fallback with
+      no edit of its own; kind B's labels stay under WP-1003 (§ Decisions B).
+- [x] `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_INTENSITY_NOT_COUNTS` on an Ins = 0 file say
+      what the reader did. Done 2026-12-09: the σ ≤ 0 note no longer fires,
+      `PATTERN_ZERO_WEIGHT_EXCLUDED` names the reader's exclusion, and the not-counts check
+      runs.
+- [x] The dead-channel gate, decided and tested on a derived σ. Done 2026-12-09: declined
+      at read, at fit and in `background.diagnose`, with coverage and cutoffs beside it.
+- [x] Tests: the pins listed above updated; a `uxd` `_CPS` and an Ins = 0 read assert the
       recorded σ source; `npm --prefix gui test` and a rebuilt dist if a GUI label moves.
-- [ ] Manual: `reference/project.md`'s `has_sigma` row, if its meaning moves.
-- [ ] Skill: none expected. The labels and the diagnostics are the package's own output
+      Done 2026-12-09: no GUI label moved, so neither GUI pin changes; each new gate test
+      failed with the gate disabled.
+- [x] Manual: `reference/project.md`'s `has_sigma` row, if its meaning moves. Its meaning
+      does not move; `pattern-files.md`'s `Ins = 0` row and paragraph changed instead.
+- [x] Skill: none expected. One row changed after all: `PATTERN_ZERO_WEIGHT_EXCLUDED` now
+      names both readers (`diagnostics-reading.md`). The labels and the diagnostics are the package's own output
       (WP-1338).
 
 ## Acceptance

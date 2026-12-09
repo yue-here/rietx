@@ -298,6 +298,7 @@ RAS = PatternFormat(
            "established — the declared unit is a claim and is not trusted"),
     matches=looks_ras,
     read=read_ras,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_ras_scans,
 )

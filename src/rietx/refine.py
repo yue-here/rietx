@@ -12728,10 +12728,13 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     # pattern.  Gated on ``sigma_measured`` rather than on ``model.sigma``,
     # which is already the Poisson fallback by the time it is an array
     # (WP-1029) — and under that fallback the test cannot separate a dead cell
-    # from a channel that honestly counted zero.  CW-only: the run and window
-    # lengths are degrees of 2θ, which a TOF bank's µs grid is not — abstain
-    # there rather than raise, the convention of ``_low_angle_diagnostics``.
-    if not _is_tof(model) and model.sigma_measured:
+    # from a channel that honestly counted zero.  A σ the reader computed from
+    # the counts is the same shape, so it is declined too (WP-2337).  CW-only:
+    # the run and window lengths are degrees of 2θ, which a TOF bank's µs grid
+    # is not — abstain there rather than raise, the convention of
+    # ``_low_angle_diagnostics``.
+    if (not _is_tof(model) and model.sigma_measured
+            and not model.sigma_from_counts):
         for run in dead_channels(model.tt, model.y_obs, model.sigma):
             lo, hi = _dead_interval(run)
             out.append(Diagnostic(

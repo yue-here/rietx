@@ -2295,9 +2295,11 @@ ROWS: tuple[Row, ...] = (
         grounds=('The 0 degrees bound is the direct beam, physics; the code acts on nothing and '
                  'states the number with what to do next.')),
     Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of an act the file's own value asks for: the pdCIF "
-                  "dictionary defines _pd_proc_ls_weight = 0 as 'a data point not used for "
-                  "refinement', and a point of weight 0 adds nothing to sum(w r^2), so "
+        evidence=("info; a record of an act the format's own convention asks for: the "
+                  "pdCIF dictionary defines _pd_proc_ls_weight = 0 as 'a data point not "
+                  "used for refinement', and FullProf 8.20 fits an Ins = 0 count of zero "
+                  "or below at variance 1e6 ('Intensity fixed to 1.0 and variance to 1E6', "
+                  "measured WP-2309); a point of weight 0 adds nothing to sum(w r^2), so "
                   "excluding it is arithmetic; fires exactly when points were excluded"),
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "

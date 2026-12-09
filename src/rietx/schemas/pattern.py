@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from .common import Base, Diagnostic
 
@@ -85,6 +85,24 @@ def _poisson_where_nonpositive(s: np.ndarray, y: np.ndarray) -> np.ndarray:
     drift apart.
     """
     return np.where(s > 0, s, np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS)))
+
+
+def _sigma_from_counts(pattern: "PatternData") -> bool:
+    """Whether ``pattern.sigma`` is the σ a reader computed from the counts.
+
+    Six readers derive σ rather than read it: a rate's √(y·t)/t, an
+    attenuator's √(y/a)·a (``io/CLAUDE.md`` § σ).  Such a σ is the right weight
+    and reads as "σ from file" (``DataRef.has_sigma``, WP-1003), but it is
+    √(raw count) times a scale, so it falls with the level exactly as the
+    Poisson fallback does.  The checks that need a σ independent of the level
+    (:func:`~rietx.background.diagnostics.dead_channels`,
+    :func:`~rietx.background.diagnostics.counting_coverage`, the cutoffs'
+    precision penalty) therefore decline it as they decline the fallback
+    (WP-2337).  ``False`` once a caller assigns another σ.
+    """
+    counted = pattern._counted_sigma
+    return (counted is not None and pattern.sigma is not None
+            and tuple(pattern.sigma) == counted)
 
 
 class SigmaRule(Base):
@@ -185,6 +203,12 @@ class PatternData(Base):
     #: hand.  Not part of ``TreeHeader.data_fingerprint``, which hashes the
     #: arrays alone.
     diagnostics: list[Diagnostic] = Field(default_factory=list)
+    #: The σ exactly as a reader computed it from the counts, √(raw count)
+    #: times a scale the file names (``PatternFormat.sigma_from_counts``), or
+    #: ``None``.  Private and never serialised: :func:`_sigma_from_counts`
+    #: is its one reader, and it holds only while ``sigma`` still equals it
+    #: (WP-2337).
+    _counted_sigma: tuple[float, ...] | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _validate(self) -> "PatternData":

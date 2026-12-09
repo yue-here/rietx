@@ -121,7 +121,13 @@ from ..schemas.instrument import (
     BackgroundPSpline,
     Instrument,
 )
-from ..schemas.pattern import PatternData, SigmaRule, is_tof_model, require_two_theta
+from ..schemas.pattern import (
+    PatternData,
+    SigmaRule,
+    _sigma_from_counts,
+    is_tof_model,
+    require_two_theta,
+)
 
 # PHASE_SUPPORT_SIGMA is re-exported beside the screen it is read against
 # (``phase_support``); the plan carries the number since WP-2002 B1, so it is
@@ -1486,6 +1492,11 @@ class CompiledModel:
     #: ``False`` would answer a question nothing asked (WP-1076) — and
     #: :func:`compile_model` always states it.
     sigma_measured: bool | None
+    #: Whether :attr:`sigma` is a σ the reader computed from the counts
+    #: (``schemas.pattern._sigma_from_counts``).  It reads as measured above,
+    #: but it falls with the level as the fallback does, so the dead-channel
+    #: check declines it (WP-2337).  No number moves.
+    sigma_from_counts: bool
     # Explicit additive background peaks (schemas.instrument.HumpComponent):
     # one (position, height, fwhm) path triple per declared peak, in list order.
     #
@@ -6203,6 +6214,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     return CompiledModel(
         tt=tt, y_obs=y_obs, sigma=sigma, tt_min=tt_min, tt_max=tt_max,
         sigma_measured=pattern.sigma is not None,
+        sigma_from_counts=_sigma_from_counts(pattern),
         sigma_rule=sigma_rule,
         reader_notes=tuple(pattern.diagnostics),
         sigma_uniform=sigma_uniform,

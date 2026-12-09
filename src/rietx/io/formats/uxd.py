@@ -302,6 +302,7 @@ UXD = PatternFormat(
            "structural rather than a header field that could disagree"),
     matches=looks_uxd,
     read=read_uxd,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_uxd_scans,
 )

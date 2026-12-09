@@ -36,14 +36,21 @@ refused.  Eleven other example files in FullProf 8.20's distribution read, and
 the three run through FullProf (``hmt``, ``urea``, ``pbsox``) give its point
 counts.
 
-**σ is √y, as FullProf assigns it, and a count of zero or below has no weight.**
-The manual's code for ``Ins = 0`` sets no variance.  FullProf 8.20's R_exp
-halves when every count is multiplied by 4, which is ``var = y``.  It reports a
-count of 0 or −5 as "Intensity fixed to 1.0 and variance to 1E6".  So σ is √y
-where y > 0 and 0 elsewhere.  ``read_pattern``'s hook then leaves such a point
-out of the fit and names it (``PATTERN_SIGMA_NONPOSITIVE``), with the value kept
-as written.  Seven of the deposit's nine files end in a count of 0 that the
-Poisson fallback √max(y, 1) would weight as a measured zero.
+**The file carries no σ, so none is returned, and a count of zero or below
+leaves the fit.**  The manual's code for ``Ins = 0`` sets no variance.  FullProf
+8.20's R_exp halves when every count is multiplied by 4, which is ``var = y``:
+the Poisson fallback √max(y, 1) that ``PatternData.sig()`` applies, on every
+channel that counted one or more.  So ``sigma`` is ``None``, as for any file
+that states no σ, and the GUI, ``DataRef.has_sigma`` and the checks that need a
+σ the file measured all read it as the fallback (WP-2337; until then the reader
+returned √y, which every one of them read as the file's).  FullProf reports a
+count of 0 or −5 as "Intensity fixed to 1.0 and variance to 1E6", no weight, and
+the fallback would weight it at σ = 1, as a measured zero.  Seven of the
+deposit's nine files end in such a 0, and at that one channel of
+``MAB_200K.dat`` σ = 1 adds about 2×10⁸ to χ² against about 900 from the rest
+(WP-2309).  So each run of counts ≤ 0 becomes an excluded region, as a pdCIF
+zero weight does, the values stay as written, and
+``PATTERN_ZERO_WEIGHT_EXCLUDED`` says so.
 
 **The file states no axis.**  Ti may be a 2θ, a flight time or an energy, and
 the ``.pcr`` says which.  So this is § The axis is never trusted's fourth case:
@@ -54,7 +61,7 @@ variant, never reaches here: the ``gsas`` reader claims it first.
 **WinPLOTR's header lines are comments.**  ``WAVE (A): 1.54060`` is WinPLOTR's
 own value, written into files measured at 2.436 Å, so it is not recorded as a
 wavelength.  WinPLOTR's line ``Sigmas will not be rigourously right`` is the file
-saying that σ = √y does not hold for its values.  That one is reported
+saying that the Poisson σ does not hold for its values.  That one is reported
 (``PATTERN_INTENSITY_SCALED``), quoting the line.
 """
 
@@ -69,7 +76,15 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import HEAD_BYTES, PatternFormat, ascending, head, pattern_data
+from .base import (
+    HEAD_BYTES,
+    PatternFormat,
+    _point_runs,
+    ascending,
+    excluded_runs,
+    head,
+    pattern_data,
+)
 
 #: FullProf skips a line whose three numbers give fewer points than this
 #: (``IF(npts < 4) CYCLE``, the manual's ``Ins = 0`` code).
@@ -177,7 +192,8 @@ def looks_fullprof_ins0(p: Path) -> bool:
 def read_fullprof_ins0(path: str | Path, *,
                        diagnostics: list[Diagnostic] | None = None
                        ) -> PatternData:
-    """A FullProf ``Ins = 0`` file: the count line's range, and σ = √y.
+    """A FullProf ``Ins = 0`` file: the count line's range, no σ, and each
+    run of counts of zero or below as an excluded region.
 
     Raises ``ValueError`` naming the file where no line reads as a count line,
     where a line after it is not a row of numbers, or where the number of
@@ -219,13 +235,34 @@ def read_fullprof_ins0(path: str | Path, *,
             f"angle or the data.")
     y = np.asarray(values, dtype=np.float64)
     x = start + step * np.arange(npts, dtype=np.float64)
-    sigma = np.sqrt(np.where(y > 0.0, y, 0.0))
     if diagnostics is not None:
         _sigma_warning(p, lines[:at], diagnostics)
-    tt, y, sig = ascending(x, y, sigma, path=p, fmt=FULLPROF_INS0,
-                           diagnostics=diagnostics)
-    return pattern_data(p, tt, y, sig, source_file=p.name,
+    tt, y, _ = ascending(x, y, None, path=p, fmt=FULLPROF_INS0,
+                         diagnostics=diagnostics)
+    data = pattern_data(p, tt, y, None, source_file=p.name,
                         format="fullprof_ins0")
+    unweighted = y <= 0.0
+    if unweighted.any():
+        data.excluded_regions = excluded_runs(tt, unweighted)
+        if diagnostics is not None:
+            diagnostics.append(_no_weight_note(p, tt, unweighted,
+                                               len(data.excluded_regions)))
+    return data
+
+
+def _no_weight_note(p: Path, tt: np.ndarray, unweighted: np.ndarray,
+                    n_regions: int) -> Diagnostic:
+    """``PATTERN_ZERO_WEIGHT_EXCLUDED`` for the counts FullProf gives no weight."""
+    _, shown = _point_runs(tt, np.flatnonzero(unweighted), "°")
+    n = int(unweighted.sum())
+    has = "has" if n == 1 else "have"
+    return Diagnostic(
+        level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
+        message=(f"{p.name}: {n} of {tt.size} points {has} a count of zero or "
+                 f"below, at 2θ {shown}. FullProf fits such a point at no "
+                 f"weight, so they became {n_regions} excluded region(s); the "
+                 f"counts stay as written."),
+        value=float(n), where=["intensity"])
 
 
 def _sigma_warning(p: Path, header: list[bytes],
@@ -245,8 +282,9 @@ def _sigma_warning(p: Path, header: list[bytes],
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name}: line {hit} of the header says {said!r}. This "
-                 f"format carries no σ, so σ is √y, as FullProf takes it, and "
-                 f"the file says that σ is not right for its values.{origin}"),
+                 f"format carries no σ, so each point is weighted by the "
+                 f"Poisson σ = √max(y, 1), as FullProf weights it, and the "
+                 f"file says that σ is not right for its values.{origin}"),
         where=["sigma"],
         suggestion="Read the original file if you have it, or supply the esds."))
 
@@ -259,9 +297,8 @@ FULLPROF_INS0 = PatternFormat(
            "counts in free format, any number to a line (WinPLOTR's INSTRM_0). "
            "The file states no axis, so 2θ is assumed. A number of counts "
            "other than the count line's is refused"),
-    sigma=("√y, as FullProf assigns it; a count of zero or below has no weight "
-           "and leaves the fit, as in FullProf"),
-    options=("nonpositive_sigma",),
+    sigma=("Poisson, as FullProf weights it; a count of zero or below has no "
+           "weight in FullProf and becomes an excluded region"),
     matches=looks_fullprof_ins0,
     read=read_fullprof_ins0,
 )

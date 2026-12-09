@@ -801,6 +801,7 @@ BRUKER_RAW = PatternFormat(
            "is not read"),
     matches=looks_bruker_raw,
     read=read_bruker_raw,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_bruker_raw_scans,
 )
