@@ -96,8 +96,8 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
       and Lorentzian-rich, as on the reporter's pattern, before it reproduced (2026-12-09
       entry).*
 - [x] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
-      *Confirmed in part (2026-12-09 entry): the tails take the pedestal, but nothing
-      lands where no reflection lies.*
+      *Confirmed (2026-12-09 entry): the tails take the pedestal. Far from every
+      reflection the excess is 1 % of the background.*
 - [ ] Measure options 1 and 3 on the fixture and on the reporter's A1 and A2, run
       locally: Rwp against A0, the extra cost in fit time, and every golden that moves.
       *Measured 2026-12-09, all but the goldens, which need the built option.*
@@ -171,13 +171,14 @@ or each `usable == False`.
   times. The reporter's harness on this tree: `today` 7 passed, A1 and A2 XFAIL, as filed.
 
   *The trace.* After pass 1 of the held fit the background is 9 % low on average and the
-  reflections carry 1.9 times the true Bragg counts. Where no reflection lies, the fitted
-  Bragg curve stays under 1 % of the background, as the truth does. So the reporter's
-  "intensity far from any reflection" is not there to detect: the excess sits under the
-  peaks. Each pass closes a third to a half of the background's gap, and the fixture
+  reflections carry 1.9 times the true Bragg counts. The excess spreads along the tails in
+  proportion. Far from every reflection the fitted Bragg curve is 1.8 times the true one,
+  but that is 1.0 % of the background, against the truth's 0.5 % and the reference fit's
+  0.4 %. Almost all the excess sits under the peaks. Each pass closes a third to a half of the background's gap, and the fixture
   reaches the truth after about 32 passes. On the reporter's pattern the passes slow to a
   stop at 3.4 times the reference. On a Gaussian truth of the same width the held fit
-  lands in its first pass, so the tails are what let the reflections take the pedestal.
+  reaches the reference within eight passes, so the tails are what let the reflections
+  take the pedestal.
   At the default single pass the bad fits carry no alternation diagnostic at all, since
   `LEBAIL_ALTERNATION_STOPPED` is written only when `lebail_passes` is above 1.
 
@@ -200,8 +201,9 @@ or each `usable == False`.
 
   Options. Dropped: the reporter's option 2, a detector. WP-1542's Q1 ruling refused a
   finding on a low background without a statistic that separates the cases on real
-  patterns. Of the reporter's two statistics, intensity far from every reflection showed
-  nothing on the fixture. A background below the data between reflections was not
+  patterns. Of the reporter's two statistics, intensity far from every reflection is
+  1.0 % of the background on the stalled fixture fit and 0.4 % on the reference: a small
+  difference on one synthetic pattern. A background below the data between reflections was not
   measured. It would reopen Q1 only if it separated stalled from converged fits on real
   patterns.
   - *A, a Gaussian stand-in first* (the reporter's option 1). Before the first
@@ -250,6 +252,15 @@ or each `usable == False`.
   measurement covers only one of the reporter's two statistics, so Q1 carries the call
   alone, and the dropped line now says so. It also asked for `raises=AssertionError` on
   the strict marks, so a crash cannot pass as the expected failure. Both adopted.
+
+  *Review* (`/code-review high --fix`, six findings). Fixed: the claim that no excess
+  lands away from the reflections (the mechanism test now asserts the 1.8× there, and the
+  trace above is corrected); dispersion declared in the fixture; the peak picker given each
+  pattern's own profile; the Gaussian claim softened to the eight passes the test runs.
+  The goal tests and their reference fit (about 50 s serially, under load) moved to
+  `slow`, since only the fix can change their answer. Declined: widening the two
+  mechanism bars. They sit on fits of fixed Poisson draws, so only the solver's stopping
+  point moves them, and the nightly Linux run will show it if it does.
 
   *Next.* The ruling. Then task 5 builds it: the rival or the stand-in in
   `_fit_lebail_alternation` and the single-pass path in `refine.py`, an `_audit` row, a

@@ -22,16 +22,22 @@ the same, on a Gaussian truth of the same width             1.00×    True
 
 **The mechanism** (WP-2352 handover, 2026-12-09).  The first partition hands
 the reflections every count between the low seed and the truth: after pass 1
-of the held fit they carry 1.9 times the true Bragg counts, and none of the
-excess lies where no reflection does.  The background then closes a third to
-a half of its gap per pass, so the true answer arrives after about 32 passes,
-long after the cap of 8.  The broad Lorentzian tails are what let the
-reflections take the pedestal: on a Gaussian truth of the same width the held
-fit lands on the reference in its first pass.  On the reporter's pattern the
-held fit does not arrive at all: at 100 passes it stops at a fixed point a few
-times the reference.
+of the held fit they carry 1.9 times the true Bragg counts.  The excess is
+spread in proportion along the tails: far from every reflection the fitted
+Bragg curve carries 1.8 times the true one, 1.0 % of the background against
+the truth's 0.5 % and the reference fit's 0.4 %.  The background then closes
+a third to a half of its gap per pass, so the true answer arrives after about
+32 passes, long after the cap of 8.  The broad Lorentzian tails are what let
+the reflections take the pedestal: on a Gaussian truth of the same width the
+held fit reaches the reference within its eight passes.  On the reporter's
+pattern the held fit does not arrive at all: at 100 passes it stops at a fixed
+point a few times the reference.
 
-The two goal tests are strict ``xfail`` until the WP's ruled fix lands.
+The two goal tests are strict ``xfail`` until the WP's ruled fix lands, and
+``slow``: they and their reference fit cost about 50 s serially, and only the
+fix can change their answer.  The mechanism tests stay in the fast tier.  Their
+bars (0.95 on a measured 0.913, 1.05 on a measured 1.00) sit on fits of fixed
+Poisson draws, so only the solver's stopping point can move them.
 """
 
 from __future__ import annotations
@@ -73,6 +79,7 @@ def _phase() -> rx.Phase:
 
 def _instrument(profile: dict) -> rx.Instrument:
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ins.source.dispersion = rx.Dispersion()       # declared: the default, on
     for name, value in profile.items():
         getattr(ins.profile, name).value = float(value)
     return ins
@@ -144,11 +151,11 @@ def _fit(y, blank, start: dict, *, free: str = "uvwy", held: bool = False,
     return result, {k: getattr(profile, k).value for k in "uvwxy"}
 
 
-def _half_max_width(y) -> float:
+def _half_max_width(y, profile: dict = LORENTZIAN) -> float:
     """H of the skill's seeding rule: the median FWHM of the 12 strongest peaks."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        peaks = rx.pick_peaks(_data(y), _instrument(LORENTZIAN)).peaks
+        peaks = rx.pick_peaks(_data(y), _instrument(profile)).peaks
     return float(np.median([p.fwhm for p in sorted(peaks, key=lambda p: -p.intensity)[:12]]))
 
 
@@ -169,7 +176,7 @@ def reference(lorentzian):
 @pytest.mark.xdist_group("lebail-false-minimum")
 def test_the_first_extraction_hands_the_low_background_to_the_reflections(lorentzian):
     """One pass from the true widths: the background is low and the reflections
-    hold the difference under their own peaks, not between them."""
+    hold the difference, along their tails as much as under their peaks."""
     y, blank, bragg = lorentzian
     result, _ = _fit(y, blank, LORENTZIAN, held=True, passes=1)
     tt = np.asarray(result.two_theta)
@@ -179,10 +186,10 @@ def test_the_first_extraction_hands_the_low_background_to_the_reflections(lorent
     # measured 0.913 and 1.912
     assert np.mean(np.asarray(result.y_background) / true_back) < 0.95
     assert fitted.sum() / bragg[inside].sum() > 1.5
-    # where no reflection lies the fitted Bragg curve stays within 1 % of the
-    # background, as the true one does (0.010 against 0.005)
+    # far from every reflection the fitted Bragg curve carries the excess too:
+    # 1.83 times the true one there, 0.010 of the background against 0.005
     far = bragg[inside] < 0.01 * np.median(true_back)
-    assert np.mean(fitted[far]) / np.mean(true_back[far]) < 0.02
+    assert np.mean(fitted[far]) / np.mean(bragg[inside][far]) > 1.5
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
@@ -190,7 +197,7 @@ def test_the_stall_needs_the_lorentzian_tails():
     """The same fixture on a Gaussian truth of the same width: the held fit
     reaches its own Gaussian-start minimum (1.00×)."""
     y, blank, _ = _pattern(GAUSSIAN)
-    h = _half_max_width(y)
+    h = _half_max_width(y, GAUSSIAN)
     start = {"u": 0.0, "v": 0.0, "w": max((0.6 * h) ** 2, 0.02), "x": 0.0, "y": 0.0}
     base, widths = _fit(y, blank, start)
     held, _ = _fit(y, blank, widths, held=True)
@@ -198,6 +205,7 @@ def test_the_stall_needs_the_lorentzian_tails():
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
+@pytest.mark.slow
 @pytest.mark.xfail(strict=True, raises=AssertionError,
                    reason="WP-2352: the fix waits on the maintainer's ruling")
 def test_a_lorentzian_start_reaches_the_gaussian_minimum_or_says_so(lorentzian, reference):
@@ -209,6 +217,7 @@ def test_a_lorentzian_start_reaches_the_gaussian_minimum_or_says_so(lorentzian, 
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
+@pytest.mark.slow
 @pytest.mark.xfail(strict=True, raises=AssertionError,
                    reason="WP-2352: the fix waits on the maintainer's ruling")
 def test_a_profile_held_from_the_first_cycle_reaches_it_or_says_so(lorentzian, reference):
