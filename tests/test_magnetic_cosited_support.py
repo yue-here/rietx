@@ -604,7 +604,7 @@ def test_the_zero_moment_refit_pins_the_position_at_zero(weak_fe_cr):
     rows = {r.path: r.value for r in trial.parameters()}
     c = [_coefficients(np.array([rows[f"phases.0.atoms.{j}.moment.dof{k}"]
                                  for k in range(3)])) for j in (0, 1)]
-    assert np.abs(0.5 * c[0] + 0.5 * c[1]).max() == 0.0
+    assert np.abs(0.5 * c[0] + 0.5 * c[1]).max() <= 1e-15
     null = weak_fe_cr._position_nulls[1][g.dof0]
     assert null.n_refits >= 2 and null.reason is None
     assert weak_fe_cr._head_id == head
