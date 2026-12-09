@@ -177,7 +177,8 @@ read here is an *observed* subset, not a specification:
   d = 0.91-2.94 Å, each key alone at two values.  A non-zero one is reported
   as ``GSAS2_INSTPRM_LORENTZ_READ``, which also says that the bank profile's
   peak shape differs from GSAS-II's by up to 3.3e-3 of peak height where γ
-  is a large share of the width.  That gap is the profile's, not the keys':
+  is 40 % of the width (η = 0.42, the largest share measured), growing with
+  that share.  That gap is the profile's, not the keys':
   ``gam-0..2`` read from a GSAS iparm carry it too;
 * named but unmappable — ``beta-q``, ``sig-q`` and the constant-wavelength
   names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted only at exactly 0
@@ -1141,13 +1142,12 @@ def read_tof_instprm(path: str | Path, *,
     if lorentz:
         _note(diagnostics, "info", "GSAS2_INSTPRM_LORENTZ_READ",
               f"{path.name}: "
-              + ", ".join(f"{key} = {profile_kw[_INSTPRM_LORENTZ[key]]!r} was "
-                          f"read as ProfileTOF.{_INSTPRM_LORENTZ[key]}"
+              + "; ".join(f"{key} = {profile_kw[_INSTPRM_LORENTZ[key]]!r} read "
+                          f"as ProfileTOF.{_INSTPRM_LORENTZ[key]}"
                           for key in lorentz)
-              + ". GSAS-II's Lorentzian width is γ = Z + X·d + Y·d² in µs, "
-                "measured against its own simulation. The bank profile's peak "
-                "shape differs from GSAS-II's by up to 3e-3 of peak height "
-                "where γ is a large share of the width.",
+              + ". The widths match GSAS-II's. The peak shapes differ by up "
+                "to 0.3 % of peak height where the Lorentzian is 40 % of the "
+                "width, and more where it is larger.",
               where=lorentz)
     if dropped:
         _note(diagnostics, "info", "GSAS2_INSTPRM_FIELD_DROPPED",

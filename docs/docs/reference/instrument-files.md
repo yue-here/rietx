@@ -351,7 +351,7 @@ It reads one bank per file, so `bank=` is refused for such a file.
 GSAS-II's documentation gives `Z`, `X` and `Y` no law.
 Run against GSAS-II 5.8.4's own simulation, its Lorentzian width is γ = Z + X·d + Y·d² in µs, which is the bank profile's `gam0 + gam1·d + gam2·d²`.
 A non-zero one is reported as [`GSAS2_INSTPRM_LORENTZ_READ`](diagnostics-files.md#gsas2_instprm_lorentz_read).
-The widths then equal GSAS-II's, but the peak shapes differ by up to 3.3e-3 of peak height where γ is about 40 % of the width.
+The widths then equal GSAS-II's, but the peak shapes differ by up to 3.3e-3 of peak height where γ is about 40 % of the width, the largest share measured. The difference grows with that share.
 The same difference applies to `gam-0`, `gam-1` and `gam-2` read from a GSAS iparm.
 A key with no published time-of-flight law (`beta-q`, `sig-q`) or a constant-wavelength key (`SH/L`, `Polariz.`, `Lam`) is accepted only at exactly zero, reported as dropped, and refused otherwise.
 `Bank`, `fltPath` and `Azimuth` are reported as [`GSAS2_INSTPRM_FIELD_DROPPED`](diagnostics-files.md#gsas2_instprm_field_dropped).

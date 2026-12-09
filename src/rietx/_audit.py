@@ -1442,7 +1442,8 @@ ROWS: tuple[Row, ...] = (
                   'simulation (WP-2331, docs/wp/2331-measure/; each key alone at two values on a '
                   'LaB6 bank, d 0.91-2.94 A): its reflection list\'s gamma is Z + X*d + Y*d^2 in us '
                   'to 8.6e-6 us, its own size term. The message also states the bank profile\'s '
-                  'shape gap to GSAS-II, up to 3.3e-3 of peak height with every width equal; '
+                  'shape gap to GSAS-II, up to 3.3e-3 of peak height at eta 0.42 (the largest '
+                  'Lorentzian share measured; it grows with eta) with every width equal; '
                   'rietx\'s shape equals the numerical convolution it defines to 3.6e-8. '
                   'tests/test_tof_axis.py::test_a_lorentzian_instprm_term_reads_as_the_width_gsas_ii_computes '
                   'pins the widths against GSAS-II\'s list'),
@@ -1452,7 +1453,7 @@ ROWS: tuple[Row, ...] = (
                  'checked blind.'),
         response='info',
         responds=('note which fields the keys filled; expect a fit compared with GSAS-II\'s to '
-                  'differ by up to about 3e-3 of peak height where the Lorentzian is large'),
+                  'differ by up to 0.3 % of peak height at a 40 % Lorentzian share, more above'),
         scope=('calibration',)),
     Row("GSAS2_INSTPRM_FIELD_NOT_READ", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1626: fires when the file states items '
