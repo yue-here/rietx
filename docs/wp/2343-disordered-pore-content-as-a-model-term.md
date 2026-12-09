@@ -138,8 +138,10 @@ state in `tests/validation_matrix.py`.
        atom on that site with free occupancy and a large B models it. Measured: GoF 2.7, the
        framework within 3.4 esd, and a guest count of 273 ± 9 electrons against 200 (+37 %).
        With water in both cages, two such atoms give 415 against 240 (+73 %). Cost: a skill
-       row and a manual paragraph. Fully reversible. The solve cost still has no fixed guest
-       contribution: a pseudo-atom given to the search would move like any other site.
+       row and a manual paragraph. Fully reversible. In a search, a `FreeSite` on a position with no free coordinate
+       is held (`solve/moves.py:262`). So a pore centre on such a position (the cage
+       centres in LTA are) already enters the solve cost as fixed content, at the occupancy
+       and B the caller declares. A centre with a free coordinate would move.
      - **B. A smeared-sphere scatterer.** A new scatterer kind: n electrons spread uniformly
        over a sphere of radius R, placed on a site, with form factor
        n·3(sin x − x cos x)/x³, x = 4πR·sinθ/λ. n is linear, so its esd is exact. FullProf
@@ -222,7 +224,7 @@ state in `tests/validation_matrix.py`.
 
   Next: Yue picks A, B or C. Under A, the WP shrinks to a skill row naming the route, a
   manual paragraph, and the Layer 1 scenario's suggestion pointing at it; the solve half
-  becomes "a fixed site the search does not move", and may belong to WP-1997. Under B or C,
+  is the case of a pore centre with a free coordinate, noted in WP-1997's `### Inherited`. Under B or C,
   the remaining tasks stand as written, starting with the forward-model task.
 - **2026-12-08** — created, from the 2026-12-08 issue triage (issue #2072).
   Checked against the tree at `be05e4760`: no model term carries pore content;
