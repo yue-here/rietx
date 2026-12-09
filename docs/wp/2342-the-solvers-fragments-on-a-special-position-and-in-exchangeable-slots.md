@@ -1,6 +1,6 @@
 # WP-2342 — the solver's fragments: a body on a special position, and which body sits on which site
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by a ghostshift runner (MacBook-Air-9db21f): the practice survey and the funnel settlement of #2070/#2071's questions
 Track: Data and metadata in, a structure out
 Depends on: 1997 (the solver on main; its engine holds `FragmentUnit`) (1807 soft: the site form a refined body already has)
 Priority: P3 2026-12-08 — a workaround covers both halves (search in a subgroup or P1 and lift the answer by hand; search each guessed arrangement as its own run), and the solver is not yet exported
