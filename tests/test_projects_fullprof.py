@@ -2055,6 +2055,12 @@ def test_write_fullprof_pcr_round_trips_a_multi_phase_structure(tmp_path):
                        biso=rx.Parameter(value=0.55, vary=True,
                                          min=0.0, max=25.0, unit="A^2"))],
         scale=rx.Parameter(value=0.02, vary=True, min=0.0))
+    # the .pcr says refined or fixed for each of these, so the fixture states
+    # every setting it leaves unspecified as fixed (a default is now None, left
+    # to the plan, WP-2341)
+    for held in (cubic.cell.alpha, cubic.cell.beta, cubic.cell.gamma,
+                 *(getattr(cubic.atoms[0], k) for k in "xyz")):
+        held.vary = False
     structure = rx.Structure(phases=[monoclinic, cubic])
 
     out = tmp_path / "round_trip.pcr"
