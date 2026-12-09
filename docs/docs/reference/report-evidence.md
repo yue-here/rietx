@@ -69,8 +69,8 @@ Each takes a constant-wavelength `RefinementResult` and reads only its stored cu
 
 | Function | Answers with | Reads as |
 |---|---|---|
-| `rietx.report.coherent_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts, that as a percent of the background, and the share of its channels on a peak |
-| `rietx.report.background_bulge(result)` | every stretch where the fitted background rises above its own lower convex hull, at least four line widths wide: its height as a percent of the hull, its width and its share of the background's counts | a broad hump the background took up, such as a capillary's or an amorphous phase's scattering |
+| `rietx.report.coherent_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts and as a share of the background, and the share of its channels on a peak |
+| `rietx.report.background_bulge(result)` | every stretch where the fitted background rises above its own lower convex hull, at least four line widths wide: its height over the hull as a share of the hull, its width and its share of the background's counts | a broad hump the background took up, such as a capillary's or an amorphous phase's scattering |
 | `rietx.report.replica_scan(result)` | for each isolated line at least 20σ high, the largest one-sided Δχ² for a copy of the model's own line shifted by 0.3 to 2.5 FWHM, with a Monte Carlo p value, the offset as Δd/d and the copy's amplitude as a share of the line | whether the residual on a line has the shape of a second, shifted line |
 
 Read the span and the effect, and not the size of Σz/√n.
@@ -78,7 +78,7 @@ On the public standards in the test data, the 10° scale sits 4.5 to 7 times abo
 On FAP, its largest window covers 43-53° at +29 % of the background, and 99 % of that window is on peaks, which points at the line shape.
 On the 11-BM LaB₆ capillary pattern, the bulge reads 45.6 % above the hull at 29.5°, 31° wide, holding 18.5 % of the background's counts.
 
-A window mostly on peaks is a line-shape misfit, and its percent of the background is the wrong unit there.
+A window mostly on peaks is a line-shape misfit, and its share of the background is the wrong unit there.
 "On a peak" means that the model's net line stands at least 1σ above the background at that channel.
 
 The scan also carries the spreads that χ²<sub>red</sub> and the Durbin-Watson d have under a correct model, √(2/(N − P)) and 2/√N.
@@ -88,7 +88,7 @@ It reads Σ 1/(2√y)/√N, carried beside it as `sum_z_counts_offset`, because 
 
 The replica count from one pattern cannot tell a second component from the instrument's own line shape.
 On the single-phase standards in the test data, more than half the isolated lines carry a shifted copy of themselves, at a median of 1 % to 6 % of the line.
-Run the same scan on a calibrant measured on the same instrument and compare the two tables.
+Run the same scan on a calibration standard measured on the same instrument and compare the two tables.
 The scan does not see an asymmetry of 0.01 or a relative split of 3 × 10⁻⁴.
 
 ## Esds and identifiability
