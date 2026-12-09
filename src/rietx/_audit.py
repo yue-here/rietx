@@ -8208,6 +8208,43 @@ ROWS: tuple[Row, ...] = (
                  "mis-stated, before a default path calls require. Approved on the "
                  "judgement ground while only tests call it (ruled 2026-10-24)."),
         approved="2026-10-24"),
+    Row("rietx.solve.fourier.GRID_SAMPLES_PER_D_MIN", "constant", tier=3, value=3,
+        evidence=("WP-1901: fourier_maps' default grid step, d_min / 3, three samples across "
+                  "the shortest fringe the data resolve; the no-aliasing floor (2|h|max + 1 "
+                  "points an axis, arithmetic) applies on top, and a caller's grid_step "
+                  "replaces it. Measured on the self-partition of four structures at d_min "
+                  "0.975-0.978 A (probe, 2026-12-09): every heavy-atom site's observed peak "
+                  "within 0.011 A at d_min/3 and at d_min/6 (NAC cod_1000236, LaMnO3, "
+                  "YBa2Cu3O7 cod_9007744, an 18-site organic cod_1567181). Where it fails: "
+                  "an O beside a heavy atom, LaMnO3 O3/O4 0.273/0.204 A at d_min/3 against "
+                  "0.112/0.149 A at d_min/6 (O in YBa2Cu3O7 is 0.19-0.31 A at either step, "
+                  "so that one is resolution, not the grid). On 11-BM NAC with one atom "
+                  "removed the top difference peak lay 0.119 A from Na1 at the default, "
+                  "0.125 A at a 0.15 A step and 0.093 A at 0.08 A. One real dataset; the "
+                  "other three are synthetic. tests/test_fourier_map.py"),
+        grounds=("Judgement ground: the default sets only where a listed peak is placed, "
+                 "never whether a map is drawn or what it is evidence of (no threshold "
+                 "acts on it, and a peak is a place to look, refitted before it counts); a "
+                 "finer grid costs memory as its cube and gains at most a few tenths of an "
+                 "angstrom on a light atom beside a heavy one. A refiner wanting more passes "
+                 "grid_step. Mechanical ground: pending; one real family (11-BM NAC) and "
+                 "three synthetic self-partitions, so 'measured on NAC, untested beyond "
+                 "it' on real data.")),
+    Row("rietx.solve.fourier.MERGE_GRID_SPACINGS", "constant", tier=3, value=1.0,
+        evidence=("WP-1901: an extremum within this many grid spacings of an image of a "
+                  "stronger one already listed is dropped as that one's symmetry copy, and "
+                  "counted in FourierMap.n_merged. Measured on the self-partition of the same "
+                  "four structures (probe, 2026-12-09): radius 0.5, 1 and 2 spacings list "
+                  "the same top peaks at the same sites in all four; only n_merged moves, "
+                  "by 0 to 8 (NAC 1201/1201/1202, LaMnO3 281/281/284, YBa2Cu3O7 150/150/152, "
+                  "cod_1567181 1218/1218/1226). Where it fails: two true peaks of one "
+                  "orbit-class closer than a grid spacing (under about 0.33 A at the default "
+                  "step) list as one; no such case measured. tests/test_fourier_map.py"),
+        grounds=("Judgement ground: the radius decides only which symmetry copies of a "
+                 "peak the list keeps, and every merge is counted on the record "
+                 "(n_merged), so nothing is dropped without a number; no listed peak "
+                 "changed between half and twice the radius. Mechanical ground: pending; "
+                 "one real family (11-BM NAC) and three synthetic self-partitions.")),
     Row("rietx.solve.moves._TAU", "constant", tier=1, value=6.283185307179586,
         evidence="arithmetic: 2π, the phase of exp(2πi h·x)"),
     Row("rietx.solve.tempering.REFRESH_EVERY", "constant", tier=1, value=1000,
