@@ -31,8 +31,8 @@ only the direction of the θ-dependence can. The March coefficient r means
 opposite habits in reflection and transmission geometry. **Read the docstring,
 not the symbol.**
 
-**8.11 Take the wavelength from the `radiation=` preset.** All six anodes come
-from one evaluation (NIST SRD 128). Bearden's values are on another scale, 24-26
+**8.11 Take a laboratory tube's wavelength from the `radiation=` preset.** All six
+anodes come from one evaluation (NIST SRD 128). Bearden's values are on another scale, 24-26
 ppm away at Mo and Ag. A specimen with an absorption edge between the Kα lines is
 refused (Ru at Ag Kα): supply a measured override. `contamination == []` means
 not checked when `contamination_searches == []`. `kbeta=None` is undeclared, not
@@ -42,7 +42,8 @@ not checked when `contamination_searches == []`. `kbeta=None` is undeclared, not
 `Geometry.mu_t` (or `thickness_mm`) for a thin mount, or the missing high-angle
 intensity reads as thermal motion. Off is µt = ∞ in reflection, and `mu_t = 0`
 is refused. Under `flat_plate_transmission` silence means a transparent plate,
-and the sec θ footprint applies regardless. The reported ΔBiso is a lower bound
+and the sec θ footprint applies regardless. If declaring a thickness worsens the
+fit, the specimen may not be that thin. The reported ΔBiso is a lower bound
 here, where the capillary's is exact: quote it beside
 `absorption.unabsorbed_fraction`.
 
@@ -68,8 +69,8 @@ camera. Behind a synchrotron crystal analyser there is no such error to refine
 there comes with no action.
 
 **8.19 `Stage.restraint_weight_scale` weights the restraints per stage** (c_w of
-McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high while the
-structure is approximate, then relax it. A fit can converge on an impossible
+McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high while the structure is approximate, then relax it. If the assumed
+coordination is wrong, a higher weight makes the fit worse. A fit can converge on an impossible
 bond at an ordinary Rwp, so read `result.restraints` and `RESTRAINT_TENSION`.
 
 **8.20 Only the last declared stage converges fully.** Earlier ones stop at
@@ -87,8 +88,9 @@ several sources the limit is only approximate, and a dependent left outside its
 bounds raises on write-back, naming the tie.
 
 **8.23 For an intruding line, declare a `PeakComponent` or exclude its region.**
-Either recovers the cell. Declaring keeps the channels and measures the
-intruder, which matters when reflections are few.
+Either recovers the cell when reflections are plentiful. Declaring keeps the
+channels, which matters when they are few. Where the intruder overlaps a
+reflection, the split between them is not a measurement.
 
 **8.24 `save_instrument_profile` drops `extra_components`, a holder line
 included, and nothing warns.** Re-declare the component after
@@ -96,11 +98,11 @@ included, and nothing warns.** Re-declare the component after
 
 **8.25 `vary=False` does not keep a parameter fixed.** A plan replaces the vary
 flags, and the model still reads `False` while a stage refines it. Use
-`Refinement.hold(globs)`. Otherwise a calibration silently frees its certified
-cell.
+`Refinement.hold(globs)`. Otherwise a plan that frees the cell silently refines a certified one.
 
-**8.26 A GoF of 5 to 10 can be correct on neutron data.** A monitor-normalised
-file's σ is smaller than √y. Keep the file's σ.
+**8.26 A GoF of 5 to 10 can be correct on monitor-normalised neutron data, where
+the difference curve is already good.** Such a file's σ is smaller than √y. Keep
+the file's σ.
 
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over

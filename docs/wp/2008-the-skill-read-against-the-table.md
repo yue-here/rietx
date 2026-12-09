@@ -245,7 +245,11 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
-- **2026-12-09** — a second slice, asked for by Yue: "the agent should most importantly consider
+- **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means
+  something physically, where it was told to rely on a statistical test. The skill it reads is
+  about 11 000 words shorter. What went is mostly evidence, and the advice stays. Nobody has yet
+  checked that agents do as well on the shorter text.
+  This is a second slice, asked for by Yue: "the agent should most importantly consider
   whether the parameters are physically meaningful", and "I'm more interested in removing stuff
   than adding it As the idea is that as agentic reasoning becomes stronger, we won't have to hold
   its hand as much."
@@ -261,7 +265,28 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   evidence is rietx's own test data, and does not say whether it reaches these.
   *Settled by Claude* under the same message: rule 13 still adopts a swap's clear winner, now
   "unless its value is unphysical".
-  *Next*: the ruling, then tasks 1 onward.
+  *Review*: `/code-review` found five things, all fixed: 8.11 had lost its limit to a laboratory
+  tube, and four citations or headings were stale. One is an audit row's evidence text, whose
+  citation alone moved (judging.md to abstention.md).
+  *Generality* (the `generality-review` judge, verdicts and reasons; it read the text and ran
+  nothing):
+  1. §2's opening holds, its last sentence weak: an implausible value may be unmeasured or
+     degenerate. *Answer*: reworded to "usually", with "or that the data do not measure it".
+  2. "Adding a parameter" holds. Stop condition 24 weak: it covered every held parameter, so §10's
+     own example never stopped. *Answer*: back to "the next parameter group", guard included.
+  3. Rule 13 holds. *Answer*: `history.md` carries the same exception.
+  4. The sentence above `predict_then_verify` holds. The loop's last line weak: it gave no choice
+     between two physical branches. *Answer*: drop the unphysical ones, then `compare_freed`.
+  5. The condensed entries weak: seven claimed more than their originals (surprises 8.19, 8.23,
+     8.26; judging step 12 and the short range; series chaining and widths), with three smaller
+     losses (8.12, 8.25, the cold refits). *Answer*: each limit is restored.
+  6. Deleting rules 1 and 2 holds: every preset that frees the instrument widths runs `profile_w`
+     first, and the intensity corrections follow Biso. A hand-written plan loses the advice.
+  *Measured* (macOS arm64, `[dev]`): 348 passed and 1 skipped over the skill, record, audit-table
+  and manual-API tests. No fast or full suite ran locally, since no code path moved, so CI is the
+  fast suite. Two cases go with the deleted ΔBIC claim, which two tests were parametrised over.
+  *Next*: Yue's ruling on the contributed rows, then the registered round (task 1), which decides
+  whether the cuts stand, then the inventory.
 
 - **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
   into the code's own prose, and this entry records both. The package now says in its

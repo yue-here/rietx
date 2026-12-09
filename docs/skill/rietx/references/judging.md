@@ -58,7 +58,7 @@ mode-fixed path is refused too, because the mode already fixes it.
 
 `esd_inflation` (Bérar-Lelann) is one scalar on every esd, and is about 1.13
 even for white residuals. `report.identifiability` also gives `delta_r_slope`
-and `delta_r_intercept`: a slope above 1 means σ is underestimated.
+and `delta_r_intercept`: a slope above 1 can mean σ is underestimated, or that the model misfits.
 
 ## Step 13 — the exchange row
 
@@ -135,8 +135,8 @@ Appl. Cryst.* **35**, 383.
 Where a phase's reflections sit at one d-spacing, or it has fewer reflections
 than scale and displacement parameters, scale and B are one number. The stage
 holds B and fires `SCALE_B_INSEPARABLE`: quote the fraction with that
-condition. Reflections a little apart in d are not held, so read a fraction esd
-of hundreds of wt% as a limit of the fitted range.
+condition. Reflections a little apart in d are not held, so read an impossibly large fraction esd as a limit of the fitted range, and
+widen the range.
 
 ## §4b — a trace phase's esd describes one basin
 

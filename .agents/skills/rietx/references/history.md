@@ -70,7 +70,8 @@ rival.run_stage(data, rx.Stage("aniso_strain", ["phases.*.microstrain.dof.*"],
                                strain_seed=1000.0))
 
 ref.history.compare([n.id for n in ref.history.leaves()])
-# then check out the branch whose values are physical, never the lowest Rwp
+# never choose by Rwp: drop the branches with unphysical values, then compare
+# nested ones with rx.report.compare_freed, and check out the one you keep
 ```
 
 To test whether a suggestion improves χ² (whether it is physical is yours to judge):
@@ -112,7 +113,8 @@ the same fence `predict_then_verify` respects by reporting
 winning rival**'s side whichever index it is — the losing χ² over the winning
 χ², i.e. max(ratio, 1/ratio) — and compare that against
 `RIVAL_DECISIVE_MIN_CHI2_RATIO`. At or above it, the winner's fit is the
-answer, quoted without caveat (a `chi2_ratio` of 0.86 is 1/0.86 = 1.17, decisive);
+answer, quoted without caveat unless its value is unphysical (a `chi2_ratio` of
+0.86 is 1/0.86 = 1.17, decisive);
 below it the pair has tied and the resolution is protocol. A pair with no
 null (a cell edge, a scale) is refused by name — that one is resolved by
 protocol, not by measurement.

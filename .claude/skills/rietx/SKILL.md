@@ -66,7 +66,7 @@ Never subtract a background, because that breaks the weights. Co-refine one: `rx
 
 ## 2. The turn-on order
 
-**Before you free a parameter, and before you keep it, ask whether it is physically meaningful for this specimen and instrument**: what effect does it describe, and could that effect have this value? `ref.suggest(data)`, a t-ratio and ΔBIC say only whether the data respond to a parameter the model already has; they cannot see a missing phase, a wrong structure or an effect nobody declared. A better fit at an implausible value is absorbing another error, so hold that parameter and look for the error.
+**Before you free a parameter, and before you keep it, ask whether it is physically meaningful for this specimen and instrument**: what effect does it describe, and could that effect have this value? `ref.suggest(data)`, a t-ratio and ΔBIC say only whether the data respond to a parameter the model already has; they cannot see a missing phase, a wrong structure or an effect nobody declared. A better fit at an implausible value usually means another error is being absorbed, or that the data do not measure it: hold it at a physical value and look for the cause.
 
 Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). A preset plan does this; `rx.PLAN_INFO` describes each. A second `fit` of a converged model runs one stage (`refit="stages"` walks it).
 
@@ -194,7 +194,7 @@ print(ref.summary(deliverable="structure", report=report))               # §4b
 
 22. every diagnostic is understood, and resolved or reported as a caveat;
 23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
-24. no held parameter has both a physical reason to be free (§2) and data that measure it (§4).
+24. the next parameter group has no physical reason to be free (§2), is not measured by the data (§4), or trips a guard.
 
 §4b's last column gives the other deliverables' stops.
 

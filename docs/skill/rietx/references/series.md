@@ -40,11 +40,10 @@ and none is guessed from an axis named for something else.  A missing key is a
 file that recorded nothing: **refuse rather than substitute an ambient value**,
 or the trajectory is a fiction made of good fits.
 
-What an operator must know, all measured:
+What an operator must know:
 
 - **Chain only patterns with physical continuity.**  A chain saves iterations,
-  never accuracy.  On a tray of unrelated specimens it manufactures steps and
-  agreement: fit those cold.
+  never accuracy.  On a tray of unrelated specimens it can manufacture differences: fit those cold.
 - **An equation across the patterns is a joint fit, not a line through a
   chain**:
   `rx.refine_joint(..., coordinates=, variables=,
@@ -127,8 +126,8 @@ What an operator must know, all measured:
 - **Agreement between the two directions is not correctness.**  Both chains can
   sit in one wrong basin, and a polymorph swap converges, so `SEQUENTIAL_RESEED`
   does not fire on it either.  A huge gap can also be a relabelled axis or a held
-  cell.  Refit a sample of patterns cold: only that catches a wrong basin at
-  equal Rwp.
+  cell.  Refit a sample of patterns cold: of the checks here, only that catches a wrong
+  basin at equal Rwp.
 - **The `SEQUENTIAL_*` codes are on `SeriesResult.diagnostics`, never on
   `entry.diagnostics`.**
 - **One pattern that cannot be fitted costs that pattern, not the chain.**  A
@@ -240,8 +239,9 @@ stage spans (§ 9c.11).  Sample it.
 
 Hold the **instrument** profile after calibrating it once, and let the per-phase
 widths refine per pattern (`series_sample_refine`).  Microstrain and domain size
-genuinely change along a ramp, and a width held fixed pushes that change into the
-scales and the fractions.  Derive any floor on a width from this instrument's own
+genuinely change along a ramp, and a width held fixed pushes that change into what is free, usually the scales
+and so the fractions.  A width that grows while GoF rises may stand in for a
+missing component.  Derive any floor on a width from this instrument's own
 peaks, never from another's.
 
 ## A symmetry test that has not been run against a null is not yet a test
