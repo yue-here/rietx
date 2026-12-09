@@ -1,6 +1,6 @@
 # WP-2015 — The declared geometry picks the plan, and a geometry can be unstated
 
-Milestone: generality · Status: 🔄 2026-11-04 — in review (PR #1405): Bragg-Brentano's default frees the displacement, a hand-built geometry is `unstated` and warns; the maintainer's ruling of 2026-11-16 is built (displacement in place of the zero); questions 1, 5 and 9 await him, leftovers in #1409
+Milestone: generality · Status: 🔄 2026-11-04 — in review (PR #1405): Bragg-Brentano's default frees the displacement, a hand-built geometry is `unstated` and warns; the maintainer's rulings of 2026-11-16 (displacement in place of the zero) and 2026-12-09 (the default stands, `unstated` stays, `instrument_at_defaults`) are built; no question awaits him, leftovers in #1409
 Track: The audits
 Depends on: —
 Priority: P2 2026-10-19 — a generality-audit ruling (WP-2002 B7, B9) waits on it; a Bragg-Brentano pattern on the default plan leaves specimen displacement unrefined and nothing says so, and an instrument built without a geometry is read as a capillary
@@ -125,7 +125,7 @@ that it did not.
   - **Items 1 and 6, joint fits.** Item 1 is stale in part. `multi.py` no longer runs
     `PLAN_PRESETS[name]()`: WP-2102 (#1413) moved both call sites to `resolve_plan(plan, mode)`,
     at lines 1667 and 1784, so a joint fit now takes the mode substitution. What stays open is
-    the geometry addition, which is a per-histogram fact, and `assumed_instrument`, which
+    the geometry addition, which is a per-histogram fact, and `instrument_at_defaults`, which
     `multi.py` still never writes. WP-2103 (the joint fit's verbs) touches the same call sites.
   - **Items 3, 4 and 5.** These are cases (4), (1) and (2) of the Mike Gaultois entry below.
     PR #1405 left them open.
@@ -197,12 +197,13 @@ that it did not.
       `mccusker_default`.
 - [x] The notification asking the user to state the geometry, and the report's position
       action under the unstated value.
-- [x] The assumed instrument facts recorded in the result.
+- [x] The instrument values held at package defaults recorded in the result
+      (`RefinementResult.instrument_at_defaults`, named by the maintainer's ruling of 2026-12-09).
 - [x] Measured on three families (a lab Bragg-Brentano pattern, a capillary and a third):
       the cell and Rwp under the old default and the new. Goldens re-pinned only if no
       further from their reference.
 - [x] Audit rows: the plan default and any new code, with tier 3 and approval 2026-10-19
-      (`src/rietx/_audit.py`).
+      (`src/rietx/_audit.py`); the two plan rows carry the maintainer's 2026-12-09.
 - [x] `help.py`, the manual's plan chapter, and a `tests/test_compare_ui.py` row if a
       standard exercises the change.
 - [x] Tests + obs/calc/diff PNGs to `tests/output/`.
@@ -226,6 +227,37 @@ that it did not.
 
 ## Handover log
 
+- **2026-12-09 (review round 2 of PR #1405)** — answers the maintainer's review at `62c28207f`.
+  *Ruled by the maintainer, 2026-12-09* (the review's words): "the Bragg-Brentano default stands
+  (your question 7). With item 2's correction, both certified references move toward their
+  certificates, and the cross-code family lands where rietx already lands under GSAS's own
+  protocol." "the name `unstated` stays (your question 1)." "`RefinementResult.assumed_instrument`
+  becomes `instrument_at_defaults`": both agents of a four-agent probe given the old name read it as
+  values the package filled in and sent a scientist who had typed polarisation 0.5 to look for a
+  dropped setting; both given the new name read it as values equal to the package default. The
+  field and everything that quotes it are renamed (`results.py`, `refine.py` and its helper
+  `_instrument_at_defaults`, the audit row, `help.py`, `docs/contracts/schema.md`,
+  `concepts/plans.md`, the generated `api.md` and its two copies, the GUI help-key fixture, the
+  release-note fragment, `test_geometry_unstated.py` and this file). Both plan rows carry
+  `approved="2026-12-09"`, `ambiguity=3` (which of zero and displacement is the instrument's error
+  is a fact outside the pattern; MAUD's wizard is a named dissent) and grounds naming the ruling
+  and the three families, all development data.
+  *Settled by Claude* (the review names them as such; the maintainer may reverse them): question
+  (5), under WP-1076: the field keeps reading values, and its docstring and help entry say what is
+  checked, a held value equal to a package default, so a caller who typed the same number is listed
+  too. Question (8): the eval rows N1, C1 and E8p stay pinned to the preset object, since the tests
+  pin it and nothing breaks; the episodes are re-registered at the next eval round the maintainer
+  registers, not before (a dated line in `tests/eval_report_agent/PROTOCOL.md` § Episodes 2.0).
+  The PR body's question 9 is answered with the rename: the field lands, and round 1 found the
+  `GEOMETRY_UNSTATED` row and the `kind` default held. No question is open.
+  *Corrected*: the fluorapatite explanation, here (2026-12-07 entry, the 2026-11-04 table note),
+  in the PR body and in the plan rows' evidence. GSAS refined the displacement with the zero held
+  at 0 (`FAP.EXP`), the protocol the new default runs, and rietx under GSAS's whole protocol lands
+  +116 and +113 ppm (`tests/test_acceptance_fap.py`), so the new +95.6/+93.8 ppm sits inside that
+  recorded offset. The 2026-12-07 entry's "Questions 1, 5 and 9" now uses this file's numbering.
+  *Done*: `references/diagnostics.md` cut by 19 B ("(11-BM among them)", a run-specific detail
+  under Rule 3) to fit its budget on the merged tree; copies re-synced.
+
 - **2026-12-07 (review round 1 of PR #1405)** — answers the maintainer's review at `7fb08ad76`.
   The maintainer's ruling of 2026-11-16 on question 7 (decision 3 of the decisions walk) reads:
   "On Bragg-Brentano the default plan holds the zero and refines specimen displacement (never
@@ -237,10 +269,17 @@ that it did not.
   Bragg-Brentano arm with it. *Measured, displacement only* (the PR body's table): SRM 660c LaB6
   +70.3 → −11.8 ppm (−3.8 esd), corundum a −329 → −130, c −297 → −105 ppm, fluorapatite a
   −6.5 → +95.6 ppm (+12.8 esd), the family that lands further and goes back to the maintainer.
+  *Corrected 2026-12-09*: the PR body explained this as GSAS's cell coming from a different zero
+  and displacement protocol. It does not: `FAP.EXP` refines the displacement with the zero held
+  at 0, the protocol the new default runs, and `tests/test_acceptance_fap.py` records rietx under
+  GSAS's whole protocol at +116 and +113 ppm. The new +95.6/+93.8 ppm sits inside that recorded
+  offset; the old −6.5 ppm was the zero-only plan landing near GSAS's number by another route.
   *Settled by Claude* (the maintainer's notes name them as such, and he may reverse them): Q3, a
   stored file with no `kind` opens as `debye_scherrer`; Q4, the schema note sits under "Also in
-  0.63"; Q6, the importers keep their stated geometry fallbacks. Questions 1, 5 and 9 are with the
-  maintainer. *Done in the round*: the skill row says what the code forbids; `preset_name`
+  0.63"; Q6, the importers keep their stated geometry fallbacks. Questions (1), (5) and (8) of the
+  list in the 2026-11-04 entry are with the maintainer, and so is the PR body's question 9 (whether
+  each added line in its "What a reader receives" belongs there), which that list does not carry
+  (corrected 2026-12-09: this sentence said "1, 5 and 9", mixing the two numberings). *Done in the round*: the skill row says what the code forbids; `preset_name`
   compares a stored plan only against the geometry-resolved presets when a geometry is given, so a
   Bragg-Brentano plan stored before this WP reads as edited instead of wearing a name that now
   means the displacement plan; two tests for the joint-fit branches; the release-note fragments
@@ -289,8 +328,12 @@ that it did not.
   References: 660c the CIF's recomputed a = 4.156780 Å at 20.85 °C; 676a
   a = 4.759355, c = 12.99231 Å (c/a the certificate-grade ratio,
   `tests/CLAUDE.md`); FAP the GSAS `.EXP` converged cell (9.371724,
-  6.885867 Å), a cross-code reference fitted with the displacement held, so
-  its distance measures the departure from that protocol, not from truth.
+  6.885867 Å), a cross-code reference, not truth. *Corrected 2026-12-09*:
+  this note said GSAS held the displacement. `FAP.EXP` says GSAS refined the
+  specimen displacement and held the zero at 0, and under GSAS's whole
+  protocol rietx lands +116 and +113 ppm in a and c
+  (`tests/test_acceptance_fap.py`'s docstring, a uniform d-scale offset
+  between the two codes inside its ±300 ppm band).
   On FAP the new default also raises `FLAT_DIRECTION`: the zero and the
   displacement are a near-flat pair there, and the cell leaves the ±300 ppm
   band the FAP acceptance suite holds (that suite runs its own plan object
@@ -320,7 +363,7 @@ that it did not.
   resolves under the geometry the fit compiled with; the indexing "geometry
   unknown" branch shares the no-instrument one). The author fixed two more
   there (both GSAS TOF readers state `debye_scherrer`, as
-  `Instrument.tof_neutron_bank` does; `assumed_instrument`'s `None` says a
+  `Instrument.tof_neutron_bank` does; `instrument_at_defaults`'s `None` says a
   joint fit does not record it yet); the rest are issue #1409 items 6-10.
   *Generality* (the judge's sections, condensed with verdicts and pointers kept; it ran on `b131bdd4f`, before
   the FAP measurement; the author's answers follow each `weak`):
@@ -341,7 +384,7 @@ that it did not.
   for: real; the row quoted the issue's untested 45 ppm rather than this
   session's +70.3 → −19.8 ppm — strong. 5 Tier: 3, B9 covers it — holds.
   6 Families: a flag on a categorical input, silence pair — holds. 7 Record:
-  `assumed_instrument` lists the kind — holds. Would change the verdict: a
+  `instrument_at_defaults` lists the kind — holds. Would change the verdict: a
   `where` bearing on `cell` and `phase_id` plus a test that it reads
   `warning` under `purpose="cell"`, and an ambiguity label matching the
   grounds. *Author:* both done in `a10aac9ce` (`where` names
@@ -357,7 +400,7 @@ that it did not.
   `schemas/instrument.py:900, 1020, 2200, 2671, 2735`. *Author:* left; a
   named 0.5 constant is a refactor across the schema, noted here.
 
-  **RefinementResult.assumed_instrument — holds.** Records and changes
+  **RefinementResult.instrument_at_defaults — holds.** Records and changes
   nothing; disclosed false positives. Gap, deferred: the preset goniometer
   radius 217.5 mm, which scales the reported displacement by R/217.5 and is
   now an assumed value under every default Bragg-Brentano fit, is not
@@ -418,7 +461,7 @@ that it did not.
   displacement addition on Bragg-Brentano rather than a new preset, and the
   stage renamed `zero_disp`; (3) a stored instrument without a `kind` opens
   as `debye_scherrer`, what it was written as; (4) no schema version bump
-  beyond the 0.60 already on main; (5) `assumed_instrument` reads values, so a
+  beyond the 0.60 already on main; (5) `instrument_at_defaults` reads values, so a
   caller who typed 0.5 or 0.99 is listed too; (6) importers keep their stated
   fallbacks (issue #1409 item 2); and (7) the measurement above: one
   family better (SRM 660c), corundum neutral or worse, FAP 400 ppm off its
@@ -445,7 +488,7 @@ that it did not.
   (`Geometry`/`Instrument` before-validators, `STORED_DOCUMENT`); µt refused
   under unstated; texture refused at compile; layer1/2 "unstated" maps;
   pdCIF `?`; indexing "geometry unknown" variant; `GEOMETRY_UNSTATED`
-  (warning) and `RefinementResult.assumed_instrument` in `refine.py`; help,
+  (warning) and `RefinementResult.instrument_at_defaults` in `refine.py`; help,
   audit rows (tier 3, 2026-10-19), plan-row evidence; manual
   `concepts/plans.md`; skill rows + copies; GUI `model.ts` + dist (vitest 604
   passed, svelte-check 0 errors); `tests/test_geometry_unstated.py` (25
@@ -469,7 +512,7 @@ that it did not.
   *Questions for the maintainer* (provisional, kept): the name `unstated`;
   default + displacement on BB with no new preset; a stored instrument without
   a key opens as `debye_scherrer`; no schema bump beyond 0.60;
-  `assumed_instrument` reads values, so a typed 0.5/0.99 is listed too;
+  `instrument_at_defaults` reads values, so a typed 0.5/0.99 is listed too;
   importers keep their stated fallbacks.
 
 - **2026-10-19** — created by WP-2002's third session from the B7 and B9 rulings. No open
