@@ -118,6 +118,7 @@ from .refine import (
     _every_phase_unseen,
     _extra_peak_diagnostics,
     _far_from_data_diagnostics,
+    _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flat_moment_scan,
     _frozen_compile_diagnostics,
@@ -127,6 +128,7 @@ from .refine import (
     _hold_diagnostics,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
+    _lift_user_holds,
     _lineless_phases,
     _low_angle_diagnostics,
     _max_iter_diagnostics,
@@ -153,14 +155,18 @@ from .refine import (
     _resolve_specimen_absorption,
     _resonant_absorber_diagnostics,
     _restore_phase_cells,
+    _restore_user_holds,
     _restrained_scale_phases,
+    _rigid_body_unsupported,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
+    _scales_read_at_the_data,
     _significance_columns,
     _site,
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _start_support,
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
@@ -252,10 +258,13 @@ ABSENT = "absent"
 #: ``tests/test_multi_diagnostics.py``, and so does a row this module's
 #: ``_build_result`` does not honour (a :data:`PATTERN` helper must be called
 #: inside the per-pattern loop, a :data:`SPECIMEN` or :data:`FIT` one outside
-#: it, an :data:`ABSENT` one nowhere).  Keys are every ``_*_diagnostics``
-#: function defined in :mod:`rietx.refine` and in this module; a helper reached
-#: only through another (``_quantify_phases`` calls the two QPA ones) is
-#: placed by where its caller is.  ``_guard_diagnostics`` is a converter over a
+#: it, an :data:`ABSENT` one nowhere).  Keys are every module-level function
+#: in :mod:`rietx.refine` and in this module that hands back a ``Diagnostic``:
+#: its return annotation names one, its body builds one, or its name ends
+#: ``_diagnostics`` (WP-2332: ``_rigid_body_unsupported`` had no suffix, and
+#: the joint path never called it).  A helper reached only through another
+#: (``_quantify_phases`` calls the three QPA ones) is placed by where its
+#: caller is.  ``_guard_diagnostics`` is a converter over a
 #: ``GuardReport`` and so sits at both levels, one report per level.
 #:
 #: The radiation-keyed rows are the reason this exists: before it the joint
@@ -326,6 +335,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "through _quantify_phases, as above"),
     "_qpa_intensity_factor_diagnostics": (
         (PATTERN,), "through _quantify_phases, as above"),
+    "_quantify_phases": (
+        (PATTERN,), "one pattern's scales partitioned into fractions; the "
+                      "three _qpa_* helpers above are reached through it"),
     # -- both: a converter ----------------------------------------------------
     "_guard_diagnostics": (
         (PATTERN, FIT), "a GuardReport converter: background absorption and "
@@ -344,6 +356,21 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "hold from its copy of the one structure (WP-1912); asked "
                      "of each, through _joint_origin_findings, and a shared "
                      "coordinate told once"),
+    "_centroid_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_joint_origin_findings": (
+        (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
+                     "pattern's table"),
+    "_occupancy_once": (
+        (SPECIMEN,), "joint-only (WP-2028): _occupancy_flag_diagnostics asked "
+                     "of every pattern's table"),
+    "_rigid_body_unsupported": (
+        (SPECIMEN,), "a body DOF is the one structure's, so a column that "
+                     "measured nothing is told once, a per-pattern one in each "
+                     "pattern whose column did (WP-2332, #1988, _rigid_body_once)"),
+    "_rigid_body_once": (
+        (SPECIMEN,), "joint-only (WP-2332): _rigid_body_unsupported asked of "
+                     "every pattern's table"),
     # -- once: the joint solve and the plan ------------------------------------
     "_constraint_diagnostics": (
         (FIT,), "the answer-producing stage's one joint solve"),
@@ -358,6 +385,15 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "worst pattern's loss (WP-2047)"),
     "_max_iter_diagnostics": (
         (FIT,), "a stage's budget is spent by the one joint solve"),
+    "_cell_runaway_diagnostic": (
+        (FIT,), "a cell reset is decided on the one joint solve, one finding "
+                "per stage (WP-2048)"),
+    "_non_finite_diagnostic": (
+        (FIT,), "a non-finite residual stops the one joint solve, one finding "
+                "per stage (WP-2048)"),
+    "_joint_fixed_literals": (
+        (FIT,), "joint-only (#803, WP-1341): _fixed_literal_diagnostics under "
+                "the joint matching rule, below"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
     "_strain_face_diagnostics": (
@@ -467,6 +503,16 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "not called from joint.py: the moment's shift between the "
                    "width preset's rungs (WP-1343) is read by "
                    "Refinement._run_plan, which a joint fit does not run"),
+    "_warm_refit_rejected": (
+        (ABSENT,), "a joint fit has no fit(refit=\"single\") collapse to fall "
+                   "back from (WP-2224): JointRefinement.refit runs its one "
+                   "stage and returns it"),
+    "_dedup_high_correlations": (
+        (ABSENT,), "the joint fit reads its correlations once, off the answer's "
+                   "covariance (GUARD_SCOPES' high_correlations), so there is no "
+                   "list of per-stage findings to merge"),
+    "_lebail_stop_diagnostic": (
+        (ABSENT,), "a joint fit refuses lebail, so it runs no alternation"),
 }
 
 #: The same rule one rank down, over :class:`~rietx.strategy.staged.GuardReport`'s
@@ -668,7 +714,11 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
 
     The screen comes first and bounds the result from above, as there: a
     phase under it keeps the screen value with no Jacobian built, and the
-    marginal is never quoted above it.  A shared scale is one column, so its
+    marginal is never quoted above it.  A phase whose scale this stage does
+    not refine in a pattern is the exception, as there (WP-2320): its screen
+    reads the caller's value, so it is read at the scale one Gauss-Newton
+    step freeing it would reach, unbounded by the screen.  A shared scale
+    is one column, so its
     marginal is one number, and each pattern keeps the smaller of it and
     its own screen.  The support hold's columns (``held``) are freed for the
     measurement and held again, each phase measured with only the held
@@ -682,7 +732,17 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
     seen = [(h, ip) for h, (z, t) in enumerate(zip(out, mtable.tables, strict=True))
             for ip in range(len(z)) if z[ip] >= sigma
             and f"phases.{ip}.scale" in set(t.moving_paths)]
-    if not seen:
+    # a scale no stage refines holds the caller's value, so its screen reads
+    # that choice rather than the data: read at the scale one step of a solve
+    # freeing it would give, as the single fit does (WP-2320); a phase with
+    # no line in a pattern's range keeps the screen there, as it does there
+    unfitted = {(h, ip): mtable._canonical(h, f"phases.{ip}.scale")
+                for h, (m, t) in enumerate(zip(models, mtable.tables, strict=True))
+                for lineless in (_lineless_phases(m),)
+                for ip in range(len(m.phases))
+                if f"phases.{ip}.scale" not in set(t.moving_paths)
+                and m.phases[ip].mode == "rietveld" and ip not in lineless}
+    if not seen and not unfitted:
         return out
     # an instrument column held because no phase was seen (WP-2049) shapes
     # every phase's peaks, so each phase is measured with it freed
@@ -691,13 +751,23 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
                         for m in models for q in (c, *reach.get(c, ())))]
     held_of = {ip: [c for c in held if ip in _joint_phases_reached([c], reach)
                     or c in peak_only]
-               for ip in {ip for _, ip in seen}}
+               for ip in {ip for _, ip in (*seen, *unfitted)}}
     free = list(mtable.free_paths)
     # the moment angles the solve's covariance left out (WP-1929) leave this
     # marginal too
     stationary = {free[i] for i in stationary_columns(outcome, free)}
-    extra = list(dict.fromkeys(c for cs in held_of.values() for c in cs))
-    freed = mtable.set_vary(extra, True) if extra else []
+    extra = list(dict.fromkeys([*(c for cs in held_of.values() for c in cs),
+                                *unfitted.values()]))
+    lifted = _lift_user_holds(
+        [mtable.tables[h] for h, _ in unfitted],
+        {f"phases.{ip}.scale" for _, ip in unfitted})
+    try:
+        freed = mtable.set_vary(extra, True) if extra else []
+    except BaseException:
+        _restore_user_holds(lifted)
+        raise
+    # a scale ``set_vary`` declines (a tied or a locked one) keeps the screen
+    unfitted = {k: c for k, c in unfitted.items() if c in freed}
     try:
         theta = _joint_theta(mtable)
         jac = _joint_unit_jacobian(models, mtable, theta, backend,
@@ -736,9 +806,37 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
                  and esd > 0.0 else 0.0)
             # never above the screen it is bounded by
             out[h][ip] = min(out[h][ip], z)
+        if unfitted:
+            residual, _, _ = _multi_closures(models, mtable, weights=None,
+                                             backend=backend, layout="dense")
+            resid = np.asarray(residual(theta), dtype=np.float64)
+            if not np.all(np.isfinite(resid)):
+                # no step from a non-finite residual (WP-2048): the screen stands
+                unfitted = {}
+            # one dense matrix for every step, never one per phase and pattern
+            dense = jac.toarray() if unfitted and isinstance(jac, BlockJacobian) else jac
+        for (h, ip), scale in unfitted.items():
+            columns = tuple(c for c in _significance_columns(
+                free, list(dict.fromkeys(
+                    [*(c for c in held_of[ip] if c in freed), scale])),
+                column_reach, ip) if c not in stationary and c in index)
+            idx = np.array([index[c] for c in columns], dtype=np.intp)
+            try:
+                fitted = mtable.decode(_fitted_scale_theta(theta, dense, resid, idx))
+                esd = _joint_scale_esds(mtable, jac, idx, theta)[h].get(
+                    f"phases.{ip}.scale")
+            except np.linalg.LinAlgError:
+                continue  # no covariance: the screen stands
+            # the screen bounds nothing here: it was read at a scale the data
+            # did not choose.  A step past zero reads zero, where a solve
+            # holding the scale's bound would stop
+            out[h][ip] = (max(0.0, float(fitted[h][f"phases.{ip}.scale"]) / esd)
+                          if esd is not None and np.isfinite(esd) and esd > 0.0
+                          else 0.0)
     finally:
         if freed:
             mtable.set_vary(freed, False)
+        _restore_user_holds(lifted)
     return out
 
 
@@ -1008,12 +1106,9 @@ def _hold_unsupported_phases_multi(models, mtable,
     lineless = _joint_lineless_phases(models)
     support = None
     if sigma is not None and prior is not None:
-        drop = list(seeded_phases)
-        support = []
-        for screen, p in zip(_joint_screen(models, mtable), prior, strict=True):
-            p = np.array(p, dtype=np.float64)
-            p[drop] = np.inf
-            support.append(np.minimum(screen, p))
+        support = [_start_support(screen, p, set(t.moving_paths), seeded_phases)
+                   for screen, p, t in zip(_joint_screen(models, mtable), prior,
+                                           mtable.tables, strict=True)]
     absent = [a | n for a, n in zip(
         _joint_unsupported_phases(models, mtable, sigma, support),
         lineless, strict=True)]
@@ -2257,6 +2352,40 @@ class JointRefinement:
             if recorder is not None:
                 recorder.close()
 
+    # -- the single fit's body verbs a joint fit does not have (WP-2332) -----
+    def check_rigid_bodies(self, data: list[PatternData] | None = None, **kw):
+        """Refused: :meth:`Refinement.check_rigid_bodies
+        <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
+
+        Its released arm holds each body's atoms near the template with bond
+        and angle restraints, and a joint fit refuses soft restraints.  Raises
+        ``NotImplementedError`` before any work, naming the single-pattern
+        route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no check_rigid_bodies: the check refits each "
+            "body against a released arm that bond and angle restraints hold "
+            "near its template, and a joint fit refuses soft restraints. Check "
+            "a body on one pattern: fit rx.Refinement(joint.fitted_structures[h], "
+            "joint.fitted_instruments[h]) to data[h], then call its "
+            "check_rigid_bodies(data[h]).")
+
+    def geometry(self, request=None):
+        """Refused: :meth:`Refinement.geometry <rietx.refine.Refinement.geometry>`
+        has no joint form.
+
+        Its esds would carry the joint covariance through one pattern's
+        table, which is not built, and a joint result carries no bonding
+        table.  Raises ``NotImplementedError`` before any work, naming the
+        single-pattern route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no geometry: a joint fit's distances and angles "
+            "would need the joint covariance carried through one pattern's "
+            "table, which is not built. Fit rx.Refinement("
+            "joint.fitted_structures[h], joint.fitted_instruments[h]) to "
+            "data[h] and call its geometry(); its esds are that pattern's alone.")
+
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
         """The :class:`~rietx.report.FitReport` for one pattern of the last fit.
@@ -3307,7 +3436,9 @@ class JointRefinement:
                    "best" if decided else
                    "with everything else held, in the pattern that shows it best"),
             decided=decided, sigma=support_sigma,
-            quantified=models[0].mode == "rietveld")
+            quantified=models[0].mode == "rietveld",
+            read_at_data=_scales_read_at_the_data(
+                models, self.mtable.tables, decided))
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage
@@ -3326,6 +3457,10 @@ class JointRefinement:
         # a refined occupancy past a full site (WP-2002, SPECIMEN): asked of
         # every pattern, since an occupancy can be per pattern (WP-2028)
         diagnostics = diagnostics + _occupancy_once(mt, per_values, per_esds)
+        # a free body DOF whose column measured nothing (WP-1805, SPECIMEN),
+        # asked of every pattern as the occupancy is (WP-2332, #1988)
+        if stderr is not None:
+            diagnostics = diagnostics + _rigid_body_once(mt, per_esds)
 
         weight_note = ("unit (each point's esd governs)"
                        if all(w == 1.0 for w in weights)
@@ -3916,6 +4051,39 @@ def _occupancy_once(mtable, per_values, per_esds) -> list[Diagnostic]:
                     "where": [scoped],
                     "message": f"{d.message} (pattern {h})"})
             seen.setdefault(scoped, d)
+    return list(seen.values())
+
+
+def _rigid_body_once(mtable, per_esds) -> list[Diagnostic]:
+    """``RIGID_BODY_UNSUPPORTED`` for the joint fit, asked of every pattern
+    (WP-2332, issue #1988).
+
+    :func:`_occupancy_once`'s shape.  A body DOF is the structure's, so a
+    shared one is one finding named bare; one made per pattern
+    (``Declaration.per_pattern``) is a finding per pattern whose column
+    measured nothing, named ``pattern.h.…``, with the turn its suggestion
+    names to hold scoped the same way, since a bare glob holds every
+    pattern's copy.  ``per_esds`` are each pattern's physical esds off its
+    slice of the joint covariance, where an unmeasured column is absent; the
+    caller asks only when there is a covariance, as the single fit does.
+    """
+    seen: dict[tuple[str, ...], Diagnostic] = {}
+    for h, table in enumerate(mtable.tables):
+        for d in _rigid_body_unsupported(table, per_esds[h],
+                                         verb="JointRefinement"):
+            where = [_specimen_path(mtable, h, p) for p in d.where]
+            if where != d.where:
+                message = d.message
+                for bare, scoped in zip(d.where, where, strict=True):
+                    message = message.replace(bare, scoped, 1)
+                # phases.<i>.rigid_bodies.<k>, the base the advice names
+                turn = ".".join(d.where[0].split(".")[:4]) + ".rotation."
+                suggestion = d.suggestion.replace(
+                    f"{turn}*", _specimen_path(mtable, h, f"{turn}0")[:-1] + "*")
+                d = d.model_copy(update={"where": where,
+                                         "message": f"{message} (pattern {h})",
+                                         "suggestion": suggestion})
+            seen.setdefault(tuple(where), d)
     return list(seen.values())
 
 
