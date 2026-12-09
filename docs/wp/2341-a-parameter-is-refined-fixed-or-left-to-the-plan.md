@@ -339,6 +339,45 @@ Limits, each a reason the result is evidence and not proof:
 - The extras were whole families. One extra occupancy or texture term was not tried.
 - No magnetic case, and no custom plan whose stages are out of the standard order.
 
+**What the setting alone moves in the fast selection** (task A3, 2026-12-09,
+`2341-measure/spike_a.py`). The spike gives `Parameter.vary` its three values with `None` the
+default, writes `None` for the schema's own defaults and bare-float coercions, holds a row set
+`False` on every table the refinement builds, and refuses in `fit()` a row set `True` that no
+stage of the plan frees (D1). It leaves out everything else: the readers and loaders, the
+helpers that default to `True`, derived rows, plain booleans, `turn_off` against a `True` row,
+and the verbs. It ran on a copy of `main` `328bc2712` made by `git archive`, imported through
+`PYTHONPATH`, in this worktree's `[dev]` venv (CPython 3.12, macOS arm64, compiled tier on).
+The copy has no `.git`, so 51 tests that read the repository fail in both runs and are left
+out below.
+
+| Fast selection | Passed | Failed | Errors | Skipped | Xfailed |
+|---|---|---|---|---|---|
+| Copy of `main` | 17231 | 16 | 35 | 497 | 31 |
+| Spike | 16901 | 279 | 102 | 497 | 31 |
+
+330 tests newly fail or error and none newly pass. By cause, over the 230 failure reports the
+baseline lacks (the setup errors of one shared fixture make one report each):
+
+| Cause | Reports | What part A does about it |
+|---|---|---|
+| A test model sets the cell `True` and the plan never frees the cell. Nearly all come from one helper, `tests/test_schemas.py` `make_lab6`, which writes `Cell.cubic(4.1566, vary=True)` and is used 302 times | 142 | the fixture states no setting. `fit()` ignored the flag, so no fit's number moves. A `run_stage` test that read it before any verb sets it itself |
+| `BackgroundChebyshev.with_terms` defaults to `True`, and plans without a background stage meet it | 41 | A4 turns the helper's default into `None` (§ Inventory (b)) |
+| A z-matrix internal set `True` by a test | 2 | the test frees it in its plan or writes `None` |
+| A test asserts today's `vary` value and meets `None` | 15 | rewritten with the field |
+| Number or record moves: the aperture-lift tests (WP-1955), whose "freed by hand" premise now reads the model; a guide script whose loaded calibration now stays fixed; a texture or March-Dollase row fixed by a test's explicit `False`; TOPAS round trips writing `None` as `!` | about 25 | A5, A7, A8 and B6 each take theirs. The guide-script moves are Q3's intended effect, arriving before B1 because the spike did not neutralise the loaders |
+| Manual and API pages that render a signature or a default | about 5 | regenerated in A11 |
+
+So 185 of the 230 reports (80 %) come from two places that wrote `True` where it meant
+nothing. Each fix is mechanical and moves no number. The other 45 or so are the real work of
+part A, spread over about 20 test files. That supports the size the plan gave: part A in one
+or two sessions, the second needed if A5's derived rows and A8's verbs move more than the
+spike shows.
+
+One consequence the D3 brief did not state. A script that writes `vary=True` on a parameter its
+plan never frees now raises before any work, where today the flag is ignored. The docs and
+examples hold 33 `vary=True` lines and the tests 315. The refusal is loud, so nothing changes
+in silence, but the release note must say it beside D3's line about `vary=False`.
+
 ### The presets' order
 
 Eight of the ten presets release their families in one order: scale and background, zero
@@ -619,7 +658,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       here, including which setting wins on a shared column.
       (f) Every package hold: the absent-phase hold, the cell-runaway reset, the collapse
       hold and the flat-moment hold (`refine.py`, the block after a stage's solve).
-- [ ] A3. Spike on a scratch branch: the three-valued field with `fit()` reading it, then the
+- [x] A3. Spike on a scratch branch: the three-valued field with `fit()` reading it, then the
       fast suite. Record how many tests move and why. This count sets the size of part A.
 - [ ] A4. Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
       a `schema_version` on `Structure` and `Instrument`; the plain booleans of
