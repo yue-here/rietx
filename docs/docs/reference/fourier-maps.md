@@ -69,13 +69,13 @@ Each map is a `FourierMap`:
 | Field | Holds |
 |---|---|
 | `FourierMap.kind` | `"observed"` or `"difference"` |
-| `FourierMap.grid` | the density as a numpy array of shape (n_a, n_b, n_c); point (i, j, k) sits at fractional (i/n_a, j/n_b, k/n_c) |
+| `FourierMap.grid` | the density as a numpy array of shape $(n_a, n_b, n_c)$; point $(i, j, k)$ sits at fractional $(i/n_a, j/n_b, k/n_c)$ |
 | `FourierMap.sigma` | the root-mean-square of the map over the cell, the unit of every significance |
 | `FourierMap.peaks` | the maxima above zero, one per orbit, highest first |
 | `FourierMap.holes` | the minima below zero, one per orbit, deepest first |
-| `FourierMap.n_merged` | the extrema left out of both lists as lying within `rietx.solve.fourier.MERGE_GRID_SPACINGS` grid spacings of an image of a stronger one kept |
+| `FourierMap.n_merged` | the local extremes left out of both lists as lying closer to an image of a stronger one kept than `rietx.solve.fourier.MERGE_GRID_SPACINGS` times the grid spacing |
 
-Neither list is cut at a significance: every extremum is there.
+Neither list is cut at a significance: every local extreme is there.
 Each entry is a `MapPeak`:
 
 | Field | Holds |

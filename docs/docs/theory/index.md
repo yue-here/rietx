@@ -21,6 +21,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Maximal subgroups and Wyckoff splittings](subgroups.md) builds every maximal subgroup of a space group, and how its Wyckoff positions split, from its operations.
 - [Indexing](indexing.md) says what a list of line positions can tell about a lattice.
 - [Search engines](engines.md) finds a cell from that list.
+- [Fourier maps](fourier.md) gives the observed and difference maps of a converged fit, where a missing atom shows.
 - [Reading a paper against its own numbers](method.md) shows how three misprinted equations were caught.
 - [References](references.md) lists the works these pages cite.
 
@@ -106,6 +107,7 @@ superspace
 subgroups
 indexing
 engines
+fourier
 method
 ```
 
