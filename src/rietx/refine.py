@@ -10089,7 +10089,8 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
     because the answer is that stage's, and exact, with no threshold.  One
     finding per fit.  ``where`` is the held instrument widths, then the
     specimen widths beside them; ``value`` the count of held instrument
-    widths.  The message names a width term by its letter (U, X, Y) and any
+    widths.  The message names a width term by its letter (U, X, Y), a joint
+    fit's per-pattern one with its pattern ("X in pattern 1"), and any
     other column, such as a ``vars.`` one, by its path.  Each held
     width is named with the latest stage whose ``freed`` lists it, which is
     the stage whose value it keeps, or whose ``seeded`` lists it, since a stage
@@ -10120,9 +10121,15 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
         return "the fit started from"
 
     def term(path: str) -> str:
-        # instrument.profile.u reads as U; a vars. column keeps its path
-        head, _, letter = path.rpartition(".")
-        return letter.upper() if head == "instrument.profile" else path
+        # instrument.profile.u reads as U, a joint fit's
+        # pattern.1.instrument.profile.u as U in pattern 1 (WP-2028); a vars.
+        # column keeps its path
+        bare = _unscoped(path)
+        head, _, letter = bare.rpartition(".")
+        if head != "instrument.profile":
+            return path
+        return letter.upper() + ("" if bare == path else
+                                 f" in pattern {path.split('.', 2)[1]}")
 
     by_source: dict[str, list[str]] = {}
     for path in held:

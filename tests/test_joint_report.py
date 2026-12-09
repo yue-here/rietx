@@ -405,6 +405,37 @@ def test_the_specimen_size_is_reported_once(size_patterns):
                                              rel=0.005)
 
 
+# ---------------------------------------- INSTRUMENT_WIDTH_HELD, jointly --
+def test_a_joint_fit_names_the_instrument_widths_it_held(size_patterns):
+    """WP-2028: the joint path reports the instrument width hold (WP-2225).
+
+    The last stage frees the shared ``lor_size`` beside each pattern's X, so
+    ``_hold_width_twins_multi`` holds both X and the fit's one finding names
+    each with its pattern.  It is a fit-level finding, so every pattern's view
+    carries it once.
+    """
+    structure, _ = _width_start(LAMS[0])
+    instruments = [_width_start(lam)[1] for lam in LAMS]
+    for ins in instruments:
+        ins.profile.x.value = 0.01
+    plan = _width_plan("lor_size")
+    plan.stages[-1] = dataclasses.replace(
+        plan.stages[-1], turn_on=["phases.*.lor_size", "instrument.profile.x"])
+    ref = JointRefinement(structure, instruments)
+    result = ref.fit(size_patterns, plan=plan, telemetry=False)
+    _plot(result, "joint_report_width_held")
+    xs = ["pattern.0.instrument.profile.x", "pattern.1.instrument.profile.x"]
+    assert result.stages[-1].width_twins_held == {x: ["phases.0.lor_size"] for x in xs}
+    (found,) = _codes(result, "INSTRUMENT_WIDTH_HELD")
+    assert found.where == [*xs, "phases.0.lor_size"] and found.value == 2.0
+    assert ("held the instrument width terms X in pattern 0 and X in pattern 1 "
+            "fixed") in found.message
+    assert "The held values are the ones the fit started from" in found.message
+    assert "pattern.0.instrument" not in found.message
+    for h in (0, 1):
+        assert _codes(result.for_pattern(h), "INSTRUMENT_WIDTH_HELD") == [found]
+
+
 # ------------------------------------------- STAGE_PATH_NOT_FREE, jointly --
 def _codes(result, code):
     return [d for d in result.diagnostics if d.code == code]

@@ -234,12 +234,15 @@ that caveat until 1421 lands.
       `PHASE_HELD_IN_PATTERNS` skips every path that names no phase. Whether
       that code lists the instrument rows is reader output, settled in its PR
       with a blind check (ruled 2026-11-22).
-- [ ] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
+- [x] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
       CuCr2O4 ramp, 2026-11-17). That entry said a held declared-common width
       term was named by no code. Stale since WP-2225 (PR #1722): the joint
       path calls `_instrument_width_held_diagnostics` (`joint.py:3321`). What
       remains is a test gap: `tests/test_width_twin_hold.py` exercises only
       `_hold_width_twins_multi`, never the code on a joint result.
+      *Done 2026-12-09: `test_a_joint_fit_names_the_instrument_widths_it_held`
+      in `tests/test_joint_report.py`. The test found the message naming a
+      per-pattern width by its whole path; it now reads "X in pattern 0".*
 - [ ] Two texts beside the joint cone and texture holds (from WP-2239, PR
       #1781). Checked 2026-12-08. `help.py`'s `RefinementResult.texture` entry
       says the record is empty in a joint fit, and it is true: the joint
