@@ -4023,11 +4023,13 @@ class Refinement:
             warnings.warn(message, UserWarning, stacklevel=2)
         return hits
 
-    def _write_vary(self, globs: list[str], vary: bool | None
+    def _write_vary(self, globs: list[str], vary: bool | None, *,
+                    record_unchanged: bool = True
                     ) -> tuple[list[str], list[str]]:
         """:meth:`set_vary`'s work, its warnings returned rather than given.
 
-        :meth:`hold` words its own, so it takes them back instead.
+        :meth:`hold` words its own, so it takes them back instead, and passes
+        ``record_unchanged=False``: a hold that changed nothing records no node.
         """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -4050,14 +4052,15 @@ class Refinement:
                    if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
         targets = [p for p in matched if table.takes_setting(p, user_ties)]
         before = {e.path: (table.setting(e.path), e.vary) for e in table.entries}
+        # all or nothing, so the refusal below leaves the models as it found them
         missed = table.write_setting(self.structure, self.instrument,
                                      [p for p in targets if not is_variable_path(p)],
-                                     vary)
+                                     vary, all_or_nothing=True)
+        if missed:  # a table path with no home on the models is a defect here
+            raise RuntimeError(f"set_vary found no model field for {missed[:5]}")
         for path in targets:
             if is_variable_path(path):
                 self._variables[path[len(VAR_PREFIX):]].vary = vary
-        if missed:  # a table path with no home on the models is a defect here
-            raise RuntimeError(f"set_vary found no model field for {missed[:5]}")
         new = self._working_table()
         named = set(matched)
         hits = [e.path for e in new.entries
@@ -4084,7 +4087,7 @@ class Refinement:
         self._free_paths = [p for p in self._free_paths if p in free_now]
         # recorded even where nothing changed: the call is a move the caller
         # made, and the history says so (a glob nobody matches included)
-        if self.history is not None:
+        if self.history is not None and (hits or record_unchanged):
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
                 action=NodeAction(kind="set_vary",
@@ -4856,7 +4859,7 @@ class Refinement:
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
                 f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
-        changed, _ = self._write_vary(globs, False)
+        changed, _ = self._write_vary(globs, False, record_unchanged=False)
         if changed:
             # an esd measured with the parameter free no longer describes this
             # state
@@ -5426,10 +5429,14 @@ class Refinement:
 
         mode = self._mode
         table = self._probe_table(mode)
-        # the caller's fixes are the rows whose setting is ``False`` (WP-2341),
-        # a tied or locked one among them: no fit could free it, so it reads
-        # ``None`` below
-        paths = table.paths_with_setting(False)
+        # the caller's fixes are the rows whose setting is ``False`` (WP-2341)
+        # that could carry one: a locked row the model writes ``False`` on (a
+        # neutron source's polarization, line 0's weight) is the schema's, not
+        # the caller's, so it is left out, as ``sequential._held_values`` leaves
+        # it out.  A tied source (a coordinate on its DOFs) stays, and reads
+        # ``None`` below, since no fit frees it directly
+        paths = [p for p in table.paths_with_setting(False)
+                 if table.held_by_setting(p) or table.takes_setting(p)]
         if not paths:
             return None
         free_before = set(table.free_paths)

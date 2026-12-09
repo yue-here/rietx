@@ -1754,14 +1754,17 @@ class ParameterTable:
             return False
         return any(path in s for s in self._setting_sources.values())
 
-    def model_parameters(self, structure: Structure,
-                         instrument: Instrument) -> dict[str, Parameter]:
+    def model_parameters(self, structure: Structure, instrument: Instrument, *,
+                         create_absent: bool = False) -> dict[str, Parameter]:
         """Every table path that is a ``Parameter`` on the models, to that object.
 
         :meth:`apply_to_models`' own walk, so a write through it lands where a
-        value write would (a neutron source's wavelengths, a texture term the
-        block left out).  The rows with no ``Parameter`` (derived DOFs, a rigid
-        body's rotation and torsions, a named variable) are absent.
+        value write would (a neutron source's wavelengths).  The rows with no
+        ``Parameter`` (derived DOFs, a rigid body's rotation and torsions, a
+        named variable) are absent.  A texture term the block left out is
+        absent too unless ``create_absent``, which inserts it into the model
+        at the value the table holds, as :meth:`apply_to_models` does: a
+        lookup must not add terms to a model it only reads.
         """
         out: dict[str, Parameter] = {}
 
@@ -1772,11 +1775,13 @@ class ParameterTable:
             if not _bank_absent(instrument, path):
                 out[path] = p
 
-        self._walk_model_parameters(structure, instrument, put, put_row)
+        self._walk_model_parameters(structure, instrument, put, put_row,
+                                    create_absent=create_absent)
         return out
 
     def write_setting(self, structure: Structure, instrument: Instrument,
-                      paths: Iterable[str], vary: bool | None) -> list[str]:
+                      paths: Iterable[str], vary: bool | None, *,
+                      all_or_nothing: bool = False) -> list[str]:
         """Write the refine setting ``vary`` for ``paths`` onto the models (WP-2341).
 
         A row with its own ``Parameter`` takes it on that field.  A derived row
@@ -1785,17 +1790,30 @@ class ParameterTable:
         alone.  A rigid body's rotation rows share ``rotation_vary``, and a
         torsion row writes its ``BodyTorsion.vary``.  Returns the paths it could
         not place on the models: a named variable, whose setting lives on the
-        refinement, or a path the models lack.  Which paths may take a setting
-        is the caller's question (:meth:`takes_setting`).
+        refinement, or a path the models lack.  With ``all_or_nothing`` a call
+        that misses any path writes none, so a caller refusing the miss leaves
+        the models as it found them.  Which paths may take a setting is the
+        caller's question (:meth:`takes_setting`).
         """
         params = self.model_parameters(structure, instrument)
         missed: list[str] = []
+        writes: list[Callable[[], None]] = []
+
+        def assign(obj, attr: str) -> Callable[[], None]:
+            return lambda: setattr(obj, attr, vary)
+
         for path in paths:
             sources = self._setting_sources.get(path)
             targets = sources if sources else (path,)
             for target in targets:
-                if (p := params.get(target)) is not None:
-                    p.vary = vary
+                p = params.get(target)
+                if p is None and ".texture." in target:
+                    # a texture term the block left out gains its entry only
+                    # when it is itself the target
+                    p = self.model_parameters(structure, instrument,
+                                              create_absent=True).get(target)
+                if p is not None:
+                    writes.append(assign(p, "vary"))
                     continue
                 m = _ROTATION_PATH.match(target) or _TWIST_PATH.match(target)
                 if m is None:
@@ -1803,9 +1821,13 @@ class ParameterTable:
                     continue
                 body = structure.phases[int(m["ip"])].rigid_bodies[int(m["b"])]
                 if m.re is _ROTATION_PATH:
-                    body.rotation_vary = vary
+                    writes.append(assign(body, "rotation_vary"))
                 else:
-                    body.torsions[int(m["t"])].vary = vary
+                    writes.append(assign(body.torsions[int(m["t"])], "vary"))
+        if missed and all_or_nothing:
+            return missed
+        for write in writes:
+            write()
         return missed
 
     def _collect(self, structure: Structure, instrument: Instrument) -> None:
@@ -6175,14 +6197,15 @@ class ParameterTable:
                 torsion.angle = float(angle)
 
     def _walk_model_parameters(self, structure: Structure, instrument: Instrument,
-                               put, put_row) -> None:
+                               put, put_row, *, create_absent: bool = True) -> None:
         """Hand every ``(Parameter, path)`` the models hold to ``put``.
 
         The one walk from a table path to the model field it reads, shared by
         :meth:`apply_to_models` (values) and :meth:`model_parameters` (the
         refine setting, WP-2341), so the two cannot disagree about where a
         path lives.  ``put_row`` takes the rows a time-of-flight bank does
-        not register.
+        not register.  ``create_absent`` inserts a texture term the block
+        left out; without it such a term is not handed on.
         """
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"
@@ -6206,6 +6229,8 @@ class ParameterTable:
                 for e in self.entries:
                     if e.path.startswith(prefix):
                         name = e.path[len(prefix):]
+                        if not create_absent and name not in phase.texture.coefficients:
+                            continue
                         put(phase.texture.coefficients.setdefault(
                             name, Parameter(value=0.0)), e.path)
             put(phase.lor_size, f"{base}.lor_size")

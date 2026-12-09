@@ -1045,7 +1045,7 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
         # the paths the measurement would have keyed: the rows the model
         # fixes (WP-2341)
         table = ref._working_table()
-        present = table.paths_with_setting(False)
+        present = sorted(_fixed_by_setting(table))
         warnings.warn(
             f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
             f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
