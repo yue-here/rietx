@@ -627,6 +627,28 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
             ),
         ),
     ),
+    "fourier": (
+        "The Fourier map index",
+        "Load it when a converged Rietveld fit leaves misfit you suspect is "
+        "an atom missing from or misplaced in the model, and you want to see "
+        "where the data put the density.",
+        (
+            (
+                "Observed and difference Fourier maps",
+                "`rx.fourier_maps(ref, phase)` takes a refinement whose last "
+                "fit was Rietveld and returns the observed and difference "
+                "maps of one phase with the model's structure-factor phases, each peak and "
+                "hole listed by its height over the map's rms and by its nearest "
+                "model atom. A Le Bail or Pawley fit, an unfitted refinement "
+                "and a fit with several phases and no `phase` all raise. A "
+                "difference peak is a place to look, never evidence for the "
+                "fit that made the map: refit with an atom there and judge "
+                "that fit. Provisional: the fields may still change.",
+                ("rx.fourier_maps", "rx.FourierMaps", "rx.FourierMap",
+                 "rx.MapPeak"),
+            ),
+        ),
+    ),
 }
 
 #: Fields a technique owns, kept out of ``api.md``'s field lists.  A field

@@ -154,6 +154,13 @@ to move are declared rather than left to be inferred:
   ranking to be restated; the operator list, the moments and the magCIF a
   solution writes are the stable part and carry the promises their own
   chapters make.
+- The Fourier maps of a fit are provisional, as the first exported part of
+  structure solution (`rietx.solve`). `fourier_maps` and the answer it
+  returns (`FourierMaps`, `FourierMap`, `MapPeak`) are listed in
+  [](fourier-maps.md). The default grid and the radius that merges a peak's
+  symmetry copies were measured on one dataset, and the structure viewer and
+  the direct-space solver still to come read these fields, so expect them to
+  grow.
 - The satellite test and the moment along a series are provisional too, and
   are named here because their modules also hold stable types.
   `SatelliteEvidence` and the `SatelliteCandidate` rows it ranks

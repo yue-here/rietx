@@ -65,7 +65,7 @@ Amendments from the review:
 
 - [x] `solve/fourier.py`: F_obs and F_calc maps from a fit, peak picking, a significance in σ of the map
 - [x] The alias in `structure_factor.py`
-- [ ] Tests: NAC minus one atom puts the top ΔF peak within 0.25·d_min of the removed site (settled 2026-11-16, was 0.10 Å) and above 3σ; the missing atom's peak is above every peak of the complete model's map (settled 2026-11-16, in place of "the intact model has no peak above the threshold"); the observed map has NAC's six maxima at the six sites
+- [x] Tests: NAC minus one atom puts the top ΔF peak within 0.25·d_min of the removed site (settled 2026-11-16, was 0.10 Å) and above 3σ; the missing atom's peak is above every peak of the complete model's map (settled 2026-11-16, in place of "the intact model has no peak above the threshold"); the observed map has NAC's six maxima at the six sites
   — **2026-11-16, landed in part** (`tests/test_fourier_map.py`): the six
   observed maxima, and NAC minus Na1, F3 or Al1 putting the top ΔF peak
   nearest the removed site, above 3σ and above the complete model's top
@@ -77,7 +77,23 @@ Amendments from the review:
   measured 0.008, 0.122 and 0.113 of d_min for Al1, Na1 and F3, at d_min
   0.976 Å), and σ stays the map's rms with the comparison against the
   complete model's map in place of "no peak above 3σ".
+  — **2026-12-09, ticked**: every clause as settled is asserted in
+  `tests/test_fourier_map.py` (the slow NAC rows and the fast noiseless arms);
+  the settlement is still Claude's, for the maintainer to confirm on the PR.
 - [x] Skill: a routing row only if it ships a public entry point, otherwise none — none: `rietx.solve` exports nothing from `rietx` yet (2026-11-16)
+  — **2026-12-09, superseded in part**: the entry point is now public, so the
+  routing row ships (`references/api-fourier.md`, the `fourier` technique of
+  `docs/skill/make_api_index.py`).
+- [x] The public entry point: `rx.fourier_maps`, `FourierMaps`, `FourierMap`
+  and `MapPeak` exported, `rietx.solve` declared provisional, the Reference
+  page `reference/fourier-maps.md`, and a fit with several phases and no
+  `phase` refused rather than mapped at phase 0 (2026-12-09)
+- [x] The `fourier` line in `rietx.solve`'s module list, and the `_audit.py`
+  rows for the d_min/3 default grid and the one-grid-spacing orbit merge, as
+  the constants `GRID_SAMPLES_PER_D_MIN` and `MERGE_GRID_SPACINGS` (tier 3;
+  2026-12-09)
+- [ ] The Theory equation: the synthesis and the ΔF coefficients in
+  `docs/docs/theory/fourier.md`, with the feature-registry row
 
 ## Acceptance
 

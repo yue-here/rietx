@@ -124,6 +124,7 @@ from .schemas.sequential import (
 )
 from .schemas.suggest import CandidateGroup, ParameterCandidate, SuggestionResult
 from .sequential import SequentialRefinement, refine_sequential
+from .solve.fourier import FourierMap, FourierMaps, MapPeak, fourier_maps
 from .strategy.magnetic import (
     MagneticSolution,
     MagneticTrial,
@@ -153,6 +154,8 @@ __all__ = [
     "Declaration",
     "DiagnosticsSummary",
     "FitReport",
+    "FourierMap",
+    "FourierMaps",
     "FractionProfile",
     "FractionProfilePoint",
     "GuardFinding",
@@ -171,6 +174,7 @@ __all__ = [
     "PawleyValidation",
     "MagneticOnset",
     "MagneticTrajectory",
+    "MapPeak",
     "MagneticSolution",
     "MagneticTrial",
     "MomentMinimum",
@@ -225,6 +229,7 @@ __all__ = [
     "diagnose",
     "diagnostics_summary",
     "format_su",
+    "fourier_maps",
     "geometry_table",
     "help_for",
     "help_key_for",
