@@ -169,6 +169,8 @@ or each `usable == False`.
   stand-in route's wall was 1.4-3.4 times the baseline's, mostly because the baseline A1
   quits at pass 2 or 3 and the good route runs all eight. The Pawley route was 0.3-3.5
   times. The reporter's harness on this tree: `today` 7 passed, A1 and A2 XFAIL, as filed.
+  Fast suite (`[dev]`, macOS arm64, other runners active): 17562 passed, 497 skipped, 31
+  xfailed, 10.8 min. The two fast tests added here took 1.5 s together.
 
   *The trace.* After pass 1 of the held fit the background is 9 % low on average and the
   reflections carry 1.9 times the true Bragg counts. The excess spreads along the tails in
