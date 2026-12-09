@@ -19,6 +19,24 @@ name `instrument_calibrate`.
 
 ## Context
 
+**The aim, stated by the maintainer 2026-12-09.** A thin interface suited
+to agents. It lets an agent run a calibration correctly in few calls, it
+changes nothing else, and it costs the skill few tokens. Three limits
+follow:
+- The preset and the calibrant library are conveniences over what a user
+  can already do by hand: build the standard, hold its cell, write a plan,
+  fit, `save_instrument_profile`. That route stays supported and the guide
+  shows it beside the preset. No other plan, default or fit changes
+  behaviour, apart from `lab_calibrate`'s deprecation.
+- What an agent must know goes in the package's own output first:
+  `PLAN_INFO`, `help.py`, the λ record's message and the refusals. The
+  skill carries at most one routing row (root CLAUDE.md § the agent skill,
+  WP-1338's cheapest place). No new skill body text.
+- Its value over a hand refinement is four defaults, each measured: the
+  certified cell held; λ refined on a monochromator and held on an anode
+  (30 ppm on Si 640c when missed); one axial ratio free (WP-2012); the
+  closing stage (WP-2222). Anything beyond these needs its own case.
+
 **What the tree has, checked at `403444d17`.**
 
 - `RefinementPlan.lab_calibrate` (`strategy/staged.py:789`) holds the
@@ -262,8 +280,9 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
 - [ ] Tests: the preset lands λ within the reference envelope on both
       families; the doublet refusal; the held-λ record. Obs/calc/diff PNGs to
       `tests/output/`.
-- [ ] Skill: a routing row keyed by `instrument_calibrate`, saying which calibrant
-      calibrates what on a synchrotron.
+- [ ] Skill: at most one routing row, keyed by `instrument_calibrate`, and
+      only if the package's own output cannot carry it. Measure the skill's
+      size against `tests/skill_caps.py` before and after.
 
 ## Acceptance
 
