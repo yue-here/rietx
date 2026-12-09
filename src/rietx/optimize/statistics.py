@@ -1578,8 +1578,11 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
                            np.asarray(line[-1], dtype=np.float64), fwhm))
         if seen is None:
             continue
-        d = np.asarray(d_spacings(model.phases[ip].reflections.index,
-                                  *model._phase_cell(ip, values)),
+        # read off ``values`` by name, as ``phase_peaks`` reads it: a
+        # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
                        dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
