@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step, Angle 3 and the flipped-sign guesses done (a user's 41° Stephens Pawley fit 788-835 s on 2026-11-30, 16.4-18.4 s now, with WP-2317's cone fixes); Angles 0-2 superseded; the 3× target on the bench open, since that case crosses no row
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by ghostshift runner (the 3× target on `bigcell-pawley-120`, whose cost is the box step and the Jacobian)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
