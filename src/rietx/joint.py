@@ -2590,7 +2590,7 @@ class JointRefinement:
                 # a "centroid" phase's origin rows, once per structure (WP-2029):
                 # built here, where the holds above have decided the free set,
                 # as the single runner builds them (``_run_stage``)
-                stage_origin = self._attach_origin(models, weights)
+                stage_origin = self._attach_joint_origin(models, weights)
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2706,7 +2706,7 @@ class JointRefinement:
                                            unreached=unreached)
                     # the origin rows follow the free set the release or the
                     # collapse has just changed (the single runner's rule)
-                    stage_origin = self._attach_origin(models, weights)
+                    stage_origin = self._attach_joint_origin(models, weights)
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -2909,7 +2909,7 @@ class JointRefinement:
         return fresh, kept + _frozen_compile_diagnostics(*pairs[worst],
                                                          pattern=worst)
 
-    def _attach_origin(self, models, weights) -> list:
+    def _attach_joint_origin(self, models, weights) -> list:
         """Each pattern's ``model.origin`` for the solve about to run (WP-2029).
 
         A ``"centroid"`` phase's rows go in once per structure, weighted by
@@ -4734,7 +4734,7 @@ def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic
     pattern, its origin being that pattern's.
 
     ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
-    (``JointRefinement._attach_origin``).  A centroid phase's rows ride on
+    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
     one pattern, the one that carried them, so that pattern's table words
     the finding, with the weights read off every pattern's data.
     """

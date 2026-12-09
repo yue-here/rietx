@@ -337,6 +337,18 @@ bit-identically. The fast suite is green, with each moved number named.
   read as shared and pattern 1's origin went unrestrained. It is now read
   off the DOFs (`a6b05c2dc`). Three nits were fixed too.
 
+  *Gates* (`[dev,jax]`, darwin/arm64, main merged at `b1bafa363`). The
+  fast selection: 17617 passed, 298 skipped, 31 xfailed, 1 failed, in about
+  12 minutes after 24 minutes queued behind other runners' suites. The
+  failure was `test_code_references.py::test_a_stale_dotted_literal_fails`,
+  whose example of a dead name was `_attach_origin`, the name this branch
+  first gave its joint helper. Renamed `_attach_joint_origin`; that file and
+  `test_floating_origin.py` then gave 106 passed. The run carried no junit
+  file, so the added tests' seconds are not quoted. The full suite was not
+  run: the change moves no acceptance number (no slow test frees a polar
+  coordinate). `tests.reader_output` exit 0, unchanged against the
+  merge-base. Ruff and Vale clean on the touched lines.
+
   *Gotchas.* A joint fit's fitted structures carry values without esds. Read
   a coordinate's esd from `result.parameters`. `PatternResult` does not
   plot through `plot_result`: use `result.for_pattern(h)`.
