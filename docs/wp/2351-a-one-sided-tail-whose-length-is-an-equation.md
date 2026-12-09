@@ -91,6 +91,14 @@ certificates) runs on development data.
 **Practice.** TOPAS offers `exp_conv_const` and `circles_conv` with equation-valued extents
 (Technical Reference). GSAS-II and FullProf: not checked.
 
+### Inherited
+
+- **2026-12-09, from WP-2155** (PR #2147, not yet merged). A peak equation calls a table
+  by name, `F(two_theta)`, from `Instrument.tables` or `Phase.tables` (`rx.Table1D`,
+  grammar 3). An extent written as a peak equation can read one the same way, and the
+  derivative of a coefficient inside the argument is already exact on every backend. The
+  table names wait on the maintainer, so build against them only after that PR merges.
+
 ## Non-goals
 
 - A kernel for the smear a sample displacement causes. The reporter finds a Gaussian width
