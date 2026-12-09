@@ -3,7 +3,8 @@ identifiability screens' WP-2356).
 
 Each saving here claims bit-identity with the code it replaced, so each test
 holds the new path against the old one, kept here as the oracle where the old
-one no longer exists in the package."""
+one no longer exists in the package.  The exchangeability scan's one solve
+regroups LAPACK's arithmetic, so its claim is agreement to rounding."""
 
 import sys
 
@@ -244,7 +245,9 @@ def test_the_exchangeability_scan_factorises_the_fitted_span_once(monkeypatch):
     shapes = _counting_lstsq(monkeypatch)
     rows = identifiability.exchangeability_scan(model, table)
     assert len(rows) == 8
-    assert len(shapes) <= 1
+    # the bound is ≤ 1; this fixture solves, so 0 would mean the scan skipped
+    # the partners it is tested for
+    assert len(shapes) == 1
 
 
 def test_the_one_solve_finds_the_partners_the_per_candidate_solves_found(monkeypatch):
@@ -329,9 +332,9 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
 
 
 #: a runaway ceiling, never a timer (``tests/CLAUDE.md`` § Budgets in tests).
-#: Measured 2026-12-09, darwin/arm64, three other suites running: the row's
-#: two calls took 0.05-0.07 s serial after WP-2356 and 3.7 s before it
-#: (14.4 s on Linux x86_64, WP-2347)
+#: The row's two calls, serial, darwin/arm64, three other suites running
+#: (2026-12-09): 0.05-0.07 s over five runs after WP-2356, and 3.7-3.9 s
+#: over two runs before it (WP-2356's handover entry has both)
 CORRELATION_LISTING_CEILING_SECONDS = 1.0
 
 

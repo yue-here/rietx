@@ -127,7 +127,9 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     """
     corr = np.asarray(correlation)
     n = len(free_paths)
-    if corr.ndim != 2 or corr.shape[0] != n or n < 2 or k < 1:
+    # a flat index is decoded with stride n below, so fewer columns than
+    # paths would name the wrong pairs rather than fail
+    if corr.ndim != 2 or corr.shape[0] != n or corr.shape[1] < n or n < 2 or k < 1:
         return []
     mag = np.abs(corr[:n, :n].astype(np.float64))
     flat = np.flatnonzero(np.triu(np.isfinite(mag), 1))    # row-major: (i, j)
