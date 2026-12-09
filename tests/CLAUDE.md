@@ -2,9 +2,7 @@
 
 Scope: running, timing, counting and budgeting the test suite, and the CI
 that runs it. The headline rules live in the root CLAUDE.md (they govern how
-any session quotes numbers); this file holds the operating detail. The
-measurement diary that taught these rules is archived in
-`docs/milestones/v1.0.md` § Appendix.
+any session quotes numbers); this file holds the operating detail.
 
 ## Running
 
@@ -165,15 +163,8 @@ domain was exhausted".
 
 **The check to run before landing any row with a budget: compare its serial
 time with its declared budget; if the budget is not several times larger,
-the assertion is a load sensor.**
-
-**A fix for a cost that grows with a size lands with a count, never a timing**,
-which senses load before it senses growth (WP-2347): an upper bound on calls
-to one named function, or on an operand's shape, written as a formula of the
-size (`test_report_cost.py::_counting_lstsq` is the pattern). Where the fix
-changes no count (a Python loop vectorised in place), the row is a runaway
-ceiling on a large input, under the check above. Either is run once on the
-unfixed tree and seen to fail.
+the assertion is a load sensor.** A cost that grows with a size takes a
+count instead (WP-2347 § The guard, site by site).
 
 **The numeric twin: a tolerance between two independently-converged fits
 senses solver termination unless it carries the measured cross-platform

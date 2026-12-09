@@ -201,10 +201,10 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 
 ### Inherited
 
-- **From WP-2354 (2026-12-08): `_correlation_findings` is a Python double
-  loop over every pair, and WP-2354 vectorises it.** It took 1.13 s at
+- **From WP-2356 (2026-12-08): `_correlation_findings` is a Python double
+  loop over every pair, and WP-2356 vectorises it.** It took 1.13 s at
   p = 3 000, and `top_correlations` 13.3 s (WP-2347's audit, site A6).
-  WP-2354 replaces the loop with a mask and lands a runaway-ceiling row at
+  WP-2356 replaces the loop with a mask and lands a runaway-ceiling row at
   p = 3 000 for both functions. The grouping this WP lands rewrites
   `_correlation_findings`: keep it to array operations over the pairs, and
   keep that row green.

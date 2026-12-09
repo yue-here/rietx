@@ -210,13 +210,13 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-- **From WP-2353 (2026-12-08): the restore in `_prepare_table` costs one
-  table rebuild per free path, and WP-2353 fixes it.** `parameters()` takes
+- **From WP-2355 (2026-12-08): the restore in `_prepare_table` costs one
+  table rebuild per free path, and WP-2355 fixes it.** `parameters()` takes
   2.3 s at 714 free paths and 82 s with three rigid bodies, because
   `Refinement._prepare_table(restore=True)` calls `set_vary([p], True)` once
   per path (WP-2347's audit, site A3). Tasks A5, A7 and A8 here rewrite the
   same restore and the same verbs. Whichever lands second keeps the other's
-  result: the restore is one `set_vary` call, and WP-2353's count row (calls
+  result: the restore is one `set_vary` call, and WP-2355's count row (calls
   to `ParameterTable._rebuild` per `parameters()`, with no term in the number
   of free paths) stays green.
 
