@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
