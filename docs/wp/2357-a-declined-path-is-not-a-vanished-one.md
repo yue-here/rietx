@@ -55,9 +55,9 @@ reason follows whatever predicate the listing uses.
 
 ## Tasks
 
-- [ ] The restore splits vanished from declined, and says each declined path
+- [x] The restore splits vanished from declined, and says each declined path
       with its `held_because`.
-- [ ] Tests: λ beside a free cell, a symmetry-tied path and a locked path each
+- [x] Tests: λ beside a free cell, a symmetry-tied path and a locked path each
       warn with their reason and never "no longer exist"; the vanished case
       keeps its message (`test_restoring_dropped_paths_warns`).
 - [ ] Skill: none. The warning names its reason itself, and no skill row quotes

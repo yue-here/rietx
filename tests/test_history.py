@@ -511,6 +511,58 @@ def test_restoring_dropped_paths_warns(pattern):
         ref.run_stage(pattern, rx.Stage("zero", ["instrument.zero_shift"], max_iter=10))
 
 
+def _lambda_beside_a_free_cell():
+    """λ freed while the cell was held, then the cell: both are recorded."""
+    from tests.test_stephens import brucite
+
+    ref = rx.Refinement(rx.Structure(phases=[brucite()]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    path = "instrument.source.lines.0.wavelength"
+    ref.set_vary(path, True)
+    ref.set_vary("phases.0.cell.a", True)
+    return ref, path
+
+
+def _edited_from_p1(path):
+    """``path`` freed under P 1, then the phase respaced to its own group."""
+    from tests.test_stephens import brucite
+
+    phase = brucite()
+    p1 = phase.model_copy(update={"space_group": "P 1"}, deep=True)
+    ref = rx.Refinement(rx.Structure(phases=[p1]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    ref.set_vary(path, True)
+    ref.edit(structure=rx.Structure(phases=[phase]))
+    return ref, path
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(_lambda_beside_a_free_cell, id="wavelength-beside-free-cell"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.b"), id="symmetry-tied"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.gamma"), id="locked"),
+])
+def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
+    """A restored path the model still has, but cannot free, is declined.
+
+    WP-2357: the restore reported λ beside a free cell, and a path a later
+    edit tied or locked, as "no longer exist(s)", which is false.  The
+    warning names the row's own ``held_because``, read from the listing."""
+    ref, path = build()
+    assert path in ref._free_paths
+    with pytest.warns(UserWarning) as caught:
+        rows = {r.path: r for r in ref.parameters()}
+    said = [str(w.message) for w in caught]
+    assert not any("no longer exist" in m for m in said), said
+    reason = rows[path].held_because
+    assert reason and not rows[path].vary
+    assert any(f"{path} ({reason})" in m and "stay fixed" in m
+               for m in said), said
+
+
 # -------------------------------------------------------------------- plot
 def test_branch_overlay_plot(tmp_path, pattern):
     """Write the two competing branches to tests/output/ for visual inspection."""
