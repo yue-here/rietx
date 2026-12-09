@@ -142,6 +142,28 @@ The issue's three acceptance arms pass as tests.
   `effective_fractions` and `effective_shells`, the constant
   `DATA_SUPPORT_SHELLS`, and `SolveCost.shells`.
 
+  The brief. *The decision:* whether these six names stand. They are
+  public names with no standard term, the trigger for names on the user
+  surface. *Why it matters:* a user reads the table as
+  `result.data_support.shells[k]`, and a rename after a release is a break
+  ("Rename, with refusal", 2026-11-23). Minor. *Aim:* a name that a
+  crystallographer reads correctly at first sight. *Options:* (a) keep them.
+  "Shell" is the IUCr core dictionary's word for the category ("reflections
+  divided into shells bounded by d resolution limits"), and the functions
+  extend `effective_observations`, whose terms and binning they are. (b)
+  `ReflectionShell` for the class, after the dictionary's `REFLNS_SHELL`
+  category. That name hides that it holds counts rather than reflections.
+  (c) `overlap_shells` or `overlap_by_d` for the field, which says what is
+  read and drops the dictionary's word. Every option is a rename before any
+  release, so each can be undone at no cost. *Practice:* no powder program
+  checked reports such a table (`docs/practice.md` § Where overlap sets in,
+  by d); single-crystal merging tables say "resolution shell" (recall).
+  *Recommendation:* (a), a lean. The crux is the dictionary's word against a
+  self-describing one. The dictionary wins under Rule 5 *Conflicts*, and
+  (c)'s gain is small beside a field already inside `data_support`. A
+  reader who took a shell for a solid-angle or coordination shell would flip
+  it.
+
   *Review.* `/code-review high --fix` made three fixes (a refusal for a shell
   count under 1 or mismatched arrays; a copy of the shells on the cost; one
   xdist group for the NAC-extraction tests) and flagged two it left: the
