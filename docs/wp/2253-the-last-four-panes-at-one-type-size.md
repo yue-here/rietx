@@ -55,8 +55,10 @@ names with the code tokens the Text tab already uses.
 
 ## Tasks
 
-- [ ] `Pattern.svelte`, `Params.svelte`, `Candidates.svelte` and `SpaceGroup.svelte` follow
-      the rules above; each joins `ONE_SIZE`, and `ROLE_DECLARATIONS` lowers what fell.
+- [x] `Pattern.svelte`, `Params.svelte`, `Candidates.svelte` and `SpaceGroup.svelte` follow
+      the rules above; each joins `ONE_SIZE`, and `ROLE_DECLARATIONS` lowers what fell
+      (Candidates 4 → 2, Parameters 7 → 3, SpaceGroup 1 → 0). The guard lets Parameters name
+      `--text-band` too, for the band's 17 px name (WP-2246 § Rulings, the reversal).
 - [ ] The Console's `pieces` gives a call's keywords, numbers and names their `--code-*`
       tokens, with a vitest case per kind.
 - [ ] The review page, `2253-screenshots/README.md`, for the maintainer's look.
