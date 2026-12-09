@@ -667,9 +667,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when a "
                   "refined isotropic value is below zero (staged.check_biso_negative, no "
                   "tolerance)")),
-    Row("BISO_UNUSUALLY_LARGE", "code", tier=2, ambiguity=3,
-        evidence=("Gilvarry (1956) Phys. Rev. 102, 308, eq 8: fires past the Lindemann melting "
-                  "amplitude of the cell (staged.LINDEMANN_RHO, tier 2); at info, since a "
+    Row("BISO_UNUSUALLY_LARGE", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires exactly past the Lindemann melting amplitude of the cell, "
+                  "staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
+                  "102, 308, eq 8; WP-2005 Question E); at info, since a "
                   "refiner of a rattler or a superionic site quotes the Biso anyway, and the "
                   "value with its esd is in the result; settled by Claude 2026-11-22, checked "
                   "blind (WP-2005 consent line, rulings of 2026-11-03 and 2026-11-16); gates "
