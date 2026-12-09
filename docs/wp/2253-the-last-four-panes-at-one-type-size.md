@@ -1,6 +1,6 @@
 # WP-2253 — the last four panes at one type size, and the Console's calls in every code colour
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
+Milestone: gui-overhaul · Status: 🔄 2026-12-09 — every pane at one type size and the Console coloured by kind (PR #2151); waits on the maintainer's answer to the review page's question 1, a Console call's brackets and dots
 Depends on: —
 Priority: P2 2026-12-05 — P3 by its row (a drawing inconsistency a reader works around), up a rung: it is the last rung of WP-2252's pass, whose rulings, tokens and guard are paid for
 
@@ -64,8 +64,26 @@ names with the code tokens the Text tab already uses.
       drawn through `app.css`'s `.tok-*` class, so the Console and the Text tab read one
       mapping; operators and commas take the muted ink, as the Text tab draws them, and brackets
       and dots stay plain (the review page asks about those).
-- [ ] The review page, `2253-screenshots/README.md`, for the maintainer's look.
+- [x] The review page, `2253-screenshots/README.md`, for the maintainer's look.
 - [x] The committed dist rebuilt.
+- [ ] The maintainer's answer to the review page's question 1: a Console call's brackets and
+      dots plain (A, built) or muted like operators (B).
+
+## Follow-ups
+
+Found on this WP's pictures, outside its scope, recorded here since no open WP owns either.
+
+- **The chart's axis numbers draw in a fallback face until the chart redraws.** On a fresh
+  load of `/next`, the pattern's tick labels on the canvas (`rxplot.mjs`'s 11 px
+  IBM Plex Mono) come out in a narrower fallback monospace. A resize redraws them in Plex
+  Mono. The canvas does not wait for the web font, and nothing redraws when it arrives
+  (`History.svelte` waits on `document.fonts.ready` for its own measure). Compare
+  `2253-screenshots/pattern-after-light.png` (first draw) with `foot-after-light.png`
+  (redrawn).
+- **A note at level `error` says "Warning."** Both the Pick peaks step
+  (`Indexing.svelte`) and the Judge step (`Candidates.svelte`) print "Warning." for a
+  warning and an error alike, in the error's ink for an error, so the word and the colour
+  disagree. Found by the blind check of 2026-12-09.
 
 ## Acceptance
 
@@ -80,6 +98,45 @@ npm --prefix gui test && npm --prefix gui run check
 - `gui/STYLE.md` § Type, § Colour and § Checks.
 
 ## Handover log
+
+- **2026-12-09** — the four panes and the Console (PR #2151, branch
+  `wp2253-the-last-four-panes-at-one-type-size`, by a ghostshift runner). Every pane at
+  `/next` now draws its words, numbers, fields and controls at 14 px. The four panes open PRs
+  held back from WP-2252 (Parameters, Pattern, the Index and Judge steps, the space-group
+  dialog) are done and guarded like the rest. The Console colours a call's keywords, numbers,
+  strings, names and operators with the Text tab's own code colours, through the same CSS
+  classes, so the two cannot drift apart. One question waits on the maintainer: whether a
+  call's brackets and dots stay in the ink or go muted. The review page is
+  `2253-screenshots/README.md`.
+  - *Done.* Pattern drops six 13 px sizes. Parameters drops nine, and its column heads,
+    atom names and exponent lose their 500 weight. The band's name keeps 17 px under
+    WP-2246's reversal, so the guard names `--text-band` as Parameters' one extra size.
+    Candidates drops two sizes, its column heads go to 400, a note's level word takes its
+    level's ink as in the Pick peaks step, and the Judge step's "#1" takes a heading's 600
+    where the browser drew it at 700. SpaceGroup drops its size and a `.mono` rule the global
+    one already sets. Each file joins `ONE_SIZE`. `ROLE_DECLARATIONS` falls: Candidates
+    4 → 2, Parameters 7 → 3, SpaceGroup 1 → 0. `pieces` is a small Python tokenizer whose
+    classes are the `.tok-*` names, and `Console.svelte` loses its own `.str` and `.cm`.
+  - *Settled (blind-checked by a `decision-check` agent).* "#1" at 600, a heading's weight,
+    as the series navigator's name (checker agreed). A note's level in its ink, as Indexing
+    (agreed). Atom names and column heads at 400, by the WP's rules (agreed). The exponent:
+    first kept at 10.5 px; the checker found that the 10.5 px ruling covers a number in a
+    ring only, so it now takes the browser's superscript size, as Interactive does. A comma:
+    first plain; the checker found the Text tab mutes it (`lib/rxt.ts` `OPERATORS`), so it is
+    muted. Brackets and dots: the author leaned plain (VS Code), the checker leaned muted
+    (Python's tokenizer, the survey behind scheme B); a difference of judgement, so it is the
+    review page's question 1, with A built.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1, `fap` at
+    1440 × 900). Type combinations per region, before → after: the phase band 18 → 14, the
+    atom table 6 → 4, the graph 6 → 4, the space-group dialog 8 → 6, Index 10 → 9, Judge
+    17 → 15. No page errors in any view. Gates: see the PR body.
+  - *Gotchas.* The probe applies an edit for the Console picture, so a later view in the
+    same session sees 34 free parameters; run the Console view in its own process. The
+    pattern's canvas numbers depend on whether the chart has redrawn (§ Follow-ups).
+
+  *Next:* the maintainer answers question 1 on the review page. B is a change to the
+  operator class in `next/console.ts` and one vitest line; A needs nothing. Then the WP
+  closes.
 
 - **2026-12-05** — filed (a ghostshift close-only runner, PR #2039), from WP-2252's close.
   WP-2252 left two items that asked for work: its four held-out panes, and the Console's
