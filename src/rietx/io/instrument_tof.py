@@ -3,8 +3,9 @@
 A calibration, not a model and not a pattern: each reader returns
 :class:`~rietx.schemas.instrument.Instrument` objects whose
 :class:`~rietx.schemas.instrument.TOFSource` carries DIFC/DIFA/ZERO(/DIFB), the
-bank angle, the profile coefficients and the incident spectrum — every
-parameter ``vary=False``, because a value read from an instrument file was
+bank angle, the profile coefficients and the incident spectrum.  Every
+parameter arrives left to the plan (``vary=None``) until WP-2341's task B1
+fixes the calibration terms, since a value read from an instrument file was
 refined against a standard.  No writer exists for either format.
 
 GSAS-I ``.iparm`` / ``.prm`` / ``.inst`` — :func:`read_gsas_tof_iparm`
@@ -599,7 +600,7 @@ def _spectrum(path: Path, bank: int, ityp_rec: _Record | None,
         evals = _e15_values(path, bank, "IECOF",
                             _sequence(path, bank, "IECOF", iecof, 3))
         esds = evals[:want]
-    coefficients = [Parameter(value=v, vary=False, stderr=e)
+    coefficients = [Parameter(value=v, vary=None, stderr=e)
                     for v, e in zip(vals[:want], esds)]
     try:
         return IncidentSpectrum(itype=itype, coefficients=coefficients,
@@ -818,7 +819,7 @@ def _negative_sig2(rec: _Record, n: int, kwargs: dict, d_range) -> str:
     disc = s1 * s1 - 4.0 * s2 * s0
     edge = ((-s1 - disc ** 0.5) / (2.0 * s2)) ** 0.5
     default = ProfileTOF.model_fields["sig2"].get_default(call_default_factory=True)
-    kwargs["sig2"] = Parameter(value=s2, vary=False, unit=default.unit,
+    kwargs["sig2"] = Parameter(value=s2, vary=None, unit=default.unit,
                                min=-math.inf)
     return (f" sig2 = {s2!r} is negative. The variance stays positive over the "
             f"bank's range {lo:.4g}-{hi:.4g} Å and turns negative past d = "

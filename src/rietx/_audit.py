@@ -1762,7 +1762,10 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
         evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
-                  "default (StageResult.blocked_by_hold's row, caller); the package's own "
+                  "default (StageResult.blocked_by_hold's row, caller); a False also arrives "
+                  "from a calibration the caller loads (load_instrument_profile, "
+                  "read_gsas_prm, read_gsas2_instprm: its terms fixed on load, Yue's Q3 "
+                  "ruling of 2026-12-06), which is the caller asking by name; the package's own "
                   "trials pin rows on a copy of the models (Refinement._pin, WP-2341 A9), "
                   "so a pin reaches only the trial's result; reports which turn_on glob "
                   "met the caller's fix and moves no value")),
@@ -3454,7 +3457,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
-                  "default; the caller's fix outranks a plan glob (WP-1435, WP-2341)")),
+                  "default, or a loaded calibration's terms (Q3, ruled 2026-12-06); the "
+                  "caller's fix outranks a plan glob (WP-1435, WP-2341); the floating-origin "
+                  "hold lands here too, from the phase's own Phase.floating_origin "
+                  "declaration (WP-1912)")),
     Row("rietx.schemas.results.StageResult.kept_by_setting", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Parameter.vary=True, None by default; the caller's setting outranks a "
                   "plan's turn_off (WP-2341 clause 4, D6 call 6, checked blind 2026-12-07)")),
