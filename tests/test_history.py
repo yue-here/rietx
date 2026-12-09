@@ -563,6 +563,21 @@ def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
                for m in said), said
 
 
+def test_restoring_vanished_and_declined_paths_says_each_once():
+    """One restore holding both kinds warns twice: the vanished path as
+    vanished, the declined one with its reason, neither in the other's list."""
+    ref, lam = _lambda_beside_a_free_cell()
+    gone = "phases.7.scale"                      # a phase this model never had
+    ref._free_paths.append(gone)
+    with pytest.warns(UserWarning) as caught:
+        ref.parameters()
+    said = [str(w.message) for w in caught]
+    vanished = [m for m in said if "no longer exist" in m]
+    declined = [m for m in said if "stay fixed" in m]
+    assert len(vanished) == 1 and gone in vanished[0] and lam not in vanished[0]
+    assert len(declined) == 1 and lam in declined[0] and gone not in declined[0]
+
+
 # -------------------------------------------------------------------- plot
 def test_branch_overlay_plot(tmp_path, pattern):
     """Write the two competing branches to tests/output/ for visual inspection."""
