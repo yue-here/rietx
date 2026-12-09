@@ -146,7 +146,7 @@ documentation only). BGMN is GPL, so concepts only.
       `multi._refuse_centroid_origin`. Test: a joint fit of two identical
       zincite patterns gives the single fit's z(O) − z(Zn) and one row per
       direction. Add a joint config to `test_cross_backend.py`.
-- [ ] Analytic curvatures. bₘ comes from the derivative bases instead of
+- [x] Analytic curvatures. bₘ comes from the derivative bases instead of
       2·N·P forward evaluations. Check it against today's central difference
       on zincite, three P 4 m m sites and P 1 (eq 21 to 1e-3, eq 20 to 1e-6
       on the fit's Jacobian, as `test_three_sites_solve_eq_21_and_diagonalise_the_z_block`

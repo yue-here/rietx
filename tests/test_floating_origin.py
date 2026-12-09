@@ -1090,6 +1090,93 @@ def test_three_sites_solve_eq_21_and_diagonalise_the_z_block():
     assert np.abs(off).max() < 1e-6 * np.diag(restrained).min()
 
 
+def _p1(n_atoms: int = 3):
+    atoms = [_atom("Si", "Si", 0.11, 0.23, 0.37), _atom("O1", "O", 0.41, 0.07, 0.19),
+             _atom("O2", "O", 0.73, 0.58, 0.81)]
+    return rx.Phase(name="p1", space_group="P 1", cell=_cell(5.1, 6.2, 7.3),
+                    scale=rx.Parameter(value=0.01), atoms=atoms[:n_atoms])
+
+
+def _p1_body():
+    """P 1 with one atom and a rigid C₆Br body: the body's origin is one
+    site, and moving it moves all seven of its atoms."""
+    from rietx.crystallography.bodies import add_body
+    from tests.test_rigid_body import c6br
+
+    phase = _p1(1)
+    return add_body(phase, "c6br", [f"C{i}" for i in range(6)] + ["Br"],
+                    ["C"] * 6 + ["Br"], c6br(), (0.31, 0.42, 0.27),
+                    orientation=(0.9, 0.1, 0.2, 0.3), biso=2.0, origin_vary=True)
+
+
+def _curvature_state(phase, seed):
+    """A compiled state freeing every coordinate of a ``"centroid"`` phase,
+    with each slid phase's sites and orthonormal directions."""
+    from rietx.model.forward import compile_model
+    from rietx.model.origin import orthonormal_directions
+
+    data = _synthetic(phase, seed=seed)
+    ref = rx.Refinement(rx.Structure(phases=[_centroid(phase.model_copy(deep=True))]),
+                        rx.Instrument.bragg_brentano(radiation="CuKa"), history=False)
+    table = ref._working_table()
+    table.set_vary(["phases.*.scale", "phases.*.atoms.*.dof.*",
+                    "phases.*.rigid_bodies.*.origin.dof.*"], True)
+    model = compile_model(ref.structure, ref.instrument, data,
+                          moving_paths=set(table.moving_paths))
+    (ip, axes), = table.origin_slides().items()
+    rec = table.origin_phases[ip]
+    members = [rec.sites[s][1] for s in rec.sites]
+    return model, table.decode(table.x0()), ip, members, orthonormal_directions(axes)
+
+
+@pytest.mark.parametrize("phase, n_sites, n_dirs", [
+    (_zincite(Z_O), 2, 1), (_p4mm(), 3, 1), (_p1(), 3, 3), (_p1_body(), 2, 3)],
+    ids=["zincite", "P4mm", "P1", "P1-body"])
+def test_the_analytic_curvatures_are_the_central_difference_s_limit(
+        phase, n_sites, n_dirs, monkeypatch):
+    """bₘ from the analytic coordinate columns (WP-2029) is what the central
+    difference converges to: its error falls by 100 per decade of step, the
+    O(h²) of a central difference, so the analytic value is the limit and
+    not a neighbour of it.  And it costs no forward evaluation."""
+    from rietx.model import origin as origin_mod
+
+    model, values, ip, members, delta = _curvature_state(phase, seed=17)
+    assert (len(members), len(delta)) == (n_sites, n_dirs)
+    if phase.rigid_bodies:
+        assert max(len(m) for m in members) == 7   # the body moves as one site
+
+    def no_forward(*a, **k):
+        raise AssertionError("the analytic curvature ran a forward evaluation")
+
+    with monkeypatch.context() as m:
+        m.setattr(model, "evaluate", no_forward)
+        b = origin_mod.site_curvatures(model, values, ip, members, delta)
+    assert np.all(b > 0)
+    err = {h: np.max(np.abs(origin_mod.site_curvatures_fd(
+        model, values, ip, members, delta, step=h) - b) / b)
+        for h in (1e-3, 1e-4)}
+    assert 50.0 < err[1e-3] / err[1e-4] < 200.0, err
+    assert err[1e-4] < 1e-5
+    # at the step the difference shipped with, eq 21 sees no change
+    fd = origin_mod.site_curvatures_fd(model, values, ip, members, delta)
+    np.testing.assert_allclose(fd, b, rtol=1e-6)
+    np.testing.assert_allclose(origin_mod.centroid_coefficients(b).a,
+                               origin_mod.centroid_coefficients(fd).a, rtol=1e-6)
+
+
+def test_a_phase_without_analytic_coordinate_columns_keeps_the_difference(
+        monkeypatch):
+    """Where the Jacobian keeps the peak-chain column for a coordinate (a
+    moment on the site), the curvature keeps the central difference."""
+    from rietx.model import origin as origin_mod
+
+    model, values, ip, members, delta = _curvature_state(_p4mm(), seed=17)
+    monkeypatch.setattr(model, "structural_grad_supported", lambda ip: False)
+    np.testing.assert_array_equal(
+        origin_mod.site_curvatures(model, values, ip, members, delta),
+        origin_mod.site_curvatures_fd(model, values, ip, members, delta))
+
+
 @pytest.mark.parametrize("phase, n_rows", [
     (rx.Phase(name="p1", space_group="P 1", cell=_cell(5.1, 6.2, 7.3),
               scale=rx.Parameter(value=0.01),

@@ -19,8 +19,8 @@ paragraph after it), and only the covariance depends on the aₙ.  They solve
 which zeroes each atom's Ω-collapsed off-diagonal sum in A′ = A + Σ_p t_p t_pᵀ
 (eq 20), so the restrained normal matrix is as nearly diagonal as it can be
 along the floating directions.  Here A is the **data** rows' normal matrix,
-so bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P, measured by central
-difference at the stage's start (:func:`site_curvatures`).
+so bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P, built from the
+analytic coordinate columns at the stage's start (:func:`site_curvatures`).
 
 Three rules carry the rest of the package's invariants:
 
@@ -46,8 +46,9 @@ import numpy as np
 
 from ..backend import get_backend
 
-#: the central-difference step, in fractional coordinates, of the curvature bₘ.
-#: The data rows are smooth in a coordinate, so the O(h²) truncation is ~1e-10
+#: the central-difference step, in fractional coordinates, of the curvature bₘ
+#: where it is not analytic (a magnetic phase, :func:`site_curvatures_fd`).
+#: The data rows are smooth in a coordinate, so the O(h²) truncation is ~1e-8
 #: of the curvature at 1e-5, far inside the 1e-3 the Appendix solves eq 21 to
 ORIGIN_FD_STEP = 1e-5
 
@@ -297,16 +298,50 @@ def origin_partials(compiled: CompiledOrigin, table) -> np.ndarray:
 
 
 def site_curvatures(model, values: dict, phase: int,
-                    members: list[tuple[int, ...]], directions: np.ndarray,
-                    *, step: float = ORIGIN_FD_STEP) -> np.ndarray:
+                    members: list[tuple[int, ...]], directions: np.ndarray
+                    ) -> np.ndarray:
     """bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P (eq 21's right side).
 
-    The data rows alone, by central difference: each site's atoms (one, or a
-    rigid body's) are moved by ±h·Δ_p in fractional coordinates and the
-    weighted pattern differenced, 2·N·P forward evaluations.  Σ_{ij}
-    A_{im,jm}Ω_{ij} is Σ_p Δ_pᵀA_{mm}Δ_p by eq 3, and a shift along Δ_p is
-    allowed at every site (the axis is fixed by every stabiliser), so this is
-    the paper's sum over the refined variables (its [111] example included).
+    The data rows alone.  Σ_{ij} A_{im,jm}Ω_{ij} is Σ_p Δ_pᵀA_{mm}Δ_p by
+    eq 3, and a shift along Δ_p is allowed at every site (the axis is fixed
+    by every stabiliser), so this is the paper's sum over the refined
+    variables (its [111] example included).
+
+    Analytic where the Jacobian's own coordinate columns are (WP-2029): a
+    site's atoms (one, or a rigid body's) moving together by Δ_p change only
+    |F_N|², by Σ_j ∂|F_N|²/∂x_j·Δ_p, and that goes onto the pattern through
+    the site columns' chain (``optimize.least_squares._site_columns``).  The
+    cost is one structure-factor expansion and one Ω build, where the central
+    difference (:func:`site_curvatures_fd`) took 2·N·P forward evaluations.
+    A phase whose coordinate columns are not analytic (a moment rides on the
+    site, ``CompiledModel.structural_grad_supported``) keeps the difference,
+    as its Jacobian keeps the peak-chain column.
+    """
+    cp = model.phases[phase]
+    if cp.mode != "rietveld" or not model.structural_grad_supported(phase):
+        return site_curvatures_fd(model, values, phase, members, directions)
+    from ..optimize.least_squares import _site_columns
+
+    atoms = sorted({j for site in members for j in site})
+    g_xyz = model.structural_f2_grads(phase, values, xyz_atoms=atoms)[0]
+    df2s = [sum(g_xyz[j] @ d for j in site) for site in members
+            for d in directions]
+    bases = model.derivative_bases(values, None, axial_derivs=False,
+                                   profile_derivs=False)
+    cols = _site_columns(model, bases, values, phase, df2s)
+    sqrt_w = 1.0 / model.sigma
+    out = np.array([float(np.dot(sqrt_w * col, sqrt_w * col)) for col in cols],
+                   dtype=np.float64)
+    return out.reshape(len(members), len(directions)).sum(axis=1) / len(directions)
+
+
+def site_curvatures_fd(model, values: dict, phase: int,
+                       members: list[tuple[int, ...]], directions: np.ndarray,
+                       *, step: float = ORIGIN_FD_STEP) -> np.ndarray:
+    """:func:`site_curvatures` by central difference: each site's atoms are
+    moved by ±h·Δ_p in fractional coordinates and the weighted pattern
+    differenced, 2·N·P forward evaluations.  The path of a phase whose
+    coordinate columns are not analytic, and the analytic one's oracle.
     """
     sqrt_w = 1.0 / model.sigma
     out = np.zeros(len(members), dtype=np.float64)
