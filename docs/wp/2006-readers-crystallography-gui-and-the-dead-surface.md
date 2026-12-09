@@ -276,7 +276,10 @@ reading defaults.
   own reader's `scan=` advice would pick another member. `ScanInfo` gains `axis`, so a
   time-of-flight member's range reads in µs, and the listing takes the caller's reader options.
   *Settled by Claude:* `ScanInfo.axis` takes `PatternData.axis`'s name and spellings (Rule 5
-  *Convention*); the alternative was to leave the unit off every range.
+  *Convention*); the alternative was to leave the unit off every range. A check the same
+  day agreed on the field and its name. It was not blind, since it found the built field. It
+  caught the first default, `"two_theta"`, which was false for a `.uxd` φ scan. The default is
+  now `None`, "not stated".
 
 - **2026-12-07** — part 3, by a ghostshift runner. PR #2066.
   A vendor file that holds several scans is no longer read as its first scan when nobody

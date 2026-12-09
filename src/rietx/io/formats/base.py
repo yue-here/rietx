@@ -60,9 +60,11 @@ class ScanInfo:
     #: file enumerates as 82 identical labels, which is the thing :attr:`label`
     #: exists not to do.  ``None`` is "the file says nothing", never "ambient"
     temperature_k: float | None = None
-    #: the spelling of ``PatternData.axis``: what :attr:`two_theta_range` is in,
-    #: degrees, or µs for a flight time (a time-of-flight member of a zip)
-    axis: AxisKind = "two_theta"
+    #: the spelling of ``PatternData.axis``, where the lister read the pattern
+    #: and so knows it (a member of a zip): ``"tof"`` puts :attr:`two_theta_range`
+    #: in µs.  ``None`` is "not stated", and the range is in degrees, of 2θ or of
+    #: whichever axis :attr:`label` names
+    axis: AxisKind | None = None
 
 
 @dataclass(frozen=True)
