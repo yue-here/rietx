@@ -44,6 +44,7 @@ from rietx.indexing.consensus import (
     supercell_checks,
 )
 from rietx.indexing.engines import (
+    EngineResult,
     SearchSpec,
     agreement,
     corroborated,
@@ -560,6 +561,76 @@ def test_the_reported_cap_is_applied_after_the_merge_and_says_what_it_dropped(
     assert len(truncated) == 1
     assert "ranked below it" in truncated[0].message
     assert truncated[0].level == "info"
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "WP-2112 (#1375): corroboration is the first ranking key, so a reported "
+    "list filled by cells two engines found drops a cell one engine found "
+    "alone, and INDEX_CANDIDATES_TRUNCATED does not name whose first choice "
+    "went"))
+def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
+        cubic_peaks):
+    """WP-2112 — the reported cap, filled by corroborated cells, against one
+    engine's rank 1 that no other engine found.
+
+    Devitrite (#1375) never filled the cap: the most any re-run merged was four
+    lattices.  This list fills it on purpose.  A wide cubic dichotomy pass gives
+    nineteen distinct lattices.  The true cell is handed to ``svd`` alone, as its
+    rank 1; the other eighteen are handed to ``dichotomy`` and ``trial_error``
+    both, so every one of them is corroborated.  The positive arm comes first:
+    with equal agreement the panel ranks the truth first, so whatever drops it
+    is the corroboration key, not its figures of merit.
+
+    The assertion is the WP's close condition, either way it is met: the cell
+    is in the reported list, or the truncation diagnostic names the engine
+    whose first choice went.  On ``main`` it is neither, so the row is a strict
+    xfail and the fix turns it into a failure that must be read.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    assert len(truth) == 1
+    others = [c for c in found if c is not truth[0]]
+    assert len(others) > spec.max_candidates, "the list must fill the cap"
+
+    # the positive arm: one finder each, so the panel alone orders them
+    panel = rank_candidates([replace(c, fom=[], found_by=[]) for c in found],
+                            cubic_peaks, max_candidates=len(found),
+                            shortlist=None)
+    assert panel[0].cell == truth[0].cell
+
+    def engine(name, cands):
+        return EngineResult(
+            engine=name, systems_searched=("cubic",),
+            search_complete={"cubic": True},
+            candidates=[replace(c, engine=name, fom=[], found_by=[])
+                        for c in cands])
+
+    def results():
+        return [engine("dichotomy", others), engine("trial_error", others),
+                engine("svd", truth)]
+
+    # a cap with room reports the lone cell, so ``reported`` below can fire
+    roomy = consensus(results(), cubic_peaks, ambiguity=False,
+                      spec=replace(spec, max_candidates=len(found)))
+    assert sum(c.found_by == ["svd"] for c in roomy.candidates) == 1
+
+    outcome = consensus(results(), cubic_peaks, spec=spec, ambiguity=False)
+    assert len(outcome.candidates) == spec.max_candidates
+    assert all(c.found_by == ["dichotomy", "trial_error"]
+               for c in outcome.candidates)
+
+    reported = any(c.found_by == ["svd"] for c in outcome.candidates)
+    named = any(d.code == "INDEX_CANDIDATES_TRUNCATED" and "svd" in d.message
+                for d in outcome.diagnostics)
+    assert reported or named
 
 
 def test_the_expensive_checks_cover_every_promotable_candidate():
