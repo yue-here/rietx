@@ -62,9 +62,10 @@ pull `alpha1` down.
 - **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
   refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
   output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
-  either. Adding one changes the stored format and is a time-of-flight call, so it goes to the
-  maintainer. The issue says the real POWGEN and NOMAD files seen set at least one of the five keys,
-  without saying which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  either. Whether and how to add them is Mike's call. Yue, 2026-12-09: "Send future time of flight
+  calls to Mike." The diff of any new stored field goes to Yue (`docs/rulings.md` § Triggers). The
+  issue says the real POWGEN and NOMAD files seen set at least one of the five keys, without saying
+  which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
   blind: a clear call. The alternative was to close the issue with WP-2331.
 - **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
   difference per column.** WP-2347's scaling audit (inventory row B9, read off

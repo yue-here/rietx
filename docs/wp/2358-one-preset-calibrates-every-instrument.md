@@ -113,8 +113,14 @@ families below before the preset is written.
 3. *The standard's own broadening.* `lab_calibrate` gives every width to the
    instrument, which is right for a line-profile standard (SRM 660 series).
    The acceptance plan frees Si's own `lor_size` and `lor_strain`, because
-   SRM 640c is a line-position standard with real broadening. At synchrotron
-   resolution the standard's share is larger than on a lab instrument. The
+   SRM 640c is a line-position standard with real broadening. *Corrected
+   2026-12-09:* the SRM 660 series is not free of broadening. 660c's
+   certificate gives a domain size of about 0.8 µm (information value). On
+   the lab 660c pattern, holding that size during calibration lowers the
+   instrument's X from 0.0280° to 0.0183° (WP-2232). Giving it all to the
+   instrument makes a 1000 Å sample read 14 % too large. A third option is
+   to hold the standard's stated size while the instrument is fitted.
+   At synchrotron resolution the standard's share is larger than on a lab instrument. The
    bundled 11-BM `.prm` files give every width to the instrument from an
    SRM 660a fit (`tests/data/11bm_gsas.prm`, `11bm_lab6_gsas.prm`), so the
    beamline follows `lab_calibrate`'s convention.

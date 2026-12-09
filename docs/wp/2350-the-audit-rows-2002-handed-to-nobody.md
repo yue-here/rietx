@@ -108,6 +108,34 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - Mike's open PR #1383 changes `gain` to the gain the bounds allow, so these numbers are
   today's statistic.
 
+## Measured: the "next:" line on a temperature ramp (2026-12-09)
+
+Yue asked whether the ΔBIC suggestion works on GSAS-II's sequential tutorial, where he recalled
+trouble with anisotropic strain. `2350-measure/probe_ramp.py` ran all 17 11-BM patterns of
+CuCr₂O₄ with CuO, 7 to 289 K (darwin arm64, `[dev]`, `a8988d7b0`; development data). Each fit
+starts with scale, background, cell, zero shift and CuCr₂O₄'s Biso and coordinates free, and
+every width held.
+
+- **The first line is right on 17 of 17.** It names the Lorentzian strain width, as a tie with the
+  instrument's Y. On the three frames where it was followed, χ² fell by 1.03 to 1.15 times the
+  prediction.
+- **It never names anisotropic strain**, because `suggest` scores only parameters the model
+  already has, and a phase with no `microstrain` block has none. With isotropic strain free,
+  swapping in the six Stephens coefficients lowers χ² by 1807 to 3782 (5 to 10 %) and Rwp by 0.6
+  to 1.2 points. On the nine frames up to 145 K, the line at that point says ΔBIC refuses the
+  leader, whose gain is 493 to 1288.
+- **With an empty block declared, it names one coefficient at a time, and the advice does not
+  work.** Predicted gains of 3281, 1960 and 2075 (7, 134, 289 K) became 4, 110 and 0 when the
+  coefficient was freed from zero. Seeded at 1000 ppm they became 1396, −1182 and −4703, and at
+  200 ppm 527, 1931 and −17. The coefficients share one square root, so a gain predicted for
+  one alone does not hold.
+- **ΔBIC would refuse the whole block too**: −8 to −16 on all 17, worked out by hand from the two
+  χ² values, five extra parameters and the N_eff (144 to 217) of the isotropic fit. The residuals
+  are strongly correlated at Rwp near 22 %, which is what makes N_eff small.
+
+So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
+described.
+
 ## Non-goals
 
 - Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
@@ -144,6 +172,11 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 ```
 
 ## Handover log
+
+- **2026-12-09 (third)** — measured the "next:" line on the CuCr₂O₄ ramp at Yue's request
+  (§ Measured: the "next:" line on a temperature ramp). The choice between keeping the line,
+  removing it and printing a count is still his. If it is a count, its zero case reads "no single
+  parameter passes ΔBIC" in place of "nothing to free".
 
 - **2026-12-09 (second)** — the two width floors stay here as an open task, and no new WP is
   filed. *Settled by Claude* under `docs/wp/TEMPLATE.md`'s fold-first rule, since this WP owns
