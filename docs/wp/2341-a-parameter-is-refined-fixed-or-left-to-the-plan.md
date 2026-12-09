@@ -187,7 +187,7 @@ Occupancy, a free wavelength, rigid-body rows, named variables are placed by no 
 
 ### Practice
 
-`2341-design/practice-draft.md`, to be moved into `docs/practice.md` by task A1. In TOPAS,
+`docs/practice.md` § Fixed parameters, strategies and loaded calibrations (moved there by task A1). In TOPAS,
 GSAS-II and FullProf the user's mark lives in the model file and no step of the program frees
 a parameter the user fixed. GSAS-II and FullProf deliver a loaded calibration fixed. MAUD's
 wizard re-frees user fixes, as rietx does today, and records nothing. Apart from that wizard,
@@ -436,7 +436,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 
 ### Part A: the setting, the table and the fit
 
-- [ ] A1. Move `2341-design/practice-draft.md` into `docs/practice.md` as its own section.
+- [x] A1. Move `2341-design/practice-draft.md` into `docs/practice.md` as its own section.
 - [ ] A2. Inventory, written into this file before any schema change.
       (a) Every row kind `ParameterTable` builds, classed as its own `Parameter`, derived
       from sources, a plain boolean (`rotation_vary`, `BodyTorsion.vary`, `Moment.vary`), a
