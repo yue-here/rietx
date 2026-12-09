@@ -300,6 +300,7 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.magnetic_symmetry` | `MagneticSymmetry` or `None` | `None` | the magnetic space group, as its magCIF operator and centring loops, {eq}`int-Fmag` |
 | `Phase.restraints` | `list` | `[]` | soft restraints on bonds, angles and values, {eq}`par-restraint` |
 | `Phase.peak_equations` | `list[PeakEquation]` | `[]` | terms you write on each reflection's width, position or intensity, {eq}`fm-peak-equation`; see [Peak equations](#peak-equations) |
+| `Phase.tables` | `dict[str, Table1D]` | `{}` | tables of one variable the phase's peak equations call by name, {eq}`fm-peak-equation-table`; see [Tables](#tables) |
 | `Phase.floating_origin` | `"hold"`, `"centroid"` or `None` | `None` | what fixes the origin of a polar space group |
 
 A phase can also carry rigid bodies over its own atoms.
@@ -536,6 +537,46 @@ assert eq.reads() == ("h", "k", "l", "theta")
 ```
 
 `PeakEquation.reads` gives the reflection names the expression reads, in first-use order, and `PeakEquation.functions` the reflection functions it calls.
+`PeakEquation.table_names` gives the tables it calls.
+
+(tables)=
+#### Tables
+
+A peak equation calls a table of one variable by its name, as in `G(two_theta)`.
+The table is an `rx.Table1D` in `Instrument.tables` or `Phase.tables`, whichever holds the equation, so two equations on one phase can read one table.
+It is fixed data, and nothing in it refines.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `Table1D.nodes` | `list[float]` | the argument's values, strictly increasing |
+| `Table1D.values` | `list[float]` | the table's value at each node |
+
+Between two nodes the table is the straight line through them, and outside the nodes it holds the end value, {eq}`fm-peak-equation-table`.
+The derivative of a coefficient inside the argument is exact: the slope of the segment the argument falls in.
+The units are the caller's, so a table called as `G(two_theta)` has its nodes in degrees 2θ.
+A table is saved with the instrument by `save_instrument_profile`, and it enters the key a fit uses to tell a re-fit from a new one.
+
+`Table1D` refuses a table with fewer than two nodes, a different number of nodes and values, a node or value that is not finite, and nodes that do not increase.
+The holder refuses a call to a table it does not hold, a table named after a reflection name or one of the grammar's own names, and a name that is both a table and a coefficient.
+With attribute assignment, set `tables` before the equation that calls it.
+
+```python
+import numpy as np
+
+import rietx as rx
+
+nodes = np.arange(14.0, 110.0, 1.0)
+ins = rx.Instrument.bragg_brentano()
+ins.tables = {"G": rx.Table1D(nodes=nodes.tolist(),
+                              values=(1.0 + 0.3 * np.cos(np.radians(nodes)) ** 2).tolist())}
+ins.peak_equations = [rx.PeakEquation(
+    target="shift", expression="c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))",
+    coefficients={"c": rx.Parameter(value=0.054), "z": rx.Parameter(value=0.2)})]
+assert ins.peak_equations[0].table_names() == ("G",)
+```
+
+This shift reads the table at the angle the shift itself has moved the peak to, one pass of the fixed point.
+A coefficient may not be called `h` or `k`, which are Miller indices.
 
 A fit checks the total width at the answer.
 Where a phase's width equations take Γ<sub>G</sub>² or Γ<sub>L</sub> below zero at a fitted reflection, `GuardFinding.nonpositive_peak_width` reports it as `PEAK_WIDTH_NOT_POSITIVE`, with the worst value.

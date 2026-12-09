@@ -113,7 +113,7 @@ which is a fixed input and not a function inside an equation.
       the argument's derivative), the refusal outside peak equations, conformance rows in
       `docs/docs/reference/expressions.md`, and the `GRAMMAR_VERSION` bump.
 - [x] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
-- [ ] Schema: the table type and its five named refusals; `.rxt` rendering through
+- [x] Schema: the table type and its five named refusals; `.rxt` rendering through
       `textdoc`; `help.py` entries; the `capabilities()` surface flag.
 - [ ] Forward model and Jacobian: an analytic column for a coefficient inside the table's
       argument, the one-pass nested form included, and a `tests/test_cross_backend.py`

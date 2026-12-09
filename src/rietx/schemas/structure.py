@@ -34,7 +34,7 @@ from .common import (
     _InheritsDeclaredDefaults,
     reading_stored_document,
 )
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
 def _declared_extinction() -> Parameter:
@@ -1844,10 +1844,15 @@ class Phase(_InheritsDeclaredDefaults):
     # stage the caller writes (no preset's glob reaches the path).  Empty is
     # exactly off: a phase declaring none builds the model it always built.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    # Tables of one variable the phase's peak equations call by name
+    # (WP-2155), as in ``G(two_theta)``; fixed data, never a parameter.
+    # Empty is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_phase(self) -> "Phase":
         check_level(self.peak_equations, "phase", type(self).model_fields)
+        check_tables(self.peak_equations, self.tables, "phase")
         return self
 
     @model_validator(mode="after")
