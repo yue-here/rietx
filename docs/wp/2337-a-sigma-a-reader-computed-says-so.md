@@ -257,7 +257,14 @@ npm --prefix gui test && npm --prefix gui run check
   counts under 2000 fired `PATTERN_DEAD_CHANNELS` before and fires nothing now. Its
   coverage plateau was 0.5 (that is 1/t) and is now `None`. Each new gate test failed
   with the gate disabled. `python -m tests.reader_output` exited 0. Vale reported 0
-  errors. Fast suite: FAST_COUNTS.
+  errors. Fast suite on `94c6ecbb3` (`[dev]`, darwin/arm64, serial lock held, so alone):
+  17340 passed, 497 skipped, 31 xfailed and 1 failed. The failure was
+  `test_manual_api.py::test_derived_surface_is_partitioned`: pydantic writes
+  `model_post_init` on a model with a private attribute, so `PatternData` grew one.
+  `tests/api_surface.py` now filters it with the other pydantic class attributes. That file
+  then gave 19 passed, and the fast suite was not run again. The 4 added tests cost 0.48 s
+  in all, the slowest 0.27 s (`tests.added_test_times`, local junit). No baseline on
+  `main` was run (tests/CLAUDE.md § Running), so the +4 rests on CI's count.
 
   *Generality* (the `generality-review` agent's report, unedited; author's answers after it):
 
