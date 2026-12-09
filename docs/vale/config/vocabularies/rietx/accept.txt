@@ -30,6 +30,7 @@ Bergmann
 [bB]ijection
 [bB]intype
 [bB]intypes
+Biometrika
 Biso
 [bB]kg
 Bmmm
@@ -177,6 +178,7 @@ Jupyter
 JupyterLab
 Kapton
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -387,6 +389,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+Uurtio
 Villars
 Voigt
 Von

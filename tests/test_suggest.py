@@ -390,6 +390,32 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
 
 
+def test_a_pattern_matching_nothing_warns_naming_it(truth):
+    """Rule 4 (WP-2303): a misspelt ``include`` scored nothing and a misspelt
+    ``exclude`` let its candidates through, each without a word.  A literal
+    is judged too, since ``suggest`` never raised on an unknown one."""
+    import warnings
+
+    r, data = _refinement(truth)
+    with pytest.warns(UserWarning) as caught:
+        r.suggest(data, include=["instrument.zero_shif", "instrument.*"],
+                  exclude=["instrument.geometry.axal_*"])
+    pointer = "which matches no parameter of this model. " \
+              "Refinement.parameters() lists every path."
+    assert [str(w.message) for w in caught] == [
+        "suggest(include=) scored nothing for 'instrument.zero_shif', which "
+        "matches no parameter of this model. Did you mean "
+        "'instrument.zero_shift'?",
+        f"suggest(exclude=) excluded nothing for 'instrument.geometry.axal_*', "
+        f"{pointer}"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")      # a pattern that matched says nothing
+        # a bare string is one pattern; split, its "*" excluded everything
+        res = r.suggest(data, include="instrument.*", exclude="instrument.zero_*")
+    assert res.n_evaluated > 0
+    assert not any(p.startswith("instrument.zero_") for p in _member_paths(res))
+
+
 def test_a_cold_pawley_probe_partitions_before_it_scores(truth):
     """WP-2062: a Pawley *fit* starts its intensities flat and solves them,
     but ``suggest`` solves nothing.  Before any Pawley fit its probe has no
@@ -522,11 +548,12 @@ def test_lebail_mode_fixed_paths_never_enumerate(truth):
     assert res.n_evaluated + len(res.skipped) == len(held)
 
 
-def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests():
+def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkeypatch):
     """#244: in Pawley mode a floored candidate is probed from its seed, and
     the seed can change which reflections count as overlapped, so the seeded
     build's equal-split restraint block has a different row count from the
-    current state's.  The seeded column is carried block by block; before,
+    current state's.  The rows exist only at a nonzero overlap weight (0 by
+    default since WP-2062), so the test sets it to 1.  The seeded column is carried block by block; before,
     a whole-column copy died in a numpy broadcast, and ``summary()`` — the
     path #244 was reported through — died with it.
 
@@ -540,12 +567,14 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests():
     not, so a Pawley fit freeing only the background leaves the sample
     widths on their floor with real leverage for ``suggest()`` to report.
     """
+    import rietx.model.forward as forward
     from rietx.model.forward import compile_model
     from rietx.model.rows import block
     from rietx.params.vector import ParameterTable
     from rietx.schemas.structure import StephensStrain, lebail_scaffold
     from rietx.strategy.staged import RefinementPlan, Stage
 
+    monkeypatch.setattr(forward, "PAWLEY_OVERLAP_LAMBDA", 1.0)
     ins = rx.Instrument.debye_scherrer(wavelength=0.4139)
     ins.profile.w.value = 2.0e-6
     ins.profile.x.value = 1.0e-3

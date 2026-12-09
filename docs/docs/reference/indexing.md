@@ -1,6 +1,6 @@
 # The indexing search and its result
 
-This page gives `index_pattern`: what it takes and refuses, the three engines it runs, the presets and budgets that bound it, the `SearchSpecSpec` controls and a volume window from a formula, and the `IndexingResult` it returns, with each candidate's figures of merit, lattice symmetry, ambiguity partners, supercell checks, whole-profile test and confidence grade.
+This page gives `index_pattern`: what it takes and refuses, the three engines it runs, the presets and budgets that bound it, the `SearchSpecSpec` controls and a volume window from a formula, and the `IndexingResult` it returns, with each candidate's figures of merit, lattice symmetry, ambiguity partners, supercell checks, Pawley validation and confidence grade.
 
 The peak list the search runs on, and the verdict on whether that list can be searched at all, are in [Peak lists for indexing](peaks.md).
 What a consumer reads when it weighs the candidates itself, and how a candidate becomes a phase to refine, are in [Indexing evidence and the route to a phase](indexing-evidence.md).
@@ -29,14 +29,14 @@ print(result)
 | Argument | Default | Does |
 |---|---|---|
 | `peaks` | `None` | the `PeakList` to index; leave it out and pass `data` and `instrument` to have `pick_peaks` pick one |
-| `data` | `None` | the pattern; passing it is what turns the whole-profile test on |
+| `data` | `None` | the pattern; passing it is what turns the Pawley validation on |
 | `instrument` | `None` | needed with `data`, both to pick peaks and for the validation fits |
 | `spec` | `None` | the search bounds, as the frozen `rietx.indexing.SearchSpec` that `SearchSpecSpec.to_spec` builds; `None` takes every default |
 | `preset` | `None` | the preset that sets the whole-run ceiling; `None` resolves to `quick` |
 | `engines` | `None` | which engines to run; `None` runs every registered one |
 | `quality` | `None` | a `DataQualityReport` you already computed; `None` runs `assess_peak_list` |
 | `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs, when `quality` is not given |
-| `validate` | `True` | run the whole-profile Pawley test when `data` and `instrument` are both given |
+| `validate` | `True` | run the Pawley validation when `data` and `instrument` are both given |
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
@@ -50,7 +50,7 @@ A list that cannot be searched in any crystal system is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
 A list that can be searched but is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
 
-The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the whole-profile validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
+The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the Pawley validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
 
 ### Three engines, and why the default is all of them
 
@@ -210,7 +210,7 @@ Two settings of one lattice, such as an acute and an obtuse monoclinic angle, co
 |---|---|---|
 | `IndexingControls.search` | every default | the `SearchSpecSpec` |
 | `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
-| `IndexingControls.validate_candidates` | `True` | whether to run the whole-profile test |
+| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
 | `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
 | `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
 | `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
@@ -314,7 +314,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 | `CellCandidate.ambiguity` | the lattices this data cannot tell from this one, as `AmbiguityPartner` entries |
 | `CellCandidate.supercell_checks` | one `SupercellCheck` per reported candidate this one is a superlattice of; `[]` when there is none, `None` when never asked |
 | `CellCandidate.bravais` | the two opinions on the lattice symmetry, a `BravaisOpinion`, or `None` when gemmi or spglib refused the cell |
-| `CellCandidate.lebail` | the whole-profile test, a `LeBailValidation`, or `None` when it did not run on this candidate |
+| `CellCandidate.pawley` | the Pawley validation, a `PawleyValidation`, or `None` when it did not run on this candidate |
 | `CellCandidate.confidence` | `"high"`, `"medium"` or `"low"` |
 | `CellCandidate.confidence_caveats` | every reason it is not `"high"`, from a closed vocabulary |
 | `CellCandidate.diagnostics` | the findings about this candidate |
@@ -452,29 +452,30 @@ The certified cell's 18 extras over the subcell are seen 8 times, all on lines t
 A real superstructure whose extra lines are too weak to pick is what this check cannot see.
 Before discarding a refuted cell whose chemistry makes it likely, look at the pattern at `SupercellCheck.absent_two_theta`.
 
-### The whole-profile test
+(the-whole-profile-test)=
+### The Pawley validation
 
 Four of the panel's members read only the first twenty lines, and none of the seven sees intensity.
 A Pawley fit against the whole pattern sees three things the panel cannot: lines beyond the twentieth, reflections predicted where there is no intensity, and impurity content.
 The middle one is the classic doubled-cell false positive, which is why validation is part of the default run.
-`CellCandidate.lebail` is that test, as a `LeBailValidation`.
+`CellCandidate.pawley` is that test, as a `PawleyValidation`.
 
 | Field | Holds |
 |---|---|
-| `LeBailValidation.rwp`, `LeBailValidation.gof` | the fit's agreement; both infinite when the fit raised |
-| `LeBailValidation.space_group` | the absence-free lattice group the fit used |
-| `LeBailValidation.n_reflections` | the primary line's reflections in the fitted range |
-| `LeBailValidation.predicted_but_absent` | lines the lattice predicts where the pattern has nothing above the picker's background envelope at the measured width |
-| `LeBailValidation.predicted_but_absent_uncancellable` | of those, the lines no space group of the lattice could extinguish |
-| `LeBailValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
-| `LeBailValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
-| `LeBailValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
-| `LeBailValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them |
-| `LeBailValidation.predicted_but_absent_two_theta`, `LeBailValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
-| `LeBailValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
-| `LeBailValidation.n_stages` | the stages the fit ran, of the validation plan's four |
-| `LeBailValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
-| `LeBailValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` on a record written before it |
+| `PawleyValidation.rwp`, `PawleyValidation.gof` | the fit's agreement; both infinite when the fit raised |
+| `PawleyValidation.space_group` | the absence-free lattice group the fit used |
+| `PawleyValidation.n_reflections` | the primary line's reflections in the fitted range |
+| `PawleyValidation.predicted_but_absent` | lines the lattice predicts where the pattern has nothing above the picker's background envelope at the measured width |
+| `PawleyValidation.predicted_but_absent_uncancellable` | of those, the lines no space group of the lattice could extinguish |
+| `PawleyValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
+| `PawleyValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
+| `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
+| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them |
+| `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
+| `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
+| `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
+| `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
+| `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
 
 The fit holds the cell.
 The candidate is the hypothesis under test, and letting it walk would validate a different cell from the one reported.
@@ -482,19 +483,19 @@ It frees the background, then exactly one peak-position parameter chosen from th
 When the declared instrument's widths disagree with the picked lines', `W` starts from the lines' median FWHM.
 `freeze_profile=True` drops the two width stages and keeps the profile at the peak list's measured width, shared by every candidate, so a wrong cell cannot broaden a neighbour to cover a line it does not explain.
 The fit is single-phase, since a candidate is one lattice.
-The fit is Pawley, and the type keeps its Le Bail name.
+The fit is Pawley unless `mode="lebail"` asks for Le Bail.
 One Le Bail pass re-extracts the intensities only between solves, and on the true cells of nine real patterns it left a width on its lower bound for corundum and zircon and up to four times as many observed lines unmatched.
 A Pawley fit refines the intensities in the same solve.
 
 The test runs on the checked candidates only: the top `check_top`, plus every candidate every engine found, since those are the only ones the gate could promote.
-A candidate outside that set, or one whose fit the clock stopped, keeps `lebail = None`.
+A candidate outside that set, or one whose fit the clock stopped, keeps `pawley = None`.
 
 The absent count is not this fit's.
 A cell that needs intensity under many reflections can buy it from its own background: on a laboratory magnetite pattern the wrong primitive description drove its co-refined background below zero and read nothing absent of 163.
 So the count is a line screen's, computed from inputs the candidate cannot change: the peak list's positions, widths and shapes, the picker's background envelope, and the package's own overlap rule.
 A predicted line is absent when it is resolved from every picked line, the peak-list model is quiet there, and nothing stands above the envelope at the measured width.
 
-`LeBailValidation.rwp` is not a panel member.
+`PawleyValidation.rwp` is not a panel member.
 It costs a refinement, so it is computed for a shortlist rather than for every candidate, and reading it as a rank would bring back the blind spot it exists to close.
 A converged fit of a cell that predicts every reflection of another cell fits at least as well as that cell, so `rwp` separates a wrong metric. It cannot separate an oversized cell, or a primitive cell standing in for a centred one.
 On a laboratory magnetite pattern the wrong primitive description reads 0.174 against the true cell's 0.180.
@@ -512,8 +513,8 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 - `medium` otherwise: at least two engines, and only capping caveats.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Seven of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
-The other eight cap it.
+Five of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+The other ten cap it.
 The count of caveats decides nothing.
 
 | Caveat | Written when | Effect |
@@ -521,11 +522,11 @@ The count of caveats decides nothing.
 | `geometric_ambiguity` | the candidate has an ambiguity partner, or the ambiguity walk never reached it | refutes |
 | `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | refutes |
 | `indexed_fraction_low` | the intensity share the cell explains (`indexed_intensity_fraction`, falling back to the `indexed_fraction` line count where there is none) is below 0.9, or missing | refutes |
-| `volume_too_small` | the volume is below 15 Å³ | refutes |
-| `volume_too_large` | the volume is above 1.5 times Smith's envelope | refutes |
 | `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
+| `volume_too_small` | the volume is below 15 Å³ | caps |
+| `volume_too_large` | the volume is above 1.5 times Smith's envelope | caps |
 | `predicted_but_absent` | the line screen found lines this lattice predicts, that no extinction could remove, inside the first twenty lines, where the pattern has nothing | caps |
 | `engines_disagree` | some engine that ran did not find this lattice | caps |
 | `not_validated` | this candidate has no validation fit behind it | caps |
@@ -555,6 +556,6 @@ The order leads with corroboration and moves a supercell by its checks, which is
 
 On the default corundum run above, the certified trigonal R lattice comes back first, found by two of the three engines, with a converged Pawley fit.
 It grades `low`, so `best_or_none` returns `None`.
-`LeBailValidation.predicted_but_absent` counts the c-glide's reflections, the shape a space-group extinction takes when read against a lattice group that does not know about it; none of them is a line no space group could extinguish, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) is what names the glide.
+`PawleyValidation.predicted_but_absent` counts the c-glide's reflections, the shape a space-group extinction takes when read against a lattice group that does not know about it; none of them is a line no space group could extinguish, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) is what names the glide.
 `geometric_ambiguity` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.
 None of the caveats says the cell is wrong; they say what has not been established, which is the difference between this answer and a confident one.

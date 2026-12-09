@@ -54,6 +54,10 @@ instead (fit the histograms separately, or the single-fit verb on one).
 
 ### Inherited
 
+- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
+  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
+  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
+
 ## Non-goals
 
 - Bodies in a series (WP-1811), and turn families across a series (WP-2114).

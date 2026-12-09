@@ -207,7 +207,7 @@ def _min_extinction_factor(structure, instrument, data, ip: int) -> float:
     f2 = structure_factors_squared(cp.reflections.hkl, d, cp.sites, xyz, occ, biso, ua, astar)
     tt = two_theta_deg(d, model.line_wavelengths[0])
     E = sabine_extinction(f2, model.line_wavelengths[0], cell_volume(*cell),
-                          tt, values[f"phases.{ip}.extinction"])
+                          tt, values[f"phases.{ip}.extinction"], neutron=cp.sites.b_coh is not None)
     return float(np.nanmin(E))
 
 

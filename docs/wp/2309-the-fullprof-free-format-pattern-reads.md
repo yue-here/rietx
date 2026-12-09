@@ -1,9 +1,8 @@
 # WP-2309 — FullProf's free-format pattern reads, and a misread names its cause
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — (a) and (b) in PR #1933; (a′) ruled (warn and read), for a later PR; licence, spec table and the reader remain
+Milestone: unscheduled · Status: ✅ 2026-12-06 — every task merged in PR #2037; both open calls settled by Claude (a count mismatch is refused; σ = √y stays, and the derived-σ label is WP-2337's class fix)
 Track: The formats a lab still has
 Depends on: — (2304 soft: its routing carries a reader's notes into the fit)
-Priority: P3 2026-11-25 — a reader nobody else is waiting for; the reporter converts the file by hand, and the two refusals name the wrong cause rather than passing a wrong pattern
 
 ## Goal
 
@@ -83,26 +82,35 @@ Both choose only which cause a refusal names. Every such file is refused either 
 
 ## Tasks
 
-- [ ] The fixture licence of the two Mendeley files, per file; vendor or record in
-      `tests/data/README.md` per § Adding a format step 1.
-- [ ] The spec table: the manual's `Ins = 0` description against the two files.
-- [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
-      reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
+- [x] The fixture licence of the two Mendeley files, per file; vendor or record in
+      `tests/data/README.md` per § Adding a format step 1. The deposit states CC BY 4.0 for
+      every file. Three files are vendored byte for byte in `tests/data/fullprof_ins0/`
+      (the two reported, plus `MAB_100K.dat`, whose header holds a bare LF).
+- [x] The spec table: the manual's `Ins = 0` description against the two files.
+      `tests/data/README.md` § FullProf `Ins = 0` pattern files, which also holds FullProf
+      8.20's reading of 19 variants of one file.
+- [x] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
+      reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests. Directly above
+      `xy`: its sniff is the loosest of the readers' bar `xy`'s, so every stronger one answers
+      first.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
       where the first column passes 180° and the read fails (`xy._too_wide`).
-- [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
+- [x] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
       reads on, with a diagnostic saying the extra columns were ignored and column 3 was taken
-      as σ. Ruled 2026-12-01 (handover, *Ruling*). A later PR: it changes what a successful read
-      returns, so it stays out of #1933.
+      as σ. Ruled 2026-12-01 (handover, *Ruling*): "warn and read for now". Landed as
+      `PATTERN_COLUMNS_IGNORED` (`xy._columns_ignored`), a warning whose `value` is the row width.
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
       refusals: `identify_format` and `identify_project_format`).
-- [ ] (b′) Read on and report where the rest of the file is text, if the table supports it.
-      Left to the reader item: the spec table that decides it is not written yet.
-- [ ] Tests: `test_readers.py` cases for the format, (a) and (b); the fixture in
+- [x] (b′) Read on and report where the rest of the file is text, if the table supports it.
+      The table supports it for this format alone: FullProf skips any header line, NULs and
+      all, so the `Ins = 0` reader reads the NUL-bearing deposit files and says nothing of a
+      header line, as of any comment. Every other format keeps (b)'s refusal.
+- [x] Tests: `test_readers.py` cases for the format, (a) and (b); the fixture in
       `test_readers_robust.py`; `tests.reader_output` reviewed, since reader output changes.
-- [ ] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format
-      specifications row.
-- [ ] Skill: none expected. A refusal names its own cause, and the format list is generated.
+- [x] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format
+      specifications row. Also the `io/CLAUDE.md` § Per format row.
+- [x] Skill: none expected. A refusal names its own cause, and the format list is generated.
+      (a′)'s new code took its row in `references/diagnostics-reading.md`.
 
 ## Acceptance
 
@@ -124,6 +132,149 @@ refusal cases name the column count and the NUL's line.
 - GSAS-II 5.8.4, `GSASII/imports/G2pwd_FP.py` (practice; spec facts only).
 
 ## Handover log
+
+- **2026-12-06** — closed (ghostshift close-only runner, PR #2053). Nothing in the reader
+  changes. The two calls the 2026-12-05 entry left for Yue were settled that evening by the
+  shift lead, and a fresh Opus reviewer, given each call's evidence without the pick, chose
+  the same. So FullProf's `Ins = 0` files read as PR #2037 merged them, and the σ label is
+  carried by WP-2337 for every reader that computes σ.
+
+  *Settled by Claude* (each could have gone the other way; checked blind on 2026-12-05):
+  1. Question 1, a value count that disagrees with the count line: **refused**, as built.
+     Settled by Claude under DESIGN-RULES Rule 1's last paragraph, which surfaces or refuses
+     an input that leaves a choice open. A wrong step and another layout produce the same
+     disagreement, and the reader cannot tell them apart. The alternative was to read the
+     stated count and warn, as FullProf does. Measured on 12-05, that reads FullProf's own
+     `Ins = 1` example and two `.spr` files as wrong patterns. The cost is one FullProf
+     example, `rutana.dat`, which a user reads after editing its end angle.
+  2. Question 2, a σ the reader computed reads as "σ from file": **kept as built** (option
+     a). Settled by Claude under the standing rule to fix a defect's class: `uxd` and five
+     other readers already return a computed σ under the same label, so one reader's
+     exception would split the class. The class fix is WP-2337 (filed 2026-12-05, PR
+     #2042). Its stored-format option, a flag on the pattern saying σ was derived, stays a
+     call for Yue there. The alternative was σ `None` here (option b), which weights each
+     file's final zero count at σ = 1 and lets one point dominate χ².
+
+  *Gates.* `tests/test_docs_consistency.py` and the WP index, on this branch (counts in the
+  PR). No code moved, so no suite ran.
+
+  Next: none here. WP-2337 owns the label, and WP-2338 (PSI HRPT files) reads beside this
+  reader.
+
+- **2026-12-05** — the `Ins = 0` reader, and ruling (a′), land in PR #2037 (ghostshift runner).
+  FullProf's free-format count files now read. The file from issue #1834 and both deposit
+  files read with FullProf's own point counts, and so do eleven of FullProf 8.20's example
+  files. A file whose value count disagrees with its count line is refused, naming both
+  counts; that costs one FullProf example (`rutana.dat`). A wide text file whose first three
+  columns read as a scan reads on, and now says that it took column 3 as σ and did not read
+  the rest, as Yue ruled on 2026-12-01 ("warn and read for now"). Two calls wait for Yue,
+  below.
+
+  *Done.* Licence: the Mendeley deposit is CC BY 4.0; three files vendored with their rows in
+  `tests/data/README.md`. The format's fact table (manual, FullProf 8.20 run as a black box,
+  deposit files, reader) is `tests/data/README.md` § FullProf `Ins = 0` pattern files. The
+  reader `io/formats/fullprof_ins0.py`, registered directly above `xy`. (a′):
+  `PATTERN_COLUMNS_IGNORED` (warning, `value` = row width), with help, audit, silence-pair and
+  skill rows. Manual row and format note, `ATTRIBUTION.md` row, `io/CLAUDE.md` row.
+  `_MIN_POINTS` audited (the module joins `_audit.WALKED`).
+
+  *Measured.* Corpus sweep, 1274 files (tests/data, examples, docs, src/rietx/data,
+  ~/rietx-local-data, rietx-bench/data, FullProf 8.20's Examples): 20 change reader. 14 now
+  read (the 3 fixtures, 11 FullProf examples); 6 are refused, each refused before as well
+  (`rutana.dat`, `rutana_tch.pcr`, `lamn_san.spr`, `lamn_pm.spr`, `napht-5k.hkl`,
+  `sr-ox.dat`). No file that read before changes. FullProf 8.20 weights this format
+  `var = y` (R_exp halves at 4× counts) and gives a count of 0 or below no weight.
+  `tests.reader_output`: exit 0, unchanged (the LaB6 fit reads an `.xye`). Fast suite:
+  16883 passed, 480 skipped, 31 xfailed, 1 failed, on main merged in (54581b62d), arm64 `[dev]` venv, macOS, 9 min 25 s. The failure was this branch's own: a docstring cited `imports/G2pwd_FP.py`, which `test_code_references.py` cannot resolve; reworded, and that file then passes. The 10 added tests cost 0.08 s together (one local run)..
+
+  *Review.* The generality judge (sections below, unedited) found that my first take on
+  WinPLOTR's "Sigmas will not be rigourously right" line, withholding σ, fitted MAB_200K's
+  final zero count at full weight against ~15 000-count neighbours. Reverted: σ stays √y, as
+  FullProf and GSAS-II weight it, and the line is reported (`PATTERN_INTENSITY_SCALED`). It
+  also found the sniff's step gate (rtol 1e-6) let a column printed to four places through;
+  the gate now works at the printed precision. `/code-review high --fix` fixed four: a sniff
+  crash on a row opening with `nan` or an overflowing count line, repeated low counts taken
+  for an abscissa, a refused wide read still reporting columns read, and stale audit line
+  references. Declined, each a design call recorded here: a jittery-x two-column file under
+  a three-number header line is now refused (none in the corpus); a file of exactly three
+  counts a line falls to `xy`; commas in the count line are not sniffed; a trailing Ctrl-Z is
+  refused; no `axis=` option for a flight-time `Ins = 0` file.
+
+  *Settled by Claude* (each could have gone the other way):
+  1. σ = √y returned explicitly, so a count ≤ 0 leaves the fit as in FullProf, under
+     practice (FullProf 8.20 measured, GSAS-II `G2pwd_FP.py`). Alternative: σ `None`.
+     Consequence is question 2 below.
+  2. WinPLOTR's sigma line reported, σ kept, under practice (both programs ignore it).
+     Alternative: withhold σ (tried; the zero count then dominates χ²).
+  3. Format name `fullprof_ins0`, FullProf's own term, under Rule 5 (the field's term).
+  4. Registry position directly above `xy`, under io/CLAUDE.md (dispatch order is behaviour;
+     the loosest sniff bar `xy`'s).
+  5. `WAVE (A):` not recorded as a wavelength, under measurement (1.5406 Å written into
+     files measured at 2.436 Å).
+  6. The sniff ignores commas, under io/CLAUDE.md § decimal commas (a `10,5` file reaches
+     `xy`, which refuses it by name).
+  7. The code name `PATTERN_COLUMNS_IGNORED`, after its sibling `PATTERN_ROWS_DROPPED`. It is
+     a diagnostic code, not the GUI, top-level API or a preset.
+  8. `MAB_100K.dat` vendored as well, for the bare-LF case.
+
+  *Question for Yue 1: a value count that disagrees with the count line.* Trigger: a new
+  ambiguous-input case on a reader (docs/rulings.md). The count line states the 2θ range and
+  step; the file then lists the counts. FullProf reads the count line's number of values and
+  ignores any extra; GSAS-II reads until 2θ reaches the end angle. The reader refuses any
+  disagreement and names both numbers. Options: (1) refuse, as now: FullProf's own
+  `rutana.dat` (7901 stated, 8001 held) is refused, and the user edits the end angle;
+  (2) read the stated number and warn: measured, this reads FullProf's `Ins = 1` example
+  and two `.spr` files as garbage patterns, since nothing in the file says it is `Ins = 0`.
+  Too few values are refused either way, as FullProf refuses them. Lean: refuse, a clear
+  call, because a wrong step and another layout produce the same disagreement and a silent
+  misread costs more than one edit.
+
+  *Question for Yue 2: a σ the reader computed reads as "σ from file".* Trigger: it reads
+  into the rule "`weighted` is `DataRef.has_sigma` (σ measured, not σ present)" a case the
+  text does not cover. The reader returns σ = √y so that a count of zero drops out of the fit,
+  as FullProf does; seven of the deposit's nine files end in a 0. So `has_sigma` is true and
+  the GUI says "σ from file", and read_pattern's not-counts check (which looks only at a file
+  with no σ) is skipped. Options: (a) keep as is; (b) σ `None`, so the GUI is right and a zero
+  count is fitted at σ = 1, one point dominating χ²; (c) a flag on the pattern saying σ was
+  derived, read by `has_sigma` and the not-counts check, which also covers `uxd`'s σ from cps
+  (a stored-format change, a WP of its own). Lean: (a) now and (c) as a follow-up WP.
+
+  *Generality.* The judge's verdicts, summarised by item (no `fails`), with the author's answer
+  after each that is not *holds*.
+
+  1. `PATTERN_COLUMNS_IGNORED` (code): **holds**. It reports an action the maintainer ruled on
+     and names the program that disagrees (GSAS-II 5.8.4 `G2pwd_xye.py:107-117` refuses a row
+     of other than 2 or 3 values; `docs/practice.md:712` says GSAS-II "ignores columns past the
+     third", which describes its reader function, not its file check, so practice.md is
+     incomplete). Caveat: an esd grows with y and a weight 1/y shrinks, so the data could
+     partly test column 3; no test reads PowderLine's `fit_profile.txt`.
+  2. `PATTERN_COLUMNS_IGNORED.suggestion`: **holds**. Minor: it names only a re-export;
+     σ = 1/√w and dropping σ are cheaper routes left unnamed.
+  3. `PATTERN_INTENSITY_SCALED`, the seventh site: **weak**. Withholding σ gave MAB_200K's
+     final zero count σ = 1, about 2×10⁸ of χ² against ~900 from the rest, with no warning;
+     FullProf and GSAS-II both weight the format 1/y and ignore the line.
+     *Author:* agreed and reverted; σ stays √y and the line is reported only.
+  4. `PATTERN_INTENSITY_SCALED.suggestion` (6 → 7): **holds**. Minor: "the original file in
+     counts" may not exist (the header names a summed, monitor-normalised `.xy`).
+     *Author:* the suggestion now says "Read the original file if you have it".
+  5. The sniff: **weak**. The 1e-6 step tolerance assumed full-precision printing (a column at
+     0.0167113° printed to four places was claimed, then refused); the gates are tier 3; no
+     corpus count of files taken from `xy`.
+     *Author:* the gate now works at the printed precision (tested); the sweep of 1274 files
+     finds no file `xy` read before that this sniff now claims.
+  6. Registry position above `xy`: **holds**.
+  7. The count gate: **holds**. The departure from both programs is named; FullProf's flag
+     page gives NPTS = (Tf−Ti)/step + 1, the same count as the `+ 1.5` truncation.
+  8. σ = √y with zero weight at y ≤ 0: **weak**. The weights match FullProf and GSAS-II
+     (TOPAS weights 1/max(Y, 1); whether TOPAS reads `Ins = 0` not checked), but the record
+     says σ came from the file (`has_sigma`), and `PATTERN_INTENSITY_NOT_COUNTS` is skipped.
+     *Author:* brought to Yue as question 2.
+  9. WinPLOTR's line withholds σ: **weak**, the same site as 3. *Author:* reverted, as 3.
+  10. `_MIN_POINTS = 4`: **holds** on the value; the module was not walked.
+      *Author:* the module joins `_audit.WALKED` and the constant has a tier-1 row.
+
+  Next: Yue's two answers. Then, if (c), file the derived-σ WP; if the count call reverses,
+  the reader reads the stated count and warns.
 
 - **2026-12-01, round 2** — the blind reader-output check of PR #1933 found five problems in
   the new refusals; this round fixes four of them in #1933 (ghostshift runner,

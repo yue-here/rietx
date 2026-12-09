@@ -328,20 +328,21 @@ def test_every_lane_reads_against_the_panel_it_is_drawn_on(themes, theme):
 
 
 # ----------------------------------------------------------------------
-# WP-2243 task 6a — the Trends inks, new plot colours for a shared panel
+# WP-2243 task 6a and Q5 — the Trends inks, the page's own plot colours
 # ----------------------------------------------------------------------
 
 #: The inks of a Trends panel holding several values, in order: the first value
-#: keeps the observed points' ink, the others take the series palette.
-TRENDS_INKS = ("--plot-obs", "--trend-1", "--trend-2", "--trend-3")
+#: keeps the observed points' ink, the others take three plot colours the page
+#: already draws.  The maintainer ruled on 2026-12-03 (WP-2243 Q5): "colors
+#: need to be consistent with our design style".  So the three are the peak
+#: markers', the indexing candidate's and the peak fits' inks, and they are held
+#: apart only from what a Trends panel draws (the history lanes' precedent),
+#: never from every colour a page draws.
+TRENDS_INKS = ("--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit")
 
-#: Every colour a page draws that a Trends ink must not be mistaken for: the
-#: curves, the chrome inks and the three state inks.  The phase colours join
-#: them below.  The maintainer chose *new* plot colours over the page's own
-#: (2026-12-01, WP-2243 Q2 (b)), which is what holding them apart from all of
-#: these, rather than only from the panel's own marks, asserts.
-TRENDS_OTHERS = (*CURVES, "--muted", "--fg", "--accent", "--line-strong",
-                 "--ok", "--warn", "--bad")
+#: What a Trends panel draws besides its values: the tick labels and the grid,
+#: the hover rule and the selected pattern's band (`SeriesTrends.svelte`).
+TRENDS_PANEL = ("--muted", "--line", "--line-strong", "--accent")
 
 SERIES_TRENDS = ROOT / "gui" / "src" / "next" / "SeriesTrends.svelte"
 
@@ -362,14 +363,12 @@ def test_every_pair_of_trends_inks_clears_the_floor(themes, theme):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_every_trends_ink_is_a_new_colour(themes, theme):
-    """Each of the three clears 0.13 from every colour a page already draws."""
+def test_every_trends_ink_clears_what_the_panel_draws(themes, theme):
+    """Each value's ink clears 0.13 from every other mark the panel draws."""
     palette = themes[theme]
-    others = {name: _oklab(palette[name]) for name in TRENDS_OTHERS}
-    others.update({f"phase {i}": _oklab(c) for i, c in enumerate(PHASE_COLOURS)})
-    for ink in TRENDS_INKS[1:]:
+    for ink in TRENDS_INKS:
         lab = _oklab(palette[ink])
-        gap, near = min((_oklab_distance(lab, v), k) for k, v in others.items())
+        gap, near = min((_oklab_distance(lab, _oklab(palette[k])), k) for k in TRENDS_PANEL)
         assert gap >= MIN_SEPARATION, f"{theme}: {ink} is {gap:.3f} from {near}"
 
 

@@ -627,11 +627,43 @@ def _read_bank(p: Path, lines: list[str],
     sigma = None if sig is None else sig[:n]
     x, y, sig = ascending(x, y, sigma, path=p, fmt=GSAS, axis=axis,
                           diagnostics=diagnostics)
+    after = records[which - 1][0] + 1 if which else 0
     basis = _intensity_basis(lines[:data_start], bintype, type_flag)
     if basis is None and axis == "tof":
         _no_basis_diagnostic(p, bintype, type_flag, diagnostics)
     return pattern_data(p, x, y, sig, axis=axis, intensity_basis=basis,
-                   source_file=p.name, format=f"gsas-{type_flag.lower()}")
+                   source_file=p.name, format=f"gsas-{type_flag.lower()}",
+                   **_mantid_bank_header(lines[after:start_line]))
+
+
+#: The comment line Mantid's SaveGSS writes before each bank, e.g.
+#: ``# Total flight path 95.89m, tth 168.567deg, DIFC 48236.8`` (ISIS HRPD,
+#: issue #1447; an ISIS GEM file writes the same shape).
+_MANTID_BANK_HEADER = re.compile(
+    r"^#\s*Total flight path\s+([0-9.Ee+-]+)\s*m\s*,\s*tth\s+([0-9.Ee+-]+)\s*deg"
+    r"\s*,\s*DIFC\s+([0-9.Ee+-]+)\s*$")
+
+
+def _mantid_bank_header(between: list[str]) -> dict[str, str]:
+    """The flight path, 2θ and DIFC of Mantid's comment line for one bank, as
+    declared metadata, or nothing.
+
+    The line is a **record of how the bank was focused**, never its
+    calibration: the DIFC it states follows from the flight path and angle
+    (2·L·sin θ over h/mₙ, 48236.6 against the 48236.8 written for HRPD bank 1),
+    while an instrument file's ICONS DIFC was refined against a standard
+    (48275.36 for the same bank).  Read only where exactly one such line sits
+    between the previous bank's record and this one, since two would leave
+    which bank it describes to a guess; the text is kept as written.
+    """
+    # ``between`` holds the previous bank's whole body; only a comment can match
+    found = [m for line in between if line.startswith("#")
+             and (m := _MANTID_BANK_HEADER.match(line.rstrip("\r\n")))]
+    if len(found) != 1:
+        return {}
+    path_m, tth, difc = found[0].groups()
+    return {"total_flight_path_m": path_m, "two_theta_bank_deg": tth,
+            "difc_geometric": difc}
 
 
 def _intensity_basis(header: list[str], bintype: str,
@@ -645,12 +677,9 @@ def _intensity_basis(header: list[str], bintype: str,
 
     * a ``SaveGSS`` header stating the bin-width multiplication
       (:data:`_MANTID_BIN_WIDTH_RE`) — Mantid's own words for what it did;
-    * an ``STD`` or ``ESD`` record layout.  Both are raw-histogram layouts: an
-      ``STD`` record is a repeat count and an integer count in six characters
-      (``(10(I2,F6.0))``), which cannot express a density, and every
-      obtainable ``ESD`` file is a data-acquisition histogram whose esd column
-      is √y channel by channel.  Neither layout has a writer that divides by a
-      width;
+    * an ``STD`` record layout, a raw-histogram layout: a repeat count and an
+      integer count in six characters (``(10(I2,F6.0))``), which cannot
+      express a density;
     * a ``TIME_MAP`` bintype, which is a *tabulated channel map* — the form a
       data-acquisition clock writes and the one Mantid does not write at all.
 
@@ -658,10 +687,19 @@ def _intensity_basis(header: list[str], bintype: str,
     Mantid header states neither, and the two answers differ by a factor of
     W(T), which on a logarithmic bank grows in proportion to T across the
     whole range, so guessing is the one thing this cannot do.
+
+    **An** ``ESD`` **record layout is not a declaration** (issue #1980, ruled
+    2026-12-07).  Its (intensity, esd) pairs are eight-character reals, which
+    hold a density as readily as a count; that every obtainable ``ESD`` file
+    is a data-acquisition histogram is a statement about the files held, and
+    DESIGN-RULES.md Rule 1 never settles an open input by which reading most
+    files mean.  So an ``ESD`` bank is read like an ``FXYE`` one: its basis
+    comes from a header or a ``TIME_MAP`` bintype when it has one, and is
+    ``None`` otherwise, for the caller to declare.
     """
     if any(_MANTID_BIN_WIDTH_RE.match(line) for line in header):
         return "counts"
-    if type_flag in ("STD", "ESD") or bintype in _TABULATED_TOF_BINTYPES:
+    if type_flag == "STD" or bintype in _TABULATED_TOF_BINTYPES:
         return "counts"
     return None
 
@@ -686,7 +724,7 @@ def _no_basis_diagnostic(p: Path, bintype: str, type_flag: str,
                  f"divided by the channel width ('density'). Mantid's SaveGSS "
                  f"multiplies Y by the bin widths by default and writes a "
                  f"header line saying so; this file has no such line and no "
-                 f"raw-histogram layout either. The two differ by W(T), which "
+                 f"STD raw-histogram layout either. The two differ by W(T), which "
                  f"on a logarithmic bank grows in proportion to T, so it is "
                  f"not a scale a refinement absorbs — it is a slope in flight "
                  f"time, and a displacement parameter is what pays for it. "

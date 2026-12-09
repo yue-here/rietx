@@ -104,6 +104,24 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
+  withdrawn as stale.** Settled by Claude under a fact of the tree, checked
+  blind (agreed, a clear call). The question named
+  `test_the_gate_misses_pbso4_at_one_percent_short`, which no longer exists.
+  Since `ec39928cd` (2026-12-02, WP-2062 site A2) the extinction screen fits
+  Pawley throughout (`indexing/extinction.py`, `SCREEN_MODE = "pawley"` and
+  the `pawley_default` prefit). Option B's step sits only in the Le Bail
+  partition (`CompiledModel.lebail_update`). Main's row is now
+  `test_pbso4_at_one_percent_short_comes_back_to_the_index_cells_answer`, which
+  abstains by ΔBIC 17.1 against a 19.3 margin. So B should no longer reach the
+  screen, but only a rerun shows it. *Next:* merge main into #1843 (it
+  conflicts), then rerun that row, the `nudged` row of
+  `test_cell_runaway_safety.py` and the full suite. Re-pin the `nudged` row
+  under its own rule (re-chosen whenever a trajectory moves). If the PbSO₄ row
+  still flips, re-pinning would change the outcome of WP-2076's ruled margin,
+  and the question goes to the maintainer. Alternatives weighed: bring it now;
+  close #1843.
+
 - **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
   partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
   by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,

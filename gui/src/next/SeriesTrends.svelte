@@ -10,8 +10,9 @@
    * (call 4); a y span over the values and their bars that reaches at most
    * one value-spread past the values (call 23); a sparse value only at its
    * own points (call 22). The Plot menu lists every value, one submenu per
-   * group, and stays open while ticking; × removes a panel; Against switches
-   * the axis between the coordinate and the pattern number (call 21). The
+   * group, and stays open while ticking; × removes a panel; the x axis reads
+   * the coordinate or the pattern number as the strip's axis menu says
+   * (call 21; its home settled 2026-12-04 under Yue's delegation). The
    * title names the selected pattern only, with the Pattern graph's ‹ ›
    * (call 26), and a point click selects its pattern. The rules are
    * `seriestrends.ts`'s; this file draws them.
@@ -27,9 +28,8 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import type { SeriesAnswer } from "./seriesresults";
-  import { axisWord } from "./seriesrun";
   import {
-    hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
     type TrendPoint, type TrendsView,
   } from "./seriestrends";
@@ -40,7 +40,7 @@
     running = false,
     corpus = null,
     theme = "light",
-    against = $bindable<Against>("x"),
+    against = "x",
     hidden = $bindable<string[]>([]),
     joined = $bindable(false),
     onplot = () => {},
@@ -79,11 +79,12 @@
 
   /** the panels' shared margins: tick labels left, a little room right */
   const LEFT = 64, RIGHT = 10, AXIS = 26, GUTTER = 112;
-  /** ink per value of a panel holding several, the first the observed
-   *  points' ink and the others the series palette (`viz/theme.py`, Q2 (b)
-   *  of 2026-12-01, held apart by `tests/test_gui_palette.py`); one value
-   *  takes the observed points' ink */
-  const INKS = ["--plot-obs", "--trend-1", "--trend-2", "--trend-3"];
+  /** ink per value of a panel holding several: the observed points' ink, then
+   *  three plot colours the page already draws (WP-2243 Q5, ruled 2026-12-03:
+   *  "colors need to be consistent with our design style"), held apart from
+   *  what this panel draws by `tests/test_gui_palette.py`; one value takes
+   *  the observed points' ink */
+  const INKS = ["--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit"];
   const inkOf = (p: Panel, j: number) => (p.trends.length > 1 ? INKS[j % INKS.length] : "--plot-obs");
 
   let canvases: HTMLCanvasElement[] = $state([]);
@@ -198,20 +199,27 @@
       if (joined) {
         // each walk's points in order along the axis, solid under the first
         // walk's dots and dashed under the second's rings, lifting the pen
-        // where the value has no point (`lineRuns`)
+        // where the value has no point (`lineRuns`); each segment stops a
+        // small gap short of both markers (`gappedSegment`, Q6)
         const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
-        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[]]> =
-          [[showFirst, (pt) => pt.value, []], [showSecond, (pt) => pt.back, [4, 3]]];
+        // a marker's outer edge: a dot is filled, a ring adds half its stroke
+        const dot = (i: number) => (i === sel ? 3.6 : 2.8);
+        const ring = () => 4.6 + 1.2 / 2;
+        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[], (i: number) => number]> =
+          [[showFirst, (pt) => pt.value, [], dot], [showSecond, (pt) => pt.back, [4, 3], ring]];
         ctx.lineWidth = 1;
-        for (const [shown, valueOf, dash] of walks) {
+        for (const [shown, valueOf, dash, radius] of walks) {
           if (!shown) continue;
           ctx.setLineDash(dash);
           ctx.beginPath();
           for (const run of lineRuns(order, t.points, valueOf)) {
-            run.forEach(([i, val], k) => {
-              if (k) ctx.lineTo(xPx.get(i)!, py(val));
-              else ctx.moveTo(xPx.get(i)!, py(val));
-            });
+            for (let k = 1; k < run.length; k++) {
+              const [i, a] = run[k - 1], [m, b] = run[k];
+              const seg = gappedSegment(xPx.get(i)!, py(a), radius(i), xPx.get(m)!, py(b), radius(m));
+              if (!seg) continue;
+              ctx.moveTo(seg[0], seg[1]);
+              ctx.lineTo(seg[2], seg[3]);
+            }
           }
           ctx.stroke();
         }
@@ -355,14 +363,6 @@
       {/if}
     </div>
     <div class="gctl">
-      <span class="vg">Against
-        <span class="segmented" role="group" aria-label="Against">
-          <button class:on={along === "x"} aria-pressed={along === "x"} disabled={!coords}
-            onclick={() => (against = "x")}>{axisWord(trends?.axis ?? "index")}</button>
-          <button class:on={along === "n"} aria-pressed={along === "n"} disabled={!answer}
-            onclick={() => (against = "n")}>Pattern</button>
-        </span>
-      </span>
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
         aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>

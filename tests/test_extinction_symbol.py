@@ -74,7 +74,7 @@ def test_the_absence_free_class_is_the_lattice_group():
     """The reference model must be the group the rest of the indexer uses.
 
     ``fom.lattice_group`` is what the figure-of-merit denominators count and what
-    ``validate_by_lebail`` fits; if the class with no absences chose a different
+    ``validate_by_pawley`` fits; if the class with no absences chose a different
     representative, the screen's reference would be a different model from the
     one the cell was validated against, and every ΔBIC would be measured from a
     moved zero.
@@ -708,10 +708,11 @@ def test_nac_returns_the_centred_class_and_claims_nothing_more(nac_screen):
 
 @pytest.fixture(scope="module")
 def corundum_inputs():
-    """SRM 676a corundum from the IUCr CPD round robin, on the CPD's own
+    """Corundum from the IUCr CPD round robin, on the CPD's own
     instrument (``tests/test_acceptance_qpa_roundrobin.qarr_instrument`` —
     Philips Bragg-Brentano, Cu Kα doublet, graphite monochromator, dispersion
-    declined) with the certified cell.
+    declined) with the SRM 676a certified cell.  The pattern is a corundum
+    specimen, not documented as 676a (``tests/data/README.md``).
 
     The dataset this suite was missing (WP-1077): a **rhombohedral glide** — the
     c of ``R -3 c`` — on **real laboratory data**, in a specimen carrying its own
@@ -746,13 +747,14 @@ def corundum_screen(corundum_inputs):
                                        two_theta_limits=CORUNDUM_RANGE)
 
 
-def test_corundum_returns_the_class_its_certificate_names(corundum_screen):
-    """The acceptance criterion, and it is a **certificate**, not a fit.
+def test_corundum_returns_the_class_listing_its_published_group(corundum_screen):
+    """The acceptance criterion is the published group, not a fit.
 
-    SRM 676a is α-Al₂O₃ in ``R -3 c``, so the c glide is the answer the specimen
-    is certified to have — decided before the screen was ever run on it, which is
-    what ``tests/CLAUDE.md`` asks of a scored row.  What comes back is
-    ``R - c -`` = {R 3 c, R -3 c}: the certified group listed, never chosen, and
+    α-Al₂O₃ is ``R -3 c`` (Lewis, Schwarzenbach & Flack 1982, Acta Cryst. A38,
+    733), so the c glide is the answer the specimen must have — decided before
+    the screen was ever run on it, which is what ``tests/CLAUDE.md`` asks of a
+    scored row.  What comes back is
+    ``R - c -`` = {R 3 c, R -3 c}: the published group listed, never chosen, and
     its partner is the non-centrosymmetric one, so this is the doctrine's
     cleanest real-data instance — no counting time separates them.
 
@@ -766,7 +768,7 @@ def test_corundum_returns_the_class_its_certificate_names(corundum_screen):
                               for c in corundum_screen.candidates]
     assert best.symbol == "R - c -"
     assert best.space_groups == ["R 3 c:H", "R -3 c:H"]
-    assert "R -3 c:H" in best.space_groups          # the certificate's group
+    assert "R -3 c:H" in best.space_groups          # the published group
     assert best.conditions == ["0kl: l = 2n", "h0l: l = 2n", "h-hl: l = 2n"]
     assert best.conditions_complete
     assert not best.refuted and best.n_present == 0
@@ -782,7 +784,7 @@ def test_corundum_returns_the_class_its_certificate_names(corundum_screen):
 
 def test_a_neighbours_tail_is_not_absence_evidence(corundum_screen,
                                                    corundum_inputs):
-    """Why the certified class survives, measured on the pattern that broke it.
+    """Why the published class survives, measured on the pattern that broke it.
 
     The two positions that refuted ``R - c -`` before WP-1077 — (2,0,5) and
     (2,0,−7) — sit 2.8 and 1.5 FWHM below the strong (1,1,6) and (3,0,0), on the

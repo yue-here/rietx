@@ -1,15 +1,39 @@
 (guide-series)=
 # How to fit a temperature series
 
-Pass the patterns in temperature order to `rietx.refine_sequential` with the temperatures as `x`, read `SeriesResult.diagnostics` and `SeriesResult.code_counts`, then read each parameter's path across the series with `SeriesResult.trajectory`.
+Calibrate the instrument once, then pass the patterns in temperature order to `rietx.refine_sequential` with the calibrated instrument, `plan="series_sample_refine"` and the temperatures as `x`.
+Read `SeriesResult.diagnostics` and `SeriesResult.code_counts`, then read each parameter's path across the series with `SeriesResult.trajectory`.
 
 Each pattern gets its own refinement, and each fit starts from the answer of the pattern before it.
+The `series_sample_refine` plan refines each pattern's scale, background, lattice parameters and specimen broadening.
+It holds the zero shift, the profile terms and every other instrument parameter but the background and the displacement at the values you pass in, on every pattern.
+On a flat plate it also refines the specimen displacement, a property of the mount that a heating stage can move.
+This is the route for a series on an unchanged instrument, such as a temperature ramp.
+
+## Calibrate the instrument
+
+This page uses seven synthetic LaB6 patterns from 300 K to 900 K, and one LaB6 standard measured on the same setup.
+`_lab6_ramp.py`, beside the script, makes them from a known model with Poisson noise, and the lattice parameter grows by 0.05 % per 100 K.
+The starting model has the cell 0.1 % too large and the peaks about 20 % too wide.
+
+Fit the standard with its certified cell held, so that the zero shift and the profile terms are measured against a known lattice:
+
+```{literalinclude} ../../../examples/guides/series.py
+:language: python
+:start-after: "# guide: calibrate start"
+:end-before: "# guide: calibrate end"
+```
+
+<!-- output of examples/guides/series.py -->
+```text
+zero shift 0.00800°, W 0.00025 deg²
+```
+
+The standard was made with a zero shift of 0.008° and W of 0.00025 deg².
+[How to calibrate an instrument on a standard](calibrate.md) covers the calibration and how to save it for later sessions.
+With no standard, calibrate on patterns of the series you choose, and hold what they give.
 
 ## Fit the series
-
-This fits seven synthetic LaB6 patterns from 300 K to 900 K.
-`_lab6_ramp.py`, beside the script, makes them from a known model with Poisson noise, and its cell edge grows by 0.05 % per 100 K.
-The starting model has the cell 0.1 % too large and the peaks about 20 % too wide.
 
 ```{literalinclude} ../../../examples/guides/series.py
 :language: python
@@ -22,15 +46,15 @@ The starting model has the cell 0.1 % too large and the peaks about 20 % too wid
 SeriesResult: 7 pattern(s), rietveld, direction=forward
   diagnostics: none
   trajectory (T (K)):
-    largest step phases.0.cell.a 504.8σ at p001→p002 (series.steps)
-    most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, PATTERN_UNDERSAMPLED 7 of 7 (series.code_counts)
-    [1/7] p000 x=300 converged Rwp=0.0412
-    [2/7] p001 x=400 converged Rwp=0.0411
+    largest step phases.0.cell.a 1301.6σ at p001→p002 (series.steps)
+    most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, … (series.code_counts)
+    [1/7] p000 x=300 converged Rwp=0.0409
+    [2/7] p001 x=400 converged Rwp=0.0410
     [3/7] p002 x=500 converged Rwp=0.0400
-    [4/7] p003 x=600 converged Rwp=0.0407
-    [5/7] p004 x=700 converged Rwp=0.0408
-    [6/7] p005 x=800 converged Rwp=0.0405
-    [7/7] p006 x=900 converged Rwp=0.0406
+    [4/7] p003 x=600 converged Rwp=0.0406
+    [5/7] p004 x=700 converged Rwp=0.0407
+    [6/7] p005 x=800 converged Rwp=0.0403
+    [7/7] p006 x=900 converged Rwp=0.0404
 ```
 
 `labels=` names the patterns, and without it they are `p000` to `p006`.
@@ -42,11 +66,14 @@ The series itself reports no finding here.
 `SeriesResult.code_counts` counts each per-pattern diagnostic over the series, one row per code and parameter, largest count first.
 The summary names the three largest.
 A code that fired on most of the patterns describes the model, so fix it once for the series.
-Both codes here fired on all seven patterns, and both come from the synthetic setup:
+Three codes fired on all seven patterns, and all three come from the synthetic setup:
 
 - `CAPILLARY_OFFSET_UNAVAILABLE` says the capillary offsets are held at zero, because the instrument declares no goniometer radius.
   An unmodelled offset moves every cell edge by the same fraction.
   Set `Geometry.goniometer_radius_mm` on the instrument when you know it.
+- `FLOOR_HIT` on the specimen's size and strain terms says they ended at zero.
+  The synthetic specimen has no broadening of its own, so zero is the right answer here.
+  On a real specimen, a width at zero on every pattern says the calibration already accounts for the whole peak width.
 - `PATTERN_UNDERSAMPLED` says the 2θ step is too coarse for quotable intensities.
   Only a new measurement fixes it.
 
@@ -66,16 +93,21 @@ Each pattern's own diagnostics are in `series[k].diagnostics`.
 ```text
 Trajectory: phases.0.cell.a, 7 point(s)
   label  T (K)  value
-  p000   300    4.1565938(44)
-  p001   400    4.1586732(44)
-  p002   500    4.1607616(41)
-  p003   600    4.1628387(43)
-  p004   700    4.1649106(44)
-  p005   800    4.1669853(44)
-  p006   900    4.1690659(43)
+  p000   300    4.1565980(17)
+  p001   400    4.1586777(17)
+  p002   500    4.1607580(16)
+  p003   600    4.1628342(16)
+  p004   700    4.1649112(17)
+  p005   800    4.1669922(17)
+  p006   900    4.1690720(16)
 ```
 
 Each value lies within 2 esd of the cell edge its pattern was made from.
+
+These esds are conditional on the held instrument.
+They count the noise in each pattern and leave out the calibration's own error, as the esds of any fit leave out what it holds.
+Here the standard pins the zero shift and the profile well, so the lattice parameters still land within 2 esd.
+A calibration error moves every pattern's lattice parameter by the same fraction, so a trend along the series is better measured than its absolute level.
 
 A pattern that did not refine the parameter has no point in the trajectory, so `len(a)` can be shorter than the series.
 `series.plot("phases.0.cell.a")` draws the trajectory with its esds, and `series.write_csv("ramp.csv")` writes every parameter, one row per pattern.
@@ -90,13 +122,13 @@ A pattern that did not refine the parameter has no point in the trajectory, so `
 
 <!-- output of examples/guides/series.py -->
 ```text
-p000  cold   34 evaluations
-p001  warm   10 evaluations
-p002  warm    9 evaluations
-p003  warm   10 evaluations
-p004  warm    9 evaluations
-p005  warm   10 evaluations
-p006  warm   10 evaluations
+p000  cold   17 evaluations
+p001  warm    6 evaluations
+p002  warm    6 evaluations
+p003  warm    6 evaluations
+p004  warm    5 evaluations
+p005  warm    5 evaluations
+p006  warm    5 evaluations
 ```
 
 The first pattern runs the whole plan from your starting model.
@@ -121,11 +153,56 @@ As of rietx 1.10, the Bruker `.raw` version 3 reader is the only one that record
 `rietx.io.readers.list_scans` lists a file's scans, with the temperature of each, without reading the patterns.
 For any other format, read the temperatures from your own log.
 
+## When the instrument cannot be held
+
+Leave out `plan=` when the setup may have changed during the series, or when no calibration exists.
+The default plan refines the zero shift and the profile terms on every pattern, beside the scale, background and cell.
+It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
+
 ## Keep a parameter fixed or tied on every pattern
 
-A hold, a tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
+`declare=rx.Declaration(held=[...])` holds a parameter on every pattern at the value your models carry, whatever the plan frees.
+A tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
 [How to keep a parameter fixed whatever the plan frees](hold.md) and [How to tie parameters together](tie.md) show the function.
+
+## Start a subgroup off its parent's cell
+
+A distortion product is often modelled as a subgroup of the parent phase, started at the group–subgroup identity point: for a face-centred cubic parent and its body-centred tetragonal subgroup, a<sub>t</sub> = a<sub>c</sub>/√2 and c<sub>t</sub> = a<sub>c</sub>.
+At that point every subgroup line sits under a parent line, so the data cannot judge the subgroup on its own.
+Its scale is collinear with the parent's, so whether it counts as seen, and is held, depends on where along that ridge the fit stands rather than on whether the specimen contains it.
+Under the default plan, in 15 of the 21 forward chains started at the identity point (for each sign below) it was refined in the patterns where it was absent, with no [`PHASE_UNCONSTRAINED`](../reference/diagnostics-refinement.md#phase_unconstrained).
+On the first noise draw, what named it there was `HIGH_CORRELATION` and `FLAT_DIRECTION` on its scale.
+
+A fit started at the identity point has to leave it in one direction or the other, and on the series below a single fit chose the wrong direction every time.
+The series is synthetic: a Cu parent, and its `I 4/m m m` subgroup present from the fifth of eight patterns with c/(a√2) − 1 = +6.0 × 10<sup>−3</sup>, at 0.15, 0.25 and 0.40 of the parent's scale, over seven noise draws.
+A single fit of a pattern with the subgroup present, started at the identity point, ended on the wrong side in 42 of 42 fits.
+With the distortion's sign reversed in the data, it ended on the wrong side in 42 of 42 again, so the data pulled the fit away from the truth rather than leaving the choice to chance.
+A chain started at the identity point did no better, and how it failed moved with the plan.
+Under the default plan, which runs no closing stage, the chain ended on the wrong side in 15 of 21 forward chains and 21 of 21 backward ones (11 and 21 of 21 with the distortion's sign reversed).
+In 3 of the 21 forward chains, for each sign, the subgroup's cell stayed at the identity point, with c/(a√2) − 1 within ±1 × 10<sup>−3</sup>, in every pattern where the subgroup was present.
+Where both directions ended on the wrong side, in 15 of the 21 series (11 with the sign reversed), `SeriesResult.direction_gaps` showed gaps under 0.2 esd on the subgroup's cell in all but one of the 26 series (5.2 esd in that one), so comparing the two directions does not reveal the error.
+Where the two directions disagreed, the gaps were 23 to 56 esd.
+The default plan holds the subgroup with `PHASE_UNCONSTRAINED` in 21 of the 42 chains (18 with the sign reversed).
+Most of the holds are in the patterns where the subgroup is absent: in 15 of the 21 backward chains (12 with the sign reversed), at p000 to p003, and in 3 forward chains at p002.
+The other 3 forward chains, for each sign, held it at its onset, p004, and it re-entered at the next pattern on the true side in 3 of the 3 (0 of the 3 with the sign reversed).
+No chain held it in any later pattern where it is present.
+
+Choose the side by fitting, not by chaining:
+
+1. Take one pattern where the subgroup is present, and fit it twice, starting each fit a few parts per thousand off the identity point, one on each side.
+2. Keep the fit with the lower Rwp. On the series above it was the true side in 84 of 84 pairs, 42 for each sign of the distortion. The wrong side's Rwp was 2–3 %, 5–8 % and 14–17 % higher at the three fractions.
+3. Chain outward from that pattern, carrying the kept fit's cell.
+
+A start off the identity point given to the chain's first pattern need not survive the patterns where the subgroup is absent, because its cell can drift there.
+Two forward chains, one from each side, each ended on its own side at the last pattern in 15 of the 21 series (20 with the sign reversed), and the chain with the lower mean Rwp ended on the true side in 15 of 21 (21 with the sign reversed).
+In these chains the subgroup was held over the absent patterns in 39 of the 42 chains for each sign, and at its onset in 1 chain (6 with the sign reversed), and in no later pattern.
+The single fits of steps 1 and 2 picked the true side in 84 of 84 under either plan.
+
+This was measured on one parent–subgroup pair, with one distortion size, one instrument and one start offset (c/(a√2) − 1 = ±3 × 10<sup>−3</sup>), and it is untested beyond that.
+It applies to a distortion with one symmetry-breaking direction whose two sides are different structures.
+Where the two sides are the same structure, such as a and b exchanging in an orthorhombic subgroup of a tetragonal parent, both starts give the same Rwp and there is nothing to choose.
 
 ## See also
 
 - [How to check a series for path dependence](path.md) runs the chain both ways and refits a suspicious step on its own.
+- [Sequential refinement from another program](../switching/series.md) maps GSAS-II's, TOPAS's and FullProf's sequential modes onto this route.

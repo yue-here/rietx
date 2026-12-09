@@ -347,6 +347,15 @@ or the caller holds is left where it is. The chart still has a cut at
 $\phi = \pm\pi$, so the series fences compare an angle across patterns
 modulo a turn.
 
+At a direction the site symmetry fixes, the pattern is even in each angle, so
+the angle's exact Jacobian column is zero there while its curvature is not.
+Where that direction is a maximum along the angle, a zero column gives the
+solver nothing to leave it with. So at an evaluation where an angle's column is
+at most {{ MOMENT_DIRECTION_SUPPORT }} of the largest of its sites' modulus
+columns, that column alone is a forward difference, which reads half the
+curvature times the step. Away from such a direction the column is far above
+that floor and stays exact.
+
 ## Rigid bodies
 
 A rigid body is a set of a phase's atoms placed by one template. The atoms'
@@ -379,8 +388,9 @@ is a live input, so a body keeps its geometry in Å while the cell refines.
 The origin refines like an atom's coordinates, on its site-symmetry degrees of
 freedom. Each body atom's esd comes through the map's exact Jacobian at the
 refined parameters, chained through the covariance of the origin, rotation and
-cell. A distance between two atoms of one body has no esd, because the template
-fixes it.
+cell. A distance between two atoms of a body with no Z-matrix has no esd, because the
+template fixes it; in a Z-matrix body the template follows the refined internals
+and carries their esds.
 
 A body whose origin sits on a special position lists one atom per image under
 the origin's site symmetry $G_o$, and the space group places the rest, as it
@@ -466,7 +476,10 @@ that depends on what the data measure: the SHELXL riding defaults for X-ray
 data (C–H 0.93–0.98 Å, O–H 0.82 Å, the electron-density centroid) and the
 neutron means of the *International Tables* Vol. C § 9.5 for neutron data
 (C–H 1.06–1.10 Å, N–H 1.009 Å, O–H 0.967 Å). A joint X-ray and neutron fit takes the
-neutron lengths, because the hydrogen signal is in the neutron histogram.
+neutron lengths, because the hydrogen signal is in the neutron pattern.
+A torsion keeps that length when it turns the hydrogen and its parent together,
+or when either lies on its axis, as in a methyl rotor. A torsion that turns
+only one of the two is refused when the body is built.
 
 ### Placing the origin
 
@@ -508,6 +521,67 @@ body = body_from_atoms(phase, labels, "acridine", origin=w @ frac / w.sum())
 
 For neutrons `w` is `b_coh(a.species) ** 2`, from
 `rietx.crystallography.neutron`.
+
+### Z-matrix bodies
+
+A body declared by a Z-matrix (`add_body(zmatrix=...)` or
+`zmatrix_body_from_atoms`) builds its template from internal coordinates
+$\boldsymbol{\zeta}$, as TOPAS does {cite}`coelho2018topas`. Each line places
+its atom $A$ from three earlier lines $B$, $C$ and $D$. Its bond length is
+$r = |A - B|$, its bond angle is $\vartheta = \angle ABC$, and its dihedral
+$\varphi$ is the torsion $A$–$B$–$C$–$D$:
+
+```{math}
+:label: par-zmatrix-place
+
+\mathbf{Z}_A \;=\; \mathbf{Z}_B + r\left(-\cos\vartheta\,\hat{\mathbf{u}}
++ \sin\vartheta\left(\cos\varphi\,\hat{\mathbf{p}}
++ \sin\varphi\,\hat{\mathbf{u}}\times\hat{\mathbf{p}}\right)\right),
+```
+
+{source}`rietx.crystallography.fragments.zmatrix_points`
+
+with $\hat{\mathbf{u}}$ the unit vector from $C$ to $B$ and $\hat{\mathbf{p}}$
+the unit part of $\mathbf{Z}_D - \mathbf{Z}_C$ perpendicular to it. The first
+line sits at the origin, the second on $+z$ and the third in the $x$–$z$ plane.
+The template is the placed Z-matrix less a constant point, and it enters the
+pose of {eq}`par-body` in place of $\mathbf{T}_i$:
+
+```{math}
+:label: par-zmatrix
+
+\mathbf{x}_i \;=\; \mathbf{o} \;+\; M^{-1}(a, b, c, \alpha, \beta, \gamma)\,
+\operatorname{Exp}(E\,\boldsymbol{\theta})\, R_0\,
+\bigl(\mathbf{Z}_i(\boldsymbol{\zeta}) - \mathbf{c}_0\bigr).
+```
+
+{source}`rietx.params.bodies.ZMatrixMap`
+
+The point $\mathbf{c}_0$ is frozen when the body is declared
+(`RigidBody.zmatrix_origin`). A centroid recomputed as $\boldsymbol{\zeta}$
+changes would turn the stretch of one bond into a shift of every atom. Named
+torsions turn the placed template before the pose, as they turn any template.
+
+Each line's $r$, $\vartheta$ and $\varphi$ refine as absolute parameters, the
+line's `r`, `angle` and `dihedral` under the body's `zmatrix`. Their columns
+are exact. The six partials of {eq}`par-zmatrix-place` are in closed form, and
+the tangent $\partial\mathbf{Z}/\partial\boldsymbol{\zeta}$ is carried forward
+line by line, each line taking its own column plus the chain through its three
+reference lines. The bond, angle and dihedral of a line's own atom are its
+internals, so each carries that internal's esd.
+
+A ring needs a tree. A Z-matrix places each atom from one parent, so the bonds
+of a ring that the tree leaves out are not internals, and a free internal in
+the ring moves them. Lengthening a tree bond moves its child atom and every
+line placed from it, so the closure bond changes too.
+`zmatrix_body_from_atoms` takes the tree as an argument and never perceives
+it, because the choice decides which bond each refined length describes.
+A stage refuses at its start a free internal the construction cannot carry,
+and names the body and the line. Among the refused cases are a dihedral on a
+line whose angle is exactly 0° or 180°, where the dihedral moves nothing, and
+an angle over a collinear $B$, $C$, $D$. So are an internal of a riding
+hydrogen, an internal that moves only dummy points, and a dihedral beside a
+free named torsion about the same bond, whatever atoms each moves.
 
 ## Distortion-mode amplitudes
 
@@ -663,9 +737,14 @@ coordinates and any such pair is named (`RESTRAINT_PAIRS_STALE`). A contact
 already inside $d_{\min}$ where the run started, such as a bonded pair the
 caller left out of the list, is not named: it did not drift in.
 
-By default the list has no row between two atoms of one copy of a rigid body,
-and the search at plan end always skips those pairs. A rigid body keeps the
-distances of its template, so such a row could never change. A declared
+By default the list has no row between two atoms of one molecule of a rigid
+body, and the search at plan end always skips those pairs. The molecule is the
+body's stored atoms. A body whose origin sits on a special position lists one
+atom per image under the origin's site group, and the space group places the
+rest, so its molecule also holds those images. For a body disordered across
+its site, the images are its other orientations, which are never present
+beside it. A rigid body keeps the distances of its template, so such a row
+could never change. A declared
 torsion breaks that. It turns part of the body about a bond, and two atoms on
 either side of the bond can come together. Contacts inside the molecule are
 then not checked, except by a row written for that pair. A run in

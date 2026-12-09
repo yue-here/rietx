@@ -40,11 +40,14 @@ export interface SeriesSettings {
 }
 
 /** Where the staged members disagree, as `GuiSession._series_agreement`
- *  serves it (task 11): each fact's values, the commonest first. */
+ *  serves it (task 11): each fact's values, the commonest first; and each
+ *  member no fit can use, with why (no channel left in the fitted range, or
+ *  every count there zero). */
 export interface SeriesAgreement {
   differs: { what: "range" | "step" | "wavelength";
              values: { value: number | string | [number, number]; patterns: number[] }[] }[];
   common_range: [number, number] | null;
+  unusable?: { pattern: number; why: "range" | "counts" }[];
 }
 
 export interface SeriesSetup {
@@ -66,6 +69,9 @@ export interface SeriesSetup {
   first_fit?: FirstFit;
   /** where the members disagree on range, step or wavelength (task 11) */
   agreement?: SeriesAgreement | null;
+  /** the header coordinate no file took, since every file states one value
+   *  (WP-2243 Q11, `GuiSession._header_note`) */
+  header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

@@ -9,9 +9,13 @@ The decision funnel (WP-2238) works in three steps:
    decide the call. Then settle it on that ground and name the ground.
 2. A trigger may send the call to the maintainer. The general triggers are in his own
    instructions file. The triggers this project adds are in § Triggers below.
-3. Otherwise settle it. A fresh agent checks the batch blind, and he sees one checked call
-   in ten. Each call a reviewer could have made the other way is listed under
-   **Settled for you**.
+3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
+   call's evidence and options, never your pick. Where that type is not registered, a
+   general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the two picks
+   differ, the checker's reason decides. A fact the author missed, such as a stale premise,
+   a ruling or a trigger, makes the author adopt the checker's pick and record both. Picks
+   that differ only in judgement go to him. He sees one checked call in ten. Each call a reviewer could have made the other way is listed under
+   **Settled for you**, with the options the check weighed.
 
 A ruling about one WP's own options stays in that WP. When a ruling becomes a design rule or a
 CLAUDE.md rule, its entry here moves to § Promoted as a one-line pointer.
@@ -66,6 +70,10 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
   so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
+- **2026-12-04, Yue.** The intensity basis a GSAS `ESD` bank implies (#1980) is Mike's
+  call, because the reader is a time-of-flight one: "send this to mike if it's ToF". This
+  case alone goes to Mike. Other time-of-flight calls still go to Yue, who ruled #1978 and
+  #1982 himself the same day. Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -141,6 +149,17 @@ Claude, and listed under **Settled for you**.
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
 
+- **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
+  package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
+  be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
+  a file ("Imported only"), and a fix set in rietx holds through any plan. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+- **2026-12-07, Yue.** The package does not guess where an extra parameter joins a plan: "if
+  people want different parameters in a plan, they should make a new plan rather than us
+  assuming for them where freeing that parameter goes". A request the plan cannot honour is
+  refused, naming the fix. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+
 ### Names and stored files
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
@@ -159,6 +178,15 @@ Claude, and listed under **Settled for you**.
   modes contradict its parent cell fails to open. Whether that is a precedent was not said.
   Source: [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
+- **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
+  for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
+  `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
+  the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
+  [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
+- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
+  file of any shape is known: "Go with your lean". The GSAS `ESD` reader's silent read of a
+  value out of its columns becomes a refusal in the same shape (Rule 5, *Convention*).
+  Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
@@ -173,6 +201,14 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-08, Yue.** A call whose brief rates it minor never amends
+  [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
+  our core design rules". Where only an amendment admits an option, the option that leaves
+  the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
+  WP-2308's tier question. Source:
+  [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
+- **2026-12-04, Yue.** When the blind checker's pick differs from the author's, the call is
+  settled "by reason" (funnel step 3). Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
   (recorded here)

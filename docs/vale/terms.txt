@@ -180,6 +180,7 @@ Altomare
 Armijo
 Avrami
 Bergmann
+Biometrika
 Borda
 Brentano
 Brindley
@@ -208,6 +209,7 @@ Jacobian
 Jacobians
 Jorgensen
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -421,4 +423,5 @@ Yue
 Dal
 Negro
 Ungaretti
+Uurtio
 ZrBeSi

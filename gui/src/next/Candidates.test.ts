@@ -30,7 +30,7 @@ const cand = (a: number, c: number, over: Partial<Candidate> = {}): Candidate =>
   lattice_group: "P6/mmm", volume: 0.866 * a * a * c, n_indexed: 18, n_lines: 20,
   fom: [{ name: "m20", value: 41.25, n_lines: 20, blind_spot: "" }], found_by: ["svd"],
   confidence: "low", confidence_caveats: [], ambiguity: [],
-  lebail: { rwp: 0.183, predicted_but_absent: 34, n_reflections: 200, status: "ok",
+  pawley: { rwp: 0.183, predicted_but_absent: 34, n_reflections: 200, status: "ok",
             absent_source: "line_screen", n_lines_screened: 189 },
   diagnostics: [], ...over,
 });
@@ -287,7 +287,7 @@ describe("the Judge step", () => {
     const heads = () => [...document.querySelectorAll(".steppane:not(.gone) h3")].map(text);
     expect(heads()).toContain("Le Bail check");
     answer = { ...answer, result: { ...answer.result, candidates: answer.result.candidates.map(
-      (c: any) => ({ ...c, lebail: { ...c.lebail, mode: "pawley" } })) } };
+      (c: any) => ({ ...c, pawley: { ...c.pawley, mode: "pawley" } })) } };
     app.ran("index");
     await settle();
     app.judge(0);
@@ -340,9 +340,9 @@ describe("the Judge step", () => {
     const failed = { rwp: Infinity, predicted_but_absent: null, unmatched_observed: null,
       n_reflections: 0, status: "failed", mode: "pawley" as const,
       diagnostics: [{ level: "warning", code: "INDEX_VALIDATION_FAILED",
-        message: "The whole-pattern validation of cubic P m -3 m raised ValueError." }] };
+        message: "The Pawley validation of cubic P m -3 m raised ValueError." }] };
     answer = { ...answered, result: { ...answered.result, candidates: [
-      cand(9.375, 6.89, { lebail: failed }), cand(9.375, 6.89)] } };
+      cand(9.375, 6.89, { pawley: failed }), cand(9.375, 6.89)] } };
     await boot({ step: 3 });
     app.judge(0);
     await settle();
