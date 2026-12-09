@@ -78,7 +78,9 @@ EDGE_WIDTHS_DEG = (1.0, 3.0)
 
 #: A channel is on a peak where the model's net line stands at least this
 #: many σ: there a line-shape error of the line's own size can show in the
-#: residual.  One σ, the counting noise's own unit.
+#: residual.  One σ, the counting noise's own unit.  *(Chosen: WP-2074,
+#: 2026-12-09 — Layer 0's tick regions read SRM 660c's on-line window 37 %
+#: on peak where #1215 measured 100 %)*
 ON_PEAK_NET_SIGMA = 1.0
 
 #: The quantile of the white-noise null printed beside each scale's largest
@@ -142,8 +144,9 @@ class ScanFeature(Base):
     percent_of_background: float | None = None
     #: share of the window's channels where the model's net line (y_calc −
     #: y_background) stands at least ``ON_PEAK_NET_SIGMA`` σ: near 1 the
-    #: window is on peaks, and its percent of the background is the wrong unit
-    on_peak_share: float
+    #: window is on peaks, and its percent of the background is the wrong unit;
+    #: ``None`` where the result carries no background, so no net line exists
+    on_peak_share: float | None = None
 
 
 class ScanScale(Base):
@@ -252,7 +255,9 @@ class ReplicaScan(Base):
     n_below_level: int = 0
     #: P(X ≥ n_below_level) for X ~ Binomial(len(lines), REPLICA_COUNT_LEVEL)
     binomial_p: float | None = None
-    #: tick groups left out: not isolated, under the floor, or no width measured
+    #: tick groups left out: not isolated, under the floor, no width measured,
+    #: or centred in or windowed across an excluded region; a phase without
+    #: ``tick_hkl`` cannot be grouped and counts each of its ticks
     n_skipped: int = 0
 
 
@@ -291,9 +296,10 @@ def fitted_runs(tt: np.ndarray) -> list[tuple[int, int]]:
     return [(a, b) for a, b in zip(edges[:-1], edges[1:]) if b > a]
 
 
-def _on_peak(y_calc: np.ndarray, bkg: np.ndarray | None, sigma: np.ndarray) -> np.ndarray:
+def _on_peak(y_calc: np.ndarray, bkg: np.ndarray | None,
+             sigma: np.ndarray) -> np.ndarray | None:
     if bkg is None:
-        return np.zeros(y_calc.size, dtype=bool)
+        return None
     return (y_calc - bkg) >= ON_PEAK_NET_SIGMA * sigma
 
 
@@ -308,7 +314,8 @@ def _feature(tt, resid, z, bkg, on_peak, a, b) -> ScanFeature:
     return ScanFeature(two_theta_min=float(tt[a]), two_theta_max=float(tt[b - 1]),
                        n_points=n, sum_z=float(z[a:b].sum() / math.sqrt(n)),
                        mean_residual=mean, percent_of_background=pct,
-                       on_peak_share=float(on_peak[a:b].mean()))
+                       on_peak_share=(float(on_peak[a:b].mean())
+                                      if on_peak is not None else None))
 
 
 def _window_points(tt: np.ndarray, a: int, b: int, width: float) -> int:
@@ -381,6 +388,10 @@ def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG
     A window mostly on peaks is a line-shape misfit, and its percent of the
     background is the wrong unit there.  Constant-wavelength fits only.
     """
+    for name, widths in (("scales_deg", scales_deg), ("edge_widths_deg", edge_widths_deg)):
+        if any(not (math.isfinite(w) and w > 0.0) for w in widths):
+            raise ValueError(f"coherent_residual: every {name} width must be a positive "
+                             f"number of degrees 2θ; got {tuple(widths)}")
     tt, y_obs, y_calc, bkg, sigma = _arrays(result, "coherent_residual")
     resid = y_obs - y_calc
     z = resid / sigma
@@ -424,6 +435,8 @@ def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG
     stats = getattr(result, "statistics", None)
     n_free = getattr(stats, "n_free_parameters", None)
     dof = n - n_free if n_free is not None else None
+    if dof is not None and dof <= 0:
+        dof = None                     # no positive N − P: divide by N, no null spread
     pair = np.ones(n - 1, dtype=bool)
     for a, b in runs[1:]:
         pair[a - 1] = False            # never difference across an excluded gap
@@ -433,7 +446,7 @@ def coherent_residual(result, *, scales_deg: tuple[float, ...] = SCAN_SCALES_DEG
         scales=scales, edges=edges, n_points=n,
         sum_z=float(z.sum() / math.sqrt(n)), sum_z_counts_offset=offset,
         chi2_reduced=float(z @ z / dof) if dof else float(z @ z / n),
-        chi2_reduced_null_sd=math.sqrt(2.0 / dof) if dof and dof > 0 else None,
+        chi2_reduced_null_sd=math.sqrt(2.0 / dof) if dof else None,
         durbin_watson=float(d @ d / (z @ z)) if z @ z > 0 else None,
         durbin_watson_null_sd=2.0 / math.sqrt(n))
 
@@ -473,7 +486,8 @@ def background_bulge(result) -> BackgroundBulge:
     its full width at half that excess, and its counts as a share of the
     background's.  A feature narrower than ``HUMP_MIN_WIDTH_MULT`` times the
     FWHM of the nearest line is counted in ``n_narrow`` and left out, so a
-    measured blank's counting noise does not read as a bulge.
+    measured blank's counting noise does not read as a bulge.  A result
+    with no ticks has no line width to compare, so every feature is kept.
 
     A shape fact about the fitted curve, with no null: a broad hump the
     background absorbed (an amorphous component, a capillary's scattering)
@@ -481,7 +495,11 @@ def background_bulge(result) -> BackgroundBulge:
     features are part of that curve and read here too: on 11-BM Si 640c with
     the empty Kapton capillary held, the halo at 5.1° reads 184 % above the
     hull and 0.59° wide, about sixty line widths, while five spikes of the
-    blank's noise, 0.001-0.004° wide, are counted narrow (WP-2074).  Raises
+    blank's noise, 0.001-0.004° wide, are counted narrow (WP-2074).  One
+    blind spot: a feature is read from its stretch's highest point, so a
+    sharp line sitting on a broad hump takes the reading, and a tall one
+    hides the hump as narrow (a 30-count halo under a 100-count line reads
+    no feature; WP-2074 keeps the fix open).  Raises
     where the result carries no background curve.
     """
     tt, _, y_calc, bkg, _ = _arrays(result, "background_bulge")
@@ -538,7 +556,11 @@ def _bh(p: np.ndarray) -> np.ndarray:
 
 
 def _binom_sf(k: int, n: int, p: float) -> float:
-    return float(sum(math.comb(n, j) * p ** j * (1 - p) ** (n - j) for j in range(k, n + 1)))
+    """P(X ≥ k) for X ~ Binomial(n, p); scipy's, since an open-coded sum
+    overflows a float at ``math.comb(n, n/2)`` from n ≈ 1030 lines."""
+    from scipy.stats import binom
+
+    return float(binom.sf(k - 1, n, p))
 
 
 def _replica_line(tt, r, sigma, net, centre, fwhm, rng):
@@ -580,7 +602,8 @@ def replica_scan(result) -> ReplicaScan:
 
     A line is scanned when it is the shortest-wavelength image of its
     reflection, no other reflection's tick lies within
-    ``REPLICA_WINDOW_FWHM`` of its FWHMs, and its net calculated peak
+    ``REPLICA_WINDOW_FWHM`` of its FWHMs, that window lies inside one fitted
+    run (no excluded region in it or under the line), and its net calculated peak
     stands ``REPLICA_LINE_FLOOR_SIGMA`` σ above the background.  Within that
     window the residual is regressed, weighted by 1/σ, on the model's own net
     curve P (its other emission lines included), P′ and a linear baseline,
@@ -608,6 +631,10 @@ def replica_scan(result) -> ReplicaScan:
     hkls = getattr(result, "tick_hkl", None) or {}
     every = [(ph, i, float(t)) for ph, v in ticks.items() for i, t in enumerate(v)]
     all_pos = np.array([t for _, _, t in every])
+    run_of = np.empty(tt.size, dtype=np.intp)
+    runs = fitted_runs(tt)
+    for j, (a, b) in enumerate(runs):
+        run_of[a:b] = j
     rng = np.random.default_rng(2074)
     found, skipped = [], 0
     for ph, pos in ticks.items():
@@ -623,8 +650,12 @@ def replica_scan(result) -> ReplicaScan:
             centre = float(pos[group[0]])
             if not (tt[0] <= centre <= tt[-1]):
                 continue
-            fwhm = _local_fwhm(tt, net, centre)
             k = int(np.argmin(np.abs(tt - centre)))
+            a_run, b_run = runs[run_of[k]]
+            if not (tt[a_run] <= centre <= tt[b_run - 1]):
+                skipped += 1           # the line's centre is in an excluded region
+                continue
+            fwhm = _local_fwhm(tt, net, centre)
             peak = float(net[k] / sigma[k])
             if fwhm is None or peak < REPLICA_LINE_FLOOR_SIGMA:
                 skipped += 1
@@ -636,6 +667,12 @@ def replica_scan(result) -> ReplicaScan:
             near = np.abs(all_pos - centre) <= REPLICA_WINDOW_FWHM * fwhm
             if any(near[j] and (e[0], e[1]) not in own for j, e in enumerate(every)):
                 skipped += 1
+                continue
+            half = REPLICA_WINDOW_FWHM * fwhm
+            lo_i = int(np.searchsorted(tt, centre - half, side="left"))
+            hi_i = int(np.searchsorted(tt, centre + half, side="right")) - 1
+            if run_of[lo_i] != run_of[hi_i]:
+                skipped += 1           # the window spans an excluded region
                 continue
             got = _replica_line(tt, r, sigma, net, centre, fwhm, rng)
             if got is None:

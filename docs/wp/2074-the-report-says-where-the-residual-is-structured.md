@@ -135,6 +135,10 @@ as rows later.
 - [x] Bulge: `rietx.report.background_bulge`. The width skip measured on 11-BM Si 640c with
       the Kapton blank held: the blank's noise spikes are skipped, its halo is reported.
 - [x] Replica scan on isolated lines: `rietx.report.replica_scan`; blind spots in the docstring.
+- [ ] The bulge under a sharp line: `background_bulge` reads each hull stretch from its
+      highest point, so a line on a broad hump takes the reading or hides it (review
+      finding, 2026-12-09). A grey opening at `HUMP_MIN_WIDTH_MULT` line widths before
+      the hull is one fix; it changes what `n_narrow` counts.
 - [ ] `split_lines(result, lines=, calibrant=)`: open. A calibrant comparison runs today as
       `replica_scan` on both fits; the refit, the per-family table and the name wait for a case.
 - [ ] Gated: `stack_residuals` over a series (#1218 S1), only after a planted broad-overshoot

@@ -286,7 +286,7 @@ def test_a_planted_copy_is_found_on_its_side_and_sized(kind):
     assert r.binomial_p < 1e-6
 
 
-def test_the_readings_on_a_plot(tmp_path):
+def test_the_readings_on_a_plot():
     """The planted hump and copy drawn, for the eye (tests/output/)."""
     mpl = pytest.importorskip("matplotlib")
     mpl.use("Agg")
@@ -376,3 +376,33 @@ def test_the_readings_on_public_standards(key):
     ax[1].set_ylabel("Δ/σ")
     fig.savefig(OUT / f"residual_structure_{key}.png", dpi=120)
     plt.close(fig)
+
+
+# -- edge cases ------------------------------------------------------------
+
+def test_the_binomial_tail_holds_past_a_thousand_lines():
+    """An open-coded sum overflowed a float at math.comb(n, n/2), n ≈ 1030."""
+    from rietx.report.residual_structure import _binom_sf
+
+    assert _binom_sf(0, 2000, 0.01) == pytest.approx(1.0)
+    assert 0.0 < _binom_sf(20, 2000, 0.01) < 1.0
+
+
+def test_a_line_centred_in_an_excluded_region_is_not_scanned():
+    """A line whose centre an exclusion removed leaves only one flank: it is
+    skipped, never read on the flank."""
+    tt, bkg, net, ticks, hkl, planted = _family("A")
+    y = np.random.default_rng(0).poisson(bkg + planted).astype(float)
+    sig = np.sqrt(bkg + planted)
+    whole = replica_scan(_result(tt, y, bkg + net, bkg, ticks, hkl, sigma=sig))
+    c = whole.lines[3].two_theta
+    keep = ~((tt > c - 0.02) & (tt < c + 0.3))
+    cut = replica_scan(_result(tt[keep], y[keep], (bkg + net)[keep], bkg[keep],
+                               ticks, hkl, sigma=sig[keep]))
+    assert all(abs(ln.two_theta - c) > 1e-6 for ln in cut.lines)
+    assert cut.n_skipped > whole.n_skipped
+
+
+def test_the_scan_refuses_a_width_that_is_not_positive():
+    with pytest.raises(ValueError, match="scales_deg"):
+        coherent_residual(_exact("A", 0), scales_deg=(0.0, 1.0))
