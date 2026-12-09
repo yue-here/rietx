@@ -140,6 +140,13 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-08, from [2347](2347-a-cost-grows-no-faster-than-its-problem.md):
+  `_partition_into_child_orbits` is O(N²) in Python.** WP-2347's scaling audit
+  (inventory row B6) timed `crystallography/magnetic/supercell.py`'s partition
+  at 0.57, 2.0 and 6.2 s for 240, 480 and 960 entries, with the same shape
+  near lines 1038, 1069, 1133 and 1725. A dict keyed by the rounded wrapped
+  position makes it linear. Nothing is filed for it: it is a cost on a large
+  child cell, recorded here for whoever next works on the supercell.
 - **2026-12-08, from [2308](2308-the-extinction-symbols-against-published-space-groups.md):
   the Moussa question is not settled by WP-2308's.** WP-2308 brought the maintainer whether a
   published space group from another specimen validates under Rule 2. A blind check found

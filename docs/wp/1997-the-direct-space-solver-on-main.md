@@ -84,6 +84,12 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-09, from WP-2343 (pore content).** A `FreeSite` on a position with no free
+  coordinate is held by the search (`solve/moves.py:262`), so a pore centre on such a
+  position already enters the solve cost as fixed content, at the occupancy and B declared.
+  A pore centre on a position with a free coordinate has no way to be held, and its
+  occupancy and B never refine during a search. Whether either matters waits on Yue's
+  choice of form in WP-2343. Nothing to do until the ruling.
 - **2026-12-08, from the issue triage: four solver defects, each reproduced at
   `be05e4760`** (macOS arm64, `[dev]`, the issues' own synthetic scripts, numbers
   matching the issues to every printed digit). All four should be fixed before
