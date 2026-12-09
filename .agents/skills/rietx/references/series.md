@@ -42,22 +42,9 @@ or the trajectory is a fiction made of good fits.
 
 What an operator must know, all measured:
 
-- **Chaining is worth ~3x in iterations, not in accuracy.**  On the eight
-  round-robin sample-1 mixtures: 1826 iterations unchained, 627 chained,
-  weight fractions within 0.15 wt %.  It makes a long series affordable,
-  never a fit better.
-- **What licenses a chain is physical continuity, and a *tray* has none**.  Chaining
-  eight ex-situ YBaCo₄O₇ specimens that shared only a method *created* the
-  disagreement it was then used to measure: refitting them as independent cold
-  points shrank the referenced pattern's Rwp gap by **13×** and its cell-*a* gap
-  by **12×**, and what had been recorded as
-  that campaign's largest cell-*a* disagreement with TOPAS was the chain's own
-  artefact.  Warm chaining is ~10x cheaper per pattern (**0.16 s against
-  1.82 s** measured on one series), and on specimens with no physical ordering
-  that is the wrong saving.  Inside a *genuine* ramp the same test is worth
-  running step by step rather than once: on that series a different, larger
-  jump survived having no chain, so that one was real — chaining artefacts are
-  established or refuted transition by transition.
+- **Chain only patterns with physical continuity.**  A chain saves iterations,
+  never accuracy.  On a tray of unrelated specimens it manufactures steps and
+  agreement: fit those cold.
 - **An equation across the patterns is a joint fit, not a line through a
   chain**:
   `rx.refine_joint(..., coordinates=, variables=,
@@ -83,28 +70,13 @@ What an operator must know, all measured:
   `entry.rung` says which one produced the values and `entry.rungs_tried` says
   what else was tried; `entry.reseeded` still means only the cold rung won, so
   a `"warm_staged"` point is one whose chain is unbroken.  **A collapse every
-  pattern shares is not caught**: the median rises with it.  With a plan that
-  frees U, V and W (`lab_bragg_brentano`), `"single"` settled 1.04-1.29× above
-  `"stages"` in Rwp on every round-robin mixture after the first with no
-  reseed, from both a direct and a Le Bail first fit; what named it was
-  `RESOLUTION_UNCONSTRAINED` on U, V and W in `series.code_counts`
-  (6-7 of 8, none under `"stages"`), while the U/V correlation row appeared
-  from one start only (Measured: WP-1469, issue #475).  Read those counts, and
-  refit two or three patterns cold; with a width-freeing plan `"stages"` cost
-  1.2-1.6× the collapsed chain's wall clock.
+  pattern shares is not caught.**  With a plan that frees U, V and W, `"single"` can
+  settle above `"stages"` on every pattern.  Read `RESOLUTION_UNCONSTRAINED` in
+  `series.code_counts`, and refit two or three patterns cold.
 - **A pattern that no rung recovers is quarantined, not merely flagged**
   (`SEQUENTIAL_UNRECOVERED`): diverged, or converged under an `error` code.  It
   seeds no successor and its Rwp is left out of the median, so one failure
   cannot propagate down the chain, but reading its parameters is on you.
-- **A closing `stage_start` with no `stage_end` for minutes is a runaway
-  being polished.**  Only a plan that asks for a closing stage has one (off
-  by default since 1.13), and so does a Pawley series that carries intensities.  The closing stage rebuilds the model at the answer it is
-  handed, so a runaway axial ratio or width gives it windows as wide as the
-  pattern.  Refit with `closing_window_tol=None` and say the numbers came
-  without the closing stage (up to 0.97 esd on lab answers).  *(Hypothesis:
-  the one measured trigger, cpd-1b at `axial_sl` 557.8 on 1.10.0, is gone
-  since the last declared stage converges (WP-2045); a runaway the stage
-  converges to would still do it.)*
 - **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.**
   `vary=False` on the models does not fix it, since the plan frees it again.
   The hold keeps the value your models carry on every rung, the cold one too,
@@ -152,48 +124,13 @@ What an operator must know, all measured:
   costs.  Where they split, quote at each pattern the chain `lower`
   names, unless the two `*_n_free` differ.  Run it on any trajectory you
   publish: it alone separates a measurement from an ordering artefact.
-- **But forward/backward *agreement* is not evidence of correctness**, and the
-  two failures it cannot see were both measured.  A flat degenerate band
-  reproduces the same wrong answer in both directions — **|Δweight| median
-  0.000, max 0.030, 0 of 35 patterns disagreeing by more than 5 pp** on a
-  construction that was physically wrong — because the check compares two
-  paths, not two basins.  And a gap past 3σ is not the signal: one tranche
-  had such gaps on all four series, and the single chain actually sitting in a
-  wrong basin was localised by **σ magnitude** (98.9σ and 84.4σ on the scales
-  the QPA is built from, against ≤8.8σ everywhere else).  Read what the top
-  rows are before reading physics into them: two of the largest gaps measured
-  anywhere — **81.5σ** for *a* and
-  *b* exchanging in `Fddd` and **15.8σ** for *a* and *c* in `Pnma` — are
-  degenerate axis relabellings, and the largest on
-  another run (16.6σ) was a *held* cell reaching the pattern with two different
-  held histories, which is bookkeeping rather than two measurements.
-- **`SEQUENTIAL_RESEED` is not the net for a wrong basin.**  Its trigger is
-  a warm fit that diverged, raised or carries an `error` code (an Rwp fence only if you pass
-  `reseed_factor`), and a polymorph swap converges.  Tested on 20 such
-  patterns under the old 1.25× Rwp fence it fired **0 times**; where it fired
-  it worked, 6 firings elsewhere in the same run all keeping the chain out of
-  the disagreement set.  A wrong basin at
-  negligible Rwp cost is the case for `direction="both"` and for cold refits,
-  not for the reseed ladder.
-- **The `SEQUENTIAL_*` codes live on `SeriesResult.diagnostics`, one level up
-  from the entries.**  Reading `entry.diagnostics` for them returns zero on
-  every series, which presents as a clean run rather than as a lookup in the
-  wrong place — it cost one operator a full re-run of the chain stage for nine
-  series, caught only by distrusting a suspiciously flat all-zero result.
-  Per-entry diagnostics are real and carry every per-pattern occurrence; the
-  rollups are not among them.
-- **Small gaps are a clean bill only with no `SEQUENTIAL_PATH_CHECK_NOT_RUN`
-  or `SEQUENTIAL_PATH_CHECK_INCOMPLETE` beside them.**  A series whose forward
-  pass completed all 125 patterns and whose **backward pass crashed** reported
-  zero findings, byte-for-byte what a clean series reports; now NOT_RUN
-  (`warning`) names the chain and the pattern it stopped on, and
-  `direction_gaps` is `None`.  INCOMPLETE (`info`) says it ran on less than
-  the series, naming the patterns one chain lacks or the paths no pattern could
-  judge.  *(Measured: issue #224's series C before WP-1333.)*  Both safety checks are also worth pricing up front: on one
-  series the backward pass was **43.9 %** of wall clock and the
-  `verify_steps` refits **15.1 %**, so **59 % of the run bought
-  assurance rather than answers** — the right trade for a trajectory you will
-  publish, the wrong one for a screen.
+- **Agreement between the two directions is not correctness.**  Both chains can
+  sit in one wrong basin, and a polymorph swap converges, so `SEQUENTIAL_RESEED`
+  does not fire on it either.  A huge gap can also be a relabelled axis or a held
+  cell.  Refit a sample of patterns cold: only that catches a wrong basin at
+  equal Rwp.
+- **The `SEQUENTIAL_*` codes are on `SeriesResult.diagnostics`, never on
+  `entry.diagnostics`.**
 - **One pattern that cannot be fitted costs that pattern, not the chain.**  A
   rung whose fit raises escalates like a diverged one, so a neighbour that
   converged into a runaway cell (every warm rung inherits it and the
@@ -227,41 +164,17 @@ What an operator must know, all measured:
   message as `PHASE_UNCONSTRAINED` about the step, and go to a cold refit sample
   rather than concluding the step was real.
 
-- **The check that covers both blind spots is a cold-refit sample, and it is
-  affordable.**  Neither `SEQUENTIAL_RESEED` (needs a fit that failed) nor
-  `direction="both"` (agrees in a degenerate band) sees a wrong basin at
-  negligible Rwp cost, and the audited job that did see it refitted **380
-  patterns cold against the chain and found 316 material disagreements, 29 of
-  them at |ΔRwp| ≤ 0.5 pp** — invisible to both.  Whole job, warm chain plus 380
-  cold refits plus 244 minority-geometry fits plus 2 reference fits, **57 minutes
-  single-threaded**.  Sample the chain cold; it is the only check here that
-  catches a cheap wrong basin.
 - **Pass `events=EventStream(path)` when you need a run record**: one log for
   the chain, its `stage_end` events carrying Rwp and `termination`.
   `rietx events <path>` reads it per run, re-runs into one path included
   ([`references/batch-operating.md`](batch-operating.md) § 9c.13).
   A phase switching fully in and out along the ramp is this file's *Is the
   transition first order?* section, not a batch row.
-- **A trajectory of phase fractions is a QPA question at every point of it, and
-  the background is what decides it.**  Fractions ride on scales, and an
-  over-flexible background biases scales silently while *improving* every
-  agreement index — which is why §4b's QPA row reads
-  `report.background.worst_absorption` before any statistic beside it.  Nothing
-  in `SeriesResult` repeats that check for you, and no `SEQUENTIAL_*` code can:
-  they compare each pattern against its neighbours, and a background too
-  flexible for the *specimen* is wrong in the same direction at every point, so
-  the trajectory it produces is smooth, self-consistent and false.  Measured on
-  a real 68-pattern reel: a 12-term cold fit put LT-ZrMo₂O₈ at **77.9 wt %**
-  when that phase is not present at all, Rwp 0.0821 against 0.0822 for the
-  correct answer, with a difference curve that looks fine; over the round the
-  absent phase took **40-96 wt %** at an Rwp within 0.01 of the right one.
-  Neither Rwp nor the plot separates them.  So read
-  `background.worst_absorption` per pattern — at least on the first, the last
-  and every flagged step — before quoting a fraction trajectory at all.  The
-  route is not `SeriesResult`, which carries summaries only, and not
-  `rx.refine_sequential`, which discards the per-pattern results: use the class
-  form, whose `results_` holds them.  `sr = rx.SequentialRefinement(structure,
-  instrument)`, `series = sr.fit(patterns, ...)`, then
+- **Check the background at every quoted point of a fraction trajectory.**  One too
+  flexible for the specimen gives a smooth, self-consistent, false curve, and no
+  `SEQUENTIAL_*` code can see it.  `SeriesResult` carries summaries only, so use
+  `sr = rx.SequentialRefinement(structure, instrument)`,
+  `series = sr.fit(patterns, ...)`, then
   `rx.build_report(sr.results_[i]).background.worst_absorption`.
 - **A step in a `qpa_trajectory` curve may be a change of basis, not of the
   specimen: check `basis_changes` before reading it.**  A phase with no line in
@@ -273,14 +186,8 @@ What an operator must know, all measured:
   middle two: corundum read 71.55, 72.94, 72.94, 71.55 % with no change in the
   specimen.)*
 
-Driving one: **wire `on_result=` before starting anything long.**  A
-pattern every rung of which raised costs that pattern under the default
-`on_error="carry"` (above), but `on_error="raise"` still ends the chain, and
-before WP-1333 one `LinAlgError` at pattern 217 of 531 took all 216 with it.
-On another job's **1846 `fit_start`/`fit_end` pairs the only exceptions were
-reflection-enumeration guards** on a runaway cell (`a = −347.644 Å`).
-`on_result=(index, result)` fires as each pattern lands; persisting there is
-the single highest-value line in a series driver.
+**Wire `on_result=(index, result)` before starting anything long, and persist each
+result there.**
 
 **`on_result` fires on the forward pass only, and so does `results_`.**  With
 `direction="both"` the backward chain is passed `None` for the callback, so
@@ -290,15 +197,12 @@ of them on one run.  The backward `SeriesResult` is on `.backward_` and on
 design, which matters most for exactly the check above, since
 `background.worst_absorption` is unreachable for the backward pass.
 
-**Turn history on explicitly — the two defaults disagree.**  `Refinement`'s
-`history` defaults to `True` and `SequentialRefinement`'s to **`False`**, and
-one harness silently lost the restorable per-pattern tree for **550 fits** by
-never passing it.  Here the path becomes a *directory* of one JSONL per pattern
-holding **more files than patterns**, because reseed retries write their own
-(291 files for 275 patterns) — so file count is not a completion check.
+**Pass `history=` explicitly.**  `Refinement` defaults to `True` and
+`SequentialRefinement` to `False`.  The path is a directory with more files than
+patterns, since retries write their own.
 
 When the deliverable *is* the trajectory, print its deciding rows:
-`series.summary(deliverable="series")` — §4b's fourth row, and the two
+`series.summary(deliverable="series")` — §4b's trajectory row, and the two
 statements no diagnostic can make for you.
 
 ```python
@@ -329,48 +233,16 @@ shared `EventStream` instead (present on **637 of 637** payloads in one run).
 `SeriesEntry` carries no `stages`; `SequentialRefinement.results_` holds each
 fit's `StageResult.rwp`.
 
-Where `stage_reports=True` *does* apply — the single `Refinement.fit()` calls of a batch — it
-is expensive.  On the bundled NAC fixture it cost **4.7-5.7×** the same fit without it, with
-Rwp identical.  It was 7.1-8.3× on the same machine before WP-1335 cut the per-rung cost by
-about a third; every report field stayed byte-identical on the two fixtures measured.  The
-texture, strain and satellite analyses re-run at *every* stage, and the charge is per rung,
-so the multiple grows as fits get faster.  *(Measured: WP-1335, CPU seconds, seven rungs, a heavily loaded Mac.)*
-Sample it — the first fit, the last, anything you will plot — rather than setting it on every
-fit of a long run.
+`stage_reports=True` on a single `fit()` costs several times the fit, outside the
+stage spans (§ 9c.11).  Sample it.
 
-That cost sits **outside** the stage brackets: Σ(`stage_start`→`stage_end`) was 11 % of wall
-clock with stage reports on and 50 % off, unchanged at 0.225 s against 0.223 s (the solve
-alone), while `fit_start`→`fit_end` covers ~100 % either way, so take a fit's cost from that
-span (§ 9c.11), or read the rungs' own share off `fit_end`'s `stage_report_seconds`.
+## Leave the sample's widths free along a chain
 
-## Microstrain evolves along a chain — leave it free, or it lands in the fractions
-
-Hold the **instrument** profile after calibrating it once, and let the **per-phase** width
-terms refine per pattern (`series_sample_refine`).  That is not a stylistic preference: in an in-situ reaction, an
-electrochemical cycle or a temperature ramp, microstrain and domain size genuinely change
-along the series, and a chain that holds sample broadening fixed has nowhere to put that
-change.  It goes into whatever *is* free — usually the scales, and therefore the weight
-fractions, which is the one number such a run is normally for.  Measured on an 11-BM
-cryostat ramp, a phase's `lor_strain` rose 0.019° → ~0.11° toward low temperature,
-reproducibly and in both directions; a chain with that term pinned would have had to absorb
-the same intensity redistribution somewhere else.  What separates that from a width standing
-in for something missing is whether the fit keeps up.  Read each entry's
-`statistics.gof` beside the width's trajectory.  A width that grows while GoF rises with it
-may stand in for a missing component, but GoF also rises when the counts rise under a
-misfit that was already there.  One that grows at a flat GoF is this rule.  No code fires
-on either.
-
-The mirror-image mistake is a **numeric floor carried across instruments**.  A microstrain or
-size floor is a hedge against the term collapsing to zero and capturing no broadening at all,
-and it has to be re-derived from the peak widths of the data in front of you.  A 0.02° floor
-that behaved well on lab Cu Kα data was reused on 11-BM, where the instrumental width is one
-to two orders of magnitude smaller; it pinned `lor_size` **and** `lor_strain` to the bound on
-every pattern of a series and inflated Rwp 3–4× (0.546 with the floor, 0.148 without, same
-pattern and seed), while `BOUND_HIT` fired on the width paths on essentially every fit.  The
-package's own suggested remedy for the resulting misfit — free `instrument.profile.u` — did
-not help (0.546 → 0.544).  So: measure the FWHM of two or three strong isolated peaks off the
-**observed** data, keep any floor well below the narrowest of them, and say which number you
-used and why.  A floor at or above the instrumental width is not a floor, it is the profile.
+Hold the **instrument** profile after calibrating it once, and let the per-phase
+widths refine per pattern (`series_sample_refine`).  Microstrain and domain size
+genuinely change along a ramp, and a width held fixed pushes that change into the
+scales and the fractions.  Derive any floor on a width from this instrument's own
+peaks, never from another's.
 
 ## A symmetry test that has not been run against a null is not yet a test
 
@@ -403,10 +275,10 @@ metric approaches the parent's, the two become one phase, and the weight split
 is unidentifiable **by construction**, which is exactly what
 `HIGH_CORRELATION` on the two scales reports (ρ ≈ −0.98 on **87 of 182**
 patterns, all of them above T_N). Read the symptom correctly: a candidate that
-is fully in (**ΔBIC ≈ −10⁴**) at the coldest scan, out (**+9.5, weight exactly
+is fully in (**ΔBIC ≈ +10⁴**) at the coldest scan, out (**−9.5, weight exactly
 0**) at the next, back at a third and gone at a fourth is a profile-shaping
 device switched on wherever the peak shape is imperfect, so **ΔBIC across a
-batch is not by itself a discriminator** even at −8 700 to −41 300 — only a
+batch is not by itself a discriminator** even at +8 700 to +41 300 — only a
 **distortion magnitude against a published value** separated them, and it
 agreed with the paper to ~1 %. The observable across a continuous transition
 is the order parameter, never the fraction. *(Measured: archive screening

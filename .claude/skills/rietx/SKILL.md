@@ -34,7 +34,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §7b-7f unknown phase: peaks, indexing, extinction | [indexing](references/diagnostics-indexing.md) |
 | §7j a magnetic code, a satellite, a moment | [magnetic](references/magnetic.md), [api-magnetic](references/api-magnetic.md) |
 | §7k TOF | [tof](references/tof.md), [api](references/api-tof.md) |
-| §4/4b the measurement behind a judging rule, before you override it | [judging](references/judging.md) |
+| §4/4b how to read the fields a judging rule names | [judging](references/judging.md) |
 | §6 something declined to answer | [abstention](references/abstention.md) |
 | §8 a result that makes no sense | [surprises](references/surprises.md) |
 | §9 the trajectory, and the history DAG | [history](references/history.md) |
@@ -66,7 +66,9 @@ Never subtract a background, because that breaks the weights. Co-refine one: `rx
 
 ## 2. The turn-on order
 
-Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). A preset plan does this; `rx.PLAN_INFO` describes each. A second `fit` of a converged model runs one stage (`refit="stages"` walks it). Leave a plan's order only when `ref.suggest(data)` (held parameters by Δχ², no fit) or a diagnostic names a better next group.
+**Before you free a parameter, and before you keep it, ask whether it is physically meaningful for this specimen and instrument**: what effect does it describe, and could that effect have this value? `ref.suggest(data)`, a t-ratio and ΔBIC say only whether the data respond to a parameter the model already has; they cannot see a missing phase, a wrong structure or an effect nobody declared. A better fit at an implausible value is absorbing another error, so hold that parameter and look for the error.
+
+Free parameters in groups, cumulatively, each group converged before the next (McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36). A preset plan does this; `rx.PLAN_INFO` describes each. A second `fit` of a converged model runs one stage (`refit="stages"` walks it).
 
 | Plan | When |
 |---|---|
@@ -77,8 +79,6 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
-1. **Free `W` before `U, V, X, Y`**, or the angular terms absorb the constant.
-2. **Free intensity corrections last** (PO, extinction, roughness), after the structure settles, or they absorb structure.
 3. **Free anisotropic strain inside the sample-broadening stage.** A Stephens block locks `lor_strain`, so later means fifteen coefficients turned on at once.
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check its cell against a structure (judging.md §2).
@@ -111,25 +111,25 @@ To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replace
 
 ## 4. Judging a fit
 
-Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; act on each warning it prints in full, then grep its code. Evidence: [judging](references/judging.md).
+Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; act on each warning it prints in full, then grep its code. The fields: [judging](references/judging.md).
 
 8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
 9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`.
 10. **Read `report.unmatched`.** `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is a modelled phase that is absent, or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
-13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat. Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
+13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat, unless its value is unphysical (§2). Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
 14. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `worst_absorption_path` say how much of a structural parameter the background can mimic. `off_region_chi2_reduced` and `off_region_durbin_watson` catch systematic misfit between the peaks, which rule 9 misses.
 15. **Then Rwp and GoF**, beside `background.rwp_background_subtracted`, which separates two fits of the same data.
 16. **Read R factors last.** `result.phase_agreement` (`r_bragg`, `r_f`) flatters any model, because I(obs) is partitioned by I(calc). Never cite R_B as evidence a correction helped, nor compare a trace phase's with the major's. Le Bail and Pawley have none.
 
-**Adding a parameter**: its t-ratio first, then ΔBIC at N/f² with f = `esd_inflation`; at raw N any χ² gain passes. `rx.report.compare_freed(restricted, full)` returns both. **Against another code**: adopt its file's wavelengths, refined set, held parameters and excluded regions, match the channel count, then compare.
+**Adding a parameter**: §2's question first. Then `rx.report.compare_freed(restricted, full)` says whether the data measure it. **Against another code**: adopt its file's wavelengths, refined set, held parameters and excluded regions, match the channel count, then compare.
 
 ---
 
 ## 4b. Declare the deliverable
 
-Non-ideal data moves no bar. It changes which rows decide. Declare the deliverable and read its rows with `ref.summary(deliverable=…)`, or `SeriesResult.summary(deliverable="series")` for a chain.
+`ref.summary(deliverable=…)` prints these rows; a chain has `SeriesResult.summary(deliverable="series")`.
 
 | Deliverable | Rows that decide it | Stop when |
 |---|---|---|
@@ -147,8 +147,6 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 ---
 
 ## 6. Abstention
-
-The package declines rather than return a confident wrong singleton, and the refusal is the answer.
 
 17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`. `INDEX_ABSTAINED` lists candidates for inspection.
 18. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the usual first outcome: act on each candidate's refuting `confidence_caveats` first (§7c). Adopting an ungated cell is your stated decision, and a refinement checks it (§7d).
@@ -196,9 +194,9 @@ print(ref.summary(deliverable="structure", report=report))               # §4b
 
 22. every diagnostic is understood, and resolved or reported as a caveat;
 23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
-24. the next parameter group fails its t-ratio or ΔBIC at N/f² (§4), or trips a guard.
+24. no held parameter has both a physical reason to be free (§2) and data that measure it (§4).
 
-Whether Rwp is still falling decides neither way. These are the structure-grade conditions; §4b's last column gives the other deliverables' stops.
+§4b's last column gives the other deliverables' stops.
 
 **Report** the refined values with their esds, the unresolved diagnostics as systematics, the protocol you ran (plan, held parameters, excluded ranges, channel count) and `result.provenance`. Write files with `rx.write_refinement_cif` and `rx.write_qpa_table`.
 

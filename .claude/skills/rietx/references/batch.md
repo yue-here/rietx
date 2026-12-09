@@ -25,50 +25,6 @@ The archive is unpublished and ships in no wheel, so those rows cannot be
 reproduced from this repository; every number in them still comes from the log,
 and no scientific magnitude of any specimen in it appears in any row.*
 
-A batch is N separate `rx.Refinement` runs, or N branches of one history tree
-([`references/history.md`](history.md)), each a whole §1-§10 job with its own
-deliverable, stop rule and report. It is not `rx.refine_sequential` (§9b: each
-fit is warm-started from its neighbour, so the set has an order and its
-trajectory a path) and not `rx.refine_joint` (one joint residual over patterns
-that share structural parameters). What the body settles for one fit is
-settled here too and is not restated: the deliverable and its deciding rows
-(§4b), the three stop conditions (§10), abstention (§6). This file holds what
-a comparison, an aggregate or a trust judgement needs once the fits already
-exist; running the batch that produced them is
-[`references/batch-operating.md`](batch-operating.md).
-
-## Writing a row
-
-A row is a rule an operator of a batch needs and a single fit never does, with
-the measurement that produced it. Ask first whether it is about deciding what
-a batch's fits show or about running the batch itself — the latter belongs in
-`batch-operating.md` instead. From a run's logs the form is: the rule as
-one imperative sentence in bold, numbered `9c.N`; what was measured — the
-dataset or episode, N, the number that decides — in two to four sentences;
-then the tag. `(Measured: …)` names the run. Where the run is in this
-repository — a WP, an eval round, a dataset in `tests/data/README.md` — name
-it so a reader can go and look. Where it is not, name the **corpus** the file
-declares in its provenance line above, and name it the same way every time:
-the package has to be tested on data it cannot ship, so a row measured on data
-a reader cannot open is admitted, but it must be recognisable as one before
-the reader acts on it. Two things the private case does not relax. Every
-number still comes from the log, and anything the log does not decide is a
-`Hypothesis` row: unverifiable is not a licence to be vaguer. And a scientific
-magnitude derived from unpublished data stays out. The line is what the row is
-about: what the *run* did may be quoted — counts, rates, wall clock, a ratio of
-fit qualities, which is what the rows below are made of anyway — and what the
-*specimen* is may not: a cell, a phase fraction, a domain size, a transition
-temperature, and a ratio of two of those is still one of those. Quote the
-shape, or a published figure, instead, which is where the lesson was anyway.
-`(Hypothesis: …)` is for a
-rule the logs suggest but do not decide, and names what would decide it. A
-hypothesis row is not a weaker rule; it is an open question stated as one, and
-§6 applies to it — do not act on it as if it were measured. Before adding a
-row, ask whether it holds for one fit alone: if it does, it belongs in the
-body or in §8, not here. All rows sit under *The rows*, one after another,
-each closed by its tag; `tests/test_skill.py` refuses a row without one, and
-`CONTRIBUTING.md` § The agent skill has the sync step.
-
 ## The rows
 
 **9c.1 Declare each job's deliverable and stop rule before the batch starts,
@@ -120,7 +76,7 @@ same asymmetry appears in plan hygiene: restoring two Gaussian terms silently
 dropped from a copied plan moved one weight fraction by **0.09 in absolute
 terms** and Rwp by **0.04**, so a candidate compared against a copied
 predecessor is being compared against nothing in particular. *(Measured: archive screening campaign — the cubic-versus-rhombohedral NiO adjudication,
-whose ΔBIC −5553 for the richer model was real and reproducible while the
+whose ΔBIC +5553 for the richer model was real and reproducible while the
 interpretation was wrong, and its windowed Δχ²; the dropped Gaussian terms are
 from a low-temperature scan of a spinel series.)*
 

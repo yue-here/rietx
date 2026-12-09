@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-07 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn; #1657 and #1925 carried it into the code's prose); every task still open
+Milestone: generality · Status: 🔄 2026-12-09 — two ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first and about 11 000 words of evidence cut); the eval round and the row-by-row sort still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -244,6 +244,24 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-09** — a second slice, asked for by Yue: "the agent should most importantly consider
+  whether the parameters are physically meaningful", and "I'm more interested in removing stuff
+  than adding it As the idea is that as agentic reasoning becomes stronger, we won't have to hold
+  its hand as much."
+  *Done*: an Opus review of the whole skill, then its sure cuts. §2 of the body opens with the
+  physical question, in place of the `ref.suggest` sentence, the t-ratio and ΔBIC test and rules
+  1-2. The eight evidence-heavy references lose about 11 000 words: campaign counts, timings, fixed
+  defects and advice to package authors. Their directions stay. `history.md`'s example loop chose
+  the branch with the lowest Rwp, against rule 15; it now says to choose on physical values. ΔBIC's
+  sign was the reverse of the package's in `series.md` and `batch.md`.
+  *Not done*: the eval round this WP puts before any cut. No agent has run on the trimmed text.
+  *Left for a ruling*: about 3 800 words of contributed rows in the two batch files, `series.md`
+  and others, whose evidence is a private screening campaign. Rule 3 cuts a rule whose only
+  evidence is rietx's own test data, and does not say whether it reaches these.
+  *Settled by Claude* under the same message: rule 13 still adopts a swap's clear winner, now
+  "unless its value is unphysical".
+  *Next*: the ruling, then tasks 1 onward.
 
 - **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
   into the code's own prose, and this entry records both. The package now says in its

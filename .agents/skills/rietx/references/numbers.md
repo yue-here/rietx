@@ -4,21 +4,6 @@ Load it when a fit has converged and you are about to quote, compare or believe 
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
-This is the design premise of the package and the first thing that changes when
-the operator is an agent.
-
-A human judges a fit by looking at it, especially at peak-shape misfit. A
-vision model cannot do that reliably: frontier VLMs fail precise value
-extraction from dense plots (the CharXiv, ChartMuseum and ExChart benchmarks),
-and one PNG costs ~1000–1600 tokens — about the same as 50 regions of exact
-numbers. All three prior agentic Rietveld systems (AgentBuild, Rongzai,
-guillemot — the repository's `docs/DESIGN.md` § "Outputs & fit assessment"
-holds the survey) fed plot images to a VLM and all three report the same
-failure:
-*locally bad, globally fine* fits that the image hides.
-
-So:
-
 ```python
 report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2 veto
 ```
@@ -31,16 +16,9 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 - **Layer 2** — typed suggested actions from a closed enum, each with a
   confidence, a rationale, `alternatives`, and `vetoed_by`.
 
-The action vocabulary is closed (`ActionKind`, versioned by
-`report_thresholds_version`), and each kind is carried out one of three ways —
-`how`, quoted from the package's own recipe table (`report/apply.py`) and
-stamped on every emitted action as `SuggestedAction.execution` (WP-1106), so a
-JSON consumer reads it beside the numbers rather than from this table alone:
-**stage** (one `run_stage` over the action's globs), **index** (a search, not a
-stage), or **advice** (no verb — the note is the deliverable, and
-`parameter_paths` is empty *by design*, not by omission). The table is every
-member; emission conditions are the measured ones as of this writing and their
-moves are logged in the schema version history:
+The action vocabulary is closed (`ActionKind`). Each action's `execution` says how
+it is carried out: **stage** (one `run_stage` over its globs), **index** (a search
+over cells) or **advice** (`parameter_paths` is empty by design).
 
 | Kind | How | Emitted when | `parameter_paths` |
 |---|---|---|---|
@@ -63,35 +41,8 @@ moves are logged in the schema version history:
 | `reindex_or_recheck_cell` | index | validity-radius failures are widespread among the misfitting regions — and it survives abstention, where it matters most (§6) | `phases.*.cell.*`, but the verb is a search over cells, not a stage over parameters |
 | `collect_better_data` | advice | the abstention classifier read the fit as `resolution_limited` (§6) — the one state whose remedy is the beamline, emitted at 0.5 so the data-quality reading outranks a phantom-impurity call. Its rationale carries the fork the evidence cannot resolve: instrumental breadth means better data exists; specimen breadth (nanocrystallites) means no re-measurement helps and the remedy is fewer free parameters and restraints. A `PATTERN_UNDERSAMPLED`-conditioned emission was measured and rejected — every bundled synthetic fixture trips that diagnostic beside converged GoF ≈ 1.01 fits (WP-1106) | empty by design — no parameter can be freed when the pattern itself is the limit |
 
-**And read it at more than one state.** A report describes the state it was
-built at, and the state a staged plan finishes in is routinely the least
-informative one in the run: a compensated fit arrives somewhere that looks
-converged and suggests nothing, because a real error has been absorbed into
-whatever parameter the plan did free. Measured on the WP-1053 fixtures — a
-−0.02 mm sample displacement, which no `mccusker_default` stage frees — the
-final report reads Rwp 0.0137 with an **empty** action list, while the same
-plan's *first* stage names `refine_sample_displacement` at confidence 0.997.
-Nothing was hidden; only the last state was ever delivered. So take the
-trajectory (§9), and treat a rung's high-confidence action as evidence about
-the specimen even when the final report is silent.
-
-**And an esd is a number about one basin.** Every esd, and every Layer-1
-term's, is the curvature of χ² where the fit stopped. It cannot see a second
-basin at the same χ², and a trace phase's weight fraction is where one appears:
-its scale trades against its width until its peaks are background. 1.41 ± 0.65
-wt% was reported on a pattern that admitted 0 %, 1.5 % and 98.7 % within
-0.011 pp of Rwp. Before quoting a trace fraction, run
-`ref.profile_fraction(data, phase)` and read its range
-(`judging.md` § "a trace phase's esd describes one basin"). It is a scan,
-because nothing read at the converged point can see this.
-
-Images are secondary evidence. `plot_for_vlm()` exists and renders what VLMs
-*can* read (annotated multi-panel montage, worst regions auto-zoomed, Δ/σ panel,
-high contrast, never JPEG) — use it to sanity-check a conclusion you already
-reached from numbers, not to reach one. The Δ/σ panel is the literature's own
-recommendation for human plots too (Toby, 2024: the weighted difference shows
-the weighting, stops intense regions dominating with statistically
-insignificant deviations, and sits on an absolute scale with expectation 1).
+Use `plot_for_vlm()` to check a conclusion you already reached from numbers,
+never to reach one.
 
 **A polar group's origin along its axis is not measured.** In P 6₃ m c, P 4 m m,
 Pna2₁ and the other polar groups the whole structure can slide along the polar
@@ -122,24 +73,15 @@ a {hhh}/{h00} peak shift gave ΔBIC +25 and −30 % on 4.9 %. Issue #219 is the
 laboratory case.) Both fits must share channels, intensities and σ, or it
 raises.
 
-**A size read against another setup's profile is about 9 esd off, and nothing
-says so.** `load_instrument_profile` describes the slits, optics and
-wavelength its standard was measured with. Used on a sample from a setup with
-twice the W and X, or the reverse, the crystallite size came back 325.3(27) and
-281.5(21) Å against 300, with Rwp within 0.001 of the matched fit. Only the
-narrower profile left a trace: a Gaussian size of 1530(230) Å the sample did not
-have. Ask which setup a profile came from before quoting a size from it.
-(Measured: WP-1986, synthetic LaB₆ and CeO₂, `examples/guides/calibrate.py`.)
+**Ask which setup an instrument profile came from before you quote a size from
+it.** A profile from other slits or optics gives a wrong size at the same Rwp, and
+nothing warns.
 
-**Before a joint fit, fit each pattern alone and compare the cells.** A neutron
-wavelength declared 300 ppm short left that pattern's cell 293 ppm short. Held
-in the joint fit, it moved the shared a 2.6 esd and widened both corundum
-coordinates' esds past the X-ray pattern's own, with no finding. Hold the best
+**Before a joint fit, fit each pattern alone and compare the cells.** A wrong
+wavelength in one pattern moves the shared cell with no finding. Hold the best
 calibrated pattern's wavelength, free the other's
 (`pattern.1.instrument.source.lines.0.wavelength`), and read
-`WAVELENGTH_CALIBRATION` on `result.patterns[1].diagnostics`. (Measured:
-WP-1986, synthetic corundum, `examples/guides/joint.py`: +297.3 ppm recovered,
-5.1 ppm a esd.)
+`WAVELENGTH_CALIBRATION` on `result.patterns[1].diagnostics`.
 
 **Ask for a torsion before you change the model.** `result.geometry.torsions`
 holds the torsion angles over bonded chains, Klyne-Prelog's sign in
