@@ -92,6 +92,7 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 | `NodeAction.name` | `str` | `stage`, `edit_model`, `merge` | the stage's name; the edit's label, or `model edited`; the merge's label, or `merge n0005 (prefer theirs)` |
 | `NodeAction.turn_on` | `list[str]` | `stage`, `set_vary` | the globs the stage freed; the paths `set_vary` freed |
 | `NodeAction.turn_off` | `list[str]` | `set_vary` | the paths `set_vary` fixed |
+| `NodeAction.unset` | `list[str]` | `set_vary` | the paths `set_vary(paths, None)` returned to the plan |
 | `NodeAction.values` | `dict[str, float]` | `set_value` | the values `set_values` was called with |
 | `NodeAction.ties` | `dict[str, TieSpec]` | `set_tie` | the ties declared, by dependent path |
 | `NodeAction.untied` | `list[str]` | `set_tie` | the paths untied |

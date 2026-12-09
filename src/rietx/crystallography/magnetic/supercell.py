@@ -1199,7 +1199,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
                        ion: str | dict[str, str] | None = None,
                        g: float | dict[str, float] | None = None,
                        magnitude: float = 1.0,
-                       vary: bool = True, name: str | None = None,
+                       vary: bool | None = None, name: str | None = None,
                        parent_cell: bool | None = None
                        ) -> SupercellStatement:
     r"""The nuclear phase of ``parent`` restated in the magnetic cell of a k.

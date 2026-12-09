@@ -7031,6 +7031,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Empty when the stage declares no `turn_off`."
         ),
     ),
+    "StageResult.kept_by_setting": HelpEntry(
+        title="Kept by a setting",
+        description=(
+            "Paths this stage's `turn_off` patterns matched and left free, because the "
+            "parameter is set to refine (`vary=True` on the model). A parameter set to "
+            "refine is refined in every fit, so a plan's fix does not take it."
+        ),
+    ),
+    "StageResult.fixed_by_mode": HelpEntry(
+        title="Fixed by the mode",
+        description=(
+            "Paths set to refine (`vary=True` on the model) that this stage's intensity "
+            "mode fixed. Le Bail and Pawley fit no structure, so they fix every atom "
+            "row, the phase scale and texture whatever the setting says."
+        ),
+    ),
     "StageResult.unknown_paths": HelpEntry(
         title="Paths naming nothing",
         description=(

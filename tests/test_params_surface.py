@@ -272,7 +272,8 @@ def test_set_vary_without_history_still_edits():
 
 
 def _declaring_only(path):
-    """``perturbed_models`` with every model ``vary`` flag cleared but ``path``'s.
+    """``perturbed_models`` with every model ``vary`` setting cleared (``None``,
+    WP-2341) but ``path``'s, which is set to refine.
 
     ``path`` is a ``phases.…`` or ``instrument.…`` dot-path to a ``Parameter``.
     """
@@ -282,7 +283,7 @@ def _declaring_only(path):
 
     def clear(obj):
         if isinstance(obj, Parameter):
-            obj.vary = False
+            obj.vary = None
         elif isinstance(obj, BaseModel):
             for name in type(obj).model_fields:
                 clear(getattr(obj, name))
@@ -304,6 +305,14 @@ def _free(ref):
     return sorted(r.path for r in ref.parameters() if r.vary)
 
 
+#: ``Refinement.set_vary(path, False)`` fixes the working table only, while the
+#: model's ``vary=True`` frees the row again at the next build (WP-2341 A7,
+#: clause 3); task A8 makes the verb write the setting, and these pass again
+_A8_SET_VARY_WRITES_THE_SETTING = pytest.mark.xfail(
+    strict=True, reason="WP-2341 A8: set_vary does not yet write the model's setting")
+
+
+@_A8_SET_VARY_WRITES_THE_SETTING
 @pytest.mark.parametrize("also_free", [[], ["instrument.zero_shift"]],
                          ids=["the-last-free-path", "one-of-two"])
 def test_holding_a_model_declared_path_outlasts_the_next_set_vary(also_free):
@@ -329,6 +338,7 @@ def test_holding_a_model_declared_path_outlasts_the_next_set_vary(also_free):
     assert _free(ref) == sorted(["phases.0.scale", *also_free])
 
 
+@_A8_SET_VARY_WRITES_THE_SETTING
 def test_a_stage_after_holding_the_last_free_path_leaves_it_held(pattern):
     ref = rx.Refinement(*_declaring_only("phases.0.lor_size"), history=False)
     ref.set_vary(["phases.0.lor_size"], False)
@@ -363,6 +373,9 @@ def test_a_checkout_of_a_node_that_declared_nothing_keeps_the_model_flags(patter
     *kind* cannot say whether an empty set is a declaration (#788 review).
     """
     structure, ins = perturbed_models()
+    # the model's own flags, set to refine (WP-2341: a helper leaves them None)
+    structure.phases[0].scale.vary = True
+    ins.zero_shift.vary = True
     ref = rx.Refinement(structure, ins)
     ref._ensure_history(pattern)
     before = _free(ref)
@@ -679,19 +692,20 @@ CELL = "phases.0.cell.a"
 
 
 def test_a_plan_frees_a_pinned_parameter_and_a_hold_is_what_stops_it(ref, pattern):
-    """The defect and the fix in one test, because one implies the other.
+    """The defect issue #211 reported, and both ways it is closed.
 
-    ``vary=False`` is not a hold.  A plan *replaces* the vary flags rather
-    than continuing them (WP-1208), so a stage carrying ``phases.*.cell.*``
-    frees a pinned cell and refines it — while the model goes on reading
-    ``vary=False`` and ``result.parameters`` says ``True``, which is the
-    contradiction issue #211 reported.
+    Until WP-2341 ``vary=False`` was not a hold: a plan *replaced* the vary
+    flags (WP-1208), so a stage carrying ``phases.*.cell.*`` freed a pinned
+    cell and refined it while the model went on reading ``vary=False``.  The
+    flag is now the caller's setting and a fixed row stays fixed (clause 2),
+    as a hold keeps it.
     """
     ref.structure.phases[0].cell.a.vary = False
     declared = ref.structure.phases[0].cell.a.value
-    ref.fit(pattern, plan=SHORT)
-    assert ref.structure.phases[0].cell.a.value != declared, "the defect is gone?"
+    fixed = ref.fit(pattern, plan=SHORT)
+    assert ref.structure.phases[0].cell.a.value == declared, "the setting held it"
     assert ref.structure.phases[0].cell.a.vary is False, "the model still says fixed"
+    assert CELL in {p for s in fixed.stages for p in s.blocked_by_hold}
 
     structure, ins = perturbed_models()
     pinned = rx.Refinement(structure, ins)

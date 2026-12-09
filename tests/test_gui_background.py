@@ -40,7 +40,14 @@ def fap(tmp_path_factory):
 
 
 def _unfitted(tmp_path_factory, name="fap"):
-    return build_example(name, tmp_path_factory.mktemp(f"background-{name}"))
+    project = build_example(name, tmp_path_factory.mktemp(f"background-{name}"))
+    # The GSAS reader wrote the file's background flags onto the model until
+    # WP-2341 left a reader's flags to the plan (task B2 brings them back).
+    # These tests ask about a free background before any fit, so the model
+    # sets the terms to refine, as the file did.
+    for term in project.refinement.instrument.background.coefficients:
+        term.vary = True
+    return project
 
 
 def _independent(project) -> np.ndarray:
@@ -136,7 +143,7 @@ def test_a_stiffer_p_spline_narrows_the_band(tmp_path_factory):
     for lam in (1e-2, 1e4):
         instrument = r.instrument.model_copy(deep=True)
         instrument.background = BackgroundPSpline.for_range(
-            float(tt[0]), float(tt[-1]), lambda_smooth=lam)
+            float(tt[0]), float(tt[-1]), lambda_smooth=lam, vary=True)
         r.edit(instrument=instrument)
         answer = background.answer(project)
         assert answer.header["kind"] == "pspline"
@@ -308,7 +315,9 @@ def test_a_type_switch_releases_the_holds_it_redefines(tmp_path_factory, tmp_pat
     _declared(project)
     project.refinement.hold("instrument.background.c2")
     ins = session.instrument()["instrument"]
-    spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    # built free, as the page builds a new background's terms (WP-2341: a
+    # helper's terms are left to the plan unless the builder says so)
+    spline = BackgroundPSpline.for_range(20.0, 120.0, vary=True).model_dump(mode="json")
     answer = session.instrument_patch({"instrument": {**ins, "background": spline}})
     assert project.refinement.snapshot().holds == []
     rows = _coefficients(project)
@@ -409,7 +418,10 @@ def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monk
     assert answer["freed"] == ["instrument.background.c6"]
     rows = _coefficients(project)
     assert rows["instrument.background.c6"] == (True, False)
-    assert rows["instrument.background.c7"][0] is False
+    # c7's model sets it to refine, which frees it whatever the register verb
+    # returned (WP-2341, clause 3); the answer still names only what the verb
+    # changed
+    assert rows["instrument.background.c7"][0] is True
 
 
 def test_an_old_model_with_no_table_is_tidied_from_the_registers(tmp_path_factory, tmp_path):

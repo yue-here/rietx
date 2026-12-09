@@ -23,9 +23,17 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from .common import SCHEMA_VERSION, Base, Diagnostic, Mode, Parameter
+from .common import (
+    SCHEMA_VERSION,
+    Base,
+    Diagnostic,
+    Mode,
+    Parameter,
+    read_flags_as_unset,
+    stamped_before_setting,
+)
 from .instrument import Instrument
 
 # ``StageSpec``/``PlanSpec`` used to be *defined* here, in parallel with a second
@@ -392,6 +400,24 @@ class RefinementState(Base):
     # declaration had silently lapsed.  A hold that does not survive reopening
     # a ``.rex`` is worse than no hold, being a promise that expires quietly.
     holds: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _variables_flags_as_unset(cls, data):
+        """A state stored before the refine setting has its variables' flags read
+        as ``None`` (WP-2341, D3).
+
+        A variable's ``vary`` lives on this state rather than on a model, so the
+        models' own stamp (``Structure.schema_version``) says which meaning it
+        was written under: a state whose structure predates the setting wrote
+        ``vary: false`` on every variable declared with the old default, which
+        would now fix it.
+        """
+        if (isinstance(data, dict) and data.get("variables")
+                and isinstance(data.get("structure"), dict)
+                and stamped_before_setting(data["structure"])):
+            data = {**data, "variables": read_flags_as_unset(data["variables"])}
+        return data
 
 
 class NodeMetrics(Base):

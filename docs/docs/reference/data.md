@@ -261,6 +261,8 @@ Read `PatternDiagnostics.signal_cutoffs` first, because every other field is com
 
 `Structure` is a list of phases and nothing else.
 `Structure.phases` may be empty.
+`Structure.schema_version` is the schema the structure was written under.
+A stored structure without it, or older than 0.63, has every `vary` read as `None`, left to the plan, because a flag written before then was not the caller's setting.
 A pattern whose phase is not yet known can still have its peaks picked and its cell indexed, under an instrument and a background.
 A fit refuses an empty structure with `NoPhasesError`, because a background alone converges and would report `converged`.
 

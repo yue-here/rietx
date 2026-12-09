@@ -300,7 +300,7 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     r < 1 / r > 1 → platy / needle mapping (which flips between reflection and
     transmission geometry) live in :mod:`rietx.model.preferred_orientation`.
 
-    ``r`` is bounded strictly positive and **defaults to 1.0, vary=False** —
+    ``r`` is bounded strictly positive and **defaults to 1.0, left to the plan** —
     r ≡ 1 is exactly the no-correction case, so a phase carrying this block
     but not refining it is bit-identical to one without it.
 

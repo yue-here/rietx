@@ -631,8 +631,8 @@ def _with_fixed_curve_scale(inputs: StandardInputs) -> None:
         fixed_two_theta=tt.tolist(),
         fixed_intensity=baseline.tolist(),
         fixed_source="arPLS λ=1e7 baseline of this pattern (rietx compare)",
-        scale=Parameter(value=1.0, vary=True, min=0.0),
-        chebyshev=BackgroundChebyshev.with_terms(3, vary=True),
+        scale=Parameter(value=1.0, min=0.0),
+        chebyshev=BackgroundChebyshev.with_terms(3),
     )
 
 

@@ -544,6 +544,10 @@ class _StageHold:
     #: ``StageResult.fixed`` (WP-2208), riding here for the same reason: the
     #: paths the stage's ``turn_off`` fixed, decided before the solve
     fixed: list[str] = dataclasses.field(default_factory=list)
+    #: ``StageResult.kept_by_setting`` and ``.fixed_by_mode`` (WP-2341),
+    #: riding here for the same reason: decided before the solve
+    kept_by_setting: list[str] = dataclasses.field(default_factory=list)
+    fixed_by_mode: list[str] = dataclasses.field(default_factory=list)
     #: ``StageResult.seeded`` (WP-1930), riding here for the same reason:
     #: decided before the solve, and unrecoverable after it, when the seeded
     #: row has moved.  ``Stage.seed``'s rows and ``Stage.strain_seed``'s.
@@ -3851,6 +3855,15 @@ class Refinement:
                        if is_literal_path(g) and g in by_path
                        and by_path[g].tie is None and not by_path[g].locked
                        and table.held_by(g) is not None]
+            if blocked and table.held_by_setting(blocked[0]):
+                # until this verb writes the setting (WP-2341 task A8), a row
+                # the model fixed is freed where the setting is written
+                raise ValueError(
+                    f"{blocked[0]!r} is fixed by its refine setting: the model "
+                    "declares vary=False on it, or on a coordinate, U^ij or "
+                    "S_HKL it moves, or add_variable declared it so.  No plan "
+                    "or verb frees a fixed row.  Set that vary to None (left to "
+                    "the plan) or True (refined in every fit) to free it")
             if blocked and table.held_by(blocked[0]) == "origin":
                 raise ValueError(
                     f"{blocked[0]!r} is held to fix its phase's floating origin "
@@ -4263,7 +4276,7 @@ class Refinement:
                 "so tying it would reduce a parameter count that is already zero")
         return entry
 
-    def add_variable(self, name: str, value: float, *, vary: bool = False,
+    def add_variable(self, name: str, value: float, *, vary: bool | None = None,
                      min: float = -math.inf, max: float = math.inf,
                      unit: str | None = None) -> str:
         """Declare a named variable other parameters can follow.  Returns its path.
@@ -4313,7 +4326,7 @@ class Refinement:
             path, prm.value, vary=prm.vary, lo=prm.min, hi=prm.max,
             unit=prm.unit)
         self._variables[name] = prm
-        if prm.vary and (self._free_paths or self._free_set_declared):
+        if prm.vary is True and (self._free_paths or self._free_set_declared):
             # ``_free_paths`` is the *declared* free set, and once a stage has
             # recorded one it is what ``_prepare_table`` restores — it clears
             # every vary flag and replays that list.  A variable declared
@@ -5499,6 +5512,14 @@ class Refinement:
                     f"and were dropped: {missing[:5]}"
                     f"{'…' if len(missing) > 5 else ''}",
                     UserWarning, stacklevel=3)
+        if restore:
+            # A row the caller set to refine is free in every fit (WP-2341,
+            # clause 3), so a stage continuing from the working state finds it
+            # free whether or not a verb ran first.  ``set_vary`` declines a
+            # tied, locked or held one, which outranks the setting (clause 7).
+            wanted = table.paths_with_setting(True)
+            if wanted:
+                table.set_vary(wanted, True)
         return table
 
     def _record_free_paths(self, table: ParameterTable) -> None:
@@ -5776,14 +5797,24 @@ class Refinement:
         # ``fixed`` names only what the fix took out of the free set: a row
         # already fixed, or held, matches ``set_vary`` but was not fixed here.
         fixed: list[str] = []
+        kept_by_setting: list[str] = []
         if stage.turn_off:
             was_free = set(table.free_paths)
             fixed = [p for p in table.set_vary(stage.turn_off, False)
                      if p in was_free]
+            # A row the caller set to refine stays free (WP-2341, clause 4):
+            # the plan's fix loses to the setting, as its free loses to a
+            # fixed one, and the stage records it.
+            kept_by_setting = [p for p in fixed if table.setting(p) is True]
+            if kept_by_setting:
+                table.set_vary(kept_by_setting, True)
+                kept = set(kept_by_setting)
+                fixed = [p for p in fixed if p not in kept]
         if fixed:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
+        fixed_by_mode: list[str] = []
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
@@ -5797,11 +5828,19 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            forced = {p for p in freed
+            # and a row set to refine that is free without this stage's glob
+            # (``run_stage`` frees one from the working state), which the
+            # mode outranks as it outranks a glob (WP-2341, clause 9)
+            asked = set(freed)
+            candidates = [*freed, *(p for p in table.free_paths
+                                    if p not in asked and table.setting(p) is True)]
+            forced = {p for p in candidates
                       if mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+                fixed_by_mode = sorted(p for p in forced
+                                       if table.setting(p) is True)
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -6397,7 +6436,8 @@ class Refinement:
             scale_b_held=dict(scale_b_held),
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
-            fixed=list(fixed), seeded=seeded,
+            fixed=list(fixed), kept_by_setting=list(kept_by_setting),
+            fixed_by_mode=list(fixed_by_mode), seeded=seeded,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
@@ -6504,6 +6544,9 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # a refine setting the plan cannot honour is refused here, before
+        # anything moves (WP-2341, clauses 3 and 9)
+        self._refuse_unhonoured_settings(plan, mode)
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
         # its first pass, so a refusal there is not "before any work" (WP-2334)
@@ -6564,13 +6607,89 @@ class Refinement:
             return frozenset()
         table = self._table_for(self.structure)
         free: set[str] = set()
+        # a row set to refine is free in every fit and no ``turn_off`` takes
+        # it (WP-2341, clauses 3 and 4), so it counts whatever the stages say
+        wanted = set(table.would_free(table.paths_with_setting(True)))
         for stage in plan.stages:
             free.update(table.would_free(stage.turn_on))
             if stage.turn_off:
                 free = {p for p in free
-                        if not any(fnmatch.fnmatchcase(p, g)
+                        if p in wanted
+                        or not any(fnmatch.fnmatchcase(p, g)
                                    for g in stage.turn_off)}
-        return frozenset(free)
+        return frozenset(free | wanted)
+
+    def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
+        """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
+
+        Two refusals, both ``ValueError``, in this order.
+
+        - Clause 9: a wavelength set ``True`` beside a cell row that is set
+          ``True`` or that a stage frees.  ``d = λ/(2 sin θ)`` fixes only the
+          product, and the solve would refuse it after earlier stages ran
+          (:meth:`ParameterTable.check_wavelength_against_cell`).
+        - Clause 3 (D1, ruled 2026-12-07): a row set ``True`` that no stage of
+          the plan, its closing stage included, frees.  The package never
+          chooses a stage for it.  The message names the rows and the two
+          fixes: a plan with a stage that frees them, or
+          ``set_vary(paths, None)``.
+
+        A row a tie, a lock or a hold outranks is not asked about (clause 7),
+        nor one the intensity mode fixes, which the stage records instead
+        (``StageResult.fixed_by_mode``).  A plan with no stages is refused by
+        the runner, in its own words.
+        """
+        if not plan.stages:
+            return
+        # most fits set nothing to refine, and the models' own text says so
+        # without the table build the derived rows need
+        if (not any(p.vary is True for p in self._variables.values())
+                and 'vary":true' not in self.structure.model_dump_json()
+                and 'vary":true' not in self.instrument.model_dump_json()):
+            return
+        table = self._table_for(self.structure)
+        wanted = table.would_free(table.paths_with_setting(True))
+        if not wanted:
+            return
+        frees: set[str] = set()
+        for stage in plan.run_stages(paths=[e.path for e in table.entries]):
+            frees.update(table.would_free(stage.turn_on))
+        lam = table._wavelength_paths()
+        lam_set = [p for p in wanted if p in lam]
+        if lam_set:
+            asked = set(wanted) | frees
+            cell = [p for p in (e.path for e in table.entries) if p in asked
+                    and ".cell." in p
+                    and p.rsplit(".", 1)[-1] in ParameterTable._CELL_SUFFIXES]
+            if cell:
+                how = ("is set to refine" if cell[0] in wanted
+                       else "is freed by the plan")
+                raise ValueError(
+                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
+                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
+                    "fixes only the product, so scaling λ and every reciprocal "
+                    "lattice length together leaves every computed position "
+                    "unchanged.  Fix the cell (vary=False, what a certified "
+                    "standard is for, and how a wavelength is calibrated), or "
+                    "set the wavelength's vary to None or False.")
+        pmodes = phase_modes(self.structure, mode)
+        if _force_fixes(pmodes):
+            reach = table.entry_reach()
+            wanted = [p for p in wanted
+                      if not mode_fixed_column(reach.get(p, [p]), pmodes)]
+        missing = [p for p in wanted if p not in frees]
+        if missing:
+            shown = ", ".join(missing[:10])
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            listed = repr(missing if len(missing) <= 10 else missing[:10])
+            raise ValueError(
+                f"{len(missing)} parameter(s) set to refine (vary=True) are "
+                f"freed by no stage of this plan: {shown}{more}.  A row set to "
+                "refine is refined in every fit, and the package does not "
+                "choose the stage it joins.  Either fit with a plan that has a "
+                "stage freeing it (a custom RefinementPlan, or a preset whose "
+                "stages name it), or leave it to the plan: "
+                f"ref.set_vary({listed}, None).")
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -7296,6 +7415,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -7685,6 +7806,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_patterns={},
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -9779,7 +9902,11 @@ def _hold_diagnostics(stage_results: list[StageResult],
                  f"{', '.join(repr(s) for s in stages)} and stayed fixed: "
                  f"{', '.join(where[:5])}{'…' if n > 5 else ''}."),
         where=where, value=float(n),
-        suggestion="Call unhold() on them first if you meant the plan to refine them.",
+        # a row the model fixes (vary=False, WP-2341) is held the same way,
+        # and unhold() does not release it
+        suggestion=("If you meant the plan to refine them, call unhold() on one "
+                    "held with hold(), or set the vary of one the model fixes "
+                    "(vary=False) to None or True."),
     )]
 
 

@@ -1148,7 +1148,7 @@ def _state_k0(parent_phase, candidate: MagneticCandidate, magnetic, magnitude,
         if seed is None:
             continue
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1193,7 +1193,7 @@ def _state_k0_warm(parent_phase, candidate: MagneticCandidate, magnetic,
         preferred = winner_moments.get(label, (0.0, 0.0, 0.0))
         seed = warm_seed(basis, cell, preferred)
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1576,7 +1576,7 @@ def _release(fitted, seeded):
             continue
         atoms.append(atom.model_copy(update={"moment": Moment.from_values(
             tuple(SOLVE_RELEASE_FRACTION * v for v in block.values()),
-            block.ion, g=block.g, vary=True)}))
+            block.ion, g=block.g)}))
     return Structure(phases=[phase.model_copy(update={"atoms": atoms})])
 
 

@@ -175,8 +175,9 @@ def test_vary_flags_stay_the_plans_call():
     parent.preferred_orientation.r.vary = True
     parent.lor_size = P(value=0.05, min=0.0, vary=True)
     child = _child(parent, HALF_A)
-    assert child.preferred_orientation.r.vary is False
-    assert child.lor_size.vary is False
+    # left to the plan (None since WP-2341, where False was the old spelling)
+    assert child.preferred_orientation.r.vary is None
+    assert child.lor_size.vary is None
 
 
 # ======================================================== the refusals, by name

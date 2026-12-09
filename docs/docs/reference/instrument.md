@@ -18,9 +18,10 @@ Every object on this page refuses a field it does not know, and checks its bound
 | `Instrument.geometry` | `Geometry` | a capillary with no aberrations | how the specimen sits in the beam |
 | `Instrument.zero_shift` | `Parameter` | 0.0 deg, unbounded | a constant 2θ offset, the one position error every geometry has |
 | `Instrument.profile` | `ProfileTCHZ` | see [Peak width](#peak-width) | the instrument's contribution to every peak's width |
-| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms, fixed at 0 | the curve under the peaks |
+| `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms at 0, left to the plan | the curve under the peaks |
 | `Instrument.extra_components` | list of `HumpComponent` and `PeakComponent` | `[]` | declared peaks added on top of the background |
 | `Instrument.peak_equations` | `list[PeakEquation]` | `[]` | a position term in the angle, added to every phase's peaks ([Peak equations](data.md#peak-equations)) |
+| `Instrument.schema_version` | `str` | the running schema version | the schema the instrument was written under; a stored one without it, or older than 0.63, has every `vary` read as `None` (left to the plan) |
 
 A source and a correction derived for the other radiation are refused together.
 `Geometry.surface_roughness` on a neutron source raises, because a thermal neutron beam penetrates centimetres of the specimen where an X-ray beam penetrates microns.
@@ -367,7 +368,7 @@ bt1 = Instrument.constant_wavelength_neutron(
     wavelength=1.54040, fwhm_deg=0.3, harmonics=[2])
 assert [line.wavelength.value for line in bt1.source.lines] == [1.54040, 0.77020]
 # a harmonic's λ is derived, so it is never free even when the fundamental is
-assert [line.wavelength.vary for line in bt1.source.lines] == [False, False]
+assert [line.wavelength.vary for line in bt1.source.lines] == [None, False]
 
 # general in n
 thirds = Instrument.constant_wavelength_neutron(1.54040, harmonics=[2, 3])

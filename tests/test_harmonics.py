@@ -181,8 +181,9 @@ def test_harmonic_wavelength_is_derived_never_stored():
     src.wavelength.value = 3.0
     assert [line.wavelength.value for line in src.lines] == [3.0, 1.5, 1.0]
     # and a derived line is never free: it is λ/n by construction, so a second
-    # free handle on it would be a second name for one number
-    assert [line.wavelength.vary for line in src.lines] == [False, False, False]
+    # free handle on it would be a second name for one number; the fundamental
+    # read from a bare number is left to the plan (WP-2341)
+    assert [line.wavelength.vary for line in src.lines] == [None, False, False]
 
 
 def test_harmonic_weight_is_the_stored_parameter_by_reference():

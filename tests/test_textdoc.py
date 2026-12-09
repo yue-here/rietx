@@ -406,7 +406,14 @@ def test_a_rendered_number_reads_back_as_no_change(value):
 # ----------------------------------------------------------------------
 # editing
 # ----------------------------------------------------------------------
+def _cell_and_background_free(project) -> None:
+    """Free the cell and the background, as the model's own flags did before
+    WP-2341 left a helper's flags to the plan."""
+    project.refinement.set_vary(["phases.*.cell.*", "instrument.background.*"])
+
+
 def test_values_and_flags_become_the_verbs_a_form_would_have_called(project):
+    _cell_and_background_free(project)
     text = td.render(project)
     edited = _edit(text, "cell.a", "  cell.a        @ 4.15678")
     edited = _edit(edited, "atoms.0.biso", "  atoms.0.biso    @ 0.61")
@@ -824,6 +831,7 @@ def test_comments_parse_and_do_not_survive_a_re_render(project):
     it are ``project.json`` (a second authority for something nothing else reads)
     or the history (which would make a comment a refinement move).
     """
+    _cell_and_background_free(project)
     text = td.render(project)
     annotated = _edit(text, "cell.a", "  cell.a @ 4.1606  # my note")
     delta, errors = _changes(annotated, project)
