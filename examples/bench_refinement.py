@@ -114,6 +114,16 @@ doublet + FCJ, started at the truth's atoms with the cell 500 ppm high.
 ``bigcell-lebail``  the same pattern at 2θ ≤ 90°, Le Bail from an
              ``auto_background`` seed, as the skill says (WP-2316).
 
+The last two size the parameter table rather than the pattern, for
+``--sweep`` (WP-2355).  Each is fitted by one stage of two iterations, so the
+session's reads after the fit are what is measured.
+
+``bigcell-phases``  the large cell as 1, 2, 4 and 6 phases against the
+             one-phase pattern, untied: the free-path axis.
+``acridine-bodies``  acridine (COD 2242872, ``test_body_misfit``'s body
+             of 14 heavy atoms and 9 riding H) as 1, 2 and 3 rigid bodies,
+             one a phase, on a simulated Cu pattern: the rigid-body axis.
+
 Runtime: the whole harness at the default three repeats is ~35 minutes before
 the large-cell cases, nearly all of it the three ``trigger`` cases; the four
 large-cell cases add about 3 minutes (2026-11-27, darwin/arm64).  ``--cases``
@@ -996,6 +1006,68 @@ def _bigcell_lebail() -> Setup:
     return setup
 
 
+# Two cases sized by what the table holds rather than by the pattern, for
+# ``--sweep`` (WP-2355).  A verb rebuilds the parameter table, and its cost
+# grew with the free paths and with each rigid body's derived rows.  Their fit
+# is two iterations of one stage: the session's reads after it are the
+# measurement, and the fit is there to leave a free set behind.
+
+#: what the free-path ladder's one stage frees
+_PHASES_GLOBS = ["phases.*.scale", "instrument.background.*", "phases.*.cell.*",
+                 "phases.*.atoms.*.dof.*", "phases.*.atoms.*.biso"]
+
+
+def _bigcell_phases(k: int = 1) -> Setup:
+    """``k`` copies of the Nb₁₈W₁₆O₉₃ start against the one-phase pattern.
+
+    Each copy starts at the scale divided by ``k``, so the pattern's height is
+    kept; the scales are not tied.  The copies are degenerate with each other,
+    which costs the two iterations nothing worth reading.
+    """
+    data = _bigcell_pattern(90.0)
+    phases = [_bigcell_phase(5e-4) for _ in range(k)]
+    for ph in phases:
+        ph.scale.value = _BIGCELL_SCALE / k
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", _PHASES_GLOBS, max_iter=2)])
+    return Setup(
+        f"large cell ×{k}: Nb₁₈W₁₆O₉₃ (COD 2107344) as {k} phase(s), "
+        "2θ ≤ 90°, one stage of two iterations",
+        data, rx.Structure(phases=phases), _bigcell_instrument(truth=False),
+        plan, notes="the bigcell block comment's structure and pattern; WP-2355")
+
+
+def _acridine_bodies(k: int = 1) -> Setup:
+    """``k`` copies of acridine (COD 2242872) as one rigid body each.
+
+    ``test_body_misfit._acridine``'s phase, 14 heavy atoms and 9 riding H in
+    one body, on ``test_rigid_body``'s instrument, against a pattern of one
+    copy over 5° to 45°.
+    """
+    from test_body_misfit import _acridine
+    from test_rigid_body import BODY_GLOBS, INS
+
+    from rietx.params.vector import ParameterTable
+
+    one = _acridine()
+    tt = np.arange(5.0, 45.0, 0.02)
+    blank = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    table = ParameterTable(one, INS)
+    y = np.asarray(compile_model(one, INS, blank).evaluate(table.decode(table.x0())))
+    counts = np.random.default_rng(1989).poisson(np.clip(y + 30.0, 1.0, None))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=counts.astype(float).tolist())
+    phases = [one.phases[0].model_copy(deep=True) for _ in range(k)]
+    for ph in phases:
+        ph.scale.value /= k
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "body", [*BODY_GLOBS, "phases.*.cell.*", "phases.*.atoms.*.biso"],
+        max_iter=2)])
+    return Setup(
+        f"acridine ×{k}: COD 2242872 as {k} rigid bod(ies), 23 atoms each, "
+        "simulated pattern, one stage of two iterations",
+        data, rx.Structure(phases=phases), INS.model_copy(deep=True), plan,
+        notes="test_body_misfit's acridine body; WP-2355")
+
+
 CASES: tuple[Case, ...] = (
     Case("nac-lebail", _nac_lebail, "22 003 pts, 1 phase — the Le Bail seed leg"),
     Case("nac", _nac, "22 003 pts, no FCJ — the dispatch-light case"),
@@ -1026,6 +1098,12 @@ CASES: tuple[Case, ...] = (
     Case("bigcell-lebail", _bigcell_lebail,
          "Nb18W16O93 (COD), 4 250 pts, 886 refl, Le Bail, seeded background"
          " — WP-2316's case"),
+    Case("bigcell-phases", _bigcell_phases,
+         "Nb18W16O93 (COD) as 1 phase, one short stage — WP-2355's free-path "
+         "ladder"),
+    Case("acridine-bodies", _acridine_bodies,
+         "acridine (COD) as 1 rigid body, one short stage — WP-2355's "
+         "rigid-body ladder"),
 )
 
 
@@ -1259,9 +1337,17 @@ def _bigcell_rung(two_theta_max: float) -> Rung:
                 lambda: _bigcell_structural(two_theta_max))
 
 
+def _copies_rung(build: Callable[[int], Setup], k: int) -> Rung:
+    return Rung(str(k), lambda: build(k))
+
+
 LADDERS: tuple[Ladder, ...] = (
     Ladder("bigcell-structural", "2θ max (°)",
            tuple(_bigcell_rung(t) for t in (50.0, 70.0, 90.0, 120.0))),
+    Ladder("bigcell-phases", "phases (free paths in the free column)",
+           tuple(_copies_rung(_bigcell_phases, k) for k in (1, 2, 4, 6))),
+    Ladder("acridine-bodies", "rigid bodies, one a phase",
+           tuple(_copies_rung(_acridine_bodies, k) for k in (1, 2, 3))),
 )
 
 
