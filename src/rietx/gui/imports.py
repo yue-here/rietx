@@ -234,7 +234,7 @@ def scan_facts(scan: Any) -> dict:
     """One :class:`~rietx.io.formats.base.ScanInfo` as the scan picker reads it."""
     return {"index": scan.index, "label": scan.label, "n_points": scan.n_points,
             "two_theta_range": list(scan.two_theta_range),
-            "temperature_k": scan.temperature_k}
+            "temperature_k": scan.temperature_k, "axis": scan.axis}
 
 
 def _suggested_project(upload: Upload, suggest_in: Path | None) -> str:
@@ -604,10 +604,8 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
         if wavelength is None:
             return None
         return {"preset": "debye_scherrer", "wavelength": wavelength,
-                "why": (f"the file gives λ = {wavelength:g} Å, which is no "
-                        "characteristic Kα line — a monochromated or "
-                        "synchrotron beam, where the file knows better than "
-                        "any anode preset")}
+                "why": (f"The header gives λ = {wavelength:g} Å, which is no tube's "
+                        "Kα line. The geometry is assumed.")}
 
     # a *recorded* Kα2 of zero is the file saying there is none; a format that
     # does not record the field at all says nothing, and gets the doublet
@@ -617,12 +615,11 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     radius = _number(metadata, "goniometer_radius_mm")
     if radius is not None:
         spec["goniometer_radius_mm"] = radius
-    how = ("its wavelength" if matched and not named else
-           "its anode" if named and not matched else
-           "its anode and wavelength agreeing")
-    spec["why"] = (f"{how} → {radiation}"
-                   + (f", and the goniometer radius it records ({radius:g} mm)"
-                      if radius is not None else ""))
+    found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
+    if radius is not None:
+        found.append("the goniometer radius")
+    listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
+    spec["why"] = f"The header gives {listed}. The geometry is assumed."
     return spec
 
 

@@ -255,6 +255,19 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-09 (second)** — Yue answered the picker's look, and the dialog is revised (PR #2066).
+  He kept the dropdown and asked for each scan's range and step in its entry. He also found the
+  pattern summary hard to read, the Phases placeholder "aggressively AI", the rows misaligned
+  and the centre dots too many. *Changed:* `patternFacts` gives four labelled values in place of
+  one sentence; `scanText` writes a scan's entry, in µs for a flight time; "Optional" replaces
+  the placeholder; every row aligns on its text baseline, held by
+  `test_the_new_project_rows_share_a_baseline`; the dialog has no centre dot; its dropdowns use
+  the text font; `suggest_instrument`'s note is plain, and now says the geometry is assumed,
+  which the old one left out. `structureSummary` had no caller and is gone.
+  *Not generalised:* the other GUI panels join facts with centre dots too, many of them on
+  screens he has approved, so that sweep is his to ask for.
+  *Next:* his look at `2006-screenshots/README.md`, then merge.
+
 - **2026-12-09** — the zip of patterns joins the refusal (PR #2066, after #1592 merged).
   A `.zip` holding several patterns, read with no `scan=`, is now refused and lists its members,
   as every multi-scan format is. This is item 2 of #1593, settled by § Rulings 23; items 1 and 3
@@ -263,8 +276,7 @@ reading defaults.
   own reader's `scan=` advice would pick another member. `ScanInfo` gains `axis`, so a
   time-of-flight member's range reads in µs, and the listing takes the caller's reader options.
   *Settled by Claude:* `ScanInfo.axis` takes `PatternData.axis`'s name and spellings (Rule 5
-  *Convention*); the alternative was to leave the unit off every range. The picker's look still
-  waits on Yue.
+  *Convention*); the alternative was to leave the unit off every range.
 
 - **2026-12-07** — part 3, by a ghostshift runner. PR #2066.
   A vendor file that holds several scans is no longer read as its first scan when nobody

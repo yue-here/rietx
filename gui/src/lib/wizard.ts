@@ -408,14 +408,14 @@ export function instrumentSummary(state: WizardState): string {
   if (state.instrument) {
     const s = state.instrument.summary ?? {};
     const lam = (s.wavelengths ?? []).map((w: number) => w.toFixed(5)).join(", ");
-    return `${s.geometry ?? "saved profile"}${lam ? ` · λ ${lam} Å` : ""}`;
+    return `${s.geometry ?? "saved profile"}${lam ? `, λ ${lam} Å` : ""}`;
   }
   const geometry = SHORT_TITLES[state.preset] ?? state.preset;
   if (state.preset === "debye_scherrer") {
     const lam = (state.values.wavelength ?? "").trim();
-    return `${geometry} · ${lam ? `λ ${lam} Å` : "no wavelength yet"}`;
+    return `${geometry}, ${lam ? `λ ${lam} Å` : "no wavelength yet"}`;
   }
-  return `${geometry} · ${anodeLabel(state.values.radiation ?? "")}`;
+  return `${geometry}, ${anodeLabel(state.values.radiation ?? "")}`;
 }
 
 /** The tag beside that line, saying where the decision came from. */
@@ -425,24 +425,31 @@ export function sourceTag(state: WizardState): string {
     : state.source === "header" ? "from the file's header" : "";
 }
 
-/** A staged pattern in rietx's words: reader, points, range and step, esds. */
-export function patternSummary(preview: any): string {
-  if (!preview || scanRequired(preview)) return "";
+/** A staged pattern's facts, each under its own label: one value a row, so a
+ *  range is found by its name and never picked out of a sentence. */
+export function patternFacts(preview: any): { label: string; value: string }[] {
+  if (!preview || scanRequired(preview)) return [];
   const [lo, hi] = (preview.two_theta_range ?? [0, 0]).map(Number);
-  const step = preview.step ? `, step ${Number(Number(preview.step).toPrecision(4))}°` : "";
-  return `${preview.format.title} · ${preview.n_points} points · `
-    + `2θ ${lo.toFixed(2)}–${hi.toFixed(2)}°${step} · `
-    + `esd ${preview.has_sigma ? "from the file" : "from counts"}`;
+  return [
+    { label: "2θ range", value: `${lo.toFixed(2)}–${hi.toFixed(2)}°` },
+    ...(preview.step ? [{ label: "Step", value: `${stepText(Number(preview.step))}°` }] : []),
+    { label: "Points", value: String(preview.n_points) },
+    { label: "Esds", value: preview.has_sigma ? "from the file" : "from counts" },
+  ];
 }
 
-/** A staged CIF's first phase on one line: name, symbol, cell edges, atoms. */
-export function structureSummary(preview: any): string {
-  if (!preview) return "";
-  const phase = preview.phases?.[0];
-  if (!phase) return "";
-  const cell = phase.cell.slice(0, 3).map((v: number) => v.toFixed(4)).join(" ");
-  return `${phase.name} · ${phase.space_group} · ${cell} Å · `
-    + `${phase.n_atoms} atoms (${phase.species.join(", ")})`;
+const stepText = (step: number) => String(Number(step.toPrecision(4)));
+
+/** A scan's entry in the picker: its label, then its range and step, or its
+ *  range alone for a flight time, whose channels share no one step. */
+export function scanText(scan: any, index: number): string {
+  if (!scan) return `Scan ${index + 1}`;
+  const [lo, hi] = (scan.two_theta_range ?? []).map(Number);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return scan.label;
+  const short = (v: number) => String(Number(v.toFixed(2)));
+  if (scan.axis === "tof") return `${scan.label} (${short(lo)}–${short(hi)} µs)`;
+  const step = scan.n_points > 1 ? `, step ${stepText((hi - lo) / (scan.n_points - 1))}°` : "";
+  return `${scan.label} (${short(lo)}–${short(hi)}°${step})`;
 }
 
 /**

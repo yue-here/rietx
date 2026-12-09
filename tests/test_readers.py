@@ -2432,7 +2432,8 @@ def test_a_udf_seeds_the_instrument_hint_without_the_three_candidate_guess(tmp_p
     hint = suggest_instrument(rx.read_pattern(p).metadata)
 
     assert hint["radiation"] == "CuKa"
-    assert "anode and wavelength agreeing" in hint["why"]
+    assert hint["why"].startswith("The header gives the anode")
+    assert "the wavelength" in hint["why"]
 
 
 # ---------------------------------------------------------------------- uxd
