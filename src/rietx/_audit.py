@@ -6835,7 +6835,10 @@ ROWS: tuple[Row, ...] = (
                   " numpy 2.5.4 docstring)")),
     Row("rietx.params.bodies.TORSION_STILL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: guards the division by the axis length and a zero Jacobian "
-                  "column; 1e-6 A is far below any structural distance")),
+                  "column, and writes as exact zeros a body column's partials at an atom it "
+                  "moves less than this per radian or per A (RigidBodyBlock._zero_still_atoms; "
+                  "the computed residues are ~1e-16 A, tests/test_body_columns.py); 1e-6 A is "
+                  "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
     Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00010000000010000001,

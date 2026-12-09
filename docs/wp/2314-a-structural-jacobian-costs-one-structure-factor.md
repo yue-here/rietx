@@ -235,10 +235,15 @@ is held, and rebuilt per evaluation where the cell is free.
       *(2026-12-05: `forward.accumulate_columns`, the shipped scatter kernel
       run across the kernel pool by column, every Jacobian byte-equal;
       `test_compiled_kernels.py::test_many_columns_land_on_the_one_column_bits`.)*
-- [ ] Rigid-body and Z-matrix columns from the cache, once the body block's
+- [x] Rigid-body and Z-matrix columns from the cache, once the body block's
       partials are exact where the true partial is zero (an atom at a turn's
       centre now gets ~1e-17, which an analytic sum turns into a live noise
       column; `_site_reach_ok`'s docstring).
+      *(2026-12-09: `RigidBodyBlock._zero_still_atoms` writes exact zeros at
+      an atom a body input moves by less than `TORSION_STILL_TOL` per radian
+      or per Å, and `_SITE_PARENT_PATH` admits the body's own inputs.
+      `tests/test_body_columns.py`; the existing body configs of
+      `test_cross_backend.py` now exercise the branch.)*
 - [x] Angles 5-6. The full suite, since jax/torch goldens move. Every moved number
       checked against R0 (a).
       *(2026-12-04: `structure_factor._site_block`, one exponential over a
