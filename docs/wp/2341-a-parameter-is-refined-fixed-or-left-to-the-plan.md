@@ -431,6 +431,16 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   result: the restore is one `set_vary` call, and WP-2355's count row (calls
   to `ParameterTable._rebuild` per `parameters()`, with no term in the number
   of free paths) stays green.
+- **From WP-2365 (2026-12-09): the calibration loaders' freeze now reaches
+  every parameter, so task B1 inherits the coverage.** `io/instrument_profile.
+  _iter_parameters` named eleven fields and left a peak equation's
+  coefficients, the wavelengths and the capillary offsets as stored. It now
+  walks every `Parameter` outside `background`. PR #2129's
+  `_calibration_parameters` filters it by identity and needs no change. The
+  two diffs touch neighbouring lines of that module, so whichever merges second
+  resolves one small textual conflict. B1's test can read the free rows off a
+  `ParameterTable`, as `tests/test_v02_core.py::test_a_loaded_profile_holds_every_calibrated_term`
+  does, and should not use `_iter_parameters` as its oracle.
 
 ## Rulings
 

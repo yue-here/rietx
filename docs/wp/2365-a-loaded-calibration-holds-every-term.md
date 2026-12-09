@@ -1,8 +1,7 @@
 # WP-2365 — A loaded calibration holds every term it carries
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-09 — the three calibration readers hold every parameter; PR #PRNUM
 Depends on: —
-Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: a calibration term the loader leaves free refines again on the sample once a caller edits the free set by hand, and the docstring says it cannot; WP-2341's task B1 makes it every fit
 
 ## Goal
 
@@ -78,13 +77,13 @@ strategies and loaded calibrations).
 
 ## Tasks
 
-- [ ] Walk every `Parameter` in the instrument, background aside, in
+- [x] Walk every `Parameter` in the instrument, background aside, in
       `_iter_parameters`; correct the loader's docstring and the bank refusal's
       comment, whose stated reason expired with the walk.
-- [ ] Test: three calibrations that free every unlocked instrument row the
+- [x] Test: three calibrations that free every unlocked instrument row the
       table registers, saved and loaded, leave none free; the setup is held
       to the table so a row the schema gains fails it.
-- [ ] Skill: none. The skill and the manual already say the loader returns
+- [x] Skill: none. The skill and the manual already say the loader returns
       every parameter fixed, which is now true.
 
 ## Acceptance
@@ -96,4 +95,35 @@ strategies and loaded calibrations).
 
 ## Handover log
 
-- **2026-12-09** — created.
+- **2026-12-09** — A calibration loaded from a profile file, a GSAS `.prm` or a
+  GSAS-II `.instprm` now comes back with every term held, as the docstrings and
+  the guide already said. Before, a calibration that refined the wavelength,
+  the capillary offsets or a peak equation's coefficients came back with those
+  still free. A plan fit cleared them, but a caller who edited the free set by
+  hand and then ran one stage refined them again on the sample. The fix walks
+  the instrument's fields instead of listing them, so a field the schema gains
+  is held too. Next: none here; WP-2341's task B1 builds on it (its
+  `### Inherited`). PR #PRNUM.
+  - *Done*: `8ad292b55` filed; `338c886ed` the walk and the test; `ac88dd3ea`
+    the review's two fixes (docstring reflow and qualification; an inert setup
+    line with a wrong comment removed from the test).
+  - *Measured* (`[dev]` venv, darwin/arm64, another session's suite running):
+    the new test fails on `main`'s source (3 of 3, each listing the rows
+    above) and passes here. Fast selection 17568 passed, 497 skipped,
+    31 xfailed; no local `main` baseline was run, so the +3 is CI's to
+    confirm. The added test costs 0.06 s for its 3 cases. Ruff clean. Vale:
+    0 errors (306 warnings, none on lines this branch wrote; it wrote no
+    manual prose). `tests.reader_output` exit 0: a reader of a standard fit
+    receives the same text.
+  - *Review* (`/code-review high --fix`): no correctness finding. Two notes
+    declined: the `.prm`/`.instprm` writers' "every refine flag reads back as
+    vary=False" clause now fires on a free coefficient in a block those
+    writers drop whole (the peak-equation omission is a non-goal above);
+    `tests/test_gui_server.py`'s export test uses `_iter_parameters` as its
+    own oracle, which predates this WP and is now backed by the table-based
+    test here.
+  - *Gotchas*: `fit(plan=...)` resets every flag before the first stage
+    (`refine._prepare_table(restore=False)`), so a plan fit never showed the
+    defect. The incremental verbs read the model's flags as the declared free
+    set until the first stage (`Refinement._working_table`), which is where it
+    showed.
