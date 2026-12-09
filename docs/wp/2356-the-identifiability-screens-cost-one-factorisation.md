@@ -212,7 +212,11 @@ other runners' suites on the machine throughout).
 - Fast selection on main merged in (`e9c5c25ee`): 17 382 passed, 497
   skipped, 31 xfailed in 8 min 32 s. The 11 added cases are the whole move:
   `test_report_cost.py` went from 17 cases to 28 and no other test file
-  changed. Their cost under `-n auto` (`tests.added_test_times`, local
+  changed. Main moved again under the PR (WP-2355's table rebuilds, with a
+  conflict in the v1.14 record), and on that merge (`3da1ddea0`) it counted
+  17 403 passed, 497 skipped, 31 xfailed in 9 min 12 s. The full selection
+  ran once, with the comparison plugin, on `210ec7e65`, before both merges
+  and the review's nits. Their cost under `-n auto` (`tests.added_test_times`, local
   junit): 0.29 s for the five functions, the ceiling row 0.23 s of it, so
   it ran at under a quarter of its ceiling under full load.
 - `python -m tests.reader_output`: exit 0, unchanged.
