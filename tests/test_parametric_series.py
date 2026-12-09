@@ -145,6 +145,9 @@ def test_a_1_9_coefficient_row_opens_with_its_tie_key_read_as_equation():
     (dict(name="a.b"), "single identifier"),
     (dict(basis="expression", terms=None, expression="a0", target="phases.0.cell.*"),
      "glob, which an expression equation cannot take"),
+    # each reading of the glob is given its declaration (WP-2327)
+    (dict(basis="expression", terms=None, expression="a0", target="phases.0.cell.*"),
+     r"same expression on each path.*its own variable names.*linear basis"),
     (dict(target="pattern.0.phases.0.cell.a"), "model parameter"),
     (dict(target="vars.x"), "model parameter"),
     (dict(basis="constant"), "takes no terms"),
@@ -519,6 +522,23 @@ def test_a_glob_member_named_like_another_declaration_is_refused():
     with pytest.raises(ValueError, match="two parametric equations are named 'cell'"):
         MultiParameterTable(s, _lab6_instruments(2), coordinates=_coords(300.0, 400.0),
                             parametric=[glob, clash.model_copy(update={"name": "cell"})])
+
+
+def test_the_expression_glob_refusals_first_route_gives_the_group_one_value():
+    """The refusal of an expression on a glob names, for one value over a
+    group, the same expression on each path (WP-2327): its variables are one
+    column, so every path follows them and the paths stay equal."""
+    s, _ = perturbed_inputs()
+    same = [ParametricEquation(name=f"biso{i}", target=f"phases.0.atoms.{i}.biso",
+                               basis="expression", expression="b0 + k*T") for i in (0, 1)]
+    mt = MultiParameterTable(s, _lab6_instruments(3), coordinates=_coords(300.0, 400.0, 500.0),
+                             parametric=same, variables={"b0": Parameter(value=0.4),
+                                                         "k": Parameter(value=1e-3)})
+    assert mt.sharing.is_shared("vars.b0") and mt.sharing.is_shared("vars.k")
+    for t, temp in zip(mt.tables, (300.0, 400.0, 500.0), strict=True):
+        values = t.decode(t.x0())
+        assert values["phases.0.atoms.0.biso"] == values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.0.biso"] == pytest.approx(0.4 + 1e-3 * temp, rel=1e-14)
 
 
 # -- the joint table's wiring ------------------------------------------------
@@ -1068,6 +1088,41 @@ def test_a_line_equation_is_rejected_by_a_ramp_that_bends(bow, rejected):
         assert "form REJECTED" in text
     else:
         assert not found and "form not rejected" in text
+
+
+def test_a_stored_result_names_the_patterns_each_equation_took():
+    """A condition is stored as written and the coordinate table is not, so the
+    result records which patterns each equation took (WP-2327): read back from
+    JSON with no coordinates, and passed back as ``patterns=`` it is the same
+    subset.  An equation declared without a subset records every pattern, and
+    a result written before the field reads ``None``, never an empty subset."""
+    from tests.test_sequential import A0, RAMP, _simulate, _start_models
+
+    temps = [300.0 + 100.0 * k for k in range(5)]
+    patterns = [_simulate(A0 * (1.0 + RAMP * k), seed=k) for k in range(5)]
+    structure, ins = _start_models()
+    coords = CoordinateTable(columns={"T": temps}, units={"T": "K"})
+    result = refine_joint(
+        patterns, structure, [ins] * 5, plan="mccusker_default",
+        declare=rx.Declaration(
+            shared=["instrument.zero_shift", "instrument.profile.*"],
+            parametric=[
+                ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
+                                   terms=[[], ["T"]], where="T >= 500"),
+                ParametricEquation(name="B", target="phases.0.atoms.0.biso",
+                                   basis="constant")]),
+        coordinates=coords)
+    assert result.status == "converged"
+    back = rx.RefinementResult.model_validate_json(result.model_dump_json())
+    by_name = {e.equation.name: e for e in back.parametric_equations}
+    assert by_name["a"].patterns == [2, 3, 4]
+    assert by_name["a"].equation.where == "T >= 500"     # the condition, as written
+    assert by_name["B"].patterns == [0, 1, 2, 3, 4]
+    frozen = by_name["a"].equation.model_copy(
+        update={"where": None, "patterns": by_name["a"].patterns})
+    assert resolve_parametric(frozen, coords, 5).patterns == [2, 3, 4]
+    old = by_name["a"].model_dump(mode="json", exclude={"patterns"})
+    assert type(by_name["a"]).model_validate(old).patterns is None
 
 
 # -- the blocked joint Jacobian (WP-1325's scalable solver) -------------------
