@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — claimed by a ghostshift runner for the GUI channel; the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069)
+Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed (PRs #1885, #2069, #2117); the console line's look waits on Yue
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
@@ -84,6 +84,66 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-09** — The GUI now says when a glob matched nothing. Before, the warning reached
+  only the server's terminal, which a GUI user never sees. Now the Parameters panel's Apply
+  and bulk Free/Fix, the classic page's Background and Model panels, and both pages' Series
+  carry box print each sentence the verbs warned in the console, as a `warning: …` line
+  under the calls. Every task is done. What is left is how the line looks, which is
+  Yue's question (below). PR #2117.
+  - *Done.* `PATCH /api/params` returns `warnings` beside `changed`: every `UserWarning`
+    the verbs raised on the real run (`session._warned`), never the rehearsal's copy.
+    So #896's retired-spelling and declined-row sentences and the vanished-hold sentence
+    reach the console too. `PUT /api/series` judges a sent `carry` against the working
+    model with `sequential._carry_findings`, the function the run calls, and returns
+    `warnings`. A PUT without `carry` answers `[]`. `lib/py.ts:warned` writes the lines;
+    on `/next` they are the `output` kind. One manual sentence in
+    `reference/gui-power.md`.
+  - *Not generalised, on purpose.* The values-only callers (both Interactive panels,
+    `/next`'s Instrument dialog) send no pattern, so they print nothing; a vanished-hold
+    sentence on their answers is dropped there and printed by the next Parameters Apply.
+    The `.rxt` editor needed nothing: its parser already refuses a glob line that matches
+    nothing (`textdoc._glob_row`). The series run itself still warns only on stderr;
+    the PUT judged the same globs when they were typed. A model edit between the PUT and
+    the run could make that judgement stale; the fix then is to judge again in the run
+    route before the worker starts.
+  - *Review* (`/code-review high --fix`): five findings fixed. The classic Series panel
+    also has a carry box and dropped its answer's warnings; a lock now guards the
+    module's `catch_warnings` blocks, since the server answers on threads; re-emitted
+    non-UserWarnings keep python's once-per-location memory; the classic bulk Free/Fix
+    echoed its call before the request landed (pre-existing, fixed since the function
+    was rewritten); two docstrings. Declined: answering `null` rather than `[]` to a PUT
+    without `carry`. The docstring states the empty list, and judging the stored carry
+    on every PUT would repeat the warning each time a file is added.
+  - *Settled* (blind `decision-check` agent, given the evidence without the picks; it
+    read the built code too, so the check was not fully blind). (A) The answer carries
+    every `UserWarning`, not only the empty-match sentence, on the class rule. Lean; the
+    checker agreed and noted a vanished hold repeats its sentence on every Apply, which
+    is true and cleared by an unhold. (B) The carry is judged at the PUT, not in the run
+    or on every GET. Lean; agreed. (C) The callers that send a pattern print it. Clear;
+    agreed. (D) The line reads `warning: …`, as the console's `refused: …` lines read,
+    on Rule 5's convention clause. The first build wrote `UserWarning: …`, as Python
+    prints it; the checker picked `warning:` and the change followed it.
+  - *Question for Yue (visual).* On `/next` the line is drawn in the `output` kind, the
+    muted style of a call's answer. A new `warning` kind with its own colour is the
+    alternative. Screenshot of the whole window, the line at the console's foot:
+    `~/.cache/ghostshift/rietx/wp-2303/shots/next-series-carry-window.png`. The classic
+    page prints a plain line, like its `refused:` lines.
+  - *Measured* (`.venv` with `[dev]` plus `playwright` 1.65.3, macOS arm64).
+    Fast suite on the branch merged with `origin/main` (`202b57d9c`): 17550 passed,
+    485 skipped, 31 xfailed, 0 failed. A base run was not made; the branch adds 3 python
+    tests (2 in `test_gui_server.py`, 1 in `test_gui_series_browser.py`) and 5 vitest
+    cases. Added-test times, one local run: 0.93 s, 0.27 s and 0.13 s.
+    GUI: vitest 1181 passed (77 files); svelte-check 519 files, 0 errors. Every
+    `tests/*_browser.py` file, run together under `-n 4`: 212 passed, 1 failed; the
+    failure was `test_the_viewer_draws_the_structure_and_asks_for_no_plotly`, a blank
+    WebGL picture under load, and the file alone then passed 8 of 8. `tests.reader_output`:
+    unchanged (exit 0). Ruff clean.
+  - *Gotchas.* With `playwright` installed the browser files join the fast suite, since
+    they carry no `slow` mark, so its counts are not comparable with a plain `[dev]` venv.
+  - Next: Yue's answer on the line's kind. If it is a new kind, add `warning` to
+    `next/console.ts:LINE_KINDS`, draw it in `next/Console.svelte`, rebuild the dist and
+    close the WP; if the `output` kind stands, close the WP as it is.
 
 - **2026-12-07** — `Refinement.suggest` and a series' `carry` now warn on a pattern that
   matches no parameter, as the five glob verbs have since #1885. Before, a misspelt
