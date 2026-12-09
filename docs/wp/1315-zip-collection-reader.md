@@ -1,9 +1,8 @@
 # WP-1315 — a zip of patterns is N scans
 
-Milestone: unscheduled · Status: 🔄 2026-12-06 — PR #1592 open; follow-ups in #1593
+Milestone: unscheduled · Status: ✅ 2026-12-09 — PR #1592; the refusal with no `scan=` is WP-2006's (PR #2066)
 Track: One file, many patterns
 Depends on: —
-Priority: P3 2026-09-23 — a reader nobody is waiting for; members open one at a time
 
 ## Goal
 
@@ -114,6 +113,14 @@ The shipping PR carries `Closes #134`.
   `scan=`, `ScanInfo`).
 
 ## Handover log
+
+- **2026-12-09** — PR #1592 merged and this WP closes. `read_pattern` opens a plain `.zip` of
+  patterns, one scan a member, and #134 is closed. Every task landed. Of the follow-ups in #1593,
+  item 1 (which members count) landed in #1592 and item 3 (the `rasx` and `brml` sniffs) in #1602.
+  Item 2, refusing an archive of several patterns read with no `scan=`, is in WP-2006's PR #2066,
+  under the maintainer's ruling of 2026-11-21. Until that merges, member 0 is read with
+  `PATTERN_MULTISCAN_DEFAULTED`. Tested with six other PRs on one tree before merging: the fast
+  selection gave 17 560 passed, 497 skipped (`[dev]` venv, macOS arm64).
 
 - **2026-12-06** — round 2 on #1592 (Yue, 2026-12-05). Merged main (two add/add files, kept both).
   The sniff is bounded: `looks_zip_collection` reads the archive's name list and claims an
