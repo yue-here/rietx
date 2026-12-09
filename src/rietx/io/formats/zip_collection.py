@@ -85,7 +85,7 @@ import numpy as np
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
 from . import rasx
-from .base import PatternFormat, ScanInfo, head, multiscan_default, reader_options_for
+from .base import PatternFormat, ScanInfo, ScanNotChosen, head, reader_options_for, require_scan
 
 #: The local-header magic a zip archive starts with, as for the vendor containers.
 ZIP_MAGIC = rasx.ZIP_MAGIC
@@ -292,6 +292,14 @@ def _read_member(zip_archive: zipfile.ZipFile, directory: Path, member: _Member,
     try:
         kwargs = reader_options_for(member.reader, options, diagnostics=inner)
         data = member.reader.read(file, diagnostics=inner, **kwargs)
+    except ScanNotChosen as exc:
+        # a member's own scans are a container inside the container, and scan=
+        # already selects the member, so the reader's "pass scan=" advice would
+        # pick another member
+        raise ValueError(f"{path.name}: member {member.name!r} is itself a "
+                         f"{member.reader.title} holding {len(exc.scans)} scans. "
+                         "A zip of multi-scan files is not read; extract that "
+                         "member and read it with scan=") from None
     except (ValueError, OSError) as exc:
         raise ValueError(f"{path.name}: member {member.name!r}, pattern "
                          f"{index} of the {count} the archive holds, was claimed "
@@ -299,14 +307,6 @@ def _read_member(zip_archive: zipfile.ZipFile, directory: Path, member: _Member,
                          f"read: {named(str(exc))}") from None
     finally:
         file.unlink()
-    held = int(data.metadata.get("scan_count", "1"))
-    if held > 1:
-        # a member's own scans are a container inside the container, and scan=
-        # already selects the member, so none past its first could be reached
-        raise ValueError(f"{path.name}: member {member.name!r} is itself a "
-                         f"{member.reader.title} holding {held} scans. A zip of "
-                         "multi-scan files is not read; extract that member and "
-                         "read it with scan=")
     if diagnostics is not None:
         diagnostics.extend(d.model_copy(update={"message": named(d.message)})
                            for d in inner)
@@ -331,7 +331,8 @@ def read_zip_collection(path: str | Path, *, scan: int | None = None,
             raise ValueError(f"{p.name} holds no member a reader in this build "
                              "claims, so it holds 0 patterns. "
                              f"Supported: {_supported_formats(without=(ZIP_COLLECTION,))}")
-        multiscan_default(len(members), scan, path=p, diagnostics=diagnostics)
+        require_scan(len(members), scan, path=p,
+                     scans=lambda: _listing(p, options))
         index = 0 if scan is None else scan
         if not 0 <= index < len(members):
             raise _out_of_range(p, len(members), index)
@@ -348,22 +349,29 @@ def list_zip_collection_scans(path: str | Path) -> list[ScanInfo]:
     """One :class:`ScanInfo` per pattern, labelled with the member's name.
 
     Never "Scan N": the name is what the archive says about its member.  Each
-    member is read whole to count its points, which is why this is the picker's
-    route and not the preview's.
+    member is read whole to count its points, so this costs what reading the
+    whole archive costs.
     """
-    p = Path(path)
+    return _listing(Path(path), {})
+
+
+def _listing(p: Path, options: dict[str, Any]) -> list[ScanInfo]:
+    """The listing under the caller's reader options, so a refusal describes the
+    members as the call would have read them (``axis="tof"`` on bare columns)."""
     out: list[ScanInfo] = []
     with _archive(p) as zip_archive, _staging() as directory:
         members = _patterns(zip_archive, directory, path=p)
         for i, member in enumerate(members):
             data = _read_member(zip_archive, directory, member, path=p, index=i,
-                                count=len(members), options={}, diagnostics=None)
+                                count=len(members), options=options,
+                                diagnostics=None)
             x = np.asarray(data.x(), dtype=np.float64)
             temperature = data.metadata.get("temperature_k")
             out.append(ScanInfo(
                 index=i, label=member.name, n_points=int(x.size),
                 two_theta_range=(float(x.min()), float(x.max())),
-                temperature_k=None if temperature is None else float(temperature)))
+                temperature_k=None if temperature is None else float(temperature),
+                axis=data.axis))
     return out
 
 
