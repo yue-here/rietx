@@ -1,6 +1,6 @@
 # WP-2342 — the solver's fragments: a body on a special position, and which body sits on which site
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by a ghostshift runner (MacBook-Air-9db21f): the practice survey and the funnel settlement of #2070/#2071's questions
+Milestone: unscheduled · Status: 🔄 2026-12-09 — the survey and the six questions of #2070 and #2071 settled (PR #2120); the code waits on #2108 (WP-1997)
 Track: Data and metadata in, a structure out
 Depends on: 1997 (the solver on main; its engine holds `FragmentUnit`) (1807 soft: the site form a refined body already has)
 Priority: P3 2026-12-08 — a workaround covers both halves (search in a subgroup or P1 and lift the answer by hand; search each guessed arrangement as its own run), and the solver is not yet exported
@@ -240,6 +240,47 @@ Both issues' "what would show it works" arms pass as tests.
 - WP-1807 (a body on a special position), WP-1997 (the solver on main).
 
 ## Handover log
+
+- **2026-12-09** (ghostshift runner, PR #2120) — The two halves of this WP now
+  have a design, and no code yet. How other programs place a rigid body on a
+  special position, and how they change which content sits on a site, is in
+  `docs/practice.md`. The six open questions of #2070 and #2071 are settled in
+  § Settled 2026-12-09, so the session that writes the code has no call left to
+  make before it starts. The code waits for #2108 (WP-1997), which rewrites the
+  same solver files.
+  *Done*: two survey sections in `docs/practice.md`, one agent each, with
+  every row marked and the load-bearing citations checked here (FOX's 2 %
+  scatterer swap at `Crystal.cpp:1199-1227`; GSAS-II MC/SA's multiplicity
+  computed once at `GSASIImath.py:5688-5692, 5890`). Six calls settled, checked
+  blind by the `decision-check` agent: it agreed on items 2, 3, 4 and 6, and
+  on items 1 and 5 it found a fact the author had missed, so its pick stands
+  and both are recorded there. Item 3 is the one call in ten shown to the
+  maintainer. Tasks 2 and 5 ticked; tasks 3, 4 and 6 rewritten to the
+  settlements.
+  *Inherited*: the #2084 entry stays. It is still true, and item 4 takes its
+  form for an uncertain composition (a raced list of inventories).
+  *Not done*: no code. Every code task touches `solve/moves.py`,
+  `solution.py` or `workflow.py`, which #2108 changes, and nothing in the
+  settlements is independent of those files. Nothing was built ahead of its
+  consumer.
+  *Gotchas*: the survey's papers were not in the Zotero library and
+  journals.iucr.org refused every fetch. The two sections list the papers to
+  ask for (FOX 2002, DASH 2006, GALLOP 2021, Endeavour 1999, Kofke & Glandt
+  1988 and others); none would change a settlement, since each settles a
+  "recall" or "secondary" row about a program's history, not a behaviour read
+  in source. Item 1's refusal leaves a disordered body unsearchable on a site;
+  a case for one changes refinement's turn rule in the same change.
+  *Measured* (macOS arm64, `.venv` `[dev]`, Python 3.12): a docs-only
+  branch, so no suite ran and no number can move. `test_docs_consistency.py`
+  62 passed, 1 skipped; ruff clean; CI's Vale steps 0 errors (306 warnings,
+  none on this branch's lines, since `docs/practice.md` is outside the
+  checked trees). `session_start.py` raises no flag for this WP. Step 6's
+  `/code-review` skipped: the branch touches no code.
+  Next: once #2108 merges, task 3 (the site-bound fragment unit, with the
+  candidate's `RigidBody` hand-over for every fragment), then task 4's tests;
+  then task 6 (slots) and task 7's tests. Task 6 can start without task 3 for
+  slots on general positions, but the motivating case puts slots on special
+  positions.
 
 - **2026-12-08** — created, from the 2026-12-08 issue triage (issues #2070
   and #2071). Checked against the tree at `be05e4760`: `FragmentUnit` is
