@@ -10,8 +10,10 @@
    *
    * Patterns. The files in series order: Add files… for many at once, Sort by
    * the axis, a typed coordinate per file and × to remove it (no drag to
-   * reorder, call 15). Then the walk: the axis name and Order, and the
-   * carried-over globs under More settings. The order is the series, so every
+   * reorder, call 15). Then the walk: the axis name and Order, a tick per
+   * group under "Refined in each pattern" (an unticked group is held on every
+   * pattern, `Declaration(held=...)`, task 10), and the carried-over globs
+   * under More settings. The order is the series, so every
    * edit sends the whole list in one `PUT /api/series` and the answer replaces
    * this panel's list (WP-1016).
    *
@@ -46,8 +48,8 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, sortByX, type SeriesEntry, type SeriesPattern,
-           type SeriesSetup } from "../lib/series";
+  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+           type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
@@ -309,11 +311,22 @@
     }));
   }
 
+  /** the held globs a tick under "Refined in each pattern" asked for, until
+   *  the last PUT's answer lands: a second tick while the first is on the
+   *  wire builds on this, never on the answer it has not had (task 10) */
+  let heldAsked = $state.raw<string[] | null>(null);
+
+  /** whether a group's box shows it held: what was asked, else the server's */
+  function isHeld(g: RefinedGroup): boolean {
+    return heldAsked ? heldAsked.includes(g.glob) : g.held;
+  }
+
   /** The server's list becomes this panel's, never merged (WP-1016). */
   function absorb(next: SeriesSetup) {
     setup = next;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
+    heldAsked = null;
   }
 
   /** the PUTs this panel has sent, and the one now on the wire */
@@ -348,6 +361,7 @@
       if (mine !== sent) return false;
       // the list the server holds is still the series
       if (setup) patterns = [...setup.patterns];
+      heldAsked = null;
       return false;
     }
   }
@@ -459,11 +473,23 @@
     void put({ carry: globs });
   }
 
+  /** A group's tick under "Refined in each pattern" (task 10): an unticked
+   *  group is held on every pattern, so the tick edits the held globs. */
+  function setRefined(g: RefinedGroup, refine: boolean) {
+    if (refine === !isHeld(g)) return;
+    heldAsked = heldAfter(heldAsked ?? settings?.held ?? [], g.glob, refine);
+    void put({ held: heldAsked });
+  }
+
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
+    // the globs the run declares: never one it drops (`held_unmatched`)
+    const held = (heldAsked ?? settings?.held ?? [])
+      .filter((g) => !setup?.held_unmatched?.includes(g));
+    const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, `
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")})`;
   }
 
@@ -716,6 +742,27 @@
           {/each}
         </span>
       </div>
+      {#if setup?.refined?.length}
+        <!-- what each later pattern refines, by group (task 10; round 12,
+             calls 27 to 29): an unticked group is held on every pattern -->
+        <!-- no title: `help.test.ts` holds authored titles to a shrinking
+             budget, and the boxes' names say what a tick does -->
+        <h3>Refined in each pattern</h3>
+        <table class="free">
+          <tbody>
+            {#each setup.refined as g (g.glob)}
+              <tr class:off={!editable} onclick={(ev) => {
+                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
+                <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
+                  aria-label="Refine {g.label} in each pattern"
+                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)} /></td>
+                <td>{g.label}</td>
+                <td class="muted">{groupNote(g)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
       <details class="more" bind:open={moreOpen}>
         <summary>More settings</summary>
         <div class="field">
@@ -1041,6 +1088,29 @@
 
   input.carry {
     width: 20ch;
+  }
+
+  table.free {
+    border-collapse: collapse;
+  }
+
+  .free td {
+    height: 26px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  .free td.ck {
+    width: 30px;
+    padding: 0 0 0 2px;
+  }
+
+  .free tr {
+    cursor: pointer;
+  }
+
+  .free tr.off {
+    cursor: default;
   }
 
   table.rows {

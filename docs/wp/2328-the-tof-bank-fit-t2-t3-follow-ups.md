@@ -59,6 +59,13 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
+  refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
+  output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
+  either. Adding one changes the stored format and is a time-of-flight call, so it goes to the
+  maintainer. The issue says the real POWGEN and NOMAD files seen set at least one of the five keys,
+  without saying which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  blind: a clear call. The alternative was to close the issue with WP-2331.
 - **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
   difference per column.** WP-2347's scaling audit (inventory row B9, read off
   the code and not timed) notes that `model/forward_tof.py` sets
@@ -66,6 +73,7 @@ pull `alpha1` down.
   Jacobian costs p structure-factor and window evaluations. The
   constant-wavelength arm's `_memo` is the first step. Nothing is filed for
   it.
+- **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and

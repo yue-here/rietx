@@ -1,6 +1,6 @@
 # WP-1513 — The contacts a chemist checks by eye
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — task 1 landed (PR #1608), tasks 2-6 open
+Milestone: unscheduled · Status: 🔄 2026-12-09 — task 1 merged (PR #1608), tasks 2-6 open
 Track: Data and metadata in, a structure out
 Depends on: —
 Priority: P3 2026-09-28 — a view over what the package already computes, plus the diagnostic that reads it; the person caught the clash by eye
@@ -117,6 +117,12 @@ with a planted clash and on none of the bundled acceptance structures.
   candidate for the floor. Read before citing.
 
 ## Handover log
+
+- **2026-12-09** — PR #1608 merged, so task 1 is on `main`: `rx.geometry_table` gives the fit's
+  bond and contact table for any coordinates, with no fit. Tasks 2-6 stay open. One sentence to
+  align when this is next worked: `_check_child_cell`'s docstring says the child's group is never
+  asked for cell ties, and `geometry_table` still applies them to a `parent_cell` phase. The
+  review measured no changed row on 69 children.
 
 - **2026-12-07** — task 1, round 1 of Yue's review on PR #1608. The entry
   below describes the head before his ruling and before this round; where
