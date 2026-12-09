@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-08 — claimed by a ghostshift runner
+Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the three suggestion gates wait on Yue, the two width floors and the microabsorption advice on their open items
 Track: The audits
 Depends on: 2002
 
@@ -138,6 +138,58 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 ```
 
 ## Handover log
+
+- **2026-12-09** — handed over in PR #2109 (the audit-residue ghostshift runner). Nine of the
+  fifteen orphan rows are tiered and leave `UNAUDITED_BASELINE`; six stay there with the
+  reason recorded. No value and no default moved. Four suggestion texts were false or stale
+  and are corrected first.
+  *Done.* Tier 1: `HIGH_CORRELATION_MAX` (the cap clause), `HIGH_CORRELATION_OMITTED`,
+  `FLAT_DIRECTION_OMITTED`, `_cap_one_code.suggestion`, `DECLARED_RANGE_RESTORED.suggestion`,
+  `PARAMETRIC_TARGET_UNSEEN` and both parametric suggestions. Tier 2:
+  `PARAMETRIC_FORM_REJECTED` (Rao 1948). Text corrections: the cap's suggestion, two help
+  entries, the manual and the skill named `result.identifiability`, which holds at most five
+  pairs; they now name `result.diagnostics`, which keeps every row. The unseen-target
+  suggestion says to quote no coefficient where every pattern is blind. The form rejection no
+  longer tells a caller to free a coefficient they hold (new arm in
+  `test_a_held_slope_is_named_and_the_rejection_names_it_first`). The migration note drops a
+  biso example that no longer applies (B_iso has no declared range since WP-1534). Left at
+  `unaudited`: `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` (§ Open: a width floor that follows
+  the step), `MICROABSORPTION_SKIPPED.suggestion` (§ Open: the microabsorption fallback
+  advice), and the three `SUGGEST_*` gates (the question below).
+  *Measured.* § Measured: the suggestion gates on four development families. Fast suite
+  (`-m "not slow"`, `.venv` cpython 3.12, macOS arm64): 17335 passed, 497 skipped, 31 xfailed. `tests.audit_delta`: 0 added,
+  9 changed, 0 new at `unaudited`. Vale: 0 errors. `tests.reader_output`: unchanged against the merge-base.
+  *Generality.* The `generality-review` judge held the cap, both `_OMITTED` codes,
+  `PARAMETRIC_FORM_REJECTED` and `PARAMETRIC_TARGET_UNSEEN`. It failed
+  `_cap_one_code.suggestion` (a false pointer) and `PARAMETRIC_TARGET_UNSEEN.suggestion` (it
+  told the reader to quote starting values), both fixed. It found the migration,
+  form-rejection and microabsorption suggestions weak: the first two fixed, the
+  microabsorption one returned to `unaudited`. It found `HUMP_FWHM_MIN` weak at tier 3 (a
+  chosen width that binds before `HUMP_TOO_NARROW` on a fine scan, and reads as µs on a
+  time-of-flight bank); returned to `unaudited`. It agreed with leaving `EXTRA_PEAK_FWHM_MIN`
+  and the three gates at `unaudited`, and warned that the step-derived floor has no owner
+  once this WP closes.
+  *Settled by Claude* under `docs/rulings.md`'s blind `decision-check` (calls A-D), each
+  listed with its alternative. (A) `EXTRA_PEAK_FWHM_MIN` stays `unaudited` under B9 (a chosen
+  limit with a named dissenter widens); the checker's pick, adopted over tier 3. (B)
+  `HUMP_FWHM_MIN` stays `unaudited`; the checker agreed with tier 3, and the generality
+  review then found the value a chosen width (above), so the pick moved to option 3. (C)
+  `PARAMETRIC_FORM_REJECTED` at tier 2 on Rao (1948), over tier 3 or `caller`. (D)
+  `HIGH_CORRELATION_MAX` at tier 1 under the cap clause, over tier 3. Settled by Claude under
+  `test_a_response_is_the_level_every_raise_site_passes`: the two `_OMITTED` codes carry no
+  response and stay on `RESPONSE_BASELINE`, since the walk cannot read a level raised through
+  `_CAPPED_PAIR_CODES`.
+  *Question for Yue* (trigger 2026-11-16, a summary line firing on a tuned threshold): what
+  tier the three suggestion gates take. They decide `Refinement.summary`'s "next:" line. On
+  NAC the absorption cut 0.95 prints `phases.1.lor_strain` alone where the data cannot
+  separate it from phase 0's (absorption 0.991). Options: (1) tier 3 with the judge's
+  approval as they stand; (2) keep them `unaudited` until a ruling on the "next:" line; (3)
+  demote the verdict to fields, so the summary prints the ranked groups and picks none.
+  Claude leans to (3): it matches Rule 1's ranking kind. The checker agreed the call is
+  Yue's.
+  *Next.* Yue answers the question above. File a WP for the step-derived width floor, or the
+  two floors lose their owner when this WP closes. The microabsorption fallback needs a
+  recorded skip reason before its suggestion can be tiered.
 
 - **2026-12-08** — filed by the audit-residue ghostshift runner. No open WP owns these rows
   (the hand-off table above sends them nowhere, and WP-2004's file names none of them).
