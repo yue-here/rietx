@@ -1,6 +1,6 @@
 # WP-2253 — the last four panes at one type size, and the Console's calls in every code colour
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
 Depends on: —
 Priority: P2 2026-12-05 — P3 by its row (a drawing inconsistency a reader works around), up a rung: it is the last rung of WP-2252's pass, whose rulings, tokens and guard are paid for
 
