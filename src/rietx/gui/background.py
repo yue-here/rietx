@@ -112,9 +112,10 @@ def _free_table(project):
     mode = phase_modes(project.refinement.structure, project.doc.mode)
     if any(m != "rietveld" for m in mode):
         reach = table.column_reach()
-        for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), mode)]:
-            table.set_vary([path], False)
+        fixed = [p for p in table.free_paths
+                 if mode_fixed_column(reach.get(p, [p]), mode)]
+        if fixed:
+            table.set_vary(fixed, False)
     return table
 
 
