@@ -1,9 +1,8 @@
 # WP-2320 — Broadened peaks standing in for a flat background read as a seen phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — `profile_only` refines the scale in Rietveld mode and `PHASE_UNCONSTRAINED` names a scale read at the data's value (both ruled by Yue); the flat pair's background is pinned at the data (PR #2057)
+Milestone: unscheduled · Status: ✅ 2026-12-09 — `profile_only` refines the scale in Rietveld mode and `PHASE_UNCONSTRAINED` names a scale read at the data's value (both ruled by Yue); the flat pair's background is pinned at the data (PR #2057)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-11-29 — a silent wrong answer on a path few fits take: on data with no peaks, the background lands wherever the last solve stops (1.0 on macOS arm64, 2931 on Linux x86-64), reported `converged` or `max_iter` with no code naming the cause
 
 ## Goal
 
@@ -95,6 +94,15 @@ peaks in the data refine its widths into the background.
 ```
 
 ## Handover log
+
+- **2026-12-09** — PR #2057 merged with main (468 commits), and the WP closes. CI's Linux
+  jobs were green on `d89491fb8`, which confirms the background pin. The one conflict was two
+  new methods at the same place in `params/vector.py`; both stay. *Settled by Claude* under
+  Rule 5 *Direction* (nothing proposes a change, and no confusion is reported), checked blind
+  on 2026-12-08: `profile_only` and `mccusker_default` both stay, though in Rietveld mode
+  they now differ only in the first stage's name. `profile_only` is still what Le Bail runs
+  in place of `mccusker_default`. Alternatives: retire one, or refuse `profile_only` in
+  Rietveld mode; either would go to the maintainer.
 
 - **2026-12-07** — ghostshift runner, PR #2057. *Ruled by Yue* (2026-12-07), on question
   (1): `profile_only` refines each phase's scale when the fit is in Rietveld mode. His
