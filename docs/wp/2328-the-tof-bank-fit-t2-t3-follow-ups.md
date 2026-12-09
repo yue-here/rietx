@@ -59,6 +59,13 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
+  difference per column.** WP-2347's scaling audit (inventory row B9, read off
+  the code and not timed) notes that `model/forward_tof.py` sets
+  `analytic_jacobian = False` and that `phase_peaks` keeps no memo, so one
+  Jacobian costs p structure-factor and window evaluations. The
+  constant-wavelength arm's `_memo` is the first step. Nothing is filed for
+  it.
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and

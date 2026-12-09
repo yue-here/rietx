@@ -159,6 +159,49 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-08, from the issue triage (#2100): three of site C's texts still send a known
+  structure's first fit somewhere other than Pawley.** An agent ran four rounds of Rietveld
+  fits on synchrotron capillary data from COD structures, every round at `mccusker_default`,
+  and never ran Pawley. It had loaded the skill. On one pattern with coordinates far off, the
+  cell, zero, widths and Stephens strain were refined against the wrong structure (Rwp 39 %),
+  and the strain could not be used. Checked against the tree at `2ad1d9234`:
+  - `docs/skill/rietx/SKILL.md:73`, the §2 plan table, says `mccusker_default` is "a known
+    structure's first fit". Rule 4 (`:86`) and §10 (`:181`) fit Pawley first. An agent
+    matching its case to a table row stops at the row. Rule 4's condition, "with no
+    instrument profile loaded", holds in almost every real case.
+  - `PLAN_INFO["mccusker_default"].when_to_use` (`strategy/staged.py`, about line 1103)
+    says "The first fit of a known structure". `mccusker_structural`'s says "Run the
+    profile-only plan first if the fit is not already close". Both reach a reader through
+    `rx.PLAN_INFO` and `capabilities()`.
+  - `docs/docs/index.md:12`, the manual's front card, says "Start with a Le Bail fit of a
+    standard". The page it links to, `start/first-fit.md` § Pawley before Rietveld, fits
+    Pawley.
+
+  *The task:* make the three agree with rule 4, under Yue's ruling of 2026-11-30 above
+  ("pawley gives the best possible profile which can then be fixed for rietveld"). The
+  table row says `mccusker_default` is for after a Pawley profile or a loaded instrument
+  profile, and for the reset. Keep the skill's token count flat or lower (the same ruling's
+  "each token in the skill adds up"); the reporter's one-line default order at the head of
+  §2 adds tokens the turn-on rules already carry. The `PLAN_INFO` text is reader output,
+  settled in the PR with a blind check (`docs/rulings.md` § Delegations, 2026-11-22).
+
+  *Two proposals the issue made, not taken.* Settled by Claude, 2026-12-08, checked blind:
+  - An info-level diagnostic (the issue's `PROFILE_NOT_STRUCTURE_FREE`) when a Rietveld fit
+    frees profile terms with no Pawley or Le Bail fit in the history. Declined under Rule 1's
+    unanimity gate and the 2026-10-23 ruling. A dissenting competent refiner can be named:
+    McCusker et al. (1999)'s staged order, which the `mccusker_*` presets follow, reaches the
+    structure with no structure-free fit. The 2026-10-23 ruling says a diagnostic fires only
+    where it tells one fit from another, and this one would fire on most correct first fits.
+    Each history node already records its fit's mode (`RefinementState.mode`).
+  - A preset plan (the issue's `pawley_then_structural`) running both halves with the hold
+    between. Not built under Rule 5 *Direction*: the table row meets the reported case. In
+    *Practice* (`docs/practice.md` § Pawley or Le Bail first, then Rietveld), TOPAS, FullProf
+    and RIETAN-FP run the two fits as two jobs. GSAS-II's scripted recipe runs them as steps
+    of one job but keeps the profile refining, so no surveyed program ships fit, hold, refit
+    as one preset. A stage cannot switch mode today (`schemas/plan.py` has no per-stage
+    `mode`), so building it means new plan machinery, and its preset name would go to Yue.
+    Reopen if an agent that has read the corrected §2 still starts at `mccusker_default`.
+
 - **2026-11-30, from a user's benchmark against TOPAS: Le Bail from the skill's background seed
   stays stuck where Pawley from the same start does not.** On a user's two-phase capillary
   pattern, Le Bail at 5-55° ends at 3.1× the Rwp that Pawley reaches with the same plan. The
@@ -738,6 +781,9 @@ ruling.
 - [x] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
       *(2026-12-04, 10th session: no exact way found. GSAS-II's 1e-4 tie is fast but changes
       the model and reports β 2.2 esd from 90°. Nothing landed.)*
+- [ ] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
+      2026-12-08): the skill's §2 `mccusker_default` row, `PLAN_INFO`'s two
+      `when_to_use` texts, and the manual's front card. Re-sync the skill's copies.
 
 ## Acceptance
 
