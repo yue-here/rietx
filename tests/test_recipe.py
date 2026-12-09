@@ -67,6 +67,11 @@ def _codes(recipe: Recipe) -> set[str]:
     return {d.code for d in recipe.diagnostics}
 
 
+def _freed(recipe: Recipe) -> set[str]:
+    """The paths the recipe's plan frees: its flags, now carried by the plan."""
+    return {p for stage in recipe.plan.stages for p in stage.turn_on}
+
+
 # --- both fixtures parse ----------------------------------------------------
 
 
@@ -78,8 +83,9 @@ def test_lab6_parses_into_the_declared_model(lab6):
     (phase,) = lab6.structure.phases
     assert phase.space_group == "P m -3 m"
     assert phase.cell.a.value == pytest.approx(4.15682)
-    assert not phase.cell.a.vary          # an SRM cell, held by the recipe
-    assert phase.scale.vary
+    # the recipe's flags are its plan; the model is left to it (WP-2341)
+    assert "phases.0.cell.a" not in _freed(lab6)   # an SRM cell, held by the recipe
+    assert "phases.0.scale" in _freed(lab6)
     assert [a.species for a in phase.atoms] == ["B", "La"]
 
 
@@ -88,9 +94,10 @@ def test_drx_parses_two_phases_with_the_flagged_cells_free(drx):
     cubic, mono = drx.structure.phases
     assert cubic.space_group == "F m -3 m"
     assert mono.space_group == "C2/m"
-    assert cubic.cell.a.vary
-    assert mono.cell.beta.vary
-    assert not mono.cell.alpha.vary       # symmetry-fixed, flagged false
+    freed = _freed(drx)
+    assert "phases.0.cell.a" in freed
+    assert "phases.1.cell.beta" in freed
+    assert "phases.1.cell.alpha" not in freed   # symmetry-fixed, flagged false
     assert mono.cell.beta.value == pytest.approx(109.96)
 
 
@@ -208,7 +215,8 @@ def test_an_interior_eta_frees_both_halves(drx_doc):
     total = SIZE_COEF_DEG * lam / math.pi
     assert phase.lor_size.value == pytest.approx(0.25 * total)
     assert phase.gauss_size.value == pytest.approx((0.75 * total) ** 2)
-    assert phase.lor_size.vary and phase.gauss_size.vary
+    freed = _freed(recipe)
+    assert "phases.0.lor_size" in freed and "phases.0.gauss_size" in freed
     assert "RECIPE_FLAG_TRANSLATED" in _codes(recipe)
 
 
@@ -216,9 +224,10 @@ def test_an_off_state_half_is_held_and_said(drx):
     """LG_eta = 1: the Gaussian half starts at 0, and freed there it splits the
     width in a way the data does not resolve (``io.recipe._split``), so it is
     held and the hold is said."""
-    for phase in drx.structure.phases:
-        assert phase.lor_size.vary
-        assert not phase.gauss_size.vary
+    freed = _freed(drx)
+    for i in range(len(drx.structure.phases)):
+        assert f"phases.{i}.lor_size" in freed
+        assert f"phases.{i}.gauss_size" not in freed
     dropped = [d for d in drx.diagnostics if d.code == "RECIPE_FLAG_DROPPED"]
     assert len(dropped) == 4          # size and strain, both phases
     assert all("off state" in d.message for d in dropped)
@@ -540,7 +549,9 @@ def test_the_background_is_reseeded_with_the_count_and_the_flag(lab6, lab6_doc):
     cheb = lab6_doc["payload"]["background"]["chebyshev"]
     coefficients = lab6.instrument.background.coefficients
     assert len(coefficients) == cheb["num_coefficients"]
-    assert all(c.vary is cheb["refine_flag"] for c in coefficients)
+    freed = _freed(lab6)
+    assert all((f"instrument.background.c{n}" in freed) is cheb["refine_flag"]
+               for n in range(len(coefficients)))
     assert all(c.value == 0.0 for c in coefficients)
     assert "RECIPE_BACKGROUND_RESEEDED" in _codes(lab6)
 

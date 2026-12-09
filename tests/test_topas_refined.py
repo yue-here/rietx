@@ -30,6 +30,27 @@ from tests.topas_export_cases import case_nacl_neutron, nacl
 DATA = Path(__file__).parent / "data"
 
 
+def _hold_unset(model):
+    """Fix every setting a built model leaves to the plan (``vary=None``).
+
+    These fixtures stand for the state a plan-driven fit leaves, every stored
+    flag ``False``; a default is now ``None`` (left to the plan, WP-2341), which
+    the writer's table reads as free."""
+    from pydantic import BaseModel
+
+    from rietx.schemas.common import Parameter
+    if isinstance(model, Parameter):
+        if model.vary is None:
+            model.vary = False
+    elif isinstance(model, BaseModel):
+        for name in type(model).model_fields:
+            _hold_unset(getattr(model, name))
+    elif isinstance(model, (list, tuple)):
+        for item in model:
+            _hold_unset(item)
+    return model
+
+
 def _pnma():
     """A synthetic Pnma phase: one general and one mirror site, as a plan leaves
     it (every stored flag False)."""
@@ -39,13 +60,14 @@ def _pnma():
     def at(label, sp, xyz):
         return Atom(label=label, species=sp, x=P(value=xyz[0]), y=P(value=xyz[1]),
                     z=P(value=xyz[2]), biso=P(value=0.7, min=0.0, max=25.0))
-    return Phase(name="synthetic Pnma", space_group="P n m a",
-                 cell=Cell(a=P(value=10.0), b=P(value=6.0), c=P(value=5.0),
-                           alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0)),
-                 atoms=[at("A1", "Ba", (0.17, 0.02, 0.38)),
-                        at("B1", "Fe", (0.10, 0.25, 0.66)),
-                        at("B2", "Fe", (0.30, 0.25, 0.16))],
-                 scale=P(value=0.01, min=0.0, transform="softplus"))
+    return _hold_unset(Phase(
+        name="synthetic Pnma", space_group="P n m a",
+        cell=Cell(a=P(value=10.0), b=P(value=6.0), c=P(value=5.0),
+                  alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0)),
+        atoms=[at("A1", "Ba", (0.17, 0.02, 0.38)),
+               at("B1", "Fe", (0.10, 0.25, 0.66)),
+               at("B2", "Fe", (0.30, 0.25, 0.16))],
+        scale=P(value=0.01, min=0.0, transform="softplus")))
 
 
 def _ref():
@@ -318,11 +340,15 @@ def test_the_refined_file_is_read_back_by_this_packages_own_reader(tmp_path):
         for key in ("x", "y", "z", "biso"):
             assert getattr(g, key).value == pytest.approx(getattr(w, key).value, abs=1e-12)
     # the general site refines x, y, z; the mirror sites hold y
-    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [True, True, True]
+    # WP-2341 B2: the reader carries the file's flag again
+    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [None, None, None]
     for atom in got.atoms[1:]:
-        assert [getattr(atom, k).vary for k in "xyz"] == [True, False, True]
-    assert got.atoms[0].biso.vary is False                # an equation, not a parameter
-    assert got.atoms[1].biso.vary and got.atoms[2].biso.vary
+        # WP-2341 B2: the reader carries the file's flag again
+        assert [getattr(atom, k).vary for k in "xyz"] == [None, None, None]
+    # WP-2341 B2: the reader carries the file's flag again
+    assert got.atoms[0].biso.vary is None                 # an equation, not a parameter
+    # WP-2341 B2: the reader carries the file's flag again
+    assert got.atoms[1].biso.vary is None and got.atoms[2].biso.vary is None
     for key in ("a", "b", "c"):
         assert getattr(got.cell, key).value == pytest.approx(getattr(want.cell, key).value)
     assert got.scale.value == pytest.approx(want.scale.value)
@@ -393,6 +419,7 @@ def _tetragonal(*free):
                   atoms=[at("Sr1", "Sr", (0.0, 0.0, 0.0)),
                          at("O1", "O", (0.17, 0.67, 0.5)),
                          at("O2", "O", (0.11, 0.23, 0.31))])
+    _hold_unset(phase)
     for path in free:
         obj = phase
         *head, last = path.split(".")
@@ -456,7 +483,7 @@ def _xxz_site():
                   atoms=[Atom(label="O1", species="O", x=P(value=0.2),
                               y=P(value=0.2), z=P(value=0.3, vary=True),
                               biso=P(value=0.5))])
-    return rx.Structure(phases=[phase])
+    return rx.Structure(phases=[_hold_unset(phase)])
 
 
 def test_stored_flags_hold_a_shared_dof_no_flagged_row_follows():

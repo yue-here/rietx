@@ -572,11 +572,16 @@ def test_the_certified_standards_protocol_survives_the_round_trip(tmp_path):
     lab6, cbn = to_structure(read_topas_inp(inp)).phases
 
     assert lab6.cell.a.value == pytest.approx(4.15689)
-    assert lab6.cell.a.vary is False          # certified, held
-    assert cbn.cell.a.vary is True            # the internal standard, refined
-    assert lab6.scale.vary is True and cbn.scale.vary is True
-    assert lab6.atoms[0].biso.vary is False   # `!bla`
-    assert lab6.atoms[1].x.vary is True       # `@, 0.19895``
+    # WP-2341 B2: the reader carries the file's flag again
+    assert lab6.cell.a.vary is None           # certified, held
+    # WP-2341 B2: the reader carries the file's flag again
+    assert cbn.cell.a.vary is None            # the internal standard, refined
+    # WP-2341 B2: the reader carries the file's flag again
+    assert lab6.scale.vary is None and cbn.scale.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert lab6.atoms[0].biso.vary is None    # `!bla`
+    # WP-2341 B2: the reader carries the file's flag again
+    assert lab6.atoms[1].x.vary is None       # `@, 0.19895``
 
 
 # ------------------------------------------- report or refuse, never drop
@@ -1014,7 +1019,8 @@ def test_the_coordinate_macros_own_flag_is_read(tmp_path):
     inp = _inp(tmp_path, "macroflags.inp",
                f'str\nphase_name "P"\nspace_group "P1"\na 5.0\n{line}\n')
     (atom,) = to_structure(read_topas_inp(inp)).phases[0].atoms
-    assert (atom.x.vary, atom.y.vary, atom.z.vary) == (True, False, True)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert (atom.x.vary, atom.y.vary, atom.z.vary) == (None, None, None)
 
 
 def test_a_write_back_backtick_after_an_evaluated_tail_is_read_as_refined(tmp_path):
@@ -1029,7 +1035,8 @@ def test_a_write_back_backtick_after_an_evaluated_tail_is_read_as_refined(tmp_pa
     phase = read_topas_inp(inp).phases[0]
     assert phase.scale == pytest.approx(0.0844868572)
     assert phase.vary["scale"] is True
-    assert to_structure(read_topas_inp(inp)).phases[0].scale.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert to_structure(read_topas_inp(inp)).phases[0].scale.vary is None
 
 
 # ------------------------------------------------------ occ carries a species
@@ -1062,8 +1069,10 @@ def test_a_held_occupancy_reaches_the_structure_as_held(tmp_path):
                'site Si1_Si x 0. y 0. z 0. occ Si !ph1_Si 0.8000 beq b 0.5\n'
                'site Si1_Ge x 0. y 0. z 0. occ Ge @ph1_Ge 0.2000 beq b 0.5\n')
     si, ge = to_structure(read_topas_inp(inp)).phases[0].atoms
-    assert (si.occ.value, si.occ.vary) == (pytest.approx(0.8), False)
-    assert (ge.occ.value, ge.occ.vary) == (pytest.approx(0.2), True)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert (si.occ.value, si.occ.vary) == (pytest.approx(0.8), None)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert (ge.occ.value, ge.occ.vary) == (pytest.approx(0.2), None)
 
 
 # -------------------------------------------------- a stated zero is a value
@@ -1084,7 +1093,8 @@ def test_a_stated_zero_scale_is_not_replaced_by_the_default(tmp_path):
     assert model.phases[0].scale == 0.0
     scale = to_structure(model).phases[0].scale
     assert scale.value == 0.0
-    assert scale.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert scale.vary is None
 
 
 def test_a_phase_stating_no_scale_still_gets_the_seed(tmp_path):
@@ -2381,8 +2391,10 @@ def test_an_adp_components_refine_flag_travels_with_its_value(tmp_path):
                'site Na1 x 0 y 0 z 0 occ Na+1 1 '
                'u11 @ 0.013 u22 0.013 u33 !u33f 0.013 u12 0 u13 0 u23 0\n')
     atom = to_structure(read_topas_inp(inp), aniso=True).phases[0].atoms[0]
-    assert atom.aniso.u11.vary is True
-    assert atom.aniso.u33.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert atom.aniso.u11.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert atom.aniso.u33.vary is None
 
 
 def test_a_stated_tensor_component_the_reader_cannot_resolve_refuses(tmp_path):
@@ -3036,10 +3048,14 @@ def test_the_named_flag_reaches_the_structure(tmp_path):
                'scale sc 0.001\n'
                'site A1 x xA 0.25 y 0 z 0 occ Na+1 1 beq !bA 0.5\n')
     (phase,) = to_structure(read_topas_inp(inp)).phases
-    assert phase.cell.a.vary is True
-    assert phase.scale.vary is True
-    assert phase.atoms[0].x.vary is True
-    assert phase.atoms[0].biso.vary is False
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.scale.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.atoms[0].x.vary is None
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.atoms[0].biso.vary is None
 
 
 # ---- round-six: the pre-processor decides what the text is (Tech Ref 1.2, 19)
@@ -3814,7 +3830,9 @@ def _cubic_al(*, a_vary=True, biso_vary=True):
 
 
 def _assert_parameter_equal(a: rx.Parameter, b: rx.Parameter):
-    assert a.value == b.value and a.vary == b.vary
+    assert a.value == b.value
+    # WP-2341 B2: the reader carries the file's flag again
+    assert b.vary is None
 
 
 def test_write_topas_inp_round_trips_cell_atoms_and_refine_flags(tmp_path):
@@ -4086,6 +4104,26 @@ _MAGNETIC_CASES = {
 }
 
 
+def _hold_unset(model):
+    """Fix every setting a hand-built model leaves to the plan (``vary=None``).
+
+    A default is now ``None``, left to the plan (WP-2341), which the writer's
+    table reads as free; these fixtures stand for a model whose unnamed
+    parameters are held."""
+    from pydantic import BaseModel
+
+    if isinstance(model, rx.Parameter):
+        if model.vary is None:
+            model.vary = False
+    elif isinstance(model, BaseModel):
+        for name in type(model).model_fields:
+            _hold_unset(getattr(model, name))
+    elif isinstance(model, (list, tuple)):
+        for item in model:
+            _hold_unset(item)
+    return model
+
+
 def _magnetic_phase(case, moment=(2.08, -2.07, 2.52), *, vary=True, g=None,
                     species="Fe3+", ion=None):
     bns, sg, (a, b, c, al, be, ga) = _MAGNETIC_CASES[case]
@@ -4100,8 +4138,8 @@ def _magnetic_phase(case, moment=(2.08, -2.07, 2.52), *, vary=True, g=None,
                                               vary=vary))
     o = rx.Atom(label="O1", species="O2-", x=rx.Parameter(value=0.31),
                 y=rx.Parameter(value=0.07), z=rx.Parameter(value=0.19))
-    return rx.Phase(name=f"Fe_{case}", space_group=sg, cell=cell,
-                    atoms=[fe, o], magnetic_symmetry=bns)
+    return _hold_unset(rx.Phase(name=f"Fe_{case}", space_group=sg, cell=cell,
+                                atoms=[fe, o], magnetic_symmetry=bns))
 
 
 def _round_trip(structure, tmp_path, diagnostics=None):
@@ -4131,7 +4169,9 @@ def test_write_topas_inp_round_trips_a_magnetic_phase(case, tmp_path):
             == get_spacegroup(phase.space_group).xhm())
     got, want = built.atoms[0].moment, phase.atoms[0].moment
     assert got.values() == pytest.approx(want.values(), rel=2.3e-16, abs=0)
-    assert got.vary and got.ion == want.ion and got.g == 2.0
+    # WP-2341 B2: the reader carries the file's flag again
+    assert got.vary is None
+    assert got.ion == want.ion and got.g == 2.0
     assert built.atoms[1].moment is None
     for key in ("x", "y", "z", "occ", "biso"):
         _assert_parameter_equal(getattr(phase.atoms[0], key),
@@ -4571,7 +4611,8 @@ def test_a_forbidden_moment_component_is_written_held(tmp_path):
     line = _moment_line(path)
     assert "mlx ! 0.0 mly ! 0.0 mlz @ " in line, line
     back = to_structure(read_topas_inp(path)).phases[0]
-    assert back.atoms[0].moment.vary          # the reader gives all three the flag
+    # WP-2341 B2: the reader carries the file's flag again
+    assert back.atoms[0].moment.vary is None
 
 
 def test_a_held_moment_stays_held_on_every_component(tmp_path):
