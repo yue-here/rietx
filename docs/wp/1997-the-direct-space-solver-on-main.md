@@ -84,6 +84,12 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-09, from WP-2343 (pore content).** A search cannot hold a site fixed today:
+  `solve_structure` takes `composition=` or `units=`, and both place sites the search
+  moves. Whatever form Yue picks for disordered pore content, its share of the structure
+  factor enters the solve cost as a fixed contribution the search does not move. If he
+  picks WP-2343's option A (an ordinary atom at the pore centre), that need lands here as
+  "a declared site the search holds". Nothing to do until the ruling.
 - **2026-12-08, from the issue triage: four solver defects, each reproduced at
   `be05e4760`** (macOS arm64, `[dev]`, the issues' own synthetic scripts, numbers
   matching the issues to every printed digit). All four should be fixed before
