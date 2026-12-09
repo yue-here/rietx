@@ -387,8 +387,14 @@ def test_a_fullprof_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, t
 def test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, tmp_path):
     from rietx.io.projects import topas
 
+    # WP-2341 B2: the reader carries the file's flag again.  Until then S2's
+    # coordinates arrive left to the plan, so state the flags the .gpx sets.
+    flagged = pbso4.model_copy(deep=True)
+    (s2,) = [a for a in flagged.atoms if a.label == "S2"]
+    for axis in (s2.x, s2.y, s2.z):
+        axis.vary = True
     path = tmp_path / "off.inp"
-    path.write_text(_s2_off_the_mirror(topas.from_structure(Structure(phases=[pbso4])),
+    path.write_text(_s2_off_the_mirror(topas.from_structure(Structure(phases=[flagged])),
                                        "0.2501"), encoding="utf-8")
     found: list = []
     phase = topas.to_structure(topas.read_topas_inp(path), diagnostics=found).phases[0]
