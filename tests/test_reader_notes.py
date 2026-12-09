@@ -247,3 +247,62 @@ def test_a_varying_sigma_settles_the_constant_sigma_note(truth, tmp_path):
     structure, instrument = _models()
     result = Refinement(structure, instrument, history=False).fit(flat, plan=PLAN)
     assert "PATTERN_SIGMA_CONSTANT" not in _codes(result.diagnostics)
+
+
+def _ins0_winplotr(data, tmp_path):
+    """The truth as a WinPLOTR ``Ins = 0`` file, with its "σ not right" line."""
+    tt, y = data.tt(), np.round(data.y())
+    step = float(tt[1] - tt[0])
+    body = "".join(" ".join(f"{v:8.0f}" for v in y[i:i + 10]) + "\n"
+                   for i in range(0, y.size, 10))
+    path = tmp_path / "winplotr.dat"
+    path.write_text("! INSTRM_0 file created by WinPLOTR\n"
+                    "! Warning: Sigmas will not be rigourously right\n"
+                    f" {tt[0]:.6f} {step:.6f} {tt[-1]:.6f}\n{body}",
+                    encoding="utf-8")
+    return path
+
+
+def test_an_ins0_file_s_sigma_warning_reaches_the_fit(truth, tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none and the
+    warning that the Poisson σ is wrong for these values is not settled by a
+    σ nobody measured.  While the reader returned √y the fit read that as a
+    measured σ and dropped the warning."""
+    data = rx.read_pattern(_ins0_winplotr(truth, tmp_path))
+    assert data.sigma is None
+    assert "PATTERN_INTENSITY_SCALED" in _codes(data.diagnostics)
+
+    structure, instrument = _models()
+    result = Refinement(structure, instrument, history=False).fit(data, plan=PLAN)
+    assert _codes(result.diagnostics).count("PATTERN_INTENSITY_SCALED") == 1
+
+
+def test_the_fit_declines_dead_channels_on_a_sigma_computed_from_counts(
+        truth, tmp_path):
+    """WP-2337: three channels near zero under a background of about 2000
+    counts, read from a ``_2THETACPS`` block.  Its σ = √(y·t)/t falls with the
+    level as the Poisson σ does, so the fit's dead-channel check declines it.
+    The same rates under a σ the caller assigned, which does not fall with
+    them, are judged, and the channels read as dead."""
+    from tests.test_readers import write_uxd
+
+    t, gain = 2.0, 50.0
+    tt, y = truth.tt(), truth.y() * gain
+    y[1000:1003] = [1.0, 0.0, 1.0]
+    path = write_uxd(tmp_path / "rate.uxd", [dict(
+        drive="COUPLED", marker="_2THETACPS", steptime=t,
+        rows=[(f"{a:.5f}", f"{b / t:.4f}") for a, b in zip(tt, y)])])
+    data = rx.read_pattern(path)
+    assert data.sigma is not None
+
+    structure, instrument = _models()
+    structure.phases[0].scale.value *= gain / t
+    result = Refinement(structure, instrument, history=False).fit(data, plan=PLAN)
+    assert "PATTERN_DEAD_CHANNELS" not in _codes(result.diagnostics)
+
+    data.sigma = list(np.full(data.y().size, float(np.median(data.sig()))))
+    data.sigma[1000:1003] = [0.01, 0.01, 0.01]
+    structure, instrument = _models()
+    structure.phases[0].scale.value *= gain / t
+    result = Refinement(structure, instrument, history=False).fit(data, plan=PLAN)
+    assert "PATTERN_DEAD_CHANNELS" in _codes(result.diagnostics)

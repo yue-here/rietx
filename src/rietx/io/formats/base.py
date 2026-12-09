@@ -90,6 +90,10 @@ class PatternFormat:
     matches: Callable[[Path], bool]
     read: Callable[..., PatternData]
     options: tuple[str, ...] = field(default_factory=tuple)
+    #: every σ this format returns is computed from the counts, √(raw count)
+    #: times a scale the file names, never read from the file
+    #: (``schemas.pattern._sigma_from_counts``, WP-2337)
+    sigma_from_counts: bool = False
     #: how to list the measurements this file holds, for a format that can hold
     #: several — ``None`` for one that cannot.  Kept in **biconditional** with
     #: ``"scan" in options`` by a meta-test: a format that lets a caller *choose*
@@ -426,6 +430,28 @@ def _point_runs(x: np.ndarray, idx: np.ndarray,
                       for lo, hi in spans[:3])
     more = f", and {len(spans) - 3} more range(s)" if len(spans) > 3 else ""
     return spans, shown + more
+
+
+def excluded_runs(tt: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
+    """Each run of ``mask`` as a closed 2θ interval holding that run's points
+    and no other: an edge lies halfway to the neighbouring point, so a run of
+    one point is still an interval and a variable step cannot reach a used
+    point.
+
+    One builder for every reader that turns points the format gives no weight
+    into ``PatternData.excluded_regions``: a pdCIF zero weight and a FullProf
+    ``Ins = 0`` count of zero or below (WP-2337)."""
+    idx = np.flatnonzero(mask)
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
+    ends = np.concatenate((idx[breaks], [idx[-1]]))
+    last = tt.size - 1
+    out = []
+    for s, e in zip(starts, ends):
+        left = tt[s] - tt[s - 1] if s > 0 else tt[min(s + 1, last)] - tt[s]
+        right = tt[e + 1] - tt[e] if e < last else tt[e] - tt[max(e - 1, 0)]
+        out.append((float(tt[s] - 0.5 * left), float(tt[e] + 0.5 * right)))
+    return out
 
 
 def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,

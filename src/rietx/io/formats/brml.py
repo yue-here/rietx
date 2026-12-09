@@ -497,6 +497,7 @@ BRML = PatternFormat(
            "absorber never engaged, which is exactly right"),
     matches=looks_brml,
     read=read_brml,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_brml_scans,
 )

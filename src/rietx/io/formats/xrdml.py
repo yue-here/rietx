@@ -512,6 +512,7 @@ XRDML = PatternFormat(
            "PATTERN_INTENSITY_SCALED, where a rate carries no counting time"),
     matches=looks_xrdml,
     read=read_xrdml,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_xrdml_scans,
 )

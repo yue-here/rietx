@@ -349,6 +349,7 @@ RASX = PatternFormat(
            "two of three real files say counts and store neither"),
     matches=looks_rasx,
     read=read_rasx,
+    sigma_from_counts=True,
     options=("scan",),
     scans=list_rasx_scans,
 )
