@@ -61,7 +61,7 @@ the main refinement surface, so the chosen form comes to Yue as a brief.
 
 ## Tasks
 
-- [ ] Practice survey: TOPAS, GSAS-II, FullProf and the literature on guest
+- [x] Practice survey: TOPAS, GSAS-II, FullProf and the literature on guest
       and solvent density in powder refinement, and the single-crystal mask
       methods; into `docs/practice.md`
 - [ ] A brief to Yue choosing the form, with the survey and a measurement on
