@@ -115,7 +115,7 @@ rigid-body one.
 
 ## Tasks
 
-- [ ] The count row, failing: a `tests/test_parameter_table_cost.py` (or a
+- [x] The count row, failing: a `tests/test_parameter_table_cost.py` (or a
   row in the table's own test file) that counts `_rebuild` calls per
   `parameters()` at two sizes. Commit it marked `xfail(strict=True)` with
   the measured counts in its reason.
