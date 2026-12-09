@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-09 — tasks 1, 2 and 4 landed; task 3 next
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
@@ -177,7 +177,7 @@ documentation only). BGMN is GPL, so concepts only.
         item 4 changed what `unhold` lifts);
       - #929 item 1's GUI path: a literal `set_vary` on the origin-held DOF
         is refused, but the parameter checkbox route was not re-tested.
-- [ ] The rigid-body site path has no test. `site_curvatures` moves a body's
+- [x] The rigid-body site path has no test. `site_curvatures` moves a body's
       origin as one site; test it on a polar phase with a rigid body.
 - [ ] The program check the tier needs: what each of the seven rietx-bench
       programs does by default with a floating origin, from papers and user
@@ -245,6 +245,106 @@ bit-identically. The fast suite is green, with each moved number named.
   `tests/test_floating_origin.py`.
 
 ## Handover log
+
+- **2026-12-09** — tasks 1 and 2 landed, and task 4 fell out of task 2's
+  test (PR #2128). A joint fit now takes `floating_origin="centroid"`. It
+  builds one restraint per shared structure, with weights from every
+  pattern's data, where it used to raise. The centroid weights no longer cost
+  forward evaluations: a 60-site P 1 compile went from about 7 s to about
+  0.2 s, so the centroid is as cheap as `"hold"` to run. Two of 1912's four
+  conditions for a default flip, (a) and (b), are now met. (c), the read-time
+  pin, and (d), the release note, belong to the flip itself. No default
+  changed.
+
+  *Done.* Task 2: `model/origin.site_curvatures` builds bₘ from the
+  Jacobian's analytic coordinate columns. A site's atoms (one, or a rigid
+  body's) moving by Δ change only |F_N|², by Σⱼ ∂|F_N|²/∂xⱼ·Δ, and that goes
+  onto the pattern through `optimize.least_squares._site_columns`. A phase
+  whose coordinate columns are not analytic (a moment on a site,
+  `CompiledModel.structural_grad_supported`) keeps the central difference,
+  now `site_curvatures_fd`, as its Jacobian keeps the peak-chain column.
+  `ORIGIN_FD_STEP` and its `_audit` row stay for that path. The row's
+  truncation figure was corrected from ~1e-10 to ~1e-8 by the measurement
+  below. Task 1: `model/origin.compile_joint_origin` sums each pattern's
+  bₘ times its weight w_h (the joint normal matrix is Σ w_h·A_h). The rows
+  ride on the first pattern that slides the phase, as aₙ/√w_h, so the
+  stacked row is aₙ·Δ. A phase whose coordinate DOFs are a pattern's own
+  gets that pattern's rows from its data alone. A phase shared only in part
+  is refused at `JointRefinement.__init__` (`check_joint_origin_sharing`),
+  naming `Declaration(per_pattern=...)`. `joint._refuse_centroid_origin` is
+  gone. `ORIGIN_FIXED_ON_POLAR_AXIS` is worded from the rows each joint
+  stage ran with. Tests: `test_the_analytic_curvatures_are_the_central_difference_s_limit`
+  (zincite, P 4 m m, P 1, P 1 with a C₆Br rigid body, which is task 4),
+  `test_a_phase_without_analytic_coordinate_columns_keeps_the_difference`,
+  `test_a_joint_fit_restrains_the_centroid_once_per_structure` (with its PNG
+  `tests/output/floating_origin_centroid_joint.png`, GoF 1.03, flat
+  difference curve), `test_a_joint_origin_row_is_unweighted_by_the_pattern_weight`,
+  two refusal tests, the review's `test_per_pattern_coordinate_dofs_get_one_row_set_per_pattern`,
+  and a `centroid` mode in `test_cross_backend.MULTI_MODES` (numpy, FD and
+  jax rows pass; weights 2 and 0.5). The manual's reference and Theory pages
+  say what changed.
+
+  *Measured* (`[dev]` then `[dev,jax]` venv, darwin/arm64, other runners'
+  suites possibly running, so times are ranges). bₘ by central difference at
+  h = 1e-5 against the analytic value, max relative difference: zincite
+  6.9e-9, P 4 m m 1.1e-8, P 1 (3 sites) 1.4e-8, P 1 (60 sites) 5.5e-8. The
+  error falls by 100 per decade of h, the O(h²) of a central difference, so
+  the analytic value is its limit. `site_curvatures` alone, analytic against
+  FD: zincite 1.1 against 1.0 ms, P 4 m m 1.0 against 1.7 ms, P 1 (3 sites)
+  4 against 20 ms, P 1 (60 sites, 3 directions) 154 ms against 6.7 s. The
+  whole `compile_origin` on the 60-site P 1: 0.16-0.22 s analytic,
+  7.2-7.6 s FD, the aₙ agreeing to 3e-8. Joint zincite under
+  `mccusker_structural`, two copies of the module's synthetic pattern,
+  against the single fit: z(O) − z(Zn) is 0.3822864 against 0.3822853, and
+  the z esd is 0.000270 against 0.000382 (ratio 1.414, √2 for twice the
+  data). The joint `"hold"` quotes O at ±0.000383, 1.417 times the joint
+  centroid's.
+
+  *For the default decision.* The acceptance line "costs no forward
+  evaluation beyond the stage's own Jacobian" now holds except on a phase
+  with a moment on a site, where the fallback still pays 2·N·P forward
+  evaluations. No test runs the fallback on a real magnetic polar phase: no
+  fixture declares `"centroid"` on one. The generality judge derived that the
+  O(h²) figure should carry over (relative truncation about
+  (2π·l_max·h)²/6, 2.6e-7 at l_max = 20). The joint unit-weight Jacobian
+  (`joint._joint_unit_jacobian`, read for scale significance) carries the
+  owner's row as aₙ/√w_h. A phase scale does not move under an origin
+  shift, so its esd does not depend on the restraint's weight.
+
+  *Settled by Claude* (blind check not run; each is listed in the PR body).
+  (1) The real once-per-structure rows over the WP's alternative, a fallback
+  to `"hold"`, on the Acceptance's "one origin row per direction" and
+  Flack & Schwarzenbach's eq 9 being per structure. (2) The rows ride in the
+  owner pattern's own `origin_restraint` block, scaled by 1/√w_h, rather
+  than in a new block below every pattern's rows as the task text words it.
+  Row order changes neither the solve nor the covariance, and the existing
+  block reaches every backend and the blocked Jacobian unchanged. (3) A
+  phase shared in part is refused, on Rule 4's "refuse before any work,
+  naming the fix". The generality judge noted a single row on one pattern
+  would fix that origin too, at the cost of the eq 21 weighting. (4) A
+  magnetic phase keeps the central difference rather than gaining a
+  magnetic analytic term, mirroring the Jacobian's declared exclusion.
+
+  *Generality* (judge, unedited verdicts): `ORIGIN_FD_STEP` **holds**, tier 1
+  right, but the test covers non-magnetic phases while the step now runs
+  only on magnetic ones. The analytic/FD fallback **holds**, the gate a
+  term-for-term mirror of the Jacobian's. The partial-sharing refusal
+  **holds** on the action. Its message overclaimed and it fired mid-fit.
+  Author: both fixed in `4b76bfb26` (construction-time refusal, reworded).
+
+  *Review.* `/code-review high --fix` found one bug and fixed it: sharing was
+  read off the x/y/z row names, which a tie leaves bare, so per-pattern DOFs
+  read as shared and pattern 1's origin went unrestrained. It is now read
+  off the DOFs (`a6b05c2dc`). Three nits were fixed too.
+
+  *Gotchas.* A joint fit's fitted structures carry values without esds. Read
+  a coordinate's esd from `result.parameters`. `PatternResult` does not
+  plot through `plot_result`: use `result.for_pattern(h)`.
+
+  Next: task 3 (the seven open review findings, each with a test), then the
+  program check (task 5), then the decision on #727 (task 6). A magnetic
+  polar fixture with `"centroid"` would test the fallback's step where it
+  now runs. It belongs with task 3's tests.
 
 - **2026-10-23** — created by WP-1912's close. The work comes from 1912's
   two 2026-10-13 entries (their `*Next.*` lists and the review findings they

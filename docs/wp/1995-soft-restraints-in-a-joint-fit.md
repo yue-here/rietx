@@ -81,6 +81,7 @@ restraint rows on the penalty side of it.
 
 ### Inherited
 
+- **2026-12-09, from [2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md): the centroid's joint-fit refusal is lifted, and its placement is a precedent.** `joint._refuse_centroid_origin` is gone. `model/origin.compile_joint_origin` builds one origin row block per shared structure. The rows ride in the first sliding pattern's own row block, scaled by 1/√w_h so the stacked row is unweighted, and the other patterns carry none. Sharing is read off the coordinate DOFs, since a tied x/y/z row keeps its bare joint name. A soft restraint over a shared structure could take the same placement rather than a new block below every pattern's rows.
 - **2026-11-04, from the opening of the [parametric](../milestones/parametric.md)
   milestone: a penalty written as an expression.** TOPAS has `penalty = expr;`, which
   adds to χ² (forum 700), Artemis has a `restrain` parameter type, and GSAS-II has
