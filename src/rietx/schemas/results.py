@@ -2025,13 +2025,11 @@ def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
         level="info", code=omitted_code, where=[],
         value=float(len(omitted)),
         message=f"{len(omitted)} more {noun}(s) below the "
-                f"{HIGH_CORRELATION_MAX} shown here, weaker than all of them.",
-        # every name here is a declared field (WP-1990's test resolves them);
-        # a joint fit carries both, the top list cut from the same matrix
-        suggestion="Read every pair's correlation in "
-                   "result.identifiability.correlation, the full matrix; the "
-                   "worst few are also in "
-                   "result.identifiability.top_correlations.",
+                f"{HIGH_CORRELATION_MAX} shown here, none stronger than those shown.",
+        # every name here is a declared field (WP-1990's test resolves them)
+        suggestion="Read result.diagnostics for every row: only this printed "
+                   "list is capped. result.identifiability.correlation is the "
+                   "full matrix, with top_correlations beside it.",
     )]
     return out
 

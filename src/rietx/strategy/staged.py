@@ -2790,23 +2790,32 @@ def _correlation_findings(corr, free: list[str], threshold: float
     ``_top_diagnostics`` (WP-2028 task 7): every pair above ``threshold`` is a
     correlation, and one at or above ``FLAT_DIRECTION_RHO`` is a flat
     direction as well.
+
+    The pairs are thresholded as one mask over the upper triangle (WP-2356);
+    ``np.nonzero`` returns them row-major, the (i, j) order a double loop
+    appends in, and a ``nan`` pair fails both comparisons.
     """
+    import numpy as np
+
+    n = len(free)
+    corr = np.asarray(corr)
     high: list[GuardFinding] = []
     flat: list[GuardFinding] = []
-    for i in range(len(free)):
-        for j in range(i + 1, len(free)):
-            if abs(corr[i, j]) > threshold:
-                high.append(GuardFinding.correlation(free[i], free[j], corr[i, j]))
-                # |ρ| = 1.000 is a rank statement, not a strong
-                # correlation, and saying so in the same vocabulary as
-                # ρ = 0.96 undersells it.  Reported *beside* the
-                # correlation rather than instead of it: the
-                # series code-count precedent (WP-1110), where the
-                # sharper finding rides alongside the ones it sharpens,
-                # so no existing consumer loses a row it counts on.
-                if abs(corr[i, j]) >= FLAT_DIRECTION_RHO:
-                    flat.append(GuardFinding.flat_direction(
-                        free[i], free[j], corr[i, j]))
+    if n < 2:
+        return high, flat
+    with np.errstate(invalid="ignore"):
+        over = np.triu(np.abs(corr[:n, :n]) > threshold, 1)
+    for i, j in zip(*(idx.tolist() for idx in np.nonzero(over)), strict=True):
+        rho = corr[i, j]
+        high.append(GuardFinding.correlation(free[i], free[j], rho))
+        # |ρ| = 1.000 is a rank statement, not a strong correlation, and
+        # saying so in the same vocabulary as ρ = 0.96 undersells it.
+        # Reported *beside* the correlation rather than instead of it: the
+        # series code-count precedent (WP-1110), where the sharper finding
+        # rides alongside the ones it sharpens, so no existing consumer loses
+        # a row it counts on.
+        if abs(rho) >= FLAT_DIRECTION_RHO:
+            flat.append(GuardFinding.flat_direction(free[i], free[j], rho))
     return high, flat
 
 

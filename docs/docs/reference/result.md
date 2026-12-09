@@ -383,7 +383,7 @@ A pair that stays correlated through a plan's stages gives one `HIGH_CORRELATION
 `FLAT_DIRECTION` is merged across stages the same way.
 `RefinementResult.diagnostics` keeps every finding.
 A printed result shows at most ten `HIGH_CORRELATION` rows, worst first, and at most ten `FLAT_DIRECTION` rows.
-Past each cap a `HIGH_CORRELATION_OMITTED` or `FLAT_DIRECTION_OMITTED` row gives the omitted count and points at `RefinementResult.identifiability` for the rest.
+Past each cap a `HIGH_CORRELATION_OMITTED` or `FLAT_DIRECTION_OMITTED` row gives the omitted count and points at `RefinementResult.diagnostics`, which keeps every row.
 
 (printing-a-result)=
 
