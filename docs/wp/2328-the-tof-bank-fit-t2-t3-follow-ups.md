@@ -256,10 +256,12 @@ pull `alpha1` down.
       by name; the `neutron_tof` capabilities note read from a registry rather
       than written by hand; `PatternData.tof` through `TECHNIQUE_FIELDS` into
       `api-tof.md`.
-- [ ] A bank fit's reflection table and refinement CIF (#1985, Inherited
+- [x] A bank fit's reflection table and refinement CIF (#1985, Inherited
       2026-12-03): one row per reflection in the bank's own terms, and
       `result.plot()`'s default axis follows the result's abscissa. A test
       runs each post-fit verb on a fitted bank.
+      *(2026-12-09, this WP's second PR: `ReflectionRow.tof`, a bank's own
+      CSV columns, and `plot_result(x_axis=None)` reading `result.axis`.)*
 - [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
 - [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s

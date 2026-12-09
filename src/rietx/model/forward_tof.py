@@ -884,9 +884,7 @@ class CompiledTOFModel:
         else:
             # ⟨|F|²⟩ **before** the Lorentz factor and before the per-channel
             # spectrum and width factors ``phase_component`` applies.
-            f2 = structure_factors_squared(
-                cp.reflections.hkl, d, cp.sites,
-                *self._site_values(ip, values, cell))
+            f2 = self._nuclear_f2(ip, d, values, cell)
             mult = xp.asarray(cp.reflections.multiplicity, dtype=np.float64)
             intensity = (values[f"phases.{ip}.scale"] * mult * f2
                          * self.lorentz(d))
@@ -911,6 +909,22 @@ class CompiledTOFModel:
                     self.two_theta_bank_deg,
                     values[f"phases.{ip}.extinction"], neutron=True)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
+
+    def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
+        """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
+        call :meth:`phase_peaks` multiplies into the intensity, and the one the
+        reflection table reads (issue #1985).
+
+        The name and signature are
+        :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is
+        masked here, because a bank refuses both reasons the
+        constant-wavelength twin masks: a propagation vector and a magnetic
+        phase (:func:`compile_tof_model`).
+        """
+        cp = self.phases[ip]
+        return structure_factors_squared(
+            cp.reflections.hkl, d, cp.sites,
+            *self._site_values(ip, values, cell))
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
         """(xyz, occ, biso, U^ij, a*) for the structure-factor call.

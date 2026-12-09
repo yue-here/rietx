@@ -17,7 +17,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 | `two_theta_limits` | the whole pattern | a window in degrees 2θ, whatever the x axis |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
-| `x_axis` | `"two_theta"` | `"q"` or `"d"` redraws against Q or d-spacing |
+| `x_axis` | the result's own axis: `"two_theta"`, or `"tof"` on a time-of-flight bank | `"q"` or `"d"` redraws a scan against Q or d-spacing |
 | `wavelength` | `None` | the λ in Å written on the 2θ axis in place of the recorded one, and the one Q and d are derived through |
 | `y_scale` | `"linear"` | `"sqrt"`, `"log"` or `"asinh"` |
 | `label_align` | `"bottom"` | `"curve"` puts each curve's name level with the end of its curve |

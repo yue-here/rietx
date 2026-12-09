@@ -885,6 +885,76 @@ def test_the_result_plots_on_its_own_axis(tof_fit):
             result.plot(x_axis=x_axis, wavelength=1.5)
 
 
+def test_a_banks_plot_defaults_to_its_own_axis(tof_fit):
+    """#1985: ``plot()`` with no ``x_axis`` follows the result's abscissa.
+    It defaulted to ``"two_theta"``, which a bank refuses, so the bare call
+    raised on every bank fit."""
+    _ref, result = tof_fit
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
+#: Si's bound coherent scattering length in fm (Sears 1992, Neutron News 3,
+#: 26), the number the closed-form |F|² below is built from.
+B_SI_FM = 4.1491
+
+
+def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
+    """#1985: the reflection table, its file and the refinement CIF on a bank.
+
+    They read the constant-wavelength model's per-line four-tuples, a
+    wavelength and ``_nuclear_f2``, and raised ``AttributeError`` after every
+    converged bank fit.  A bank's row is one reflection in its own terms: the
+    flight time, no wavelength and no 2θ.
+
+    Each number is checked against something the table does not compute
+    itself.  The flight time is the tick list's, paired by index.  |F|² is
+    diamond's closed form, 32b²T² on h, k, l all odd and 64b²T² on h+k+l = 4n,
+    with T = exp(−B s²) and s = 1/2d.  The intensity is the factor the
+    docstring names, scale·m·|F|²·d⁴·sin θ_bank (no absorption or extinction
+    is declared here).
+    """
+    import gemmi
+
+    from rietx.io.exporters import BANK_REFLECTION_COLUMNS
+
+    ref, result = tof_fit
+    rows = ref.reflection_table()
+    assert rows and all(r.tof is not None and r.two_theta is None
+                        and r.wavelength is None for r in rows)
+
+    biso = result.parameter("phases.0.atoms.0.biso").value
+    scale = result.parameter("phases.0.scale").value
+    for r in rows:
+        t2 = math.exp(-2.0 * biso / (2.0 * r.d) ** 2)
+        if all(i % 2 for i in (r.h, r.k, r.l)):
+            assert r.f_squared == pytest.approx(32 * B_SI_FM ** 2 * t2, rel=1e-9)
+        elif (r.h + r.k + r.l) % 4 == 0:
+            assert r.f_squared == pytest.approx(64 * B_SI_FM ** 2 * t2, rel=1e-9)
+        else:
+            assert r.f_squared == pytest.approx(0.0, abs=1e-9)
+        assert r.intensity == pytest.approx(
+            scale * r.multiplicity * r.f_squared * r.d ** 4 * math.sqrt(0.5),
+            rel=1e-12, abs=1e-12)
+
+    by_hkl = {(r.h, r.k, r.l): r.tof for r in rows}
+    ticks, hkls = result.ticks["Si"], result.tick_hkl["Si"]
+    assert ticks
+    for pos, hkl in zip(ticks, hkls):
+        assert by_hkl[tuple(hkl)] == pytest.approx(pos, abs=1e-6)
+
+    ref.write_reflection_table(tmp_path / "refl.csv")
+    lines = (tmp_path / "refl.csv").read_text(encoding="utf-8").splitlines()
+    assert tuple(lines[0].split(",")) == BANK_REFLECTION_COLUMNS
+    assert len(lines) == len(rows) + 1
+
+    ref.write_cif(tmp_path / "bank.cif")
+    block = gemmi.cif.read(str(tmp_path / "bank.cif"))[0]
+    d = [float(x) for x in block.find_loop("_refln_d_spacing")]
+    f2 = [float(x) for x in block.find_loop("_refln_F_squared_calc")]
+    assert d == pytest.approx([r.d for r in rows], rel=1e-12)
+    assert f2 == pytest.approx([r.f_squared for r in rows], rel=1e-12, abs=1e-12)
+
+
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
     ref, result = tof_fit
     grid = np.linspace(TOF_LO, TOF_HI, 500)
