@@ -1,6 +1,6 @@
 # WP-2352 — a Le Bail fit stalled in a false minimum reaches the right one or says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by a ghostshift runner
 Track: What fires, and what stays silent
 Depends on: 2062 soft (Pawley as the structure-free default shrinks who meets this)
 Priority: P2 2026-12-08 — a fit six to nine times worse than the reference comes back `usable`, on two documented starts; Le Bail is leaving the default path (2062), so it is a path fewer fits run
