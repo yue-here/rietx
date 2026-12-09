@@ -306,6 +306,8 @@ PATTERN_NEUTRAL = {
                                                      max=0.3, unit="deg")},
     # Brindley's radius enters the weight fractions, never the pattern
     "particle_radius_um": {"particle_radius_um": 3.0},
+    # QPA's declared Z: the child cell holds |det P| = 2 parent cells
+    "formula_units": {"formula_units": 4},
 }
 
 
@@ -318,6 +320,8 @@ def _arrived(parent_value, child_value) -> bool:
         return ((child_value.value, child_value.min, child_value.max,
                  child_value.unit) == (parent_value.value, parent_value.min,
                                        parent_value.max, parent_value.unit))
+    if isinstance(parent_value, int) and not isinstance(parent_value, bool):
+        return child_value == 2 * parent_value  # both KS have |det P| = 2
     if isinstance(parent_value, (int, float, str)):
         return child_value == parent_value
     return type(child_value) is type(parent_value)
