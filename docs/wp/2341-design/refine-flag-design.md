@@ -107,7 +107,7 @@ What the survey adds up to:
 - No surveyed program has a plan of its own that rewrites user flags. rietx's plan is the
   novelty, and it is where the need for a third value comes from.
 
-A draft section for `docs/practice.md` is saved beside this file as `practice-draft.md`. It is not yet in `docs/practice.md`.
+The draft section once saved beside this file as `practice-draft.md` is now `docs/practice.md` § Fixed parameters, strategies and loaded calibrations (WP-2341 task A1, 2026-12-09).
 
 ## Options
 
