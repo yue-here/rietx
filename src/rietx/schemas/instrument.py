@@ -198,9 +198,9 @@ class Harmonic(_InheritsDeclaredDefaults):
     # **No ceiling** (WP-2002, the B9 ruling of 2026-10-19).  The 0.5 it
     # carried before 1.10 was a chosen limit on a quantity that stays physical:
     # a weight is an intensity ratio, and only below 0 is it not one.  A large
-    # value is still the finding the old ceiling was meant to make, and
-    # ``HARMONIC_FRACTION`` says so at ``warning`` past
-    # :data:`~rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC`.
+    # value is still the finding the old ceiling was meant to make, and the
+    # refined weight with its esd is what says so (WP-2005 removed the 15 %
+    # warning that restated it).
     weight: Parameter = Field(
         default_factory=lambda: Parameter(
             value=HARMONIC_WEIGHT_SEED, min=0.0, max=math.inf, unit=None)
@@ -249,8 +249,8 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
             f"source.dispersion = None: with f = f0 the structure factor "
             f"depends on the reflection (through sin(theta)/lambda = 1/2d) "
             f"and not on which wavelength diffracts it, so one |F|^2 serves "
-            f"both lines exactly. That forgoes the order declaration and so "
-            f"the HARMONIC_FRACTION diagnostic, which is the whole difference")
+            f"both lines exactly. That forgoes the order declaration, so the "
+            f"line's wavelength is not tied to the fundamental's")
     seen: set[int] = set()
     for h in harmonics:
         if h.order in seen:

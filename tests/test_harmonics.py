@@ -43,7 +43,6 @@ from rietx.crystallography.structure_factor import (
 from rietx.crystallography.symmetry import generate_reflections
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model
 from rietx.params.vector import ParameterTable
-from rietx.refine import HARMONIC_ABSENT_FRAC
 from rietx.schemas.instrument import (
     BackgroundChebyshev,
     EmissionLine,
@@ -458,7 +457,8 @@ class TestPublishedCu311Histogram:
         assert 100 * row.stderr == pytest.approx(0.19, abs=0.08)
         assert weight.value > 3 * row.stderr
         assert row.at_bound is False           # parked on neither bound
-        assert "HARMONIC_FRACTION" in {d.code for d in res.diagnostics}
+        # the refined weight is the report: no code restates it (WP-2005)
+        assert not {d.code for d in res.diagnostics if d.code.startswith("HARMONIC_")}
 
     def test_the_displacement_parameters_all_fall(self, fits):
         """The accuracy statement, and it is invisible in Rwp.
@@ -518,10 +518,9 @@ class TestSyntheticNegativeControl:
     def test_the_harmonic_refines_to_nothing(self, clean):
         ref, res = clean["on"]
         weight = ref.instrument.source.harmonics[0].weight
-        assert weight.value < HARMONIC_ABSENT_FRAC
-        codes = {d.code for d in res.diagnostics}
-        assert "HARMONIC_ABSENT" in codes
-        assert "HARMONIC_FRACTION" not in codes
+        assert weight.value < 1e-3
+        # the weight and its esd are the report; no code restates them (WP-2005)
+        assert not {d.code for d in res.diagnostics if d.code.startswith("HARMONIC_")}
 
     def test_offering_the_line_costs_the_clean_fit_nothing(self, clean):
         """No χ² bought from the background by a line with nothing to fit."""
@@ -537,9 +536,7 @@ class TestSyntheticNegativeControl:
         res = ref.fit(clean["pattern"], plan="mccusker_structural",
                       two_theta_limits=LIMITS)
         codes = {d.code for d in res.diagnostics}
-        assert "HARMONIC_HELD" in codes
-        assert "HARMONIC_FRACTION" not in codes
-        assert "HARMONIC_ABSENT" not in codes
+        assert {c for c in codes if c.startswith("HARMONIC_")} == {"HARMONIC_HELD"}
 
 
 def test_a_derived_harmonic_follows_a_refining_fundamental():

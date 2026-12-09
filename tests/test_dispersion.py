@@ -735,7 +735,8 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
         assert len(diags) == 1 and diags[0].code == "DISPERSION_NEGLECTED"
         assert f"{_KA_DOUBLETS[name][0]:.5f}" in diags[0].message
         levels[name] = diags[0].level
-    assert levels == {"CoKa": "warning", "MoKa": "info"}
+    # one info record with no threshold (WP-2005): the size is in the message
+    assert levels == {"CoKa": "info", "MoKa": "info"}
 
 
 def test_override_supplies_a_value_the_table_cannot():
@@ -786,8 +787,9 @@ def test_neglected_dispersion_is_reported():
     diags = _dispersion_diagnostics(ref.structure, ref.instrument)
     assert len(diags) == 1
     assert diags[0].code == "DISPERSION_NEGLECTED"
-    assert diags[0].level == "warning"      # Zn moves |f|² by ~10 %
+    assert diags[0].level == "info"         # no threshold between levels (WP-2005)
     assert "Zn" in diags[0].message
+    assert diags[0].value == pytest.approx(0.1, abs=0.05)   # Zn moves |f|² by ~10 %
 
 
 def test_no_report_when_the_block_is_present():

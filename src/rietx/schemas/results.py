@@ -780,8 +780,8 @@ class RestraintRow(Base):
     """One soft restraint's computed-vs-target deviation (WP-0406).
 
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
-    shows up as |deviation/σ| ≫ 1 (and, past a threshold, a ``RESTRAINT_TENSION``
-    diagnostic).  ``atoms`` (bond/angle) or ``path`` (value) names the target;
+    shows up as |deviation/σ| ≫ 1, read off the row with no threshold of
+    rietx's own (WP-2005 removed the 3σ ``RESTRAINT_TENSION`` warning).  ``atoms`` (bond/angle) or ``path`` (value) names the target;
     exactly one is set.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.

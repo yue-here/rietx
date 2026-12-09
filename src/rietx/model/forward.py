@@ -1432,7 +1432,7 @@ class CompiledModel:
     # primary would be indistinguishable.  Empty on every source that declares
     # none, which is every source built before harmonics existed — nothing in
     # the forward model reads it (a harmonic *is* an emission line and needs no
-    # special case), so it exists only for the post-fit HARMONIC_FRACTION
+    # special case), so it exists only for the post-fit HARMONIC_HELD
     # diagnostic, which has to name the order it is reporting.
     harmonic_orders: dict[int, int]
     #: ``Source.kind`` of the pattern this model was compiled for.  Nothing

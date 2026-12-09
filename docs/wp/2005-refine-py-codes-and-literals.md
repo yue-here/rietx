@@ -145,10 +145,17 @@ its tier.
       *2026-11-17:* 32 tier-1 literals now (three new counts in `_owner_words`). Each of
       the 4 thresholds waits on its code's ruling in `2005-batch/batch.md`, since a code
       that goes takes its literal with it.
+      *2026-12-09:* the `0.7` went with `ABSORPTION_PLATE_THICKNESS`. Left: the 2σ channel
+      test and the two-FWHM edge go with `LOW_ANGLE_UNMODELLED`'s removal, and the half of
+      sin θ_min becomes `ROUGHNESS_PAST_TURNOVER`'s line in the split.
 - [ ] Tier each code per part, with evidence and families. *2026-11-17:* 44 of 75 tiered
       (33 this session); the other 31 need a ruling (`2005-batch/batch.md`).
+      *2026-12-09:* of the 75, 6 removed and 51 of the other 69 tiered; 18 left, each
+      itemised in the handover entry.
 - [ ] The batch to the maintainer; rulings dated into the table. *2026-11-17:* written,
-      `2005-batch/batch.md`; no ruling yet.
+      `2005-batch/batch.md`; no ruling yet. *2026-12-09:* all 31 ruled (`2005-batch/rulings.md`,
+      Mike's of 2026-11-25 added); each landed row carries its ruling's date, and the three
+      magnetic rows carry Mike's while they wait for his removal PR.
 - [ ] Approved demotions: `level` to `info`, or, where the threshold was the trigger, the
       code replaced by an `info` record with no threshold that states the number (the
       record § Demotion); the explanation's observation sentence updated where the verdict

@@ -982,9 +982,8 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
     """A :class:`RestraintReport` of computed-vs-target deviations, or None.
 
     Deviations in units of σ are the headline — an over-tight restraint
-    fighting the data shows up as a large ``deviation_over_sigma`` here and,
-    past a threshold, a ``RESTRAINT_TENSION`` diagnostic (never hide a bad
-    sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
+    fighting the data shows up as a large ``deviation_over_sigma`` here
+    (never hide a bad sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
 
     ``weight_scale`` is the stage's c_w (McCusker eq 7), recorded rather than
     applied: it is what turns the reported S_G into the penalty the fit

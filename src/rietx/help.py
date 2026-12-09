@@ -809,8 +809,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "absent unless declared, and `auto_background` declares it only when "
             "`rietx.background.diagnose` reports the rise. The shape is broad, so "
             "freeing it without cause gives the background one more way to imitate a "
-            "peak. An absent term has no path, so no plan can free it. A fit whose "
-            "residual says the term would have cut χ² reports `AIR_SCATTER_UNDECLARED`."
+            "peak. An absent term has no path, so no plan can free it."
         ),
         unit=None, default="null",
         typical="absent unless the pattern diagnostics report a low-angle "
@@ -2072,25 +2071,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "capillary or a shorter wavelength brings the value back into range."
         ),
     ),
-    "ABSORPTION_PLATE_THICKNESS": HelpEntry(
-        title="Transmission plate far from its best thickness",
-        description=(
-            "A transmission plate gives the most counts at one thickness, set by its "
-            "absorption. This plate is well away from it, so the pattern holds fewer "
-            "counts than the specimen could give. The fit is still valid. A plate closer "
-            "to the best thickness gives better statistics on the next measurement."
-        ),
-    ),
-    "ABSORPTION_THICKNESS_MATTERS": HelpEntry(
-        title="Specimen thickness shifts the displacement parameters",
-        description=(
-            "For a flat specimen the absorption correction depends on the thickness you "
-            "declared. Part of it cannot be absorbed by the scale and the displacement "
-            "parameters. An error in the thickness or the packing density therefore "
-            "lands in the fit and in those parameters. The thickness is not refined, so "
-            "measure it."
-        ),
-    ),
     "ADP_NOT_POSITIVE_DEFINITE": HelpEntry(
         title="An anisotropic displacement tensor is not an ellipsoid",
         description=(
@@ -2099,17 +2079,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "limit at high angle. The data usually do not support that many displacement "
             "parameters on the site. Return the site to an isotropic value, or check its "
             "occupancy and species, before you quote the tensor."
-        ),
-    ),
-    "AIR_SCATTER_UNDECLARED": HelpEntry(
-        title="Background lacks an air-scatter term",
-        description=(
-            "The spline background declares no term for air scatter. Air scatter adds "
-            "intensity that rises towards low angle. A refit with the term would remove "
-            "a measurable share of the misfit with the Bragg model held. Without it, the "
-            "background can bias the peak intensities at low angle. Declare the term and "
-            "refit. If the rise is not air scatter, raise the lower limit of the "
-            "pattern."
         ),
     ),
     "ATOM_LABELS_RENAMED": HelpEntry(
@@ -2595,9 +2564,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "DISPERSION_NEGLECTED": HelpEntry(
         title="Anomalous scattering is switched off",
         description=(
-            "The model has anomalous scattering turned off, yet at this wavelength it "
-            "changes the scattering power of at least one element noticeably. The "
-            "correction is a fixed constant and not a refined parameter. Leaving it out "
+            "The model has anomalous scattering turned off. The message gives, element by "
+            "element, how much it would change the scattering power at this wavelength. "
+            "The correction is a fixed constant and not a refined parameter. Leaving it out "
             "mis-scales every reflection of that element, and unequal effects between "
             "phases bias the weight fractions. Turn it back on. If the wavelength sits "
             "at an absorption edge, supply measured values."
@@ -3392,27 +3361,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "more characters than a field holds, so the writer saved them to the "
             "precision that fits. A converged calibration does this routinely. The "
             "message names the largest change."
-        ),
-    ),
-    "HARMONIC_ABSENT": HelpEntry(
-        title="A declared harmonic refined to nothing",
-        description=(
-            "A declared wavelength harmonic refined to a fraction indistinguishable from "
-            "zero. That is a result and not a failure. The beam carries no measurable "
-            "contamination at that order, as a monochromator with that order extinct "
-            "should give. Dropping the declaration reproduces the fit with one parameter "
-            "fewer."
-        ),
-    ),
-    "HARMONIC_FRACTION": HelpEntry(
-        title="Fraction of a wavelength harmonic in the beam",
-        description=(
-            "A declared wavelength harmonic refined to a measurable fraction of the "
-            "fundamental. The value describes this beam on this monochromator in this "
-            "measurement. Do not carry it to another pattern or instrument. A large "
-            "fraction means the harmonic is absorbing intensity the model puts "
-            "elsewhere, such as an unindexed impurity or a stiff background. Check the "
-            "tick marks against the unfitted peaks."
         ),
     ),
     "HARMONIC_HELD": HelpEntry(
@@ -4949,17 +4897,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance."
         ),
     ),
-    "RESTRAINT_TENSION": HelpEntry(
-        title="The data disagree with a restraint",
-        description=(
-            "A soft restraint, such as a bond length, finished well away from its target "
-            "in units of its own uncertainty. The data and your prior knowledge "
-            "disagree. The fit averages the two. That costs a slightly worse Rwp and "
-            "hides the conflict. Loosen the restraint, correct its target, or accept "
-            "that the data should override the prior. A planarity restraint gives one "
-            "finding, naming the atoms that sit out of its plane, worst first."
-        ),
-    ),
     "RIGID_BODY_MISFIT": HelpEntry(
         title="Data reject a rigid body's shape",
         description=(
@@ -5740,7 +5677,6 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
 #: finding known to have no view is a background level: a uniform factor of
 #: two leaves a smooth decay with no visual signature (WP-1130).
 DIAGNOSTIC_VIEW_OF: dict[str, str] = {
-    "AIR_SCATTER_UNDECLARED": "plot_for_vlm.residual",
     "LOW_ANGLE_UNMODELLED": "plot_for_vlm.residual",
     "MODEL_FAR_FROM_DATA": "plot_for_vlm.overview",
 }

@@ -98,7 +98,6 @@ from .refine import (
     CellReset,
     _absorption_diagnostics,
     _absorption_record,
-    _air_scatter_undeclared_diagnostics,
     _asks_moment_angle,
     _axis_in_crystal_axes,
     _capillary_offset_diagnostics,
@@ -333,8 +332,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "the region below one pattern's first reflection"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
-    "_air_scatter_undeclared_diagnostics": (
-        (PATTERN,), "one pattern's residual against its own background"),
     "_qpa_esd_unavailable_diagnostics": (
         (PATTERN,), "through _quantify_phases, which partitions one "
                       "pattern's scales"),
@@ -495,9 +492,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
-    "_restraint_tension_diagnostics": (
-        (ABSENT,), "soft restraints are refused in a joint fit "
-                   "(run_multi_least_squares), so there is no tension to report"),
     "_body_contacts_unchecked_diagnostics": (
         (ABSENT,), "soft restraints are refused in a joint fit "
                    "(run_multi_least_squares), so there is no anti-bump list "
@@ -3366,8 +3360,6 @@ class JointRefinement:
             diags.extend(_data_support_diagnostics(None, model))
             diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
                                                 ticks, tick_support))
-            diags.extend(_air_scatter_undeclared_diagnostics(model, values,
-                                                             y_calc, stats))
             diags.extend(_reader_diagnostics(model, diags))
 
             per_pattern.append(PatternResult(

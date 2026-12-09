@@ -613,7 +613,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
 })
 
 ROWS: tuple[Row, ...] = (
-    # code: 258
+    # code: 252
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when the absorption record carries skipped, so "
                   "the radius or thickness the caller declared entered no correction "
@@ -624,13 +624,10 @@ ROWS: tuple[Row, ...] = (
                   "Cryst. A26, 682), which keeps its tier-2 row; gates nothing; a code stating "
                   "a tiered threshold's outcome is tier 1 for its own part (WP-2005 Question E, "
                   "settled by Claude 2026-11-21, docs/wp/2005-batch/rulings.md)")),
-    Row("ABSORPTION_PLATE_THICKNESS", "code"),
-    Row("ABSORPTION_THICKNESS_MATTERS", "code"),
     Row("ADP_NOT_POSITIVE_DEFINITE", "code", tier=1, ambiguity=1,
         evidence=("physics: a displacement tensor with a non-positive eigenvalue makes the "
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
                   "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
-    Row("AIR_SCATTER_UNDECLARED", "code"),
     Row("ATOM_LABELS_RENAMED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: no number moved; refer to the renamed atoms by their new "
@@ -670,7 +667,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when a "
                   "refined isotropic value is below zero (staged.check_biso_negative, no "
                   "tolerance)")),
-    Row("BISO_UNUSUALLY_LARGE", "code"),
+    Row("BISO_UNUSUALLY_LARGE", "code", tier=2, ambiguity=3,
+        evidence=("Gilvarry (1956) Phys. Rev. 102, 308, eq 8: fires past the Lindemann melting "
+                  "amplitude of the cell (staged.LINDEMANN_RHO, tier 2); at info, since a "
+                  "refiner of a rattler or a superionic site quotes the Biso anyway, and the "
+                  "value with its esd is in the result; settled by Claude 2026-11-22, checked "
+                  "blind (WP-2005 consent line, rulings of 2026-11-03 and 2026-11-16); gates "
+                  "nothing"),
+        response="info",
+        responds=("check the species, occupancy, absorption and background on the site "
+                  "before reading the Biso as motion"),
+        scope=("all",)),
     Row("BOUND_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: one finding per path staged.bound_findings reports on a "
                   "caller's limit that carried load; its tests are BOUND_HIT_RTOL (tier 1) "
@@ -1091,7 +1098,20 @@ ROWS: tuple[Row, ...] = (
                   "hand-set parameter (schemas/migrate.py _restored_note), a warning where "
                   "the value sits on the restored limit; its level is computed, so it keeps "
                   "no response until split")),
-    Row("DISPERSION_NEGLECTED", "code"),
+    Row("DISPERSION_NEGLECTED", "code", tier=1, ambiguity=1,
+        evidence=("a record of the caller's act: fires exactly when an X-ray source sets "
+                  "dispersion = None and some element's change in |f|^2 at k = 0, "
+                  "((Z + f')^2 + f''^2)/Z^2 - 1, can be computed; states every element's "
+                  "change, largest first, with value the largest, and no threshold (the root "
+                  "CLAUDE.md: dispersion = None \"says so through DISPERSION_NEGLECTED\"); "
+                  "settled by Claude 2026-11-22, checked blind (WP-2005 consent line, rulings "
+                  "of 2026-11-03 and 2026-11-16), replacing the 2 % and 5 % thresholds "
+                  "(DISPERSION_NEGLECT_FRAC, _SEVERE) between silence, info and warning; gates "
+                  "nothing"),
+        response="info",
+        responds=("weigh the stated change in scattering power against the numbers you "
+                  "quote, or restore the correction"),
+        scope=("all",)),
     Row("EXTINCTION_CONDITIONS_PARTIAL", "code"),
     Row("EXTINCTION_FORBIDDEN_INTENSITY", "code"),
     Row("EXTINCTION_GROUPS_NOT_SEPARABLE", "code"),
@@ -1116,7 +1136,18 @@ ROWS: tuple[Row, ...] = (
     Row("EXTRA_PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a declared extra peak's area finished on its zero floor "
                   "within staged.BOUND_HIT_RTOL (tier 1); fires exactly then")),
-    Row("EXTRA_PEAK_ON_REFLECTION", "code"),
+    Row("EXTRA_PEAK_ON_REFLECTION", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires exactly when a declared peak's centre lies within "
+                  "report.layer0.LAYER0_MATCH_TOL_DEG of a predicted position, the tolerance "
+                  "keeping its own row (WP-2004's; WP-2005 Question E); at info, since a "
+                  "refiner modelling a shoulder or a stacking-fault peak at a Bragg position "
+                  "quotes the fit anyway, and how the counts divide is a degeneracy the data "
+                  "cannot settle; if the tolerance's row ends tier 3 the code follows § Demotion "
+                  "to a field; settled by Claude 2026-11-22, checked blind (WP-2005 consent "
+                  "line); gates nothing"),
+        response="info",
+        responds=("read the split of intensity between the declared peak and the phase "
+                  "as a degeneracy, not a measurement")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
@@ -1784,8 +1815,6 @@ ROWS: tuple[Row, ...] = (
         grounds="The format's field width fixes how many digits can be written.",
         response='info',
         responds='nothing, unless the named largest change exceeds the precision you need'),
-    Row("HARMONIC_ABSENT", "code"),
-    Row("HARMONIC_FRACTION", "code"),
     Row("HARMONIC_HELD", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing: the harmonic's weight is the value the caller declared",
@@ -1980,7 +2009,19 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: g_J from (S, L, J), Ashcroft & Mermin (1976) eq. 31.27 (docstring); "
                   "fires exactly when used")),
     Row("LAUE_CLASS_NOT_SEPARABLE", "code"),
-    Row("LEBAIL_ALTERNATION_STOPPED", "code"),
+    Row("LEBAIL_ALTERNATION_STOPPED", "code", tier=1, ambiguity=3,
+        evidence=("a record of the opt-in alternation (plan.lebail_passes > 1): fires once "
+                  "per such run, naming why the passes stopped (fixed point, the first pass "
+                  "not lowering Rwp, or the cap) and every pass's Rwp, value the kept pass's; "
+                  "all three reasons rest on an Rwp change (LEBAIL_CONVERGED_REL, which keeps "
+                  "its row) and the kept pass is the best one visited, so one info record "
+                  "replaces the warning on the last two; issue #1830's rejected-pass Rwp rides "
+                  "in the message beside the kept one's; settled by Claude 2026-11-22, checked "
+                  "blind (WP-2005 consent line, rulings of 2026-11-03 and 2026-11-16)"),
+        response="info",
+        responds=("read the stop reason and the per-pass Rwp before quoting the kept "
+                  "pass's intensities"),
+        scope=("all",)),
     Row("LEBAIL_CYCLES_AT_CAP", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when StageResult.lebail_settled is False on the "
                   "last stage, a partition there having reached Stage.lebail_cycles; "
@@ -2870,7 +2911,6 @@ ROWS: tuple[Row, ...] = (
                   "qpa, structure, magnetic); a contact moves no line position, width or "
                   "instrument term"),
         scope=("qpa", "structure", "magnetic")),
-    Row("RESTRAINT_TENSION", "code"),
     Row("RIGID_BODY_MISFIT", "code"),
     Row("RIGID_BODY_UNSUPPORTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
@@ -4245,12 +4285,13 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received, second round (2026-10-19)."),
         approved="2026-10-19"),
-    # constant: 612
+    # constant: 604
     Row("rietx.background.auto.AIR_SCATTER_TRIGGER", "constant", tier=3, value=0.3,
         evidence=("v0.2: 0.3 sits between 0.85 (synthetic air scatter) and 1e-4 (flat), "
                   "synthetics only; WP-1130 F7: a planted 900/(2θ) term reads 0.069, and #636: "
                   "a synthetic capillary's rise reads 0.0035, so it misses both; "
-                  "AIR_SCATTER_UNDECLARED reports a missed rise after the fit; 6 of 30 real "
+                  "AIR_SCATTER_UNDECLARED reported a missed rise after the fit until WP-2005 "
+                  "removed it (2026-12-09); 6 of 30 real "
                   "patterns score within 0.06 of 0.3; "
                   "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
                   "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
@@ -7566,14 +7607,7 @@ ROWS: tuple[Row, ...] = (
                   "means dd/d = (pi/180) c/2; a second spelling of "
                   "caglioti.microstrain_width's constant, held equal to it by "
                   "tests/test_strain_cap.py")),
-    Row("rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION", "constant", value=0.005),
-    Row("rietx.refine.AIR_SCATTER_UNDECLARED_SCORE", "constant", value=25.0),
-    Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
-    Row("rietx.refine.DISPERSION_NEGLECT_SEVERE", "constant", value=0.05),
-    Row("rietx.refine.FLAT_PLATE_BIAS_MIN", "constant", value=0.05),
     Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
-    Row("rietx.refine.HARMONIC_ABSENT_FRAC", "constant", value=0.001),
-    Row("rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC", "constant", value=0.15),
     Row("rietx.refine.LEBAIL_CONVERGED_REL", "constant", tier=3, value=0.0001,
         evidence=("WP-1323: one family, 11-BM LaB6+cBN (cell exact 16.908 to 16.908; +0.3 % 16.969 "
                   "to 16.967); stops the opt-in multi-pass alternation (lebail_passes > 1) and "
@@ -7606,7 +7640,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("answer-invariant: shortens the spelled-out list only; the count, value and "
                   "where are the same at any cap; tests/test_planarity_restraints.py::test_the_"
                   "listing_cap_changes_the_message_and_nothing_else")),
-    Row("rietx.refine.RESTRAINT_TENSION_SIGMA", "constant", value=3.0),
     Row("rietx.refine.ROUGHNESS_MIN_DEPRESSION", "constant", value=0.01),
     Row("rietx.refine.SCALE_B_SEPARATION_FLOOR", "constant", tier=1, value=6.324555320336758e-08,
         evidence=("numerical floor: 2*sqrt(PINV_RCOND), where pinv's cut drops a unit pair at angle"
@@ -9509,7 +9542,7 @@ ROWS: tuple[Row, ...] = (
                   "Gelato (1985) Acta Cryst. A41, 142, Table 1 p. 146 and Figs. 3(a), 4(a), "
                   "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE, Grosse-Kunstleve et "
                   "al. 2004; False stops at rule 2")),
-    # suggestion: 197
+    # suggestion: 192
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
                   "input that lets the estimate run")),
@@ -9519,10 +9552,8 @@ ROWS: tuple[Row, ...] = (
                   "wavelength, with the call that prices each (refine.py); flight-time bank, "
                   "dilute, a narrower capillary or a window shortened at the long-flight-time "
                   "end (report/tof.py), a bank having no wavelength to shorten")),
-    Row("ABSORPTION_THICKNESS_MATTERS.suggestion", "suggestion", value=1),
     Row("ADP_NOT_POSITIVE_DEFINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names three ways back to a defined tensor; picks none"),
-    Row("AIR_SCATTER_UNDECLARED.suggestion", "suggestion", value=1),
     Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the new labels the message lists, or the file edit "
                   "that makes the rename unneeded; picks nothing")),
@@ -9704,8 +9735,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
-    Row("HARMONIC_ABSENT.suggestion", "suggestion", value=1),
-    Row("HARMONIC_FRACTION.suggestion", "suggestion", value=1),
     Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
     Row("HIGH_CORRELATION.suggestion", "suggestion", value=1),
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
@@ -9991,7 +10020,6 @@ ROWS: tuple[Row, ...] = (
                   "none")),
     Row("RESTRAINT_PAIRS_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (the builder that makes the missing rows, or a lower species-pair minimum for a real contact) and picks neither"),
-    Row("RESTRAINT_TENSION.suggestion", "suggestion", value=1),
     Row("RIGID_BODY_MISFIT.suggestion", "suggestion", value=1),
     Row("RIGID_BODY_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
@@ -10200,20 +10228,13 @@ ROWS: tuple[Row, ...] = (
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
 #: (2026-10-19); it shrinks as rows are audited.
 UNAUDITED_BASELINE: tuple[str, ...] = (
-    "ABSORPTION_PLATE_THICKNESS",
-    "ABSORPTION_THICKNESS_MATTERS",
-    "ABSORPTION_THICKNESS_MATTERS.suggestion",
-    "AIR_SCATTER_UNDECLARED",
-    "AIR_SCATTER_UNDECLARED.suggestion",
     "BACKGROUND_ABSORPTION",
     "BACKGROUND_ABSORPTION.suggestion",
-    "BISO_UNUSUALLY_LARGE",
     "BISO_UNUSUALLY_LARGE.suggestion",
     "CONSTRAINT_ACTIVE.suggestion",
     "COVARIANCE_UNAVAILABLE.suggestion",
     "DATA_SUPPORT_LOW",
     "DATA_SUPPORT_LOW.suggestion",
-    "DISPERSION_NEGLECTED",
     "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_CONDITIONS_PARTIAL",
     "EXTINCTION_CONDITIONS_PARTIAL.suggestion",
@@ -10227,17 +10248,12 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "EXTINCTION_SCREEN_FAILED.suggestion",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
     "EXTINCTION_SYMBOL_AMBIGUOUS.suggestion",
-    "EXTRA_PEAK_ON_REFLECTION",
     "EXTRA_PEAK_ON_REFLECTION.suggestion",
     "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
     "GSAS2_GPX_SCALE_NOT_COMPARABLE",
     "GSAS_EXP_SCALE_NOT_COMPARABLE",
     "GSAS_PRM_GEOMETRY_ASSUMED",
-    "HARMONIC_ABSENT",
-    "HARMONIC_ABSENT.suggestion",
-    "HARMONIC_FRACTION",
-    "HARMONIC_FRACTION.suggestion",
     "HARMONIC_HELD.suggestion",
     "HIGH_CORRELATION",
     "HIGH_CORRELATION.suggestion",
@@ -10291,7 +10307,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_VALIDATION_FAILED.suggestion",
     "LAUE_CLASS_NOT_SEPARABLE",
     "LAUE_CLASS_NOT_SEPARABLE.suggestion",
-    "LEBAIL_ALTERNATION_STOPPED",
     "LEBAIL_ALTERNATION_STOPPED.suggestion",
     "LOW_ANGLE_UNMODELLED",
     "LOW_ANGLE_UNMODELLED.suggestion",
@@ -10346,8 +10361,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
     "RESOLUTION_UNCONSTRAINED.suggestion",
-    "RESTRAINT_TENSION",
-    "RESTRAINT_TENSION.suggestion",
     "RIGID_BODY_MISFIT",
     "RIGID_BODY_MISFIT.suggestion",
     "ROUGHNESS_ABSORPTION",
@@ -10593,20 +10606,12 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.statistics.MAX_SHIFT_CONVERGED",
     "rietx.optimize.statistics.OBS_PER_PARAMETER_MIN",
     "rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED",
-    "rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION",
-    "rietx.refine.AIR_SCATTER_UNDECLARED_SCORE",
-    "rietx.refine.DISPERSION_NEGLECT_FRAC",
-    "rietx.refine.DISPERSION_NEGLECT_SEVERE",
-    "rietx.refine.FLAT_PLATE_BIAS_MIN",
     "rietx.refine.FROZEN_COMPILE_CHI2_REL",
-    "rietx.refine.HARMONIC_ABSENT_FRAC",
-    "rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC",
     "rietx.refine.LOW_ANGLE_MIN_CHANNELS",
     "rietx.refine.LOW_ANGLE_UNMODELLED_RATIO",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.refine.RESONANT_ABSORBER_SEVERE_BARN",
-    "rietx.refine.RESTRAINT_TENSION_SIGMA",
     "rietx.refine.ROUGHNESS_MIN_DEPRESSION",
     "rietx.refine.Refinement.run_stage:correlation_guard",
     "rietx.refine.SIZE_FLAG_SIZE_A",
@@ -10732,13 +10737,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
 RESPONSE_BASELINE: tuple[str, ...] = (
     "ABSORPTION_ESTIMATE_UNAVAILABLE",
     "ABSORPTION_MU_R_OUT_OF_RANGE",
-    "ABSORPTION_PLATE_THICKNESS",
-    "ABSORPTION_THICKNESS_MATTERS",
     "ADP_NOT_POSITIVE_DEFINITE",
-    "AIR_SCATTER_UNDECLARED",
     "BACKGROUND_ABSORPTION",
     "BISO_NEGATIVE",
-    "BISO_UNUSUALLY_LARGE",
     "BOUND_HIT",
     "BRINDLEY_OUTSIDE_REGIME",
     "CELL_RUNAWAY",
@@ -10750,7 +10751,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "DATA_SUPPORT_LOW",
     "DECLARED_RANGE_NOT_RESTORED",
     "DECLARED_RANGE_RESTORED",
-    "DISPERSION_NEGLECTED",
     "EXTINCTION_CONDITIONS_PARTIAL",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_GROUPS_NOT_SEPARABLE",
@@ -10758,7 +10758,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "EXTINCTION_SCREEN_FAILED",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
     "EXTRA_PEAK_NO_INTENSITY",
-    "EXTRA_PEAK_ON_REFLECTION",
     "FLAT_DIRECTION",
     "FLAT_DIRECTION_OMITTED",
     "FROZEN_COMPILE_STALE",
@@ -10787,8 +10786,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "GSAS_IPARM_PROFILE_DECLINED",
     "GSAS_PRM_FIELD_NOT_WRITTEN",
     "GSAS_PRM_GEOMETRY_ASSUMED",
-    "HARMONIC_ABSENT",
-    "HARMONIC_FRACTION",
     "HIGH_CORRELATION",
     "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
@@ -10819,7 +10816,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",
-    "LEBAIL_ALTERNATION_STOPPED",
     "LOW_ANGLE_UNMODELLED",
     "MAGNETIC_ION_ASSUMED",
     "MAGNETIC_SUBGROUP_PREFERRED",
@@ -10868,7 +10864,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
-    "RESTRAINT_TENSION",
     "RIGID_BODY_MISFIT",
     "RIGID_BODY_UNSUPPORTED",
     "ROUGHNESS_ABSORPTION",

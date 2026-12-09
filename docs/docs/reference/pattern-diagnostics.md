@@ -292,15 +292,6 @@ Only someone looking at the pattern can tell whether the region is outside the b
 `auto_background` declares the P-spline's 1/(2θ) term only when `air_scatter_gain` crosses 0.3, and a declined term is absent, so no plan can free it.
 On a line-dense synchrotron capillary pattern with a broad hump, that envelope test is blind.
 Its 3° windows miss a rise confined to the first few degrees, and they sit far above the true background where the lines crowd.
-On the synthetic NAC pattern of `tests/test_air_scatter_undeclared.py` (λ = 0.4133 Å, 0.5-50°, 0.005° steps) it reads 0.0042 with a strong rise and 0.044 without one.
-
-[`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) asks the fit instead.
-It fires on a P-spline with no air term when refitting the background with a 1/(2θ) column, the Bragg model held, would remove at least 0.5 % of χ² and at least 25 times the reduced χ².
-`Diagnostic.value` is the fraction.
-It is the one-column score test on the fit's own residual, so it needs no refit.
-It is one-sided, because the term is bounded at zero and cannot follow a residual leaning the other way.
-
-On that pattern it reads 0.13 with the rise, where declaring the term cuts χ² by 24 %, and it is silent on the control, where declaring the term cuts nothing.
-A weaker rise that `LOW_ANGLE_UNMODELLED` misses, because the rise runs on under the first lines, still reads 0.012.
-Where the spline can draw 1/(2θ) on its own, the projected column is small and the code is silent.
-The suggestion gives the remedy: declare the term and refit.
+No code reads the fit's residual for an undeclared term.
+If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.
+A rise that is not air scatter, such as a beam-stop tail, is a reason to raise the lower limit instead, and a background too stiff at the low edge leaves the same residual.
