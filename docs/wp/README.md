@@ -582,7 +582,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2300](2300-a-series-declares-each-parameter.md) | A series declares each parameter, and refuses what it cannot honour | ✅ 2026-12-05 | — | [2305](2305-the-joint-call-speaks-of-patterns.md) |
 | [2301](2301-the-typical-temperature-series.md) | The typical temperature series: one route, a preset, and a Switching page | ✅ 2026-12-05 | — | [2300](2300-a-series-declares-each-parameter.md) |
 | [2305](2305-the-joint-call-speaks-of-patterns.md) | The joint call speaks of patterns and is named a joint refinement | ✅ 2026-11-25 | — | — |
-| [2336](2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | A held parameter says how far each pattern would move it | ⬜ | P3 | [2300](2300-a-series-declares-each-parameter.md) ([2301](2301-the-typical-temperature-series.md) soft) |
+| [2336](2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | A held parameter says how far each pattern would move it | ✅ 2026-12-08 | — | [2300](2300-a-series-declares-each-parameter.md) ([2301](2301-the-typical-temperature-series.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
