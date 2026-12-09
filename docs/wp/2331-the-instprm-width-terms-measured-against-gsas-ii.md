@@ -1,6 +1,6 @@
 # WP-2331 — the GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II
 
-Milestone: unscheduled · Status: ✅ 2026-12-08 — Z/X/Y read as gam0-2 by a law measured against GSAS-II; beta-q/sig-q refused naming theirs (PR #2097)
+Milestone: unscheduled · Status: ✅ 2026-12-09 — Z/X/Y read as gam0-2 by a law measured against GSAS-II; beta-q/sig-q refused naming theirs (PR #2097)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank profile these terms feed; 2328 soft: one time-of-flight PR open at a time)
 
@@ -110,7 +110,7 @@ profile, a bar Claude set on 2026-12-03 from #1067's W10.)
 
 ## Handover log
 
-- **2026-12-08** (second session) — ghostshift runner; PR #2097. A GSAS-II
+- **2026-12-09** — ghostshift runner; PR #2097. A GSAS-II
   time-of-flight `.instprm` that sets `Z`, `X` or `Y` now reads. Before, it
   was refused and a POWGEN or NOMAD user had to type the Lorentzian width
   by hand. The three keys become the bank profile's `gam0`, `gam1` and
@@ -138,6 +138,56 @@ profile, a bar Claude set on 2026-12-03 from #1067's W10.)
   same shape gap and its `GSAS_IPARM_PROFILE_READ` does not mention it. That
   is another reader's output and the gap is the profile's, so it is stated
   once in the manual's `.instprm` section and left out of the iparm note.
+
+  *Gates.* Fast selection on this branch merged with main at `1a814fc2d`
+  (macOS arm64, `[dev]` venv): 17337 passed, 497 skipped, 31 xfailed. This
+  session's test change is net -2 cases: three refusal cases left
+  `test_instrument_tof.py`, three refusal cases in `test_tof_axis.py` became
+  read cases, and one zero-file case was added (0.03 s in all). Full
+  selection not run: no fitted number can move, only what one reader
+  returns. ruff, `test_docs_consistency.py` and Vale (0 errors) clean.
+
+  *Review.* `/code-review high --fix` found no correctness bug and four
+  nits, fixed three: "0.3 %" became 0.33 % (the measured 3.3e-3), five stale
+  `instrument_tof.py` line pointers in `_audit.py` moved by the 27 lines this
+  branch added, and `ProfileTOF`'s docstring now says a non-zero `beta-q` or
+  `sig-q` is refused. Declined: adding the shape gap to the iparm reader's
+  note (above, deliberately not generalised).
+
+  *What a reader receives.* `tests.reader_output` is unchanged (its standard
+  fit is constant-wavelength). A probe of three `.instprm` files before and
+  after went to a blind Sonnet reviewer: every line belongs, except that
+  the note's restatement of the law and "measured against its own
+  simulation" were developer provenance, and "3e-3 of peak height" needed a
+  plain unit. Both fixed: the note now reads "Z = 2.0 read as
+  ProfileTOF.gam0; Y = 3.0 read as ProfileTOF.gam2. The widths match
+  GSAS-II's. The peak shapes differ by up to 0.33 % of peak height where the
+  Lorentzian is 40 % of the width, and more where it is larger."
+
+  *Generality* (the `generality-review` judge, unedited sections):
+
+  `GSAS2_INSTPRM_LORENTZ_READ`: **holds.** The case for acting is much
+  stronger. GSAS-II 5.8.4's own output fixes the meaning of `Z`, `X` and `Y`
+  exactly. Refusing them only makes the caller type the same three numbers
+  by hand. Two findings do not change the verdict. Tier 2 would match the
+  sibling rows. The message's "up to 3e-3" is a measured maximum, and the
+  measurement does not cover the most Lorentzian peaks. Table verdicts: what
+  it decides ok; kind of ambiguity agrees (kind 1); case against acting none
+  found that reads them otherwise; case for acting strong; tier label is
+  debatable (2 matches the siblings), keep is sound; identity verified, the
+  gap's stated bound reaches past its measured range; what records it ok.
+  Evidence that would change the verdict: GSAS-II reading `Z`, `X` and `Y`
+  under a different law in another version, or a run with all three keys
+  non-zero that breaks additivity. Separately, a run at η well above 0.42
+  would show whether "up to 3e-3" needs rewording.
+
+  `GSAS2_INSTPRM_FIELD_DROPPED`: **holds.** Only the evidence text changed,
+  and it now matches the code. Nothing argues for acting differently.
+
+  Author's answer: tier 1 kept, since the row rests on an identity measured
+  against the format's own output rather than an assumed convention. The
+  bound was reworded in message, help, audit row, skill and manual to
+  "0.33 % of peak height at a 40 % Lorentzian share, more where it is larger".
 
   Next: none in this WP. WP-2328 holds the shape finding (inherited
   2026-12-08).
