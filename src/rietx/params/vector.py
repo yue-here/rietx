@@ -1397,6 +1397,79 @@ def _refuse_fixed_but_free(bases: list[str]) -> None:
         f"allows no positional freedom — {fix}")
 
 
+def parent_cell_basis(base: str, sg, declared, parent_sg):
+    """``(P, Γ strain basis)`` of a phase that states its cell through
+    ``declared`` (a ``ParentCell``) under the phase's group ``sg``: the
+    transform's matrix, and the strains the child's group allows that the
+    parent's does not.  Refused by name: a group that is no subgroup of the
+    parent's under the transform, and a strain list of the wrong length.  The
+    one reading of ``ParameterTable._collect_parent_cell`` and of
+    :func:`~rietx.geometry_table` (WP-1513), so the census refuses what the
+    table refuses."""
+    from ..crystallography import metric
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _origin = parse_transform(declared.transform)
+    try:
+        basis = metric.strain_basis(
+            metric.rotations_of(parent_sg),
+            metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
+            cell_constraints(parent_sg).fixed_angles)
+    except ValueError as exc:
+        raise ValueError(
+            f"{base}.parent_cell: the phase's group under the transform "
+            f"{declared.transform!r} against the parent "
+            f"{declared.space_group!r}: {exc}") from exc
+    if len(declared.strain) != len(basis):
+        raise ValueError(
+            f"{base}.parent_cell.strain has {len(declared.strain)} "
+            f"amplitude(s); the phase's group allows {len(basis)} Γ "
+            f"strain(s) that the parent {declared.space_group!r} does not, "
+            f"so it needs exactly {len(basis)} (zero and held is the "
+            f"parent's metric carried through the transform)")
+    return p_matrix, basis
+
+
+def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
+                     strains: list[str]):
+    """The ``ParentCellBlock`` of ``phase``, refused when its stored child cell
+    is not the one the parent's cell and strains give, beyond
+    :data:`PARENT_CELL_DRIFT_TOL` (``ParameterTable._collect_parent_cell``'s
+    drift test, which says why)."""
+    from .parent_cell import ParentCellBlock
+
+    declared = phase.parent_cell
+    block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
+                            strains, [[float(v) for v in row] for row in p_matrix],
+                            basis)
+    # the parent's tied entries hold their source's value only after the
+    # rebuild, so the drift test reads the sources through the constraints
+    cons = cell_constraints(parent_sg)
+    parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
+    for name, src in cons.ties.items():
+        parent_values[name] = parent_values[src]
+    x = np.array([parent_values[n] for n in _CELL_NAMES]
+                 + [p.value for p in declared.strain], dtype=np.float64)
+    derived = block.evaluate(x)
+    stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
+    drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
+    if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
+        worst = int(np.argmax(drift))
+        raise ValueError(
+            f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
+            f"{float(stored[worst])!r}, but the parent's cell and strains "
+            f"give {float(derived[worst])!r}: the child's cell is derived "
+            f"(Phase.parent_cell), so the two sides disagree and the table "
+            f"cannot tell which was edited.  An edit of the child's cell "
+            f"would be overwritten; an edit of the parent's cell or a "
+            f"strain in the model leaves the child's stored cell behind.  "
+            f"Move the parent through a verb that re-derives it "
+            f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
+            f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
+            f"the six parameters directly")
+    return block
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1757,9 +1830,6 @@ class ParameterTable:
         edit of the child's cell would otherwise be overwritten silently, as a
         body atom's would (``_check_body_drift``).
         """
-        from ..crystallography import metric
-        from ..crystallography.magnetic.operators import parse_transform
-        from .parent_cell import ParentCellBlock
 
         declared = phase.parent_cell
         try:
@@ -1769,24 +1839,7 @@ class ParameterTable:
                 f"{base}.parent_cell.space_group {declared.space_group!r} is not "
                 f"a space group this package resolves ({exc})") from exc
         self._collect_cell(f"{base}.parent_cell.cell", parent_sg, declared.cell)
-        p_matrix, _origin = parse_transform(declared.transform)
-        try:
-            basis = metric.strain_basis(
-                metric.rotations_of(parent_sg),
-                metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
-                cell_constraints(parent_sg).fixed_angles)
-        except ValueError as exc:
-            raise ValueError(
-                f"{base}.parent_cell: the phase's group under the transform "
-                f"{declared.transform!r} against the parent "
-                f"{declared.space_group!r}: {exc}") from exc
-        if len(declared.strain) != len(basis):
-            raise ValueError(
-                f"{base}.parent_cell.strain has {len(declared.strain)} "
-                f"amplitude(s); the phase's group allows {len(basis)} Γ "
-                f"strain(s) that the parent {declared.space_group!r} does not, "
-                f"so it needs exactly {len(basis)} (zero and held is the "
-                f"parent's metric carried through the transform)")
+        p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
         strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
         for path, p in zip(strains, declared.strain, strict=True):
             self._add(path, p)
@@ -1794,34 +1847,7 @@ class ParameterTable:
             self._add(f"{base}.cell.{name}", getattr(phase.cell, name),
                       force_fixed=True)
         self._guard_strain_domain(base, declared, parent_sg, strains, basis)
-        block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
-                                strains, [[float(v) for v in row] for row in p_matrix],
-                                basis)
-        # the parent's tied entries hold their source's value only after the
-        # rebuild, so the drift test reads the sources through the constraints
-        cons = cell_constraints(parent_sg)
-        parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
-        for name, src in cons.ties.items():
-            parent_values[name] = parent_values[src]
-        x = np.array([parent_values[n] for n in _CELL_NAMES]
-                     + [p.value for p in declared.strain], dtype=np.float64)
-        derived = block.evaluate(x)
-        stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
-        drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
-        if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
-            worst = int(np.argmax(drift))
-            raise ValueError(
-                f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
-                f"{float(stored[worst])!r}, but the parent's cell and strains "
-                f"give {float(derived[worst])!r}: the child's cell is derived "
-                f"(Phase.parent_cell), so the two sides disagree and the table "
-                f"cannot tell which was edited.  An edit of the child's cell "
-                f"would be overwritten; an edit of the parent's cell or a "
-                f"strain in the model leaves the child's stored cell behind.  "
-                f"Move the parent through a verb that re-derives it "
-                f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
-                f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
-                f"the six parameters directly")
+        block = child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
         self._cell_blocks.append(block)
 
     def _guard_strain_domain(self, base: str, declared, parent_sg, strains: list[str],
