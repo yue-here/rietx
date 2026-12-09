@@ -186,7 +186,11 @@ The value and its esd stay in `MicrostructureTerm.value` and
 `MicrostructureTerm.esd`, and the bound rides beside them. Like every size read
 from a width, the bound is conditional on the instrument calibration. An
 instrument width set too large leaves the sample term on its floor, and the
-bound then excludes the true size.
+bound then excludes the true size. The clearest case is a standard measured
+against its own calibration. NIST's certificate for SRM 660c gives a domain size
+of about 0.8 µm. Calibrate the instrument on that LaB₆ with no size term, and the
+instrument's $X$ takes the LaB₆'s own broadening. A size freed afterwards on the same
+pattern then reads ≥ 4.2 µm, which says only that nothing is left over.
 
 (sec-sample-broadening-tof)=
 ## The same two quantities on a time-of-flight bank

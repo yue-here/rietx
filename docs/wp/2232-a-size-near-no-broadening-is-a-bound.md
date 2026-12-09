@@ -98,6 +98,21 @@ coefficient interval reaches 0 prints as a lower bound.
 
 ## Handover log
 
+- **2026-12-09 (second)** — Yue asked why SRM 660c reads so large: "That doesn't seem right."
+  It is not 660c's size. NIST's certificate (29 October 2015, p. 1, an information value)
+  gives a volume-weighted domain size of about 0.8 µm and no strain. Variant B below fits the
+  instrument to this LaB₆ pattern with no size term, so X takes the LaB₆'s own broadening.
+  The size freed after it measures what is left, which is nothing: ≥ 42352 Å.
+  *Measured* (darwin arm64, `[dev]`, this branch, `nist_srm660c_100a.cif`): with the size held
+  at 0.8 µm while the instrument is calibrated, X falls from 0.0280° to 0.0183°, Rwp goes from
+  8.692 % to 8.682 %, and the size freed afterwards reads 8110(920) Å. That last number returns
+  the value that was put in, so it checks the arithmetic and is no measurement of 660c. The fit
+  cannot tell the two splits apart, because X and `lor_size` have one shape in angle.
+  *Changed:* the Theory page gains this case beside the calibration caveat. The calibration
+  guide said 660c has no broadening of its own, which the certificate contradicts; it now
+  gives the size and what it costs a sample (1/L_read = 1/L − 1/0.8 µm: 4 % at 300 Å, 14 %
+  at 1000 Å). Whether a calibration preset should hold the standard's certified size is
+  WP-2358's choice 3, which assumed that the SRM 660 series has none.
 - **2026-12-09** — PR #2114 merged with main, and the WP closes. The one conflict was two
   paragraphs added at the same place in `docs/contracts/schema.md`; both stay. Every task is
   done. The Gaussian pair's bound has not been probed for coverage, as the entry below says.
