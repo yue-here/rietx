@@ -414,21 +414,20 @@ nothing warns you.** Check `len(instrument.extra_components)` after the load if
 you are driving that workflow unattended.
 (Measured: WP-1103.)
 
-**8.25 `vary=False` does not keep a parameter fixed, because a plan replaces
-the vary flags rather than continuing them.** A stage's `turn_on` glob frees
-whatever it matches, so a cell you pinned is refined by any plan carrying
-`phases.*.cell.*` — measured on the shipped LaB6 over 2-30° 2θ: a cell declared
-at 4.157597 Å comes back at 4.156826 Å, 185 ppm away, while
-`structure.phases[0].cell.a.vary` still reads `False` and
-`result.parameters` says `True`. The model you handed in and the result
-contradict each other about the same parameter, and nothing fires.
-**Say it with `Refinement.hold(globs)` instead**, which outranks the glob,
-survives a save and reopen, and makes the stage report what it could not free
-(§7 `HOLD_BLOCKED_PLAN`). This is the failure mode of
-calibrate-on-a-certified-standard: holding the certificate's cell is what
-decorrelates zero, displacement and cell, so a plan that frees it leaves a
-calibration that is worthless and looks clean.
-(Measured: WP-1435, issue #211.)
+**8.25 A fixed parameter stays fixed, and one set to refine needs a stage that
+frees it.** `Parameter.vary` is `True`, `False` or `None` (the default, left to
+the plan), and a plan's `turn_on` frees only `None` rows. `ref.set_vary(globs,
+False)`, or `vary=False` on the model, fixes a row through every plan and every
+later fit; a stage whose glob met it says so (§7 `HOLD_BLOCKED_PLAN`).
+`ref.set_vary(globs, None)` returns it to the plan. A row set `True` is refined
+in every fit, so `fit` refuses before any work when no stage of the plan frees
+it: add a stage that does (`rietx.strategy.staged.PARAMETER_FAMILY_ORDER` says
+where the presets free each family), or set it back to `None`. A stage's
+`turn_off` does not fix it (`StageResult.kept_by_setting`). Fix a certified
+cell this way before calibrating on a standard: holding it is what decorrelates
+zero, displacement and cell. A model read from another program's file leaves
+every row to the plan, with the file's flags on `model.stated`.
+(Measured: WP-1435, issue #211; WP-2341.)
 
 **8.26 A goodness of fit of 5 to 10 on a visually excellent refinement is
 often correct, and "fixing" it means discarding the σ column the instrument

@@ -83,7 +83,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check its cell against a structure (judging.md §2).
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 
 ---
 
@@ -105,7 +105,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 6. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.** Widening bounds does not help.
 7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
 
-To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replaces `vary` flags, so `vary=False` alone does not hold (§8.25). `ref.set_vary` can refuse, so read its return.
+`ref.set_vary(globs, False)` fixes through every plan, `None` returns a row to the plan, and `True` needs a stage freeing it (§8.25). It can refuse: read its return.
 
 ---
 
@@ -179,7 +179,7 @@ instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
 ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
 result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
 
 print(result)                                                            # rule 8

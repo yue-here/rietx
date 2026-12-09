@@ -79,7 +79,7 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
 
 ## Refinement
 
-`rx.Refinement` is the stateful entry point and `rx.refine` the one-shot function form. Plans are named in `rx.PLAN_INFO` or built as a `rx.RefinementPlan` of `rx.Stage`s; `ref.parameters()` lists every entry, fixed, locked and tied included, and the editing verbs auto-commit a history node each. **`vary=False` is not a pin**: a plan replaces the vary flags rather than continuing them, so a stage's `turn_on` glob frees whatever it matches. Say it with `ref.hold(globs)`, which outranks the glob, survives a save and reopen, and makes the stage report what it could not free (§8.25, §7 `HOLD_BLOCKED_PLAN`).
+`rx.Refinement` is the stateful entry point and `rx.refine` the one-shot function form. Plans are named in `rx.PLAN_INFO` or built as a `rx.RefinementPlan` of `rx.Stage`s; `ref.parameters()` lists every entry, fixed, locked and tied included, and the editing verbs auto-commit a history node each. **`vary` is a setting**: `False` fixes a parameter through every plan, `None` (the default) leaves it to the plan, and `True` refines it in every fit, which the plan must free at one of its stages or `fit` refuses. `ref.set_vary(globs, value)` writes it on the model (§8.25, §7 `HOLD_BLOCKED_PLAN`).
 
 - `rx.Refinement(structure: Structure, instrument: Instrument, *, backend: str = 'numpy', solver: str = 'lm', history: bool | str | Path | RefinementTree = True)` — Refine `structure` + `instrument` against a powder pattern.
 - `rx.Refinement.fit(data: PatternData, *, mode: Mode = 'rietveld', plan: RefinementPlan | PlanSpec | str = 'mccusker_default', two_theta_limits: tuple[float, float] | None = None, events=None, cancel=None, telemetry=None, label: str | None = None, stage_reports: bool = False, progress=None, refit: str = 'single') -> RefinementResult` — Run a staged refinement, or one stage on a model it already converged.
@@ -89,15 +89,15 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
 - `rx.Refinement.predict(two_theta=None) -> np.ndarray` — Evaluate `y_calc` at the current parameters, without a fit.
 - `rx.Refinement.run_stage(data: PatternData, stage: Stage, *, mode: Mode | None = None, two_theta_limits: tuple[float, float] | None = None, correlation_guard: float = 0.98, phase_support_sigma: float | None = 3.0, window_area_tol: float | None = None, shift_over_esd_tol: float | None = 0.1, events=None, cancel=None, telemetry=None, label: str | None = None) -> RefinementResult` — Run a single stage from the current state, recording a child node.
 - `rx.Refinement.parameters(*, mode: Mode | None = None) -> list[ParameterRow]` — Every parameter as data, with fixed, locked and tied rows included.
-- `rx.Refinement.set_vary(path_globs: list[str] | str, vary: bool = True) -> list[str]` — Free (or hold) every parameter matching `path_globs`.
+- `rx.Refinement.set_vary(path_globs: list[str] | str, vary: bool | None = True) -> list[str]` — Write the refine setting of every parameter matching `path_globs`.
 - `rx.Refinement.set_values(values: dict[str, float])` — Set parameter values by dot-path, recording a `set_value` node.
 - `rx.Refinement.tie(path: str, source: str | dict[str, float] | Sequence[tuple[str, float]] | None = None, *, scale: float = 1.0, offset: float = 0.0, expression: str | None = None) -> str` — Constrain the parameter dot-path `path` to `scale·source + offset`, or to `expression=`: a formula over `add_variable` names, trig in radians.
 - `rx.Refinement.tie_equal(paths: list[str] | str, *, source: str | None = None) -> list[str]` — Make every parameter matching `paths` one parameter.
 - `rx.Refinement.untie(paths: list[str] | str) -> list[str]` — Release user ties, recording a `set_tie` node.
 - `rx.Refinement.add_variable(name: str, value: float, *, vary: bool | None = None, min: float = -inf, max: float = inf, unit: str | None = None) -> str` — Declare a named variable other parameters can follow.
 - `rx.Refinement.remove_variable(name: str) -> str` — Delete a named variable, refusing while anything follows it.
-- `rx.Refinement.hold(path_globs: list[str] | str) -> list[str]` — Declare that these parameters do not move, whatever a plan asks.
-- `rx.Refinement.unhold(path_globs: list[str] | str) -> list[str]` — Take back a hold.
+- `rx.Refinement.hold(path_globs: list[str] | str) -> list[str]` — Fix these parameters: `set_vary` with `False` (WP-2341, D6).
+- `rx.Refinement.unhold(path_globs: list[str] | str) -> list[str]` — Return fixed parameters to the plan: `set_vary` with `None`.
 - `rx.Refinement.edit(*, structure: Structure | None = None, instrument: Instrument | None = None, label: str = '') -> str | None` — Record a change to the model itself, such as adding an impurity phase, raising the background order or swapping the geometry.
 - `rx.refine(data: PatternData, structure: Structure, instrument: Instrument, *, mode: Mode = 'rietveld', plan: RefinementPlan | PlanSpec | str = 'mccusker_default', two_theta_limits: tuple[float, float] | None = None, backend: str = 'numpy', solver: str = 'lm', history: bool | str | Path | RefinementTree = False, events=None, cancel=None, telemetry=None, label: str | None = None, refit: str = 'single') -> RefinementResult` — One-shot functional API: `refine(data, structure, instrument)`.
 - `rx.RefinementPlan`
@@ -106,7 +106,7 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
   Fields: `name: str`, `turn_on: list[str]`, `max_iter: int = 100`, `ftol: float | None = None`, `lebail_cycles: int = 25000`, `lebail_tol: float = 1e-07`, `seed: float = 0.0`, `strain_seed: float = 0.0`, `restraint_weight_scale: float = 1.0`, `window_slack_deg: float | None = None`, `turn_off: list[str] = []`, `lorentz_window_tol: float | None = None`
 - `rx.PLAN_INFO` — keys: `mccusker_default`, `mccusker_structural`, `magnetic_structural`, `lab_bragg_brentano`, `lab_calibrate`, `lab_sample_refine`, `series_sample_refine`, `profile_only`, `pawley_default`, `magnetic_width`
 - `rx.ParameterRow` — One row of the parameter table, mirroring `params.vector.Entry`.
-  Fields: `path: str`, `value: float`, `vary: bool = False`, `lo: float = -inf`, `hi: float = inf`, `tie: TieSpec | None = None`, `locked: bool = False`, `held: bool = False`, `esd: float | None = None`, `mode_fixed: bool = False`, `needs_held_cell: bool = False`, `origin_axis: tuple[int, int, int] | None = None`, `carried_by: tuple[str, Ellipsis] | None = None`, `help_key: str | None = None`
+  Fields: `path: str`, `value: float`, `vary: bool | None = None`, `lo: float = -inf`, `hi: float = inf`, `tie: TieSpec | None = None`, `locked: bool = False`, `held: bool = False`, `free: bool = False`, `esd: float | None = None`, `mode_fixed: bool = False`, `needs_held_cell: bool = False`, `origin_axis: tuple[int, int, int] | None = None`, `carried_by: tuple[str, Ellipsis] | None = None`, `help_key: str | None = None`
 
 ## Results
 
