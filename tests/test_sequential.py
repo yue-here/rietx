@@ -753,8 +753,9 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     held zero shift beside the fit's own free set and the refit moves it by
     the predicted number of esds, read as the package's shift test reads an
     esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
-    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A held
-    path no fit could free (a cubic ``b``, tied to ``a``) reads ``None``."""
+    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A cubic
+    ``b`` is tied to ``a``, so ``hold`` writes it no setting (WP-2341) and the
+    statistic has no row for it."""
     import warnings
 
     from rietx.strategy.staged import Stage
@@ -770,7 +771,7 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
         ref.hold([zero, "phases.0.cell.b"])
     first = ref.fit(data, plan="mccusker_default")
     predicted = ref._held_shift_over_esd(data)
-    assert predicted["phases.0.cell.b"] is None
+    assert "phases.0.cell.b" not in predicted
 
     ref.unhold([zero])
     refit = ref.run_stage(data, Stage(
@@ -802,15 +803,14 @@ def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
 
 def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
     """A probe the model refuses after the fit (a ``ValueError``) leaves each
-    held path in the model ``None`` and warns naming it; a held path the model
-    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    held path in the model ``None`` and warns naming it.  Any other exception
+    is a defect and reaches the caller.  A fix lives on the model (WP-2341), so
+    no held path can outlive its row."""
     from rietx.sequential import _held_shift_over_esd
 
     structure, instrument = _start_models()
     ref = rx.Refinement(structure, instrument)
     ref.hold(["instrument.zero_shift"])
-    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
-    ref._user_holds.add("phases.3.scale")
 
     def refuse(self, data):
         raise ValueError("singular probe")

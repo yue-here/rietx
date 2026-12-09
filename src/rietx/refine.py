@@ -5407,8 +5407,8 @@ class Refinement:
 
         The writer of
         :attr:`~rietx.schemas.sequential.SeriesEntry.held_shift_over_esd`
-        (WP-2336).  At the current state, each path the caller held
-        (:meth:`hold`) is freed alone in a probe table beside the free set a
+        (WP-2336).  At the current state, each path the caller fixed
+        (its setting ``False``, WP-2341) is freed alone in a probe table beside the free set a
         stage would leave free, and scored by
         :func:`~rietx.optimize.statistics.one_parameter_shifts`: one
         Gauss-Newton step with every free column refitted, over the esd that
@@ -5424,16 +5424,18 @@ class Refinement:
         """
         from .optimize.statistics import one_parameter_shifts
 
-        holds = getattr(self, "_user_holds", None)
-        if not holds:
-            return None
         mode = self._mode
         table = self._probe_table(mode)
-        paths = [e.path for e in table.entries if e.path in holds]
+        # the caller's fixes are the rows whose setting is ``False`` (WP-2341),
+        # a tied or locked one among them: no fit could free it, so it reads
+        # ``None`` below
+        paths = table.paths_with_setting(False)
         if not paths:
             return None
         free_before = set(table.free_paths)
-        table.set_held(paths, False)
+        # the probe table is this call's own, so the fix is lifted and never put
+        # back (``set_held`` cannot release a row the model fixed)
+        table._lift_holds(set(paths))
         # a wavelength first, while a held cell is still held: ``set_vary``
         # declines one beside a free cell, and in one call the held cell
         # (earlier in the table) was freed first, so a held wavelength read

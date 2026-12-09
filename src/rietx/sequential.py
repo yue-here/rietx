@@ -1042,10 +1042,10 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
     try:
         shifts = ref._held_shift_over_esd(data)
     except ValueError as exc:
-        holds = getattr(ref, "_user_holds", None) or set()
-        # the paths the measurement would have keyed: a held path absent
-        # from this model is left out either way
-        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        # the paths the measurement would have keyed: the rows the model
+        # fixes (WP-2341)
+        table = ref._working_table()
+        present = table.paths_with_setting(False)
         warnings.warn(
             f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
             f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
