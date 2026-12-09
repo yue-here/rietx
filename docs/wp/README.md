@@ -15,7 +15,7 @@ names hard dependencies, and *soft* marks a preferred order.
 |---|---|---|---|---|
 | [1317](1317-series-scrubber.md) | Scrub the series along its own trace | 2026-11-04 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1327](1327-magnetic-structure.md) | A magnetic structure: state it, refine it, report what the powder cannot see | 2026-12-07 | P2 | [magnetic](#magnetic) |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P3 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [1343](1343-the-moment-pays-for-the-width.md) | The magnetic peaks are broader, and the moment pays for it | 2026-11-29 | P2 | [magnetic](#magnetic) |
 | [1418](1418-the-magnetic-structure-is-determined.md) | The magnetic structure is determined, not only stated | 2026-12-07 | P2 | [magnetic](#magnetic) |
 | [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) | A child structure refined on its mode amplitudes | 2026-12-07 | P2 | [magnetic](#magnetic) |
@@ -102,6 +102,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | P2 | — | [Unscheduled](#unscheduled) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2355](2355-a-verb-rebuilds-the-table-a-fixed-number-of-times.md) | A verb rebuilds the table a fixed number of times, whatever is free | P2 | — | [Unscheduled](#unscheduled-a-large-cell) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -781,7 +782,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1333](1333-a-series-survives-one-pattern.md) | A series survives one pattern, and says which one it lost | ✅ 2026-09-26 | — | — ([1317](1317-series-scrubber.md) soft) |
 | [1334](1334-the-stage-that-ran-out-of-budget.md) | The stage that ran out of budget | ✅ 2026-11-05 | — | — |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P3 | — |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P2 | — |
 | [1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) | A held phase re-enters, or the chain says it cannot | 🔄 2026-12-07 | P2 | — ([1333](1333-a-series-survives-one-pattern.md), [1342](1342-a-freeze-that-reads-names.md), [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) soft) |
 | [1453](1453-both-directions-name-the-lower-cost.md) | Both directions name the lower cost | 🔄 2026-12-06 | P3 | — ([1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) soft) |
 | [1459](1459-a-pawley-intensity-past-the-data.md) | A Pawley intensity past the end of the data | ✅ 2026-09-25 | — | — ([1336](1336-the-fit-does-not-say-it-is-unusable.md) soft) |
@@ -901,6 +902,10 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 🔄 2026-12-04 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) soft) |
 | [2316](2316-a-le-bail-partition-costs-what-its-overlaps-need.md) | A Le Bail partition costs what its overlaps need, not thousands of cycles | 🔄 2026-12-06 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md), [2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md), [2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 🔄 2026-12-03 | P2 | — |
+| [2347](2347-a-cost-grows-no-faster-than-its-problem.md) | A cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size | ✅ 2026-12-08 | — | — |
+| [2349](2349-an-orbit-and-a-reflection-list-cost-what-the-group-needs.md) | A site orbit and a reflection list cost what the group needs | ⬜ | P3 | — |
+| [2355](2355-a-verb-rebuilds-the-table-a-fixed-number-of-times.md) | A verb rebuilds the table a fixed number of times, whatever is free | ⬜ | P2 | — |
+| [2356](2356-the-identifiability-screens-cost-one-factorisation.md) | The identifiability screens cost one factorisation and one pass over the pairs | ⬜ | P3 | — |
 
 ### <a id="unscheduled-the-repo-s-own-process"></a>The repo's own process
 
