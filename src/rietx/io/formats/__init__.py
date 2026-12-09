@@ -51,8 +51,8 @@ from .bruker_raw import BRUKER_RAW, read_bruker_raw
 from .chi import CHI, read_chi
 from .dif import DIF, read_dif
 from .fullprof_ins0 import FULLPROF_INS0, read_fullprof_ins0
-from .gpx import GPX, list_gpx_scans, read_gpx_pattern
 from .fullprof_ins8 import FULLPROF_INS8, read_fullprof_ins8
+from .gpx import GPX, list_gpx_scans, read_gpx_pattern
 from .gsas import GSAS, GSASBank, gsas_banks, read_gsas
 from .pdcif import PDCIF, read_pdcif
 from .peaklist import PEAK_LIST, read_peaklist
