@@ -257,6 +257,17 @@ _STEPHENS_S = HelpEntry(
     anchor="theory/microstructure.html#stephens-anisotropic-strain",
 )
 
+#: The sentence the four time-of-flight rate entries share (issue #2074).  It is
+#: arithmetic: the back-to-back pair's mean lies (α − β)/(αβ) = 1/β − 1/α past
+#: the reflection's flight time, so a rate moves the peak as well as shaping it,
+#: the way DIFA does.
+_TOF_RATE_MOVES_PEAK = (
+    "α and β also move the peak, because the pair's centroid sits 1/β − 1/α after "
+    "the flight time. A free α or β therefore trades against TZERO, DIFC, DIFA "
+    "and a free cell, and is best refined against a held calibration. A rate "
+    "that runs toward infinity has switched its exponential off."
+)
+
 PARAMETER_HELP: dict[str, HelpEntry] = {
     # -- instrument --------------------------------------------------
     "instrument.zero_shift": HelpEntry(
@@ -608,7 +619,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "α₁/d. It describes the rise of the back-to-back pair, which is the "
             "short-flight-time side of the peak. A larger α gives a sharper leading "
             "edge. The shape has amplitude αβ/(α+β), and its width becomes infinite as "
-            "either rate goes to zero. A fit therefore refuses an all-zero block."
+            "either rate goes to zero. A fit therefore refuses an all-zero block. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0-1 µs⁻¹; often left at 0 with all of α in α₁",
@@ -620,7 +632,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The 1/d term of the rise rate, and usually the whole of it. GSAS-II spells "
             "this one `alpha`. It enters as α₁/d, so the leading edge sharpens toward "
             "short d. That trend is the moderator pulse seen through the flight-time "
-            "map. No specimen effect is involved."
+            "map. No specimen effect is involved. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å/µs", default="0.0",
         typical="0.1-2 Å/µs",
@@ -632,7 +645,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The d-independent part of the rate of the trailing exponential, β(d) = β₀ "
             "+ β₁/d⁴. Normally β < α, and that makes a time-of-flight peak lean toward "
             "long flight times. The asymmetry comes from the moderator, so it has no "
-            "angular analogue in an axial-divergence correction."
+            "angular analogue in an axial-divergence correction. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0.01-0.2 µs⁻¹",
@@ -643,7 +657,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The 1/d⁴ term of the decay rate. The fourth power confines it to the "
             "short-d end of a bank. On a range that does not reach there, the data "
-            "cannot see it."
+            "cannot see it. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å⁴/µs", default="0.0",
         typical="0-0.05 Å⁴/µs",
@@ -2735,8 +2750,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The data cannot tell some combinations of parameters apart, and the list "
             "shows only the strongest of these flat directions. This entry counts the "
-            "weaker ones left out. Nothing was dropped from the fit. The identifiability "
-            "record on the result holds the full set."
+            "weaker ones left out. Nothing was dropped from the fit or from the stored "
+            "diagnostics: result.diagnostics holds every row."
         ),
     ),
     "FLOOR_HIT": HelpEntry(
@@ -3394,8 +3409,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some pairs of parameters are correlated so strongly that their separate "
             "values are less reliable. The list shows only the strongest pairs, to stay "
             "readable. This entry counts the weaker pairs left out. The fit used all of "
-            "them. The identifiability record on the result holds the full correlation "
-            "matrix."
+            "them, and result.diagnostics holds every row."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(

@@ -48,7 +48,9 @@ from .symmetry import (
     OperatorGroup,
     as_group,
     expand_positions,
+    rotation_matrices,
     site_orbit,
+    site_stabilizer_indices,
 )
 
 #: How spglib declines a cell it cannot solve, in **both** of its error modes.
@@ -99,14 +101,18 @@ def stabilizer_rotations(sg: gemmi.SpaceGroup, xyz, *,
     only the rotation parts matter for the constraint algebra because a
     displacement transforms without the translation.
 
-    Read off :func:`~rietx.crystallography.symmetry.site_orbit` rather than
-    recomputed, so the constraint bases below and the site multiplicity the
-    forward model freezes are derived from the *same* set of operations.  Taken
-    separately they can disagree: a threshold applied to each operation on its
-    own admits a set that is not a subgroup, and then the allowed directions
-    and the orbit length are answers to two different questions (issue #215).
+    Read off the stabiliser :func:`~rietx.crystallography.symmetry.site_orbit`
+    reports (:func:`~rietx.crystallography.symmetry.site_stabilizer_indices`,
+    the same snap) rather than recomputed, so the constraint bases below and
+    the site multiplicity the forward model freezes are derived from the
+    *same* set of operations.  Taken separately they can disagree: a threshold
+    applied to each operation on its own admits a set that is not a subgroup,
+    and then the allowed directions and the orbit length are answers to two
+    different questions (issue #215).  The orbit's images are not built, since
+    nothing here reads them (WP-2349).
     """
-    return list(site_orbit(sg, xyz, tol=tol).stabilizer)
+    rot = rotation_matrices(sg)[list(site_stabilizer_indices(sg, xyz, tol=tol))]
+    return list(np.rint(rot).astype(np.int64))
 
 
 def _nullspace_int(rows: list[list[Fraction]], n_cols: int) -> np.ndarray:

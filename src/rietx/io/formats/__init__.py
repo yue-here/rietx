@@ -52,6 +52,7 @@ from .chi import CHI, read_chi
 from .dif import DIF, read_dif
 from .fullprof_ins0 import FULLPROF_INS0, read_fullprof_ins0
 from .gpx import GPX, list_gpx_scans, read_gpx_pattern
+from .fullprof_ins8 import FULLPROF_INS8, read_fullprof_ins8
 from .gsas import GSAS, GSASBank, gsas_banks, read_gsas
 from .pdcif import PDCIF, read_pdcif
 from .peaklist import PEAK_LIST, read_peaklist
@@ -94,13 +95,17 @@ from .xy import XY, read_xy
 #: ``FULLPROF_INS0`` (issue #1834) sits directly above ``XY``: its sniff is the
 #: loosest of the readers' bar ``XY``'s own (a count line, then rows of
 #: numbers), so every stronger sniff answers first, and ``XY`` is the entry
-#: its files fell to.  ``RAW_UNKNOWN`` sits below ``XY``, for the reason in
+#: its files fell to.  ``FULLPROF_INS8`` (issue #2019) sits directly above
+#: ``FULLPROF_INS0``: both claim a start-step-end line, and PSI's ``lambda=``
+#: line 2 is the evidence that tells its file from an ``Ins = 0`` one, which
+#: ``FULLPROF_INS0`` would otherwise claim and refuse.  Every stronger sniff
+#: still answers first.  ``RAW_UNKNOWN`` sits below ``XY``, for the reason in
 #: the module docstring.
 PATTERN_FORMATS: tuple[PatternFormat, ...] = (BRUKER_RAW, PHILIPS_RD, GPX, RASX, BRML,
                                               RAS, UXD, XRDML, UDF, PDCIF, GSAS,
                                               CHI, DIF, PEAK_LIST,
-                                              TOTAL_SCATTERING, FULLPROF_INS0,
-                                              XY, RAW_UNKNOWN)
+                                              TOTAL_SCATTERING, FULLPROF_INS8,
+                                              FULLPROF_INS0, XY, RAW_UNKNOWN)
 
 __all__ = [
     "HEAD_BYTES",
@@ -129,6 +134,7 @@ __all__ = [
     "read_dif",
     "read_fullprof_ins0",
     "read_gpx_pattern",
+    "read_fullprof_ins8",
     "read_gsas",
     "read_pdcif",
     "read_peaklist",
