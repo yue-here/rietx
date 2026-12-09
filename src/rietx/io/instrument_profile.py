@@ -159,9 +159,11 @@ def load_instrument_profile(path: str | Path, *,
     """Read a profile file back as a **frozen** instrument.
 
     Every stored parameter comes back with ``vary=False`` — the calibration
-    is data, not a starting guess.  The background is a fresh default
+    is data, not a starting guess, and no plan frees it (WP-2341, ruled
+    2026-12-06).  The background is a fresh default
     (attach the model the new measurement needs); displacement and
-    transparency are 0 and refinable per the sample plan, and surface roughness
+    transparency are 0 and left to the plan (``vary=None``), which refines
+    them per sample, and surface roughness
     and specimen absorption are absent (declare them per specimen if the fit
     needs them).
 
@@ -197,9 +199,23 @@ def load_instrument_profile(path: str | Path, *,
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(None, f"{path}: load_instrument_profile()", instrument=ins)
-    for p in _iter_parameters(ins):
+    for p in _calibration_parameters(ins):
         p.vary = False
     return ins
+
+
+def _calibration_parameters(ins: Instrument):
+    """The parameters a loaded calibration fixes (WP-2341, Q3 ruled 2026-12-06).
+
+    Every stored parameter but the sample displacement and transparency,
+    which refine per sample and arrive left to the plan (``vary=None``), so
+    ``lab_sample_refine``'s displacement stage still frees them.
+    """
+    per_sample = {id(ins.geometry.sample_displacement),
+                  id(ins.geometry.sample_transparency)}
+    for p in _iter_parameters(ins):
+        if id(p) not in per_sample:
+            yield p
 
 
 def _iter_parameters(ins: Instrument):
@@ -786,7 +802,7 @@ def _build_instrument(icons: GsasIcons,
             f"slot, so the calibration is refused here, naming the file, "
             f"rather than arriving later as a schema error that names none: "
             f"{exc}") from exc
-    for param in _iter_parameters(instrument):
+    for param in _calibration_parameters(instrument):
         param.vary = False
     return instrument
 
@@ -1552,7 +1568,7 @@ def _instprm_instrument(items: dict[str, str], p: Path,
             f"naming the file, rather than arriving later as a schema error "
             f"that names none: {exc}") from exc
 
-    for param in _iter_parameters(instrument):
+    for param in _calibration_parameters(instrument):
         param.vary = False
 
     if diagnostics is not None:

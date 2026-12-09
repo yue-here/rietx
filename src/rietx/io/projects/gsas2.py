@@ -1656,11 +1656,13 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.gpx``.
 
-    **The refine flags come across**, which is the point: the cell carries
-    GSAS-II's single ``Cell[0]`` flag, and each site's coordinates, occupancy
-    and displacement carry the ``X``, ``F`` and ``U`` letters from its own atom
-    record.  An empty flag string is the file saying *held*, not the file saying
-    nothing, so it maps onto ``vary=False`` rather than onto a schema default.
+    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
+    single ``Cell[0]`` flag and each site's ``X``, ``F`` and ``U`` letters are
+    read, and every parameter arrives left to the plan (``vary=None``).
+    ``vary`` is now the caller's setting, and a flag from a file needs a record
+    that it came from one before a plan can replace it, as ruled 2026-12-07
+    (WP-2341 task B2).  Until then the file's flags would read as the caller's
+    own fixes.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     normalised to IUCr spelling (``Mn+3`` → ``Mn3+``), and a type the phase's
@@ -1807,29 +1809,27 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
         diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
-        varies = chosen.refine_cell
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or "phase",
             space_group=symbol,
             cell=rx.Cell(
-                a=rx.Parameter(value=a, min=1.0, vary=varies),
-                b=rx.Parameter(value=b, min=1.0, vary=varies),
-                c=rx.Parameter(value=c, min=1.0, vary=varies),
-                alpha=rx.Parameter(value=alpha, vary=varies),
-                beta=rx.Parameter(value=beta, vary=varies),
-                gamma=rx.Parameter(value=gamma, vary=varies)),
+                a=rx.Parameter(value=a, min=1.0),
+                b=rx.Parameter(value=b, min=1.0),
+                c=rx.Parameter(value=c, min=1.0),
+                alpha=rx.Parameter(value=alpha),
+                beta=rx.Parameter(value=beta),
+                gamma=rx.Parameter(value=gamma)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0], vary=site["vary_xyz"]),
-                y=rx.Parameter(value=site["xyz"][1], vary=site["vary_xyz"]),
-                z=rx.Parameter(value=site["xyz"][2], vary=site["vary_xyz"]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0,
-                                 vary=site["vary_occupancy"]),
-                biso=rx.Parameter(value=site["biso"], vary=site["vary_biso"]))
+                x=rx.Parameter(value=site["xyz"][0]),
+                y=rx.Parameter(value=site["xyz"][1]),
+                z=rx.Parameter(value=site["xyz"][2]),
+                occ=rx.Parameter(value=site["occupancy"], min=0.0),
+                biso=rx.Parameter(value=site["biso"]))
                 for site in sites],
             texture=None if carried is None else rx.SphericalHarmonicTexture(
                 order=carried[0],
-                coefficients={name: rx.Parameter(value=c, vary=carried[2])
+                coefficients={name: rx.Parameter(value=c)
                               for name, c in carried[1].items()}),
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:

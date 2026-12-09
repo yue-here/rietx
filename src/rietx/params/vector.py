@@ -1575,7 +1575,7 @@ class ParameterTable:
         # one this table's pattern gives it where that is not the schema's
         # (a bank's size pair, #1548 review item 12)
         self.entries.append(Entry(
-            path=path, value=p.value, vary=p.vary and not force_fixed and tie is None,
+            path=path, value=p.value, vary=p.vary is True and not force_fixed and tie is None,
             lo=p.min, hi=p.max, tie=tie,
             locked=force_fixed,
         ))
@@ -2367,14 +2367,14 @@ class ParameterTable:
         # the exponential map's Jacobian degenerates (WP-1803's handover)
         for path in block.rotation_paths(bbase):
             self.entries.append(Entry(
-                path=path, value=0.0, vary=body.rotation_vary,
+                path=path, value=0.0, vary=body.rotation_vary is True,
                 lo=-RIGID_BODY_ROTATION_BOUND, hi=RIGID_BODY_ROTATION_BOUND))
         # named-bond torsions (WP-1808): the same kind about one axis each, in
         # degrees and unboxed — a turn about a fixed axis has no singular
         # chart to keep away from, and the commit wraps the record
         twists = block.twist_paths(bbase)
         for path, torsion in zip(twists, body.torsions, strict=True):
-            self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary,
+            self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary is True,
                                       lo=-np.inf, hi=np.inf))
         self._anchored_torsions[bbase] = twists
         # the Z-matrix internals (WP-1814): absolute entries, each in its own
@@ -2813,7 +2813,7 @@ class ParameterTable:
         frame = moment_frame(group.allowed_moment_basis(xyz), cell)
         self._moment_frames[base] = frame
         seed = dofs_from_moment(frame, cell, moment.values())
-        want_vary = moment.vary
+        want_vary = moment.vary is True
         for name in MOMENT_COMPONENTS:
             self._add(f"{base}.moment.{name}", getattr(moment, name),
                       force_fixed=True)
@@ -3648,7 +3648,7 @@ class ParameterTable:
         """
         if path in self._paths:
             raise ValueError(f"parameter {path!r} already exists")
-        self.entries.append(Entry(path=path, value=value, vary=vary,
+        self.entries.append(Entry(path=path, value=value, vary=vary is True,
                                   lo=lo, hi=hi))
         self._units[path] = unit
         self._rebuild()

@@ -679,7 +679,12 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       hold and the flat-moment hold (`refine.py`, the block after a stage's solve).
 - [x] A3. Spike on a scratch branch: the three-valued field with `fit()` reading it, then the
       fast suite. Record how many tests move and why. This count sets the size of part A.
-- [ ] A4. Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
+- [x] A4. *(2026-12-09: done, but for old hold records and the `set_hold` docstring, which
+      move to A8 with the register they describe; `SCHEMA_VERSION` stays 0.63, this cycle's
+      number, under the constant's own rule; the calibration loaders keep `False` on the
+      calibration terms and write `None` on displacement and transparency, B1's split, so
+      as not to undo Q3 between the two parts.)*
+      Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
       a `schema_version` on `Structure` and `Instrument`; the plain booleans of
       A2(a) made three-valued; the schema defaults to `None`; `SCHEMA_VERSION` bumped; old
       flags read as `None` and old hold records as `False`; the `set_vary` node records a

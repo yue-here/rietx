@@ -4450,14 +4450,12 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 kw["min"] = lo
             if hi is not None and value <= hi:
                 kw["max"] = hi
-            if (free := ph.vary.get(key)) is not None:
-                kw["vary"] = free
+            # the file's flag is parsed and not carried until a setting can
+            # record that it came from a file (WP-2341 B2): left to the plan
             return rx.Parameter(value=value, **kw)
 
         def _sp(site, field_: str, value: float, **kw):
-            """A site parameter, carrying the file's own refine flag."""
-            if (free := site.vary.get(field_)) is not None:
-                kw["vary"] = free
+            """A site parameter; the file's own refine flag is left to B2 (WP-2341)."""
             return rx.Parameter(value=value, **kw)
 
         def _atom(s):
@@ -4472,8 +4470,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                             8.0 * math.pi ** 2
                             * (s.adps["u11"] + s.adps["u22"] + s.adps["u33"]) / 3.0)
                 block = rx.AnisoU(**{
-                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2",
-                                    **({"vary": s.vary[u]} if u in s.vary else {}))
+                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2")
                     for u in _ADP_KEYS})
                 displacement = {
                     "biso": rx.Parameter(value=b_record, vary=False),
@@ -4503,8 +4500,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                     [s.moment.get(k, 0.0) * edge
                      for k, edge in zip(_MOMENT_COMPONENT_KEYS, edges)],
                     ion=s.species,
-                    g=s.moment.get("mg"),
-                    vary=any(s.vary.get(k) for k in _MOMENT_COMPONENT_KEYS))
+                    g=s.moment.get("mg"))
             return rx.Atom(label=s.label, species=s.species,
                            x=_sp(s, "x", s.x), y=_sp(s, "y", s.y),
                            z=_sp(s, "z", s.z),
@@ -4555,9 +4551,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # (`weight_percent cBN_wtpct 0.000`). None is the only absence.
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
-                                   min=0.0,
-                                   **({"vary": ph.vary["scale"]}
-                                      if "scale" in ph.vary else {})),
+                                   min=0.0),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -4673,8 +4667,7 @@ def _reserved_phase_terms(model: TopasModel, ip: int, terms, reported=None) -> d
             continue
         if reported is not None:
             reported.append((ip, term))
-        out[term] = rx.Parameter(value=read.value, min=0.0,
-                                 vary=bool(read.vary))
+        out[term] = rx.Parameter(value=read.value, min=0.0)
     return out
 
 

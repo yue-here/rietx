@@ -41,7 +41,7 @@ def make_lab6() -> Structure:
     return Structure(phases=[Phase(
         name="LaB6",
         space_group="P m -3 m",
-        cell=Cell.cubic(4.1566, vary=True),
+        cell=Cell.cubic(4.1566),
         atoms=[
             Atom(label="La", species="La", x=Parameter(value=0.0),
                  y=Parameter(value=0.0), z=Parameter(value=0.0)),
@@ -571,6 +571,34 @@ def test_instrument_json_round_trip():
     ins2 = Instrument.model_validate_json(ins.model_dump_json())
     assert ins2 == ins
     assert math.isclose(ins2.source.primary_wavelength, 0.4139)
+
+
+@pytest.mark.parametrize("stamp", [None, "0.62"])
+def test_a_bare_model_dump_from_before_the_setting_reads_its_flags_as_unset(stamp):
+    """WP-2341 A4 (D3, ruled 2026-12-07): a ``Structure`` or ``Instrument``
+    saved alone with no stamp, or an older one, wrote a flag no ``fit()``
+    read, so every flag reads as ``None``; a current dump keeps its settings,
+    and a model built from schema objects keeps them too."""
+    s = make_lab6()
+    s.phases[0].cell.a.vary = True
+    s.phases[0].scale.vary = False
+    ins = Instrument.debye_scherrer(wavelength=0.4139)
+    ins.zero_shift.vary = False
+    for model in (s, ins):
+        current = json.loads(model.model_dump_json())
+        assert type(model).model_validate(current) == model
+        old = dict(current)
+        if stamp is None:
+            old.pop("schema_version")
+        else:
+            old["schema_version"] = stamp
+        read = type(model).model_validate(old)
+        assert read.schema_version == current["schema_version"]
+        dumped = json.dumps(read.model_dump(mode="json"))
+        assert '"vary": true' not in dumped and '"vary": false' not in dumped
+    rebuilt = Structure(phases=s.phases)
+    assert rebuilt.phases[0].cell.a.vary is True
+    assert rebuilt.phases[0].scale.vary is False
 
 
 def test_pattern_validation():

@@ -1059,3 +1059,20 @@ resolved, since a stored condition is re-evaluated at every resolution and the
 coordinate table is not stored.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
 the field.  An older build refuses a result carrying the key.
+
+Also in 0.63 (WP-2341, Yue's rulings of 2026-12-07, D3): ``Parameter.vary``
+is the caller's refine setting and takes three values.  ``True`` refines the
+parameter in every fit, ``False`` fixes it, and ``None``, the new default,
+leaves it to the plan.  ``BodyTorsion.vary`` and ``RigidBody.rotation_vary``
+take the same three values, and ``Moment.vary`` combines its components'
+(``schemas.common.combined_setting``).  ``Structure`` and ``Instrument`` gain
+``schema_version``, stamped with this constant.  A ``Structure`` or
+``Instrument`` dump carrying no stamp, or one older than
+``VARY_SETTING_SINCE`` (0.63), has every flag read as ``None``: before it
+every model wrote ``vary`` on every parameter and no ``fit()`` read it.  A
+fragment saved alone, such as one ``Phase``, is read as written.  The schema's
+own defaults and the bare-float coercions write ``None`` where they wrote
+``False``, and the helpers ``BackgroundChebyshev.with_terms``,
+``BackgroundPSpline.for_range`` and ``StephensStrain.isotropic`` write ``None`` where they
+wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
+returned to the plan.  An older build refuses a model carrying the stamp.

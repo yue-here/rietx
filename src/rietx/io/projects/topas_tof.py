@@ -445,8 +445,9 @@ def _pair(c: str, v: str, symbols) -> "_topas._Read | None":
 
 
 def _param(read, unit: str | None = None) -> Parameter:
-    vary = bool(read.vary) if read.vary is not None else False
-    return Parameter(value=float(read.value), vary=vary, unit=unit)
+    # the file's flag is parsed and not carried until a setting can record
+    # that it came from a file (WP-2341 B2): left to the plan
+    return Parameter(value=float(read.value), unit=unit)
 
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
@@ -597,8 +598,7 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
                         float(right[1]) if right else 0.5)
     if m := re.search(rf"\bbkg\s*(?P<flag>[@!])?(?P<vals>(?:\s*{_topas._NUM}`?(?:_{_topas._NUM})?)+)", head):
         # `[bkg [@] # # #...]`: one flag for every coefficient (reference § 5.1)
-        vary = m["flag"] == "@" or "`" in m["vals"]
-        bank.background = [Parameter(value=float(v), vary=vary) for v in re.findall(
+        bank.background = [Parameter(value=float(v)) for v in re.findall(
             rf"({_topas._NUM})`?(?:_{_topas._NUM})?", m["vals"])]
     return bank
 
@@ -651,10 +651,9 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
                     read.value, c, rel_tol=_EXACT, abs_tol=_EXACT):
                 # the declared number, which the evaluation has just confirmed
                 bank.calibration[key] = Parameter(value=float(read.value),
-                                                  vary=bool(read.vary), unit=unit)
-            else:
-                bank.calibration[key] = Parameter(value=float(c), vary=False,
                                                   unit=unit)
+            else:
+                bank.calibration[key] = Parameter(value=float(c), unit=unit)
                 # a term the file refines through an expression this reader
                 # evaluates but cannot attribute to one declaration: held, and
                 # said so at the build (#1548 review, item 5)
@@ -831,7 +830,7 @@ def _profile_flags(bank, scopes) -> None:
                 # the declaration *is* the statement
                 value, vary = float(read.value), bool(read.vary)
                 break
-        out[key] = Parameter(value=value, vary=vary)
+        out[key] = Parameter(value=value)  # the flag waits for WP-2341 B2
         group = "exponentials" if key.startswith(("alpha", "beta")) else "widths"
         if not vary and value != 0.0 and bank.flagged.get(group):
             bank.held.append((f"instrument.source.profile_tof.{key}",

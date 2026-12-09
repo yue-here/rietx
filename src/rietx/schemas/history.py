@@ -129,6 +129,10 @@ class NodeAction(Base):
     name: str = ""
     turn_on: list[str] = Field(default_factory=list)
     turn_off: list[str] = Field(default_factory=list)
+    #: a ``"set_vary"`` node's paths returned to the plan,
+    #: ``set_vary(paths, None)`` (WP-2341); ``turn_on`` and ``turn_off`` are
+    #: its ``True`` and ``False``.  Empty on every node written before it.
+    unset: list[str] = Field(default_factory=list)
     values: dict[str, float] = Field(default_factory=dict)
     max_iter: int = 100
     lebail_cycles: int = 3
@@ -226,6 +230,8 @@ class NodeAction(Base):
                 parts.append(f"ref.set_vary({self.turn_on!r}, True)")
             if self.turn_off:
                 parts.append(f"ref.set_vary({self.turn_off!r}, False)")
+            if self.unset:
+                parts.append(f"ref.set_vary({self.unset!r}, None)")
             return "; ".join(parts)
         if self.kind == "set_value":
             return f"ref.set_values({self.values!r})"
@@ -264,7 +270,7 @@ class NodeAction(Base):
             parts = []
             for name, prm in self.variables.items():
                 args = f"{name!r}, {prm.value!r}"
-                for field, default in (("vary", False), ("min", -math.inf),
+                for field, default in (("vary", None), ("min", -math.inf),
                                        ("max", math.inf), ("unit", None)):
                     got = getattr(prm, field)
                     if got != default:

@@ -19,7 +19,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from ..model.profiles.caglioti import _MIN_GAMMA_G2
-from .common import Base, Parameter, _InheritsDeclaredDefaults, reading_stored_document
+from .common import (
+    SCHEMA_VERSION,
+    Base,
+    Parameter,
+    _InheritsDeclaredDefaults,
+    reading_stored_document,
+    stamp_model,
+)
 from .peak_equation import PeakEquation, check_level
 
 if TYPE_CHECKING:  # the blank a measured background is built from
@@ -48,12 +55,11 @@ def _as_wavelength(v):
     ``wavelength`` was a plain ``float`` through v1.1, so every construction
     site — and every persisted instrument — spells it as a number.  Accepting
     one here keeps all of them working and makes the field's own history the
-    migration: a document written before this change validates unchanged, at
-    ``vary=False``, which is what it meant.
+    migration: a document written before this change validates unchanged, left
+    to the plan (``vary=None``), which is what ``fit()`` made of it (WP-2341).
     """
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return Parameter(value=float(v), vary=False,
-                         min=_WAVELENGTH_MIN_A, unit="A")
+        return Parameter(value=float(v), min=_WAVELENGTH_MIN_A, unit="A")
     return v
 
 
@@ -435,14 +441,13 @@ def _as_parameter(v, **defaults):
 
     A calibration constant arrives from an instrument-parameter file as a plain
     float far more often than as a refinement declaration, and typing
-    ``Parameter(value=..., vary=False)`` four times at every construction site
-    is the kind of ceremony that gets skipped.  Fixed by default, because a
-    DIFC read from a `.iparm` is a *calibration*: it was refined against a
-    standard, and freeing it against an unknown re-opens the flat direction
-    between the constants and the cell.
+    ``Parameter(value=...)`` four times at every construction site is the
+    kind of ceremony that gets skipped.  The setting is left to the plan
+    (``None``), as every schema default is (WP-2341); a calibration loader
+    states its own.
     """
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return Parameter(value=float(v), vary=False, **defaults)
+        return Parameter(value=float(v), **defaults)
     return v
 
 
@@ -1573,11 +1578,11 @@ class BackgroundChebyshev(Base):
 
     kind: Literal["chebyshev"] = "chebyshev"
     coefficients: list[Parameter] = Field(
-        default_factory=lambda: [Parameter(value=0.0, vary=False) for _ in range(4)]
+        default_factory=lambda: [Parameter(value=0.0) for _ in range(4)]
     )
 
     @classmethod
-    def with_terms(cls, n: int, *, vary: bool = True) -> "BackgroundChebyshev":
+    def with_terms(cls, n: int, *, vary: bool | None = None) -> "BackgroundChebyshev":
         return cls(coefficients=[Parameter(value=0.0, vary=vary) for _ in range(n)])
 
 
@@ -1648,7 +1653,7 @@ class BackgroundPSpline(Base):
     @classmethod
     def for_range(cls, lo: float, hi: float, *, knot_step_deg: float = 5.0,
                   lambda_smooth: float = PSPLINE_LAMBDA_SMOOTH,
-                  vary: bool = True) -> "BackgroundPSpline":
+                  vary: bool | None = None) -> "BackgroundPSpline":
         """Uniform knots covering [lo, hi] at ~``knot_step_deg`` spacing."""
         n = max(int(round((hi - lo) / knot_step_deg)) + 1, 2)
         breaks = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
@@ -1762,7 +1767,7 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
 
     @classmethod
     def from_pattern(cls, blank: "PatternData", *, n_terms: int = 4,
-                     vary_scale: bool = False, scale: float = 1.0,
+                     vary_scale: bool | None = None, scale: float = 1.0,
                      source: str | None = None
                      ) -> "BackgroundFixedPlusChebyshev":
         """Build the model from a measured blank, esds and all.
@@ -1780,9 +1785,10 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
         A σ ≤ 0 channel under the default ``"exclude"`` leaves the curve as an
         excluded region's channel does (below).
 
-        ``vary_scale`` is the caller's declared act.  It is ``False`` by
-        default for the reason the field is: a declared measured background
-        starts where the code stood before it could refine one.
+        ``vary_scale`` is the caller's refine setting for the scale, and the
+        Chebyshev terms are left to the plan (WP-2341).  ``None`` by default,
+        as every setting is: a preset's ``instrument.background.*`` frees the
+        scale with the terms, and ``vary_scale=False`` fixes it.
 
         The blank's own ``excluded_regions`` are honoured, so a channel
         somebody marked bad in the blank does not become background: the curve
@@ -1801,7 +1807,7 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
                          [float(v) for v in blank.sig()[keep]]),
             fixed_source=source,
             scale=Parameter(value=scale, vary=vary_scale, min=0.0),
-            chebyshev=BackgroundChebyshev.with_terms(n_terms, vary=True),
+            chebyshev=BackgroundChebyshev.with_terms(n_terms),
         )
 
 
@@ -2416,6 +2422,20 @@ class Instrument(_InheritsDeclaredDefaults):
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    #: The schema this model's refine settings were written under (WP-2341,
+    #: D3).  A stored model carrying none, or one older than
+    #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
+    #: read as ``None`` (left to the plan), since before then the flag was
+    #: written on every parameter and read by no ``fit()``.  So is a model
+    #: built from plain dicts without a stamp; one built from schema objects
+    #: keeps their settings.
+    schema_version: str = SCHEMA_VERSION
+
+    @model_validator(mode="before")
+    @classmethod
+    def _flags_before_the_setting(cls, data: Any) -> Any:
+        """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
+        return stamp_model(data)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_instrument(self) -> "Instrument":

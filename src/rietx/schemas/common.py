@@ -224,7 +224,12 @@ class Parameter(Base):
     value:
         Current value in the unit given by ``unit``.
     vary:
-        Whether the parameter is free in the least-squares problem.
+        The caller's refine setting, three-valued (WP-2341).  ``True``
+        refines the parameter in every fit; a staged plan must free it at
+        one of its stages, or the fit is refused before any work.  ``False``
+        fixes it: no stage frees it.  ``None``, the default, leaves it to
+        the plan.  Whether a row is free in the working table now is a
+        different fact, ``ParameterRow.free``.
     min, max:
         Inclusive bounds passed to the bounded minimiser, which refines the
         value in these units (WP-1938).  A ``transform`` written before
@@ -235,7 +240,7 @@ class Parameter(Base):
     """
 
     value: float
-    vary: bool = False
+    vary: bool | None = None
     min: float = -math.inf
     max: float = math.inf
     unit: str | None = None
@@ -305,10 +310,119 @@ class Parameter(Base):
         return self
 
     @classmethod
-    def positive(cls, value: float, *, vary: bool = False, unit: str | None = None,
+    def positive(cls, value: float, *, vary: bool | None = None, unit: str | None = None,
                  max: float = math.inf) -> "Parameter":
         """A parameter bounded below at zero."""
         return cls(value=value, vary=vary, min=0.0, max=max, unit=unit)
+
+
+def combined_setting(settings) -> bool | None:
+    """One refine setting from several, the rule a derived row follows (WP-2341).
+
+    A row built from several source parameters (a site's coordinate DOF, an
+    ADP or Stephens pattern, a moment block) is ``False`` (fixed) when any
+    source is fixed, ``True`` (refine) when any is set to refine and none is
+    fixed, and ``None`` (left to the plan) otherwise.  A fix wins, since a
+    fixed source the row would move is no longer fixed.
+    """
+    out: bool | None = None
+    for s in settings:
+        if s is False:
+            return False
+        if s is True:
+            out = True
+    return out
+
+
+#: The first :data:`SCHEMA_VERSION` whose ``Parameter.vary`` is the caller's
+#: three-valued setting (WP-2341, D3).  Before it a stored ``vary`` was a flag
+#: no ``fit()`` read, and every model wrote one, so a ``Structure`` or
+#: ``Instrument`` stamped earlier, or carrying no stamp, has its flags read as
+#: ``None`` by :func:`read_flags_as_unset`.
+VARY_SETTING_SINCE = "0.63"
+
+#: The keys that hold a refine setting in a stored model: a ``Parameter``'s
+#: ``vary``, a ``BodyTorsion``'s ``vary`` and a rigid body's ``rotation_vary``.
+_SETTING_KEYS = ("vary", "rotation_vary")
+
+
+def _schema_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def stamped_before_setting(data: Mapping) -> bool:
+    """Whether a stored ``Structure`` or ``Instrument`` predates the setting.
+
+    True when ``data`` carries no ``schema_version`` or one older than
+    :data:`VARY_SETTING_SINCE` (WP-2341, D3).
+    """
+    version = data.get("schema_version")
+    if version is None:
+        return True
+    try:
+        return _schema_key(str(version)) < _schema_key(VARY_SETTING_SINCE)
+    except ValueError:
+        return False
+
+
+def read_flags_as_unset(data: object) -> object:
+    """A copy of a stored model with every refine flag read as ``None``.
+
+    The before-validator of ``Structure`` and ``Instrument`` (WP-2341, D3):
+    a model saved before :data:`VARY_SETTING_SINCE` wrote ``vary`` on every
+    parameter and no ``fit()`` read it, so after the change those words would
+    mean "refine in every fit" and "fixed in every fit".  Only the dicts and
+    lists a stored document holds are walked; a schema object passed in by a
+    caller is already in the new meaning and is left as it is.  The input is
+    never written.
+    """
+    if isinstance(data, Mapping):
+        return {k: (None if k in _SETTING_KEYS and isinstance(v, bool)
+                    else read_flags_as_unset(v))
+                for k, v in data.items()}
+    if isinstance(data, list):
+        return [read_flags_as_unset(v) for v in data]
+    return data
+
+
+def leave_to_plan(model: object) -> None:
+    """Set every refine setting in a built model to ``None``, in place (WP-2341).
+
+    The schema-object twin of :func:`read_flags_as_unset`, for a reader that
+    builds its model from a file's flags and has used them (the recipe reader
+    turns them into its plan).  Walks nested schemas, lists and dict values.
+    """
+    if isinstance(model, Parameter):
+        if model.vary is not None:
+            model.vary = None
+        return
+    if isinstance(model, BaseModel):
+        for name in type(model).model_fields:
+            if name in _SETTING_KEYS:
+                if getattr(model, name) is not None:
+                    setattr(model, name, None)
+                continue
+            leave_to_plan(getattr(model, name))
+    elif isinstance(model, (list, tuple)):
+        for item in model:
+            leave_to_plan(item)
+    elif isinstance(model, dict):
+        for item in model.values():
+            leave_to_plan(item)
+
+
+def stamp_model(data: object) -> object:
+    """The before-validator body ``Structure`` and ``Instrument`` share (WP-2341, D3).
+
+    A dict stamped before :data:`VARY_SETTING_SINCE`, or not stamped, has its
+    flags read as ``None`` and is stamped with the current version.  Anything
+    else passes through.
+    """
+    if not isinstance(data, Mapping) or not stamped_before_setting(data):
+        return data
+    out = read_flags_as_unset(data)
+    out["schema_version"] = SCHEMA_VERSION
+    return out
 
 
 def P(value: float, **kw) -> Parameter:  # noqa: N802 - deliberate short helper
