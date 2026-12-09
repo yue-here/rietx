@@ -35,12 +35,14 @@ from rietx.crystallography.magnetic.scattering import cosited_groups
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.report.magnetic import (
+    PositionNull,
     _coefficient_jacobian,
     analyse_moments,
     cosited_moments,
     moment_unsupported_diagnostics,
+    position_supported,
 )
-from rietx.report.schemas import MOMENT_SUPPORT_SIGMA
+from rietx.report.schemas import COSITED_SUPPORT_DELTA_CHI2, MOMENT_SUPPORT_SIGMA
 from rietx.schemas.common import Parameter
 from rietx.schemas.results import CorrelationPair
 from rietx.schemas.structure import Atom, Cell, MagneticSymmetry, Moment, Phase
@@ -302,6 +304,8 @@ def test_a_position_whose_atoms_each_fail_is_supported_by_its_moment(weak_fe_cr)
     for p in PAIR:
         assert per_site_ratio(rows[p]) < MOMENT_SUPPORT_SIGMA, rows[p]
         assert rows[p].supported is True
+        # the verdict rests on the zero-moment refit, and its number travels
+        assert rows[p].cosited_delta_chi2_zero > COSITED_SUPPORT_DELTA_CHI2
         assert rows[p].cosited_with == [q for q in PAIR if q != p]
         assert "not separately determined" in rows[p].note
         assert rows[p].cosited_magnitude / rows[p].cosited_magnitude_esd > 10
@@ -338,6 +342,8 @@ def test_a_position_with_no_moment_fails_and_no_atom_carries_an_esd(null_mn_mn):
     rows = _rows(null_mn_mn)
     assert all(rows[p].magnitude_esd is None for p in PAIR)
     assert all(rows[p].supported is False for p in PAIR)
+    assert all(rows[p].cosited_delta_chi2_zero < COSITED_SUPPORT_DELTA_CHI2
+               for p in PAIR)
     assert not _trial(null_mn_mn).supported
     _o, _t, verdict, reason = _rank([_trial(null_mn_mn)], 6.0)
     assert verdict == "nothing to solve"
@@ -366,16 +372,94 @@ def test_the_series_reads_the_position_verdict(null_mn_mn, weak_fe_cr):
 
 # ============================================== the arithmetic of the verdict
 
+def _null(delta, paths=PAIR, **kw):
+    """A zero-moment refit record whose Δχ²(0) is ``delta`` (scale 2)."""
+    return PositionNull(paths=paths, chi2_fit=1000.0, scale=2.0, cut=3.841,
+                        chi2_zero=None if delta is None else 1000.0 + 2.0 * delta,
+                        **kw)
+
+
 def test_the_diagnostic_names_the_group_and_its_numbers():
     from rietx.report.magnetic import CositedMoment
 
-    bad = CositedMoment(PAIR, 0.09, 0.13)
-    good = CositedMoment(("a.dof0", "b.dof0"), 2.5, 0.01)
-    (d,) = moment_unsupported_diagnostics([], [bad, good])
+    bad = CositedMoment(PAIR, 0.09, 0.13, _null(2.5))
+    good = CositedMoment(("a.dof0", "b.dof0"), 2.5, 0.01,
+                         _null(400.0, ("a.dof0", "b.dof0")))
+    untested = CositedMoment(("c.dof0", "d.dof0"), 2.5, 0.01)
+    (d,) = moment_unsupported_diagnostics([], [bad, good, untested])
     assert d.where == list(PAIR)
     assert d.value == pytest.approx(0.09 / 0.13)
     assert "0.09 ± 0.13" in d.message and "this moment" in d.message
-    assert moment_unsupported_diagnostics([], [good]) == []
+    assert "raises chi2 by only 2.5" in d.message
+    assert moment_unsupported_diagnostics([], [good, untested]) == []
+
+
+# ============================= the verdict on the zero-moment refit (c4rem)
+
+@pytest.mark.parametrize("magnitude, delta, verdict", [
+    (0.5, 9.5, True),            # past the cut
+    (0.5, 9.0, False),           # on it: "more than", as the esd ratio reads
+    (0.5, 2.0, False),
+    (0.5, -3.0, False),          # a refit a little below the fit: still read
+    (0.5, -3.85, None),          # a full cut below: the fit missed its minimum
+    (0.5, None, None),           # nothing measured
+    (1e-4, 400.0, False),        # at the floor, whatever the refit says
+])
+def test_the_position_verdict_is_read_on_the_zero_moment_refit(magnitude, delta,
+                                                               verdict):
+    """Card 1 of the c4rem review: Δχ²(0) > 9 in the fit's own scale,
+    withheld only where the zero-moment refit beats the fit by a full cut
+    (card 5), and the esd plays no part."""
+    null = _null(delta)
+    assert position_supported(magnitude, null) is verdict
+    assert position_supported(magnitude, None) is (False if magnitude < 1e-3 else None)
+
+
+def test_a_withheld_verdict_is_not_tested_and_says_where_to_refit():
+    """Read by the solve: not eligible, and named as untested, never as
+    unsupported (Rule 4: an unmeasured value is ``None``)."""
+    from rietx.report.magnetic import CositedMoment, _position_note
+    from rietx.strategy.magnetic import MomentRow
+
+    null = _null(-25.0, start={"phases.0.atoms.0.moment.dof0": 0.41})
+    c = CositedMoment(PAIR, 0.8, 0.01, null)
+    assert c.supported is None and null.withheld
+    note = _position_note(c)
+    assert "did not reach its minimum" in note and "dof0 = 0.41" in note
+    row = MomentRow(label="Fe1", ion="Fe3+", magnitude=1.2, esd=None,
+                    crystalaxis=(1.0, 0.0, 0.0), supported=c.supported,
+                    cosited_with=(PAIR[1],), cosited_magnitude=0.8,
+                    cosited_magnitude_esd=0.01, cosited_delta_chi2_zero=-25.0)
+    trial = MagneticTrial(
+        class_index=0, representative="S0(a)", members=("1.1 S0(a)",),
+        site="Fe1", irrep="S0", direction="(a)", bns_number="1.1",
+        uni_number=None, msg_type=1, free_amplitudes=2,
+        determinable_amplitudes=1, status="refined", rwp=0.1, gof=1.0,
+        delta_bic=500.0, r_magnetic=0.1, n_moment_parameters=2,
+        n_free_parameters=7, moments=(row,))
+    assert not trial.supported
+    _o, _t, verdict, reason = _rank([trial], 6.0)
+    assert verdict == "nothing to solve"
+    assert "not tested" in reason and "above its minimum" in reason
+
+
+def test_a_withheld_interval_leaves_the_verdict():
+    """Card 2: D2 condition 2 withholds the position's interval, never its
+    verdict (a strong position whose profile found a lower point)."""
+    from rietx.report.magnetic import CositedMoment, _position_note
+    from rietx.schemas.interval import ParameterInterval, ParameterIntervalPoint
+
+    held_back = ParameterInterval(
+        path=PAIR[0], value=0.25, stderr=0.01, at_bound=None, level=0.95,
+        one_sided=False, quantile=3.841, delta_chi2_cut=7.68, lower=0.2,
+        upper=0.3, lower_stop="threshold", upper_stop="threshold",
+        chi2_fit=1000.0, chi2_lowest=990.0, fit_is_minimum=False,
+        points=[ParameterIntervalPoint(value=0.27, runs=2, chi2=990.0,
+                                       delta_chi2=-10.0)], n_refits=2)
+    c = CositedMoment(PAIR, 0.25, 0.01, _null(150.0, interval_withheld=held_back))
+    assert c.supported is True
+    note = _position_note(c)
+    assert "no interval is quoted" in note and "0.27" in note
 
 
 def test_a_cosited_pair_is_not_quadrature_paired_even_at_rho_one():
@@ -437,7 +521,7 @@ def test_a_position_never_tested_is_said_untested_not_below_the_floor():
     from rietx.strategy.magnetic import MomentRow
 
     row = MomentRow(label="Fe1", ion="Fe3+", magnitude=1.2, esd=0.1,
-                    crystalaxis=(1.0, 0.0, 0.0), supported=False,
+                    crystalaxis=(1.0, 0.0, 0.0), supported=None,
                     unmeasured_directions=(), cosited_with=("b.dof0",),
                     cosited_magnitude=0.99, cosited_magnitude_esd=None)
     trial = MagneticTrial(
@@ -450,3 +534,118 @@ def test_a_position_never_tested_is_said_untested_not_below_the_floor():
     _o, _t, verdict, reason = _rank([trial], 6.0)
     assert verdict == "nothing to solve"
     assert "not tested" in reason
+
+
+# =================== the zero-moment refit and the position's interval (c4rem)
+
+def _axis_null_fit(seed: int, *, max_iter: int | None = None):
+    """axis_fe_cr's geometry at a true moment of zero (Fe +0.2, Cr −0.2 μ_B
+    along a), ×1 counts, from 2.0 and 1.0 μ_B, moduli and angles free: the
+    C4R cell B0.  The D2 intervals are off, so only the refit runs."""
+    truth, start = _ortho_mixed(0.2, -0.2), _ortho_mixed(2.0, 1.0)
+    ref = rx.Refinement(rx.Structure(phases=[truth]), neutron())
+    y = np.asarray(ref.predict(GRID)) + 40.0
+    y = y + np.random.default_rng(seed).normal(scale=np.sqrt(np.maximum(y, 1.0)))
+    data = rx.PatternData(two_theta=GRID.tolist(), intensity=y.tolist())
+    moment = rx.Stage("moment", ["phases.*.atoms.*.moment.*"])
+    if max_iter is not None:
+        moment = rx.Stage("moment", ["phases.*.atoms.*.moment.dof0"],
+                          max_iter=max_iter)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]), moment])
+    fitted = rx.Refinement(rx.Structure(phases=[start]), neutron())
+    fitted._auto_intervals = False
+    fitted.fit(data, plan=plan)
+    return fitted, data
+
+
+def test_a_position_with_no_moment_the_esd_ratio_supports_is_not_supported():
+    """The positive arm of card 1: a seed of C4R's B0 cell on which the
+    as-built test read a moment of zero as supported (|M|/esd 5.7 on the
+    workstation) and the zero-moment refit raises χ² by under 9 (2.7).  Red if
+    the verdict goes back to the esd ratio."""
+    ref, _ = _axis_null_fit(35091)
+    row = _rows(ref)[PAIR[0]]
+    assert row.cosited_magnitude / row.cosited_magnitude_esd > MOMENT_SUPPORT_SIGMA
+    assert row.cosited_delta_chi2_zero < COSITED_SUPPORT_DELTA_CHI2
+    assert row.supported is False
+    assert not _trial(ref).supported
+    (d,) = [d for d in ref.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
+    assert set(d.where) == set(PAIR)
+
+
+def test_a_fit_stopped_above_its_minimum_withholds_the_verdict():
+    """Card 5: a fit cut short (one iteration) at 1.4 μ_B on a pattern with
+    no moment.  The zero-moment refit lands far below it, so the verdict is
+    ``None`` with a pointer, and the fit's own numbers are untouched: nothing
+    here re-minimises."""
+    ref, _ = _axis_null_fit(35000, max_iter=1)
+    before = {p.path: p.value for p in ref.result_.parameters}
+    row = _rows(ref)[PAIR[0]]
+    assert row.cosited_delta_chi2_zero < -3.84, row.cosited_delta_chi2_zero
+    assert row.supported is None
+    assert "did not reach its minimum" in row.note and "Refit" in row.note
+    assert {p.path: p.value for p in ref.result_.parameters} == before
+    assert not [d for d in ref.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
+
+
+def test_the_zero_moment_refit_pins_the_position_at_zero(weak_fe_cr):
+    """The constraint is exact (Σ occ·c = 0 in the refit's own values), and
+    the refit runs on a copy: the caller's history gains no node."""
+    from rietx.strategy.cosited_support import _groups
+
+    (g,) = _groups(weak_fe_cr._model)
+    head = weak_fe_cr._head_id
+    trial = weak_fe_cr._trial(record=False)
+    trial.tie("phases.0.atoms.1.moment.dof0", "phases.0.atoms.0.moment.dof0",
+              scale=-1.0)
+    for k in (1, 2):
+        trial.tie(f"phases.0.atoms.1.moment.dof{k}", f"phases.0.atoms.0.moment.dof{k}")
+    rows = {r.path: r.value for r in trial.parameters()}
+    c = [_coefficients(np.array([rows[f"phases.0.atoms.{j}.moment.dof{k}"]
+                                 for k in range(3)])) for j in (0, 1)]
+    assert np.abs(0.5 * c[0] + 0.5 * c[1]).max() == 0.0
+    null = weak_fe_cr._position_nulls[1][g.dof0]
+    assert null.n_refits >= 2 and null.reason is None
+    assert weak_fe_cr._head_id == head
+
+
+def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
+    """T6: at |M| = the fit's own, the position profile's reparametrised
+    refit lands back on the fit's χ² (within a hundredth of the cut), so the
+    interval is measured about the fit and not about another model."""
+    from rietx.crystallography.magnetic.moments import _coefficients
+    from rietx.strategy.cosited_support import _groups, _profile_base, _settle
+    from rietx.strategy.fraction_profile import data_chi2
+
+    ref = axis_fe_cr
+    (g,) = _groups(ref._model)
+    values = ref._answer["values"]
+    d0 = np.array([values[f"phases.0.atoms.0.moment.dof{k}"] for k in range(3)])
+    d1 = np.array([values[f"phases.0.atoms.1.moment.dof{k}"] for k in range(3)])
+    total = 0.5 * _coefficients(d0) + 0.5 * _coefficients(d1)
+    base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total)
+    trial = base._trial(record=False)
+    trial.set_vary(["vars.rxPosM"], False)
+    trial.set_values(starts[0])
+    null = ref._position_nulls[1][g.dof0]
+    chi2, _r, _n, error = _settle(trial, simulate(_ortho_mixed(1.2, 0.8)), "t6",
+                                  None, 0.0)
+    assert error is None
+    assert abs(chi2 - data_chi2(ref.result_.statistics)) <= 0.01 * null.cut * null.scale
+
+
+def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr):
+    """Card 2 (D2 condition 1): the position the data do not support gets a
+    profile interval on |Σ occ·m| on each co-sited modulus row, from 0 (a
+    bound) to where χ² has risen by the cut, in place of a profile of either
+    modulus, which is not separately determined."""
+    rows = {p.path: p for p in null_fe_cr.result_.parameters}
+    report = _rows(null_fe_cr)
+    for p in PAIR:
+        iv = rows[p].interval
+        assert iv is not None
+        assert iv.value == pytest.approx(report[p].cosited_magnitude)
+        assert iv.lower == 0.0 and iv.lower_stop == "bound"
+        assert iv.upper > iv.value and iv.upper_stop == "threshold"
+        assert "profile interval on |sum occ*m|" in report[p].note

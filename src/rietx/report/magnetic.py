@@ -32,7 +32,7 @@ to nothing and every direction flat with it, and the honest report of that is
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -40,6 +40,7 @@ from ..schemas.common import Diagnostic
 from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MOMENT_FLOOR_MU_B
 from .schemas import (
+    COSITED_SUPPORT_DELTA_CHI2,
     MAGNETIC_WIDTH_MIN_REFLECTIONS,
     MAGNETIC_WIDTH_PURITY,
     MAGNETIC_WIDTH_SIGMA,
@@ -59,6 +60,7 @@ def analyse_moments(model, values, structure=None, *,
                     flat_axes: dict[str, list[float]] | None = None,
                     turned: list[str] | None = None,
                     covariance: tuple | None = None,
+                    nulls: dict | None = None,
                     ) -> list[MomentEvidence]:
     """One row per magnetic site of the compiled model, or an empty list.
 
@@ -109,7 +111,13 @@ def analyse_moments(model, values, structure=None, *,
     (WP-2230, :func:`_estimable_pair_esd`).  The esd of a co-sited group's
     moment per position (:func:`cosited_moments`, issue #1692) is propagated
     through it; without it the group is still named on every row and the
-    combination carries no esd, so nothing is tested on it.
+    combination carries no esd.
+
+    ``nulls`` is the fit's zero-moment refit of each co-sited position
+    (:class:`PositionNull`, keyed by the group's ``dof0`` paths;
+    :func:`~rietx.strategy.cosited_support.attach_position_support`), which
+    a co-sited row's ``supported`` is read on (:func:`position_supported`).
+    It is never serialized either: without it a co-sited row says not tested.
     """
     if model is None:
         return []
@@ -129,7 +137,8 @@ def analyse_moments(model, values, structure=None, *,
             out.append(_row(model, values, ip, j, cp, msites, phase_name,
                             cell, held_set, structure, esd or {},
                             flat_axes or {}, set(turned or ())))
-    cosited = cosited_moments(model, values, esd or {}, covariance)
+    cosited = cosited_moments(model, values, esd or {}, covariance,
+                              nulls=nulls)
     if cosited:
         out = _fold_cosited(out, cosited)
     if correlations:
@@ -145,24 +154,101 @@ class CositedMoment:
 
     ``paths`` are the group's modulus DOFs (``…moment.dof0``) in atom order,
     ``magnitude`` |Σ occ_j·m_j| in μ_B and ``esd`` its esd, ``None`` where it
-    could not be propagated (:func:`cosited_moments`).
+    could not be propagated (:func:`cosited_moments`).  ``null`` is the fit's
+    zero-moment refit of the position (:class:`PositionNull`), ``None`` where
+    none was run.
     """
 
     paths: tuple[str, ...]
     magnitude: float
     esd: float | None
+    null: PositionNull | None = None
 
     @property
     def supported(self) -> bool | None:
-        """WP-1327 D4's null test on the moment per position:
-        :func:`moment_supported`, the same floor and the same
-        :data:`~rietx.report.schemas.MOMENT_SUPPORT_SIGMA` as a single
-        site's, ``None`` without an esd."""
-        return moment_supported(self.magnitude, self.esd)
+        """The position's verdict, :func:`position_supported`: read on the
+        rise of χ² when its moment is held at zero, never on the esd ratio."""
+        return position_supported(self.magnitude, self.null)
+
+
+@dataclass(frozen=True)
+class PositionNull:
+    """One co-sited position's moment held at zero, everything else refitted.
+
+    Written by :func:`~rietx.strategy.cosited_support.attach_position_support`
+    after the fit, on copies of the fitted model (the c4rem review's card 1,
+    issue #1692).  ``chi2_fit`` is the fit's data χ² and ``scale`` its
+    χ²_red·f², the scale every esd and every profile cut is read in;
+    ``chi2_zero`` the lowest data χ² the zero-moment refits reached and
+    ``delta`` = (``chi2_zero`` − ``chi2_fit``)/``scale``, negative where the
+    refit found a lower χ² than the fit.  ``cut`` is the profile interval's
+    two-sided χ²₁ point (3.84 at 95 %): a refit ``cut`` or more below the fit
+    says the fit did not reach its minimum (D2 condition 2), and the verdict is
+    withheld (:attr:`withheld`).  ``start`` is the moment DOFs of the group's
+    first atom where that refit ended (the second follows by the constraint),
+    which the pointer quotes.  ``reason`` says why nothing was measured, with
+    ``chi2_zero`` ``None``.  ``interval`` is the position's profile interval
+    on |M| where the fit computed one (card 2), and ``interval_withheld`` the
+    one D2 condition 2 held back.
+    """
+
+    paths: tuple[str, ...]
+    chi2_fit: float
+    scale: float
+    cut: float
+    chi2_zero: float | None = None
+    start: dict = field(default_factory=dict)
+    n_refits: int = 0
+    reason: str | None = None
+    interval: object = None
+    interval_withheld: object = None
+
+    @property
+    def delta(self) -> float | None:
+        """Δχ²(0) in units of ``scale``, or ``None`` where nothing was measured."""
+        if self.chi2_zero is None:
+            return None
+        return (self.chi2_zero - self.chi2_fit) / self.scale
+
+    @property
+    def withheld(self) -> bool:
+        """Whether the zero-moment refit landed a full ``cut`` below the fit."""
+        d = self.delta
+        return d is not None and d <= -self.cut
+
+
+def position_supported(magnitude: float, null: PositionNull | None) -> bool | None:
+    """Whether the data support a moment on a mixed-occupancy position.
+
+    The verdict for every co-sited position (issue #1692; the c4rem review's
+    cards 1 and 4, provisional until ruled): ``True`` where holding the
+    position's moment at zero and refitting everything else raises the data
+    χ² by more than :data:`~rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2`
+    times the fit's χ²_red·f², measured from the fit's own χ²
+    (:attr:`PositionNull.delta`).  ``False`` at
+    :data:`~rietx.schemas.structure.MOMENT_FLOOR_MU_B` or under that rise.
+    ``None``, not tested, where no zero-moment refit was run or it could not
+    be, and where it landed a full profile cut below the fit, which says the
+    fit stopped above its minimum (D2 condition 2): then the verdict is
+    withheld and the row points to a refit, and nothing here re-minimises.
+
+    Not the esd ratio :func:`moment_supported` reads on a single site: on a
+    co-sited position the linearised esd read a position with no moment as
+    supported on 2.5-7 % of synthetic fits, and up to 197 of 200 where the
+    fit stopped in a flat valley (C4R and its review, 2026-12-09).  Both
+    numbers travel on the row (``MomentEvidence.cosited_magnitude_esd`` and
+    ``cosited_delta_chi2_zero``).
+    """
+    if magnitude <= MOMENT_FLOOR_MU_B:
+        return False
+    if null is None or null.delta is None or null.withheld:
+        return None
+    return null.delta > COSITED_SUPPORT_DELTA_CHI2
 
 
 def cosited_moments(model, values, esd: dict[str, float],
-                    covariance=None, *, stationary=None) -> list[CositedMoment]:
+                    covariance=None, *, stationary=None,
+                    nulls: dict | None = None) -> list[CositedMoment]:
     """The moment per position of every mixed-occupancy magnetic site.
 
     Ruled by Mike on issue #1692 (2026-11-18): where magnetic atoms share one
@@ -202,6 +288,9 @@ def cosited_moments(model, values, esd: dict[str, float],
     position's esd is the same reading, not a looser one.  ``stationary`` is
     those paths; ``None`` reads them off ``covariance``'s result, when it is
     the one whose answer stage recorded them (round 2 of #1725).
+
+    ``nulls`` maps a group's ``dof0`` paths to its zero-moment refit
+    (:class:`PositionNull`), which decides :attr:`CositedMoment.supported`.
 
     Source: the atom sum of the magnetic structure factor, F_m(Q) = Σ_j occ_j·f_j(Q)·T_j·m_j
     (Halpern & Johnson, 1939, *Phys. Rev.* **55**, 898, the same F_m
@@ -251,7 +340,8 @@ def cosited_moments(model, values, esd: dict[str, float],
                     grad.append(float(unit @ c))
                 sigma = _cosited_sigma(covariance, esd, dof0, paths,
                                        np.asarray(grad))
-            out.append(CositedMoment(tuple(dof0), magnitude, sigma))
+            out.append(CositedMoment(tuple(dof0), magnitude, sigma,
+                                     (nulls or {}).get(tuple(dof0))))
     return out
 
 
@@ -325,11 +415,13 @@ def _fold_cosited(rows: list[MomentEvidence],
     atom) and is named as not separately determined, never dropped (issue
     #1692's ruling).  The note replaces the per-site reading, as a degenerate
     pair's does, and ``supported`` becomes the position's verdict
-    (:attr:`CositedMoment.supported`, ``None`` where the combination has no
-    esd): the per-site ratio is a reading along a direction the pattern does
-    not see, and it can pass on a position with no moment at all (measured on
-    two co-sited Mn at m = 0: each modulus 4.6 of its own esd, the position's
-    moment 0.69), so no consumer of ``supported`` may read it here.
+    (:attr:`CositedMoment.supported`, :func:`position_supported`): the per-site
+    ratio is a reading along a direction the pattern does not see, and it can
+    pass on a position with no moment at all (measured on two co-sited Mn at
+    m = 0: each modulus 4.6 of its own esd, the position's moment 0.69), so no
+    consumer of ``supported`` may read it here.  The note quotes the
+    statistic the verdict rests on, the position's profile interval where the
+    fit computed one, and the pointer to refit where either was withheld.
     """
     by_path = {r.path: i for i, r in enumerate(rows) if r.path}
     updated = list(rows)
@@ -337,20 +429,68 @@ def _fold_cosited(rows: list[MomentEvidence],
         members = [p for p in c.paths if p in by_path]
         names = {p: updated[by_path[p]].atom for p in members}
         number = (f"{c.magnitude:.3f} +/- {c.esd:.3f}" if c.esd is not None
-                  else f"{c.magnitude:.3f} (no esd: not tested)")
+                  else f"{c.magnitude:.3f} (no esd)")
+        tail = _position_note(c)
         for p in members:
             others = [q for q in members if q != p]
             note = (f"not separately determined: this atom shares its position "
                     f"with {', '.join(f'{names[q]} ({q})' for q in others)}, and "
                     f"the powder measures the moment per position, "
                     f"|sum occ*m| = {number} μ_B (form factors at Q -> 0), "
-                    f"not each modulus on its own")
+                    f"not each modulus on its own.{tail}")
             i = by_path[p]
             updated[i] = updated[i].model_copy(update={
                 "cosited_with": others, "cosited_magnitude": c.magnitude,
                 "cosited_magnitude_esd": c.esd, "supported": c.supported,
+                "cosited_delta_chi2_zero": (None if c.null is None
+                                            else c.null.delta),
                 "note": note})
     return updated
+
+
+def _position_note(c: CositedMoment) -> str:
+    """The sentences a co-sited row's note adds about its verdict."""
+    null = c.null
+    if c.magnitude <= MOMENT_FLOOR_MU_B:
+        return f" The moment per position is at the floor of {MOMENT_FLOOR_MU_B:g} μ_B."
+    if null is None:
+        return (" No zero-moment refit was run for this position (a reopened "
+                "result, or a fit the package ran for itself), so its support "
+                "is not tested.")
+    if null.delta is None:
+        return f" Its support is not tested: {null.reason}."
+    if null.withheld:
+        start = ", ".join(f"{p} = {v:.4g}" for p, v in null.start.items())
+        return (f" Holding the position's moment at zero and refitting the rest "
+                f"found the data chi2 {-null.delta:.3g} x chi2_red x f^2 below "
+                f"the fit, a full cut of {null.cut:.3g} or more: the fit did not "
+                f"reach its minimum, so neither the moment nor its support is "
+                f"measured here (supported is None). Refit from that point"
+                + (f" ({start})" if start else "") + " before reading either.")
+    verdict = ("supported" if null.delta > COSITED_SUPPORT_DELTA_CHI2
+               else "not supported")
+    line = (f" Holding the position's moment at zero and refitting the rest "
+            f"raises the data chi2 by {null.delta:.3g} x chi2_red x f^2 "
+            f"(cut {COSITED_SUPPORT_DELTA_CHI2:g}), so the moment is {verdict}.")
+    interval, withheld = null.interval, null.interval_withheld
+    if withheld is not None:
+        low = _lowest_point(withheld)
+        line += (f" Its profile on |sum occ*m| found the data chi2 "
+                 f"{withheld.chi2_fit - withheld.chi2_lowest:.3g} below the fit, at "
+                 f"{low.value:.4g} μ_B, a full cut of {withheld.delta_chi2_cut:.3g} "
+                 f"or more, so no interval is quoted and the esd is not its "
+                 f"uncertainty either. Refit from that point before quoting it.")
+    elif interval is not None:
+        if interval.lower is None or interval.upper is None:
+            line += (f" Its {100 * interval.level:g} % profile interval on "
+                     f"|sum occ*m| has {' and '.join(_missing_ends(interval))}.")
+        else:
+            line += (f" Its {100 * interval.level:g} % profile interval on "
+                     f"|sum occ*m| is {interval.lower:.4g} to {interval.upper:.4g} μ_B"
+                     + (" (its lower end is 0, a bound: quote the upper end as a "
+                        "limit)" if interval.lower_stop == "bound" else "")
+                     + "; quote it rather than the esd.")
+    return line
 
 
 def _estimable_pair_esd(covariance, path_a: str, path_b: str,
@@ -618,7 +758,8 @@ def _modulus_line(path: str, row, withheld) -> str | None:
 
 
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
-                                        withheld=None) -> list[Diagnostic]:
+                                        withheld=None,
+                                        positions=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
     covariance left out at a direction the symmetry fixes (WP-1929).
 
@@ -645,6 +786,12 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     its lowest point and a pointer to refit, never by the esd.  An angle on a
     site whose modulus is unsupported (:func:`moment_supported`) is not read
     as a direction: with no moment, an angle points nowhere the data see.
+
+    ``positions`` maps each co-sited modulus to its position
+    (:class:`CositedMoment`, issue #1692).  Such a modulus is not separately
+    determined, so it is quoted by its position, once per group, with the
+    position's verdict, profile interval or pointer (:func:`_position_note`),
+    and its angles are no direction where the position is not supported.
     """
     from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
 
@@ -668,9 +815,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         f"so {'it carries' if k == 1 else 'they carry'} no esd. "
         f"The values are kept.")
     rows = {r.path: r for r in (parameters or [])}
+    positions = positions or {}
     moduli = [m for m in flagged_moduli(passed.paths) if m in rows or m in withheld]
-    unsupported = {m for m in moduli if m in rows
-                   and moment_supported(abs(rows[m].value), rows[m].stderr) is False}
+    unsupported = {m for m in moduli if m in rows and (
+        positions[m].supported is False if m in positions
+        else moment_supported(abs(rows[m].value), rows[m].stderr) is False)}
     without = []
     for path in passed.paths:
         row, at = rows.get(path), passed.stationary_at.get(path)
@@ -706,7 +855,19 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     # sit on the direction, and a weak one covered 0.82 at a nominal 0.95
     quoted = False
     unprofiled = []
+    said = set()
     for m in moduli:
+        if m in positions:
+            c = positions[m]
+            if c.paths in said:
+                continue
+            said.add(c.paths)
+            number = (f"{c.magnitude:.4g} ± {c.esd:.3g}" if c.esd is not None
+                      else f"{c.magnitude:.4g}")
+            message += (f" {' and '.join(c.paths)} share one position, whose "
+                        f"moment |sum occ*m| is {number} μ_B; neither modulus "
+                        f"is separately determined.{_position_note(c)}")
+            continue
         line = _modulus_line(m, rows.get(m), withheld.get(m))
         if line is None:
             if rows[m].stderr is not None:
@@ -782,7 +943,9 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
     mixed-occupancy position is judged by its position's combination, never
     by itself (issue #1692): its own ratio is the length of a direction the
     powder does not see.  A group whose combination passes is silent here; one
-    that fails is named as a group, with the combination's numbers.
+    that fails (:func:`position_supported` ``False``) is named as a group,
+    with the combination's numbers and the rise of χ² its verdict rests on.
+    A position not tested (``None``) is silent too: its row's note says why.
     """
     grouped = {p for c in cosited for p in c.paths}
     rows = [r for r in parameters
@@ -801,12 +964,16 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
         if r.stderr > 0.0:
             ratios.append(modulus / r.stderr)
     for c in groups:
+        number = (f"{c.magnitude:.3g} ± {c.esd:.3g} μ_B" if c.esd is not None
+                  else f"{c.magnitude:.3g} μ_B")
         why = (f"at the floor of {MOMENT_FLOOR_MU_B:g} μ_B"
                if c.magnitude <= MOMENT_FLOOR_MU_B
-               else f"{c.magnitude / c.esd:.2g}× its esd")
+               else f"and holding it at zero raises chi2 by only "
+                    f"{c.null.delta:.3g} × chi2_red × f^2, not past "
+                    f"{COSITED_SUPPORT_DELTA_CHI2:g}")
         parts.append(f"{' and '.join(c.paths)} share one position, whose moment "
-                     f"|Σ occ·m| is {c.magnitude:.3g} ± {c.esd:.3g} μ_B, {why}")
-        if c.esd > 0.0:
+                     f"|Σ occ·m| is {number}, {why}")
+        if c.esd is not None and c.esd > 0.0:
             ratios.append(c.magnitude / c.esd)
     where = [r.path for r in rows] + [p for c in groups for p in c.paths]
     one = len(rows) + len(groups) == 1
@@ -814,11 +981,17 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
         level="warning", code="MOMENT_UNSUPPORTED", where=where,
         value=min(ratios, default=None),
         message=(f"{'; '.join(parts)}. The data do not support "
-                 f"{'this moment' if one else 'these moments'}: under "
-                 f"{MOMENT_SUPPORT_SIGMA:g} esd or at the floor. The magnetic "
-                 f"intensity goes as m², so where the moment's sign changes no "
-                 f"intensity its column vanishes at m = 0, and near it the esd "
-                 f"is no interval."),
+                 f"{'this moment' if one else 'these moments'}: "
+                 + (f"under {MOMENT_SUPPORT_SIGMA:g} esd or at the floor"
+                    if rows else "")
+                 + (" and " if rows and groups else "")
+                 + (f"holding the position's moment at zero raises chi2 by no more than "
+                    f"{COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2"
+                    if groups else "")
+                 + ". The magnetic "
+                 "intensity goes as m², so where the moment's sign changes no "
+                 "intensity its column vanishes at m = 0, and near it the esd "
+                 "is no interval."),
         suggestion=("Read the moment as unsupported, not as a small moment. For "
                     "a limit, Refinement.profile_interval(data, path) gives the "
                     "modulus's likelihood interval, which stays at m ≥ 0 where "

@@ -366,7 +366,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  structure=None, instrument=None, held: list[str] | None = None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
                  min_peak_sigma: float = 5.0,
-                 covariance: tuple | None = None) -> FitReport:
+                 covariance: tuple | None = None,
+                 position_nulls: dict | None = None) -> FitReport:
     """Build the report, going as deep as the inputs allow.
 
     Parameters
@@ -407,6 +408,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         mixed-occupancy position's moment through it (issue #1692); without
         it such a pair is left unfolded and the position is named on its rows
         with no esd.
+    position_nulls:
+        The fit's zero-moment refit of each mixed-occupancy position
+        (``report.magnetic.PositionNull``), which ``Refinement.report()``
+        passes and nothing serializes.  A co-sited row's ``supported`` is read
+        on it; without it the row says the position was not tested.
 
     ``model`` without ``structure`` and ``instrument`` is refused, except for a
     Pawley model, whose intensity block is the solve's and is read as it is.
@@ -504,7 +510,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         turned=(result.stages[-1].moment_turned if result.stages else None),
         # the pair fold (WP-2230) and a mixed-occupancy position's moment
         # (#1692) both take their esd from the answer's own covariance
-        covariance=covariance)
+        covariance=covariance,
+        # the c4rem build (#1725): a co-sited verdict reads its zero-moment refit
+        nulls=position_nulls)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
         # report says so rather than returning an empty action list.**  Three
