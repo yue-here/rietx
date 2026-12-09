@@ -109,10 +109,10 @@ which is a fixed input and not a function inside an equation.
       equations share one table, or a field on each equation), and the call spelling
       (`G(two_theta)` or `table(G, two_theta)`). These name the main user surface and
       change the stored format. Record each as `Decided YYYY-MM-DD`.
-- [ ] Grammar: the table-call node, its value and its derivative rule (segment slope ×
+- [x] Grammar: the table-call node, its value and its derivative rule (segment slope ×
       the argument's derivative), the refusal outside peak equations, conformance rows in
       `docs/docs/reference/expressions.md`, and the `GRAMMAR_VERSION` bump.
-- [ ] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
+- [x] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
 - [ ] Schema: the table type and its five named refusals; `.rxt` rendering through
       `textdoc`; `help.py` entries; the `capabilities()` surface flag.
 - [ ] Forward model and Jacobian: an analytic column for a coefficient inside the table's
