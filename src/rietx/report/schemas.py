@@ -34,7 +34,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.16"
+THRESHOLDS_VERSION = "1.17"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -897,7 +897,9 @@ class StrainAnalysis(Base):
     what a fit that refined ``Y`` and not ``lor_strain`` leaves (Y holds the
     specimen's strain).  Where ``Y`` has an instrumental part the ratio read
     with it is a lower bound on the specimen's, and the directions are the
-    same.  ``None`` when there was no reading.
+    same.  ``None`` when fewer than two quotable directions were read.
+    ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
+    reflections with leverage to read at all.
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
@@ -917,12 +919,12 @@ class StrainAnalysis(Base):
 
     phase_index: int
     n_reflections_used: int = 0
-    r2: float = 0.0
+    r2: float | None = None
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
-    gram_condition: float = 0.0
+    gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None

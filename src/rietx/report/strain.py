@@ -361,7 +361,10 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
             # completed are the answer, and with none the phase has no reading.
             # Met in a stage report on 11-BM NAC (WP-2002): a rank-deficient
             # 22003 x 102 design that macOS's system LAPACK gelsd did not
-            # converge on and SciPy's gelsd, gelss and gelsy all solved
+            # converge on and SciPy's gelsd, gelss and gelsy all solved.
+            # Shared steps alone are not a reading: they move every group by
+            # one Λ, so the widths they leave are isotropic by construction
+            # and would read as a measured "nothing directional" (WP-2348)
             if not done:
                 return np.zeros(n), np.zeros(n)
             break

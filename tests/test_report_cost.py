@@ -79,7 +79,7 @@ def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     shapes = _counting_lstsq(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
     assert shapes == []
-    assert row.r2 == 0.0
+    assert row.r2 is None              # nothing was read (WP-2348)
     assert not row.detected
     # the count it records is the one the four-step path recorded
     assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
