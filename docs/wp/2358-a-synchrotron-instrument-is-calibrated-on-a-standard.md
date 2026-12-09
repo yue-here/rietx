@@ -135,7 +135,17 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
   `lab_calibrate`; a radiation-neutral name that also covers CW neutron; or
   `lab_calibrate` made source-aware (a departure from static plans). The
   sample-side plan's name (`lab_sample_refine` on a synchrotron) rides with
-  it. Brought to the maintainer 2026-12-09 at filing.
+  it. **Ruled by the maintainer 2026-12-09: `instrument_calibrate`.** It names
+  what is calibrated, matches `save_instrument_profile`, and avoids "lab"
+  read as LaB6.
+- **R2, what follows from R1 (open).** Read plainly, one
+  `instrument_calibrate` serves every instrument and replaces `lab_calibrate`.
+  It must then know whether λ is a constant (an anode) or a measurement (a
+  monochromator). `Source` does not record which, so this needs a declared
+  field (a stored-format change) or a rule read off the lines. The sample
+  plan `lab_sample_refine` would be renamed with it. Bring the mechanism to
+  the maintainer with the measurements, and confirm the replacement reading
+  then.
 
 ## Non-goals
 
@@ -158,7 +168,7 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
       `docs/practice.md` under its own heading.
 - [ ] Measure design points 1-3 on both families. Record ρ, esds and λ
       against each reference in this file's handover.
-- [ ] Bring R1 with those numbers if it is still open.
+- [ ] Bring R2 (one preset or two, and how it knows λ is a constant) with those numbers.
 - [ ] The preset: classmethod, `PLAN_PRESETS`, `PLAN_INFO`, `help.py`, the
       closing stage and the solver's stop as `lab_calibrate`. Refuse a doublet
       source before any work. `tests/test_acceptance_si640c.py` keeps its own
