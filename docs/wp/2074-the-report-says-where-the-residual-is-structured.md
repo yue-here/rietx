@@ -114,8 +114,10 @@ as rows later.
 - `too_stiff` and the other report gates: WP-2004.
 - `AIR_SCATTER_UNDECLARED`'s text: WP-2005.
 - An asymmetry column with FCJ off: WP-2054. The SRM 1976a small-δ hits (up to 47 % at
-  0.3 FWHM) are likely width or asymmetry; whether the replica scan's nuisance set holds
-  2054's width and odd terms is a question for both.
+  0.3 FWHM) are likely width or asymmetry. *Superseded in part 2026-12-09:* WP-2054 closed
+  2026-11-05 on the FCJ column at a nominal aperture and built no width or odd-term
+  decomposition, so no WP owns that nuisance question now; the replica scan keeps #1216's
+  set (amplitude, shift, linear baseline) and its docstring names the blind spot.
 - The auto P-spline's low-edge error: WP-2339 (moved from WP-1931, 2026-12-06).
 
 ## Tasks

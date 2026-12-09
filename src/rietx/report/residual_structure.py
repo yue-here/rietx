@@ -57,8 +57,9 @@ from ..schemas.results import require_two_theta_grid
 from ..strategy.staged import HUMP_MIN_WIDTH_MULT
 from .localisation import _emission_rank, _local_fwhm, _position_groups
 
-#: Window widths of the coherent-residual scan, degrees 2θ: a line's width
-#: (0.3), a cluster (1), a background wave (3), a hump (10).  Issue #1215's
+#: Window widths of the coherent-residual scan, degrees 2θ: about a lab
+#: line's width (0.3, many line widths on synchrotron data), a cluster (1), a
+#: background wave (3), a hump (10).  Issue #1215's
 #: set, measured there on two synthetic families and four public patterns.
 #: *(Chosen: WP-2074, 2026-12-09 — degrees rather than multiples of the line
 #: width, since a background feature's width does not scale with resolution)*
@@ -472,12 +473,16 @@ def background_bulge(result) -> BackgroundBulge:
     its full width at half that excess, and its counts as a share of the
     background's.  A feature narrower than ``HUMP_MIN_WIDTH_MULT`` times the
     FWHM of the nearest line is counted in ``n_narrow`` and left out, so a
-    measured blank's sharp lines do not read as a bulge.
+    measured blank's counting noise does not read as a bulge.
 
     A shape fact about the fitted curve, with no null: a broad hump the
     background absorbed (an amorphous component, a capillary's scattering)
-    shows here though no residual statistic moves.  Raises where the result
-    carries no background curve.
+    shows here though no residual statistic moves.  A declared blank's own
+    features are part of that curve and read here too: on 11-BM Si 640c with
+    the empty Kapton capillary held, the halo at 5.1° reads 184 % above the
+    hull and 0.59° wide, about sixty line widths, while five spikes of the
+    blank's noise, 0.001-0.004° wide, are counted narrow (WP-2074).  Raises
+    where the result carries no background curve.
     """
     tt, _, y_calc, bkg, _ = _arrays(result, "background_bulge")
     if bkg is None:
@@ -585,10 +590,13 @@ def replica_scan(result) -> ReplicaScan:
     design, since δ exists only under the alternative (Davies 1977, 1987).
 
     The amplitude is the copy's share of the line, a lower bound on a real
-    component's ratio.  On a single-phase standard most lines read a copy at
-    1-4 %, mostly low-angle (#1216), so the table speaks only beside the
-    same table on a calibrant from the same instrument.  Blind spots
-    (#1216, synthetic): an asymmetry of 0.01, a relative split of 3e-4.
+    component's ratio.  On the single-phase standards in the test data more
+    than half the lines read a copy, at a median of 1-6 % of the line, so
+    the table speaks only beside the same table on a calibrant from the same
+    instrument.  Blind spots (#1216, synthetic): an asymmetry of 0.01, a
+    relative split of 3e-4.  The nuisance set holds no width or asymmetry
+    term, so a width or asymmetry misfit can read as a copy at the smallest
+    offset (#1216's SRM 1976a: up to 47 % at 0.3 FWHM).
     """
     tt, y_obs, y_calc, bkg, sigma = _arrays(result, "replica_scan")
     if bkg is None:
