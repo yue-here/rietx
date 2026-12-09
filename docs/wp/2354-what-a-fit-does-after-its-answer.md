@@ -200,8 +200,8 @@ fits. C1b lands only on a recorded ruling.
 ### 2026-12-09 — the interval question is Mike's
 
 C1b is Mike's to decide. *Settled by Claude* under `docs/rulings.md`
-§ Triggers (2026-11-04: magnetic-path defaults are Mike's, and a question goes to him on
-#1075), since the intervals run only on a magnetic fit; the blind `decision-check` agreed (a
+§ Triggers (2026-11-04: magnetic-path defaults are Mike's, and a question goes to him
+on #1075), since the intervals run only on a magnetic fit; the blind `decision-check` agreed (a
 clear call). The maintainer's 2026-12-08 words on time spent in a fit were given on WP-2232,
 and applying them here would widen them. The alternative was to bring it to him. The
 question for #1075 is drafted and waits for his approval to post. C1a and C2 need no answer.
