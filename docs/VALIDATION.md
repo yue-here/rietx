@@ -595,6 +595,14 @@ Subgroups: t- and k-subgroups, conjugacy classes, standard settings.
 
 **State:** not yet validated.
 
+### `fourier_maps`
+
+Observed and difference Fourier maps of a Rietveld fit (fourier_maps).
+
+**Verified by:** unit tests `tests/test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density`, `tests/test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak`, `tests/test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention`
+
+**State:** not yet validated.
+
 ## The matrix
 
 ### `tests/test_acceptance_extra_peaks.py`

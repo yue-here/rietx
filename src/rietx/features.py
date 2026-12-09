@@ -564,6 +564,16 @@ FEATURES: dict[str, Feature] = {
             "subgroups § Splitting a Wyckoff position",
         ),
     ),
+    "fourier_maps": Feature(
+        "Observed and difference Fourier maps of a Rietveld fit (fourier_maps)",
+        theory=(
+            "fourier § The coefficients",
+            "fourier § The synthesis",
+            "fourier § The phase when f″ is declared",
+            "fourier § Peaks and their significance",
+            "fourier § Model bias",
+        ),
+    ),
 }
 
 NOT_FEATURES: dict[str, str] = {
