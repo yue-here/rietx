@@ -1079,6 +1079,10 @@ of the very same `*MEAS_SCAN_*` keys — and both formats decide σ by
 * `Omega-2Theta_scan_high_temperature.rasx` — `TwoThetaOmega`, 44–49° at
   0.0048°, the second non-integral "counts" file above.
 
+Neither vendored `.rasx` has an optic in the beam: both say
+`DetectorMonochromator SelectedUnit="None"`. So the reader records no optics. A `.rasx`
+with a diffracted-beam monochromator or a filter in the beam reopens WP-1539's fenced task.
+
 ### `bruker_absorber.brml` — the third answer to the attenuator question
 
 `.brml` is what DIFFRAC.MEASUREMENT writes: a zip of XML in which
@@ -1117,6 +1121,10 @@ orders the scans. And its `RecordedRawDataView` has `Length="1280"` — each row
 a whole position-sensitive-detector frame — while its `ScanAxes` still declares
 `AxisId="TwoTheta"`, so the axis check passes and **only the recorded view's own
 length says the rows are not a profile**.
+
+The vendored `.brml`'s one mounted optic is a slit and an absorber. Its `AvailableOptics`
+lists optics that are not mounted, so the reader records no optics. A `.brml` with a
+diffracted-beam monochromator or a filter mounted reopens WP-1539's fenced task.
 
 ### `bruker_raw4_scrambled.raw` — a real header whose intensities are not real
 
@@ -1933,6 +1941,56 @@ established, from the maintainer-local prototype recorded on issue #135:
 The synthesized arm of `test_readers_robust.py` truncates both tiers (`hdf5`,
 `hdf5_bare`) at the twenty offsets, and `hdf5` is classified for non-finite
 values like every other reader.
+
+## PSI HRPT pattern files, FullProf `Ins = 8` (WP-2338)
+
+### The NAC8 standard cannot be vendored
+
+PSI's HRPT data-analysis page (psi.ch/en/sinq/hrpt/data-analysis) offers the NAC calibration
+standard as `NAC8_HRPT_pcr_and_dat.zip`, holding
+`hrpt_n_NAC8_rtsch_new_zero_xy_1p04_0p106_1p89_HI.dat` and its `.pcr`. Issue #2019 reports
+the layout from that file. The page states no licence for its downloads. PSI's terms of use
+(psi.ch/en/nutzungsbedingungen, read 2026-12-08) reserve the rights in site content to PSI
+and allow non-commercial use only, unless a page says otherwise. That is narrower than this
+repository's MIT licence, so the file is **not vendored**. Checked 2026-12-08 (WP-2338).
+
+The reader's tests therefore use synthetic files, written in the test at the format's own
+column widths (`10F8.0`, below). The real file was not downloaded in the session that wrote
+the reader, so no number below was measured on it. Every fact comes from the FullProf
+manual, from PSI's page and `.pcr`, and from the layout issue #2019 read off the file. A
+session that holds the file should read it once and record its point count, range and
+first values here. That is also the check that its rows sit in the 8-character columns the
+manual's format reads (the reader refuses a row that does not).
+
+### The format, against the manual, PSI's page and the issue
+
+The manual is J. Rodríguez-Carvajal, *An Introduction to the Program FullProf 2000*
+(`FullProf_Manual.pdf` in the FullProf 8.20 distribution, version July 2001, section
+`FILE.dat`, `Ins = 8`, "Data from DMC at Paul Scherrer Institute"). It gives the Fortran
+that reads the file. PSI's HRPT page says the beamline supplies its data "in the format #8
+for Fullprof", with an explicit esd for every intensity, and its NAC8 `.pcr` sets `Ins = 8`
+(Thmin 3.55, step 0.05, Thmax 164.5, λ 1.8857 Å). The reader
+`rietx.io.formats.fullprof_ins8` was written from this table.
+
+| fact | manual | PSI's page, `.pcr` and issue #2019 | reader |
+|---|---|---|---|
+| lines 1 and 2 | read as text, `READ(i_dat,'(A)')` twice | line 1 a title (`HRPT, <sample>, …`); line 2 `lambda=  1.88600, T= 298.998, dT=  0.121, Date='…'` | the claim needs line 2 to open `lambda=` with a number; line 1 is `title`, `lambda` is `wavelength` and `T` is `temperature_k`, recorded and never used |
+| line 3 | `READ(i_dat,*) thmin, step, thmax`, list-directed, so the rest of the line is skipped | `3.550   0.050 164.500 12000000., sample="…"`: the fourth number is the monitor | Ti, step and Tf are the first three numbers; `sample="…"` is `sample`; the monitor is not recorded |
+| point count | `npts = (thmax − thmin)/step + 1.005`, truncated | 3220 points from 3.55° to 164.5° at 0.05° | the same rule |
+| counts | `READ(i_dat,'(10F8.0)')` of `npts` values: ten 8-character fields to a line | "n counts, 10 per row" | read by column, eight characters a field, as GSAS's ESD bank is (`gsas.ESD_FIELD_CHARS`): a value filling its field fuses with its neighbour in a whitespace split |
+| σ | a second `READ(i_dat,'(10F8.0)')` of `npts` values, so the σ block starts on a new line. The code squares each value into the variance (`var = var*var`), so the block holds σ | "then n σ values, 10 per row"; the page says the esds "are not necessarily equal to the square-roots of the intensities" (the data are monitor-normalised) | the file's σ, so `DataRef.has_sigma` is true and no Poisson fallback is taken. A σ of zero or below leaves the fit (`PATTERN_SIGMA_NONPOSITIVE`) |
+| layout of each block | a formatted read takes ten fields from every line and reads a short line's missing fields as 0 | every row of ten bar the last of each block | each block is ⌈n/10⌉ rows, ten values each bar its last; another layout is refused naming the line, since FullProf would read it differently |
+| number of values | fewer than 2n stops the read; more are not read | exactly 6440 = 2 × 3220 numbers before the first `key=value` line | exactly 2n, else refused naming both counts |
+| after the σ block | not read | `key=value` lines (`Filelist=`, `Numor=`, `a4=`, `radcol='rc1'`, `calibration=…`) | not read; a row of numbers after the first line that is not one is refused, since it would be a second block |
+| a row not in 8-character columns | read by column whatever it holds | none known | refused naming the line: read by token it might be right, read by column it might not, and the file does not say which |
+| axis | the manual's code builds 2θ from thmin and step | a constant-wavelength diffractometer; line 2 states the wavelength | 2θ, with no diagnostic, since the format states no axis to classify (`src/rietx/io/CLAUDE.md` § The axis is never trusted, fourth case) |
+| wavelength esd, instrument model | none | none | none invented |
+
+The `fullprof_ins0` reader claims the same start-step-end line, so `fullprof_ins8` sits
+directly above it in `PATTERN_FORMATS`. A PSI `Ins = 8` file whose line 2 does not open
+`lambda=` falls to `fullprof_ins0`, which refuses it naming the value count and this reader.
+GSAS-II 5.8.4 ships no importer for this layout (its `imports/G2pwd_*.py`, checked
+2026-12-05), so there is no second reader to compare against.
 
 ## WP-2003 family D — the ILL D1B Co₃O₄ quench series, with planted known-bad patterns
 

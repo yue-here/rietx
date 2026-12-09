@@ -18,9 +18,10 @@ Two values, each worked by hand and independent of the code:
   u = 0.0241), stated from its cubic parent with ``reference="parent"``: the
   shift is u·a·√2 = 0.0241 × 5.5503 × √2 = 0.189168 Å.
 
-The positive arm shows the check can fail: the default ``reference="average"``
-reads 0.189311 Å, and the child's fractional shift without any metric is
-unitless (0.034).  A 1e-6 Å bar separates both from the hand value.
+The positive arm shows the check can fail: ``reference="average"``, the default
+before 2026-12-04, reads 0.189311 Å, and the child's fractional shift without
+any metric is unitless (0.034).  A 1e-6 Å bar separates both from the hand
+value.
 """
 
 from __future__ import annotations
