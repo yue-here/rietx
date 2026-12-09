@@ -73,6 +73,17 @@ if TYPE_CHECKING:
 
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
 
+#: Grid points across d_min when the caller names no ``grid_step``: the
+#: default step is d_min / 3, three samples across the shortest fringe the data
+#: resolve.  The no-aliasing floor still applies on top of it.  Tier 3, ours,
+#: measured on 11-BM NAC alone (WP-1901).
+GRID_SAMPLES_PER_D_MIN = 3
+
+#: The radius, in grid spacings, within which an extremum is dropped as an
+#: image of a stronger one already listed (``FourierMap.n_merged`` counts
+#: them).  Tier 3, ours, measured on 11-BM NAC alone (WP-1901).
+MERGE_GRID_SPACINGS = 1.0
+
 
 @dataclass(frozen=True)
 class MapPeak:
@@ -149,16 +160,24 @@ class FourierMaps:
     caveats: tuple[str, ...]
 
 
-def fourier_maps(refinement: Refinement, phase: int = 0, *,
+def fourier_maps(refinement: Refinement, phase: int | None = None, *,
                  grid_step: float | None = None) -> FourierMaps:
-    """Observed and difference Fourier maps of ``phase`` at the last fit's answer.
+    """Observed and difference Fourier maps of one phase at the last fit's answer.
 
-    The refinement must have run a Rietveld fit: the observed magnitudes are
-    the partition of the data by the structural model, which a Le Bail or
-    Pawley fit has none of.  ``grid_step`` (Å) is the largest spacing between
-    grid points along each axis; ``None`` takes a third of ``d_min``, three
-    samples across the shortest fringe the data resolve.  The grid is enlarged
-    beyond that wherever needed so that no reflection index aliases.
+    ``refinement`` must have run a Rietveld fit (``Refinement.fit``): the
+    observed magnitudes are the data partitioned by the structural model, which
+    a Le Bail or Pawley fit has none of, so either raises.  ``phase`` is the
+    phase's index; it may be left out only when the fit has one phase, and a
+    fit with several raises naming them rather than mapping the first.
+    ``grid_step`` (Å) is the largest spacing between grid points along each
+    axis; ``None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, three samples
+    across the shortest fringe the data resolve.  The grid is enlarged beyond
+    that wherever needed so that no reflection index aliases.
+
+    A difference peak is a place to look, never evidence for the fit that
+    made the map: the observed magnitudes and the phases are this model's
+    (``FourierMaps.caveats``).  The evidence for an atom placed on a peak is
+    the refit with it.  Provisional (WP-1901): the fields may still change.
     """
     model = getattr(refinement, "_model", None)
     answer = getattr(refinement, "_answer", None)
@@ -169,7 +188,7 @@ def fourier_maps(refinement: Refinement, phase: int = 0, *,
 
 
 def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
-                            structure: Structure, phase: int = 0, *,
+                            structure: Structure, phase: int | None = None, *,
                             grid_step: float | None = None) -> FourierMaps:
     """:func:`fourier_maps` over a compiled model and decoded values.
 
@@ -180,9 +199,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError(
             "a Fourier map needs the structural model's partition of the data; "
             f"this model's mode is {model.mode!r}, which carries no phases")
-    if not 0 <= phase < len(model.phases):
-        raise IndexError(f"phase {phase} is out of range: the model has "
-                         f"{len(model.phases)}")
+    phase = _phase_index(phase, len(model.phases), structure)
     cp = model.phases[phase]
     refl = cp.reflections
     if refl.satellite_order is not None or cp.magnetic is not None \
@@ -219,7 +236,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     coeff_diff = np.repeat(f_obs - f_calc, sizes) * unit_phase
 
     lengths = np.array(cell[:3])
-    step = d_min / 3.0 if grid_step is None else float(grid_step)
+    step = d_min / GRID_SAMPLES_PER_D_MIN if grid_step is None else float(grid_step)
     hmax = np.abs(members).max(axis=0)
     shape = tuple(_fft_size(max(int(np.ceil(lengths[i] / step)), 2 * int(hmax[i]) + 1))
                   for i in range(3))
@@ -231,7 +248,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     sites = [(atoms[j].label, np.asarray(xyz[j], dtype=np.float64))
              for j in range(cp.sites.n_asym)]
     metric = direct_metric_tensor(*cell)
-    merge = float(max(lengths[i] / shape[i] for i in range(3)))
+    spacing = float(max(lengths[i] / shape[i] for i in range(3)))
+    merge = MERGE_GRID_SPACINGS * spacing
     images = _atom_images(group, sites)
 
     def _map(kind, grid):
@@ -266,7 +284,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         observed=_map("observed", rho_obs),
         difference=_map("difference", rho_diff),
         d_min=d_min,
-        grid_step=merge,
+        grid_step=spacing,
         n_reflections=int(live.sum()),
         n_unobserved=int((~live).sum()),
         units="fm/Å³" if neutron else "e/Å³",
@@ -275,6 +293,26 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
             if dispersive else "phase of F = A: no f'' declared, so exact"),
         caveats=caveats,
     )
+
+
+def _phase_index(phase: int | None, n: int, structure: Structure) -> int:
+    """The phase to map: the one there is, or the one the caller named.
+
+    A fit with several phases and none named leaves a choice open, so it
+    raises listing them, the way ``read_pattern`` treats a file of several
+    scans read with no ``scan=`` (DESIGN-RULES.md, Rule 1).
+    """
+    if phase is None:
+        if n == 1:
+            return 0
+        names = ", ".join(f"{i} ({p.name!r})" for i, p in enumerate(structure.phases))
+        raise ValueError(f"this fit has {n} phases, so name the one to map with "
+                         f"phase=<index>: {names}")
+    if isinstance(phase, bool) or not isinstance(phase, (int, np.integer)):
+        raise TypeError(f"phase must be a phase index (an int), got {phase!r}")
+    if not 0 <= phase < n:
+        raise IndexError(f"phase {phase} is out of range: the model has {n}")
+    return int(phase)
 
 
 def _fft_size(n: int) -> int:
