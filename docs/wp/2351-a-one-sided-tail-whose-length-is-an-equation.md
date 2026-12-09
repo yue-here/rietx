@@ -89,7 +89,10 @@ certificates) runs on development data.
 **Licensing.** TOPAS is closed: its manual and papers only.
 
 **Practice.** TOPAS offers `exp_conv_const` and `circles_conv` with equation-valued extents
-(Technical Reference). GSAS-II and FullProf: not checked.
+(Technical Reference). GSAS-II 5.8.4 draws no tail on a monochromatic line; it models only
+the shift transparency causes, and keeps rise and decay exponentials for its pink-beam
+types (checked (source), `docs/practice.md` § A one-sided tail on a constant-wavelength
+line). FullProf: not checked.
 
 ### Measured: the intensity case (2026-12-09)
 
@@ -140,8 +143,9 @@ the displacement or the transparency shift). The third has none short of the tai
       reflections, drawn with a tail and fitted without one. Record the bias in
       partitioned intensities, Biso and phase fraction, each in its esd. Stop here if none
       exceeds its esd.
-- [ ] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
-      `docs/practice.md`; save it there.
+- [x] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
+      `docs/practice.md`; save it there. (2026-12-09: TOPAS and GSAS-II; FullProf's
+      manual not read, left as "not checked" in the table.)
 - [ ] Decide the spelling with the maintainer: an instrument peak-equation target for the
       extent (`INSTRUMENT_TARGETS` takes `shift` only today), or a field beside the box's
       `box_a`/`box_b`. Record it.
