@@ -1799,6 +1799,18 @@ def reflection_label(hklm) -> str:
     return f"{base}{'+' if m > 0 else '-'}{mag}k"
 
 
+def _laue_rotations(sg) -> np.ndarray:
+    """(k, 3, 3) integer Rᵀ and −Rᵀ: the rotations a reflection's orbit is imaged by.
+
+    A real-space x' = Rx + t sends h to Rᵀh (the module docstring's trap), and
+    a powder merges Friedel mates, so a reflection's Laue orbit is its images
+    under Rᵀ ∪ −Rᵀ.  :func:`generate_reflections` and
+    :func:`reflection_orbits` both read their rotations here.
+    """
+    rot_t = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
+    return np.concatenate([rot_t, -rot_t], axis=0)
+
+
 def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     """Distinct symmetry+Friedel equivalents of each representative reflection.
 
@@ -1809,12 +1821,10 @@ def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     ``generate_reflections``); this is the frozen discrete object the
     March-Dollase correction averages over, computed once per stage.
     """
-    rots = rotation_matrices(as_group(sg_symbol))
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
+    laue = _laue_rotations(as_group(sg_symbol))
     orbits: list[np.ndarray] = []
     for h in np.asarray(hkl_reps, dtype=np.int64):
-        images = np.einsum("mij,j->mi", rot_int, h)
-        images = np.vstack([images, -images])  # Friedel mates
+        images = np.einsum("mij,j->mi", laue, h)
         uniq = sorted({tuple(map(int, im)) for im in images})
         orbits.append(np.array(uniq, dtype=np.int64))
     return orbits
@@ -1983,9 +1993,8 @@ def generate_reflections(sg_symbol: str,
     # Friedel mates ±h are merged.  Exact with or without anomalous
     # scattering — the powder measures the ±h average and structure_factor
     # returns it in closed form; see the module docstring.
-    rots = rotation_matrices(sg)
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
-    # One einsum over every (operation, hkl) pair rather than one per hkl.  The
+    laue = _laue_rotations(sg)
+    # One einsum over every (rotation, hkl) pair rather than one per hkl.  The
     # per-hkl form spent ~11 µs of numpy dispatch on three-element arrays, which
     # is the whole cost at this size: this is 14-34× faster and returns the same
     # arrays element for element, checked against the loop over all 564 gemmi
@@ -2000,21 +2009,20 @@ def generate_reflections(sg_symbol: str,
     # a range that admits no reflection is a legitimate answer, not an error —
     # the per-hkl loop simply did not execute, and ``max`` on the empty stack
     # would raise
-    base = (int(np.abs(rot_int).sum(axis=2).max())
+    base = (int(np.abs(laue).sum(axis=2).max())
             * (int(np.abs(hkl).max()) if len(hkl) else 0) + 1)
     radix = 2 * base + 1
-    # The (2m, n, 3) image stack is the one array here that is not O(n): 48
-    # operations over a million surviving hkl would be gigabytes, where the
+    # The (k, n, 3) image stack is the one array here that is not O(n): 48
+    # rotations over a million surviving hkl would be gigabytes, where the
     # per-hkl loop was O(1).  rep_code and n_distinct are per-hkl, so chunking
-    # over hkl is exact and bounds the transient at CHUNK × 2m × 3 int64.
-    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(6 * len(rot_int), 1))
+    # over hkl is exact and bounds the transient at CHUNK × k × 3 int64.
+    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * len(laue), 1))
     rep_parts: list[np.ndarray] = []
     mult_parts: list[np.ndarray] = []
     for start in range(0, len(hkl), chunk):
         block = hkl[start:start + chunk]
-        images = np.einsum("mij,nj->mni", rot_int, block)
-        images = np.concatenate([images, -images], axis=0)  # Friedel
-        code = (((images[..., 0] + base) * radix
+        images = np.einsum("mij,nj->mni", laue, block)
+        code =(((images[..., 0] + base) * radix
                  + (images[..., 1] + base)) * radix
                 + images[..., 2] + base)
         rep_parts.append(code.max(axis=0))

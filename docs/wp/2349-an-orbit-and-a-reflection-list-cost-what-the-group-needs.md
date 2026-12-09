@@ -119,7 +119,7 @@ in at least one group per crystal system for the orbit.
 
 ## Tasks
 
-- [ ] Lift the `rot_int` build into a helper (no behaviour change) and add
+- [x] Lift the `rot_int` build into a helper (no behaviour change) and add
   the count row, failing.
 - [ ] The rotation dedup. The row passes; `hkl` and multiplicity are equal
   over every gemmi setting.
