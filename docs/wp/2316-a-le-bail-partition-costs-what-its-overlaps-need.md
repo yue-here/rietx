@@ -228,10 +228,13 @@ None open: the three entries were folded into Context on 2026-12-09.
       and goes to generality review. *Angle 5 built 2026-11-29, with group Q's
       families and generality review; angle 8 held by ruling. Angles 4, 6
       and 7 not taken.*
-- [ ] Tests: `test_lebail_cycles.py`, `test_window_domain.py`'s bar 1,
+- [x] Tests: `test_lebail_cycles.py`, `test_window_domain.py`'s bar 1,
       `test_lebail_alternation.py`; a runaway guard on the bench case's cycles.
-      *`test_lebail_cycles.py` and bar 1 done for angle 5 2026-11-29; the bench
-      case's runaway guard is not written.*
+      *`test_lebail_cycles.py` and bar 1 done for angle 5 2026-11-29. The guard
+      landed 2026-12-09:
+      `test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles`
+      (slow), which bounds the dearest partition at 1 500 cycles and the fit at
+      3 000, by count.*
 - [ ] Skill: none for angles 1-3, 5-7. If angle 4 or 8 moves a default, the help
       entry for `lebail_tol` changes with it (`help.py`). *Angle 5 changed
       what `lebail_tol` measures, so its help, the schema text and the skill's

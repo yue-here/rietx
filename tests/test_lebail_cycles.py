@@ -653,3 +653,36 @@ def test_the_answer_does_not_read_the_tolerance(family):
     for path, (value, esd) in shipped.items():
         if ".background." not in path and esd:
             assert abs(value - tight[path][0]) <= 0.1 * esd, path
+
+
+#: the bench case's runaway guard (WP-2316): its dearest partition and the fit's
+#: total, ten times what Newton ran when the guard was written (149 and 305 on
+#: darwin/arm64, 2026-12-09) and well under what plain cycles ran before
+#: WP-2316's angle 5 (5 657 and 22 910).  Counts, never seconds, since a clock
+#: in a test is a load sensor (tests/CLAUDE.md § Budgets in tests).
+BENCH_PARTITION_CYCLES = 1_500
+BENCH_FIT_CYCLES = 3_000
+
+
+@pytest.mark.slow
+def test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles():
+    """``bigcell-lebail`` from ``examples/bench_refinement.py``: 886 reflections
+    in one connected overlap, where plain cycles crawled to the 25 000 cap.  A
+    partition that falls back to cycles, or a Newton stop that is never met,
+    runs one past these bounds long before the cap reports it."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "examples" / "bench_refinement.py"
+    spec = importlib.util.spec_from_file_location("bench_refinement", path)
+    bench = importlib.util.module_from_spec(spec)
+    sys.modules["bench_refinement"] = bench
+    spec.loader.exec_module(bench)
+    setup = {case.key: case for case in bench.CASES}["bigcell-lebail"].build()
+    ref = rx.Refinement(setup.structure, setup.instrument, history=False)
+    result = ref.fit(setup.data, mode="lebail", plan=setup.plan,
+                     two_theta_limits=setup.limits, telemetry=False)
+    _plot(result, "lebail_cycles_bigcell.png")
+    runs = [n for stage in result.stages for n in stage.lebail_cycles_run]
+    assert all(stage.lebail_settled for stage in result.stages), runs
+    assert max(runs) <= BENCH_PARTITION_CYCLES, runs
+    assert sum(runs) <= BENCH_FIT_CYCLES, runs
