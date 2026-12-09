@@ -260,11 +260,12 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 
 ## Tasks
 
-- [ ] Practice survey: how TOPAS, FullProf and GSAS-II calibrate λ, zero and
+- [x] Practice survey: how TOPAS, FullProf and GSAS-II calibrate λ, zero and
       the resolution on a synchrotron standard; which parameters each frees
       together; which standard serves λ and which the resolution. Add 11-BM's
       and one other beamline's published procedure. Save it to
-      `docs/practice.md` under its own heading.
+      `docs/practice.md` under its own heading. Done 2026-12-09:
+      § Calibrating λ, zero and the resolution on a synchrotron standard.
 - [x] Calibrant survey (2026-12-09, at filing): `docs/practice.md`
       § Named calibration standards, and a user's own.
 - [ ] Measure design points 1-3 on both families. Record ρ, esds and λ
