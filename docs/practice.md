@@ -2429,6 +2429,22 @@ Not determined:
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
 
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by

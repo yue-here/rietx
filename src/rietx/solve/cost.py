@@ -125,6 +125,7 @@ from ..model.forward import d_spacings
 from ..model.preferred_orientation import march_dollase_and_dr, orbit_layout
 from ..optimize import lapack
 from ..optimize.statistics import column_rescale
+from ..schemas.results import DataSupportShell
 from ..schemas.structure import MARCH_R_MIN
 
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -456,6 +457,9 @@ class SolveCost:
     po_orbits: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
     #                                        (members, seg, counts); None: no group
     sh_texture: bool = False               # a spherical-harmonics block on the phase
+    # -- where the extraction's reflections overlap (WP-2344) -------------------
+    shells: list[DataSupportShell] | None = None  # the extraction's shells; None
+    #                                    from from_model, which holds no extraction
 
     # -- the form -------------------------------------------------------------
     def matvec(self, f: np.ndarray) -> np.ndarray:
@@ -566,6 +570,11 @@ class SolveCost:
         ``data`` is the pattern it was fitted to; the 2θ range is the fit's,
         and a fitted-point count other than the fit's is refused
         (``ValueError``).
+        :attr:`shells` is the extraction's
+        :attr:`~rietx.schemas.results.DataSupport.shells`: where in d the
+        pattern's reflections overlap, at the intensities the fit extracted.
+        Every phase is pooled, so on a two-phase extraction the shells count
+        the other phase's reflections beside the solved one's.
         Refuses, with :class:`ExtractionRefused`, a magnetic structure, a
         refinement that holds no fit or a Rietveld fit, one whose solver did not
         converge, and one the package calls unusable
@@ -632,6 +641,13 @@ class SolveCost:
                                                   solved.symmetry_operations))
         cost.records["extraction"] = {"mode": result.mode, "status": result.status,
                                       "rwp": rwp}
+        # the extraction's own shells, read and never recomputed: the cost's
+        # compile carries dummy-atom intensities, and the fraction is a
+        # comparison of intensities (WP-2344)
+        # copied, so an edit to the cost's table cannot reach the result's
+        support = result.data_support
+        cost.shells = (None if support is None or support.shells is None
+                       else [s.model_copy() for s in support.shells])
         return cost
 
     @classmethod

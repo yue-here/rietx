@@ -30,7 +30,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
-from ..schemas.results import DataSupport, Statistics
+from ..crystallography.lattice import d_spacings
+from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -1525,7 +1526,9 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     """Per measured reflection: its interval, and the peaks inside it.
 
     One entry per reflection over every phase — ``(lo, hi, [(pos, w1, w2,
-    intensity), …])``, the list running over emission lines.  A reflection the
+    intensity), …], d)``, the list running over emission lines and ``d`` the
+    reflection's spacing at the cell in ``values`` (WP-2344, what
+    :func:`effective_fractions` bins by).  A reflection the
     grid did not measure (:func:`measured_mask`) is left out entirely, so this
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
@@ -1575,6 +1578,12 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
                            np.asarray(line[-1], dtype=np.float64), fwhm))
         if seen is None:
             continue
+        # read off ``values`` by name, as ``phase_peaks`` reads it: a
+        # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
+                       dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
             for p, ws, i, f in cooked:
@@ -1587,7 +1596,7 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
-                        peaks))
+                        peaks, float(d[k])))
     return out
 
 
@@ -1652,13 +1661,103 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
 def _effective_from_census(model: "CompiledModel", census) -> float | None:
     """:func:`effective_observations` on a census already taken — so
     :func:`data_support` pays for one pass rather than two."""
+    fractions = _fractions_from_census(model, census)
+    return None if fractions is None else _sum_in_order(fractions)
+
+
+def _sum_in_order(terms) -> float:
+    """Left to right, one term at a time: the float M_ind has always been,
+    which neither ``np.sum``'s pairwise sum nor 3.12's compensated ``sum()``
+    reproduces."""
+    total = 0.0
+    for t in terms:
+        total += float(t)
+    return float(total)
+
+
+def effective_fractions(model: "CompiledModel", values: dict[str, float]
+                        ) -> tuple[np.ndarray, np.ndarray] | None:
+    """Each measured reflection's term of :func:`effective_observations`,
+    with its d-spacing (WP-2344).
+
+    Returns ``(d, fraction)``, one entry per reflection
+    :func:`count_unique_reflections` counts, in the census order (phase by
+    phase, each phase's frozen reflection list in order).  ``fraction`` is
+    Altomare et al. (1995)'s I'_k/I_k: the share of reflection k's area on
+    which no overlapping reflection stands higher, 1 for a reflection
+    standing alone and 0 for the weaker of an exactly coincident pair.  The
+    fractions sum to :func:`effective_observations` exactly, in this order.
+    ``d`` is in Å at the cell in ``values``.  ``None`` where
+    :func:`effective_observations` is ``None``.
+
+    The fraction is a per-reflection reading of an estimate the paper itself
+    says "may not have a rigorous basis" (:func:`effective_observations`).
+    An exact coincidence lowers it at any resolution, so a cubic cell's
+    (300)/(221) pair reads as overlap however sharp the peaks are.
+    """
+    census = _reflection_peaks(model, values)
+    fractions = _fractions_from_census(model, census)
+    if fractions is None:
+        return None
+    return np.array([entry[3] for entry in census], dtype=np.float64), fractions
+
+
+#: How many shells :func:`effective_shells` cuts a pattern's measured
+#: reflections into, each holding as near an equal share of them as the
+#: count allows.  A report's resolution, never a threshold: nothing reads a
+#: shell to decide anything.  *(Chosen: WP-2344, 2026-12-08 — ten
+#: equal-count shells, the shape of a single-crystal merging table's
+#: resolution shells (docs/practice.md § Where overlap sets in); fine enough
+#: that the shell where the fraction falls brackets the d at which it falls,
+#: coarse enough that each mean is over a tenth of the reflections.)*
+DATA_SUPPORT_SHELLS = 10
+
+
+def effective_shells(d: np.ndarray, fraction: np.ndarray, *,
+                     n_shells: int = DATA_SUPPORT_SHELLS
+                     ) -> list[DataSupportShell]:
+    """:func:`effective_fractions` binned by d, largest d first (WP-2344).
+
+    The reflections are sorted by d, descending (a stable sort, so equal d
+    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    count as nearly as the count allows (the first ``N mod n`` shells take one
+    more).  Each shell reports its d limits, its count and the sum of its
+    fractions, the shell's share of M_ind.  Coincident reflections can fall
+    either side of a shell boundary, so two adjacent shells may share a limit.
+
+    Gates nothing and cuts nothing: the d at which the mean fraction falls is
+    the reader's to read (``docs/rulings.md`` § Triggers, a verdict on a
+    threshold over a fit quantity).
+    """
+    d = np.asarray(d, dtype=np.float64)
+    fraction = np.asarray(fraction, dtype=np.float64)
+    if int(n_shells) < 1:
+        raise ValueError(f"n_shells must be at least 1, got {n_shells!r}")
+    if d.shape != fraction.shape:
+        raise ValueError(
+            f"d and fraction must be one entry per reflection, got shapes "
+            f"{d.shape} and {fraction.shape}: pass effective_fractions' pair")
+    if not len(d):
+        return []
+    order = np.argsort(-d, kind="stable")
+    shells = []
+    for idx in np.array_split(order, min(int(n_shells), len(d))):
+        shells.append(DataSupportShell(
+            d_res_low=float(d[idx].max()), d_res_high=float(d[idx].min()),
+            n_unique_reflections=int(len(idx)),
+            n_effective_observations=_sum_in_order(fraction[idx])))
+    return shells
+
+
+def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
+    """Each census entry's Altomare fraction, in census order."""
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
-    for lo, hi, peaks in census:
+    for lo, hi, peaks, _d in census:
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:
@@ -1670,19 +1769,17 @@ def _effective_from_census(model: "CompiledModel", census) -> float | None:
         profiles.append((i0, i1, own))
         np.maximum(top[i0:i1], own, out=top[i0:i1])
 
-    total = 0.0
-    for i0, i1, own in profiles:
+    out = np.ones(len(profiles), dtype=np.float64)
+    for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
-            total += 1.0
             continue
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))
         if area <= 0.0:
-            total += 1.0
             continue
         dominated = np.where(own < top[i0:i1], own, 0.0)
-        total += 1.0 - float(np.trapezoid(dominated, x)) / area
-    return float(total)
+        out[k] = 1.0 - float(np.trapezoid(dominated, x)) / area
+    return out
 
 
 def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
@@ -1763,11 +1860,17 @@ def data_support(model: "CompiledModel", values: dict[str, float],
     """
     census = _reflection_peaks(model, values)
     n_refl = len(census)
-    m_ind = _effective_from_census(model, census)
+    fractions = _fractions_from_census(model, census)
+    m_ind = shells = None
+    if fractions is not None:
+        m_ind = _sum_in_order(fractions)
+        shells = effective_shells(
+            np.array([entry[3] for entry in census], dtype=np.float64), fractions)
     n_struct = len(structural_free_paths(table))
     return DataSupport(
         n_unique_reflections=n_refl,
         n_effective_observations=m_ind,
+        shells=shells,
         n_structural_parameters=n_struct,
         observations_per_parameter=(float(n_refl / n_struct) if n_struct
                                     else None),

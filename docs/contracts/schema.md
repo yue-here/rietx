@@ -1052,3 +1052,9 @@ every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
 an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
+
+Also in 0.63 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
