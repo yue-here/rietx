@@ -1899,8 +1899,9 @@ def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
     live (``statistics.normal_covariance``): on ``test_rigid_body``'s
     ``RIGID_BODY_UNSUPPORTED`` case it took the origin's esd with it.  The
     block now writes such partials as zeros
-    (``RigidBodyBlock._zero_still_atoms``), and that test is this branch's
-    negative control.
+    (``RigidBodyBlock._zero_still_atoms``), and that test now checks the
+    origin's esd survives on this branch; ``tests/test_body_columns.py``
+    holds the residues the block computes without the zeros.
     """
     site = False
     for q in (path, *extra):
