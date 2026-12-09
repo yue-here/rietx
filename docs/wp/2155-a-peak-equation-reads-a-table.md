@@ -102,7 +102,7 @@ which is a fixed input and not a function inside an equation.
 
 ## Tasks
 
-- [ ] Survey practice: does any of the seven programs in `docs/practice.md` let an
+- [x] Survey practice: does any of the seven programs in `docs/practice.md` let an
       equation read a user table, and how is it spelled and stored. Save the survey there.
 - [ ] Decide with the maintainer before the stored format: the type's public name (the
       sketch says `rx.Table1D`), its owner (a `tables` mapping on the holder, which lets two
