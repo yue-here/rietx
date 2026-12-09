@@ -141,9 +141,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "None nests inside another. An `rx.IndexingResult` "
         "carries no `cell` key by design: `best_or_none()` is the only way to "
         "one cell, and it returns `None` more often than not (§6). "
-        "`RefinedParameter.at_bound` is three-valued — test `is True`.",
+        "`RefinedParameter.at_bound` is three-valued — test `is True`. "
+        "`rx.geometry_table` is `result.geometry`'s table for any "
+        "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
-         "rx.RefinedParameter", "rx.Diagnostic", "rx.SeriesResult",
+         "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
+         "rx.SeriesResult",
          "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
          "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
          "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
@@ -255,9 +258,13 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
-                "in `.image`, a PNG when `path=` is given, and with `path=\"x.svg\"` "
+                "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
                 "the same picture as vector shapes classed by site (Hypothesis: "
-                "WP-1536, its parity with the PNG not yet measured). Look at the picture "
+                "WP-1536, its parity with the PNG not yet measured), and with "
+                "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
+                "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
+                "checked by projecting the written camera onto the PNG; not yet "
+                "rendered in either program). Look at the picture "
                 "you drew. `view=` takes `\"a\"`, `\"b\"`, `\"c\"`, `[u, v, "
                 "w]`, `{\"hkl\": (h, k, l)}`, `\"auto\"` or a rotation; `.rotation` is the "
                 "view drawn, and passing it back redraws the same picture. "
