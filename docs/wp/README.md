@@ -71,13 +71,17 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2243](2243-the-series-workflow.md) | The series workflow at `/next`: patterns, first fit, run, results, with Trends and Map | 2026-12-04 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2249](2249-the-judge-step-prints-caveats-and-engines-in-words.md) | The Judge step prints caveats and engines in words, from `rietx.help` | 2026-12-05 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2303](2303-a-glob-that-matches-nothing-says-so.md) | A glob a caller passes that matches nothing says so | 2026-12-07 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
+| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 2026-12-08 | P4 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
 | [2314](2314-a-structural-jacobian-costs-one-structure-factor.md) | A structural Jacobian costs one structure factor, not one per column | 2026-12-05 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-04 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2316](2316-a-le-bail-partition-costs-what-its-overlaps-need.md) | A Le Bail partition costs what its overlaps need, not thousands of cycles | 2026-12-06 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 2026-12-03 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
+| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 2026-12-08 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2321](2321-a-structure-free-phase-beside-a-structural-one.md) | A structure-free phase beside a structural one, and its weight fraction | 2026-12-04 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 2026-12-07 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
+| [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 2026-12-09 | — | [generality](#generality-the-audits) |
+| [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-08 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 
 ## Next, by priority
 
@@ -94,7 +98,6 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2155](2155-a-peak-equation-reads-a-table.md) | A peak equation reads a table the user supplied | P2 | — | [parametric](#parametric) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2253](2253-the-last-four-panes-at-one-type-size.md) | The last four panes at one type size, and the Console's calls in every code colour | P2 | — | [gui-overhaul](#gui-overhaul) |
-| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | P2 | #1548 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2320](2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md) | Broadened peaks standing in for a flat background read as a seen phase | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | P2 | — | [Unscheduled](#unscheduled) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -493,6 +496,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2018](2018-the-clash-table-measured.md) | The clash table: actions that read or move the same parameter, measured both ways | 🔄 2026-11-09 | P3 | — |
 | [2089](2089-every-tier-3-row-names-where-its-ruling-is.md) | Every tier-3 audit row names where its ruling is recorded | ✅ 2026-12-02 | — | [2002](2002-the-single-fit-actions.md) |
 | [2225](2225-a-held-instrument-width-stops-a-staged-fit-short.md) | A held instrument width stops a staged fit short of its own plan's point | ✅ 2026-11-20 | — | [2002](2002-the-single-fit-actions.md) ([2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md), [2224](2224-a-refit-of-a-converged-model-runs-one-stage.md) soft) |
+| [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 🔄 2026-12-09 | — | [2002](2002-the-single-fit-actions.md) |
 
 ### <a id="generality-the-prose"></a>The prose
 
@@ -616,7 +620,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1130](1130-background-reference.md) | The fit has no reference: a background level it cannot argue with | 🛑 2026-09-04 | — | — |
 | [2072](2072-the-le-bail-and-pawley-cell-against-the-srm-660c-certificate.md) | The Le Bail and Pawley cell, validated against the SRM 660c certificate | 🔄 2026-11-16 | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2015](2015-the-declared-geometry-picks-the-plan.md) soft) |
 | [2306](2306-crystallite-size-against-the-ceria-round-robin.md) | Crystallite size, validated against the IUCr ceria size-strain round robin | ⬜ | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) |
-| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 🔄 2026-12-08 | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md) soft) |
+| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 🔄 2026-12-08 | P4 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md) soft) |
 
 ### <a id="unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through"></a>The specimen is not an angle, and the neutron follow-through
 
@@ -632,7 +636,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2061](2061-a-crystallite-has-a-shape.md) | A crystallite has a shape: hkl-dependent size broadening on the analytical profile | 🔄 2026-11-28 | P3 | — ([1343](1343-the-moment-pays-for-the-width.md) soft) |
 | [2070](2070-a-second-cw-neutron-line-that-is-not-a-harmonic.md) | A second CW neutron line that is not a harmonic, with its own weight and offset | ⬜ | P3 | — |
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 🔄 2026-12-04 | P3 | — ([2032](2032-the-tof-readers-t1-follow-ups.md), [1927](1927-tof-t1-the-axis-and-its-readers.md) soft) |
-| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | ⬜ | P2 | #1548 |
+| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 🔄 2026-12-08 | P2 | #1548 |
 | [2324](2324-a-cw-line-the-pseudo-voigt-cannot-draw.md) | A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard | ⬜ | P3 | — ([2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) soft) |
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 🔄 2026-12-07 | P2 | — |
 | [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ⬜ | P3 | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
@@ -799,6 +803,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2224](2224-a-refit-of-a-converged-model-runs-one-stage.md) | A re-fit of a converged model runs one stage | ✅ 2026-11-19 | — | — ([2222](2222-the-closing-stage-off-by-default.md) soft) |
 | [2226](2226-the-preview-on-the-declared-windows.md) | The preview on the declared windows | ✅ 2026-11-21 | — | [2222](2222-the-closing-stage-off-by-default.md) |
 | [2235](2235-predict-on-a-grid-says-which-peak-cut-it-draws.md) | Predict on a grid says which peak cut it draws | ✅ 2026-11-22 | — | — |
+| [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 🔄 2026-12-08 | P2 | — |
 
 ### <a id="unscheduled-one-file-many-patterns"></a>One file, many patterns
 
@@ -815,7 +820,8 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1416](1416-read-xy-reads-the-files-shape.md) | `read_xy` reads the file's shape | 🛑 2026-09-24 | — | — |
 | [2059](2059-a-bruker-raw-v2-file-reads.md) | A Bruker RAW v2 file reads, checked against two descriptions and one real file | ✅ 2026-11-02 | — | — |
 | [2309](2309-the-fullprof-free-format-pattern-reads.md) | FullProf's free-format pattern reads, and a misread names its cause | ✅ 2026-12-06 | — | — ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) soft) |
-| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | ⬜ | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 🔄 2026-12-08 | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
+| [2353](2353-a-gsas-esd-value-out-of-its-columns-is-refused.md) | A GSAS `ESD` value out of its columns is refused | ⬜ | P3 | — ([2338](2338-the-psi-hrpt-pattern-reads.md) soft) |
 
 ### <a id="unscheduled-render-what-the-fit-already-knows"></a>Render what the fit already knows
 
@@ -857,7 +863,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2124](2124-the-gui-port-server-defects.md) | The indexing routes the GUI port needs: an ungated screen, any cell adopted, the pick's options | ✅ 2026-11-09 | — | — |
 | [2234](2234-the-strain-surface-in-the-gui.md) | The strain surface in the GUI | ⬜ | P4 | [1318](1318-strain-surface.md) |
 | [2310](2310-the-tutorials-outputs-are-a-releases.md) | The tutorials' committed outputs are a release's, and main's code has moved under their prose | ✅ 2026-12-06 | — | — |
-| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ⬜ | P4 | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
+| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ✅ 2026-12-08 | — | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
 | [2340](2340-the-strain-surface-figure-depth-reads.md) | The strain-surface figure's depth reads, drawn without a browser | ⬜ | P4 | [1318](1318-strain-surface.md) |
 | [2344](2344-the-d-below-which-reflections-stop-being-separable.md) | The d below which reflections stop being separable, reported beside an extraction | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 

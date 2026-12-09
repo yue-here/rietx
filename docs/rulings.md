@@ -178,6 +178,15 @@ Claude, and listed under **Settled for you**.
   modes contradict its parent cell fails to open. Whether that is a precedent was not said.
   Source: [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
+- **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
+  for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
+  `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
+  the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
+  [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
+- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
+  file of any shape is known: "Go with your lean". The GSAS `ESD` reader's silent read of a
+  value out of its columns becomes a refusal in the same shape (Rule 5, *Convention*).
+  Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
@@ -192,6 +201,12 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-08, Yue.** A call whose brief rates it minor never amends
+  [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
+  our core design rules". Where only an amendment admits an option, the option that leaves
+  the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
+  WP-2308's tier question. Source:
+  [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-12-04, Yue.** When the blind checker's pick differs from the author's, the call is
   settled "by reason" (funnel step 3). Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
