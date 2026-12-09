@@ -1,6 +1,6 @@
 # WP-2355 — a verb rebuilds the table a fixed number of times, whatever is free
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by a ghostshift runner
 Track: A large cell
 Depends on: —
 Priority: P2 2026-12-08 — a wait on every read and edit of a large model, with a user at the wall: `parameters()` takes 2.3 s at 714 free paths and 82 s with three rigid bodies, and the GUI calls it on every refresh
