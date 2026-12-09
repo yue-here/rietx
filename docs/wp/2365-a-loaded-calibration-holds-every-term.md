@@ -1,6 +1,6 @@
 # WP-2365 — A loaded calibration holds every term it carries
 
-Milestone: unscheduled · Status: ✅ 2026-12-09 — the three calibration readers hold every parameter; PR #PRNUM
+Milestone: unscheduled · Status: ✅ 2026-12-09 — the three calibration readers hold every parameter; PR #2152
 Depends on: —
 
 ## Goal
@@ -103,7 +103,7 @@ strategies and loaded calibrations).
   hand and then ran one stage refined them again on the sample. The fix walks
   the instrument's fields instead of listing them, so a field the schema gains
   is held too. Next: none here; WP-2341's task B1 builds on it (its
-  `### Inherited`). PR #PRNUM.
+  `### Inherited`). PR #2152.
   - *Done*: `8ad292b55` filed; `338c886ed` the walk and the test; `ac88dd3ea`
     the review's two fixes (docstring reflow and qualification; an inert setup
     line with a wrong comment removed from the test).
