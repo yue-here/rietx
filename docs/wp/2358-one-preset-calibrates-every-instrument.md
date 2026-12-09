@@ -193,7 +193,16 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
   record whether λ came from an anode table or a monochromator. A field on
   `Source` is a stored-format change. A rule read off the lines misfiles a
   lab Kα1 instrument behind a Johansson monochromator. Bring the choice with
-  the measurements.
+  the measurements. The lead proposal, shown to the maintainer 2026-12-09:
+  the user already types the radiation once, in the instrument constructor.
+  A synchrotron user types a wavelength
+  (`Instrument.debye_scherrer(wavelength=0.412359)`); a lab user names an
+  anode (`Instrument.bragg_brentano(radiation="CuKa")`). The constructor
+  knows which it was given and writes it into the new `Source` field. The
+  preset reads that field when the fit resolves it, and adds or omits the λ
+  stage. `resolve_plan` takes only the plan and the mode today, so the
+  instrument must reach it. A user who builds a `Source` by hand sets the
+  field or is refused by name.
 - **R4, the calibrant names (open).** The library's call, the user's own
   calibrant (the maintainer's working name: "custom calibrant"), and the
   sample plan that replaces `lab_sample_refine` are names on the main user
