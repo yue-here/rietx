@@ -332,8 +332,8 @@ it is held: it is locked by symmetry, tied to another parameter, fixed by the
 intensity mode, or needs a held cell. Press the mark for the reason in the
 package's own words.
 
-The padlock is `hold`. A held parameter stays fixed even when a plan stage's
-glob names it, which `vary=False` alone does not do. An atom with a free site
+The padlock is `hold`, which sets `vary=False`. A fixed parameter stays fixed
+even when a plan stage's glob names it. An atom with a free site
 has a padlock beside its Wyckoff letter, which holds its whole position. A
 plain row shows its padlock in the checkbox's place while it is held.
 

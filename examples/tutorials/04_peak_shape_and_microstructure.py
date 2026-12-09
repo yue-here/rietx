@@ -140,7 +140,7 @@ sample_data = rx.PatternData(
 # Start from a default copper instrument, as you would with a real diffractometer, and give it a four-term background.
 # The standard's cell is known.
 # On a real standard it comes from the certificate, and here we set it.
-# [Hold](https://rietx.org/docs/stable/guides/hold.html#hold-the-parameter) the cell, so that no stage of the plan refines it.
+# [Hold](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) the cell, so that no stage of the plan refines it.
 # A held cell is what lets the fit separate the zero shift and the specimen displacement from the cell.
 # [How to calibrate an instrument on a standard and reuse it](https://rietx.org/docs/stable/guides/calibrate.html) gives this procedure as a guide.
 
@@ -202,7 +202,7 @@ calibrated_instrument = rx.load_instrument_profile(profile_file)
 calibrated_instrument.profile
 
 # %% [markdown]
-# No term is marked `(vary)`, so no plan will refine them.
+# `load_instrument_profile` fixes each calibration term (`vary=False`), so no plan will refine them.
 #
 # ## Measure the sample
 #

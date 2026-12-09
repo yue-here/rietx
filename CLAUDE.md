@@ -142,16 +142,16 @@ build rederives only the symmetry ties); `RefinementState.ties` is why a checkou
 parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and not only in the
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
-**A hold** (WP-1435, #211) is that construction over `vary`, because **`vary=False` does not
-keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage whose
-`turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes), `Refinement._user_holds` the
-authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
-`ParameterTable.set_vary` beside `locked` — **in the table, never at the call sites**.
-Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a glob, and `held_because`
-reports them in that order. A blocked glob is **reported**, not silent
-(`StageResult.blocked_by_hold`, `HOLD_BLOCKED_PLAN`), keyed on the hold since most entries carry
-`vary` by default. For a new caller: `set_vary` **can refuse**, so read its return; and
-`_user_holds` is not `_held`, which is WP-1301's stage-scoped reading of what the data can see.
+**The refine setting** (WP-2341; was WP-1435's hold, #211). `Parameter.vary` is `True`
+(refined in every fit), `False` (fixed) or `None` (the default, left to the plan), **stored on
+the model**; a derived DOF takes its sources' (`combined_setting`), `set_vary` writes through.
+`Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
+never at the call sites**. A plan frees only `None` rows; a `True` row no stage frees is
+**refused before any work** (D1). Locked/`mode_fixed`/package holds outrank the setting, the
+setting outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`, `fixed_by_mode`).
+A package trial **pins on a copy** (`Refinement._pin`). For a new caller: `set_vary` **can
+refuse**, so read its return; `ParameterRow.vary` is the setting where `Entry.vary` is the free
+state; and neither is `_held`, WP-1301's per-stage reading of the data.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per
@@ -673,7 +673,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `gauss_size`/`gauss_strain`), Lorentzian *FWHMs* add (instrument X,Y + phase
   `lor_size`/`lor_strain`). Workflow: `lab_calibrate` on a standard with its **certified cell held
   fixed** (that is what decorrelates zero/displacement/cell) → `save_instrument_profile` →
-  `load_instrument_profile` (everything `vary=False`) → `lab_sample_refine`.
+  `load_instrument_profile` (calibration terms `vary=False`) → `lab_sample_refine`.
 - Atomic coordinates refine as site-symmetry DOFs: `ParameterTable` wires
   `phases.i.atoms.j.dof.k` (one per allowed direction from `crystallography/wyckoff.py`) and
   affine-ties x/y/z to them; free them with the `phases.*.atoms.*.dof.*` glob (the

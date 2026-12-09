@@ -153,14 +153,14 @@ def gsas2_page(out: Path) -> None:
 
 
 def topas_page(out: Path) -> None:
-    """A tie, a hold, and the file rietx writes for TOPAS from the held state."""
+    """A tie, a fixed zero shift, and the file rietx writes for TOPAS from that state."""
     data, ref = build()
     first = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
     assert round(first.statistics.rwp, 4) == 0.0893
     a_free = ref.fitted_structure.phases[0].cell.a.value
     ref.tie_equal(OXYGENS)
     ref.set_values({"instrument.zero_shift": 0.0})
-    ref.hold(["instrument.zero_shift"])
+    ref.set_vary(["instrument.zero_shift"], False)
     held = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=LIMITS)
     assert "HOLD_BLOCKED_PLAN" in [d.code for d in held.diagnostics]
     final = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)

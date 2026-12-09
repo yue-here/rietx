@@ -14,8 +14,8 @@ A FullProf `.pcr` states a whole refinement, and `read_project_model` reads the 
 ### A codeword is a number, and a plan decides the rest
 
 A FullProf codeword stays in the file as you set it.
-rietx's plan decides which parameters refine in each stage, so a flag set by hand before `fit` is replaced.
-`Refinement.hold` keeps a parameter fixed through every stage, as a codeword of 0 does.
+rietx's plan decides when each parameter left to it (`vary=None`, the default) refines.
+`Refinement.set_vary(path, False)` keeps a parameter fixed through every stage, as a codeword of 0 does.
 [About a fit](../concepts/fit.md#the-plan) describes the plan.
 
 FullProf marks a refined parameter with a codeword, a number on the line under the values.

@@ -1741,12 +1741,11 @@ ROWS: tuple[Row, ...] = (
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
-        evidence=("opt-in: Refinement.hold(), nothing held by default "
-                  "(StageResult.blocked_by_hold's row, caller); the package calls hold only "
-                  "at strategy/magnetic.py:1369, under solve_magnetic(tie_to_parent=True), "
-                  "default False; refine.py:4184 and sequential.py:1412 are docstrings "
-                  "(searched 2026-11-17); reports which turn_on glob met the caller's hold "
-                  "and moves no value")),
+        evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
+                  "default (StageResult.blocked_by_hold's row, caller); the package's own "
+                  "trials pin rows on a copy of the models (Refinement._pin, WP-2341 A9), "
+                  "so a pin reaches only the trial's result; reports which turn_on glob "
+                  "met the caller's fix and moves no value")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code"),
     Row("INDEX_BRAVAIS_AMBIGUOUS", "code"),
@@ -3427,11 +3426,11 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
-        evidence=("opt-in: Refinement.hold(), nothing held by default; the caller's hold outranks a"
-                  " plan glob (WP-1435)")),
+        evidence=("opt-in: Parameter.vary=False (the model, set_vary or hold), None by "
+                  "default; the caller's fix outranks a plan glob (WP-1435, WP-2341)")),
     Row("rietx.schemas.results.StageResult.kept_by_setting", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Parameter.vary=True, None by default; the caller's setting outranks a "
-                  "plan's turn_off (WP-2341 clause 4, D6 call 5, checked blind 2026-12-07)")),
+                  "plan's turn_off (WP-2341 clause 4, D6 call 6, checked blind 2026-12-07)")),
     Row("rietx.schemas.results.StageResult.fixed_by_mode", "action", tier=1, ambiguity=1,
         evidence=("physics: a structure-free mode has no |F|^2 for an atom, phase-scale or "
                   "texture row to move, so the column is dead (mode_fixed_path, WP-1342); the "

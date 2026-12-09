@@ -695,38 +695,57 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       which would become a fix the moment `fit()` reads the field. Part B then decides each.
       Tests: a stored pre-change project, history and bare model dump each load and fit as
       before, pinned on fixtures.
-- [ ] A5. Table: each entry carries its setting. Derived rows compute theirs by the
+- [x] A5. *(2026-12-09: one commit with A7, since neither half is green alone; the setting
+      lives in a map beside the entries, `ParameterTable.setting`.)*
+      Table: each entry carries its setting. Derived rows compute theirs by the
       three-valued rule and `set_vary` writes through per DOF. A `False` row is skipped by a
       stage's glob through the path `Entry.held` uses today.
-- [ ] A6. The family order as advice (D1 ruling, "advice only"). One list in
+- [x] A6. *(2026-12-09: 27 families, 11 with no place; rendered on the plans page.)*
+      The family order as advice (D1 ruling, "advice only"). One list in
       `strategy/staged.py` beside `PLAN_INFO`: family, its globs, its place in McCusker's
       order, and the source. A family no preset places (occupancy, a free wavelength, rigid
       bodies, named variables) is listed with no established place. A meta-test holds every
       family a preset frees in the list. It reaches readers through the help entries and the
       manual's plans page, and the refusal of clause 3 points to it. No code places a
       parameter from it.
-- [ ] A7. Plans honour the setting in `fit`, `run_stage`, the one-stage re-fit and the
+- [x] A7. *(2026-12-09: `run_stage`'s stage-order check also reads the plan's free set, so a
+      moment set to refine counts as cold until a stage frees it.)*
+      Plans honour the setting in `fit`, `run_stage`, the one-stage re-fit and the
       closing stage: clauses 2, 3, 4 and 9 of § The design. The warm re-fit's release gate
       (`_plan_frees`) counts rows set `True`. The wavelength conflict is refused before the
       first stage. A release of a package hold frees rows set `True` again.
-- [ ] A8. Verbs: `Refinement.set_vary(globs, vary=True)` per clause 5. `hold(p)` and
+- [x] A8. *(2026-12-09: a package trial's fix moved to A9's per-row pin, since
+      `set_vary(False)` now writes the caller's model; the GUI fix arm writes a permanent
+      `False`, flagged for part C.)*
+      Verbs: `Refinement.set_vary(globs, vary=True)` per clause 5. `hold(p)` and
       `unhold(p)` call it and keep their two special behaviours (D6, call 2). The
       `_user_holds` and `_free_set_declared` registers go. `parameters()` rows carry the
       setting and say who decided, in a field named `free` (D4(a), ruled); `vary` is the setting.
-- [ ] A9. Package trials. The trial fits (rivals, fraction profiles, parameter intervals,
+- [x] A9. *(2026-12-09: the pin is `Refinement._pin`, a per-row hold on the trial's own table;
+      `predict_then_verify` now runs on `_trial()`, where it ran in the caller's tree without
+      a history.)*
+      Package trials. The trial fits (rivals, fraction profiles, parameter intervals,
       the magnetic screens) run on a copy of the models (`Refinement._trial`), so nothing on
       the caller needs restoring. The rule to build: a trial honours the settings it copied,
       and a trial asked to scan a row the caller fixed refuses, naming `set_vary`.
-- [ ] A10. Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
+- [x] A10. *(2026-12-09: `magnetic_width` meets the refusal before its own non-magnetic
+      check on NAC.)*
+      Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
       10.251394(20)). A row set to refine that the plan lacks is refused before any work, and the message
       names the row and the fix (D1, ruled), under a Rietveld preset, a magnetic preset and a
       custom plan. No join rule exists, so none is tested. A model's `vary=True` counts in
       `run_stage` whether or not another verb ran first. Obs/calc/diff PNGs to
       `tests/output/`, looked at.
-- [ ] A11. Help entries, `capabilities()`, the `_audit` table, the manual's parameter-table
+- [x] A11. *(2026-12-09: the manual sweep reached past the two pages named here: the hold
+      guide, the history, instrument and instrument-file references, the Switching pages
+      and seven more guides; both reference pages trimmed under the 50 000-character twin
+      cap. Left for part B: the joint and parametric variable pages (B5) and the TOF
+      reader rows (B1); for part C: package messages and the GUI rulebook that still name
+      `hold` or `set_aside`.)*
+      Help entries, `capabilities()`, the `_audit` table, the manual's parameter-table
       and fit pages and its API-coverage partition, the release note, `docs/rulings.md`, and
       root CLAUDE.md § A hold rewritten as the new rule.
-- [ ] Skill: the body line and `surprises.md` §8.25 say a fix lasts and how to return a row
+- [x] Skill: the body line and `surprises.md` §8.25 say a fix lasts and how to return a row
       to the plan; `api.md` regenerated.
 
 ### Part B: what arrives with a model

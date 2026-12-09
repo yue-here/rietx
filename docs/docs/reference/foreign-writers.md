@@ -118,7 +118,7 @@ The remaining difference is between two pseudo-Voigt approximations: TOPAS's con
 
 ### Refined parameters and ties
 
-A plan replaces the vary flags at each stage, so after `ref.fit(data, plan=...)` the fitted structure carries each flag as the input had it.
+A fit does not change a refine setting, so after `ref.fit(data, plan=...)` the fitted structure carries each setting as the input had it, mostly `None`.
 A file written from it alone states almost nothing refinable.
 The free set and the ties are in `Refinement.parameters()`, so pass the refinement as `free=`:
 

@@ -13,7 +13,7 @@ Bounds are checked when the object is built, too, and not when the fit starts.
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `Parameter.value` | `float` | required | the current value, in `Parameter.unit` |
-| `Parameter.vary` | `bool` | `False` | whether the fit refines it |
+| `Parameter.vary` | `bool` or `None` | `None` | the refine setting: `True` refined in every fit, `False` fixed, `None` left to the plan |
 | `Parameter.min` | `float` | `-inf` | inclusive lower bound |
 | `Parameter.max` | `float` | `inf` | inclusive upper bound |
 | `Parameter.unit` | `str` or `None` | `None` | a label; nothing converts by it |
@@ -557,7 +557,8 @@ Each block at its identity values gives the same pattern as no block.
 It is $U_\mathrm{iso}$ on the diagonal only when the reciprocal axes are orthogonal.
 
 The components refine through the patterns the site symmetry allows, never one at a time.
-`vary=True` on any component frees all of the site's patterns, and `min` and `max` on a component have no effect.
+A pattern takes its setting from the components it moves: fixed if any is `False`, refined if any is `True` and none is `False`, and left to the plan otherwise.
+`min` and `max` on a component have no effect.
 A tensor outside the allowed subspace raises.
 A tensor that stops being positive-definite raises [`ADP_NOT_POSITIVE_DEFINITE`](diagnostics-refinement.md#adp_not_positive_definite), because the Debye-Waller factor then diverges at high Q.
 
@@ -580,7 +581,7 @@ The space group's operators decide which combinations are independent, and the c
 
 `StephensStrain.isotropic` builds the block from one microstrain, in ppm of ΔM/M, and a cell.
 It is the only legal starting point, because the width goes as a square root whose slope is unbounded at zero.
-It sets `vary=True` by default.
+It leaves the block to the plan by default, and the plan's sample-broadening stage frees it.
 Declaring the block locks `Phase.lor_strain`, whose column is the block's isotropic direction.
 The block replaces it: the width reads zero for `lor_strain` while a block is declared, whatever value the path stores.
 

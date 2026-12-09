@@ -73,7 +73,8 @@ A `*` in a name matches any run of characters, dots included, so `phases.*.atoms
 Names take no square brackets, because the matching reads `[0]` as a set of characters and not as an index.
 [Parameter map](../reference/parameters.md) and [Instrument parameter map](../reference/parameters-instrument.md) list every name.
 
-A stage never frees a parameter the space group fixes or ties, or one you hold with `Refinement.hold`, whatever its names match.
+A stage never frees a parameter the space group fixes or ties, or one you fixed with `Refinement.set_vary(path, False)`, whatever its names match.
+A parameter set to refine (`vary=True`) must be freed by one of the plan's stages, or the fit is refused before any work.
 The other `Stage` arguments have defaults.
 The ones most often set are:
 
@@ -105,7 +106,8 @@ assert plan.stages[1].turn_off == ["instrument.profile.*"]
 Which parameters the closing stage fixes depends on the names the model has, so `RefinementPlan.run_stages` and `RefinementPlan.closing_stage` take them as `paths`, and the closing stage's `turn_off` then lists names, not patterns.
 `rietx.strategy.staged.fixed_at_end` computes that list.
 In the `.rxt` text document the list is a `fix` clause after the stage's frees.
-To keep a parameter fixed in every plan you run, hold it with `Refinement.hold` instead ([How to keep a parameter fixed whatever the plan frees](hold.md)).
+To keep a parameter fixed in every plan you run, use `Refinement.set_vary(path, False)` instead ([How to keep a parameter fixed whatever the plan frees](hold.md)).
+A `turn_off` does not fix a parameter set to refine.
 
 ## Where to put the new stage
 

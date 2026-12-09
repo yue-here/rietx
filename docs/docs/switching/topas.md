@@ -23,16 +23,15 @@ rietx refines in stages.
 A plan frees one group of parameters, converges, and then frees the next, in the order McCusker *et al.* (1999) recommend: background and scale, then cell and peak widths, then atoms.
 `mccusker_structural` is one such plan.
 
-A plan replaces the `vary` flags at each stage.
-A parameter you set to `vary = False` is freed again by the first stage that names it.
-`Refinement.hold` is the equivalent of TOPAS's `!`.
+A plan frees only the parameters left to it, those whose `vary` is `None`, the default.
+`Refinement.set_vary(path, False)` is the equivalent of TOPAS's `!`.
 It keeps a parameter at its value through every stage.
+A parameter set to `vary = True` refines from the stage of the plan that frees it, and a plan that frees it at no stage is refused.
 
 :::{admonition} Differs from TOPAS
-:class: warning
-In TOPAS, `th2_offset ! 0` keeps the zero shift at 0.
-In rietx, setting the value and `vary = False` does not, because a plan can free it.
-Use `set_values` and then `hold`.
+:class: note
+In TOPAS, `th2_offset ! 0` sets the zero shift and fixes it in one statement.
+In rietx these are two calls: `set_values`, then `set_vary` with `False`.
 :::
 
 ```text
@@ -42,10 +41,10 @@ th2_offset ! 0
 <!-- api-doc: no-exec — a fragment of a refinement that examples/switching.py runs, with its HOLD_BLOCKED_PLAN asserted -->
 ```python
 ref.set_values({"instrument.zero_shift": 0.0})
-ref.hold(["instrument.zero_shift"])
+ref.set_vary(["instrument.zero_shift"], False)
 ```
 
-A stage that tried to free a held parameter reports it as `HOLD_BLOCKED_PLAN`, and the fit goes on.
+A stage that tried to free a fixed parameter reports it as `HOLD_BLOCKED_PLAN`, and the fit goes on.
 
 ### Shared names are ties
 

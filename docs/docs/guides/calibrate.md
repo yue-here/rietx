@@ -88,7 +88,8 @@ The size and strain each lie within one esd of the values the sample was made wi
 `save_instrument_profile` writes the instrument as JSON and leaves out what belongs to one specimen: the background, the specimen displacement and transparency, surface roughness, absorption, and any declared humps or peaks.
 Give the loaded instrument a background of its own, and declare a holder line again if the sample needs one, as [How to fit a peak from the sample holder](holder.md) shows.
 
-`load_instrument_profile` returns every parameter fixed.
+`load_instrument_profile` returns the calibration fixed, so no plan refines the zero shift or the instrument widths again.
+It leaves the specimen displacement and transparency to the plan, because they belong to each sample.
 `lab_sample_refine` frees the sample's scale, background, displacement, cell, the four sample-broadening terms and Biso, and leaves the zero shift and instrument widths alone.
 The script asks for the closing stage on these fits too, because their size and strain are numbers to quote.
 Where the model declares them, it also frees anisotropic strain and surface roughness ([Plan presets](../reference/plans.md) draws each stage).

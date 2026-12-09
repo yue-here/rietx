@@ -21,8 +21,8 @@ reasons make a row un-refinable and they are distinguishable on purpose:
   DOFs);
 * ``mode_fixed`` — refinable in principle, but force-fixed by the intensity
   mode currently in force;
-* ``held`` — the caller declared it does not move, with ``Refinement.hold``
-  (WP-1435), or through ``Phase.floating_origin``, which holds one
+* ``held`` — the caller fixed it with its refine setting, ``vary=False``
+  (WP-1435, WP-2341), or through ``Phase.floating_origin``, which holds one
   coordinate per floating-origin direction (WP-1912; ``origin_axis`` says
   which).  The only one a caller both created and can lift;
 * ``needs_held_cell`` — a wavelength this pattern's free cell makes
@@ -169,16 +169,14 @@ class ParameterRow(Base):
     hi: float = float("inf")
     tie: TieSpec | None = None
     locked: bool = False
-    #: The caller declared that this parameter does not move (WP-1435),
-    #: through ``Refinement.hold``.  An ``Entry`` field rather than one of the
-    #: extras below, because a hold behaves exactly as ``locked`` does inside
+    #: The caller fixed this parameter with its refine setting, ``vary=False``
+    #: (WP-1435, WP-2341).  An ``Entry`` field rather than one of the extras
+    #: below, because a fixed row behaves exactly as ``locked`` does inside
     #: ``ParameterTable.set_vary`` and the table has to carry it to enforce it.
     #:
-    #: It is the one held-reason a caller can lift, with ``unhold``.  That is
-    #: also what it is *for*: a stage's ``turn_on`` glob frees whatever it
-    #: matches, so ``vary=False`` alone survives no plan, and before this a
-    #: certified cell pinned for a calibration was refined anyway while the
-    #: model still read ``vary=False``.
+    #: It is the one held-reason a caller can lift, with ``set_vary``.  Before
+    #: WP-2341 a stage's ``turn_on`` glob freed a ``vary=False`` row, and a
+    #: certified cell pinned for a calibration was refined anyway.
     held: bool = False
     free: bool = False
     esd: float | None = None

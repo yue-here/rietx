@@ -387,7 +387,7 @@ for stage in result.stages:
 | `StageResult.released` | parameters held at the start and freed again within the stage |
 | `StageResult.scale_b_held` | per phase whose displacement parameters this stage held as inseparable from its scale over the fitted range, the measured separation; `{}` when it held nothing |
 | `StageResult.width_twins_held` | per instrument width held beside its free specimen twin, that twin |
-| `StageResult.blocked_by_hold` | parameters the patterns matched and a `Refinement.hold` kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
+| `StageResult.blocked_by_hold` | parameters the patterns matched and their refine setting kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
 | `StageResult.kept_by_setting` | parameters the stage's `turn_off` matched and left free, because the model sets them to refine (`vary=True`) |
 | `StageResult.fixed_by_mode` | parameters set to refine (`vary=True`) that the stage's Le Bail or Pawley mode fixed, since those modes fit no structure |
 | `StageResult.unknown_paths` | literal names in `turn_on` naming no parameter of this model, or under a retired spelling |

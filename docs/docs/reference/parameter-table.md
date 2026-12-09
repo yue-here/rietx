@@ -15,7 +15,7 @@ The table is rebuilt from the models at every stage boundary, so a row is never 
 
 A name is a dot-path that starts at `phases`, `instrument` or `vars`, the last for a variable you declared with `Refinement.add_variable`.
 A number in the middle is a list index, counted from 0 in the order the model stores the list.
-The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.hold`, `Refinement.untie` and a stage's `turn_on` list take.
+The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
 The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches nothing.
@@ -95,13 +95,12 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
 | `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
 | `held` | you set it `False`, so it does not move whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.set_vary(path, None)`, or `True`; for an origin, `Refinement.unhold` |
-| `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell; the one reason another parameter decides |
+| `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell |
 
 `ParameterRow.refinable` is false if any of the five holds, except a row fixed by its own setting, which `set_vary(path, True)` frees.
 `ParameterRow.held_because` reports the first that applies, in an order set by what you can do about it.
 A row a rigid body places names the body first and says to refine the body's origin and rotation.
-The structural reasons come next, then the mode, then a hold, then the wavelength.
-A Le Bail phase's held atom therefore names the mode, which is the reason that would still hold if the hold went.
+The structural reasons come next, then the mode, then the setting, then the wavelength.
 
 The counts of the five do not add up to the number of held rows.
 On the LaB6 table above, the Le Bail listing marks 12 rows `mode_fixed`, while the refinable count falls only from 25 to 19, because 6 of the 12 were already locked or tied.
@@ -393,16 +392,15 @@ A cubic cell returns one path from a name that matches six, and that one hit is 
 A row you fixed takes the next setting a call writes, by a wildcard name or a literal path alike.
 A row the current mode fixes is the exception to the matching rule: `set_vary` frees it, and the next stage drops it again and reports it as `mode_fixed`.
 
-A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.
+A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.
 A path of an opt-in correction the model does not declare names the declaration instead.
 For extinction on a phase that declares none, it names `phase.extinction = 0.0`.
 `set_vary` checks every literal in the call before it changes anything, so a list with one wrong name leaves the model and the history as they were.
 A pattern that matches no parameter returns `[]` and warns with a `UserWarning` naming the pattern.
-`Refinement.hold`, `Refinement.unhold` and `Refinement.untie` warn the same way.
+`Refinement.untie` warns the same way.
 So do `Refinement.suggest`'s `include` and `exclude`, and `SequentialRefinement.carry`.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
-A pattern that matched rows and changed none of them stays silent, so a repeated `hold` says nothing.
-The exceptions are `set_vary`'s, in the next paragraph.
+A pattern that matched rows and changed none of them stays silent, so a repeated `set_vary` says nothing.
 A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack.
 
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.

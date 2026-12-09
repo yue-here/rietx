@@ -154,7 +154,7 @@ def significant(value: float, digits: int = SIGNIFICANT) -> str:
 
 def parameter_text(p) -> str:
     """One ``Parameter`` on one line: ``value(esd) unit``, and ``(vary)`` when
-    it is free.  Bounds stay in ``Refinement.parameters()``, where every row
+    it is set to refine.  Bounds stay in ``Refinement.parameters()``, where every row
     carries them."""
     from .help import UNIT_DISPLAY
     text = _number(p.value, p.stderr)

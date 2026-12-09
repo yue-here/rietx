@@ -16,9 +16,9 @@ It is on the [validation page](validation.md#fluorapatite-against-gsas).
 ### The plan sets the flags
 
 In GSAS-II a refine flag stays as you set it, and a recipe such as `do_refinements` sets some and runs a refinement.
-In rietx the plan decides which parameters refine in each stage.
-A flag set by hand before `fit` is replaced by the plan's.
-`Refinement.hold` keeps a parameter fixed through every stage, as a cleared flag does in GSAS-II.
+In rietx a parameter left to the plan (`vary=None`, the default) refines at the stage that frees it.
+`Refinement.set_vary(path, False)` keeps a parameter fixed through every stage, as a cleared flag does in GSAS-II.
+`set_vary(path, True)` refines it in every fit, from the stage of the plan that frees it.
 
 This GSAS-II recipe frees the background and scale, then the cell and zero, then the profile, then the atoms.
 It uses the keys of the `GSASIIscriptable` module in GSAS-II 5.8.4, and it has not been run for this page:

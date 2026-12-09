@@ -287,7 +287,7 @@ On a single `Refinement` the scan composes verbs that exist:
 | Step | Verb |
 |---|---|
 | fork a fresh line of work per grid point | `Refinement.branch`, `Refinement.checkout` |
-| pin the scanned parameter at the grid value | `Refinement.set_values`, then `Refinement.hold` so no stage frees it |
+| pin the scanned parameter at the grid value | `Refinement.set_values`, then `Refinement.set_vary(path, False)` so no stage frees it |
 | refine the rest | `Refinement.fit` or `Refinement.run_stage` |
 | read the curve | `RefinementResult.statistics` for χ² and Rwp; `RefinementResult.phase_agreement` for that phase's R<sub>Bragg</sub> |
 

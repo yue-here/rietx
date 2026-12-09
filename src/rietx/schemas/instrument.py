@@ -66,15 +66,15 @@ def _as_wavelength(v):
 class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
-    ``wavelength`` is in Å and **defaults to fixed**, because for a *single*
+    ``wavelength`` is in Å and **no preset plan frees it**, because for a *single*
     pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
     only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
     Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
     N − 1 are over-determined by that shared cell — so a joint fit may free all
-    but one of them.  A bare number is still accepted and becomes a fixed
-    parameter, so nothing that spelled ``wavelength=1.5406`` has to change.
+    but one of them.  A bare number is still accepted and becomes a parameter
+    left to the plan, so nothing that spelled ``wavelength=1.5406`` has to change.
 
     ``weight`` is the intensity of this line *relative to the first line of the
     source*, which is pinned at 1 by convention — refining the first line's
@@ -298,14 +298,14 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **Fixed by default** — for one pattern a powder pattern cannot
+    #: Å.  **No preset plan frees it** — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
     #: several patterns of one specimen the product splits: see
     #: :class:`EmissionLine` and
     #: :func:`rietx.params.multi.check_wavelength_freedom`.  A bare number is
-    #: accepted and becomes a fixed parameter.
+    #: accepted and becomes a parameter left to the plan.
     wavelength: Parameter
 
     @field_validator("wavelength", mode="before")
@@ -526,7 +526,7 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     @field_validator("*", mode="before")
     @classmethod
     def _coerce_coefficients(cls, v, info):
-        """A bare number is a fixed :class:`Parameter`, as on :class:`TOFSource`.
+        """A bare number is a :class:`Parameter` left to the plan, as on :class:`TOFSource`.
 
         The same coercion the calibration constants beside these get, and for
         the same reason one rank up (:func:`_as_parameter`): a profile
@@ -1117,7 +1117,7 @@ class Geometry(_InheritsDeclaredDefaults):
     (x·sin2θ − y·cos2θ)/R and other codes pair the letter x with the *other*
     term, so only the signatures travel; the derivation that fixes both signs
     is in :func:`rietx.model.corrections.capillary_displacement_shift_deg`.
-    Both default to 0 with ``vary=False``: a laboratory capillary or Guinier
+    Both default to 0 and no preset plan frees them: a laboratory capillary or Guinier
     camera is where the aberration bites, and at a synchrotron with a crystal
     analyser the paper says displacement error is eliminated, so freeing them
     is a deliberate act.  Both need ``goniometer_radius_mm``, which eq (4)
@@ -2018,8 +2018,8 @@ class HumpComponent(_InheritsDeclaredDefaults):
       both legitimate ends, so the ``PreferredOrientation.r`` trap does not
       apply) and it needs the box [0, 1], not a floor.
 
-    All three default to ``vary=False``: a declared peak is inert until a stage
-    frees it, and ``height = 0`` means a declared-but-never-freed peak is
+    All three are left to the plan by default: a declared peak is inert until a
+    stage frees it, and ``height = 0`` means a declared-but-never-freed peak is
     bit-identical to no peak at all.
     """
 
@@ -2183,7 +2183,7 @@ class PeakComponent(_InheritsDeclaredDefaults):
       η's *upper bound* and never of its value.  A caller who knows the peak is
       near-Gaussian can say so with ``eta.max`` and buy a much smaller window.
 
-    All four default to ``vary=False``.  **One** preset frees them —
+    All four are left to the plan by default.  **One** preset frees them —
     ``mccusker_structural``'s ``extra_components`` stage, whose glob
     ``instrument.extra_components.*`` is member-blind because the dot-path
     carries the list index and never the ``kind`` — and every other preset

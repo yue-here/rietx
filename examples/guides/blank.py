@@ -31,11 +31,11 @@ def silicon():
                        biso=rx.Parameter(value=0.44, min=0.0))])])
 
 
-def fit_with(background, hold=()):
+def fit_with(background):
     instrument = rx.Instrument.debye_scherrer(wavelength=0.412359)
     instrument.background = background
     ref = rx.Refinement(silicon(), instrument)
-    ref.hold(["phases.0.cell.*", *hold])
+    ref.set_vary("phases.0.cell.*", False)
     return ref, ref.fit(data, plan="mccusker_default", two_theta_limits=(1.997, 49.996))
 
 
@@ -55,8 +55,8 @@ print(f"with 6 terms: blank scale {scale6.value:.2f} ± {scale6.stderr:.2f}")
 # guide: order end
 
 # guide: hold start
-fixed = rx.BackgroundFixedPlusChebyshev.from_pattern(blank, n_terms=3)
-held_ref, _ = fit_with(fixed, hold=["instrument.background.scale"])
+fixed = rx.BackgroundFixedPlusChebyshev.from_pattern(blank, n_terms=3, vary_scale=False)
+held_ref, _ = fit_with(fixed)
 print("held scale", held_ref.fitted_instrument.background.scale.value)
 # guide: hold end
 
@@ -69,7 +69,7 @@ assert held_ref.fitted_instrument.background.scale.value == 1.0
 assert background.fixed_sigma is not None
 assert ref.fitted_instrument.background.fixed_source == "APS 11-BM run 4736, empty Kapton capillary"
 
-# Built with vary_scale=False and not held, the scale refines anyway: the
+# Built with the default vary_scale=None, the scale is left to the plan: the
 # preset's background stage frees `instrument.background.*`, which reaches it.
 loose_ref, _ = fit_with(rx.BackgroundFixedPlusChebyshev.from_pattern(blank, n_terms=3))
 assert round(loose_ref.fitted_instrument.background.scale.value, 2) == 0.84

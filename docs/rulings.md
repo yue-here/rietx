@@ -159,6 +159,9 @@ Claude, and listed under **Settled for you**.
   assuming for them where freeing that parameter goes". A request the plan cannot honour is
   refused, naming the fix. Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+- **2026-12-06, Yue.** Loading an instrument calibration fixes its terms: "Clearly, we
+  should hold them on load. Otherwise, why would we even do a calibration?" Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 ### Names and stored files
 

@@ -71,11 +71,11 @@ On the 11-BM NAC pattern fitted over 2–24°, 22 003 of its 59 498 points, a no
 |---|---|
 | `root` | the first `Refinement.fit` or `Refinement.run_stage`, and `Project.create` |
 | `stage` | `Refinement.run_stage`, `Refinement.cherry_pick` and each stage of a plan |
-| `set_vary` | `Refinement.set_vary` |
+| `set_vary` | `Refinement.set_vary`, and `Refinement.hold` and `Refinement.unhold`, which call it |
 | `set_value` | `Refinement.set_values` |
 | `set_tie` | `Refinement.tie`, `Refinement.tie_equal` and `Refinement.untie` |
 | `set_variable` | `Refinement.add_variable` and `Refinement.remove_variable` |
-| `set_hold` | `Refinement.hold` and `Refinement.unhold` |
+| `set_hold` | nothing now; a log written before the refine setting was stored on the model holds them |
 | `edit_model` | `Refinement.edit`, and the verbs that edit the model through it: `Refinement.fix_special_positions`, `Refinement.hold_floating_origin`, and `Refinement.unhold` on a floating-origin hold |
 | `merge` | `Refinement.merge` |
 
@@ -98,8 +98,8 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 | `NodeAction.untied` | `list[str]` | `set_tie` | the paths untied |
 | `NodeAction.variables` | `dict[str, Parameter]` | `set_variable` | the variables declared, by bare name (`B`, without `vars.`) |
 | `NodeAction.removed_variables` | `list[str]` | `set_variable` | the names removed |
-| `NodeAction.held` | `list[str]` | `set_hold` | the paths held |
-| `NodeAction.unheld` | `list[str]` | `set_hold` | the paths released |
+| `NodeAction.held` | `list[str]` | `set_hold` | the paths an old hold fixed |
+| `NodeAction.unheld` | `list[str]` | `set_hold` | the paths an old hold released |
 
 Each defaults to empty.
 `set_vary`, `hold` and `unhold` record the paths their globs matched rather than the globs you typed.
@@ -177,27 +177,24 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.structure` | the structure |
 | `RefinementState.instrument` | the instrument |
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
-| `RefinementState.free_paths` | the dot-paths free at this node |
-| `RefinementState.free_declared` | whether `free_paths` is a declaration, an empty list included |
+| `RefinementState.free_paths` | the dot-paths the plan left free at this node |
+| `RefinementState.free_declared` | read from an old log and ignored |
 | `RefinementState.two_theta_limits` | the fitted range in degrees 2θ, or `None` for the whole pattern |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
-| `RefinementState.holds` | the paths held against every plan |
+| `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
 
 The models do not hold the last six fields, so the node carries them.
-A vary flag survives in the models, but the free set a plan's globs produced does not.
+A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
 A [named variable](../guides/tie.md#tie-to-a-quantity-of-your-own) has no field in the models at all, so the node is its only record.
-A hold stops a plan freeing a path, and a plan replaces the vary flags, so no flag can carry a hold.
-A checkout without these fields would restore a model whose constraints and holds had silently gone, and the parameter count with them.
+A checkout without these fields would restore a model whose constraints had gone, and the parameter count with them.
 
-`RefinementState.free_declared` makes an empty `free_paths` readable.
-Until something declares a free set, the models' own `vary` flags are the free set.
-`Refinement.set_vary`, a tie or hold edit and every stage declare one, and from then on the list is the free set, empty or not.
-A `set_value`, `edit_model`, `set_variable` or `merge` node copies the free set without declaring one, so the kind of a node cannot answer the question.
-A non-empty list always counts as declared, and a node written before the field reads as not declared.
+A parameter set to refine is free whatever `free_paths` says, and a fixed one is never free.
+A log written before the setting was stored on the model kept a fixed path in `RefinementState.holds`.
+A checkout of such a node writes each of those paths `False` on the restored models.
 
 On a stage node, `free_paths` includes any path the stage held because the data could not see its phase.
 That hold is one stage's reading of the data.
@@ -266,7 +263,7 @@ So a result reproduces from its own parameters.
 The node it produced keeps the as-optimised figure.
 When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale).
 
-A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, `set_hold`, `edit_model` and `merge`.
+A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, an old `set_hold`, `edit_model` and `merge`.
 A stage whose globs matched nothing is not one of them.
 It still runs, refines the free set it inherited, and converges.
 
@@ -414,7 +411,7 @@ Both are `None` when the history is off.
 The node is untouched, and the next stage commits on top of it, which forks the graph.
 
 `Refinement.branch` takes a node to start from, or starts at this object's own position when given none.
-The new object carries the same ties, named variables, holds, free set, mode, fitted range, backend and solver.
+The new object carries the same ties, named variables, free set, mode, fitted range, backend and solver, and its models carry the refine settings.
 
 `Refinement.from_node` takes a tree and a node, with `backend=` and `solver=` as the constructor takes them.
 It is how a session resumes from a log that `RefinementTree.load` read.
