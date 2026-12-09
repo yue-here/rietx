@@ -1,8 +1,9 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: ✅ 2026-11-03 — a stage report costs about a third less on NAC and a sixth on the #250 shape, bit-identically on both, and its cost is in the event log (PR #1346); `summary(report=)` builds one report (PR #259); no further cut, by settlement; a joint fit's `stage_reports=` not built, settled 2026-11-23: it reopens when a user or an agent asks for a joint fit's stage trajectory (PR #1364)
+Milestone: unscheduled · Status: 🔄 2026-11-02 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut (2026-11-02 rulings entry); a joint fit's `stage_reports=` remains
 Track: A long run is not one fit
 Depends on: —
+Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
 
 ## Goal
 
@@ -119,20 +120,164 @@ flag whose name suggests it only adds output. The reporter turned it on for
 every fit of a multi-hundred-pattern batch because it seemed the diligent
 choice.
 
-**Folded in from WP-2152 (2026-11-22), checked 2026-11-24: the strain report's θ may lag a refined λ.**
-`report/strain.py::_components` takes each line's Bragg angle off
-`model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase
-peak equation reading `wavelength` binds 2·d·sinθ off that θ, so the report evaluates
-it at the compile-time λ too. On a fit with λ refined, the report's widths would then
-differ from the forward model's. The first check was whether the model the report is
-built from is compiled at the answer. Read from the code, not timed: the closing report
-is (`_final_compile`, #272, builds one more compile at the returned values for a
-Rietveld or Le Bail result, and `report()` reads it), so there the gap is zero. A stage
-rung (`_stage_report`) and a Pawley result read the stage's own compile, whose
-`line_wavelengths` are the λ the stage started from, so the gap there is the λ the
-stage moved. The comment on `CompiledModel.line_wavelengths` quotes one such move as an
-example of a small one (215 ppm of λ is 0.09° at 2θ = 150° with a 0.30° FWHM); it bounds
-nothing, and the gap was not measured on a fit.
+### Inherited
+
+- **From WP-2347 (2026-12-08): the strain extraction's solves grow as
+  n_refl^2.6, and the report's misfit twin evaluates over windows a third of
+  the pattern wide.** WP-2347's scaling audit found both. The guard row
+  lands here with the fix (*The guard*, below).
+  - *The growth.* Each Gauss-Newton iteration is a `gelsd` on an
+    npts × 2·n_refl design, so its cost is O(npts·n_refl²) and its memory
+    about 3·npts·2·n_refl·8 B. This file records the solve as dense over the
+    whole pattern but never its growth with the reflection count.
+  - *Measured:* `analyse_strain` alone on the bench's bigcell, idle,
+    `OPENBLAS_NUM_THREADS=1` (`docs/wp/2347-probe/strain_scale.py`):
+
+    | 2θ max | reflections | time | each solve |
+    |---|---|---|---|
+    | 50° | 212 | 1.57 s | 0.07 s |
+    | 70° | 482 | 4.35 s | 0.5 s |
+    | 90° | 886 | 14.18 s | 2.3 s |
+    | 120° | 1 568 | 54.53 s | 11 s |
+
+    That is about n_refl^1.8 end to end over the range and n_refl^2.4 over
+    its last step, with the solves near n_refl^2.6. The probe compiles by
+    hand, so at `compile_model`'s own default, `CLOSING_WINDOW_TOL = 1e-3`;
+    at a fit's `WINDOW_AREA_TOL = 2e-2` the solves cost the same (2.0-2.6 s
+    at 90°, rechecked 2026-12-08) and the design is 3-5 % nonzero. At 50 000
+    points and 5 000 reflections the design is 4 GB.
+  - *Under load* (load average about 9, default OpenBLAS threading), the
+    50° solve took 4.9-5.6 s, 70-90× the idle single-threaded one. A report run beside other
+    work can pay that; a `threadpoolctl` limit around these solves is a
+    candidate.
+  - *The windows.* `report()` hands `analyse_strain` the fit's own model
+    (`report/__init__.py`, `report.strain = analyse_strain(model, values)`),
+    not a reading model. After a plan without a closing stage that model is
+    at 2e-2, so the strain design is already sparse there; it is 25-58 %
+    nonzero only at 1e-3 (the probe, or a plan with a closing stage). The
+    report's misfit twin (`report/__init__.py::_reading_models`) does compile
+    at `CLOSING_WINDOW_TOL = 1e-3`. There a pure Lorentzian window spans
+    ±318 FWHM (k = 1/(π·tol)), and the mean window is 38 % of the pattern on
+    bigcell at 120°. That makes Layer 1's misfit evaluation
+    O(n_refl·n_points): one `evaluate` at 57 500 points (a 0.002° step) took
+    5.8 s and 665 MB, against 0.55 s and 54 MB at 2e-2.
+  - *Fix order.* The strain solve's cost is the dense `gelsd`, whatever the
+    windows: split it into overlap clusters, scaling each cluster's rcond to
+    the global largest singular value so it reproduces the global cut. That
+    only regroups arithmetic. Narrowing the misfit twin's windows (an
+    O(FWHM) core plus an analytic or coarse-grid Lorentzian tail) is the
+    second fix, and the one that also makes a 1e-3 strain design sparse. The
+    tail change moves numbers, so it needs a ruling under DESIGN-RULES
+    Rule 5 *Arithmetic accuracy*.
+  - *The guard* (revised 2026-12-08). The fix lands with a count row beside
+    the ones already in `tests/test_report_cost.py`, in WP-2347's form: the
+    widest dense solve in `_strain_errors` is no wider than the largest
+    overlap cluster, read off `_counting_lstsq`'s operand shapes, and the row
+    is shown failing on the unfixed tree. The existing row
+    `test_a_phase_above_the_floor_still_takes_every_gauss_newton_step`
+    selects full-height solves, so the fix rewrites it. The windows have a
+    count too: the total of window points, frozen at compile, bounded by a
+    multiple of the summed FWHM once Rule 5 has given the tail's tolerance.
+    WP-2347's bench ladder (`bench_refinement.py --session --sweep`) is
+    where the report's seconds against the fit's are read at size, before
+    and after.
+
+- **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
+  `report/strain.py::_components` takes each line's Bragg angle off
+  `model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase
+  peak equation reading `wavelength` binds 2·d·sinθ off that θ, so the report evaluates
+  it at the compile-time λ too. On a fit with λ refined, the report's widths would then
+  differ from the forward model's. Not measured: whether the model the report is built
+  from is compiled at the answer, which would make the gap zero, is the first check. It
+  lives in the function this WP's `_strain_errors` work already opens, so it is filed
+  here rather than as a WP of its own.
+
+- **2026-10-11, from the issue triage (#245): the reporter's three paired
+  timings of 2026-09-04 are not carried here.** Neutron CW, neither a
+  March-Dollase nor a Stephens block, 3 292 points: 2.81 s against about
+  0.55 s (5.1×). X-ray, one phase, isotropic broadening, 13 997 points: 2.92 s
+  against 0.80 s (3.65×). X-ray with March-Dollase and a Stephens block,
+  48 001 points: 298.22 s against 5.35 s (55.7×), with another arm at about
+  26× on about 49 000 points. The reporter withdrew "scales with N_points",
+  since the 13 997-point case sits below both others. They suspect the
+  per-reflection texture and strain analysis at every stage, not isolated; a
+  pair differing only in the Stephens block would isolate it. The same comment
+  measured the bracketed `stage_start` to `stage_end` time at 2.36 s of the
+  298.22 s, and says `y_obs`, `y_calc`, background and ticks are filled whether
+  or not `stage_reports` is on. Checked against the tree at 7d9be3cb:
+  `refine.py:4115` still says "≈2.5× the fit", `_strain_errors` is still called
+  first (`report/strain.py:301`), and `references/series.md` in the skill
+  already gives 6.5×.
+
+- **From WP-1341 (2026-10-12): the joint fit waits on this WP for
+  `stage_reports=`.** `MultiHistogramRefinement.fit` declines it, because one
+  rung there is a report per histogram per stage, so the joint trajectory
+  would cost this WP's fixed ~0.36 s times the histogram count. The reason
+  is written in that method's docstring and in `docs/docs/reference/joint.md`. Once the
+  per-report cost is cut, offering it there is a small change on top:
+  `MultiHistogramRefinement.report(h)` already builds one histogram's report,
+  and `_run_plan` has the stage boundary. Those two sentences go when it is
+  offered.
+
+- **2026-12-08, from the issue triage (#2104): on a large low-symmetry pattern
+  one report costs about 60× the fit, and the rungs about 1000×.** The
+  reporter's case is COD 1542181 (Ba₂SiO₄, Pnma, 443 Å³), simulated at
+  0.4137 Å over 1.5-50° at 0.001° (48 500 points, about 2 100 groups). A
+  1.5-3.1 s fit took 100-181 s for one `report()`. The same fit with
+  `stage_reports=True` took 1 626 s, of which `stage_report_seconds` was
+  1 623 s. Under `cProfile` 145 of 157 s were the four `lapack.lstsq` calls in
+  `_strain_errors`, each on a 48 500 × 4 282 design. The reporter's own fits
+  with rungs ran 1-4 h against 2-10 min of stages. They turned the rungs off,
+  and still want one report faster.
+  - *Reproduced at `2ad1d9234`*, on a substitute because COD was unreachable
+    from the sandbox: `tests/data/gsas2_bt1_lamno3.cif` (LaMnO₃, Pnma,
+    243 Å³) through the issue's own synthesis, 48 500 points, 1 175
+    reflections. The fit took 1.3-1.8 s and one report 73-89 s, of which the
+    solves were 59-72 s. `[dev]` venv, darwin arm64, single runs on a shared
+    machine. The scripts are `docs/wp/2348-probe/planted.py` and `chain.py`.
+  - *An overlap-cluster split buys nothing here.* On the same substitute the
+    peak windows chain the pattern: at the fit's window tolerance (2e-2) they
+    form 2 clusters, the larger holding 1 165 of 1 169 reflections, and at
+    1e-3 they form one. The reporter found the same in the solve: the normal
+    matrix AᵀA has two connected components, of 6 and 4 276 columns. So a
+    split into clusters that reproduces the global cut leaves the cost where
+    it is on a dense synchrotron pattern of a low-symmetry phase. Measure that
+    before building any split.
+  - *A route that gives nearly the same step.* The reporter solved the saved
+    designs through sparse AᵀA and Aᵀb and a dense `eigh`, keeping eigenvalues
+    above rcond²·λ_max. That took 11-15 s against 37-53 s per solve, and moved
+    the step by 0.9e-6 to 3.9e-6 relative. Solving each connected component
+    alone did no better (12.5 s). They found no gap at the cut: 254 of 4 282
+    eigenvalues fall under 1e-12 of the largest, and the spectrum runs
+    smoothly through it. So the cut is a regularisation, and its result needs
+    the whole spectrum.
+  - *Who decides.* This WP's 2026-11-02 entry sent any cut that moves a rung
+    number to the maintainer. DESIGN-RULES Rule 5, *Arithmetic accuracy*
+    (ruled 2026-11-19 to 11-27), now settles a speed change: it holds what a
+    user reads to that user's need, read in esd, and Rule 2's pinned-number
+    test does not apply. So the route above is this WP's call, settled in its
+    PR with a blind check.
+  - *Order.* WP-2348 (filed the same day, from #2105) finds that the same
+    solve loses the planted anisotropy as the reflection count grows, and
+    suspects the rcond cut on unequilibrated columns (their norms span about
+    ten decades here). Make the solve right there first, on its planted
+    fixture, and then make it cheaper here. A faster solve is checked against
+    that fixture, which the reporter asked for.
+  - *The cost a caller reads before choosing.* `refine.py`'s `stage_reports`
+    docstring and the skill's `references/series.md` give 4.7-5.7× on NAC.
+    The skill's `references/history.md:30` still gives "≈2.5–2.8× the fit's
+    wall clock" and calls the cost flat per stage, which is the figure the
+    reporter's scripts read. Its line 10 ("The first thing to do with a fit is
+    read the report at every stage") reads as a default for every fit, against
+    the same page's WP-1064 finding that unasked rungs bought no better
+    decisions. None says that the cost grows with the square of the reflection
+    count. Each should name that growth, about four solves of
+    npts × (2·n_group)² per phase per rung, and say to sample rungs on a large
+    cell. In the skill, as a direction without the evidence (Yue's ruling of
+    2026-11-30, `docs/rulings.md`).
+  - *Priority.* A user is now at the wall, which moves this WP's row from P3
+    to P2. PR #2106 makes the same re-rating on WP-2347's audit. The line is
+    left for that PR to change, so the two edits do not conflict.
 
 ## Non-goals
 
@@ -220,67 +365,6 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
-
-- **2026-11-03** (close, PR #1364) — WP-1335 closes as it stands. All
-  seven tasks were done and the acceptance was read as met on 2026-11-02. The
-  one item still named as open, a joint fit's `stage_reports=`, is one of this
-  WP's Non-goals, offered "on top of this WP once the per-report cost is cut
-  far enough". The cut stopped at about a third by the 2026-11-02 settlement, so
-  whether that is far enough was a call, not a task. The texts that said the
-  joint fit waits for this WP to land now say the cut stopped. *2026-11-24,
-  PR #1364 review:* the call is settled, not built (below).
-
-  *Done.* `JointRefinement.fit`'s docstring and the manual's
-  `reference/joint.md` no longer say "until WP-1335 lands". The docstring
-  keeps the #245 figure as the issue's, in the past tense. The page drops
-  its single 0.36 s figure: a report's cost is set by the pattern and its
-  phases, from a fraction of a second on NAC to seconds on 49 000 points,
-  times the pattern count. The `### Inherited` section was consumed and
-  deleted. Its #245 timings are the issue's own record. Its WP-1341 entry is
-  this question. It was forwarded to WP-2028's `### Inherited` on 2026-11-03;
-  2026-11-24 WP-2028's Non-goal states the answer and the note is dropped.
-  The narrative went to `docs/milestones/v1.13.md`.
-
-  *Measured.* Nothing timed, since nothing that runs changed. `[dev]` venv,
-  darwin arm64: the acceptance files with the docs and joint-fit tests
-  (`test_report_apply`, `test_termination_view`, `test_docs_consistency`,
-  `test_docs_versions`, `test_multi_histogram`, `test_joint_report`) gave 192
-  passed. No test was added. Ruff clean, Vale 0 errors. The fast suite was
-  not run, since the branch changes a docstring and prose only.
-  `reader_output`: unchanged (exit 0).
-
-  *Review.* `/code-review high --fix` found eight, no code bug among them,
-  and fixed five. Fixed: the page's "fixed fraction of a second" contradicted
-  the 2.4-2.9 s measured on 49 000 points; WP-2028's Non-goal pointed at a
-  closed WP with no note (forwarded); the docstring named "the last handover
-  entry" in a newest-first log, and quoted 0.36 s in the present tense; the
-  record and the Status line said "a third" and "bit-identical" without the
-  sixth on the #250 shape or the two fits it was checked on. Declined three:
-  the older entries' pointers to `### Inherited` are dated history; this
-  placeholder (filled here); and "the docstring keeps the #245 figure", still
-  true after the fix.
-
-  *Question for the maintainer (answered 2026-11-23: not built, nothing
-  filed; see Next).* Should a joint fit offer
-  `stage_reports=` now, and if so, where does the work live? No open WP owned
-  it: WP-2028's Non-goals gave it to WP-1335, and WP-1335's Non-goals put it
-  on top of this one. Three choices go with building it. (1) Whether the
-  one-third cut is enough. The cost is opt-in and `fit_end` carries
-  `stage_report_seconds`, the two grounds the 2026-11-02 settlement gave for
-  stopping. Against that, a rung is still one report per histogram per
-  stage. (2) The rung shape. `StageReport` has no histogram field, so it is
-  either a list per stage of per-histogram rungs or a new field. (3) Which
-  compile a rung reads. `report(h)` moved off the stage's own compile
-  because Layer 0 read cut peak tails as unmatched peaks (WP-1341). A single
-  fit's rungs do read the stage compile, so a joint rung would carry that
-  artefact after a width stage, or would pay a fresh compile per histogram
-  per stage.
-
-  *Next.* Nothing is filed for a joint fit's `stage_reports=`. It reopens
-  when a user or an agent asks for a joint fit's stage trajectory, under
-  DESIGN-RULES Rule 5, Direction (nothing is built before a case needs it);
-  WP-2028's Non-goal says the same. If it reopens, the build starts from
-  `JointRefinement.report(h)` and `_run_plan`'s stage boundary.
 
 - **2026-11-02** (rulings, PR #1349) — The stage reports' cost is not
   cut further. The two cuts left were fewer Gauss-Newton steps in the
