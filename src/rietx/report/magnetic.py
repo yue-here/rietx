@@ -966,11 +966,14 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
     for c in groups:
         number = (f"{c.magnitude:.3g} ± {c.esd:.3g} μ_B" if c.esd is not None
                   else f"{c.magnitude:.3g} μ_B")
-        why = (f"at the floor of {MOMENT_FLOOR_MU_B:g} μ_B"
-               if c.magnitude <= MOMENT_FLOOR_MU_B
-               else f"and holding it at zero raises chi2 by only "
-                    f"{c.null.delta:.3g} × chi2_red × f^2, not past "
-                    f"{COSITED_SUPPORT_DELTA_CHI2:g}")
+        if c.magnitude <= MOMENT_FLOOR_MU_B:
+            why = f"at the floor of {MOMENT_FLOOR_MU_B:g} μ_B"
+        elif c.null is not None and c.null.delta is not None:
+            why = (f"and holding it at zero raises chi2 by only "
+                   f"{c.null.delta:.3g} × chi2_red × f^2, not past "
+                   f"{COSITED_SUPPORT_DELTA_CHI2:g}")
+        else:   # a verdict not read on a refit (none is built so); say what it is
+            why = "not supported"
         parts.append(f"{' and '.join(c.paths)} share one position, whose moment "
                      f"|Σ occ·m| is {number}, {why}")
         if c.esd is not None and c.esd > 0.0:
