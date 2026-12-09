@@ -27,3 +27,6 @@ for i, q in enumerate(d["none"]["qpa"]):
         nm, w, e = d[n]["qpa"][i]
         row.append(f"{100*w:6.2f}({100*e:.2f}) {((w-base[nm])/e):5.1f}")
     print(q[0].ljust(10), *row)
+print("scale: (fit / truth - 1) in %")
+for p in [p for p in paths if p.endswith(".scale")]:
+    print(p.ljust(34), *[f"{100 * (d[n][p][0] / d[n][p][2] - 1):12.2f}" for n in names])

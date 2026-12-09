@@ -96,35 +96,37 @@ line). FullProf: not checked.
 
 ### Measured: the intensity case (2026-12-09)
 
-Scripts and tables in `docs/wp/2351-measure/` (`results.txt`); synthetic data only, `[dev]`
-venv, darwin/arm64. A three-phase mixture (corundum, zincite at 2.3 wt %, fluorite) on a
-Cu Kα Bragg-Brentano preset, 10-130° 2θ in 0.02° steps, peaks near 20 000 counts. The line
-was convolved numerically with the truncated exponential above, then fitted without one.
-Five tails: m = −0.1, −0.3 and −0.6° (constant), −0.5·sin 2θ (transparency-like) and
-−0.175/sin θ (footprint-like, about the reporter's b·F range). The m = −0.6° tail raises Rwp
-from 4.4 % to 11.7 %, the reporter's 2.5-fold ratio, so it is the realistic size. Each
-number below is a fit's offset from the drawn truth in that fit's own esd. The esds carry
-the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.9.
+Scripts and tables in `docs/wp/2351-measure/` (`results.txt`, every row reproduced by the
+committed scripts); synthetic data only, `[dev]` venv, darwin/arm64. A three-phase mixture
+(corundum, zincite at 2.3 wt %, fluorite) on a Cu Kα Bragg-Brentano preset, 10-130° 2θ in
+0.02° steps, peaks near 20 000 counts. The line was convolved numerically with the truncated
+exponential above, each point spreading its intensity over its own tail so the area is kept,
+then fitted without one. Every fit starts from the drawn values, so a bias here is the offset
+of the minimum nearest the truth. Five tails: m = −0.1, −0.3 and −0.6° (constant),
+−0.5·sin 2θ (transparency-like) and −0.175/sin θ (footprint-like, about the reporter's b·F
+range). The m = −0.6° tail raises Rwp from 4.4 % to 11.7 %, the reporter's 2.5-fold ratio,
+so it is the realistic size. Three runs, each with all five tails: `mccusker_structural` at
+noise seeds 11 and 12, and `lab_bragg_brentano` at seed 11. Each number below is a fit's
+offset from the drawn truth in that fit's own esd, unless it is a percentage. The esds carry
+the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.8.
 
 - **Weight fractions: no bias.** Every phase within 1.1 esd of the untailed fit, in all
-  three runs in `results.txt`; the 2.3 wt % trace phase included. The runs are
-  `mccusker_structural` at seed 11 (four tails; it predates the 1/sin θ case) and at
-  seed 12 (all five), and `lab_bragg_brentano` at seed 11 (all five).
-- **Biso: no bias.** Every site within 1.5 esd in the tailed fits (`mccusker_structural`,
-  seeds 11 and 12); the untailed fit itself sits up to 1.7 esd off by noise alone.
-- **Scale: biased only when Biso is held.** With Biso free, within 1.5 esd. Under
-  `lab_bragg_brentano`, which holds Biso, every phase's scale rises by up to 7 % (up to
-  7 esd) for the tails from m = −0.3° up. It rises by about the same factor for each
-  phase, so the fractions do not move.
+  three runs; the 2.3 wt % trace phase included.
+- **Biso: no bias.** Every site within 1.4 esd in the tailed fits (`mccusker_structural`);
+  the untailed fit itself sits up to 1.7 esd off by noise alone.
+- **Scale: biased only when Biso is held.** With Biso free, within 1.5 esd (up to −4.4 %
+  under the largest tail). Under `lab_bragg_brentano`, which holds Biso, the scales rise
+  3-7 % for the m = −0.3° and larger tails and 1-2 % for the footprint-like one, up to
+  7 esd. All three phases rise within 1.6 % of each other, so the fractions do not move.
 - **Cell: biased only when the shift model lacks the tail's angle shape.** The tail moves
   each line's centroid. Zero alone absorbs a constant tail (cells within 2.5 esd) but not
   an angle-dependent one. Under the sin 2θ and 1/sin θ tails, corundum's and fluorite's
-  cells sit 6.5-14 esd off, and zincite's up to 2.8 esd. Freeing the
-  displacement as well (`lab_bragg_brentano`) brings every cell within 2.1 esd.
+  cells sit 6.4-14.5 esd off, and zincite's up to 2.8 esd. Freeing the displacement as
+  well (`lab_bragg_brentano`) brings every cell within 2.1 esd.
 - **Pawley intensities: a weak line just below a strong one moves.** 80 reflections at
-  20-130°. Isolated ones stay within 2.3 esd, overlapped pairs (closer than 0.15°) within
-  2.1. Of the 7 weak lines within 0.6° below a line five times stronger, 1 or 2 move by
-  3.4-3.5 esd under the constant tails, and none under the footprint-like one.
+  20-130°, seed 11. Isolated ones stay within 2.4 esd, overlapped pairs (closer than 0.15°)
+  within 2.1. Of the 7 weak lines within 0.6° below a line five times stronger, 1 or 2 move
+  by 3.4-3.5 esd under the constant tails, and none under the footprint-like one.
 
 So the Rule 4 stop condition does not fire cleanly. Phase fractions and Biso are safe. An
 absolute scale, a cell under a zero-only shift model, and a weak line below a strong one
@@ -197,13 +199,20 @@ WP-2155 lands.
   affected" holds for those. It does move three things past their esds: a weak line just
   below a strong one in a Pawley fit (3.4-3.5 esd), an absolute scale when Biso is held
   (up to 7 %), and the cells when only the zero shift is free and the tail length varies
-  with angle (up to 14 esd). rietx already has a remedy for the last two. Nothing short of the
-  tail fixes the first. Numbers in Context § Measured; nothing was built.
+  with angle (up to 14.5 esd). rietx already has a remedy for the last two. Nothing short
+  of the tail fixes the first. Numbers in Context § Measured; nothing was built.
 
   *Done.* The intensity measurement (`docs/wp/2351-measure/`, synthetic only) and the
   practice survey (`docs/practice.md` § A one-sided tail on a constant-wavelength line).
-  *Measured.* `[dev]` venv, darwin/arm64. Five or six Rietveld fits per plan and seed
-  (`mccusker_structural` seed 11 predates the 1/sin θ case), four Pawley fits per range; each fit 10-60 s. The reporter's harness, run locally with its adapter
+  *Review.* `/code-review high --fix` found six things. Three WP-text fixes were applied
+  (coverage named, the cell range corrected, C2 and circles glossed). It also found that
+  the first drawing script lost or gained area where the tail length varied with angle
+  (up to 2.3 % at 12° under the 1/sin θ tail). I fixed it (each point now spreads over its
+  own tail) and reran every fit from the committed scripts; no conclusion moved. Its
+  missing scale percentages are now in `results.txt`, and the fits' start at the truth is
+  stated in Context.
+  *Measured.* `[dev]` venv, darwin/arm64. Three Rietveld runs of six fits each and four
+  Pawley fits; each fit 10-60 s. The reporter's harness, run locally with its adapter
   untouched: the C0 baseline passes, and every C1-C3 test is xfail, as nothing is built.
   `tests.reader_output`: exit 0, unchanged against main. *Not run.* The fast suite: this
   branch changes no code and no test (docs and a measurement directory). *Gotchas.*

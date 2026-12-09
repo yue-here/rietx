@@ -42,23 +42,27 @@ def evaluate(s, ins, tt):
 
 def tail(tt_fine, y_fine, m_of):
     """Convolve a unit-area truncated exponential, K(t) ~ exp(ln(0.001) t/|m|)
-    on 0 <= t <= |m|.  m < 0 moves intensity from a peak at p to p - t."""
+    on 0 <= t <= |m|.  m < 0 moves intensity from a point at p to p - t.
+
+    Each source point spreads its own intensity over its own tail, with m read
+    at the source, so the area is conserved where m varies with angle."""
     step = tt_fine[1] - tt_fine[0]
-    out = np.empty_like(y_fine)
+    out = np.zeros_like(y_fine)
     m = m_of(tt_fine)
-    for i in range(len(tt_fine)):
-        mi = m[i]
-        n = int(np.ceil(abs(mi) / step))
+    for j in range(len(tt_fine)):
+        mj = m[j]
+        n = int(np.ceil(abs(mj) / step))
         if n == 0:
-            out[i] = y_fine[i]
+            out[j] += y_fine[j]
             continue
         t = np.arange(n + 1) * step
-        k = np.exp(LN * t / abs(mi))
+        k = np.exp(LN * t / abs(mj))
         k[0] *= 0.5
         k[-1] *= 0.5
-        j = i + np.arange(n + 1) * (1 if mi < 0 else -1)
-        ok = (j >= 0) & (j < len(y_fine))
-        out[i] = np.dot(k[ok], y_fine[j[ok]]) / k.sum()
+        k /= k.sum()
+        i = j + np.arange(n + 1) * (-1 if mj < 0 else 1)
+        ok = (i >= 0) & (i < len(y_fine))
+        np.add.at(out, i[ok], k[ok] * y_fine[j])
     return out
 
 

@@ -1,6 +1,7 @@
 # WP-2351 intensity case: synthetic patterns, seeded Poisson noise.
 # [dev] venv, darwin/arm64, 2026-12-09. Tail drawn by numerical convolution (draw.py),
-# fitted without one. Columns are the tail cases; m is the signed extent in deg 2theta.
+# fitted without one, every fit started from the drawn values.
+# Columns are the tail cases; m is the signed extent in deg 2theta.
 
 ## fit_mccusker_structural_11   (fit.py <plan> <seed>, then table.py <json>)
 case           status rwp gof infl
@@ -9,32 +10,37 @@ m=-0.1         converged 0.0456 1.05 1.15
 m=-0.3         converged 0.0763 1.75 1.81
 m=-0.6         converged 0.1168 2.67 2.52
 m=-0.5sin2t    converged 0.0934 2.14 2.20
+m=-0.175/sin   converged 0.1237 2.83 2.84
 
-(fit - truth)/esd                          none       m=-0.1       m=-0.3       m=-0.6  m=-0.5sin2t
-instrument.zero_shift                      -0.2        -99.6        -80.5        -53.3        -43.4
-phases.0.atoms.0.biso                       1.7          1.3         -0.5         -0.8         -1.1
-phases.0.atoms.0.dof.0                      0.1          0.2         -0.2         -0.0         -0.2
-phases.0.atoms.1.biso                      -0.2         -0.6         -0.6         -0.4         -0.5
-phases.0.atoms.1.dof.0                      0.0         -0.7         -0.7         -0.4         -0.4
-phases.0.cell.a                            -0.6          0.2         -2.0         -2.3         10.6
-phases.0.cell.c                            -0.2         -0.2         -0.9         -0.8          6.6
-phases.0.scale                              0.4          0.5          0.0         -1.4         -1.2
-phases.1.atoms.0.biso                      -0.0          1.0          0.2         -0.5         -0.7
-phases.1.atoms.0.dof.0                        -            -            -            -            -
-phases.1.atoms.1.biso                       1.0         -0.2          0.2         -0.2         -0.3
-phases.1.atoms.1.dof.0                        -            -            -            -            -
-phases.1.cell.a                            -0.1         -1.0         -0.5         -0.9          2.5
-phases.1.cell.c                            -0.4          1.6         -1.6         -1.0          0.7
-phases.1.scale                              0.3          0.8          0.1         -0.7         -0.3
-phases.2.atoms.0.biso                       0.2          0.0         -0.4         -0.6         -0.7
-phases.2.atoms.1.biso                       0.2          0.4          0.0         -0.1         -0.0
-phases.2.cell.a                            -0.2         -0.1         -1.0         -2.2          9.5
-phases.2.cell.c                            -0.2         -0.1         -1.0         -2.2          9.5
-phases.2.scale                             -1.0          0.2         -0.3         -1.0         -0.8
+(fit - truth)/esd                          none       m=-0.1       m=-0.3       m=-0.6  m=-0.5sin2t m=-0.175/sin
+instrument.zero_shift                      -0.2        -99.6        -80.5        -53.3        -43.5        -50.7
+phases.0.atoms.0.biso                       1.7          1.3         -0.5         -0.8         -1.2          0.1
+phases.0.atoms.0.dof.0                      0.1          0.2         -0.2         -0.0         -0.1          0.9
+phases.0.atoms.1.biso                      -0.2         -0.6         -0.6         -0.4         -0.6         -0.4
+phases.0.atoms.1.dof.0                      0.0         -0.7         -0.7         -0.4         -0.3          0.8
+phases.0.cell.a                            -0.6          0.2         -2.0         -2.3         10.5        -14.1
+phases.0.cell.c                            -0.2         -0.2         -0.9         -0.8          6.5         -8.6
+phases.0.scale                              0.4          0.5          0.0         -1.4         -1.2         -0.9
+phases.1.atoms.0.biso                      -0.0          1.0          0.2         -0.5         -0.7          0.2
+phases.1.atoms.0.dof.0                        -            -            -            -            -            -
+phases.1.atoms.1.biso                       1.0         -0.2          0.2         -0.2         -0.1          0.0
+phases.1.atoms.1.dof.0                        -            -            -            -            -            -
+phases.1.cell.a                            -0.1         -1.0         -0.5         -0.9          2.5         -2.8
+phases.1.cell.c                            -0.4          1.6         -1.6         -1.0          0.8         -2.2
+phases.1.scale                              0.3          0.8          0.1         -0.7         -0.3         -0.3
+phases.2.atoms.0.biso                       0.2          0.0         -0.4         -0.6         -0.6         -0.3
+phases.2.atoms.1.biso                       0.2          0.4          0.0         -0.1         -0.1         -0.2
+phases.2.cell.a                            -0.2         -0.1         -1.0         -2.2          9.4        -12.5
+phases.2.cell.c                            -0.2         -0.1         -1.0         -2.2          9.4        -12.5
+phases.2.scale                             -1.0          0.2         -0.3         -1.0         -0.8         -1.4
 weight fraction (wt%) and esd; shift vs case none in its esd
-corundum    78.50(0.06)   0.0  78.44(0.07)  -0.9  78.48(0.18)  -0.2  78.50(0.39)  -0.0  78.44(0.27)  -0.2
-zincite      2.35(0.02)   0.0   2.36(0.02)   0.4   2.35(0.07)   0.1   2.28(0.14)  -0.4   2.34(0.10)  -0.1
-fluorite    19.15(0.06)   0.0  19.20(0.06)   0.8  19.17(0.16)   0.1  19.22(0.36)   0.2  19.22(0.25)   0.3
+corundum    78.50(0.06)   0.0  78.44(0.07)  -0.9  78.48(0.18)  -0.2  78.50(0.39)  -0.0  78.43(0.27)  -0.3  78.71(0.45)   0.5
+zincite      2.35(0.02)   0.0   2.36(0.02)   0.4   2.35(0.07)   0.1   2.28(0.14)  -0.4   2.34(0.10)  -0.0   2.34(0.17)  -0.0
+fluorite    19.15(0.06)   0.0  19.20(0.06)   0.8  19.17(0.16)   0.1  19.22(0.36)   0.2  19.23(0.25)   0.3  18.95(0.42)  -0.5
+scale: (fit / truth - 1) in %
+phases.0.scale                             0.08         0.12         0.00        -2.03        -1.23        -1.62
+phases.1.scale                             0.26         0.77         0.39        -4.38        -1.10        -1.94
+phases.2.scale                            -0.32         0.06        -0.25        -2.07        -1.13        -3.30
 
 ## fit_mccusker_structural_12   (fit.py <plan> <seed>, then table.py <json>)
 case           status rwp gof infl
@@ -42,34 +48,38 @@ none           converged 0.0445 1.02 1.15
 m=-0.1         converged 0.0458 1.05 1.17
 m=-0.3         converged 0.0775 1.78 1.83
 m=-0.6         converged 0.1169 2.68 2.50
-m=-0.5sin2t    converged 0.0941 2.16 2.25
-m=-0.175/sin   converged 0.1239 2.84 2.83
+m=-0.5sin2t    converged 0.0946 2.17 2.26
+m=-0.175/sin   converged 0.1233 2.82 2.80
 
 (fit - truth)/esd                          none       m=-0.1       m=-0.3       m=-0.6  m=-0.5sin2t m=-0.175/sin
-instrument.zero_shift                      -0.8        -99.1        -77.6        -53.6        -42.3        -50.9
-phases.0.atoms.0.biso                       0.7          0.3         -0.8         -1.0         -1.5         -0.0
-phases.0.atoms.0.dof.0                      0.3         -0.0          0.1          0.2         -0.1          0.9
+instrument.zero_shift                      -0.8        -99.1        -77.6        -53.6        -41.9        -51.7
+phases.0.atoms.0.biso                       0.7          0.3         -0.8         -1.0         -1.4         -0.2
+phases.0.atoms.0.dof.0                      0.3         -0.0          0.1          0.2         -0.1          0.7
 phases.0.atoms.1.biso                      -0.1         -0.1         -0.9         -0.7         -0.5         -0.5
-phases.0.atoms.1.dof.0                     -1.9         -2.1         -1.4         -0.7         -0.7          0.5
-phases.0.cell.a                            -0.3         -0.4         -1.2         -2.5         10.2        -14.4
-phases.0.cell.c                            -0.0          0.8         -0.6         -0.7          6.5         -8.3
-phases.0.scale                              0.7          1.1         -0.2         -1.4         -1.2         -0.8
-phases.1.atoms.0.biso                      -1.0         -0.6         -0.2         -0.5         -1.0         -0.0
+phases.0.atoms.1.dof.0                     -1.9         -2.1         -1.4         -0.7         -0.7          0.6
+phases.0.cell.a                            -0.3         -0.4         -1.2         -2.5         10.1        -14.5
+phases.0.cell.c                            -0.0          0.8         -0.6         -0.7          6.4         -8.7
+phases.0.scale                              0.7          1.1         -0.2         -1.4         -1.1         -1.1
+phases.1.atoms.0.biso                      -1.0         -0.6         -0.2         -0.5         -0.9          0.1
 phases.1.atoms.0.dof.0                        -            -            -            -            -            -
-phases.1.atoms.1.biso                       1.4          1.2          0.2         -0.1         -0.0          0.1
+phases.1.atoms.1.biso                       1.4          1.2          0.2         -0.1         -0.1          0.2
 phases.1.atoms.1.dof.0                        -            -            -            -            -            -
-phases.1.cell.a                            -1.1         -0.8         -0.6         -0.8          2.0         -2.8
-phases.1.cell.c                             0.0          0.3         -0.8         -0.9          1.3         -2.2
-phases.1.scale                             -1.2         -0.6         -0.3         -0.6         -0.6         -0.5
-phases.2.atoms.0.biso                       0.4          0.2         -0.3         -0.7         -0.8         -0.4
-phases.2.atoms.1.biso                      -1.5         -0.7         -0.6         -0.2         -0.4         -0.4
-phases.2.cell.a                            -1.2         -0.3         -0.6         -2.0          9.0        -12.5
-phases.2.cell.c                            -1.2         -0.3         -0.6         -2.0          9.0        -12.5
-phases.2.scale                             -0.9         -0.2         -0.2         -1.2         -1.0         -1.4
+phases.1.cell.a                            -1.1         -0.8         -0.6         -0.8          1.9         -2.8
+phases.1.cell.c                             0.0          0.3         -0.8         -0.9          1.0         -2.3
+phases.1.scale                             -1.2         -0.6         -0.3         -0.6         -0.5         -0.4
+phases.2.atoms.0.biso                       0.4          0.2         -0.3         -0.7         -0.7         -0.4
+phases.2.atoms.1.biso                      -1.5         -0.7         -0.6         -0.2         -0.4         -0.6
+phases.2.cell.a                            -1.2         -0.3         -0.6         -2.0          8.9        -12.8
+phases.2.cell.c                            -1.2         -0.3         -0.6         -2.0          8.9        -12.8
+phases.2.scale                             -0.9         -0.2         -0.2         -1.2         -0.9         -1.5
 weight fraction (wt%) and esd; shift vs case none in its esd
-corundum    78.54(0.06)   0.0  78.51(0.07)  -0.3  78.47(0.18)  -0.4  78.53(0.39)  -0.0  78.49(0.27)  -0.2  78.77(0.45)   0.5
-zincite      2.31(0.02)   0.0   2.32(0.02)   0.4   2.32(0.07)   0.2   2.30(0.14)  -0.1   2.31(0.10)   0.0   2.30(0.17)  -0.1
-fluorite    19.15(0.06)   0.0  19.16(0.06)   0.2  19.21(0.17)   0.3  19.17(0.36)   0.1  19.20(0.26)   0.2  18.93(0.42)  -0.5
+corundum    78.54(0.06)   0.0  78.51(0.07)  -0.3  78.47(0.18)  -0.4  78.53(0.39)  -0.0  78.49(0.28)  -0.2  78.72(0.45)   0.4
+zincite      2.31(0.02)   0.0   2.32(0.02)   0.4   2.32(0.07)   0.2   2.30(0.14)  -0.1   2.31(0.10)   0.0   2.33(0.17)   0.1
+fluorite    19.15(0.06)   0.0  19.16(0.06)   0.2  19.21(0.17)   0.3  19.17(0.36)   0.1  19.19(0.26)   0.2  18.96(0.41)  -0.5
+scale: (fit / truth - 1) in %
+phases.0.scale                             0.16         0.27        -0.14        -2.08        -1.17        -1.82
+phases.1.scale                            -1.16        -0.60        -0.95        -3.91        -2.28        -2.68
+phases.2.scale                            -0.28        -0.09        -0.21        -2.41        -1.33        -3.49
 
 ## fit_lab_bragg_brentano_11   (fit.py <plan> <seed>, then table.py <json>)
 case           status rwp gof infl
@@ -77,56 +87,35 @@ none           converged 0.0443 1.01 1.15
 m=-0.1         converged 0.0454 1.04 1.15
 m=-0.3         converged 0.0739 1.69 1.81
 m=-0.6         converged 0.1139 2.61 2.59
-m=-0.5sin2t    converged 0.0897 2.05 2.19
-m=-0.175/sin   converged 0.0827 1.89 2.28
+m=-0.5sin2t    converged 0.0901 2.06 2.22
+m=-0.175/sin   converged 0.0822 1.88 2.29
 
 (fit - truth)/esd                          none       m=-0.1       m=-0.3       m=-0.6  m=-0.5sin2t m=-0.175/sin
-instrument.geometry.sample_displacement         -0.5         -2.2         -0.2          1.8         -2.6         -1.0
-instrument.zero_shift                      -0.5         -3.7         -1.2          1.2         -3.2         -1.0
-phases.0.cell.a                            -0.5         -1.6          0.8          2.0         -1.2          1.6
-phases.0.cell.c                            -0.5         -1.7          0.8          2.1         -1.2          1.7
-phases.0.scale                             -1.3          2.4          7.2          4.5          7.1          2.8
-phases.1.cell.a                            -0.5         -2.0          0.6          1.5         -1.2          1.4
-phases.1.cell.c                            -0.7         -0.4         -0.2          1.1         -1.5          0.7
-phases.1.scale                              0.0          0.6          1.9          1.3          2.5          0.5
-phases.2.cell.a                            -0.5         -1.7          0.8          2.0         -1.3          1.7
-phases.2.cell.c                            -0.5         -1.7          0.8          2.0         -1.3          1.7
-phases.2.scale                             -1.9          2.0          5.0          3.5          5.2          1.8
+instrument.geometry.sample_displacement         -0.5         -2.2         -0.2          1.8         -2.6         -0.8
+instrument.zero_shift                      -0.5         -3.7         -1.2          1.2         -3.2         -0.8
+phases.0.cell.a                            -0.5         -1.6          0.8          2.0         -1.3          1.8
+phases.0.cell.c                            -0.5         -1.7          0.8          2.1         -1.3          1.8
+phases.0.scale                             -1.3          2.4          7.2          4.5          6.6          2.8
+phases.1.cell.a                            -0.5         -2.0          0.6          1.5         -1.2          1.5
+phases.1.cell.c                            -0.7         -0.4         -0.2          1.1         -1.5          1.1
+phases.1.scale                              0.0          0.6          1.9          1.3          2.5          0.4
+phases.2.cell.a                            -0.5         -1.7          0.8          2.0         -1.4          1.9
+phases.2.cell.c                            -0.5         -1.7          0.8          2.0         -1.4          1.9
+phases.2.scale                             -1.9          2.0          5.0          3.5          4.9          1.7
 weight fraction (wt%) and esd; shift vs case none in its esd
-corundum    78.47(0.04)   0.0  78.44(0.04)  -0.8  78.52(0.11)   0.4  78.54(0.25)   0.3  78.49(0.16)   0.1  78.52(0.16)   0.3
-zincite      2.35(0.01)   0.0   2.34(0.01)  -0.6   2.33(0.04)  -0.6   2.31(0.09)  -0.5   2.35(0.06)   0.1   2.32(0.06)  -0.5
-fluorite    19.18(0.04)   0.0  19.22(0.04)   1.1  19.16(0.10)  -0.2  19.15(0.23)  -0.1  19.16(0.15)  -0.2  19.16(0.15)  -0.1
+corundum    78.47(0.04)   0.0  78.44(0.04)  -0.8  78.52(0.11)   0.4  78.54(0.25)   0.3  78.48(0.17)   0.0  78.55(0.15)   0.5
+zincite      2.35(0.01)   0.0   2.34(0.01)  -0.6   2.33(0.04)  -0.6   2.31(0.09)  -0.5   2.36(0.06)   0.2   2.31(0.05)  -0.6
+fluorite    19.18(0.04)   0.0  19.22(0.04)   1.1  19.16(0.10)  -0.2  19.15(0.23)  -0.1  19.16(0.16)  -0.1  19.14(0.15)  -0.3
+scale: (fit / truth - 1) in %
+phases.0.scale                            -0.24         0.45         3.95         6.96         5.81         2.22
+phases.1.scale                             0.02         0.38         3.23         5.31         6.55         0.98
+phases.2.scale                            -0.45         0.50         3.54         6.47         5.47         1.67
 
-## Pawley, 20-80 deg (pawley.py with LIM = (20, 80)), seed 11
-none converged rwp 0.0389 infl 1.16 ['PATTERN_UNDERSAMPLED', 'PAWLEY_OFF_DATA_RIDGED', 'SPACE_GROUP_SETTING_ASSUMED']
-m=-0.3 converged rwp 0.0841 infl 1.88 ['PAWLEY_OFF_DATA_RIDGED', 'SPACE_GROUP_SETTING_ASSUMED']
-m=-0.6 converged rwp 0.1331 infl 2.62 ['PAWLEY_OFF_DATA_RIDGED', 'SPACE_GROUP_SETTING_ASSUMED']
-m=-0.175/sin converged rwp 0.1255 infl 2.70 ['PAWLEY_OFF_DATA_RIDGED', 'SPACE_GROUP_SETTING_ASSUMED']
-n reflections with finite esd: 37
-
-m=-0.3: (I_tail - I_none)/esd_tail
-  isolated           n= 32  median    0.1  max|z|    0.8  n(|z|>3) 0
-  overlapped         n=  2  median    0.0  max|z|    1.1  n(|z|>3) 0
-  weak-below-strong  n=  3  median    1.6  max|z|    3.1  n(|z|>3) 1
-  relative change: median 0.36 %  5-95 % -12.37 .. 16.84 %
-
-m=-0.6: (I_tail - I_none)/esd_tail
-  isolated           n= 32  median   -0.2  max|z|    1.1  n(|z|>3) 0
-  overlapped         n=  2  median   -1.1  max|z|    1.9  n(|z|>3) 0
-  weak-below-strong  n=  3  median    2.8  max|z|    3.1  n(|z|>3) 1
-  relative change: median -1.50 %  5-95 % -23.14 .. 126.41 %
-
-m=-0.175/sin: (I_tail - I_none)/esd_tail
-  isolated           n= 32  median   -0.1  max|z|    1.2  n(|z|>3) 0
-  overlapped         n=  2  median   -0.1  max|z|    0.9  n(|z|>3) 0
-  weak-below-strong  n=  3  median    1.2  max|z|    2.0  n(|z|>3) 0
-  relative change: median -0.46 %  5-95 % -11.24 .. 32.70 %
-
-## Pawley, 20-130 deg (pawley.py as committed), seed 11
+## Pawley, 20-130 deg, seed 11   (pawley.py, then pawley_table.py <json>)
 none converged rwp 0.0433 infl 1.14 ['PATTERN_UNDERSAMPLED', 'PAWLEY_OVERLAP_UNRESOLVED', 'SPACE_GROUP_SETTING_ASSUMED']
 m=-0.3 converged rwp 0.0772 infl 1.80 ['PAWLEY_OVERLAP_UNRESOLVED', 'SPACE_GROUP_SETTING_ASSUMED']
 m=-0.6 converged rwp 0.1176 infl 2.52 ['PAWLEY_OVERLAP_UNRESOLVED', 'SPACE_GROUP_SETTING_ASSUMED']
-m=-0.175/sin converged rwp 0.1256 infl 2.90 ['PAWLEY_OVERLAP_UNRESOLVED', 'SPACE_GROUP_SETTING_ASSUMED']
+m=-0.175/sin converged rwp 0.1259 infl 2.88 ['PAWLEY_OVERLAP_UNRESOLVED', 'SPACE_GROUP_SETTING_ASSUMED']
 n reflections with finite esd: 80
 
 m=-0.3: (I_tail - I_none)/esd_tail
@@ -142,7 +131,7 @@ m=-0.6: (I_tail - I_none)/esd_tail
   relative change: median 1.74 %  5-95 % -25.91 .. 101.08 %
 
 m=-0.175/sin: (I_tail - I_none)/esd_tail
-  isolated           n= 66  median   -0.1  max|z|    2.3  n(|z|>3) 0
-  overlapped         n=  7  median   -0.0  max|z|    0.5  n(|z|>3) 0
-  weak-below-strong  n=  7  median    0.4  max|z|    0.6  n(|z|>3) 0
-  relative change: median -0.61 %  5-95 % -19.15 .. 53.85 %
+  isolated           n= 66  median   -0.1  max|z|    2.4  n(|z|>3) 0
+  overlapped         n=  7  median   -0.0  max|z|    0.4  n(|z|>3) 0
+  weak-below-strong  n=  7  median    0.3  max|z|    0.5  n(|z|>3) 0
+  relative change: median -1.01 %  5-95 % -21.50 .. 43.44 %
