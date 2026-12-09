@@ -89,11 +89,15 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 
 ## Tasks
 
-- [ ] Reproduce on a synthetic fixture the tree can hold: narrow lines on a pedestal and a
+- [x] Reproduce on a synthetic fixture the tree can hold: narrow lines on a pedestal and a
       held blank, Le Bail from a Lorentzian-heavy start and from a held profile. Record
       Rwp per pass, the background at each pass, and the extracted intensity where no
-      reflection lies.
-- [ ] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
+      reflection lies. *`tests/test_lebail_false_minimum.py`; the lines had to be broad
+      and Lorentzian-rich, as on the reporter's pattern, before it reproduced (2026-12-09
+      entry).*
+- [x] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
+      *Confirmed in part (2026-12-09 entry): the tails take the pedestal, but nothing
+      lands where no reflection lies.*
 - [ ] Measure options 1 and 3 on the fixture and on the reporter's A1 and A2, run
       locally: Rwp against A0, the extra cost in fit time, and every golden that moves.
 - [ ] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
