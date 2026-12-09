@@ -126,7 +126,7 @@ in at least one group per crystal system for the orbit.
 - [x] The orbit ceiling row, shown failing on the loop.
 - [x] The vectorised orbit, with `SiteOrbit` equal on general and special
   positions. `stabilizer_rotations` reads `_snapped_stabilizer`.
-- [ ] The high-symmetry rung and the before and after (read, table build,
+- [x] The high-symmetry rung and the before and after (read, table build,
   compile) in the handover entry.
 - [ ] Tests: the two guard rows and the two equality sweeps. Quote the fast
   selection's count move (+N) and the ceiling row's serial seconds.
