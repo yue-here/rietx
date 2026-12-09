@@ -129,6 +129,8 @@ _SCALE_PATH = re.compile(r"^phases\.(\d+)\.scale$")
 #: a phase's peak-equation coefficient (WP-2107); the instrument's ride the
 #: scalar chain, since a phase equation's ``two_theta`` reads their shift
 _PEQ_PATH = re.compile(r"^phases\.(\d+)\.peak_equations\.\d+\.\w+$")
+#: a coefficient of the instrument's shift equation (WP-2155)
+_INST_PEQ_PATH = re.compile(r"^instrument\.peak_equations\.\d+\.\w+$")
 
 #: Residual evaluations per accepted iteration that TRF's budget must allow
 #: for, so that a run genuinely needing ``max_iter`` iterations is never cut
@@ -2241,6 +2243,38 @@ def _peak_equation_column(model: CompiledModel, bases: DerivativeBases,
     return _accumulate(len(model.tt), [(lay, terms)])
 
 
+def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
+                                values: dict[str, float],
+                                path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient of the instrument's shift equation, exact
+    (WP-2155).
+
+    :meth:`~rietx.model.forward.CompiledModel.instrument_equation_partials`
+    gives ∂pos/∂c per phase and line, and each phase's position plane
+    carries it onto the pattern, as :func:`_peak_equation_column` carries
+    a phase's own shift.  ``None`` where the partials decline, and the
+    caller then takes the scalar chain.
+    """
+    partials = model.instrument_equation_partials(values, path)
+    if partials is None:
+        return None
+    parts = []
+    for ip, rows in partials.items():
+        pp = bases.planes[ip]
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        d_pos = lay.gather(rows, 0)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(pp.finite, pp.inten * d_pos, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_pos, path, "position")
+            terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
                   which: int) -> np.ndarray:
     """∂y/∂θ_c for S/L (which=8) or H/L (which=9) from the node-FD bases.
@@ -3000,6 +3034,10 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                     and (col := _peak_equation_column(
                         model, get_bases(), values, int(pq.group(1)), path))
                     is not None):
+                J[:n_data, c] = -sqrt_w * col
+            elif (_INST_PEQ_PATH.match(path) and own
+                    and (col := _instrument_equation_column(
+                        model, get_bases(), values, path)) is not None):
                 J[:n_data, c] = -sqrt_w * col
             elif chain_ok(path, extra):
                 chain_cols.append(c)

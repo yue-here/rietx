@@ -115,7 +115,7 @@ which is a fixed input and not a function inside an equation.
 - [x] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
 - [x] Schema: the table type and its five named refusals; `.rxt` rendering through
       `textdoc`; `help.py` entries; the `capabilities()` surface flag.
-- [ ] Forward model and Jacobian: an analytic column for a coefficient inside the table's
+- [x] Forward model and Jacobian: an analytic column for a coefficient inside the table's
       argument, the one-pass nested form included, and a `tests/test_cross_backend.py`
       config.
 - [ ] Save, load and hash: a table survives `save_instrument_profile` →
