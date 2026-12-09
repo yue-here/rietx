@@ -429,3 +429,61 @@ def test_an_old_history_hold_reads_as_a_fixed_setting(data, tmp_path):
     assert reopened.instrument.zero_shift.vary is False
     row = {r.path: r for r in reopened.parameters()}[ZERO]
     assert row.held and row.vary is False
+
+
+# ------------------------------------------------- package trials (task A9)
+def test_a_trial_pin_holds_its_row_alone_and_outranks_a_setting():
+    """A trial pins one row through the table, never through the setting the
+    models carry: the setting a modulus shares with its angles, or one turn
+    direction with the other two, would fix the siblings too.  The caller's
+    tree carries no pin, and a tree built from the trial starts with none."""
+    _, ins = perturbed_models()
+    ref = rx.Refinement(_general_site(True, True, True), ins, history=False)
+    dofs = [f"phases.0.atoms.0.dof.{k}" for k in range(3)]
+    trial = ref._trial(record=False)
+    trial._pin([dofs[0]])
+    free = set(trial._working_table().free_paths)
+    assert dofs[0] not in free and {dofs[1], dofs[2]} <= free
+    # the setting is untouched on both models, and the caller has every DOF
+    assert trial.structure.phases[0].atoms[0].x.vary is True
+    assert set(dofs) <= set(ref._working_table().free_paths)
+    assert ref._pins == () and trial._trial(record=False)._pins == ()
+
+
+def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
+    """A trial honours the settings it copies, so one asked to scan, free or
+    swap a row the caller fixed refuses before any refit, naming
+    ``set_vary``; the caller's tree is as it was."""
+    from rietx.report import compare_rivals, predict_then_verify
+
+    ref = _ref()
+    ref.fit(data, plan=PLAN, telemetry=False)
+    ref.set_vary(ZERO, False)
+    before = (ref.instrument.model_copy(deep=True), list(ref._free_paths))
+    refused = r"fixed by its refine setting \(vary=False\).*set_vary\('instrument.zero_shift', None\)"
+    with pytest.raises(ValueError, match=refused):
+        ref.profile_interval(data, ZERO, max_refits=1)
+    with pytest.raises(ValueError, match=refused):
+        compare_rivals(ref, data, (ZERO, "instrument.geometry.sample_displacement"))
+    with pytest.raises(ValueError, match=refused):
+        predict_then_verify(ref, data, rx.SuggestedAction(
+            kind="refine_zero_shift", confidence=0.9, rationale="test",
+            parameter_paths=[ZERO]))
+    assert (ref.instrument, ref._free_paths) == before
+
+
+def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
+    """Without a history the verify stage ran on the caller's own tree and
+    left it standing on the trial's answer; it runs on a copy now."""
+    from rietx.report import predict_then_verify
+
+    ref = _ref()
+    result = ref.fit(data, plan=PLAN, telemetry=False)
+    before = (ref.structure.model_copy(deep=True),
+              ref.instrument.model_copy(deep=True), list(ref._free_paths))
+    out = predict_then_verify(ref, data, rx.SuggestedAction(
+        kind="refine_biso", confidence=0.9, rationale="test",
+        parameter_paths=["phases.*.atoms.*.biso"]))
+    assert out.observed_delta_chi2 != 0.0
+    assert (ref.structure, ref.instrument, ref._free_paths) == before
+    assert ref.result_ is result

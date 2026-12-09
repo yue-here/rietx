@@ -1180,7 +1180,6 @@ def test_the_joint_runner_refuses_a_partial_turn_too():
         assert result.status == "converged", remedy
 
 
-@pytest.mark.xfail(strict=True, reason="WP-2341 A9: profile_interval pins one turn direction with a trial set_vary(False), which since A8 fixes all three directions of the rotation (one setting), so the refits run instead of being refused; A9 refuses that pin up front")
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():
     """``profile_interval`` pins one DOF and refits the rest as stages, so on a
     three-direction body's rotation every refit is the refused shape.  Each

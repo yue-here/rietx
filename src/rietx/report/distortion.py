@@ -534,7 +534,11 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
             + (f" and {len(missing) - 1} more" if len(missing) > 1 else "")
             + f" of block(s) {keys}, so holding them at 0 compares nothing; free every "
             "amplitude of a block the full fit is to be compared on")
+    # held at 0 by a pin on each amplitude, so a row the caller set to refine
+    # stays at 0 too; one the caller fixed is not moved (WP-2341, A9)
+    full._refuse_fixed_scan(paths, "a distortion block test")
     restricted = full._trial(record=False)
+    restricted._pin(paths)
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
     _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
@@ -636,6 +640,7 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     zero = [k for k in _candidates(full, phase) if k not in members]
     paths = {_AMP.format(phase, i) for k in zero for i in blocks[k]}
     child = full._trial(record=False)
+    child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
     _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
                    mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")

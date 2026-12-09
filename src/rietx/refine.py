@@ -2999,6 +2999,9 @@ class Refinement:
         #: starting intervals of their own, and so does every package fit
         #: built without one (``strategy.magnetic._fit``).
         self._auto_intervals = True
+        #: the rows a package trial holds fixed, each on its own (WP-2341,
+        #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
+        self._pins: tuple[str, ...] = ()
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3457,6 +3460,46 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         return ref
+
+    def _pin(self, paths: Iterable[str]) -> None:
+        """Hold each of ``paths`` fixed on this trial, and nothing beside it.
+
+        For a tree :meth:`_trial` built (WP-2341, A9).  A trial pins a row it
+        scans or sets at a null, and :meth:`set_vary` would write the setting
+        on the models, where a moment's modulus shares it with its angles and
+        one turn direction of a rigid body with the other two.  A pin is the
+        table's per-row hold (``ParameterTable.set_held``), applied on every
+        build, so a stage's ``turn_on`` and a setting of ``True`` both leave
+        the row where the trial put it.  Literal table paths.  A pin is the
+        trial's alone: a tree built from this one (``_trial``, ``branch``)
+        starts with none, since what it is for decides what it holds.
+        """
+        new = [p for p in paths if p not in self._pins]
+        self._pins = (*self._pins, *new)
+        pinned = set(self._pins)
+        self._free_paths = [p for p in self._free_paths if p not in pinned]
+
+    def _apply_pins(self, table: ParameterTable) -> None:
+        """Mark this trial's pinned rows held on ``table`` (:meth:`_pin`)."""
+        if getattr(self, "_pins", ()):
+            table.set_held(self._pins, True)
+
+    def _refuse_fixed_scan(self, paths: Iterable[str], what: str) -> None:
+        """Refuse a trial asked to move a row the caller fixed (WP-2341, A9).
+
+        A trial honours the settings it copied, so it cannot scan, free or
+        swap a row set ``False``: its answer would describe a model the
+        caller ruled out.  ``ValueError`` naming the first such row and
+        :meth:`set_vary`, before any refit.
+        """
+        table = self._working_table()
+        for path in paths:
+            if table.held_by_setting(path):
+                raise ValueError(
+                    f"{path!r} is fixed by its refine setting (vary=False), so "
+                    f"{what} cannot move it.  ref.set_vary({path!r}, None) "
+                    "returns it to the plan, and ref.set_vary(path, True) "
+                    "refines it; fit again before asking.")
 
     def _carry_into(self, ref: "Refinement") -> None:
         """Copy this working tree's declarations onto a fresh ``ref``."""
@@ -4748,6 +4791,7 @@ class Refinement:
         table = ParameterTable(structure, self.instrument)
         self._declare_variables(table)
         self._apply_ties(table)
+        self._apply_pins(table)
         return table
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
@@ -5418,6 +5462,7 @@ class Refinement:
         # before the free set, not after: a tied entry never matches set_vary,
         # so restoring first would report every tied path as "no longer exists"
         self._apply_ties(table)
+        self._apply_pins(table)
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
