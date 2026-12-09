@@ -1,8 +1,7 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-12-09 — claimed by @mustachefeeling (ghostshift runner): the public entry point, its Theory equation and its audit rows
+Milestone: structure-solution · Status: ✅ 2026-12-09 — `rx.fourier_maps` public and provisional, its Theory chapter and Reference page, both tier-3 rows checked; PR #2134
 Depends on: —
-Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
 ## Goal
 
@@ -38,23 +37,9 @@ Amendments from the review:
   significance is height over the map's rms, a reported statistic that no
   code acts on (2: the map rms is the residual-density statistic the CIF
   core records). The default grid of d_min/3 and the one-grid-spacing orbit
-  merge are ours (3), measured on 11-BM NAC alone and untested beyond it;
+  merge are ours (3), measured on 11-BM NAC alone and untested beyond it
+  (re-measured on four structures 2026-12-09, see that handover entry);
   the merge leaves a count, `FourierMap.n_merged`. No threshold is applied.
-
-### Inherited
-
-- **2026-10-02, from the issue triage (issue #653): the GUI panel this WP
-  fences out has a written proposal.** It draws the maps this WP computes in
-  the structure viewer and in `render_structure`: ΔF isosurfaces at ±nσ with
-  a slider in σ units, the peak list as linked markers, a slice plane, the
-  structure's own extent rules, and the map's caveats on screen (model bias,
-  d_min and completeness, negative nuclear density being real for negative-b
-  species). The package computes the mesh and the browser draws triangles,
-  per WP-1015's rule; mesh against a ~1 MB 64³ grid is to be measured. It is
-  **not this WP's scope**, and nothing here changes. It reaches this WP in one
-  place: the map's grid, σ and peak list are the inputs the panel would read,
-  so keep them a public return rather than a private intermediate. File the
-  panel as its own WP when this one closes, from #653's text.
 
 ## Non-goals
 
@@ -92,8 +77,8 @@ Amendments from the review:
   rows for the d_min/3 default grid and the one-grid-spacing orbit merge, as
   the constants `GRID_SAMPLES_PER_D_MIN` and `MERGE_GRID_SPACINGS` (tier 3;
   2026-12-09)
-- [ ] The Theory equation: the synthesis and the ΔF coefficients in
-  `docs/docs/theory/fourier.md`, with the feature-registry row
+- [x] The Theory equation: the synthesis and the ΔF coefficients in
+  `docs/docs/theory/fourier.md`, with the feature-registry row (2026-12-09)
 
 ## Acceptance
 
@@ -107,6 +92,131 @@ Amendments from the review:
 - Issue #562, #197; WP-1515; `docs/DESIGN.md` § Structure fence revised.
 
 ## Handover log
+
+### 2026-12-09 — closed: `rx.fourier_maps` is public and provisional, with its Theory chapter and its audit rows
+
+A converged Rietveld fit's observed and difference Fourier maps are now one
+public call, `rx.fourier_maps`, declared provisional, with a Reference page
+and a Theory chapter giving the coefficients, the synthesis and the bias a
+powder map carries. Asked on a fit with several phases and no phase named,
+the call now refuses and lists them, where it used to map the first. The two
+numbers rietx chose for the maps, the default grid of d_min/3 and the radius
+that merges a peak's symmetry copies, are audited constants. The default grid
+was re-measured on difference maps: across 51 single sites taken out of four
+structures, it finds the missing site within the WP's 0.25·d_min bar wherever
+a grid twice as fine does. PR #2134.
+
+- *Done:* `fourier_maps`, `FourierMaps`, `FourierMap`, `MapPeak` exported from
+  `rietx`; `rietx.solve` in `tests/api_surface.py`'s `PROVISIONAL_MODULES` and
+  in the compatibility chapter; `reference/fourier-maps.md` (the call, its
+  refusals, every field, how to read a peak); `theory/fourier.md` (ch-fourier,
+  four equations with source lines, `coppens2006` added to the bib, the two
+  constants as MyST substitutions); the `fourier_maps` feature with its
+  Theory headings and three tests, `docs/VALIDATION.md` regenerated; the
+  skill's `fourier` technique index and one routing row (SKILL.md 16 998 of
+  17 000 bytes); `phase=None` with `_phase_index` refusing a multi-phase fit,
+  a non-index and an out-of-range one; `GRID_SAMPLES_PER_D_MIN` and
+  `MERGE_GRID_SPACINGS` with their `_audit.py` rows, both `approved_by=
+  "checked"`; `rietx.solve`'s module list names `fourier`.
+- *Non-goal superseded:* "a skill reference" was a non-goal while nothing was
+  exported. The Skill task's own condition (a routing row once a public entry
+  point ships) now applies, so the row and the `api-fourier.md` index ship.
+- *Measured* (`[dev]` venv, darwin/arm64, self-partition at λ 0.413909 Å,
+  d_min 0.975-0.978 Å; probes in the runner's scratch, numbers in the audit
+  rows): difference maps, each site removed by zero occupancy and the map
+  drawn from the partial model on the complete model's pattern, scale held:
+  49 of 51 sites top-peak within 0.25·d_min at d_min/3, worst 0.231 Å (NAC Ca1;
+  0.229 Å at d_min/6); the misses are La1 of LaMnO₃ (top peak on Mn2) and Ba1
+  of YBa₂Cu₃O₇ (0.27 Å from Cu2), the same at both steps; only LaMnO₃ O4 moves
+  more than 0.03 Å between steps (0.174 against 0.115 Å). Observed maps:
+  LaMnO₃ O3/O4 0.273/0.204 Å at d_min/3 against 0.112/0.149 Å at d_min/6, heavy
+  atoms within 0.009 Å at either step. Merge radius 0.5, 1 and 2 spacings: the
+  same top peaks in all four structures, `n_merged` moving by 0-8.
+- *Decision taken, for the maintainer to confirm:* `phase=None` on a
+  multi-phase fit raises rather than mapping phase 0 (DESIGN-RULES Rule 1, as
+  `gsas.to_structure` does). Reversible while the module is provisional. The
+  Tests task's 2026-11-16 settlement (the 0.25·d_min bar, the comparison with
+  the complete model's map) is still Claude's, not a ruling.
+- *Consumed `### Inherited`:* the GUI panel proposal is issue #653, open; no
+  new issue was needed and no WP file was added.
+- *Review:* a read-only Opus review found no bug; its four points (a
+  two-phase test whose phases were identical, three stale comments) are fixed.
+  A note in WP-2343's handover log still says `fourier_maps` is not public; it
+  is a dated record and was left.
+- *Gates* (`[dev]`, darwin/arm64, Python 3.12, branch tree): fast suite PENDING (running at the pause, log junit-fast.xml in the runner scratch);
+  docs and surface tests 1 678 passed, 1 skipped (before the audit rows were
+  approved, which left the one expected failure); manual build tests 1 428
+  passed, 1 skipped; `tests/test_fourier_map.py` fast 14 passed; Vale (CI's
+  steps) 0 errors; ruff clean; `tests.reader_output` exit 0, unchanged.
+- *Generality* (judge's sections, unedited):
+
+  First pass: item 1 **weak** (LaMnO₃ O3 0.273 Å from its observed peak at
+  d_min/3, past 0.25·d_min, with no difference-map probe); it named a
+  difference-map probe as what would change the verdict. Re-judged on that
+  probe, the final sections:
+
+  *rietx.solve.fourier.GRID_SAMPLES_PER_D_MIN (tier 3, value 3), re-judged on the difference-map probe*
+
+  **holds.** The case for keeping it is now stronger. On difference maps, which is what the default is for, the default meets the WP's bar of 0.25·d_min (the allowed peak-to-site distance) everywhere d_min/6 does. The coarse placements that remain are on observed maps only.
+
+  **Fix before approval.** The grounds say a finer grid "buys at most a tenth of an angstrom on an observed map's light atom" (`src/rietx/_audit.py:7767-7768`). The row's own evidence at 7756-7757 contradicts it: LaMnO₃ O3 goes from 0.273 Å at d_min/3 to 0.112 Å at d_min/6, a gain of 0.16 Å. Write "about 0.16 Å (LaMnO₃ O3)".
+
+  | Q | Author | Found | Verdict |
+  |---|---|---|---|
+  | 1 Decides | Default step d_min/3, with the no-aliasing floor on top (`_audit.py:7742-7746`; `fourier.py:76-81,241`) | It sets only where listed peaks fall. Nothing in `src` reads the peaks | ok |
+  | 2 Kind | — (constant row) | A numerical setting: it changes how accurately a peak is placed, not a verdict | ok |
+  | 3 Against | "the default is coarse there on an observed map" (`_audit.py:7755-7758`) | The observed-map shortfall stands (O3 0.273 vs 0.112 Å, O4 0.204 vs 0.149 Å, `probe_sites.log:3-8`). It does not carry over to the difference map: removing O3 gives 0.043 Å at d_min/3 and 0.045 Å at d_min/6 (`probe_diff.log:5-6`). The largest move between steps is O4, 0.174 vs 0.115 Å (`probe_diff.log:7-8`). Every other site moves ≤ 0.03 Å; I checked all 51 pairs. The probe is idealised: noiseless, the atom zeroed by occupancy, scale held at truth, no refit. Only 11-BM NAC (0.119 / 0.125 / 0.093 Å) covers noise and a refit | weak |
+  | 4 For | "meets the WP's 0.25 d_min bar wherever d_min/6 does" (`_audit.py:7765-7766`) | Confirmed: 49 of 51 pass at both steps, the worst being NAC Ca1 at 0.231 / 0.229 Å (`probe_diff.log:27-28`). The two misses are the same at both steps: La1 gives a top peak on Mn2 and Ba1 on Cu2 at 0.270 / 0.268 Å (`probe_diff.log:1-2,11-12`). Both are the heaviest atom in their structure, which fits the model's phases losing their dominant scatterer, not the grid. On the probe cells d_min/6 cost +0 to +0.5 s; only very large cells make it expensive | strong |
+  | 5 Tier | 3, ours | Not found in the repo: no program's default map grid is recorded. Tier 3 is right | ok |
+  | 6 Families | 51 sites in 4 structures plus NAC real data; "Mechanical ground: pending" (`_audit.py:7769-7771`) | The four structures differ in what the step depends on: symmetry (I2₁3, Pnma, Pmmm, P2₁/a at β 99.3°), cell shape and heavy/light contrast. The reference is a known truth, the removed site. All four share one d_min and wavelength, but the step scales with d_min. Over half the 51 sites are the one organic structure, so count it as one structure, not 32 cases. "Heavy-atom … within 0.009 Å" comes from `probe_sites.log`, which covers only LaMnO₃ and YBa₂Cu₃O₇: say so in the row | ok |
+  | 7 Record | `FourierMaps.grid_step` | The step actually drawn is returned (`fourier.py`) | ok |
+
+  The constant comments (`fourier.py:76-87`) no longer say "NAC alone". That earlier note is resolved.
+
+  What would change the verdict: a real, noisy, refitted difference map other than NAC where d_min/6 passes the 0.25·d_min bar and d_min/3 does not.
+
+  *rietx.solve.fourier.MERGE_GRID_SPACINGS (tier 3, value 1.0)*
+
+  **holds.** The case for is stronger. Halving the radius to 0.5 or doubling it to 2 spacings lists the same top peaks at the same sites in all four structures. The merge sets no warning or action threshold, so this is not a maintainer trigger. It is not a search heuristic either: it merges candidates, and `fourier_maps` is not a search.
+
+  | Q | Author | Found | Verdict |
+  |---|---|---|---|
+  | 1 Decides | Drops an extremum within 1 spacing of an image of a stronger listed one (`_audit.py:7764`; `fourier.py:85,252,443-445`) | Confirmed. It sets only which entries the peak list keeps; nothing acts on the list | ok |
+  | 2 Kind | — | Removes duplicate symmetry copies from a report list | ok |
+  | 3 Against | "two true peaks … closer than a grid spacing … list as one; no such case measured" | Hard to reach. Under the tie-broken neighbour test (`fourier.py:406-412`), two grid maxima can never be adjacent grid points. One spacing (≤ d_min/3) is also below what the synthesis can resolve, so a split site would show as one peak anyway. The difference map, which is what the feature is for, was not probed (in a self-partition it is identically zero) | none found |
+  | 4 For | "no listed peak changed between half and twice the radius" | Confirmed: the radius-0.5 runs give the same `n_merged` (count of dropped extrema) as 1.0 in all four, so every copy already lies within half a spacing, a 2× margin. The radius-2 runs add 1 to 8 merges | strong |
+  | 5 Tier | 3, ours | No program default found in the repo (GSAS-II's Fourier-map "Peak cutoff %" is a different control, `practice.md:34`). Fine at 3 | ok |
+  | 6 Families | 4 structures, "pending" | What the merge depends on is symmetry, metric and grid fit, and the four differ in all three (I2₁3, Pnma, Pmmm, P2₁/a). They are fair families for this row, and the grounds undersell them | ok |
+  | 7 Record | `FourierMap.n_merged` | Present, but symmetry copies and any distinct dropped peak share one count (~1200 on NAC), so a reader cannot see a real drop | minor |
+
+  What would change the verdict: a difference-map case (for example a split or disordered site) where 0.5 and 1.0 spacings list different peaks.
+
+  *fourier_maps(refinement, phase=None) (not in the table)*
+
+  **holds.** The case for the refusal is stronger. The old default silently mapped phase 0, and no competent refiner would agree that the first-listed phase is the one wanted.
+
+  | Q | Author | Found | Verdict |
+  |---|---|---|---|
+  | 1 Decides | One phase: maps it. Several and none named: `ValueError` listing them (`fourier.py:298-315`) | The caller now names the phase on a multi-phase fit | ok |
+  | 2 Kind | "leaves a choice open, so it raises listing them, the way `read_pattern` treats … no `scan=`" (`fourier.py:301-303`) | This is the case in DESIGN-RULES Rule 1's last paragraph, and it takes the refuse-and-list form. Mapping the only phase is unanimous | ok |
+  | 3 Against (case for the old pick) | — | none found. Phase order is an input convention, not a measured fact | — |
+  | 4 Cost of refusing | — | One more call costing about 1.5 s per map pair (WP handover). The fitted `Refinement` is kept, so no refit is needed | low |
+  | 5 Tier | — | Rule 4's new-API test: a call that cannot be honoured raises before any work, naming the argument and the fix. Tested by `test_a_fit_with_several_phases_and_none_named_is_refused` (`tests/test_fourier_map.py`) | ok |
+  | 7 Record | The error message names each index and phase name | Present. No table row records this default, because `fourier_maps` is not among `DEFAULT_SEATS` (the declared defaults the audit walks, `_audit.py:226-250`) | ok |
+
+  What would change the verdict: a default path in the package calling `fourier_maps` without `phase` on a multi-phase fit.
+
+  Author's answer: the "fix before approval" on item 1 is applied (the grounds now say about 0.16 Å, LaMnO₃ O3, and name which structures the heavy-atom figure covers).
+
+## Design rules
+
+| Rule | Touched how |
+|---|---|
+| Rule 1, an input that leaves a choice open is surfaced | `phase=None` on a multi-phase fit raises listing the phases |
+| Rule 4, a new API | a verb in, a typed result out, raises on failure; the likeliest misuse (no phase on a two-phase fit) named and tested |
+| Generality audit, tier 3 by the judge's check | `GRID_SAMPLES_PER_D_MIN`, `MERGE_GRID_SPACINGS` approved `checked` after `holds` |
+| Provisional by declaration | `rietx.solve` declared, Reference page `{ref}`s it |
+| Physics adds its equation to Part 2 | `theory/fourier.md`, four labelled equations with sources |
 
 - **2026-12-07** — PR #2050, the four round-2 follow-ups of #1613 described in the entry
   below, merged on 2026-12-06 as `c928ade71` after one review round. This entry records the
