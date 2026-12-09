@@ -139,7 +139,7 @@ documentation only). BGMN is GPL, so concepts only.
 
 ## Tasks
 
-- [ ] A joint fit takes the centroid. Either one origin row block per shared
+- [x] A joint fit takes the centroid. Either one origin row block per shared
       structure (not per histogram, unweighted by √w_h, below every
       histogram's data and background rows), or a fallback to `"hold"` in a
       joint fit, named in `ORIGIN_FIXED_ON_POLAR_AXIS`. Drop the polar arm of

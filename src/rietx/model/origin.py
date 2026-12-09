@@ -377,35 +377,115 @@ def compile_origin(model, table) -> CompiledOrigin | None:
     if not slides:
         return None
     values = table.decode(table.x0())
-    phases = table.origin_phases
-    paths: list[str] = []
-    blocks: list[tuple[np.ndarray, list[str]]] = []
-    records: list[OriginPhaseRows] = []
-    for ip, axes in sorted(slides.items()):
-        rec = phases[ip]
-        delta = orthonormal_directions(axes)
-        bases = list(rec.sites)
-        labels = [rec.sites[s][0] for s in bases]
-        b = site_curvatures(model, values, ip, [rec.sites[s][1] for s in bases],
-                            delta)
-        solve = centroid_coefficients(b)
-        if not solve.a.any():
+    rows = [_phase_rows(*_phase_curvatures(model, table, values, ip, axes))
+            for ip, axes in sorted(slides.items())]
+    return _assemble([r for r in rows if r is not None], values)
+
+
+def compile_joint_origin(models, tables, canonical, weights=None
+                         ) -> list[CompiledOrigin | None]:
+    """The origin restraint of a joint solve, as one ``model.origin`` per
+    pattern (WP-2029).
+
+    The restraint is one row per floating direction **per structure**
+    (eq 9), never one per pattern: the joint residual stacks the patterns'
+    rows √w_h·r_h, so its normal matrix is A = Σ_h w_h·A_h, and eq 21's bₘ is
+    the same sum of each pattern's :func:`site_curvatures`.  A phase whose
+    coordinates are shared rows (``canonical(h, path)`` names one joint
+    column for every pattern) gets its rows once, on the first pattern that
+    slides it, with every pattern's curvature in its weights; a phase whose
+    coordinates are a pattern's own gets that pattern's rows from its data
+    alone, as a single fit would.  The joint driver multiplies a pattern's
+    rows by √w_h, so the owner's matrix carries aₙ/√w_h and the stacked row
+    is aₙ·Δ_p itself, the row eq 20 is solved for.
+
+    A phase whose coordinates are shared in part (one atom's per pattern,
+    the rest shared) has no single row set: the shift that keeps every
+    pattern's intensities moves all of them, and one row per pattern would
+    restrain a structural combination.  It is refused, naming the phase.
+    """
+    n = len(models)
+    w = [1.0] * n if weights is None else [float(x) for x in weights]
+    # the phases each pattern slides, keyed by the joint columns of their sites
+    slid: list[tuple[int, int, tuple, tuple]] = []
+    for h, (model, table) in enumerate(zip(models, tables, strict=True)):
+        if model.mode != "rietveld":
             continue
-        cols = [f"{s}.{c}" for s in bases for c in "xyz"]
-        block = np.zeros((len(delta), len(cols)), dtype=np.float64)
-        for n in range(len(bases)):
-            block[:, 3 * n:3 * n + 3] = solve.a[n] * delta
-        keep = [k for k in range(len(cols)) if block[:, k].any()]
-        blocks.append((block[:, keep], [cols[k] for k in keep]))
-        paths.extend(cols[k] for k in keep)
-        records.append(OriginPhaseRows(
-            phase=ip, space_group=rec.space_group, axes=tuple(axes),
-            labels=tuple(labels), sites=tuple(bases), b=b, a=solve.a,
-            clipped=None if solve.clipped is None else labels[solve.clipped],
-            converged=solve.converged))
-    if not records:
+        for ip, axes in sorted(table.origin_slides().items()):
+            names = tuple(canonical(h, f"{s}.{c}")
+                          for s in table.origin_phases[ip].sites for c in "xyz")
+            slid.append((h, ip, axes,
+                         (names, tuple(tuple(int(v) for v in f) for f in axes))))
+    claimed: dict[str, tuple] = {}
+    for h, ip, _axes, key in slid:
+        for name in key[0]:
+            if claimed.setdefault(name, key) != key:
+                rec = tables[h].origin_phases[ip]
+                raise ValueError(
+                    f"phase {ip} ({rec.space_group}) declares floating_origin="
+                    f"'centroid', and its coordinates are shared between the "
+                    f"patterns only in part ({name!r} is one pattern's and "
+                    f"shared at once), so no one restraint fixes its origin. "
+                    f"Share every coordinate of the phase, make every one per "
+                    f"pattern, or use floating_origin='hold'")
+    groups: dict[tuple, dict] = {}
+    values = {}
+    for h, ip, axes, key in slid:
+        if h not in values:
+            values[h] = tables[h].decode(tables[h].x0())
+        rec, _ip, _axes, delta, bases, b = _phase_curvatures(
+            models[h], tables[h], values[h], ip, axes)
+        g = groups.get(key)
+        if g is None:
+            groups[key] = {"owner": h, "args": [rec, ip, axes, delta, bases],
+                           "b": w[h] * b}
+        else:
+            g["b"] = g["b"] + w[h] * b
+    per: list[list] = [[] for _ in range(n)]
+    for g in groups.values():
+        h = g["owner"]
+        out = _phase_rows(*g["args"], g["b"], scale=1.0 / math.sqrt(w[h]))
+        if out is not None:
+            per[h].append(out)
+    return [_assemble(per[h], values[h]) if per[h] else None for h in range(n)]
+
+
+def _phase_curvatures(model, table, values, ip, axes):
+    """One phase's sites, its orthonormal directions and their curvatures bₙ."""
+    rec = table.origin_phases[ip]
+    delta = orthonormal_directions(axes)
+    bases = list(rec.sites)
+    b = site_curvatures(model, values, ip, [rec.sites[s][1] for s in bases], delta)
+    return rec, ip, axes, delta, bases, b
+
+
+def _phase_rows(rec, ip, axes, delta, bases, b, scale: float = 1.0):
+    """``((block, column paths), record)`` of one phase's rows, or ``None``
+    where no site scatters (every aₙ zero).  The block is aₙ·Δ_p·``scale``;
+    the record carries aₙ unscaled."""
+    labels = [rec.sites[s][0] for s in bases]
+    solve = centroid_coefficients(b)
+    if not solve.a.any():
         return None
-    paths = list(dict.fromkeys(paths))
+    cols = [f"{s}.{c}" for s in bases for c in "xyz"]
+    block = np.zeros((len(delta), len(cols)), dtype=np.float64)
+    for n in range(len(bases)):
+        block[:, 3 * n:3 * n + 3] = (solve.a[n] * scale) * delta
+    keep = [k for k in range(len(cols)) if block[:, k].any()]
+    record = OriginPhaseRows(
+        phase=ip, space_group=rec.space_group, axes=tuple(axes),
+        labels=tuple(labels), sites=tuple(bases), b=b, a=solve.a,
+        clipped=None if solve.clipped is None else labels[solve.clipped],
+        converged=solve.converged)
+    return (block[:, keep], [cols[k] for k in keep]), record
+
+
+def _assemble(rows, values) -> CompiledOrigin | None:
+    """The phases' blocks stacked over the union of their columns."""
+    if not rows:
+        return None
+    blocks = [blk for blk, _rec in rows]
+    paths = list(dict.fromkeys(p for _bl, names in blocks for p in names))
     col = {p: k for k, p in enumerate(paths)}
     matrix = np.zeros((sum(bl.shape[0] for bl, _ in blocks), len(paths)))
     row = 0
@@ -416,4 +496,4 @@ def compile_origin(model, table) -> CompiledOrigin | None:
     return CompiledOrigin(
         paths=tuple(paths), matrix=matrix,
         x0=np.array([float(values[p]) for p in paths], dtype=np.float64),
-        phases=tuple(records))
+        phases=tuple(rec for _blk, rec in rows))

@@ -4610,8 +4610,10 @@ def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
 
 def _rows_below_data(model: CompiledModel) -> int:
     """One pattern's rows after its data: the background penalty, then a
-    Pawley model's restraint rows (``model/rows.py``'s order).  A joint fit
-    refuses soft restraints and a floating origin, so nothing else sits there."""
+    Pawley model's restraint rows, then a centroid origin's rows on the one
+    pattern that carries a structure's (``model/rows.py``'s order;
+    ``model.origin.compile_joint_origin``).  A joint fit refuses soft
+    restraints, so nothing else sits there."""
     return row_layout.n_rows(model) - len(model.tt)
 
 

@@ -378,7 +378,7 @@ In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structu
 `floating_origin` says what fixes the origin along each such direction.
 
 - `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
-- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd.
+- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data.
 - `None` is off, and builds the table every earlier version built.
 
 ## Cell

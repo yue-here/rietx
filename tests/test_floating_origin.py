@@ -1204,14 +1204,98 @@ def test_one_row_per_floating_direction(phase, n_rows):
     _save_fit_png(result, f"floating_origin_centroid_{phase.name}")
 
 
-def test_a_joint_fit_refuses_the_centroid_by_name(zincite_data):
-    """One restraint per structure is not built for a stacked residual yet."""
-    ins = _zincite_instrument()
-    with pytest.raises(ValueError, match=r"phase 0 \('zincite'\).*'centroid'"):
-        rx.refine_joint([zincite_data, zincite_data],
-                        rx.Structure(phases=[_zincite(Z_O, "centroid")]),
-                        [ins, ins.model_copy(deep=True)], plan=PLAN)
+@pytest.mark.xdist_group("floating-origin-zincite")
+def test_a_joint_fit_restrains_the_centroid_once_per_structure(zincite_fits,
+                                                               zincite_data):
+    """Two copies of the zincite pattern, one structure (WP-2029): one origin
+    row for the pair, on the first pattern, weighted by both patterns'
+    curvature, so each bₙ is twice the single fit's and the aₙ ratio is the
+    single fit's.  The answer's z(O) − z(Zn) is the single fit's to well
+    inside its esd, every z keeps an esd, and the finding is said once."""
+    instruments = []
+    for _ in range(2):
+        ins = _zincite_instrument()
+        ins.background = rx.auto_background(zincite_data).background
+        instruments.append(ins)
+    ref = rx.JointRefinement(
+        rx.Structure(phases=[_zincite(Z_O + 0.02, "centroid")]), instruments)
+    result = ref.fit([zincite_data, zincite_data], plan="mccusker_structural")
+    assert result.status == "converged"
+    first, second = ref._models
+    assert first.origin is not None and first.origin.n_rows == 1
+    assert second.origin is None
+    single_ref, single = zincite_fits["lm", "centroid"]
+    rows, alone = first.origin.phases[0], single_ref._model.origin.phases[0]
+    np.testing.assert_allclose(rows.a / rows.a.sum(), alone.a / alone.a.sum(),
+                               rtol=1e-3)
+    # a joint fit's esds are on its parameter rows (its fitted structures
+    # carry values alone); two copies of one pattern halve the variance
+    joint = {p.path: p for p in result.parameters}
+    zn, o = (joint[f"phases.0.atoms.{k}.z"] for k in (0, 1))
+    szn, so = (single_ref.fitted_structure.phases[0].atoms[k].z for k in (0, 1))
+    assert abs((o.value - zn.value) - (so.value - szn.value)) < 2 * so.stderr
+    for row, alone_z in ((zn, szn), (o, so)):
+        assert row.stderr == pytest.approx(alone_z.stderr / np.sqrt(2), rel=0.02)
+    codes = [d.code for d in result.diagnostics]
+    assert codes.count("ORIGIN_FIXED_ON_POLAR_AXIS") == 1
+    assert not set(codes) & {"FLAT_DIRECTION", "ORIGIN_NOT_FIXED"}
+    for h in result.patterns:
+        assert not {d.code for d in h.diagnostics} & {
+            "ORIGIN_FIXED_ON_POLAR_AXIS", "ORIGIN_NOT_FIXED"}
+    _save_fit_png(result.for_pattern(0), "floating_origin_centroid_joint")
 
+
+def test_a_joint_origin_row_is_unweighted_by_the_pattern_weight(zincite_data):
+    """The joint solve multiplies a pattern's rows by √w_h; the origin row
+    rides on one pattern, so its matrix carries aₙ/√w_h and the stacked row
+    is aₙ·Δ, with aₙ solved from Σ_h w_h·bₙ^h (eq 21 on the joint A)."""
+    from rietx.model.forward import compile_model
+    from rietx.model.origin import compile_joint_origin, compile_origin
+    from rietx.optimize.least_squares import _multi_closures
+    from rietx.params.multi import MultiParameterTable
+
+    ins = _zincite_instrument()
+    structure = rx.Structure(phases=[_zincite(Z_O + 0.01, "centroid")])
+    mtable = MultiParameterTable(structure, [ins, ins.model_copy(deep=True)])
+    mtable.set_vary(["*"], False)
+    assert mtable.set_vary(["phases.*.scale", "phases.*.atoms.*.dof.*"], True)
+    models = [compile_model(s, i, zincite_data, moving_paths=set(t.moving_paths))
+              for s, i, t in zip(mtable.structures, mtable.instruments,
+                                 mtable.tables, strict=True)]
+    weights = [4.0, 0.25]
+    origins = compile_joint_origin(models, mtable.tables, mtable._canonical, weights)
+    assert origins[1] is None and origins[0].n_rows == 1
+    alone = compile_origin(models[0], mtable.tables[0]).phases[0]
+    rows = origins[0].phases[0]
+    np.testing.assert_allclose(rows.b, (4.0 + 0.25) * alone.b, rtol=1e-12)
+    a = rows.a
+    np.testing.assert_allclose(a * (a.sum() - a), rows.b, rtol=1e-3)
+    for model, origin in zip(models, origins, strict=True):
+        model.origin = origin
+    _, jacobian, n_data = _multi_closures(models, mtable, weights=weights)
+    J = jacobian(mtable.x0())
+    stacked = J[n_data:][np.abs(J[n_data:]).sum(axis=1) > 0]
+    cols = [list(mtable.free_paths).index(f"phases.0.atoms.{j}.dof.0") for j in (0, 1)]
+    np.testing.assert_allclose(stacked[:, cols], a[None, :], rtol=1e-12)
+
+
+def test_a_coordinate_shared_in_part_is_refused_by_name():
+    """One atom's z per pattern and the other's shared: no single row set
+    fixes the origin, so the compile refuses and names the phase."""
+    from rietx.model.origin import compile_joint_origin
+
+    class _Stub:
+        mode = "rietveld"
+
+    tables = [_table(_centroid(_zincite(Z_O))) for _ in range(2)]
+    for t in tables:
+        t.set_vary(["phases.*.atoms.*.dof.*"], True)
+
+    def canonical(h, path):
+        return f"pattern.{h}.{path}" if ".atoms.0." in path else path
+
+    with pytest.raises(ValueError, match=r"phase 0 \(P 63 m c\).*only in part"):
+        compile_joint_origin([_Stub(), _Stub()], tables, canonical)
 
 
 def test_a_joint_fit_accepts_a_centroid_where_nothing_floats():
