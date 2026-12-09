@@ -303,7 +303,7 @@
                 {#if !anode}<option value="" disabled>Other</option>{/if}
                 {#each choices as a (a.name)}
                   <option value={a.name}>
-                    {anodeLabel(a.name)} · {a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å
+                    {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
                   </option>
                 {/each}
               </select>
