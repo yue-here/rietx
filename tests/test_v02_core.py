@@ -4,6 +4,7 @@ arbitrary-grid prediction, analytic Jacobian agreement, profile split."""
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import Instrument, PatternData, Refinement
 from rietx.model.forward import compile_model
 from rietx.optimize.least_squares import (
@@ -376,6 +377,76 @@ def test_calibrate_freeze_refine_sample_workflow(tmp_path):
     assert ph.lor_size.value == pytest.approx(true_lor_size, rel=0.6)
     assert ph.gauss_strain.value == pytest.approx(true_gauss_strain, rel=0.5)
     assert fitted_ins.geometry.sample_displacement.value == pytest.approx(-0.06, abs=0.02)
+
+
+def _calibrated_instruments():
+    """Three calibrations, each refining every instrument term its kind has.
+
+    A flat plate with a doublet and a peak equation on the position; a
+    capillary, whose offsets need a goniometer radius to be refinable; a
+    constant-wavelength neutron source with a λ/2 harmonic.
+    """
+    from rietx.schemas.common import Parameter
+
+    plate = Instrument.bragg_brentano(monochromator_two_theta=26.6)
+    plate.peak_equations = [rx.PeakEquation(
+        target="shift", expression="a + b*cos(theta)",
+        coefficients={"a": Parameter(value=0.01), "b": Parameter(value=-2e-3)})]
+    capillary = Instrument.debye_scherrer(wavelength=0.459,
+                                          goniometer_radius_mm=1000.0)
+    neutron = Instrument.constant_wavelength_neutron(
+        wavelength=1.54, harmonics=[2], goniometer_radius_mm=1000.0)
+    plate_terms = [plate.source.lines[1].weight,
+                   *(line.wavelength for line in plate.source.lines),
+                   *plate.peak_equations[0].coefficients.values()]
+    capillary_terms = [capillary.source.lines[0].wavelength,
+                       capillary.geometry.capillary_offset_along_beam,
+                       capillary.geometry.capillary_offset_across_beam]
+    neutron_terms = [neutron.source.wavelength, neutron.source.harmonics[0].weight,
+                     neutron.geometry.capillary_offset_along_beam,
+                     neutron.geometry.capillary_offset_across_beam]
+    out = []
+    for ins, terms in ((plate, plate_terms), (capillary, capillary_terms),
+                       (neutron, neutron_terms)):
+        g, p = ins.geometry, ins.profile
+        for prm in (*terms, ins.zero_shift, ins.source.polarization,
+                    g.sample_displacement, g.sample_transparency,
+                    g.axial_sl, g.axial_hl, p.u, p.v, p.w, p.x, p.y):
+            prm.vary = True
+        out.append(ins)
+    return out
+
+
+def _free_instrument_rows(ins):
+    """The instrument rows a table built on ``ins`` refines, background aside."""
+    structure = rx.Structure(phases=[make_lab6().phases[0]])
+    structure.phases[0].cell.a.vary = False   # a free λ beside a free cell is refused
+    table = ParameterTable(structure, ins)
+    return sorted(e.path for e in table.entries
+                  if e.vary and e.path.startswith("instrument.")
+                  and not e.path.startswith("instrument.background."))
+
+
+@pytest.mark.parametrize("which", range(3), ids=["plate", "capillary", "neutron"])
+def test_a_loaded_profile_holds_every_calibrated_term(tmp_path, which):
+    """``load_instrument_profile`` returns every stored parameter ``vary=False``,
+    as its docstring says (WP-2365).  It used to clear a list of eleven fields,
+    so a calibration that refined a peak equation's coefficients, the
+    wavelength or the capillary offsets came back with those still free.
+
+    The calibration frees every row its kind has: the first assertion holds
+    the setup to the table, so a refinable instrument row the schema gains
+    fails here until a calibration below frees it."""
+    ins = _calibrated_instruments()[which]
+    table = ParameterTable(rx.Structure(phases=[make_lab6().phases[0]]), ins)
+    unlocked = sorted(e.path for e in table.entries
+                      if not e.locked and e.path.startswith("instrument.")
+                      and not e.path.startswith("instrument.background."))
+    assert _free_instrument_rows(ins) == unlocked
+
+    path = tmp_path / "calibration.json"
+    rx.save_instrument_profile(ins, path)
+    assert _free_instrument_rows(rx.load_instrument_profile(path)) == []
 
 
 ANALYTIC_FAMILIES = [
