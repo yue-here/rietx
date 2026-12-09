@@ -12,6 +12,8 @@ set to refine beside a cell that refines is refused before the first stage, and
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import rietx as rx
@@ -23,6 +25,8 @@ from tests.test_absent_phase import _absent_phase_inputs
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 pytestmark = pytest.mark.xdist_group("refine-setting")
+
+OUT = Path(__file__).parent / "output"
 
 #: two cheap stages: the zero shift is freed only in the second
 PLAN = rx.RefinementPlan(stages=[
@@ -487,3 +491,129 @@ def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
     assert out.observed_delta_chi2 != 0.0
     assert (ref.structure, ref.instrument, ref._free_paths) == before
     assert ref.result_ is result
+
+
+# ------------------------------ the misuse calls on NAC (task A10, from #2041)
+#: NAC on 11-BM over 2-24°, the manual's example and WP-2335's measurement
+#: (``docs/wp/2335-measure/measure.py`` on PR #2041's branch), dispersion
+#: declared as the default
+NAC_DATA = Path(__file__).parent / "data"
+CELL_A = "phases.0.cell.a"
+NAC_LIMITS = (2.0, 24.0)
+#: its own group, so the NAC fits run beside the synthetic ones
+nac_group = pytest.mark.xdist_group("refine-setting-nac")
+
+
+def _nac():
+    from rietx.schemas.instrument import BackgroundChebyshev, Dispersion
+
+    structure = rx.Structure.from_cif(str(NAC_DATA / "cod_1000236.cif"))
+    structure.phases[0].name = "NAC"
+    ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
+    ins.source.dispersion = Dispersion()
+    ins.profile.w.value = 2e-5
+    ins.profile.x.value = 2e-3
+    ins.background = BackgroundChebyshev.with_terms(6)
+    return structure, ins
+
+
+@pytest.fixture(scope="module")
+def nac_data():
+    return rx.read_pattern(NAC_DATA / "11BM_NAC.fxye")
+
+
+def _cell_a_where_a_fixed_zero_puts_it(result):
+    a = result.parameter(CELL_A)
+    # measured 10.251394(20) Å on arm64 macOS (WP-2335, #2041); a quarter-esd
+    # window.  A freed zero refines to -0.000242(71)° and moves a 9 esd, to
+    # 10.251212(57).
+    assert abs(a.value - 10.251394) < 5e-6, a.value
+    assert 1.5e-5 < a.stderr < 2.5e-5, a.stderr
+
+
+@nac_group
+def test_set_vary_false_keeps_zero_fixed_through_the_default_plan(nac_data):
+    """The misuse call: fix the zero, then ``fit()`` with no plan named.
+
+    Before WP-2341 the default plan's ``zero`` stage freed it again with
+    nothing said.  Now the call writes the setting on the model, the plan
+    skips the row and says which stage asked for it."""
+    ref = rx.Refinement(*_nac())
+    assert ref.set_vary(ZERO, False) == [ZERO]
+    assert ref.instrument.zero_shift.vary is False
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    OUT.mkdir(exist_ok=True)
+    result.plot(path=str(OUT / "wp2341_nac_zero_fixed.png"))
+    assert result.status == "converged"
+    assert ref.instrument.zero_shift.value == 0.0
+    assert not any(ZERO in s.freed for s in result.stages)
+    assert {s.name for s in result.stages if ZERO in s.blocked_by_hold} == {"zero"}
+    _cell_a_where_a_fixed_zero_puts_it(result)
+    row = {r.path: r for r in ref.parameters()}[ZERO]
+    assert row.vary is False and not row.free
+
+    # a re-fit on the converged model keeps it too
+    again = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    assert ref.instrument.zero_shift.value == 0.0
+    assert not any(ZERO in s.freed for s in again.stages)
+
+    # the setting lives on the model, so a checkout of any node restores it
+    ref.checkout(ref.history.root.id)
+    assert ref.instrument.zero_shift.vary is False
+
+    # returning the row to the plan frees it at the plan's own stage
+    assert ref.set_vary(ZERO, None) == [ZERO]
+    freed = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    assert any(ZERO in s.freed for s in freed.stages)
+
+
+@nac_group
+def test_a_models_own_fixed_flag_holds_through_the_default_plan(nac_data):
+    """The model's ``vary=False`` is the same setting the verb writes."""
+    structure, ins = _nac()
+    ins.zero_shift.vary = False
+    ref = rx.Refinement(structure, ins)
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS, telemetry=False)
+    assert not any(ZERO in s.freed for s in result.stages)
+    assert ref.instrument.zero_shift.value == 0.0
+    _cell_a_where_a_fixed_zero_puts_it(result)
+
+
+@nac_group
+def test_a_stage_naming_a_fixed_path_reports_it(nac_data):
+    """``run_stage`` meets the setting a plan meets."""
+    ref = rx.Refinement(*_nac())
+    ref.set_vary(ZERO, False)
+    stage = rx.Stage("zero", [ZERO, "phases.0.scale"], max_iter=3)
+    result = ref.run_stage(nac_data, stage, two_theta_limits=NAC_LIMITS,
+                           telemetry=False)
+    assert result.stages[-1].blocked_by_hold == [ZERO]
+    assert ref.instrument.zero_shift.value == 0.0
+
+
+@nac_group
+@pytest.mark.parametrize("plan", ["mccusker_default", "magnetic_width", "custom"])
+def test_a_row_set_to_refine_that_the_plan_never_frees_is_refused_on_nac(nac_data, plan):
+    """D1, ruled 2026-12-07: no join rule; the refusal names the row and the
+    fix, before any work.  No preset frees a site occupancy."""
+    ref = rx.Refinement(*_nac())
+    path = "phases.0.atoms.0.occ"
+    assert ref.set_vary(path, True) == [path]
+    if plan == "custom":
+        plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    with pytest.raises(ValueError) as caught:
+        ref.fit(nac_data, plan=plan, two_theta_limits=NAC_LIMITS, telemetry=False)
+    message = str(caught.value)
+    assert f"set_vary([{path!r}], None)" in message
+    assert "freed by no stage of this plan" in message
+    assert ref.history is None and ref.result_ is None
+
+
+@nac_group
+def test_fit_refuses_plan_none_before_any_work(nac_data):
+    """#2041's fix: ``plan=None`` is no plan, and the verb that runs a single
+    stage without one is ``run_stage``."""
+    ref = rx.Refinement(*_nac())
+    with pytest.raises(TypeError, match=r"plan=None is not a plan.*run_stage"):
+        ref.fit(nac_data, plan=None, telemetry=False)
+    assert ref.history is None
