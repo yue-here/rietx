@@ -620,6 +620,24 @@ def test_a_reused_factor_that_stops_solving_its_face_is_replaced(monkeypatch):
                                atol=1e-12 * float(np.max(np.abs(y_plain))))
 
 
+@pytest.mark.parametrize("lam", [1e-6, 0.0])
+def test_the_reuse_cap_moves_cost_alone(lam, monkeypatch):
+    """:data:`bccg._RESTRICTED_PRODUCTS` chooses only which factor a face is
+    solved through: on a nearly singular block, damped and undamped, caps of
+    5 and 40 end on the same active set and step as refactoring every face."""
+    H, g, lo, hi = _coincident_sparse_qp(lam=lam)
+    steps = {}
+    for cap in (5, 40):
+        monkeypatch.setattr(bccg, "_RESTRICTED_PRODUCTS", cap)
+        steps[cap] = bccg.projected_cg(H, g, lo, hi)
+    _plain_faces(monkeypatch)
+    y_plain, side_plain = bccg.projected_cg(H, g, lo, hi)
+    for y, side in steps.values():
+        assert np.array_equal(side, side_plain)
+        np.testing.assert_allclose(y, y_plain, rtol=0.0,
+                                   atol=1e-9 * float(np.max(np.abs(y_plain))))
+
+
 def test_the_projected_search_reads_its_trials_off_one_product():
     """WP-2315, 7th session: a trial's sᵀHs is assembled from H·w and H's
     block on the variables clipped at β = 1, and the search returns what a

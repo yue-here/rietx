@@ -430,16 +430,26 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
                 factored, ilu = free, faces.factor(free)
         if isinstance(ilu, _Cholesky):
             # the face's Newton step, then a projected search along it
-            reused = isinstance(ilu, _Restricted)
-            cap = min(budget - spent, _RESTRICTED_PRODUCTS) if reused else budget - spent
+            # a reused factor's CG is capped only where the cap, not the
+            # budget, binds: a solve whose budget runs out keeps its last
+            # face's progress, as it did with the face's own factor
+            capped = (isinstance(ilu, _Restricted)
+                      and _RESTRICTED_PRODUCTS < budget - spent)
+            cap = _RESTRICTED_PRODUCTS if capped else budget - spent
             w, used, stalled, settled = _face_cg(H, r, rr, ilu, free, floor, cap,
                                                  check)
             spent += used
-            if reused and not (settled or stalled):
-                # the reused factor no longer solves the face: factor it afresh
+            if capped and not settled:
+                # the reused factor no longer solves the face, or met a flat
+                # direction the face's own factor might not: factor it
+                # afresh and solve the face again from the same point
                 faces.drop()
-                factored = None
-                continue
+                factored, ilu = free, faces.factor(free)
+                if not isinstance(ilu, _Cholesky):
+                    continue
+                w, used, stalled, _ = _face_cg(H, r, rr, ilu, free, floor,
+                                               budget - spent, check)
+                spent += used
             if not np.any(w):
                 break
             y, hit, used = _projected_search(H, grad, y, w, lo, hi, budget - spent)
@@ -562,7 +572,9 @@ def _projected_search(H, grad: np.ndarray, y: np.ndarray, w: np.ndarray,
     so the search takes one H product along w and H's block on the
     variables clipped at β = 1, rather than a product a trial (WP-2315: on
     ``bigcell-pawley-120``'s 50 solves, run twice interleaved, 6.20 s against
-    8.22 s, with every step bit-identical).
+    8.22 s, with every step bit-identical there).  A trial's model value
+    is the per-trial product's to rounding, so a trial on an Armijo tie
+    within rounding may be decided the other way.
 
     Once β reaches the first breakpoint τ, where w first meets a bound, the
     search takes β = τ without a trial.  w is a CG iterate from y, so it is
@@ -587,7 +599,7 @@ def _projected_search(H, grad: np.ndarray, y: np.ndarray, w: np.ndarray,
             Hw = H @ w
             wHw = float(w @ Hw)
             clipped = np.flatnonzero(reach < 1.0)
-            H_c = (H[clipped][:, clipped] if sparse.issparse(H)
+            H_c = (H.tocsr()[clipped][:, clipped] if sparse.issparse(H)
                    else np.asarray(H)[np.ix_(clipped, clipped)])
         d = (beta * w - s)[clipped]
         sHs = beta * beta * wHw - 2.0 * beta * float(d @ Hw[clipped]) + float(d @ (H_c @ d))
@@ -636,8 +648,11 @@ class _Restricted(_Cholesky):
     Wright, M. H. (1990). A Schur-complement method for sparse quadratic
     programming. In *Reliable Numerical Computation*, ed. Cox, M. G. &
     Hammarling, S., 113-138. Oxford University Press).  So u is the face's
-    exact solve, to rounding, at one solve with H₀'s factor and one with S's,
-    where refactoring costs a sparse factorisation."""
+    exact solve in exact arithmetic, at one solve with H₀'s factor and one
+    with S's, where refactoring costs a sparse factorisation.  In floating
+    point the correction's error grows with each variable held: on a nearly
+    singular block it reached order 1, which is why :func:`projected_cg`
+    caps the CG through it at :data:`_RESTRICTED_PRODUCTS`."""
 
     def __init__(self, base: _Cholesky, inside: np.ndarray, Z: np.ndarray,
                  S_factor):

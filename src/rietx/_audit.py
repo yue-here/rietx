@@ -6184,9 +6184,13 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.optimize.bccg._RESTRICTED_PRODUCTS", "constant", tier=1, value=10,
         evidence=("arithmetic: it chooses which factor preconditions a face's CG, the face's "
-                  "own or a covering one's with the held variables' Schur complement; both "
-                  "are exact to rounding and the CG stops on the same floor (_PCG_TOL), so "
-                  "the cap moves cost alone. A cost bound: a face's own factor converges it "
+                  "own or a covering one's with the held variables' Schur complement. Both "
+                  "converge the face to the same floor (_PCG_TOL); the covering one's error "
+                  "grows with each variable held (to order 1 on a nearly singular block), "
+                  "so a CG through it that has not reached the floor within the cap, or "
+                  "meets a flat direction, refactors the face and solves it again. "
+                  "test_the_reuse_cap_moves_cost_alone holds caps 5 and 40 to the same "
+                  "active set and step on such a block. A cost bound: a face's own factor converges it "
                   "in 1-2 products, a sparse factorisation costs about 60 at 1 000 free "
                   "columns. WP-2315 (7th session), bigcell-pawley-120's 50 solves, macOS "
                   "arm64: caps of 5, 10, 20 and 40 took 157, 152, 151 and 148 factorisations "
