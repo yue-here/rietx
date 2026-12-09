@@ -70,10 +70,12 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
   so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
-- **2026-12-04, Yue.** The intensity basis a GSAS `ESD` bank implies (#1980) is Mike's
-  call, because the reader is a time-of-flight one: "send this to mike if it's ToF". This
-  case alone goes to Mike. Other time-of-flight calls still go to Yue, who ruled #1978 and
-  #1982 himself the same day. Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+- **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
+  Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
+  issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
+  anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
+  reading, for Yue to correct. Source:
+  [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
