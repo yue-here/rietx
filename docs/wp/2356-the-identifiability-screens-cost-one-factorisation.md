@@ -1,6 +1,6 @@
 # WP-2356 — the identifiability screens cost one factorisation and one pass over the pairs
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
 Track: A large cell
 Depends on: —
 Priority: P3 2026-12-08 — a cost-only item with no user at the wall: measured on synthetic sizes, and under 3 % of a staged fit on the bench's large cell at 117 free paths
