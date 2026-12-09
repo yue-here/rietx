@@ -198,7 +198,8 @@ def test_the_stall_needs_the_lorentzian_tails():
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-@pytest.mark.xfail(strict=True, reason="WP-2352: the fix waits on the maintainer's ruling")
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="WP-2352: the fix waits on the maintainer's ruling")
 def test_a_lorentzian_start_reaches_the_gaussian_minimum_or_says_so(lorentzian, reference):
     y, blank, _ = lorentzian
     h, base = reference
@@ -208,7 +209,8 @@ def test_a_lorentzian_start_reaches_the_gaussian_minimum_or_says_so(lorentzian, 
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-@pytest.mark.xfail(strict=True, reason="WP-2352: the fix waits on the maintainer's ruling")
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="WP-2352: the fix waits on the maintainer's ruling")
 def test_a_profile_held_from_the_first_cycle_reaches_it_or_says_so(lorentzian, reference):
     y, blank, _ = lorentzian
     _, base = reference
