@@ -1,6 +1,6 @@
 # WP-2155 — a peak equation reads a table the user supplied
 
-Milestone: parametric · Status: ⬜
+Milestone: parametric · Status: 🔄 2026-12-09 — claimed by ghostshift runner (MacBook-Air-9db21f)
 Depends on: —
 Priority: P2 2026-12-08 — a primitive the parametric milestone was opened for, asked for by a named user; the expression length limit blocks the workaround past about 50 nodes
 
