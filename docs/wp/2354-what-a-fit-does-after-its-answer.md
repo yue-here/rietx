@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — measured on six fits; one default change waits on the maintainer (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-08 — measured on six fits; one default change is Mike's to decide, on #1075 (handover entry)
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
@@ -196,6 +196,15 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-09 — the interval question is Mike's
+
+C1b is Mike's to decide. *Settled by Claude* under `docs/rulings.md`
+§ Triggers (2026-11-04: magnetic-path defaults are Mike's, and a question goes to him on
+#1075), since the intervals run only on a magnetic fit; the blind `decision-check` agreed (a
+clear call). The maintainer's 2026-12-08 words on time spent in a fit were given on WP-2232,
+and applying them here would widen them. The alternative was to bring it to him. The
+question for #1075 is drafted and waits for his approval to post. C1a and C2 need no answer.
 
 ### 2026-12-08 — the inventory, and one question
 

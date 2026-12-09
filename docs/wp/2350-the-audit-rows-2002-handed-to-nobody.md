@@ -110,7 +110,8 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 
 ## Non-goals
 
-- Changing any value or default, or the width floors' design (the per-stage freeze below).
+- Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
+  it is now the open task below, so the two rows keep an owner.
 - Rows owned by WPs 2003-2007, anything under `indexing/`, `report/`, `refine.py` or
   `crystallography/`, and `SUGGEST_SEED_ROUGHNESS`.
 
@@ -126,6 +127,11 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [ ] Choose what bounds an extra peak's and a hump's width (`EXTRA_PEAK_FWHM_MIN`,
+      `HUMP_FWHM_MIN`). Two designs to weigh: a floor that follows the scan's step, or both
+      floors lowered to the value that only avoids the pole, with a dead column reported. The
+      maintainer's rulings of 2026-10-20 and 2026-10-21 on default bounds favour the second.
+      Either changes a default, so the choice goes to him.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
       `result.diagnostics`; both committed copies re-synced.
 
@@ -138,6 +144,16 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 ```
 
 ## Handover log
+
+- **2026-12-09 (second)** — the two width floors stay here as an open task, and no new WP is
+  filed. *Settled by Claude* under `docs/wp/TEMPLATE.md`'s fold-first rule, since this WP owns
+  the rows; the blind `decision-check` agreed (a lean) and added the second design. The
+  alternative was a WP of its own. On the suggestion gates, the checker picked a fourth
+  option, that the summary's "next:" line goes and the ranking stays in `suggest()`'s result.
+  It also found that option (3) does not fix the NAC case: the absorption cut drops phase 0's
+  `lor_strain` before any grouping (`strategy/suggest.py`), so a printed ranking omits it too.
+  The question still goes to the maintainer, because removing the line amends his rule of
+  2026-08-28 that the view alone says "done or not, and why" (WP-1302).
 
 - **2026-12-09** — handed over in PR #2109 (the audit-residue ghostshift runner). Nine of the
   fifteen orphan rows are tiered and leave `UNAUDITED_BASELINE`; six stay there with the
