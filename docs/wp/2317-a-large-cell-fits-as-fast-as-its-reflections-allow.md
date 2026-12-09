@@ -600,6 +600,15 @@ what it costs here.
 
 ### Inherited
 
+- **2026-12-09, from WP-2017's synthetic `FTOL` case (PR #1921, round-1 review): the shift
+  test on a slow contraction.** On the contraction residual that case uses as its positive
+  arm, the shift test stops 0.94 esd short at ρ 0.9 and 3 esd short at ρ 0.97 (each decrease
+  a fraction ρ of the last). That is a reading of `SHIFT_OVER_ESD_TOL`'s row rather than
+  `FTOL`'s. A plan's last stage runs the shift test before `FTOL` is read, so a slow misfit
+  fit that lands on it would stop that far off. Owed: whether a real fit contracts that
+  slowly, and the row's failing case if one does. Script: `docs/wp/2017-batch/`'s
+  `group_a_ftol_synthetic.py`.
+
 - **2026-11-27, research for the rulings (three read-only agents; file:line in
   their reports, summarised here).**
   - *Why Le Bail diverged (R2).* The extraction has sat between solves since v0.1

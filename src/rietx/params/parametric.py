@@ -554,7 +554,8 @@ def parametric_equation(resolved: ResolvedParametric, rows: list[ParametricCoeff
     """
     return RefinedParametricEquation(
         equation=resolved.equation, unit=resolved.unit, span=dict(resolved.span),
-        covariance=expression_covariance([r.esd for r in rows], columns, correlation))
+        covariance=expression_covariance([r.esd for r in rows], columns, correlation),
+        patterns=list(resolved.patterns))
 
 
 def expression_covariance(esd: list[float | None], columns: list[int | None],
