@@ -2147,7 +2147,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "esds and more than a delivered calibration promises. That is a "
             "sample-position or calibration offset, and the joint cell splits it "
             "between the banks. Free this bank's DIFC (or its TZERO), keep the "
-            "highest-angle bank's held, and refit."
+            "highest-angle bank's held, and refit. By default the number is a "
+            "linearised screen, one step from the joint answer, and can be several "
+            "times off. `fit(confirm_cell_offsets=True)` measures it by that refit "
+            "and reports the refit's status and evaluation count."
+        ),
+    ),
+    "BANK_CELL_UNCONFIRMED": HelpEntry(
+        title="A refit did not confirm a bank's d-scale offset",
+        description=(
+            "You asked for `confirm_cell_offsets=True`. The screen flagged this "
+            "bank, and a refit from the joint answer with its DIFC free reads its "
+            "d-scale within the firing test. The message gives both readings. Not "
+            "confirmed means this refit's free parameters could not measure the "
+            "offset, not that the banks agree: a free peak-shape rate can trade "
+            "against the DIFC."
         ),
     ),
     "BANK_DOMINATES_MISFIT": HelpEntry(

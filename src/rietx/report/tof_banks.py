@@ -24,7 +24,10 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
   cell's scale is not the backscattering bank's.
 
 ``BANK_LEAVE_ONE_OUT`` (info) is the opt-in seventh, ``fit(leave_one_out=True)``,
-built in ``joint.py`` because it refits.
+built in ``joint.py`` because it refits.  So is the opt-in refit that measures a
+``BANK_CELL_INCONSISTENT`` screen, ``fit(confirm_cell_offsets=True)``, whose
+``BANK_CELL_UNCONFIRMED`` (info) keeps a screen the refit does not confirm
+(:func:`cell_refit_diagnostic`).
 """
 
 from __future__ import annotations
@@ -96,6 +99,15 @@ SIGMA_LAGS = (2, 3)
 SIGMA_MIN_PAIRS = 50
 #: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
 DIFC_STEP = 1e-5
+#: ``Stage.max_iter`` of the opt-in confirming refit
+#: (``fit(confirm_cell_offsets=True)``): a runaway guard, never a timer.  With
+#: the flagged banks' profile rates held the POLARIS Li7Zn0.5SiS6 refit (the
+#: open data of doi:10.1021/acs.chemmater.2c00320) converged in 2 iterations,
+#: and the two synthetic banks of ``tests/test_tof_multibank.py`` converge well
+#: inside the cap; with them free it took 114 evaluations, the last 111 trading
+#: a rise rate against the DIFC (2026-12-09).  A refit that reaches it reports
+#: ``max_iter`` and leaves the screen standing.
+CELL_REFIT_MAX_ITER = 10
 
 
 def _is_bank(model) -> bool:
@@ -301,13 +313,16 @@ def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnost
     and the Jacobian has a row for every channel; the penalty rows below the
     data (a P-spline background's) are left out of the step.
 
-    **A screen, confirmed by a refit.**  Far from linear the step overshoots:
-    on HRPD LaTaO4 in the furnace (χ²_red 159/169 with both DIFCs held) it read
-    −2.37e-3 where a refit with the bank's DIFC free gives −1.75e-3, against
-    −1.14e-3 and −1.11e-3 on the 483 K run.  So
-    :meth:`rietx.joint.JointRefinement.fit` refits each flagged bank
-    from the answer with its DIFC free and reports that refit's Δd/d
-    (:func:`cell_diagnostic`), the one-step reading beside it.
+    **A screen, which a refit measures only when asked.**  Far from linear the
+    step overshoots: on HRPD LaTaO4 in the furnace (χ²_red 159/169 with both
+    DIFCs held) it read −2.37e-3 where a refit with the bank's DIFC free gives
+    −1.75e-3, against −1.14e-3 and −1.11e-3 on the 483 K run.  So the row
+    says its number is the linearised screen's and names the refit.
+    ``JointRefinement.fit(confirm_cell_offsets=True)`` runs that refit from
+    the answer with each flagged bank's DIFC free and reports its Δd/d
+    (:func:`cell_refit_diagnostic`), the one-step reading beside it.  It is
+    opt-in, as ``leave_one_out`` is, because it is a second joint fit: on
+    POLARIS Li7Zn0.5SiS6 it ran 114 evaluations, hours on a laptop.
     """
     banks = [h for h, m in enumerate(models) if _is_bank(m)]
     if len(banks) < 2 or not _cell_length_free(mtable):
@@ -360,14 +375,20 @@ def difc_column(model, values, step: float = DIFC_STEP) -> np.ndarray:
 
 
 def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float, *,
-                    screen: float | None) -> Diagnostic:
-    """One ``BANK_CELL_INCONSISTENT``.  ``screen`` is the one-step reading
-    when ``eps`` is the confirming refit's, ``None`` when ``eps`` is the
-    one-step reading itself."""
+                    screen: float | None, refit: str = "") -> Diagnostic:
+    """One ``BANK_CELL_INCONSISTENT`` warning.  ``screen`` is the one-step
+    reading when ``eps`` is the confirming refit's, ``None`` when ``eps`` is the
+    one-step reading itself, a linearised estimate and not a measurement;
+    ``refit`` is what the confirming refit did (its status and evaluations)."""
     how = ("Linearised at the joint answer (one Gauss-Newton step with this bank's "
-           "DIFC added)." if screen is None else
-           f"Measured by a refit from the joint answer with this bank's DIFC free; "
-           f"the one-step screen read {screen:+.3g}.")
+           "DIFC added): a screen, not a measurement, and far from linear one step "
+           "can be several times off." if screen is None else
+           f"Measured by a refit from the joint answer with this bank's DIFC free "
+           f"({refit}); the one-step screen read {screen:+.3g}.")
+    fix = _cell_fix(h, ref)
+    if screen is None:
+        fix += (", or fit with confirm_cell_offsets=True to have the fit run that "
+                "refit and report it")
     return Diagnostic(
         level="warning", code="BANK_CELL_INCONSISTENT",
         where=[f"pattern.{h}.instrument.source.difc"], value=eps,
@@ -376,12 +397,56 @@ def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float, *,
                  f"(2θ = {_bank_angle(mtable, ref):g}°, the reference), with every "
                  f"DIFC held. That is a sample-position or calibration offset of the "
                  f"bank, and the joint cell splits it between the banks. {how}"),
-        suggestion=(f"free pattern.{h}.instrument.source.difc (or its TZERO) and keep "
-                    f"pattern.{ref}.instrument.source.difc held, then refit"))
+        suggestion=fix)
+
+
+def _cell_fix(h: int, ref: int) -> str:
+    return (f"free pattern.{h}.instrument.source.difc (or its TZERO) and keep "
+            f"pattern.{ref}.instrument.source.difc held, then refit")
+
+
+def cell_refit_diagnostic(mtable, h: int, ref: int, screen: Diagnostic, *,
+                          eps: float | None, esd: float | None, status: str,
+                          n_evals: int | None) -> Diagnostic:
+    """What ``fit(confirm_cell_offsets=True)`` writes for one flagged bank.
+
+    ``screen`` is the bank's one-step row; ``eps`` and ``esd`` the refit's
+    Δd/d and its esd, on the screen's basis (``stderr_uncorrected``), ``None``
+    where the refit gave none; ``status`` the refit's (``"cancelled"`` or
+    ``"not run"`` when it did not finish).  A converged refit that passes the
+    firing test replaces the screen (:func:`cell_diagnostic`).  One that does
+    not leaves the screen as a ``BANK_CELL_UNCONFIRMED`` info row carrying both
+    readings, never deleted: a second code, since a code raises at one level.  A refit that did not converge, or gave no esd, settles nothing,
+    so the screen's warning stands with the refit's reading beside it.
+    """
+    ran = (f"refit {status}, {n_evals} evaluations, cap {CELL_REFIT_MAX_ITER} "
+           f"iterations" if n_evals is not None else f"refit {status}")
+    got = ("no Δd/d" if eps is None else
+           f"Δd/d = {eps:+.3g} ± {esd:.2g}" if esd is not None else
+           f"Δd/d = {eps:+.3g} with no esd")
+    if status == "converged" and eps is not None and esd is not None:
+        if cell_confirmed(eps, esd):
+            return cell_diagnostic(mtable, h, ref, eps, esd, screen=screen.value,
+                                   refit=ran)
+        return Diagnostic(
+            level="info", code="BANK_CELL_UNCONFIRMED", where=list(screen.where),
+            value=eps,
+            message=(f"Pattern {h}: the one-step screen read Δd/d = "
+                     f"{screen.value:+.3g} against pattern {ref}; a refit from the "
+                     f"joint answer with this bank's DIFC free reads {got} ({ran}), "
+                     f"inside the firing test (> {INCONSISTENT_SIGMA:g} esd and > "
+                     f"{CELL_SCALE_TOLERANCE:g}). Not confirmed means not measurable "
+                     f"with this refit's free set, not that the banks agree."),
+            suggestion=_cell_fix(h, ref))
+    return screen.model_copy(update={"message": (
+        f"{screen.message} The confirming refit settled nothing: it read {got} "
+        f"({ran})."), "suggestion": _cell_fix(h, ref)})
 
 
 def cell_confirmed(eps: float, esd: float) -> bool:
-    """The firing test, applied to the screen and to the confirming refit alike."""
+    """The firing test, applied to the screen and to the confirming refit
+    alike, on one esd basis: √(χ²_red·(JᵀJ)⁻¹) without the Bérar-Lelann
+    factor, the screen's own and the refit's ``stderr_uncorrected``."""
     return abs(eps) > CELL_SCALE_TOLERANCE and abs(eps) > INCONSISTENT_SIGMA * esd
 
 

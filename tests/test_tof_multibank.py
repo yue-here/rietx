@@ -17,6 +17,9 @@ The constant-wavelength joint path is pinned by ``tests/test_multi_pattern*``
 
 from __future__ import annotations
 
+import re
+import sys
+
 import numpy as np
 import pytest
 
@@ -673,17 +676,122 @@ def test_the_weight_shares_name_each_bank_and_each_shared_column(two_bank_fit):
 
 def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
     """Both DIFCs held over a 90° bank offset by −1.5e-3: the one-step reading
-    of that bank's d-scale against the 150° reference is the offset to 10 %."""
+    of that bank's d-scale against the 150° reference is the offset to 10 %,
+    reported as the screen it is, with the keyword that measures it named."""
     result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
     (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
     assert cell.where == ["pattern.0.instrument.source.difc"]
-    # screened by one Gauss-Newton step, then measured by a refit with the
-    # bank's DIFC free, which is the number reported
+    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
+    assert "Linearised" in cell.message and "not a measurement" in cell.message
+    assert "Measured by a refit" not in cell.message
+    assert "confirm_cell_offsets=True" in cell.suggestion
+    assert "BANK_DOMINATES_MISFIT" in _codes(result)
+
+
+def _counted_fits(monkeypatch) -> list[int]:
+    """A spy on ``JointRefinement.fit``: one entry per call, nested ones included."""
+    from rietx import joint
+
+    calls: list[int] = []
+    fit = joint.JointRefinement.fit
+
+    def spy(self, *args, **kwargs):
+        calls.append(1)
+        return fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(joint.JointRefinement, "fit", spy)
+    return calls
+
+
+def test_a_default_fit_runs_no_confirming_refit(offset_patterns, monkeypatch):
+    """The screen fires, and ``fit()`` still makes no nested fit unasked: the
+    confirming refit is a second joint fit (114 evaluations on POLARIS), so it
+    is opt-in, as ``leave_one_out`` is."""
+    calls = _counted_fits(monkeypatch)
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    assert "BANK_CELL_INCONSISTENT" in _codes(result)
+    assert len(calls) == 1
+
+
+def test_confirm_cell_offsets_runs_the_refit_visibly_and_reports_it(
+        offset_patterns, monkeypatch):
+    """The positive arm: asked for, the refit runs (one nested fit), its events
+    reach the caller's stream stamped ``refit``, and the row reports the
+    refit's Δd/d, the screen's reading beside it, its status and evaluations."""
+    calls = _counted_fits(monkeypatch)
+    events: list[dict] = []
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+          events=events.append, confirm_cell_offsets=True)
+    assert len(calls) == 2
+    stamped = [e["kind"] for e in events if e["data"].get("refit") == "cell_offsets"]
+    assert stamped[0] == "fit_start" and stamped[-1] == "fit_end"
+    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
     assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.02)
     assert "Measured by a refit" in cell.message
-    assert "BANK_DOMINATES_MISFIT" in _codes(result)
+    assert "the one-step screen read" in cell.message
+    assert re.search(r"refit converged, \d+ evaluations, cap \d+ iterations",
+                     cell.message)
+
+
+def test_a_flag_the_refit_does_not_confirm_stays_as_an_info_row(
+        offset_patterns, monkeypatch):
+    """A refit that reads the bank inside the firing test deletes nothing:
+    the screen stays as ``BANK_CELL_UNCONFIRMED`` with both readings.  The
+    refit's verdict is stubbed to "not confirmed"; the screen's is the real one."""
+    from rietx.report import tof_banks
+
+    confirmed = tof_banks.cell_confirmed
+
+    def stub(eps, esd):
+        if sys._getframe(1).f_code.co_name == "cell_refit_diagnostic":
+            return False
+        return confirmed(eps, esd)
+
+    monkeypatch.setattr(tof_banks, "cell_confirmed", stub)
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+          confirm_cell_offsets=True)
+    codes = _codes(result)
+    assert "BANK_CELL_INCONSISTENT" not in codes
+    (row,) = codes["BANK_CELL_UNCONFIRMED"]
+    assert row.level == "info"
+    assert row.where == ["pattern.0.instrument.source.difc"]
+    assert row.value == pytest.approx(POSITION_OFFSET, rel=0.02)
+    assert "the one-step screen read Δd/d = -0.00145" in row.message
+    assert "refit converged" in row.message
+
+
+def test_a_cancelled_confirming_refit_keeps_the_answer_and_the_screen(
+        offset_patterns):
+    """``cancel`` reaches the refit: set when the refit starts, it stops it,
+    the fit still returns its answer, and the screen's warning stands, saying
+    the refit was cancelled."""
+    from rietx.optimize.cancel import CancelToken
+
+    token = CancelToken()
+
+    def on_event(event):
+        if event["kind"] == "fit_start" and event["data"].get("refit"):
+            token.cancel()
+
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+          events=on_event, cancel=token, confirm_cell_offsets=True)
+    assert token.is_set()
+    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
+    assert cell.level == "warning"
+    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
+    assert "Linearised" in cell.message
+    assert "The confirming refit settled nothing" in cell.message
+    assert "refit cancelled" in cell.message
 
 
 def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):

@@ -311,7 +311,9 @@ The pooled statistics cannot say which bank determined which number, so these co
 - `BANK_WEIGHT_SHARES` gives each bank's share of points, χ², Bragg weight and Fisher information per kind of shared parameter.
   On HRPD Si the 168.6° bank carried 83 % of the cell's information and 28 % of the Bragg weight.
 - `BANK_CELL_INCONSISTENT` fires when, with every DIFC held, a bank reads the shared cell at another d-scale than the reference bank, by more than three esds and more than 2 × 10⁻⁴.
-  It is measured by a refit with that bank's DIFC free.
+  Its number is a linearised screen, one Gauss-Newton step from the joint answer, and far from linear it can be several times off.
+  `fit(confirm_cell_offsets=True)` measures it by a refit from the answer with that bank's DIFC free, capped, its events and `cancel` forwarded, and reports the refit's status and evaluation count; a flag the refit does not confirm stays as `BANK_CELL_UNCONFIRMED`, with both readings.
+  It is opt-in, as `leave_one_out` is, because the refit is a second joint fit: on POLARIS Li7Zn0.5SiS6 it ran 114 evaluations.
 - `BANK_DOMINATES_MISFIT` names a bank holding most of the banks' excess χ² at a reduced χ² well above the other banks'.
   It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
   A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.

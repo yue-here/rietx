@@ -667,13 +667,28 @@ ROWS: tuple[Row, ...] = (
                   "(report/tof_banks.cell_inconsistent); threshold > 3 esd and > 2e-4 in d, "
                   "the 2e-4 from the HRPD era-to-era calibration scatter 2-6e-4 and the "
                   "furnace offset -1.65e-3 (HRPD only); synthetic 90/150 deg pair offset "
-                  "-1.5e-3 reads -1.45e-3 (tests/test_tof_multibank.py), silent unoffset"),
+                  "-1.5e-3 reads -1.45e-3 (tests/test_tof_multibank.py), silent unoffset. "
+                  "The number is the linearised screen's, worded as one; the opt-in "
+                  "fit(confirm_cell_offsets=True) replaces it by a refit's (-1.50e-3 on "
+                  "that pair), never by default (a second joint fit: 114 evaluations on "
+                  "POLARIS Li7Zn0.5SiS6)"),
         grounds=("The banks' disagreement is invisible in a joint fit with every DIFC held, "
                  "since the cell absorbs it; the recipe it names (free the bank's DIFC, hold "
                  "the backscattering bank's) is T-5b's rule and is measurable."),
         response="warning",
         responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
                   "with the reference bank's held and refit")),
+    Row("BANK_CELL_UNCONFIRMED", "code", tier="caller", ambiguity=1,
+        evidence=("opt-in: fit(confirm_cell_offsets=False) by default; a converged "
+                  "refit from the joint answer with the flagged bank's DIFC free reads it "
+                  "inside BANK_CELL_INCONSISTENT's own firing test, on the screen's esd "
+                  "basis (stderr_uncorrected); reports both readings, applies no "
+                  "threshold of its own"),
+        response="info",
+        responds=("read the screen and the refit side by side before quoting the "
+                  "shared cell; free the bank's DIFC with its profile rates held to "
+                  "measure it"),
+        scope=("all",)),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
                   "fires on a bank holding a majority of the banks' summed positive excess "
@@ -7279,6 +7294,15 @@ ROWS: tuple[Row, ...] = (
         grounds=("A step small enough that the truncation error stays well under the "
                  "10 % the one-step screen is read to, and large enough that rounding "
                  "(about 1e-9 at 1e-8) stays under it; the screen is confirmed by a refit.")),
+    Row("rietx.report.tof_banks.CELL_REFIT_MAX_ITER", "constant", tier=3, value=10,
+        evidence=("ours, a runaway guard: the opt-in confirming refit converged in 2 "
+                  "iterations on POLARIS Li7Zn0.5SiS6 with the flagged banks' profile "
+                  "rates held and in 4 evaluations on the synthetic 90/150 deg pair "
+                  "(tests/test_tof_multibank.py); with the rates free it took 114 "
+                  "evaluations, the last 111 trading a rise rate against the DIFC "
+                  "(2026-12-09)"),
+        grounds=("A refit that reaches the cap reports max_iter and leaves the screen "
+                 "standing, so the cap bounds the wait and decides no finding.")),
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
                   "PEAK_MASK_SIGMA; no source for 3 here"),
@@ -9057,6 +9081,9 @@ ROWS: tuple[Row, ...] = (
     Row("BANK_CELL_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
                   "T-5b's measurable recipe; moves nothing")),
+    Row("BANK_CELL_UNCONFIRMED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
+                  "BANK_CELL_INCONSISTENT's recipe; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background or drop, and says a smaller weight still "
                   "biases; ranks none, moves nothing")),

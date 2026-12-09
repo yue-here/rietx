@@ -31,6 +31,7 @@
   "diagnostics:BACKGROUND_ORDER_AT_CAP",
   "diagnostics:BACKGROUND_SMOOTHING_AT_FLEXIBLE_END",
   "diagnostics:BANK_CELL_INCONSISTENT",
+  "diagnostics:BANK_CELL_UNCONFIRMED",
   "diagnostics:BANK_DOMINATES_MISFIT",
   "diagnostics:BANK_LEAVE_ONE_OUT",
   "diagnostics:BANK_REFERENCE_NOT_HIGHEST_ANGLE",
