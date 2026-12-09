@@ -32,6 +32,10 @@ The second size left in most panes is a number in a ring (question 1) or an expo
 superscript, which is typesetting. The counts were measured at 13b48a2aa. The code colours of
 2026-12-03 add inks to the Text tab, one per kind of token, and no size, weight or style.
 
+## No open question
+
+This page asks nothing. [WP-2252](../2252-one-type-size-across-the-panes.md) is closed, and its handover log says what the pictures were for.
+
 ## The rulings of 2026-12-03
 
 Recorded in `../2252-one-type-size-across-the-panes.md` § Rulings. "Before" is `main` at
