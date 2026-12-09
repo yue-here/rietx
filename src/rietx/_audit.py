@@ -8420,7 +8420,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("the local chance band (± deg 2theta) the K report's spike measured on "
                   "synthetic CW-neutron patterns (issue #795); K1a's calls take it with no "
                   "default; K1b three-cell re-measure (synthetic Pnma, R-3c and P2_1/c, 20 "
-                  "seeds per arm, 2026-12-09): at 5.0 a planted line and a general k ranked "
+                  "seeds per planted arm, 60 per random arm, 2026-12-09): at 5.0 a planted line and a general k ranked "
                   "first and cleared 20/20 on all three cells, random lists 0/60 cleared; "
                   "band 1 or 20 fails to clear a clean planted list on some cell, and 5 is "
                   "the only one of the three that clears all six"),

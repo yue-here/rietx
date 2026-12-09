@@ -1065,8 +1065,8 @@ Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-0
 `K_SEARCH_PARTNER_STEPS` and the `exclude`, `band_deg`, `alpha` and `weighting` defaults of
 `search_kvector`. The `radius` and `budget` rows stay undated, held on two questions to Yue in
 the pull request. The evidence of the four measured rows now quotes a pre-registered
-re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per arm, at
-`b6026907f`).
+re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per planted arm,
+60 per random arm, at `b6026907f`).
 
 The chosen values, each tagged in `ksearch.py`, and what each was chosen over:
 
