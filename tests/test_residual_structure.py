@@ -312,3 +312,67 @@ def test_the_readings_on_a_plot(tmp_path):
     ax[1].set_xlabel("2θ (°)")
     fig.savefig(OUT / "residual_structure_planted.png", dpi=120)
     plt.close(fig)
+
+
+# -- public standards: read, not tuned -------------------------------------
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("residual-structure-standards")
+@pytest.mark.parametrize("key", ["fap", "lab6_capillary"])
+def test_the_readings_on_public_standards(key):
+    """The two standards #1215 and #1216 measured whose features are the
+    readings' reason to exist, fitted under the comparison page's protocol
+    (development data).  FAP: the 10° window over 43-53° sits far above its
+    null and almost all on peaks, a line-shape misfit.  The 11-BM capillary:
+    the background took up a broad hump near 29°, about 45 % above its hull.
+    On both, more than half the isolated lines carry a shifted copy, at a
+    median of a few percent: the instrument's line shape, not a phase."""
+    from rietx.refine import Refinement
+    from rietx.viz.compare import STANDARD_BY_KEY, default_data_dir
+
+    standard = STANDARD_BY_KEY[key]
+    if not standard.available(default_data_dir()):
+        pytest.skip(f"{key} data not in the tree")
+    inputs = standard.build(default_data_dir())
+    res = Refinement(inputs.structure, inputs.instrument, history=False).fit(
+        inputs.data, plan=inputs.plan, two_theta_limits=inputs.two_theta_limits)
+    c = coherent_residual(res)
+    b = background_bulge(res)
+    r = replica_scan(res)
+    ten = next(s for s in c.scales if s.width_deg == 10.0)
+    assert abs(ten.largest.sum_z) > 4 * ten.null_quantile
+    hit = [ln for ln in r.lines if ln.p_value < REPLICA_COUNT_LEVEL]
+    assert len(hit) > 0.4 * len(r.lines)
+    assert 0.002 < np.median([ln.amplitude for ln in hit]) < 0.1
+    if key == "fap":
+        assert ten.largest.two_theta_min < 48.0 < ten.largest.two_theta_max
+        assert ten.largest.on_peak_share > 0.8
+    else:
+        top = max(b.features, key=lambda f: f.height_percent)
+        assert top.two_theta == pytest.approx(29.5, abs=2.0)
+        assert 30.0 < top.height_percent < 60.0
+
+    mpl = pytest.importorskip("matplotlib")
+    mpl.use("Agg")
+    import matplotlib.pyplot as plt
+
+    tt = np.asarray(res.two_theta)
+    y_obs, y_calc = np.asarray(res.y_obs), np.asarray(res.y_calc)
+    y_bkg = np.asarray(res.y_background)
+    OUT.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(2, 1, figsize=(10, 5.5), sharex=True)
+    ax[0].plot(tt, y_obs, lw=0.4, label="obs")
+    ax[0].plot(tt, y_calc, lw=0.4, label="calc")
+    ax[0].plot(tt, y_bkg, lw=0.6, label="background")
+    for f in b.features:
+        ax[0].axvline(f.two_theta, lw=0.6, ls="--", color="k")
+    ax[0].set_yscale("log")
+    ax[0].legend(fontsize=7)
+    ax[1].plot(tt, (y_obs - y_calc) / res.sig(), lw=0.3)
+    ax[1].axvspan(ten.largest.two_theta_min, ten.largest.two_theta_max, alpha=0.2)
+    for ln in hit:
+        ax[1].axvline(ln.two_theta, lw=0.4, color="k")
+    ax[1].set_xlabel("2θ (°)")
+    ax[1].set_ylabel("Δ/σ")
+    fig.savefig(OUT / f"residual_structure_{key}.png", dpi=120)
+    plt.close(fig)
