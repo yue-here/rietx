@@ -293,7 +293,7 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
-- **2026-12-09** — PR #PRNUM, this WP's second PR (the first, #2107, waits on
+- **2026-12-09** — PR #2135, this WP's second PR (the first, #2107, waits on
   Yue's answer about the bank hump's unit). After a time-of-flight bank fit, a
   user can now list its reflections, write them to a file, and write a
   refinement CIF. Before, all three raised after every converged bank fit
@@ -315,7 +315,7 @@ unit, and each other task is ticked or declined with its reason.
   (probe, all other verbs ran). `1ee0e059e`: the review's fixes (below).
   Manual: `reference/exports.md` gains the `tof` row and the bank paragraph,
   `reference/figures.md` the default. Release note
-  `docs/releases/unreleased/PRNUM.changed.md`. The Status line is left as
+  `docs/releases/unreleased/2135.changed.md`. The Status line is left as
   #2107 writes it, so the two PRs do not both edit it.
   *Review.* `/code-review high --fix` found five. Fixed: the CIF's probe and
   scattering-factor source tested `neutron_cw` alone, so a bank's file said
