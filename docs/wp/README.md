@@ -15,7 +15,7 @@ names hard dependencies, and *soft* marks a preferred order.
 |---|---|---|---|---|
 | [1317](1317-series-scrubber.md) | Scrub the series along its own trace | 2026-11-04 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1327](1327-magnetic-structure.md) | A magnetic structure: state it, refine it, report what the powder cannot see | 2026-12-07 | P2 | [magnetic](#magnetic) |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P3 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [1343](1343-the-moment-pays-for-the-width.md) | The magnetic peaks are broader, and the moment pays for it | 2026-11-29 | P2 | [magnetic](#magnetic) |
 | [1418](1418-the-magnetic-structure-is-determined.md) | The magnetic structure is determined, not only stated | 2026-12-07 | P2 | [magnetic](#magnetic) |
 | [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) | A child structure refined on its mode amplitudes | 2026-12-07 | P2 | [magnetic](#magnetic) |
@@ -79,6 +79,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 2026-12-08 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2321](2321-a-structure-free-phase-beside-a-structural-one.md) | A structure-free phase beside a structural one, and its weight fraction | 2026-12-04 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 2026-12-07 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
 | [2342](2342-the-solvers-fragments-on-a-special-position-and-in-exchangeable-slots.md) | The solver's fragments: a body on a special position, and which body sits on which site | 2026-12-09 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 2026-12-09 | — | [generality](#generality-the-audits) |
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-08 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
@@ -102,6 +103,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | P2 | — | [Unscheduled](#unscheduled) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2355](2355-a-verb-rebuilds-the-table-a-fixed-number-of-times.md) | A verb rebuilds the table a fixed number of times, whatever is free | P2 | — | [Unscheduled](#unscheduled-a-large-cell) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -781,7 +783,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1333](1333-a-series-survives-one-pattern.md) | A series survives one pattern, and says which one it lost | ✅ 2026-09-26 | — | — ([1317](1317-series-scrubber.md) soft) |
 | [1334](1334-the-stage-that-ran-out-of-budget.md) | The stage that ran out of budget | ✅ 2026-11-05 | — | — |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P3 | — |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P2 | — |
 | [1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) | A held phase re-enters, or the chain says it cannot | 🔄 2026-12-07 | P2 | — ([1333](1333-a-series-survives-one-pattern.md), [1342](1342-a-freeze-that-reads-names.md), [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) soft) |
 | [1453](1453-both-directions-name-the-lower-cost.md) | Both directions name the lower cost | 🔄 2026-12-06 | P3 | — ([1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) soft) |
 | [1459](1459-a-pawley-intensity-past-the-data.md) | A Pawley intensity past the end of the data | ✅ 2026-09-25 | — | — ([1336](1336-the-fit-does-not-say-it-is-unusable.md) soft) |
@@ -819,7 +821,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1416](1416-read-xy-reads-the-files-shape.md) | `read_xy` reads the file's shape | 🛑 2026-09-24 | — | — |
 | [2059](2059-a-bruker-raw-v2-file-reads.md) | A Bruker RAW v2 file reads, checked against two descriptions and one real file | ✅ 2026-11-02 | — | — |
 | [2309](2309-the-fullprof-free-format-pattern-reads.md) | FullProf's free-format pattern reads, and a misread names its cause | ✅ 2026-12-06 | — | — ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) soft) |
-| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | ⬜ | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 🔄 2026-12-08 | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
 | [2353](2353-a-gsas-esd-value-out-of-its-columns-is-refused.md) | A GSAS `ESD` value out of its columns is refused | ⬜ | P3 | — ([2338](2338-the-psi-hrpt-pattern-reads.md) soft) |
 
 ### <a id="unscheduled-render-what-the-fit-already-knows"></a>Render what the fit already knows
@@ -862,7 +864,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2124](2124-the-gui-port-server-defects.md) | The indexing routes the GUI port needs: an ungated screen, any cell adopted, the pick's options | ✅ 2026-11-09 | — | — |
 | [2234](2234-the-strain-surface-in-the-gui.md) | The strain surface in the GUI | ⬜ | P4 | [1318](1318-strain-surface.md) |
 | [2310](2310-the-tutorials-outputs-are-a-releases.md) | The tutorials' committed outputs are a release's, and main's code has moved under their prose | ✅ 2026-12-06 | — | — |
-| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ⬜ | P4 | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
+| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ✅ 2026-12-08 | — | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
 | [2340](2340-the-strain-surface-figure-depth-reads.md) | The strain-surface figure's depth reads, drawn without a browser | ⬜ | P4 | [1318](1318-strain-surface.md) |
 | [2344](2344-the-d-below-which-reflections-stop-being-separable.md) | The d below which reflections stop being separable, reported beside an extraction | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 
@@ -901,6 +903,10 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 🔄 2026-12-04 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) soft) |
 | [2316](2316-a-le-bail-partition-costs-what-its-overlaps-need.md) | A Le Bail partition costs what its overlaps need, not thousands of cycles | 🔄 2026-12-06 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md), [2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md), [2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 🔄 2026-12-03 | P2 | — |
+| [2347](2347-a-cost-grows-no-faster-than-its-problem.md) | A cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size | ✅ 2026-12-08 | — | — |
+| [2349](2349-an-orbit-and-a-reflection-list-cost-what-the-group-needs.md) | A site orbit and a reflection list cost what the group needs | ⬜ | P3 | — |
+| [2355](2355-a-verb-rebuilds-the-table-a-fixed-number-of-times.md) | A verb rebuilds the table a fixed number of times, whatever is free | ⬜ | P2 | — |
+| [2356](2356-the-identifiability-screens-cost-one-factorisation.md) | The identifiability screens cost one factorisation and one pass over the pairs | ⬜ | P3 | — |
 
 ### <a id="unscheduled-the-repo-s-own-process"></a>The repo's own process
 

@@ -2429,6 +2429,144 @@ Not determined:
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
 
+## What a run costs: unasked work, reported time, and a cost that grows
+
+Surveyed 2026-12-08 for WP-2347 (the scaling audit, PR #2106), five agents, one per
+subsection, with the quotes the conclusions rest on re-read by the lead. Four questions.
+What does a program compute unasked when a fit ends? Does it tell its user where the time
+went? How does a project keep a cost from growing between releases? Is an operation's growth
+with problem size ever stated, or tested? The session's network reached GitHub and a short
+list of documentation hosts, so a paper behind a publisher's site is marked "search excerpt":
+a fragment a search returned, not a page read. Source was read at GSAS-II `v5.8.4`, MAUD
+`v3.07`, EasyDiffraction `v0.21.1` and cryspy `0.13.0`. The four manual-only programs were
+not reached, so their rows rest on search excerpts, on recall, or on a row already in this
+file.
+
+### What is computed unasked when a fit ends
+
+| Program | At the end of a refinement, without being asked | On request | Mark |
+|---|---|---|---|
+| GSAS-II 5.8.4 | Covariance and esds off the last cycle's Hessian, with no rebuild (`GSASIIstrMain.py:396-398`; `GSASIImath.py:402-406`). The list of high correlations and SVD zeros (`GSASIIstrMain.py:408`). One extra profile pass that extracts Fobs² and RF per phase, with no switch (`:440-443`; `GSASIIstrMath.GetFobsSq`). Durbin-Watson, weight fractions and size and strain with esds in the `.lst` (`GSASIIstrIO.py:3631-3652`). Per cycle: χ², λ and a plot refresh only | distances and angles (`GSASIIphsGUI.py:5758`, `GSASIIscriptable.py:5976`) | checked (source) |
+| MAUD 3.07 | R factors, esds by one Cholesky back-solve per parameter, phase weight % (`comp/LeastSquareFit.java:968-988`, `:1151-1185`). The correlation matrix is a second full inverse, written under the preference `log_output.saveInFile`, which is on by default (`:994-1149`; `diffr/FilePar.java:2549`) | — | checked (source) |
+| EasyDiffraction 0.21.1 | Standard uncertainties from lmfit's `stderr`, pairwise correlations where the engine returned a covariance, R factors and counts (`analysis/analysis.py:2246-2301`). It skips bumps' own post-fit standard errors as "expensive" and builds its own covariance (`analysis/minimizers/bumps.py:269-271`) | the display, which adds Bragg R and flags a value outside its limits (`analysis/fit_helpers/reporting.py:108-201`) | checked (source) |
+| cryspy 0.13.0 (RhoChi) | A numerical inverse Hessian for esds and a correlation matrix (`procedure_rhochi/rhochi.py:99-103`, `:178-244`) | — | checked (source) |
+| TOPAS | Nothing: no esds without `do_errors` (this file, § The esd of a parameter on a direction the data does not determine). Above about 5 000 parameters the SVD behind the errors can dominate the run, and bootstrap errors are the suggested alternative (TOPAS forum) | errors, `C_matrix_normalized`, bond lengths | checked (manuals) for `do_errors`; search excerpt for the forum |
+| FullProf | Esds and reliability factors in the last cycle's listing | the correlation matrix (`Mat=1`, this file, § Correlations against a parameter the data does not determine); an analysis of the refinement (`Ana=1`); distances and angles | checked (manual) for `Mat`; search excerpt of an older manual for `Ana`; recall for distances |
+| RIETAN-FP | A listing whose length `NPRINT` sets; distances and angles come from a separate program, ORFFE | — | search excerpt |
+| BGMN | Each refined parameter with its esd; a parameter on its limit is left out of the error calculation. A derived quantity gets an error only when declared a `GOAL` | `GOAL` | search excerpt |
+
+The same question in fitting and statistics software outside diffraction:
+
+| Software | By default | A separate call, and what its docs say of the cost | Mark |
+|---|---|---|---|
+| SciPy `least_squares`, `curve_fit` | `least_squares` returns the Jacobian and no covariance; `curve_fit` returns `pcov` | — | checked (source) |
+| lmfit | "standard errors for the fitted variables and correlations between pairs of fitted variables are automatically calculated" (`doc/fitting.rst`) | `conf_interval`, which refits per parameter: "This is substantially slower than using the errors estimated from the covariance matrix, but the results are more robust" (`doc/confidence.rst`) | checked (manual) |
+| iminuit (MINUIT) | MIGRAD's own Hesse matrix. At the default strategy an "Extra call to `hesse` after `migrad` is usually superfluous" (`minuit.py`, `Minuit.strategy`) | `minos`: "Running Minos is computationally expensive when there are many fit parameters" (`Minuit.minos`) | checked (source) |
+| R `lm` | Coefficients, residuals and the QR. No standard error, t value or R² | `summary.lm` computes them from the stored QR (`lm.R`, `se <- sqrt(diag(R) * resvar)`) | checked (source) |
+| statsmodels | A results attribute is computed on first read and cached (`tools/decorators.py`, `cache_readonly`; `rsquared`, `ssr`, `resid` on `RegressionResults`) | — | checked (source); no sentence in its docs |
+| CmdStan, CmdStanPy | The sampler prints progress and elapsed time. CmdStanPy checks divergences and tree depth after sampling | R-hat and effective sample size come from `stansummary` or `diagnose`, separate programs run on the output files | checked (manual and source) |
+
+None of these states a diagnostic's cost as a number. iminuit and lmfit state it in words,
+and the rest do not state it.
+
+### Whether a program says where its time went
+
+| Program | What it reports | Mark |
+|---|---|---|
+| rietx (tree 2ad1d923) | Every event carries `t`, and `rietx events` prints seconds and evaluations per stage and per fit from the log (`history/aggregate.py`: `StageTiming`, `RunSummary.fit_seconds`; WP-1322). `fit_end.stage_report_seconds` holds the seconds a `fit(stage_reports=True)` spent building its rungs, and the same view counts that share (WP-1335). A stage's span holds its compile, its solves, its guards and a closing evaluation, with no split between them. A result carries `StageResult.n_iterations` and no seconds. A `report()` called on its own, a verb and a CIF read record nothing, and the work between the last `stage_end` and `fit_end` belongs to no span. `examples/bench_refinement.py` times `fit` and nothing else, at one size per case | checked (source) |
+| GSAS-II 5.8.4 | Total and mean per cycle in the `.lst`: "Refinement time = …s, …s/cycle, for N cycles" (`GSASIIstrMain.py:373`), and seconds per cycle on the console. By part of the work (profile, derivatives, Fobs extraction) only under the config `Show_timing`, default False (`config_example.py:187`); the matrix solve has no timer | checked (source) |
+| MAUD 3.07 | The total, on stdout (`comp/launchRefine.java:109`); per function evaluation under a debug preference | checked (source) |
+| EasyDiffraction 0.21.1 | "Fitting time (s)" in the result (`analysis/categories/fit_result/base.py:81-86`) and cumulative seconds in the live table | checked (source) |
+| FullProf, TOPAS, BGMN | FullProf prints a total CPU time at the end of the `.sum`. TOPAS shows elapsed time beside Rwp per iteration. BGMN's `.lst` gives start and end timestamps | search excerpt; recall; search excerpt |
+| LAMMPS | Every run ends with a table by category (Pair, Neigh, Comm, Output, Modify, Other): "The MPI task section gives the breakdown of the CPU run time (in seconds) into major categories", with a `%total` column, then counts (neighbours, list builds) (docs § Screen and logfile output) | checked (manual) |
+| GROMACS | "At the end of the log file of each run, the 'Real cycle and time accounting' section provides a table with runtime statistics for different parts of the gmx mdrun code". A counter called "Rest" holds "the amount of time not accounted for by any of the counters above", and more than a few percent of it is to be reported to the developers (user guide, § Getting good performance from mdrun) | checked (manual) |
+| PETSc | On the option `-log_view`: "Prints an ASCII version of performance data at the program's conclusion", per routine and per user-defined stage, with the floating-point operation count beside the time. "`-log_view` is intended as the primary means of monitoring the performance of PETSc codes". A code adds its own operation count with `PetscLogFlops` (manual, § Profiling) | checked (manual) |
+| Quantum ESPRESSO | A report at the end of a `pw.x` run, one line per routine with CPU seconds, wall seconds and a call count | search excerpt |
+| CmdStan | "Elapsed Time: 0.007 seconds (Warm-up) 0.017 seconds (Sampling)", per chain, on the console and in the output file | checked (manual) |
+| SciPy, lmfit | Evaluation counts (`nfev`, `njev`) on the result and no seconds | checked (manual) for SciPy; search excerpt for lmfit |
+
+### How a project keeps a cost from growing
+
+| Source | What it does or says | Mark |
+|---|---|---|
+| airspeed velocity (asv) | "a tool for benchmarking Python packages over their lifetime". A benchmark can be parameterised ("run a single benchmark for multiple values of some parameter") and can track peak memory or any number beside time. It "detects statistically significant decreases of performance automatically", and its tuning page asks for "a dedicated benchmarking machine that is not used for anything else" | checked (manual) |
+| NumPy, SciPy, pandas | Each keeps an asv suite. NumPy's CI runs `spin bench --quick`, which only checks that the benchmarks execute. SciPy runs them on demand and publishes a dashboard. pandas runs each once in CI to check it works and tracks `main` on a runner: "Benchmarks are not deterministic: running on different hardware, or on the same hardware under different levels of load, can have a big impact on the results". None fails a pull request on a slowdown | checked (manual and CI files) |
+| astropy | A maintainer's label starts `asv continuous --factor 1.3` against the base. "the benchmarking on Github Actions will be flaky" and "should only be used as a general guide" | checked (manual) |
+| SQLite, "Measuring and Reducing CPU Usage" | "Cachegrind is used to measure performance because it gives answers that are repeatable to 7 or more significant digits. In comparison, actual (wall-clock) run times are scarcely repeatable beyond one significant digit" | checked (manual) |
+| The Rust compiler's performance suite | "After every PR is merged, a suite of benchmarks are run against the compiler". Instruction count is "Our most reliable metric. Used to determine the overall result above. However, even this metric can be noisy". A regression is labelled and triaged by a person after the merge. It does not block one | checked (manual and source) |
+| CodSpeed | Runs a benchmark once under a simulated CPU and counts, in place of timing, for "consistent, hardware-agnostic performance measurement"; system calls are left out of the figure | checked (manual) |
+| BenchmarkTools.jl; Chen & Revels (2016) arXiv:1608.04295 | "The minimum is a robust estimator for the location parameter of the time distribution" (the package manual). The paper's abstract proposes a strategy "robust in the presence of timer error, OS jitter and other environmental fluctuations" | checked (manual); abstract only |
+| Mytkowicz, Diwan, Hauswirth & Sweeney (2009) ASPLOS | Measurement bias "is significant and commonplace": an innocuous detail of the setup can reverse a timing comparison, on every architecture and compiler tried. Of 133 surveyed papers none adequately considered it. The remedies are causal analysis and randomising the setup | abstract only |
+| Hoefler & Belli (2015) SC15 | "Rule 5: Report if the measurement values are deterministic. For nondeterministic data, report confidence intervals of the measurement." "Rule 9: Document all varying factors and their levels as well as the complete experimental setup". "Rule 11: If possible, show upper performance bounds to facilitate interpretability of the measured results" | checked (manual) |
+
+### An operation's growth, stated and tested
+
+| Source | What it does or says | Mark |
+|---|---|---|
+| The C++ working draft, [structure.specifications] | Complexity is a listed element of a library function's specification: "the time and/or space complexity of the function". "Complexity requirements specified in the library clauses are upper bounds". A bound is a count of operations: `sort` is O(N log N) comparisons and projections | checked (source of the draft) |
+| libc++, `sort.heap/complexity.pass.cpp` | The test counts calls to the comparison and asserts the count against the formula: `LIBCPP_ASSERT(stats.compared <= n * logn)`, for n from 2¹⁰ to 2²⁰. No clock is read | checked (source) |
+| Redis; CPython | Each Redis command's page carries a `complexity` field (two commands read). CPython's docs carry a page that "documents the time complexity of various operations on built-in types in CPython" and adds that other implementations may differ | checked (manual) |
+| Google Benchmark | "Asymptotic complexity might be calculated for a family of benchmarks": it fits the high-order coefficient to timings over a range of sizes and prints it with the RMS error. A report, with no pass or fail | checked (manual) |
+| Goldsmith, Aiken & Wilkerson (2007) ESEC/FSE, "Measuring empirical computational complexity" | Runs a program on workloads of several sizes, counts how often each basic block executes, and fits a linear or a power-law model to count against size. Offered as a profiler that points at the code that scales badly | search excerpt |
+| Coppa, Demetrescu & Finocchi (2012) PLDI; Zaparanuks & Hauswirth (2012) PLDI | Profilers that report each routine's cost as a function of its input size (aprof is "designed to help developers discover hidden asymptotic inefficiencies in the code") | tool wiki checked (manual); papers search excerpt |
+| Jin, Song, Shi, Scherpelz & Lu (2012) PLDI | A study of about 110 real performance bugs: about two thirds need a large input to show, about two thirds need an input with special features, and almost half need both | search excerpt; figures not verified |
+| Packages that assert a fitted bound | `bigO` (Python): `assert_bounds` raises `BigOError`; `big-o-test` (Rust) enforces "a maximum complexity" with retries. Tens of stars each. Nothing of the kind was found in NumPy, SciPy or pandas, whose test code was not searched | checked (manual) |
+| Dawson (2019), "O(n^2), again, now in WMI" | "O(n^2) is the sweet spot of badly scaling algorithms: fast enough to make it into production, but slow enough to make things fall down once it gets there" | search excerpt |
+
+### How fast an interactive step answers, and when to optimise
+
+| Source | What it says | Mark |
+|---|---|---|
+| Nielsen (1993), *Usability Engineering*, as "Response Times: The 3 Important Limits" | 0.1 s is "about the limit for having the user feel that the system is reacting instantaneously", 1 s for the user's flow of thought to stay uninterrupted, 10 s for keeping attention on the dialogue. It builds on Miller (1968), AFIPS FJCC 33, 267 | search excerpt of a page quoting it; Miller not reached |
+| Google's RAIL model | 100 ms for a response to feel immediate (this file, § A pattern recalculated while a control moves) | checked (manual) |
+| Knuth (1974), Computing Surveys 6, 261 | "We should forget about small efficiencies, say about 97% of the time: premature optimization is the root of all evil. Yet we should not pass up our opportunities in that critical 3%." Programmers' "intuitive guesses fail" on which parts are critical, so they are measured | search excerpt; page not verified |
+| Wilson et al. (2014) PLoS Biol. 12, e1001745 | "Optimize software only after it works correctly", with "Use a profiler to identify bottlenecks" | search excerpt |
+
+**The practice.** Five things are settled, and one is left open.
+
+- *Unasked work at the end of a fit is what the last normal matrix gives for almost nothing.*
+  Esds and R factors are universal bar TOPAS, where even errors are requested. A correlation
+  list appears where it is a by-product. The one unasked step found that costs a model
+  evaluation is GSAS-II's Fobs² pass. Anything that refits (profile intervals, bootstrap
+  errors) or walks the structure (distances and angles) is a separate call, and where its docs
+  mention the cost they say it in words.
+- *A program reports its own time.* Each refinement and simulation program read prints a
+  total. The fitting libraries (SciPy, lmfit) return evaluation counts and no seconds. The
+  simulation codes go further and
+  print a table by part of the work with every run, with counts beside the seconds, and GROMACS
+  adds the remainder no counter claimed. Among the Rietveld programs only GSAS-II splits its
+  time, behind a debug switch and without the solve.
+- *A timed benchmark is read by a person. It does not gate a change.* NumPy, SciPy and pandas
+  track timings and none fails a pull request on one. astropy compares only when a maintainer
+  asks, and calls the result a guide. Their own docs give the reason: a clock on shared
+  hardware is not repeatable. This is what
+  `tests/CLAUDE.md` § Budgets in tests already rules.
+- *Where a number is trusted, it is a count.* SQLite steers its optimisation by simulated
+  cycle counts. The Rust project reports instruction counts on each change and triages after
+  the merge; it does not gate on them.
+- *An operation's growth is stated as an upper bound on a count, and tested by counting.* The
+  C++ library states it per function and libc++ asserts the count against the formula, through
+  a comparison it injects, at sizes up to 2²⁰. One test file was read. A slope
+  fitted to measurements over several sizes is established as a profiler's report (Goldsmith,
+  Google Benchmark). As a test assertion it was found only in small packages, one of which
+  retries. The bug study's finding is the reason a fast test tier cannot see the defect: most
+  such bugs need a large input.
+- *Left open: what a default diagnostic pass may cost.* No program surveyed runs anything like
+  rietx's guards and report unasked, so none sets a level for them. The nearest precedents are
+  GSAS-II's one extra profile pass and the rule above that a refit is requested.
+
+Where rietx stands against these (checked (source), tree 2ad1d923): `rietx events` gives a
+fit's seconds by stage and the share its stage reports took. It has no split inside a stage,
+and no seconds for a report called on its own, a verb or a read. Its bench times the fit alone at
+one size per case. Its cost tests assert counts (`n_iterations`, the memo counters), which is
+the practice. For threads in a pool of fits see § Inner threads in a process pool.
+
+Not determined:
+- Whether FullProf, TOPAS, RIETAN-FP or BGMN prints a time by part of the work (manuals not
+  reached).
+- The papers marked search excerpt, and the page of Knuth's sentence.
+- Whether astropy's benchmark job is a required check.
+
 ## A rigid body on a special position during a structure search
 
 Surveyed 2026-12-09 for WP-2342 (issue #2070), one agent with source reads, manual reads and web search. Source was read for GSAS-II 5.8.4 (`GSASIImath.py`, `GSASIIphsGUI.py`, `GSASIIspc.py`), DASH (ccdc-opensource/dash on GitHub, `src/`), FOX/ObjCryst++ (vincefn/objcryst, `Crystal.cpp`, `Crystal.h`; GPL, described only) and GALLOP (mspillman/gallop; GPL, described only). The TOPAS Technical Reference v9 was read from topas-academic.com. The EXPO2014 help PDF, the PyXtal and Genarris 2.0 preprints, the GLEE paper's Europe PMC full text and the SHELXL online manual were read. No paper was held in the Zotero library, and journals.iucr.org refused every fetch. The question has four parts. Can a rigid or semi-rigid body sit on a special position while a global search runs, and how are its origin and orientation held there? What happens to a body that the site's symmetry does not map onto itself? Does the user name the site, or does the program find the sites the body fits? What does the search hand to Rietveld refinement: the body with its pose, or free atoms? A site stabiliser below means the site-symmetry group G_s, and |G_s| its order (2 for an inversion centre, a mirror or a twofold axis).
@@ -2602,3 +2740,12 @@ A structure-free phase beside a structural one (WP-2321, read 2026-11-30):
 - MAUD 3.07, github `luttero/maud` tag v3.07: `Phase.java:74-75, 102-103, 141, 338`; `sfm/StructureFactorLeBailExtractor`
 - Scarlett, N. V. Y. & Madsen, I. C. (2006), *Powder Diffr.* 21, 278-284, read from the PDF (eqs. 1-9, Table I, Figs. 4, 5 and 8)
 - Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source; its one slag figure only)
+
+What a run costs: unasked work, reported time, and a cost that grows (WP-2347, read 2026-12-08):
+
+- GSAS-II `v5.8.4` (f0241ba), MAUD `v3.07` (687ee0c), EasyDiffraction `v0.21.1` (c065495, github `easyscience/diffraction-lib`, paths under `src/easydiffraction/`), cryspy `0.13.0` (4ac2c1e): shallow clones read by an agent; the GSAS-II timing and end-of-fit lines, MAUD's total and EasyDiffraction's `fitting_time` re-read by the lead
+- Fitting and statistics software, each read in its GitHub repository at the default branch unless a tag is given: `scipy/scipy` (`optimize/_lsq/least_squares.py`, `optimize/_minpack_py.py`); `lmfit/lmfit-py` (`doc/fitting.rst`, `doc/confidence.rst`); `scikit-hep/iminuit` (`src/iminuit/minuit.py`, `doc/notebooks/basic.ipynb`); `wch/r-source` (`src/library/stats/R/lm.R`); `statsmodels/statsmodels` `v0.14.4` (`tools/decorators.py`); `stan-dev/docs` (`src/cmdstan-guide/stansummary.qmd`, `diagnose_utility.qmd`)
+- Self-timing, rendered pages fetched and read: https://petsc.org/release/manual/profiling/ ; https://docs.lammps.org/Run_output.html ; https://manual.gromacs.org/current/user-guide/mdrun-performance.html ; https://mc-stan.org/docs/cmdstan-guide/mcmc_config.html ; https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.OptimizeResult.html . Quantum ESPRESSO's PW user guide (node19) was not reached
+- Tracking: `airspeed-velocity/asv` (`README.rst`, `docs/source/writing_benchmarks.rst`, `using.rst`, `tuning.rst`); `numpy/numpy` (`benchmarks/README.rst`, `.github/workflows/linux.yml`); `scipy/scipy` (`doc/source/dev/contributor/benchmarking.rst`); `pandas-dev/pandas` (`doc/source/development/contributing_codebase.rst`, `pixi.toml`); `astropy/astropy` (`docs/development/maintainers/maintainer_workflow.rst`, `.github/workflows/ci_benchmark.yml`); https://www.sqlite.org/cpu.html § 2.3; `rust-lang/rustc-dev-guide` (`src/tests/perf.md`) and `rust-lang/rustc-perf` (`site/src/github/comparison_summary.rs`); https://codspeed.io/docs/instruments/cpu ; `JuliaCI/BenchmarkTools.jl` (`docs/src/manual.md`); https://arxiv.org/abs/1608.04295 (abstract); https://sape.inf.usi.ch/publications/asplos09 (abstract); Hoefler, T. & Belli, R. (2015), SC15, doi 10.1145/2807591.2807644, read from the author's PDF
+- Growth: `cplusplus/draft` (`source/lib-intro.tex`, `algorithms.tex`); `llvm/llvm-project` (`libcxx/test/std/algorithms/alg.sorting/alg.heap.operations/sort.heap/complexity.pass.cpp`); `redis/docs` (`content/commands/lrange.md`, `get.md`); `python/cpython` (`Doc/builtins/time-complexity.rst`); `google/benchmark` (`docs/user_guide.md`); `ercoppa/aprof` wiki; `plasma-umass/bigO` and `zertyz/big-O` READMEs
+- Search excerpts only, none read: Goldsmith, Aiken & Wilkerson (2007), doi 10.1145/1287624.1287681; Coppa, Demetrescu & Finocchi (2012), doi 10.1145/2254064.2254076; Zaparanuks & Hauswirth (2012), doi 10.1145/2254064.2254074; Jin et al. (2012), doi 10.1145/2254064.2254075; Dawson (2019), randomascii.wordpress.com; Nielsen, nngroup.com/articles/response-times-3-important-limits; Miller (1968), doi 10.1145/1476589.1476628; Knuth (1974), doi 10.1145/356635.356640; Wilson et al. (2014), doi 10.1371/journal.pbio.1001745; the FullProf `.sum`, BGMN, RIETAN-FP and TOPAS-forum rows

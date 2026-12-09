@@ -3406,7 +3406,8 @@ class JointRefinement:
                 out.append(RefinedParametricEquation(
                     equation=r.equation,
                     unit=None if r.target is None else _display_unit(r.target),
-                    span={}, covariance=None))
+                    span={}, covariance=None,
+                    patterns=None if r.target is None else list(r.patterns)))
                 continue
             # a held variable is a constant of the answer: its row and column
             # are zero, so the esd is the free variables' alone
@@ -3425,7 +3426,9 @@ class JointRefinement:
             out.append(RefinedParametricEquation(
                 equation=r.equation,
                 unit=None if r.target is None else _display_unit(r.target),
-                span=span, covariance=covariance))
+                span=span, covariance=covariance,
+                # an intermediate has no subset of its own (WP-2327)
+                patterns=None if r.target is None else list(r.patterns)))
         return out
 
     def _parametric_rows(self, esd0: dict[str, float],
