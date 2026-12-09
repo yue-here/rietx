@@ -355,7 +355,7 @@ def row_state(row) -> str:
         return "held"
     if row.needs_held_cell:
         return "needs_held_cell"
-    return "vary" if row.vary else "fixed"
+    return "vary" if row.free else "fixed"
 
 
 def parameter_cells(row) -> tuple[str, str, str]:

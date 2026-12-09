@@ -185,7 +185,8 @@ def test_the_hold_arm_holds_and_releases(tmp_path_factory, tmp_path):
     assert out["changed"]["hold"] == {path: [path]}
     row = next(r for r in out["parameters"] if r["path"] == path)
     assert row["held"] and not row["vary"]
-    assert project.refinement.history[project.refinement._head_id].action.kind == "set_hold"
+    # a hold is ``set_vary(path, False)`` (WP-2341)
+    assert project.refinement.history[project.refinement._head_id].action.kind == "set_vary"
     # release and free in one call: the release runs before the vary flag
     out = session.params_patch({"hold": {path: False}, "vary": {path: True}})
     row = next(r for r in out["parameters"] if r["path"] == path)
@@ -284,8 +285,8 @@ def test_releasing_a_pending_hold_reuses_the_unheld_answer(tmp_path_factory, tmp
 
 
 def _coefficients(project) -> dict[str, tuple[bool, bool]]:
-    """Each background coefficient's (vary, held), as the parameter rows say."""
-    return {r.path: (r.vary, r.held) for r in project.parameters()
+    """Each background coefficient's (free, held), as the parameter rows say."""
+    return {r.path: (r.free, r.held) for r in project.parameters()
             if r.path.startswith("instrument.background.c")}
 
 
@@ -323,8 +324,9 @@ def test_a_type_switch_releases_the_holds_it_redefines(tmp_path_factory, tmp_pat
     rows = _coefficients(project)
     assert len(rows) == len(spline["coefficients"])
     assert all(vary and not held for vary, held in rows.values()), rows
-    assert answer["released"] == ["instrument.background.c2"]
-    assert answer["freed"] == sorted(rows)
+    # the fix rode on the Chebyshev's c2 and went with it, and the spline's
+    # terms are set to refine on the model, so no register verb changed a row
+    assert answer["released"] == [] and answer["freed"] == []
     assert answer["ended"] == [f"instrument.background.c{k}" for k in range(6)]
 
 
@@ -340,38 +342,37 @@ def test_a_cut_releases_the_holds_it_removes_and_an_extension_frees(tmp_path_fac
     project.refinement.hold(["instrument.background.c1", "instrument.background.c5"])
     ins = session.instrument()["instrument"]
     cut = session.instrument_patch({"instrument": _with_terms(ins, 4)})
-    assert cut["released"] == ["instrument.background.c5"]
-    assert cut["freed"] == []
+    # c5's fix went with c5 (WP-2341): nothing is left to release
+    assert cut["released"] == [] and cut["freed"] == []
     assert cut["ended"] == ["instrument.background.c4", "instrument.background.c5"]
-    assert project.refinement.snapshot().holds == ["instrument.background.c1"]
+    assert _coefficients(project)["instrument.background.c1"] == (False, True)
     more = session.instrument_patch({"instrument": _with_terms(
         session.instrument()["instrument"], 7)})
     assert more["released"] == [] and more["ended"] == []
-    assert more["freed"] == [f"instrument.background.c{k}" for k in (4, 5, 6)]
+    # the added terms are built set to refine, so they are free with no verb
+    assert more["freed"] == []
     rows = _coefficients(project)
     assert [rows[f"instrument.background.c{k}"] for k in (1, 4, 5, 6)] == [
         (False, True), (True, False), (True, False), (True, False)]
 
 
-def test_an_extension_releases_a_hold_no_row_shows(tmp_path_factory, tmp_path):
-    """WP-2229 case 2: a hold left on a path the model lacks, as a cut made
-    before WP-2218's fix left one, is in the register and in no row. An
-    extension that rebuilds the path releases it, so the new ``c5`` is free."""
+def test_an_extension_builds_a_term_free_where_a_removed_one_was_fixed(
+        tmp_path_factory, tmp_path):
+    """WP-2229 case 2, which the refine setting closes (WP-2341): the fix on
+    ``c5`` rides on ``c5``, so the package's own edit that cuts the term takes
+    the fix with it and leaves no hold on a path the model lacks.  An extension
+    that rebuilds the path builds it free."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     _declared(project)
     project.refinement.hold("instrument.background.c5")
     ins = session.instrument()["instrument"]
-    # the package's own edit keeps the hold, for a checkout to restore
-    with pytest.warns(UserWarning, match="hold nothing here"):
-        project.refinement.edit(instrument=type(project.refinement.instrument)
-                                .model_validate(_with_terms(ins, 4)))
-    assert project.refinement.snapshot().holds == ["instrument.background.c5"]
+    project.refinement.edit(instrument=type(project.refinement.instrument)
+                            .model_validate(_with_terms(ins, 4)))
     assert "instrument.background.c5" not in _coefficients(project)
     answer = session.instrument_patch({"instrument": _with_terms(
         session.instrument()["instrument"], 6)})
-    assert answer["released"] == ["instrument.background.c5"]
-    assert project.refinement.snapshot().holds == []
+    assert answer["released"] == []
     assert _coefficients(project)["instrument.background.c5"] == (True, False)
 
 
@@ -382,14 +383,15 @@ def test_an_emission_line_removed_takes_its_hold_with_it(tmp_path_factory, tmp_p
     does not inherit it."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
-    project.refinement.hold("instrument.source.lines.1.weight")
+    # the two-line source as the page read it before the hold: the fix rides
+    # on the model (WP-2341), so the dict read after it would state it again
     ins = session.instrument()["instrument"]
+    project.refinement.hold("instrument.source.lines.1.weight")
     single = {**ins, "source": {**ins["source"], "lines": ins["source"]["lines"][:1]}}
     answer = session.instrument_patch({"instrument": single})
-    assert answer["released"] == ["instrument.source.lines.1.weight"]
+    assert answer["released"] == []
     assert answer["ended"] == ["instrument.source.lines.1.wavelength",
                                "instrument.source.lines.1.weight"]
-    assert project.refinement.snapshot().holds == []
     session.instrument_patch({"instrument": ins})
     held = {r.path for r in project.parameters() if r.held}
     assert "instrument.source.lines.1.weight" not in held
@@ -415,7 +417,9 @@ def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monk
 
     monkeypatch.setattr(Refinement, "set_vary", partly)
     answer = session.instrument_patch({"instrument": _with_terms(ins, 8)})
-    assert answer["freed"] == ["instrument.background.c6"]
+    # both new terms are set to refine on the model, so the verb changes
+    # neither and the answer names none (WP-2341)
+    assert answer["freed"] == []
     rows = _coefficients(project)
     assert rows["instrument.background.c6"] == (True, False)
     # c7's model sets it to refine, which frees it whatever the register verb
@@ -441,12 +445,14 @@ def test_an_old_model_with_no_table_is_tidied_from_the_registers(tmp_path_factor
     project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
     single = {**ins, "source": {**ins["source"], "lines": ins["source"]["lines"][:1]}}
     answer = session.instrument_patch({"instrument": single})
-    assert answer["released"] == ["instrument.source.lines.1.weight"]
+    # the fix went with the line (WP-2341), so nothing is released
+    assert answer["released"] == []
     # the release ran after the edit, and the console's echo says so
     assert answer["release_after"] is True
-    assert answer["ended"] == ["instrument.source.lines.1.weight"]
+    # with no old table, only the hold register could name an ended path,
+    # and the fix now rides on the model (WP-2341)
+    assert answer["ended"] == []
     assert answer["freed"] == [] and answer["fixed"] == []
-    assert project.refinement.snapshot().holds == []
 
 
 def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, tmp_path,
@@ -467,11 +473,15 @@ def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, t
         raise ValueError("refused for the test")
 
     monkeypatch.setattr(Refinement, "set_vary", refuse)
+    # a P-spline whose terms the model leaves to the plan, under a declared
+    # free set that names none of them: the verb fixes them, and refuses
     spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    project.refinement._free_paths = sorted(
+        {*project.refinement._free_paths, "instrument.background.c0"})
     with pytest.raises(GuiError, match="refused for the test"):
         session.instrument_patch({"instrument": {**ins, "background": spline}})
     assert project.refinement._head_id == head
-    assert project.refinement.snapshot().holds == ["instrument.background.c2"]
+    assert _coefficients(project)["instrument.background.c2"] == (False, True)
     assert project.refinement.instrument.background.kind == "chebyshev"
 
 
@@ -488,7 +498,7 @@ def test_an_edit_that_changes_no_path_asks_nothing_of_the_registers(tmp_path_fac
         **ins["zero_shift"], "value": 0.01}}})
     assert (answer["released"], answer["freed"], answer["fixed"], answer["ended"]) == (
         [], [], [], [])
-    assert project.refinement.snapshot().holds == ["instrument.background.c2"]
+    assert _coefficients(project)["instrument.background.c2"] == (False, True)
     assert len(project.refinement.history.nodes) == nodes + 1
 
 
@@ -505,10 +515,11 @@ def test_a_spline_over_other_breakpoints_is_redefined(tmp_path_factory, tmp_path
     other = BackgroundPSpline.for_range(30.0, 110.0, knot_step_deg=10.0).model_dump(mode="json")
     answer = session.instrument_patch({"instrument": {
         **session.instrument()["instrument"], "background": other}})
-    assert answer["released"] == ["instrument.background.c2"]
+    # the fix rode on the old c2 and went with it (WP-2341)
+    assert answer["released"] == []
     assert answer["ended"] == sorted(
         f"instrument.background.c{k}" for k in range(len(spline["coefficients"])))
-    assert project.refinement.snapshot().holds == []
+    assert not any(held for _, held in _coefficients(project).values())
 
 
 def test_a_built_path_the_model_fixes_leaves_the_free_register(tmp_path_factory, tmp_path):
@@ -526,8 +537,8 @@ def test_a_built_path_the_model_fixes_leaves_the_free_register(tmp_path_factory,
                                    ins["background"]["coefficients"]
                                    + [{"value": 0.0, "vary": False}] * 2}}
     answer = session.instrument_patch({"instrument": fixed})
-    assert answer["freed"] == []
-    assert answer["fixed"] == ["instrument.background.c4", "instrument.background.c5"]
+    # the model fixes the two by their setting (WP-2341), so no verb changes them
+    assert answer["freed"] == [] and answer["fixed"] == []
     rows = _coefficients(project)
     assert [rows[f"instrument.background.c{k}"][0] for k in range(6)] == [True] * 4 + [False] * 2
 

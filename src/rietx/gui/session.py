@@ -1211,6 +1211,10 @@ class GuiSession:
         rows = []
         for row in p.parameters():  # answered for the document's mode
             item = row.model_dump(mode="json")
+            # the wire's ``vary`` is the checkbox the client draws: whether the
+            # row is free now.  The refine setting itself (WP-2341) reads off
+            # ``held`` for a fixed row, and the tick writes it (``params_patch``)
+            item["vary"] = item.pop("free")
             item["refinable"] = row.refinable
             item["held_because"] = row.held_because
             rows.append(item)
@@ -1484,7 +1488,7 @@ class GuiSession:
             "rwp": rwps[-1]}
         reached = {path for entry in stages for path in entry["frees"]}
         set_aside = [row.path for row in rows.values()
-                     if row.vary and row.refinable and row.path not in reached]
+                     if row.free and row.refinable and row.path not in reached]
         # what a person could free and no stage does (WP-2231, the Plan tab's
         # "Never freed" row): the refinable rows outside every stage's frees.
         # A stage's ``held`` paths are absent from both sides: most are not
@@ -1765,7 +1769,7 @@ class GuiSession:
         phase = int(body.get("phase", 0) or 0)
         symbol = str(_need(body, "space_group"))
         try:
-            free = [row.path for row in p.parameters() if row.vary]
+            free = [row.path for row in p.parameters() if row.free]
         except ValueError:
             free = []           # the head cannot build a table; that is a state
             # this verb exists to escape, not one it may refuse to answer in
@@ -4763,9 +4767,10 @@ def _register_arms(refinement, instrument: Instrument
     path the new table has and the old one lacked, or redefined, is *built*:
     its parameter starts with the edit.
 
-    - ``release``: every path in the hold register that the edit removes or
-      builds, read off the register and not off the rows, so a hold left on
-      a path an earlier edit removed is found too.
+    - ``release``: empty since the refine setting replaced the hold register
+      (WP-2341). A fixed row's setting rides on the model it is in, so an
+      edit that removes or rebuilds the row takes the fix with it. Kept in
+      the tuple until part C redoes the window.
     - ``free``: every built path whose new model says ``vary``. Once a stage
       has declared the free set, a path outside it is built fixed whatever
       its ``vary`` says, and the client that built ``Parameter(value=0.0,
@@ -4794,16 +4799,18 @@ def _register_arms(refinement, instrument: Instrument
         old = {e.path for e in ParameterTable(refinement.structure,
                                               refinement.instrument).entries}
     except ValueError:
-        release = sorted(h for h in refinement._user_holds if h.startswith("instrument.")
-                         and (h not in new
-                              or (rebased and h.startswith("instrument.background."))))
-        return release, [], [], release, True
+        # a fixed row's setting rides on the model it is in (WP-2341), so an
+        # edit that removes or rebuilds the row takes the fix with it, and no
+        # register is left to release
+        return [], [], [], [], True
     redefined: set[str] = set()
     if rebased:
         redefined = {p for p in old if p.startswith("instrument.background.")}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
-    release = sorted(refinement._user_holds & (ended | built))
+    # the refine settings ride on the models (WP-2341): a removed row's goes
+    # with it and a built row takes its new model's, so nothing is released
+    release: list[str] = []
     free = sorted(p for p in built if new[p].vary)
     declared = set(refinement._free_paths)
     fix = sorted(p for p in built if not new[p].vary and p in declared)
@@ -4963,7 +4970,9 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     with _arm("vary"):
         for glob, flag in vary.items():
             try:
-                changed["vary"][glob] = ref.set_vary(glob, bool(flag))
+                # a tick refines the row and an untick returns it to the plan
+                # (WP-2341, interim until the window draws the three settings)
+                changed["vary"][glob] = ref.set_vary(glob, True if flag else None)
             except ValueError as exc:
                 # ``set_vary`` could not refuse anything until WP-1435 gave a
                 # caller's hold precedence over a named path, so this branch

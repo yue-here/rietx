@@ -126,7 +126,7 @@ def _terms(project) -> list[dict[str, Any]]:
         if not row.path.startswith("instrument.background."):
             continue
         out.append({"path": row.path, "value": row.value, "esd": row.esd,
-                    "vary": row.vary, "held": row.held,
+                    "vary": row.free, "held": row.held,
                     "refinable": row.refinable,
                     "held_because": row.held_because})
     return out

@@ -155,8 +155,8 @@ def test_a_hold_leaves_one_z_and_the_other_is_quoted_against_it():
     # the same fit quality, so nothing was lost by holding
     assert r_held.statistics.rwp == pytest.approx(r_free.statistics.rwp, rel=1e-2)
     # the default does nothing: a refinement never asked holds nothing
-    assert not rx.Refinement(rx.Structure(phases=[_zno()]), ins,
-                             history=False)._user_holds
+    fresh = rx.Refinement(rx.Structure(phases=[_zno()]), ins, history=False)
+    assert not fresh._working_table().paths_with_setting(False)
 
 
 def test_a_non_polar_group_holds_nothing():
@@ -171,7 +171,8 @@ def test_a_non_polar_group_holds_nothing():
         atoms=[rx.Atom(label="La", species="La", x=P(value=0.05), y=P(value=0.25),
                        z=P(value=0.99), biso=P(value=0.5))])
     ref = rx.Refinement(rx.Structure(phases=[pnma]), ins, history=False)
-    assert ref.hold_floating_origin() == [] and not ref._user_holds
+    assert ref.hold_floating_origin() == []
+    assert not ref._working_table().paths_with_setting(False)
 
 
 # ------------------------------------------------- the hold in the table (WP-1912)
@@ -607,7 +608,8 @@ def test_a_non_polar_phase_fits_the_same_declared_or_not(phase):
 
 def test_a_declared_hold_over_a_free_set_is_neither_vanished_nor_refreed():
     """The restore of a declared free set skips the table's hold, as it skips
-    a user hold, and a released DOF comes back fixed."""
+    a user hold, and a released DOF comes back as its setting says: the glob
+    set every DOF to refine (WP-2341), so it comes back free."""
     import warnings
 
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -618,11 +620,11 @@ def test_a_declared_hold_over_a_free_set_is_neither_vanished_nor_refreed():
         ref.hold_floating_origin()
         rows = {r.path: r for r in ref.parameters()}
     assert rows["phases.0.atoms.0.dof.0"].held
-    assert not rows["phases.0.atoms.0.dof.0"].vary
-    assert rows["phases.0.atoms.1.dof.0"].vary
+    assert not rows["phases.0.atoms.0.dof.0"].free
+    assert rows["phases.0.atoms.1.dof.0"].free
     ref.unhold("phases.0.atoms.0.dof.0")
     zn = {r.path: r for r in ref.parameters()}["phases.0.atoms.0.dof.0"]
-    assert not zn.held and not zn.vary
+    assert not zn.held and zn.vary is True and zn.free
 
 
 # ------------------------------- the centroid restraint (WP-1912, F&S 1988)

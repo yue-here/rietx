@@ -135,7 +135,7 @@ def test_the_hold_does_not_survive_into_the_working_state(held_fit):
     held = {p for stage in result.stages for p in stage.held}
     rows = {r.path: r for r in ref.parameters()}
     for path in held:
-        assert rows[path].vary, f"{path} came back fixed"
+        assert rows[path].free, f"{path} came back fixed"
 
 
 # ----------------------------------------------------------------------

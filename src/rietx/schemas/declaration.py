@@ -18,7 +18,7 @@ from .common import Base
 from .parametric import ParametricEquation
 
 #: A field name a caller may reach for, answered with the field that does the
-#: job.  ``fixed`` reads as ``vary=False``, which a plan overrides (WP-1208);
+#: job.  ``fixed`` is what ``held`` does;
 #: ``per_histogram`` is the joint call's name before v1.14; ``common`` and
 #: ``global`` are the milestone's and the literature's words for ``shared``.
 _FIELD_FOR: dict[str, str] = {
@@ -55,8 +55,8 @@ class Declaration(Base):
 
     The globs are parameter dot-paths with fnmatch semantics, written without
     the joint fit's ``pattern.N.`` scope (``"phases.*.cell.*"``,
-    ``"instrument.zero_shift"``), as :meth:`Refinement.hold
-    <rietx.refine.Refinement.hold>` and a stage's ``turn_on`` take them.  A
+    ``"instrument.zero_shift"``), as :meth:`Refinement.set_vary
+    <rietx.refine.Refinement.set_vary>` and a stage's ``turn_on`` take them.  A
     single string is one glob.  The call checks every glob against the
     model before any fit: an unknown literal path raises, and a glob that
     matches no parameter warns.
@@ -68,12 +68,14 @@ class Declaration(Base):
     ``shared``
         Refined as one value for every pattern.  The joint call only.
     ``held``
-        Held on every pattern at the value the models passed in carry, whatever
-        a plan's stage frees.  It is a hold (:meth:`Refinement.hold
-        <rietx.refine.Refinement.hold>`), so a series keeps the value on every
-        rung, the cold one included (series rule 6).  ``vary=False`` on a
-        model does not do this, because a plan replaces the vary flags
-        (WP-1208).  A path both held and named by ``per_pattern`` or
+        Fixed on every pattern at the value the models passed in carry, whatever
+        a plan's stage frees.  The series call writes the refine setting
+        ``False`` on each pattern (:meth:`Refinement.set_vary
+        <rietx.refine.Refinement.set_vary>`), which is what ``vary=False`` on
+        the models passed in does too (WP-2341), so a series keeps the value
+        on every rung, the cold one included (series rule 6).  The joint call
+        holds the paths on its joint table.  A path both held and named by
+        ``per_pattern`` or
         ``shared`` is refused, since a parameter is one kind.  In the joint
         call a held parameter spans the patterns by the default split.
     ``parametric``
@@ -104,8 +106,8 @@ class Declaration(Base):
             if key in data:
                 raise ValueError(
                     f"Declaration has no field {key!r}; the field is {field!r}"
-                    + (" (a hold, which no plan frees; vary=False on a model "
-                       "is replaced by the plan)" if field == "held" else ""))
+                    + (" (the paths fixed on every pattern, which no plan frees)"
+                       if field == "held" else ""))
         out = dict(data)
         for field in _GLOB_FIELDS:
             if isinstance(out.get(field), str):

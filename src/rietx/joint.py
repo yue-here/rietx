@@ -1835,7 +1835,8 @@ class JointRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    carried=carried, path=path, lo=lo, hi=hi))
+                    carried=carried, setting=table.setting(e.path), path=path,
+                    lo=lo, hi=hi))
         return rows
 
     # ------------------------------------------------------------------
@@ -1844,7 +1845,7 @@ class JointRefinement:
     # Every verb names rows as :meth:`parameters` and ``result_.parameters``
     # print them: a shared row bare, a row per pattern ``pattern.<h>.``-scoped.
     # The registers live on ``mtable`` (``user_holds``, ``user_ties``), the
-    # one authority a joint fit's stages read, as ``Refinement._user_holds``
+    # one authority a joint fit's stages read, as the models' refine settings
     # and ``_ties`` are a single fit's.  A joint fit keeps no history, so a
     # verb records no node: what stands in for one is ``parameters()``, whose
     # rows carry ``held`` and a ``user`` tie, and the result, whose stages

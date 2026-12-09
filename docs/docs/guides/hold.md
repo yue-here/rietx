@@ -5,13 +5,13 @@ Call `Refinement.hold` on the parameter before the fit, and no stage of any plan
 
 Use it for a value you know from elsewhere, such as a standard's certified lattice parameters during an instrument calibration.
 
-## Why a cleared refine flag is not enough
+## What a hold is
 
-Each stage of a plan sets the refine flags afresh from its own list of parameters.
-A parameter you set to `vary=False` by hand is freed again by the first stage whose list includes it.
-The fit refines it, and nothing reports that your setting was replaced.
-A stage's `turn_off` list fixes a parameter inside one plan, and a later stage of that plan can free it again ([Fix parameters in a stage](plan.md#fix-parameters-in-a-stage)).
-A hold lasts across every plan.
+A hold is the refine setting `vary=False`.
+`ref.hold(path)` is `ref.set_vary(path, False)`, and `ref.unhold(path)` is `ref.set_vary(path, None)`.
+The setting is written on the model, so `vary=False` set by hand on a parameter fixes it the same way.
+No stage of any plan frees a fixed parameter.
+A stage's `turn_off` list fixes a parameter inside one plan only, and a later stage of that plan can free it again ([Fix parameters in a stage](plan.md#fix-parameters-in-a-stage)).
 
 ## Hold the parameter
 
@@ -19,7 +19,7 @@ Pass `hold` a parameter's name, such as `phases.0.cell.a`, or a list of names.
 A `*` in a name matches any run of characters, dots included, so `phases.0.cell.*` is every lattice parameter of the first phase.
 A name with `*`, `?` or `[` in it is called a glob, and the messages use that word.
 [Parameter map](../reference/parameters.md) and [Instrument parameter map](../reference/parameters-instrument.md) list every name.
-It returns the paths it held.
+It returns the paths it fixed.
 
 ```python
 import rietx as rx
@@ -28,12 +28,11 @@ from rietx.examples import examples_dir
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
 held = ref.hold("phases.0.cell.*")
-assert held == ["phases.0.cell.a", "phases.0.cell.alpha", "phases.0.cell.b",
-                "phases.0.cell.beta", "phases.0.cell.c", "phases.0.cell.gamma"]
+assert held == ["phases.0.cell.a", "phases.0.cell.c"]
 ```
 
-All six lattice parameters are marked as held.
-In this hexagonal cell only `a` and `c` could have refined anyway, because the space group ties `b` to `a` and fixes the three angles.
+Only `a` and `c` are fixed.
+In this hexagonal cell the space group ties `b` to `a` and fixes the three angles, so those four take no setting.
 A hold never overrides the space group.
 
 ## Run the fit and read what the hold blocked
@@ -102,7 +101,7 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa"))
 ref.hold("phases.0.cell.*")
 rows = {row.path: row for row in ref.parameters()}
-assert rows["phases.0.cell.a"].held_because.startswith("held by this refinement")
+assert rows["phases.0.cell.a"].held_because.startswith("fixed by its refine setting")
 assert rows["phases.0.cell.b"].held_because == "tied: = 1·phases.0.cell.a"
 ```
 

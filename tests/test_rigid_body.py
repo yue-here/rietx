@@ -1112,17 +1112,24 @@ def test_the_refused_shape_has_no_re_chart_to_give():
     assert gap > 1e-3, gap
 
 
-@pytest.mark.parametrize("how", ["hold", "tie", "glob"])
+def test_a_hold_on_one_turn_direction_fixes_the_whole_turn():
+    """A body's turn has one refine setting, ``rotation_vary`` (WP-2341), so a
+    hold on one direction fixes all three and says so: the partial turn a
+    per-direction hold once made cannot be declared."""
+    ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
+    assert ref.hold(f"{ROT}.2") == [f"{ROT}.0", f"{ROT}.1", f"{ROT}.2"]
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is False
+
+
+@pytest.mark.parametrize("how", ["tie", "glob"])
 def test_two_free_turn_directions_of_three_are_refused_at_stage_start(how):
-    """Answer (c) on #801: a hold, a tie and a plan glob reach the refusal
-    alike, before the stage writes anything, naming the body, each rotation
-    DOF's state and the three remedies."""
+    """Answer (c) on #801: a tie and a plan glob reach the refusal alike,
+    before the stage writes anything, naming the body, each rotation DOF's
+    state and the three remedies."""
     pattern = synthesize(body_structure(Q_TRUE))
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
     globs = BODY_GLOBS
-    if how == "hold":
-        ref.hold(f"{ROT}.2")
-    elif how == "tie":
+    if how == "tie":
         ref.tie_equal([f"{ROT}.0", f"{ROT}.1"])
     else:
         globs = [*ORIGIN_GLOBS, f"{ROT}.0", f"{ROT}.1"]
@@ -1131,8 +1138,7 @@ def test_two_free_turn_directions_of_three_are_refused_at_stage_start(how):
                                          r"has 2 free turn directions of its 3") as err:
         ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", globs)]))
     message = str(err.value)
-    state = {"hold": "0 free, 1 free, 2 held", "tie": "0 free, 1 tied, 2 free",
-             "glob": "0 free, 1 free, 2 held"}[how]
+    state = {"tie": "0 free, 1 tied, 2 free", "glob": "0 free, 1 free, 2 held"}[how]
     assert f"({ROT}: {state})" in message
     for remedy in ("Free all 3", "hold all 3", "tie the turn to one axis",
                    f"Refinement.tie_equal('{ROT}.*')"):
