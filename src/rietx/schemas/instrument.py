@@ -1785,10 +1785,8 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
         A σ ≤ 0 channel under the default ``"exclude"`` leaves the curve as an
         excluded region's channel does (below).
 
-        ``vary_scale`` is the caller's refine setting for the scale, and the
-        Chebyshev terms are left to the plan (WP-2341).  ``None`` by default,
-        as every setting is: a preset's ``instrument.background.*`` frees the
-        scale with the terms, and ``vary_scale=False`` fixes it.
+        ``vary_scale`` is the refine setting for the scale; the Chebyshev
+        terms are left to the plan (WP-2341).
 
         The blank's own ``excluded_regions`` are honoured, so a channel
         somebody marked bad in the blank does not become background: the curve
@@ -2423,12 +2421,9 @@ class Instrument(_InheritsDeclaredDefaults):
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
     #: The schema this model's refine settings were written under (WP-2341,
-    #: D3).  A stored model carrying none, or one older than
+    #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
-    #: read as ``None`` (left to the plan), since before then the flag was
-    #: written on every parameter and read by no ``fit()``.  So is a model
-    #: built from plain dicts without a stamp; one built from schema objects
-    #: keeps their settings.
+    #: read as ``None`` (left to the plan): no earlier ``fit()`` read the flag.
     schema_version: str = SCHEMA_VERSION
 
     @model_validator(mode="before")

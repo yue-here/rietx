@@ -21,7 +21,7 @@ Every object on this page refuses a field it does not know, and checks its bound
 | `Instrument.background` | `BackgroundChebyshev`, `BackgroundPSpline` or `BackgroundFixedPlusChebyshev` | four Chebyshev terms at 0, left to the plan | the curve under the peaks |
 | `Instrument.extra_components` | list of `HumpComponent` and `PeakComponent` | `[]` | declared peaks added on top of the background |
 | `Instrument.peak_equations` | `list[PeakEquation]` | `[]` | a position term in the angle, added to every phase's peaks ([Peak equations](data.md#peak-equations)) |
-| `Instrument.schema_version` | `str` | the running schema version | the schema the instrument was written under; a stored one without it, or older than 0.63, has every `vary` read as `None` (left to the plan) |
+| `Instrument.schema_version` | `str` | the running schema version | the schema it was written under; without one, or older than 0.63, every `vary` reads as `None` |
 
 A source and a correction derived for the other radiation are refused together.
 `Geometry.surface_roughness` on a neutron source raises, because a thermal neutron beam penetrates centimetres of the specimen where an X-ray beam penetrates microns.

@@ -134,10 +134,8 @@ class ParameterRow(Base):
     ``.value``/``.esd`` are the numbers; the whole table, held rows included,
     comes from ``Refinement.parameters()``, never from re-deriving one here.
 
-    ``vary`` is the row's refine setting (WP-2341): ``True`` (refined in every
-    fit), ``False`` (fixed) or ``None`` (left to the plan), as the models carry
-    it, and a derived row's is its sources' (``schemas.common.combined_setting``).
-    Whether the row is free in the working table *now* is ``free``.
+    ``vary`` is the row's refine setting (WP-2341): ``True``, ``False`` or
+    ``None``, as the models carry it; a derived row's is its sources'.
 
     The first eight fields are ``Entry``'s, name for name;
     ``tests/test_params_surface.py`` asserts that against
@@ -152,10 +150,7 @@ class ParameterRow(Base):
         *completed* fit, and merging it here is what lets one listing answer
         "what is this worth, and how well is it known".
     ``free``
-        whether the row is free in the working table now: what ``Entry.vary``
-        holds, and what this row's ``vary`` meant before the refine setting
-        took that name (WP-2341, D4(a)).  A row set ``True`` is free; one left
-        to the plan is free when the last stage left it so.
+        whether the row is free in the working table now (``Entry.vary``).
     ``mode_fixed``
         ``True`` when ``lebail``/``pawley`` mode force-fixes this path (every
         ``.atoms.`` path, the phase scale, a texture coefficient — see
@@ -168,8 +163,7 @@ class ParameterRow(Base):
 
     path: str
     value: float
-    #: the refine setting, where ``Entry.vary`` is the free state; the one
-    #: field of ``Entry``'s whose meaning the row changes (WP-2341, D4(a))
+    #: the refine setting; ``Entry.vary`` is the free state (WP-2341, D4(a))
     vary: bool | None = None
     lo: float = float("-inf")
     hi: float = float("inf")

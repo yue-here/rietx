@@ -1612,3 +1612,38 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
                                          r"phases\.0\.cell\.alpha now structurally fixed"):
         result = replay(ref.history, node.id, pattern)
     assert result.statistics.n_free_parameters == len(node.state.free_paths)
+
+
+def test_the_family_order_partitions_the_parameter_help_families():
+    """Each help family sits in exactly one published family (WP-2341 A6)."""
+    from rietx.help import PARAMETER_HELP
+    from rietx.strategy.staged import PARAMETER_FAMILY_ORDER
+
+    listed = [g for family in PARAMETER_FAMILY_ORDER for g in family.globs]
+    assert len(listed) == len(set(listed))
+    assert set(listed) == set(PARAMETER_HELP)
+
+
+def test_every_family_a_preset_frees_is_in_the_order_and_in_its_place():
+    """A preset's stages free the placed families in non-decreasing place.
+
+    The order is quoted from the presets, so the presets are its check.  A
+    family with no place (``None``) is skipped: the magnetic presets free the
+    moments in orders of their own."""
+    import fnmatch
+
+    from rietx.strategy.staged import PARAMETER_FAMILY_ORDER, PLAN_PRESETS
+
+    place_of = {g: f.place for f in PARAMETER_FAMILY_ORDER for g in f.globs}
+    for name, build in PLAN_PRESETS.items():
+        last = 0
+        for stage in build().stages:
+            places = set()
+            for pattern in stage.turn_on:
+                hits = [g for g in place_of if fnmatch.fnmatchcase(g, pattern)
+                        or fnmatch.fnmatchcase(pattern, g)]
+                assert hits, (name, stage.name, pattern)
+                places |= {place_of[g] for g in hits} - {None}
+            if places:
+                assert min(places) >= last, (name, stage.name, places, last)
+                last = max(places)

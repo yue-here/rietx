@@ -62,12 +62,12 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 |---|---|---|
 | `ParameterRow.path` | `str` | the name |
 | `ParameterRow.value` | `float` | the current value, in the parameter's own unit |
-| `ParameterRow.vary` | `bool` or `None` | the refine setting the models carry: `True` refines the row in every fit, `False` fixes it, `None` leaves it to the plan |
+| `ParameterRow.vary` | `bool` or `None` | the refine setting: `True` refines in every fit, `False` fixes, `None` leaves it to the plan |
 | `ParameterRow.lo`, `ParameterRow.hi` | `float` | the stored bounds, inclusive, ±inf where unbounded; a stage can add one the row does not show ([Bounds a stage adds](#bounds-a-stage-adds)) |
 | `ParameterRow.tie` | `TieSpec` or `None` | what this value follows ([Ties](#ties)) |
 | `ParameterRow.locked` | `bool` | fixed by the structure; no call can free it |
 | `ParameterRow.held` | `bool` | fixed by its refine setting (`vary=False`), or held by a floating-origin declaration |
-| `ParameterRow.free` | `bool` | whether the row is free in the working table now: set to refine, or left free by the last stage |
+| `ParameterRow.free` | `bool` | whether the row is free in the working table now |
 | `ParameterRow.esd` | `float` or `None` | the esd from the most recent fit, where the row was free or tied in it |
 | `ParameterRow.mode_fixed` | `bool` | fixed by the Le Bail or Pawley mode |
 | `ParameterRow.needs_held_cell` | `bool` | a wavelength that cannot be freed while this pattern's cell is free |
@@ -76,7 +76,7 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 | `ParameterRow.help_key` | `str` or `None` | the [parameter map](parameters.md) or [instrument parameter map](parameters-instrument.md) entry that describes this row's family |
 
 The first eight fields mirror the solver's own row type field for field, and a test holds the two equal.
-`vary` is the one whose meaning differs: the solver's row says whether it is free, and this one gives the setting, so `free` carries the solver's answer.
+`vary` differs: here it is the setting, and `free` is the solver's answer.
 The rest are deliberate additions.
 `esd` is a property of a completed fit, and merging it in lets one listing say both what a parameter is worth and how well it is known.
 A tied row's esd is its sources' propagated through C, as σ² = diag(C·Cov·Cᵀ), so an identity tie reports its source's esd.
@@ -411,9 +411,8 @@ When freeing, a phase path, or a pattern naming one atom site or one phase's cel
 On LaB6, `set_vary("phases.0.atoms.0.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
 A wildcard pattern such as `phases.*.atoms.*.x` declines rows without a warning, since a sweep declining rows is how plans work.
 
-The `vary` flags on the models you passed in are the starting declaration only.
-Once `set_vary`, a hold, a tie or a stage has declared a free set, the table reads that set, even when it is empty.
-A plan replaces the flags at every stage, so `vary=False` alone does not keep a parameter fixed, and `Refinement.hold` does ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)).
+`set_vary` writes the setting onto the models, the same `vary` a model file carries.
+A plan frees only rows left to it (`None`), so a row set `False` stays fixed whatever the plan frees.
 
 `Refinement.set_values` takes a dict of paths to values.
 It is plural because a table is edited several cells at a time, and one node per value would bury the log.

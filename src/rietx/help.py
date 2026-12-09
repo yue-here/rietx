@@ -5713,7 +5713,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "starts. For example, `phases.*.cell.*` frees every lattice parameter of "
             "every phase. Staging is cumulative, so a parameter freed here keeps "
             "refining in every later stage unless a later stage's `turn_off` fixes it. Paths contain no square brackets, because "
-            "the matching reads brackets as a character class."
+            "the matching reads brackets as a character class. The order the presets free "
+            "each parameter family in is listed on the plans page, as advice for writing "
+            "a plan."
         ),
         default="[]",
         typical="one or two patterns per stage",

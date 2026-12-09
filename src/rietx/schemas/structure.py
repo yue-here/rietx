@@ -2375,12 +2375,9 @@ class Structure(Base):
 
     phases: list[Phase]
     #: The schema this model's refine settings were written under (WP-2341,
-    #: D3).  A stored model carrying none, or one older than
+    #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
-    #: read as ``None`` (left to the plan), since before then the flag was
-    #: written on every parameter and read by no ``fit()``.  So is a model
-    #: built from plain dicts without a stamp; one built from schema objects
-    #: keeps their settings.
+    #: read as ``None`` (left to the plan): no earlier ``fit()`` read the flag.
     schema_version: str = SCHEMA_VERSION
 
     @model_validator(mode="before")

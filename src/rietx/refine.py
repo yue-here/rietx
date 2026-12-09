@@ -6614,7 +6614,9 @@ class Refinement:
                 "choose the stage it joins.  Either fit with a plan that has a "
                 "stage freeing it (a custom RefinementPlan, or a preset whose "
                 "stages name it), or leave it to the plan: "
-                f"ref.set_vary({listed}, None).")
+                f"ref.set_vary({listed}, None).  "
+                "rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the "
+                "presets free each family, as advice for writing that plan.")
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
