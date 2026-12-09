@@ -140,7 +140,10 @@ engine's unbounded harvest and consensus has none). Applied lower, Borda's rank-
 the pool makes the cap the ranking. Two
 numbers because they price different things — the pool is panel time, the reported cap
 is validation, which `estimate_ceiling` prices; and `INDEX_CANDIDATES_TRUNCATED` says
-what the list left out, a count at the merge and a flag at the pool. The cap binds in
+what the list left out, a count at the merge and a flag at the pool, and names each
+`engine:system` unit whose own rank 1 went. **A unit's first cell is named, never seated**
+(WP-2112): a seat would outrank the corroboration key below, and on the acceptance lists and
+bethanechol none of the 72 cells a seat would have rescued was a published lattice. The cap binds in
 the low-symmetry sets, which the high-symmetry known-cell corpus cannot test.
 
 **Corroboration outranks every figure of merit — and it is binary, not a count**

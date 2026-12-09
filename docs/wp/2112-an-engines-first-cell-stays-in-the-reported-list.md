@@ -43,8 +43,8 @@ known-cell corpus as its family and each row's truth as its reference. Nothing h
 **The cap's neighbours** (inherited 2026-11-16 from [2007](2007-indexing-codes-constants-and-gates.md),
 PR #1591; folded here 2026-12-09). WP-2007's clash K5 (`docs/wp/2007-batch/clashes.md`) measured a
 default `quick` run on qarr corundum listing 12 candidates and validating and checking only 4.
-`consensus.checked_indices` checks the top `CONSENSUS_CHECK_TOP` (3) plus every corroborated candidate,
-so the rest of the twelve are never validated or enumerated. A reserved seat would change what K5 reads.
+`consensus.checked_indices` checks the top `CONSENSUS_CHECK_TOP` (3) plus every candidate that every
+engine found, so the rest of the twelve are never validated or enumerated. A reserved seat would change what K5 reads.
 The proposed tiers of `DEFAULT_MAX_CANDIDATES`, `ENGINE_POOL_MULTIPLE` and `CONSENSUS_CHECK_TOP` are in
 that batch's `judgements.json`.
 
@@ -59,9 +59,9 @@ that batch's `judgements.json`.
 - [x] Re-run devitrite on current main with the published cell, at a 300 s ceiling with the 30 s slice, and record each engine's rank 1 and the reported list. (2026-11-08: reported, rank 1 of 1, but trial_error and dichotomy built no candidate, so the merged list held one cell and the cap of 12 never filled; the re-run could not see the defect. Numbers in the handover entry.)
 - [ ] Re-run devitrite with enough budget for all three engines to build their lists: `preset="full"`, or a `total_budget_seconds` well over the first re-run's 271 s wall. Record each engine's rank 1 and the reported list. Close this WP only if the true cell is in the reported list once the cap of 12 is full; a one-cell list proves nothing. (2026-12-08, run twice at `preset="full"`. At the default 30 s per unit nothing changed from task 1. At 240 s per unit trial_error found the true cell too, so it was reported at rank 1 with two finders, but dichotomy still built nothing and only 4 lattices were merged. The cap never filled, so the close condition is unmet. Numbers in the handover entry.)
 - [x] If it is still dropped: measure how often an engine's rank 1 falls outside the reported 12 on the known-cell corpus (`tests/test_acceptance_indexing.py`'s lists and `tests.bethanechol_benchmark`'s). (2026-12-09: often, and never the truth. Each engine has one rank 1 per system it searched. Acceptance suite: the cap filled in 9 of 25 final merges, and 11 rank-1 cells went in 5 of them (8 single-finder). Bethanechol: the cap filled in all 20 runs, and 61 rank-1 cells went (50 single-finder). No dropped cell was a published lattice. Numbers in the handover entry.)
-- [ ] Decide between a seat per engine, and a sentence in `INDEX_CANDIDATES_TRUNCATED` naming the engine whose first choice went. The second changes no answer.
+- [x] Decide between a seat per engine, and a sentence in `INDEX_CANDIDATES_TRUNCATED` naming the engine whose first choice went. The second changes no answer. (2026-12-09: the sentence, settled by Claude under the 2026-11-22 delegation for diagnostic text, with the blind `decision-check` agreeing (a lean). It names the `engine:system` unit, because an engine has one rank 1 per system. Built in `engines.candidates_truncated_diagnostic` and `consensus.consensus`. The reasons are in the handover entry.)
 - [x] Tests: a synthetic list that fills the cap with corroborated cells, with the single finder's rank 1 asserted in the list or named in the diagnostic. *Next (2026-12-08): run before tasks 3-4, which run only if this test shows the drop.* (2026-12-09: it shows the drop. `test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills` in `tests/test_indexing_consensus.py`, a strict xfail with `raises=AssertionError` naming this WP: 19 cubic lattices, the truth to svd alone and ranked first by the panel, 18 to two engines; the 12 reported are all corroborated and the diagnostic does not name svd. So tasks 3-4 apply.)
-- [ ] Skill: the `INDEX_CANDIDATES_TRUNCATED` row if its text changes, or "none" if the re-run closes this.
+- [x] Skill: the `INDEX_CANDIDATES_TRUNCATED` row if its text changes, or "none" if the re-run closes this. (2026-12-09: the row names the new clause and `where`; both committed copies re-synced.)
 
 ## Acceptance
 

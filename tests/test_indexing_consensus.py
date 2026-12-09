@@ -563,11 +563,6 @@ def test_the_reported_cap_is_applied_after_the_merge_and_says_what_it_dropped(
     assert truncated[0].level == "info"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "WP-2112 (#1375): corroboration is the first ranking key, so a reported "
-    "list filled by cells two engines found drops a cell one engine found "
-    "alone, and INDEX_CANDIDATES_TRUNCATED does not name whose first choice "
-    "went"))
 def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
         cubic_peaks):
     """WP-2112 — the reported cap, filled by corroborated cells, against one
@@ -577,14 +572,18 @@ def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
     lattices.  This list fills it on purpose.  A wide cubic dichotomy pass gives
     nineteen distinct lattices.  The true cell is handed to ``svd`` alone, as its
     rank 1; the other eighteen are handed to ``dichotomy`` and ``trial_error``
-    both, so every one of them is corroborated.  The positive arm comes first:
+    both, so every one of them is corroborated.  The positive arms come first:
     with equal agreement the panel ranks the truth first, so whatever drops it
-    is the corroboration key, not its figures of merit.
+    is the corroboration key, not its figures of merit; and a cap with room
+    reports it.
 
-    The assertion is the WP's close condition, either way it is met: the cell
-    is in the reported list, or the truncation diagnostic names the engine
-    whose first choice went.  On ``main`` it is neither, so the row is a strict
-    xfail and the fix turns it into a failure that must be read.
+    The WP's close condition is either branch: the cell is in the reported
+    list, or the truncation diagnostic names the unit whose first choice went.
+    The ranking keeps corroboration first (WP-1046), so it is the second:
+    ``INDEX_CANDIDATES_TRUNCATED`` names ``svd:cubic`` and says no other engine
+    found that cell, while the two units whose first cell was reported go
+    unnamed.  On ``main`` before WP-2112 it was neither, and this row was a
+    strict xfail.
     """
     from dataclasses import replace
 
@@ -621,16 +620,22 @@ def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
     roomy = consensus(results(), cubic_peaks, ambiguity=False,
                       spec=replace(spec, max_candidates=len(found)))
     assert sum(c.found_by == ["svd"] for c in roomy.candidates) == 1
+    assert not any(d.code == "INDEX_CANDIDATES_TRUNCATED"
+                   for d in roomy.diagnostics)
 
     outcome = consensus(results(), cubic_peaks, spec=spec, ambiguity=False)
     assert len(outcome.candidates) == spec.max_candidates
     assert all(c.found_by == ["dichotomy", "trial_error"]
                for c in outcome.candidates)
+    assert not any(c.found_by == ["svd"] for c in outcome.candidates)
 
-    reported = any(c.found_by == ["svd"] for c in outcome.candidates)
-    named = any(d.code == "INDEX_CANDIDATES_TRUNCATED" and "svd" in d.message
-                for d in outcome.diagnostics)
-    assert reported or named
+    truncated = [d for d in outcome.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert len(truncated) == 1
+    assert truncated[0].where == ["svd:cubic"]
+    assert ("The first cell of svd:cubic was found by that engine alone and "
+            "is not in the list.") in truncated[0].message
+    assert "19 distinct lattices" in truncated[0].message
 
 
 def test_the_expensive_checks_cover_every_promotable_candidate():
