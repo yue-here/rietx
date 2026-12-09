@@ -1185,10 +1185,20 @@ def _coset_images(all_rot: np.ndarray, all_tran: np.ndarray, p: np.ndarray,
     the operation whose first match is itself.  Otherwise the walk's own rule
     runs, one class at a time, so a comparison that is not transitive still
     partitions exactly as it did.
+
+    The comparison runs in row blocks under :data:`_ORBIT_CHUNK_ELEMENTS`, so
+    an operation list past a tabulated group's 192 (an
+    :class:`OperatorGroup` in a supercell carries the parent's translations as
+    centring vectors) costs a bounded transient, never a |G|²×3 float stack.
     """
     images = (all_rot @ p + all_tran) % 1.0
-    diff = np.abs(images[:, None, :] - images[None, :, :])
-    same = np.all(np.minimum(diff, 1.0 - diff) <= coincide, axis=2)
+    n = len(images)
+    same = np.empty((n, n), dtype=bool)
+    step = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * n, 1))
+    for start in range(0, n, step):
+        diff = np.abs(images[start:start + step, None, :] - images[None, :, :])
+        same[start:start + step] = np.all(
+            np.minimum(diff, 1.0 - diff) <= coincide, axis=2)
     first = same.argmax(axis=1)
     if np.array_equal(same, first[:, None] == first[None, :]):
         keep = [int(i) for i in np.flatnonzero(first == np.arange(len(first)))]
@@ -2052,7 +2062,7 @@ def generate_reflections(sg_symbol: str,
     for start in range(0, len(hkl), chunk):
         block = hkl[start:start + chunk]
         images = np.einsum("mij,nj->mni", laue, block)
-        code =(((images[..., 0] + base) * radix
+        code = (((images[..., 0] + base) * radix
                  + (images[..., 1] + base)) * radix
                 + images[..., 2] + base)
         rep_parts.append(code.max(axis=0))

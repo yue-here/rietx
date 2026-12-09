@@ -94,9 +94,9 @@ from .symmetry import (
     MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
+    _laue_rotations,
     _order_by_d,
     get_spacegroup,
-    rotation_matrices,
 )
 
 __all__ = [
@@ -231,15 +231,16 @@ def reciprocal_lattice_mask(space_group, hkl: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------
 
 def _laue_images(sg: gemmi.SpaceGroup) -> np.ndarray:
-    """(2M, 3, 3) integer Rᵀ and −Rᵀ — the Laue action on a reciprocal index.
+    """(k, 3, 3) integer Rᵀ and −Rᵀ — the Laue action on a reciprocal index.
 
     A real-space x' = Rx + t sends h to Rᵀh (root ``CLAUDE.md``), and a powder
     merges Friedel mates because d(Q) = d(−Q); {Rᵀ} is a group but is not the
     same *set* as {R} outside orthogonal settings, so the transpose is
-    load-bearing and not cosmetic.
+    load-bearing and not cosmetic.  Each distinct member once, as the nuclear
+    list takes them (``symmetry._laue_rotations``, WP-2349): every reader here
+    takes the set of images, so a repeated rotation bought only work.
     """
-    rot = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
-    return np.concatenate([rot, -rot], axis=0)
+    return _laue_rotations(sg)
 
 
 def satellite_orbit(space_group, hkl, m: int, k) -> np.ndarray:
