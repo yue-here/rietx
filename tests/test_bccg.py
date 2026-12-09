@@ -620,6 +620,38 @@ def test_a_reused_factor_that_stops_solving_its_face_is_replaced(monkeypatch):
                                atol=1e-12 * float(np.max(np.abs(y_plain))))
 
 
+def test_the_projected_search_reads_its_trials_off_one_product():
+    """WP-2315, 7th session: a trial's sᵀHs is assembled from H·w and H's
+    block on the variables clipped at β = 1, and the search returns what a
+    product a trial returns: here the same point to rounding, the same
+    variables on their bound and the same trial count."""
+    _, _, H, g, lo, hi = _paired_box_qp()
+    y = np.full(len(g), 0.1)
+    # four times the Newton step, so the model rises at β = 1 and 1/2
+    w = 4.0 * np.linalg.solve(H + 1e-6 * np.eye(len(g)), g - H @ y)
+
+    def per_trial(H, grad, y, w, lo, hi, budget):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            reach = np.where(w > 0.0, (hi - y) / w,
+                             np.where(w < 0.0, (lo - y) / w, np.inf))
+        spent, beta = 0, 1.0
+        while beta > float(np.min(reach)) and spent < budget:
+            trial = np.clip(y + beta * w, lo, hi)
+            s = trial - y
+            gs = float(grad @ s)
+            spent += 1
+            if gs + 0.5 * float(s @ (H @ s)) <= bccg._CAUCHY_ARMIJO * gs:
+                return trial, (w != 0.0) & ((trial <= lo) | (trial >= hi)), spent
+            beta *= 0.5
+        raise AssertionError("the reference reached the breakpoint")
+
+    grad = H @ y - g
+    point, hit, spent = bccg._projected_search(H, grad, y, w, lo, hi, 100)
+    ref_point, ref_hit, ref_spent = per_trial(H, grad, y, w, lo, hi, 100)
+    assert spent == ref_spent > 1 and np.array_equal(hit, ref_hit) and hit.any()
+    np.testing.assert_allclose(point, ref_point, rtol=0.0, atol=1e-14)
+
+
 def test_a_shifted_factor_is_not_reused():
     """A factor :func:`bccg._factor` had to shift is another matrix's, so a
     face inside it is factored afresh rather than solved through it."""

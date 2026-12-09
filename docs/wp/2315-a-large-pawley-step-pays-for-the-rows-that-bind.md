@@ -319,8 +319,9 @@ free swap under LM.
       factored one through that factor and the held variables' Schur
       complement (`bccg._FaceFactors`), refactoring where the CG through it
       stalls. 1 072 sparse factorisations in 50 solves became 152, the same
-      active set in every solve, steps to 4e-11. The handover log has the
-      fit's numbers.*
+      active set in every solve, steps to 4e-11. The projected search reads
+      its trials off one H product, bit-identical, a quarter off the walk.
+      The handover log has the fit's numbers.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
