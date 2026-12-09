@@ -17,3 +17,19 @@ setting, with `RIETX_STATE_DIR` pointed at a temporary directory.
 The pictures are a review aid, not a pixel test. The prototype draws a fit it exported from
 the same fluorapatite pattern at an earlier commit, and its panels are laid out by the later
 pieces, so the colours and the chrome compare and the layout does not.
+
+## No open question
+
+This page asks nothing. [WP-2200](../2200-the-palette.md) is closed, and its handover log says what the pictures were for.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `gui-pattern`<br><img src="gui-pattern-light.png" width="420"> | <img src="gui-pattern-dark.png" width="420"> |
+| `gui-peaks`<br><img src="gui-peaks-light.png" width="420"> | <img src="gui-peaks-dark.png" width="420"> |
+| `prototype-index`<br><img src="prototype-index-light.png" width="420"> | <img src="prototype-index-dark.png" width="420"> |
+| `prototype-pattern`<br><img src="prototype-pattern-light.png" width="420"> | <img src="prototype-pattern-dark.png" width="420"> |
+
+</details>
