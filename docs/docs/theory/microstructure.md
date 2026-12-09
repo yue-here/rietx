@@ -321,11 +321,15 @@ so a protocol that refines the split cannot be mirrored here.
 ## The positivity cone, the seed and the guard
 
 $\sigma^2(M) \ge 0$ for every $hkl$ is a cone coupling all fifteen coefficients,
-so it cannot be a box bound. The default bounded-LM driver carries it as a
-linear inequality, and the guard (`STEPHENS_STRAIN_NOT_POSITIVE`) falls silent
-with nothing left to report ({ref}`ch-estimation`). A joint fit holds each
-pattern's cone. Under `solver="trf"` the guard is the only
-check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
+so it cannot be a box bound. The default bounded-LM driver carries it as one
+linear inequality per reflection of the stage, and the guard
+(`STEPHENS_STRAIN_NOT_POSITIVE`) falls silent with nothing left to report
+({ref}`ch-estimation`). Both read the fitted reflections only. Between them the
+quartic can still go negative: at LM's answer on round-robin brucite it does so
+over about 18 % of directions sampled uniformly in reciprocal space (about 30 %
+of directions Gaussian in $hkl$ index space), where no reflection in the fitted
+range sits (WP-1946). A joint fit holds each pattern's cone. Under `solver="trf"`
+the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read
 a firing as "these coefficients are not quotable, and the fit leaned on the

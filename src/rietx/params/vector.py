@@ -27,6 +27,7 @@ matrix — no pydantic objects are touched per iteration.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -474,6 +475,34 @@ def is_variable_path(path: str) -> bool:
 #: none of them is a *literal* path, and a literal is the one spelling that can
 #: be wrong in a way a pattern cannot (WP-1414).
 _GLOB_CHARS = frozenset("*?[")
+
+
+#: :func:`_split_globs`' answer: the literal paths, and the patterns
+_Globs = tuple[frozenset[str], tuple[str, ...]]
+
+
+def _split_globs(path_globs: Iterable[str]) -> _Globs:
+    """Literals apart from patterns, by :func:`is_literal_path` (WP-2355).
+
+    A literal holds none of ``*``, ``?``, ``[``, so ``fnmatchcase`` matches
+    it to its own string alone, and a set lookup gives the same answer.
+    """
+    literal: set[str] = set()
+    patterns: list[str] = []
+    for g in path_globs:
+        if is_literal_path(g):
+            literal.add(g)
+        else:
+            patterns.append(g)
+    return frozenset(literal), tuple(patterns)
+
+
+def _matches(path: str, globs: _Globs) -> bool:
+    """Does ``path`` match any of the split globs?  The one test both halves
+    of ``ParameterTable``'s matching rule read.  Called once a row, so its
+    import is the module's."""
+    literal, patterns = globs
+    return path in literal or any(fnmatch.fnmatchcase(path, g) for g in patterns)
 
 
 def is_literal_path(glob: str) -> bool:
@@ -2904,6 +2933,77 @@ class ParameterTable:
                 phase.cell.lengths_angles())
         return self._reseed_moments(frames)
 
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`reframe_moments` at the cell this table's own values hold.
+
+        A stage's answer.  The frame is frozen at the cell the stage started
+        from, and a stage that moved a cell angle leaves it orthonormal in a
+        metric the forward model no longer uses: the structure factor reads
+        the components through the cell it is handed, which is the live one.
+        A turn on the frame's coefficient sphere is then not a rigid rotation
+        of the moment, so a rotation the powder cannot see reads as one it
+        can, and the modulus DOF is no longer |m|.  Here each frame is rebuilt
+        at the cell the decoded values give the phase, and the DOFs re-seeded
+        to the same components, as at a stage start.
+
+        Gram-Schmidt of the held frame's rows rather than of the allowed
+        basis: the rows span the basis's nested subspaces in the same order
+        and sense, so the result is the frame :meth:`reframe_moments` builds
+        at the same cell, to rounding, and no structure is needed.  Returns
+        the atom base paths whose frame was rebuilt, ``[]`` wherever no angle
+        moved.
+        """
+        if not self._moment_frames:
+            return []
+        values = self.decode(self.x0())
+        frames: dict[str, np.ndarray] = {}
+        for base, held in self._moment_frames.items():
+            phase = base.split(".")[1]
+            keys = [f"phases.{phase}.cell.{k}"
+                    for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+            if all(k in values for k in keys):
+                frames[base] = moment_frame(held, [values[k] for k in keys])
+        return self._reseed_moments(frames)
+
+    def restore_stage_start(self, values: Mapping[str, float], paths: Iterable[str],
+                            frames: Mapping[str, np.ndarray]) -> list[str]:
+        """Put ``paths`` back at ``values``, a stage's start, read in ``frames``.
+
+        ``values`` and ``frames`` are what the stage started from
+        (``decode(x0())`` and :meth:`moment_frames`, kept together).  A moment
+        DOF is a number in its frame, so once :meth:`reframe_moments_at_values`
+        has rebuilt a frame at the answer, a start value written into it
+        states another moment.  So each site with a DOF in ``paths`` is first
+        restated in its start frame (the moment it holds now, in the frame its
+        start values were taken in), the values are written, and then every
+        frame is rebuilt at the cell the values now hold: a site whose DOFs
+        and cell all went back keeps its start frame, one whose cell alone
+        went back gets a frame at the restored cell, the same moment.
+
+        Where every frame is still the start's, nothing but the write runs, so
+        a stage that rebuilt no frame restores exactly as before.  The body
+        anchors and the ties are put back with the values, as every restore
+        at a stage's answer does.  Returns the atom base paths whose frame
+        changed, for the caller to push to the model.
+        """
+        paths = list(paths)
+        changed = {b: f for b, f in frames.items()
+                   if b in self._moment_frames
+                   and not np.array_equal(f, self._moment_frames[b])}
+        touched = [b for b in changed
+                   if any(p.startswith(f"{b}.moment.") for p in paths)]
+        restated = self._reseed_moments({b: changed[b] for b in touched})
+        by_path = {e.path: e for e in self.entries}
+        for path in paths:
+            by_path[path].value = values[path]
+        self.restore_body_anchors(paths)
+        self.refresh_ties()
+        if not changed:
+            return []
+        moved = self.reframe_moments_at_values()
+        self._refresh_moment_components()
+        return list(dict.fromkeys([*restated, *moved]))
+
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
 
@@ -3259,15 +3359,25 @@ class ParameterTable:
             ins = np.array([self._paths[q] for q in block.inputs], dtype=np.intp)
             outs = np.array([self._paths[q] for q in block.outputs], dtype=np.intp)
             self._derived_idx.append((ins, outs))
-        reach = (abs(self._C) > 0.0).astype(np.float64).tolil()
+        # One sparse product a block (WP-2355): the outputs' rows are the
+        # pattern times the inputs' rows, nonzero where any input reaches.
+        # Every factor is 0 or 1, so a sum is positive exactly where the
+        # union of the row-by-row additions was.  In declaration order, since
+        # a later block may read an earlier one's output.
+        n = self._C.shape[0]
+        reach = (abs(self._C) > 0.0).astype(np.float64).tocsr()
         for block, (ins, outs) in zip(blocks, self._derived_idx, strict=True):
-            pattern = block.reach_pattern()
-            for r, out in enumerate(outs):
-                row = sparse.csr_matrix((1, reach.shape[1]), dtype=np.float64)
-                for k in np.flatnonzero(pattern[r]):
-                    row = row + reach[int(ins[k])].tocsr()
-                reach[int(out)] = (abs(row) > 0.0).astype(np.float64)
-        self._reach = reach.tocsr()
+            pattern = sparse.csr_matrix(np.asarray(block.reach_pattern(),
+                                                   dtype=np.float64))
+            rows = ((pattern @ reach[ins]) > 0.0).astype(np.float64)
+            keep = np.ones(n)
+            keep[outs] = 0.0
+            place = sparse.csr_matrix(
+                (np.ones(len(outs)), (outs, np.arange(len(outs)))),
+                shape=(n, len(outs)))
+            reach = (sparse.diags(keep) @ reach + place @ rows).tocsr()
+        reach.eliminate_zeros()
+        self._reach = reach
 
     def add_derived(self, block: DerivedBlock) -> None:
         """Declare a nonlinear block after the affine one (WP-1804).
@@ -4420,19 +4530,18 @@ class ParameterTable:
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
         lam_paths = self._wavelength_paths()
+        globs = _split_globs(path_globs)
         if self._origin_held:
             # a row the origin fix holds is not freed, but what the glob asked
             # is kept, for the moment the fix moves off it (``_fix_origin``)
-            import fnmatch
-
             for path in self._origin_held:
                 e = self.entries[self._paths[path]]
                 if (e.tie is None and not e.locked
-                        and any(fnmatch.fnmatchcase(path, g) for g in path_globs)):
+                        and _matches(path, globs)):
                     self._origin_wanted[path] = vary
         hits = []
-        for e in self.entries:
-            if self._glob_reaches(e, path_globs, vary):
+        for e in self._reachable_rows(globs):
+            if self._glob_reaches(e, globs, vary):
                 # Asked per row rather than once before the loop.  Computed
                 # once, the contract was order-dependent: two calls freeing
                 # the cell then λ skipped λ, while ONE call carrying both
@@ -4452,19 +4561,43 @@ class ParameterTable:
         return hits
 
     @staticmethod
-    def _glob_reaches(e: Entry, path_globs: list[str], vary: bool) -> bool:
+    def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
         """``set_vary``'s matching rule for one row, and nothing else.
 
         Tied and locked rows never match, and a held one never matches a
         *freeing* call.  One predicate, so :meth:`would_free` cannot drift
         from what ``set_vary`` does (WP-1343: a restated copy at a call site
-        left the hold out).
+        left the hold out).  ``globs`` is :func:`_split_globs`' answer, made
+        once a call: a literal is a set lookup, never an ``fnmatch`` per row
+        (WP-2355).
         """
-        import fnmatch
-
-        return (any(fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+        return (_matches(e.path, globs)
                 and e.tie is None and not e.locked
                 and not (vary and e.held))
+
+    def _reachable_rows(self, globs: _Globs) -> list[Entry]:
+        """The rows a call can match, in entry order.
+
+        Every row when a pattern is among the globs.  When all are literals,
+        only the rows they name, found through ``_paths`` (WP-2355): a restore
+        of p free paths then costs p lookups rather than p × E matches.  Entry
+        order either way, which the cell-before-λ skip in :meth:`set_vary`
+        rests on.  Only a narrowing: :meth:`_glob_reaches` still decides.
+        """
+        literal, patterns = globs
+        if patterns or len(self._paths) != len(self.entries):
+            # a pattern sweeps every row, and so does an index the entries
+            # have outgrown, which a lookup could not trust
+            return self.entries
+        found = []
+        for g in literal:
+            i = self._paths.get(g)
+            if i is None:
+                continue
+            if self.entries[i].path != g:
+                return self.entries
+            found.append(i)
+        return [self.entries[i] for i in sorted(found)]
 
     def _lift_holds(self, paths: set[str]) -> list[Entry]:
         """Clear the hold on each held entry at ``paths``, returning them.
@@ -4494,8 +4627,9 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
-        return [e.path for e in self.entries
-                if self._glob_reaches(e, path_globs, True)]
+        globs = _split_globs(path_globs)
+        return [e.path for e in self._reachable_rows(globs)
+                if self._glob_reaches(e, globs, True)]
 
     def unknown_paths(self, path_globs: list[str]) -> list[str]:
         """The paths among ``path_globs`` that name no entry (WP-1414).
@@ -5221,8 +5355,8 @@ class ParameterTable:
         (the maintainer's answer (c) on #801).  A linear body has two
         directions, and one of them free is a turn about a fixed axis.
 
-        ``joint`` words the remedies for ``JointRefinement``, which
-        has no hold or tie verb, so the stage's globs are the only lever.
+        ``joint`` words the remedies for ``JointRefinement``, whose
+        ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -5237,17 +5371,14 @@ class ParameterTable:
                              + ("tied" if e.tie is not None
                                 else "free" if e.vary else "held"))
             glob = f"{bbase}.rotation.*"
-            if joint:
-                remedy = (f"Free all {k} ({glob}) or none of them in the stage's "
-                          "turn_on: a joint fit has no hold or tie verb")
-            else:
-                remedy = (f"Free all {k} ({glob}), hold all {k} "
-                          f"(Refinement.hold({glob!r})), or tie the turn to one axis "
-                          f"(Refinement.tie_equal({glob!r}), or Refinement.tie with "
-                          "scales for another axis)")
-                if pinned:
-                    remedy += ("; a held or tied DOF first needs Refinement.unhold "
-                               "or Refinement.untie")
+            who = "JointRefinement" if joint else "Refinement"
+            remedy = (f"Free all {k} ({glob}), hold all {k} "
+                      f"({who}.hold({glob!r})), or tie the turn to one axis "
+                      f"({who}.tie_equal({glob!r}), or {who}.tie with "
+                      "scales for another axis)")
+            if pinned:
+                remedy += (f"; a held or tied DOF first needs {who}.unhold "
+                           f"or {who}.untie")
             raise ValueError(
                 f"RIGID_BODY_PARTIAL_TURN: rigid body {name!r} has {free} free turn "
                 f"directions of its {k} ({bbase}.rotation: {', '.join(state)}). "
