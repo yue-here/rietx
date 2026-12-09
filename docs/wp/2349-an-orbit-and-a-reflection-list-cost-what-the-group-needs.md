@@ -249,6 +249,11 @@ before it on the machine).
   skill caps and surface, the audit delta, the rulebook limits, the code
   references) are clean, Vale's warnings all on lines this branch did not
   write.
+- The counts above are the branch's before `origin/main` was merged in (26
+  commits, WP-2355's bench ladders among them; the bench and the v1.14
+  record conflicted and keep both sides). On the merged tree the bench,
+  docs-consistency, this WP's and WP-2355's cost files pass: 114 passed,
+  1 skipped.
 - The full selection did not run: no number moves, and the slow rows this
   change reaches (the two `all-564` sweeps, the indexing and satellite
   acceptance) ran above.
