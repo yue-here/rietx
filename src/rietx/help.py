@@ -1405,8 +1405,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. Under `solver=\"trf\"`, `STEPHENS_STRAIN_NOT_POSITIVE` "
-            "reports it instead. Read that flag as 'these coefficients are not quotable, and the "
+            "joint fit too. It holds a block only from a start inside the cone. Under "
+            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
+            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
             "fit leaned on the clamp'. It is no evidence of anisotropy."
         ),
         unit=None, default=None,
@@ -5383,7 +5384,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That "
+            "a joint fit too. That driver holds it only from a start inside the "
+            "physical set. Under it, this finding means a stage started the block "
+            "outside, so restart the block from inside, such as "
+            "`StephensStrain.isotropic`. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -5407,7 +5411,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the physical set. You cannot quote them as a pole density. The result is no "
             "evidence that the specimen is textured. Lower the order, or hold the "
             "highest terms. The default solver keeps the density positive at the "
-            "reflections."
+            "reflections, from a start where it is positive there."
         ),
     ),
     "TOF_CHANNEL_WIDTH_APPLIED": HelpEntry(

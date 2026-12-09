@@ -502,6 +502,51 @@ def test_a_per_histogram_row_is_reported_on_its_own_histogram(two_patterns):
         "pattern.0.phases.0.cell.b", "pattern.1.phases.0.cell.b"]
 
 
+def test_a_joint_site_glob_that_frees_nothing_says_so(two_patterns):
+    """Issue #896's glob on a joint fit (WP-2028): La sits on 1a, every
+    coordinate fixed, so ``…atoms.0.dof.*`` matches nothing in any pattern.
+    The glob matched no row anywhere, so ``STAGE_FREED_NOTHING`` stays silent
+    and this is the one finding."""
+    result = _one_stage(two_patterns, ["phases.0.atoms.0.dof.*"])
+    (found,) = _codes(result, "STAGE_PATH_NOT_FREE")
+    assert found.where == ["phases.0.atoms.0.dof.*"]
+    assert found.message == (
+        "Stage 'only' asked for phases.0.atoms.0.dof.*, which matches no "
+        "parameter, so nothing was freed for it in every pattern. Every "
+        "coordinate of phases.0.atoms.0 is fixed by its site symmetry, so the "
+        "site has no dof rows.")
+    assert not _codes(result, "STAGE_FREED_NOTHING")
+
+
+def test_a_scoped_site_glob_is_answered_as_the_glob_addresses_it(two_patterns):
+    """A per-pattern site is a row set per table, so a scoped glob is asked of
+    its pattern and the fix keeps its scope.  A scoped glob on a *shared*
+    site matches no row, since a shared row goes by its bare name alone, and
+    the fix names that bare glob."""
+    declare = Declaration(per_pattern=["phases.0.atoms.*"])
+    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.?"],
+                        declare=declare)
+    (found,) = _codes(scoped, "STAGE_PATH_NOT_FREE")
+    assert found.message.endswith("so nothing was freed for it in pattern 1.")
+    assert "(pattern.1.phases.0.atoms.1.x, " in found.message
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
+                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+
+    shared = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.dof.*"])
+    (found,) = _codes(shared, "STAGE_PATH_NOT_FREE")
+    assert "matches no parameter" in found.message
+    assert found.suggestion == ("Free phases.0.atoms.1.dof.* "
+                                "(phases.0.atoms.1.dof.0) instead.")
+
+
+def test_a_joint_site_glob_that_frees_its_site_stays_silent(two_patterns):
+    declare = Declaration(per_pattern=["phases.0.atoms.*"])
+    for turn_on, dec in ((["phases.0.atoms.1.dof.*"], None),
+                         (["pattern.1.phases.0.atoms.1.dof.*"], declare)):
+        assert not _codes(_one_stage(two_patterns, turn_on, declare=dec),
+                          "STAGE_PATH_NOT_FREE")
+
+
 # ------------------------------------------------------------ WP-2028 -----
 # A joint fit's guards and findings read every pattern.  Each test below
 # was run on main 12f459e5 first and failed there; the controls pass on both.

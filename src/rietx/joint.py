@@ -163,6 +163,7 @@ from .refine import (
     _scales_read_at_the_data,
     _significance_columns,
     _site,
+    _site_glob_diagnostics,
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
@@ -394,6 +395,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_joint_fixed_literals": (
         (FIT,), "joint-only (#803, WP-1341): _fixed_literal_diagnostics under "
                 "the joint matching rule, below"),
+    "_joint_site_globs": (
+        (FIT,), "joint-only (WP-2028): _site_glob_diagnostics under the joint "
+                "matching rule, below"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
     "_strain_face_diagnostics": (
@@ -463,12 +467,13 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "the instrument width hold is one test over every pattern's sums "
                 "(_hold_width_twins_multi), so the held widths are the fit's, "
                 "read off the answer's stage (WP-2225)"),
-    # -- deliberately not computed ---------------------------------------------
     "_site_glob_diagnostics": (
-        (ABSENT,), "not called from joint.py yet: a single fit reports a glob "
-                   "naming one site that frees nothing (WP-1951); wiring it "
-                   "beside _joint_fixed_literals is a WP-2028 task, unblocked "
-                   "since PR #1270 merged"),
+        (FIT,), "a plan read (WP-1951, WP-2028), through _joint_site_globs "
+                "beside _joint_fixed_literals and under its matching rule: a "
+                "glob naming one site reports on a pattern where it freed "
+                "nothing, and not where STAGE_FREED_NOTHING already names the "
+                "pattern, and one glob is one finding"),
+    # -- deliberately not computed ---------------------------------------------
     "_hold_diagnostics": (
         (FIT,), "the caller's holds (JointRefinement.hold, WP-2103) "
                 "are the fit's declarations, read off every stage's "
@@ -2537,7 +2542,8 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _joint_fixed_literals(plan.stages, self.mtable))
+            + _joint_fixed_literals(plan.stages, self.mtable)
+            + _joint_site_globs(plan.stages, self.mtable))
         self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
@@ -4879,6 +4885,56 @@ def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
                  f"{', '.join(str(h) for h in hs)}")
         out.append(d.model_copy(
             update={"message": f"{d.message.rstrip('.')} in {scope}."}))
+    return out
+
+
+def _joint_site_globs(stages, mtable) -> list[Diagnostic]:
+    """``STAGE_PATH_NOT_FREE`` for a joint plan's glob naming one site (WP-2028).
+
+    ``refine._site_glob_diagnostics`` asked of each pattern's table, with the
+    names :func:`_joint_fixed_literals` passes, so a glob matches a row as
+    :meth:`~rietx.params.multi.MultiParameterTable.set_vary` would match it.
+    Each table is handed only the globs that address its pattern: a bare one,
+    or a ``pattern.<seg>.`` one whose ``<seg>`` admits the index.  A glob that
+    matched nothing on a pattern while matching a row of another is
+    ``STAGE_FREED_NOTHING``'s (``unreached_patterns``), so it is left out
+    here: one finding per glob and pattern, never both.
+
+    One glob is one finding, keyed by its ``where``, the message saying which
+    patterns, as :func:`_joint_fixed_literals` says it.  The text is the first
+    pattern's: the patterns share one structure unless a sharing map splits it.
+    """
+    n = mtable.n_patterns
+
+    def addresses(glob: str, h: int) -> bool:
+        if not glob.startswith("pattern.") or glob.count(".") < 2:
+            return True
+        return fnmatch.fnmatchcase(str(h), glob.split(".", 2)[1])
+
+    unreached = [mtable.unreached_patterns(stage.turn_on) for stage in stages]
+    found: dict[str, tuple[Diagnostic, list[int]]] = {}
+    for h, table in enumerate(mtable.tables):
+        own = [dataclasses.replace(stage, turn_on=[
+                   g for g in stage.turn_on
+                   if addresses(g, h) and g not in missed.get(h, [])])
+               for stage, missed in zip(stages, unreached, strict=True)]
+        for d in _site_glob_diagnostics(
+                own, table, mtable.parametric_targets(h),
+                canonical=lambda p, h=h, t=table: _row_name(mtable, h, t, p)):
+            key = d.where[0]
+            if key in found:
+                found[key][1].append(h)
+            else:
+                found[key] = (d, [h])
+    out = []
+    for d, hs in found.values():
+        scope = ("every pattern" if n > 1 and len(hs) == n else
+                 f"pattern{'' if len(hs) == 1 else 's'} "
+                 f"{', '.join(str(h) for h in hs)}")
+        head, dot, why = d.message.partition(", so nothing was freed for it.")
+        out.append(d.model_copy(update={
+            "message": f"{head}, so nothing was freed for it in {scope}.{why}"
+            if dot else f"{d.message.rstrip('.')} in {scope}."}))
     return out
 
 

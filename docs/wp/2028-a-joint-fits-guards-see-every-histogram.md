@@ -215,7 +215,7 @@ that caveat until 1421 lands.
       shows, and the new code has its `diagnostics.md` row. `watching.md`
       9d.10 is unchanged: it says nothing the PR contradicts.
 
-- [ ] A site glob that frees nothing, on a joint fit (from WP-1951, issue
+- [x] A site glob that frees nothing, on a joint fit (from WP-1951, issue
       #896). A single fit reports a stage glob naming one site
       (`phases.0.atoms.0.dof.*`) that frees nothing, through
       `refine._site_glob_diagnostics`. The joint fit does not:
@@ -225,6 +225,10 @@ that caveat until 1421 lands.
       pattern beside `_joint_fixed_literals`. Check first that a site glob
       matching nothing anywhere cannot also draw `STAGE_FREED_NOTHING`. It adds
       a finding a reader receives, so its text is settled in its PR.
+      *Done 2026-12-09: `joint._joint_site_globs`, three tests in
+      `tests/test_joint_report.py`. A glob matching nothing anywhere draws no
+      `STAGE_FREED_NOTHING` (`unreached_patterns` is silent on it); a
+      pattern that check names is left out here. Text not yet blind-checked.*
 - [ ] A blank pattern's instrument hold, named (from WP-2049, PR #1305). A
       joint fit holds a pattern's own peak-only instrument rows
       (`pattern.k.instrument.zero_shift`, the profile terms) when that pattern
