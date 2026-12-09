@@ -7706,7 +7706,7 @@ class Refinement:
             # by hand.
             order = _stage_order_diagnostics(
                 RefinementPlan(stages=[stage]), table,
-                phase_modes(self.structure, mode))
+                phase_modes(self.structure, mode), plan_free=self._free_paths)
             order += _fixed_literal_diagnostics([stage], table, self._ties)
             order += _site_glob_diagnostics([stage], table, self._ties)
             try:
@@ -9225,7 +9225,9 @@ def _left_free(freed: list[str], stage: Stage) -> list[str]:
 
 
 def _stage_order_diagnostics(plan, table,
-                             mode: "Mode | Sequence[Mode]") -> list[Diagnostic]:
+                             mode: "Mode | Sequence[Mode]", *,
+                             plan_free: "Iterable[str] | None" = None
+                             ) -> list[Diagnostic]:
     """``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` — the ordering rule, checked
     against the plan **before the first stage runs** (WP-1343).
 
@@ -9254,9 +9256,14 @@ def _stage_order_diagnostics(plan, table,
     a moment that has already converged is the third step, which is fine.  The
     globs are expanded against the table's real paths rather than matched as
     text, so a plan written with ``phases.*.…`` is read exactly as the stage
-    runner will read it.  What ``table`` already has free counts as freed
+    runner will read it.  What an earlier stage left free counts as freed
     before the first stage: ``fit`` hands it a table with everything held,
-    ``run_stage`` one carrying the working state's free set.  And ``mode``
+    ``run_stage`` one carrying the working state's free set, and passes that
+    set as ``plan_free``.  A row the table has free beyond it is one set to
+    refine that no stage has freed yet (WP-2341): it is free from this call's
+    first stage, so it joins there, and a moment set ``True`` beside a width
+    that stage frees is the cold start this reports.  ``None`` reads the
+    whole free set as the plan's.  And ``mode``
     is read as the stage runner reads it: under Le Bail and Pawley both the
     moment (an ``.atoms.`` path) and the widths are force-fixed after
     ``set_vary`` has matched them, so a stage naming both frees neither there.
@@ -9271,9 +9278,12 @@ def _stage_order_diagnostics(plan, table,
     # restores the free set the working state carries, so a hand-driven third
     # stage — the moment and the widths together after the moment's own stage
     # converged — reads as the step the order prescribes, not as a cold start.
-    seen: set[str] = set(table.free_paths)
+    free_now = set(table.free_paths)
+    seen: set[str] = free_now if plan_free is None else free_now & set(plan_free)
+    joining = [e.path for e in table.entries
+               if e.path in free_now and e.path not in seen]
     start = table.decode(table.x0())
-    for stage in plan.stages:
+    for i_stage, stage in enumerate(plan.stages):
         # asked of the table, never restated here: ``would_free`` is
         # ``set_vary``'s own matcher, so a tied, locked or **held** row
         # (WP-1435) is skipped by the same predicate the stage runner uses,
@@ -9282,6 +9292,8 @@ def _stage_order_diagnostics(plan, table,
         # empties.  A hold the data decides later (``_hold_unsupported_phases``,
         # the flat-moment hold) is not seen here.
         freed = _left_free(table.would_free(stage.turn_on), stage)
+        if i_stage == 0 and joining:
+            freed = [*freed, *(p for p in joining if p not in set(freed))]
         if _force_fixes(mode):
             reach = table.column_reach()
             freed = [p for p in freed
