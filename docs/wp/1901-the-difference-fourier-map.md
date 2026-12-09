@@ -143,7 +143,7 @@ a grid twice as fine does. PR #2134.
   two-phase test whose phases were identical, three stale comments) are fixed.
   A note in WP-2343's handover log still says `fourier_maps` is not public; it
   is a dated record and was left.
-- *Gates* (`[dev]`, darwin/arm64, Python 3.12, branch tree): fast suite PENDING (running at the pause, log junit-fast.xml in the runner scratch);
+- *Gates* (`[dev]`, darwin/arm64, Python 3.12, branch tree): fast suite 17 417 passed, 496 skipped, 31 xfailed, 0 failed;
   docs and surface tests 1 678 passed, 1 skipped (before the audit rows were
   approved, which left the one expected failure); manual build tests 1 428
   passed, 1 skipped; `tests/test_fourier_map.py` fast 14 passed; Vale (CI's
