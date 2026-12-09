@@ -1,6 +1,6 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — landed in PR #PRNUM; the Y fallback's gating waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-09 — landed in PR #2123; the Y fallback's gating waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-08 — a silent wrong verdict: a planted directional strain reads as none, or with its direction reversed, on a path a subset of fits run (a low-symmetry phase past about a thousand reflections)
@@ -172,7 +172,7 @@ range the issue measured.
 
 ## Handover log
 
-- **2026-12-09** — work landed, PR #PRNUM; one question waits on Yue (below). The strain arm now finds the planted
+- **2026-12-09** — work landed, PR #2123; one question waits on Yue (below). The strain arm now finds the planted
   direction on a pattern of a thousand reflections, or says it cannot. Two
   things were wrong. The arm's own solve diverged: a step could move a
   reflection's width by ten thousand times that width, and from a fit that
