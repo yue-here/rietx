@@ -476,6 +476,35 @@ def is_variable_path(path: str) -> bool:
 _GLOB_CHARS = frozenset("*?[")
 
 
+#: :func:`_split_globs`' answer: the literal paths, and the patterns
+_Globs = tuple[frozenset[str], tuple[str, ...]]
+
+
+def _split_globs(path_globs: Iterable[str]) -> _Globs:
+    """Literals apart from patterns, by :func:`is_literal_path` (WP-2355).
+
+    A literal holds none of ``*``, ``?``, ``[``, so ``fnmatchcase`` matches
+    it to its own string alone, and a set lookup gives the same answer.
+    """
+    literal: set[str] = set()
+    patterns: list[str] = []
+    for g in path_globs:
+        if is_literal_path(g):
+            literal.add(g)
+        else:
+            patterns.append(g)
+    return frozenset(literal), tuple(patterns)
+
+
+def _matches(path: str, globs: _Globs) -> bool:
+    """Does ``path`` match any of the split globs?  The one test both halves
+    of ``ParameterTable``'s matching rule read."""
+    import fnmatch
+
+    literal, patterns = globs
+    return path in literal or any(fnmatch.fnmatchcase(path, g) for g in patterns)
+
+
 def is_literal_path(glob: str) -> bool:
     """Does ``glob`` name exactly one path, rather than match a family?
 
@@ -4491,19 +4520,18 @@ class ParameterTable:
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
         lam_paths = self._wavelength_paths()
+        globs = _split_globs(path_globs)
         if self._origin_held:
             # a row the origin fix holds is not freed, but what the glob asked
             # is kept, for the moment the fix moves off it (``_fix_origin``)
-            import fnmatch
-
             for path in self._origin_held:
                 e = self.entries[self._paths[path]]
                 if (e.tie is None and not e.locked
-                        and any(fnmatch.fnmatchcase(path, g) for g in path_globs)):
+                        and _matches(path, globs)):
                     self._origin_wanted[path] = vary
         hits = []
-        for e in self.entries:
-            if self._glob_reaches(e, path_globs, vary):
+        for e in self._reachable_rows(globs):
+            if self._glob_reaches(e, globs, vary):
                 # Asked per row rather than once before the loop.  Computed
                 # once, the contract was order-dependent: two calls freeing
                 # the cell then λ skipped λ, while ONE call carrying both
@@ -4523,19 +4551,43 @@ class ParameterTable:
         return hits
 
     @staticmethod
-    def _glob_reaches(e: Entry, path_globs: list[str], vary: bool) -> bool:
+    def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
         """``set_vary``'s matching rule for one row, and nothing else.
 
         Tied and locked rows never match, and a held one never matches a
         *freeing* call.  One predicate, so :meth:`would_free` cannot drift
         from what ``set_vary`` does (WP-1343: a restated copy at a call site
-        left the hold out).
+        left the hold out).  ``globs`` is :func:`_split_globs`' answer, made
+        once a call: a literal is a set lookup, never an ``fnmatch`` per row
+        (WP-2355).
         """
-        import fnmatch
-
-        return (any(fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+        return (_matches(e.path, globs)
                 and e.tie is None and not e.locked
                 and not (vary and e.held))
+
+    def _reachable_rows(self, globs: _Globs) -> list[Entry]:
+        """The rows a call can match, in entry order.
+
+        Every row when a pattern is among the globs.  When all are literals,
+        only the rows they name, found through ``_paths`` (WP-2355): a restore
+        of p free paths then costs p lookups rather than p × E matches.  Entry
+        order either way, which the cell-before-λ skip in :meth:`set_vary`
+        rests on.  Only a narrowing: :meth:`_glob_reaches` still decides.
+        """
+        literal, patterns = globs
+        if patterns or len(self._paths) != len(self.entries):
+            # a pattern sweeps every row, and so does an index the entries
+            # have outgrown, which a lookup could not trust
+            return self.entries
+        found = []
+        for g in literal:
+            i = self._paths.get(g)
+            if i is None:
+                continue
+            if self.entries[i].path != g:
+                return self.entries
+            found.append(i)
+        return [self.entries[i] for i in sorted(found)]
 
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
@@ -4546,8 +4598,9 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
-        return [e.path for e in self.entries
-                if self._glob_reaches(e, path_globs, True)]
+        globs = _split_globs(path_globs)
+        return [e.path for e in self._reachable_rows(globs)
+                if self._glob_reaches(e, globs, True)]
 
     def unknown_paths(self, path_globs: list[str]) -> list[str]:
         """The paths among ``path_globs`` that name no entry (WP-1414).

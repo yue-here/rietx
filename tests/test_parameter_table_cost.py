@@ -179,3 +179,30 @@ def test_a_free_cell_still_declines_lambda_in_one_call():
     assert lam in str(caught[0].message)
     _assert_same_table(new, _one_path_a_call(ref))
     assert lam not in new.free_paths and "phases.0.cell.a" in new.free_paths
+
+
+def test_a_literal_is_a_lookup_with_the_sweep_s_answer():
+    """Part 2: a call of literals finds its rows through ``_paths`` and
+    answers what an ``fnmatch`` sweep over every row did, in entry order:
+    tied, locked and held rows declined, an unknown path ignored, and a
+    pattern among the globs still sweeping."""
+    import fnmatch
+
+    ref = _tied()
+    table = ref._prepare_table(restore=False)
+    rows = [e.path for e in table.entries]
+    asked = [*rows[::-1], "phases.9.scale", "phases.0.atoms.1.biso"]
+
+    def swept(globs, vary):
+        return [e.path for e in table.entries
+                if any(fnmatch.fnmatchcase(e.path, g) for g in globs)
+                and e.tie is None and not e.locked and not (vary and e.held)]
+
+    for globs in (asked, [*asked, "phases.1.cell.*"], ["phases.1.scale"]):
+        assert table.would_free(globs) == swept(globs, True)
+        # and set_vary's one addition, λ declined beside a free cell
+        expected = swept(globs, True)
+        if any(".cell." in p for p in expected):
+            expected = [p for p in expected if not p.endswith(".wavelength")]
+        table.set_vary(["*"], False)
+        assert table.set_vary(globs, True) == expected
