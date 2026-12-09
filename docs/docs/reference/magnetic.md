@@ -196,7 +196,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 | `MomentEvidence.cosited_with` | the paths of the other atoms on this atom's position, a mixed-occupancy site | empty for an atom alone on its position; such a modulus is not separately determined, and the row is never also `paired_with` |
 | `MomentEvidence.cosited_magnitude`, `MomentEvidence.cosited_magnitude_esd` | the moment per position \|Σ occ·m\| over the group, μ<sub>B</sub>, with its esd from the fit's covariance of every modulus, angle and occupancy in it | form factors taken at Q → 0, so unequal ones leave a weak Q-dependence it does not carry; the esd is `None` without the answer's covariance (a reopened result) |
 | `MomentEvidence.cosited_delta_chi2_zero` | on a co-sited row, how far the data χ² rises when the position's moment is held at zero and everything else is refitted, in units of the fit's χ²<sub>red</sub>·f² | the number a co-sited `supported` is read on; negative where that refit found a lower χ² than the fit; `None` for an atom alone on its position and where no refit ran (a reopened result) |
-| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; on a co-sited row, whether `cosited_delta_chi2_zero` is above 9 | false means the data do not support a moment here; `None` means nothing was tested: the modulus has no esd, or on a co-sited row no zero-moment refit ran, or it landed a full profile cut below the fit, which says the fit stopped above its minimum and the note points to a refit |
+| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; on a co-sited row, whether `cosited_delta_chi2_zero` is above 9 | false means the data do not support a moment here; `None` means nothing was tested: no esd, or (co-sited) no zero-moment refit, or one a full cut below the fit, whose note points to a refit |
 | `MomentEvidence.note` | a sentence for whichever case applies | empty when there is nothing to add |
 
 The support test is a ratio, except on a mixed-occupancy position.
@@ -205,16 +205,16 @@ Where it stops depends on the rest of the model, so a small value is not a measu
 On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 150 K, refined from the ideal trirutile positions with the protocol in `tests/test_acceptance_magnetic.py`, the modulus stops at 0.059 μ<sub>B</sub> with an esd of 0.39, so `supported` is false.
 At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `supported` is true.
 
-On a position two magnetic atoms share, the test is a likelihood ratio instead.
-After the fit, rietx refits a copy of the model with the second atom's moment tied to the first so that Σ occ·m = 0 there, from two starts, and reads
+On a position two magnetic atoms share, the test is a likelihood ratio.
+After the fit, rietx refits a copy with Σ occ·m held at 0 there, from two starts, and reads
 
-Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9,
+Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9 = `MOMENT_SUPPORT_SIGMA`²
 
-with f the fit's Bérar-Lelann factor and 9 = `MOMENT_SUPPORT_SIGMA`², the statistic at the 3σ the ratio stands for (`COSITED_SUPPORT_DELTA_CHI2`; Hamilton, 1965, *Acta Cryst.* 18, 502).
-It is not an exact 3σ point: on |M| = 0 the null distribution is a χ̄² mixture (Self & Liang, 1987, *J. Am. Statist. Assoc.* 82, 605).
-On synthetic co-sited positions with no moment the esd ratio read a moment on 2.5-7 % of fits, and on almost every fit that stopped in a flat valley; this test is calibrated on those synthetic positions only, and is not yet validated.
-A refit that lands a full profile cut (3.84) below the fit withholds the verdict (`None`) and the row's note gives the point to refit from.
-Where a position is flagged as for a stationary angle or an unsupported moment, the automatic profile interval goes on |Σ occ·m|, on each co-sited modulus's `RefinedParameter.interval` (its `value` is |Σ occ·m|), in place of a profile of either modulus, which is not separately determined.
+(`COSITED_SUPPORT_DELTA_CHI2`; Hamilton, 1965, *Acta Cryst.* 18, 502), with f the Bérar-Lelann factor.
+It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture (Self & Liang, 1987, *J. Am. Statist. Assoc.* 82, 605).
+It is calibrated on synthetic positions only, and not yet validated.
+A refit a full profile cut (3.84) below the fit withholds the verdict (`None`), and the note gives the point to refit from.
+A flagged position's automatic profile interval is on |Σ occ·m|, on each co-sited modulus's `RefinedParameter.interval`, in place of a profile of either modulus.
 
 ### Directions a powder cannot see
 
