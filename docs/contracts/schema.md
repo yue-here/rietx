@@ -1053,6 +1053,13 @@ an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
 
+Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
+the patterns each equation applies to as its ``patterns=`` or ``where=``
+resolved, since a stored condition is re-evaluated at every resolution and the
+coordinate table is not stored.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
+the field.  An older build refuses a result carrying the key.
+
 Also in 0.63 (WP-2348): ``StrainAnalysis.anisotropy``, ``r2`` and
 ``gram_condition`` are ``None`` where nothing was measured.  ``anisotropy`` was
 ``1.0`` with no reading and ``1e6`` beside a zero width; ``r2`` and
