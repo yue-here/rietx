@@ -3089,6 +3089,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a term stops the read with an error."
         ),
     ),
+    "GSAS2_INSTPRM_LORENTZ_READ": HelpEntry(
+        title="The Lorentzian width terms were read by a measured law",
+        description=(
+            "GSAS-II's documentation names the time-of-flight keys Z, X and Y but gives "
+            "no law for them. Run against GSAS-II's own simulation, they are the bank "
+            "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
+            "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
+            "where the Lorentzian is 40 % of the width, and by more where it is larger. "
+            "A fit beside a GSAS-II one differs by that much for this reason alone."
+        ),
+    ),
     "GSAS2_INSTPRM_FIELD_NOT_READ": HelpEntry(
         title="The file states items the instrument cannot hold",
         description=(
