@@ -1,6 +1,6 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-12-07 — first slice merged from outside as PR #1613 (`989a0ae1e`), its follow-ups as PR #2050; the two test bars were settled 2026-11-16 (`f2d6dcd59`); the public entry point, with its Theory-tab equation and audit rows, is next
+Milestone: structure-solution · Status: 🔄 2026-12-09 — claimed by @mustachefeeling (ghostshift runner): the public entry point, its Theory equation and its audit rows
 Depends on: —
 Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
