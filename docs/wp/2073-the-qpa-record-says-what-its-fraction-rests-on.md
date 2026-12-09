@@ -149,7 +149,7 @@ The 1b docs recipe rests on one synthetic family and says so.
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
 - [x] The QPA-at-values API as ruled, documented in the manual partition.
 - [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
-- [x] Skill: a `QPA_FRACTION_RANGE` row (what to quote); the `PHASE_UNCONSTRAINED` row needed no change.
+- [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
 
