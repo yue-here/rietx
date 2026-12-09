@@ -1,17 +1,21 @@
-# WP-2358 — A synchrotron instrument is calibrated on a standard: λ, zero and the resolution, by a preset a user can find
+# WP-2358 — One preset calibrates every instrument on a named calibrant, and refines λ where a monochromator sets it
 
 Milestone: unscheduled · Status: ⬜
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
-Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it
+Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 wait on the maintainer, after measurements this WP makes first
 
 ## Goal
 
-A user with monochromatic synchrotron data calibrates λ, the zero shift and the
-instrument resolution on a standard with one preset plan. They save the result
-with `save_instrument_profile` and refine samples against it. The calibrate
-guide, `PLAN_INFO`, the help entries and every message that sends a user to
-`lab_calibrate` name the route that fits the source in hand.
+Every user calibrates with one preset, `instrument_calibrate`, whatever the
+radiation. On a synchrotron it refines λ, the zero shift and the resolution;
+on a lab tube it does what `lab_calibrate` does today. The standard comes from
+a library of named calibrants that builds its phase with the certified cell
+held, or from the user's own cell. The result saves with
+`save_instrument_profile`, and samples refine against it. `lab_calibrate`
+still runs, as `instrument_calibrate` with a deprecation warning. The guide,
+`PLAN_INFO`, the help entries and every message that names a calibration plan
+name `instrument_calibrate`.
 
 ## Context
 
@@ -90,14 +94,49 @@ families below before the preset is written.
 4. *Held by declaration.* The polarisation fraction (POLA 0.99 at 11-BM) and
    the emission-line weights (one line) are not refined.
 
-**Misuse, both ways.** The new preset on a Kα doublet frees λ of a physical
-constant. Refuse it before any work, naming `lab_calibrate` (Rule 4, a new
-API). `lab_calibrate` on a single-line source is the silent case measured
-above. A lab Kα1 instrument behind a Johansson monochromator also has one
-line, so line count cannot be the refusal. The fix is a record that λ was held
-at its declared value, naming the synchrotron route. Its kind (Rule 1) and
-whether it is a new code or a `WAVELENGTH_CALIBRATION` variant are this WP's
-call.
+**The likeliest misuse.** With one preset the silent case above goes away
+only if the preset decides correctly whether λ is free (R3). A wrong decision
+either frees λ of a physical constant or holds a monochromator's λ. Either
+way the fit records which it did and why (`WAVELENGTH_CALIBRATION` or a new
+code; this WP's call). The second likeliest misuse is a standard whose cell is
+left free. A calibrant from the library cannot be. A phase the user builds
+by hand, with its cell free beside a free λ, is refused today by
+`check_wavelength_against_cell`. With λ held, nothing refuses it, and zero and
+the cell trade along a ridge. Measure whether that case needs a refusal or a
+warning.
+
+**The calibrant library.** No calibrant concept exists in the tree. Today the
+user builds the standard's phase and holds its cell by hand
+(`examples/guides/calibrate.py`: `calibration.hold("phases.0.cell.*")`).
+The survey is `docs/practice.md` § Named calibration standards, and a user's
+own (2026-12-09). Its findings:
+- Only the image calibrators ship a library: GSAS-II (`ImageCalibrants.py`),
+  pyFAI and Dioptas. The powder programs checked (FullProf, RIETAN-FP, MAUD)
+  ship none. There the user fits the standard as an ordinary phase with its
+  cell fixed "at a certificated value" (RIETAN-FP manual § 3.11.3). So a
+  powder calibrant library follows image-calibration practice.
+- An entry is a name mapped to a cell or a d-spacing list. GSAS-II and pyFAI
+  keep each certificate edition (660a, 660b, 660c) as its own name, because
+  the certified cell changed between editions.
+- A user's own calibrant needs only a cell (GSAS-II's `UserCalibrants.py`,
+  pyFAI's `Cell`) or a d list (pyFAI, Dioptas).
+- No program checked stores the certified uncertainty, a line-position or
+  line-profile flag, or a temperature correction. rietx's entry carries the
+  kind because it decides whether the standard's own broadening refines
+  (design point 3). That is a departure, and its reason.
+
+Points the design turns on:
+- The minimum a user's own calibrant needs. A cell and a space group suffice
+  for a Pawley calibration, where intensities are free. A Rietveld
+  calibration needs atoms too.
+- The certified temperature. NIST certifies at 22.5 °C; a scan at 295 K
+  differs by about 4 ppm on LaB6. No program checked corrects for it; GSAS-II
+  writes the temperature into the entry's name. Recording the temperature
+  and correcting nothing follows practice. A correction would need each
+  standard's thermal expansion with its source.
+- A library file enters the wheel, so it states its status where it ships
+  (root CLAUDE.md § Licensing). NIST certificate values are U.S. Government
+  works.
 
 **Tier.** Holding a certified cell and refining λ and zero on a monochromatic
 source is physics (Bragg) and practice. Every stage beyond that rests on the
@@ -138,14 +177,28 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
   it. **Ruled by the maintainer 2026-12-09: `instrument_calibrate`.** It names
   what is calibrated, matches `save_instrument_profile`, and avoids "lab"
   read as LaB6.
-- **R2, what follows from R1 (open).** Read plainly, one
-  `instrument_calibrate` serves every instrument and replaces `lab_calibrate`.
-  It must then know whether λ is a constant (an anode) or a measurement (a
-  monochromator). `Source` does not record which, so this needs a declared
-  field (a stored-format change) or a rule read off the lines. The sample
-  plan `lab_sample_refine` would be renamed with it. Bring the mechanism to
-  the maintainer with the measurements, and confirm the replacement reading
-  then.
+- **R2, the shape. Ruled by the maintainer 2026-12-09.**
+  - One preset serves every instrument. `lab_calibrate` is deprecated: the
+    old name runs `instrument_calibrate` and warns once.
+  - The preset takes no radiation option. It reads the radiation from the
+    instrument, so the fact has one authority. The precedent is
+    `strategy/staged.py`'s `_MODE_SUBSTITUTES`, where a preset name runs as
+    another preset according to a fact the fit already knows.
+  - A library of named calibrants supplies the standard. An entry builds the
+    standard's phase with its certified cell held, carries its certificate,
+    and says whether it is a line-position or a line-profile standard.
+  - A user can bring their own calibrant and enter their own cell.
+  - A structure-free fit on a calibrant uses Pawley (DESIGN-RULES Rule 5).
+- **R3, how the preset knows λ is a constant (open).** `Source` does not
+  record whether λ came from an anode table or a monochromator. A field on
+  `Source` is a stored-format change. A rule read off the lines misfiles a
+  lab Kα1 instrument behind a Johansson monochromator. Bring the choice with
+  the measurements.
+- **R4, the calibrant names (open).** The library's call, the user's own
+  calibrant (the maintainer's working name: "custom calibrant"), and the
+  sample plan that replaces `lab_sample_refine` are names on the main user
+  surface. Bring them together, after the calibrant survey, with each
+  entry's fields.
 
 ## Non-goals
 
@@ -166,18 +219,33 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
       together; which standard serves λ and which the resolution. Add 11-BM's
       and one other beamline's published procedure. Save it to
       `docs/practice.md` under its own heading.
+- [x] Calibrant survey (2026-12-09, at filing): `docs/practice.md`
+      § Named calibration standards, and a user's own.
 - [ ] Measure design points 1-3 on both families. Record ρ, esds and λ
       against each reference in this file's handover.
-- [ ] Bring R2 (one preset or two, and how it knows λ is a constant) with those numbers.
-- [ ] The preset: classmethod, `PLAN_PRESETS`, `PLAN_INFO`, `help.py`, the
-      closing stage and the solver's stop as `lab_calibrate`. Refuse a doublet
-      source before any work. `tests/test_acceptance_si640c.py` keeps its own
-      plan; a new test runs the preset on both families.
-- [ ] `lab_calibrate` on a single-line source records that λ was held and
-      names the synchrotron route. `_audit` row, `help.py` entry if a code is
-      added; the text is reader output for the maintainer before merge.
-- [ ] Every site listed under "Where a user is sent" names the route that
-      fits the source in hand.
+- [ ] Bring R3 (how λ is known to be a constant) and R4 (the names) with
+      those numbers and the survey.
+- [ ] The calibrant library: entries for the NIST SRMs a user is likeliest to
+      hold (the 640, 660, 674 and 676 series), each with its certified cell,
+      temperature, uncertainty, certificate and kind. Each builds a phase with
+      the cell held. The data file states its status where it ships.
+- [ ] A user's own calibrant: a cell and a space group, atoms optional. Without
+      atoms the calibration runs Pawley. A malformed one is refused before any
+      work, naming the field (Rule 4).
+- [ ] `instrument_calibrate`: classmethod, `PLAN_PRESETS`, `PLAN_INFO`,
+      `help.py`, the closing stage and the solver's stop as `lab_calibrate`.
+      On a lab doublet it reproduces `lab_calibrate`'s numbers bit for bit
+      (the lab acceptance and `examples/guides/calibrate.py`).
+      `tests/test_acceptance_si640c.py` keeps its own plan; a new test runs
+      the preset on both synchrotron families.
+- [ ] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
+      warns once; `test_api_choices.py` and the manual's plans page follow.
+      The sample plan's rename rides with R4.
+- [ ] The fit records whether it freed or held λ, and why. `_audit` row,
+      `help.py` entry if a code is added; the text is reader output for the
+      maintainer before merge.
+- [ ] Every site listed under "Where a user is sent" names
+      `instrument_calibrate`.
 - [ ] The calibrate guide gains a synchrotron section, its code a script in
       `examples/guides/` run by `tests/test_examples.py`.
 - [ ] `tests/validation_matrix.py` rows: the two families, tier cross-code,
@@ -185,15 +253,17 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
 - [ ] Tests: the preset lands λ within the reference envelope on both
       families; the doublet refusal; the held-λ record. Obs/calc/diff PNGs to
       `tests/output/`.
-- [ ] Skill: a routing row keyed by the preset's name, saying which standard
+- [ ] Skill: a routing row keyed by `instrument_calibrate`, saying which calibrant
       calibrates what on a synchrotron.
 
 ## Acceptance
 
-On `11BM_Si640c.xy` and `11BM_LaB6_660a.fxye` the preset refines λ inside the
-envelope of its references, with the certified cell held. `lab_calibrate` on a
-single-line source says that λ was held. The preset on a Kα doublet raises
-before any work.
+On `11BM_Si640c.xy` and `11BM_LaB6_660a.fxye`, `instrument_calibrate` with
+the library's calibrant refines λ inside the envelope of its references. On
+the lab acceptance it reproduces `lab_calibrate`'s numbers bit for bit.
+`lab_calibrate` runs it and warns. A user's own calibrant with a cell and a
+space group only calibrates by Pawley. Every fit says whether λ was freed or
+held.
 
 ```sh
 .venv/bin/python -m pytest tests/test_acceptance_si640c.py tests/test_acceptance_capillary.py
@@ -217,5 +287,9 @@ before any work.
   need a calibration route). No open WP owns it: WP-2148 owns the wavelength
   fence for a held standard in a mixture, and WP-2324 and WP-2056 own neutron
   line shapes. The two-plan measurement above was run on `403444d17` with the
-  acceptance file's own structure and instrument. Next: the practice survey,
-  then the three measurements.
+  acceptance file's own structure and instrument. Same day, the maintainer
+  ruled the name (R1) and the shape (R2): one preset, `lab_calibrate`
+  deprecated, the radiation read from the instrument, a calibrant library
+  and a user's own calibrant, Pawley for a structure-free calibration. The
+  calibrant survey went into `docs/practice.md`. Next: the synchrotron
+  calibration survey (task 1), then the three measurements, then R3 and R4.
