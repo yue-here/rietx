@@ -133,13 +133,16 @@ K_SEARCH_GRID_DENOMINATOR: int = K_MAX_DENOMINATOR
 #: The distance, in local nuclear FWHM, inside which :attr:`KCrowding.n_near`
 #: counts a kept peak: a number reported beside the crowding p, read by no rule.
 #: Twice the window, so it counts the peaks in the first FWHM outside it.
+#: *(Chosen: WP-1418, 2026-12-09 — 2 FWHM over 1, the window's own edge, which
+#: counts no kept peak)*
 K_SEARCH_NEAR_FWHM: float = 2.0
 
 #: The metric tolerance at which the top k's near-symmetric partners are listed
 #: (``K_SEARCH_PARTNER``, :func:`~rietx.indexing.kvector.kvector_equivalents`).
 #: At 0.08 the x ↔ z image on a 5.74 × 7.70 × 5.54 Å Pnma cell is listed
 #: (relative deviation 0.0735) and none on a 5.74 × 7.70 × 6.40 Å one (WP-1418
-#: K1a, V6).
+#: K1a, V6).  *(Chosen: WP-1418, 2026-12-09 — 0.08 over 0.04 and 0.16, whose
+#: ties were identical on three cell families)*
 K_SEARCH_PARTNER_TOL: float = 0.08
 
 #: The partner's neighbourhood, in steps of the 1/:data:`K_SEARCH_GRID_DENOMINATOR`
@@ -148,7 +151,8 @@ K_SEARCH_PARTNER_TOL: float = 0.08
 #: are moved by the metric's deviation, so the grid k matching them best sits a
 #: few steps away.  Four: on the pseudo-tetragonal cell above the best grid k
 #: within four steps of the image matched 8 of 10 planted peaks where the image
-#: matched 2 (WP-1418 K1a, V6).
+#: matched 2 (WP-1418 K1a, V6).  *(Chosen: WP-1418, 2026-12-09 — 4 over 6 and 8,
+#: which added no tie on three cell families)*
 K_SEARCH_PARTNER_STEPS: int = 4
 
 #: Why :meth:`KSearchResult.best_or_none` returns ``None``, by the reason code
@@ -576,8 +580,12 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
       a cut is reported in ``strata_cut`` and ``strata_left`` and by
       ``K_SEARCH_CUT``.
     * ``band_deg=5.0``: the local chance band of each row's score.
+      *(Chosen: WP-1418, 2026-12-09 — 5 over 1 and 20, each of which failed to
+      clear a clean planted list on at least one of three cells)*
     * ``alpha=0.01``: the family-wise level of Boole's bound, a stated
-      convention; ``weighting="flat"`` holds every k scored to log₁₀(N/α)
+      convention *(Chosen: WP-1418, 2026-12-09 — 0.01 over any other level,
+      which every row's adjusted p lets a reader apply without a rerun)*;
+      ``weighting="flat"`` holds every k scored to log₁₀(N/α)
       (:func:`~rietx.indexing.kvector.kgrid_bound`; ``"stratum"`` gives each
       stratum an equal share).
 

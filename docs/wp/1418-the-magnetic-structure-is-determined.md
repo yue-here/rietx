@@ -1058,6 +1058,31 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-09 — K1b's tier-3 rows dated, and five chosen values tagged (PR #1912)
+
+Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-09:
+`K_SEARCH_AT_CHANCE`, `K_SEARCH_CROWDED`, `K_SEARCH_UNCONFIRMED`, `K_SEARCH_PARTNER_TOL`,
+`K_SEARCH_PARTNER_STEPS` and the `exclude`, `band_deg`, `alpha` and `weighting` defaults of
+`search_kvector`. The `radius` and `budget` rows stay undated, held on two questions to Yue in
+the pull request. The evidence of the four measured rows now quotes a pre-registered
+re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per arm, at
+`b6026907f`).
+
+The chosen values, each tagged in `ksearch.py`, and what each was chosen over:
+
+- `band_deg` 5 over 1 and 20. Band 1 failed to clear a clean planted list on each cell and band
+  20 on P2₁/c. Band 5 is the only one of the three that cleared all six planted arms.
+- `alpha` 0.01 over any other level. It is a stated convention, not a measurement, and every
+  row carries its adjusted p, so another level is a re-reading.
+- `K_SEARCH_PARTNER_TOL` 0.08 over 0.04 and 0.16. The ties were identical at all three. No
+  confusable partner appeared above a deviation of 0.01 on any cell family, so 0.08 is not
+  tested from above.
+- `K_SEARCH_PARTNER_STEPS` 4 over 6 and 8. Neither added a tie absent at 4 on any of the 11
+  variants, and no row beyond 4 steps of a partner image cleared.
+- `K_SEARCH_NEAR_FWHM` 2 over 1. Under the default windows every kept peak lies at least one
+  FWHM from its line, so at 1 it would count none. It stays tier 1 and was not part of the
+  ruling.
+
 ### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
 
 The magnetic solve's multi-start sweep now records each distinct minimum it reached, as `MagneticTrial.minima`. Two starts count as one minimum when every site's |m| agrees within `SOLVE_MINIMUM_MODULUS_SIGMA` (3) combined esds. This replaces `SOLVE_MINIMUM_RTOL`'s test on Rwp at 1e-4 relative, which two swapped site assignments pass alike. The pick does not change. The start with the lowest χ² still wins.
