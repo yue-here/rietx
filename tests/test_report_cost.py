@@ -1,4 +1,5 @@
-"""What a report costs, and that cutting it moved no number (WP-1335).
+"""What a report costs, and that cutting it moved no number (WP-1335, and the
+identifiability screens' WP-2356).
 
 Each saving here claims bit-identity with the code it replaced, so each test
 holds the new path against the old one, kept here as the oracle where the old
@@ -25,10 +26,15 @@ from rietx.model.preferred_orientation import (
     march_term,
     orbit_layout,
 )
-from rietx.optimize import lapack
+from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
 from rietx.report import texture as texture_mod
+from rietx.strategy.staged import (
+    FLAT_DIRECTION_RHO,
+    GuardFinding,
+    _correlation_findings,
+)
 from tests.test_stephens import brucite
 
 refine_mod = sys.modules["rietx.refine"]
@@ -213,3 +219,134 @@ def test_a_rung_built_without_the_geometry_search_is_the_same_rung(monkeypatch):
     monkeypatch.setattr(refine_mod, "_build_result", with_geometry)
     full = [r.model_dump_json() for r in _fit(True, []).stage_reports_]
     assert lean == full
+
+
+# --- the identifiability screens (WP-2356) --------------------------------
+
+
+def _scan_fixture():
+    """A brucite model with seven free paths and eight held candidates."""
+    model, _ = _brucite_model(15.0, 120.0)
+    structure = Structure(phases=[brucite()])
+    structure.phases[0].scale.value = 3e-2
+    inst = Instrument.debye_scherrer(wavelength=1.5406)
+    inst.profile.w.value = 3e-3
+    table = ParameterTable(structure, inst)
+    table.set_vary(["phases.0.scale", "instrument.background.*",
+                    "instrument.zero_shift", "instrument.profile.w"], True)
+    return model, table
+
+
+def test_the_exchangeability_scan_factorises_the_fitted_span_once(monkeypatch):
+    """At most one ``lstsq`` a scan, however many candidates are held: each
+    one used to factorise the same N × p fitted span again (WP-2347, A5)."""
+    model, table = _scan_fixture()
+    shapes = _counting_lstsq(monkeypatch)
+    rows = identifiability.exchangeability_scan(model, table)
+    assert len(rows) == 8
+    assert len(shapes) <= 1
+
+
+def test_the_one_solve_finds_the_partners_the_per_candidate_solves_found(monkeypatch):
+    """The oracle is the old arithmetic: a matrix right-hand side split back
+    into one ``lstsq`` per column, which is the call the loop made."""
+    model, table = _scan_fixture()
+    joint = identifiability.exchangeability_scan(model, table)
+    real = lapack.lstsq
+
+    def per_column(a, b, rcond=None):
+        if np.ndim(b) == 1:
+            return real(a, b, rcond=rcond)
+        cols = [real(a, b[:, k], rcond=rcond)[0] for k in range(b.shape[1])]
+        return (np.stack(cols, axis=1),)
+
+    monkeypatch.setattr(lapack, "lstsq", per_column)
+    split = identifiability.exchangeability_scan(model, table)
+    assert [r.held for r in joint] == [r.held for r in split]
+    for a, b in zip(joint, split, strict=True):
+        assert a.r2 == b.r2
+        assert a.partners.keys() == b.partners.keys()
+        for path, loading in a.partners.items():
+            assert loading == pytest.approx(b.partners[path], rel=1e-10)
+
+
+def _top_correlations_sorted(corr, free, k=identifiability.TOP_CORRELATIONS_K):
+    """The sorted generator ``top_correlations`` replaced: the oracle."""
+    n = len(free)
+    pairs = sorted(((abs(float(corr[i, j])), i, j)
+                    for i in range(n) for j in range(i + 1, n)
+                    if np.isfinite(corr[i, j])),
+                   key=lambda t: -t[0])
+    return [(free[i], free[j], float(corr[i, j])) for _, i, j in pairs[:k]]
+
+
+def _correlation_findings_loop(corr, free, threshold):
+    """The double loop ``_correlation_findings`` replaced: the oracle."""
+    high, flat = [], []
+    for i in range(len(free)):
+        for j in range(i + 1, len(free)):
+            if abs(corr[i, j]) > threshold:
+                high.append(GuardFinding.correlation(free[i], free[j], corr[i, j]))
+                if abs(corr[i, j]) >= FLAT_DIRECTION_RHO:
+                    flat.append(GuardFinding.flat_direction(
+                        free[i], free[j], corr[i, j]))
+    return high, flat
+
+
+def _planted_correlation(n: int, seed: int = 3) -> np.ndarray:
+    """A symmetric matrix of weak correlations with strong, exact, signed and
+    ``nan`` pairs planted: five pairs tie at |ρ| = 1."""
+    rng = np.random.default_rng(seed)
+    corr = np.triu(rng.uniform(-0.5, 0.5, (n, n)), 1)
+    for (i, j), rho in {(0, 5): 1.0, (2, 3): -1.0, (1, 7): 1.0, (4, 9): 1.0,
+                        (6, n - 1): -1.0, (3, 8): 0.9996, (5, 6): -0.97,
+                        (7, 8): 0.97, (2, 9): float("nan")}.items():
+        corr[i, j] = rho
+    corr = corr + corr.T
+    np.fill_diagonal(corr, 1.0)
+    return corr
+
+
+@pytest.mark.parametrize("k", [1, 3, 4, 5, 6, 8, 100])
+def test_top_correlations_keeps_the_sorted_order_with_ties_at_the_cut(k):
+    """Every ``k`` under six cuts inside the five-way tie at |ρ| = 1, where
+    the stable sort returned the tied pairs in (i, j) order."""
+    corr = _planted_correlation(12)
+    free = [f"p{i}" for i in range(12)]
+    got = [(c.path_a, c.path_b, c.rho)
+           for c in identifiability.top_correlations(corr, free, k)]
+    assert got == _top_correlations_sorted(corr, free, k)
+
+
+def test_correlation_findings_match_the_loop_in_content_and_order():
+    corr = _planted_correlation(40)
+    free = [f"p{i}" for i in range(40)]
+    for threshold in (0.45, 0.95):
+        got = _correlation_findings(corr, free, threshold)
+        want = _correlation_findings_loop(corr, free, threshold)
+        assert [[(f.code, f.paths, f.value, str(f)) for f in side] for side in got] \
+            == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
+
+
+#: a runaway ceiling, never a timer (``tests/CLAUDE.md`` § Budgets in tests).
+#: Measured 2026-12-09, darwin/arm64, three other suites running: the row's
+#: two calls took 0.05-0.07 s serial after WP-2356 and 3.7 s before it
+#: (14.4 s on Linux x86_64, WP-2347)
+CORRELATION_LISTING_CEILING_SECONDS = 1.0
+
+
+def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
+    """A joint fit lists the pairs of thousands of free paths every stage,
+    and the per-pair Python work was O(p² log p) (WP-2347, A6)."""
+    import time
+
+    n = 3000
+    corr = _planted_correlation(n)
+    free = [f"p{i}" for i in range(n)]
+    start = time.perf_counter()
+    top = identifiability.top_correlations(corr, free)
+    high, _ = _correlation_findings(corr, free, 0.95)
+    elapsed = time.perf_counter() - start
+    assert len(top) == identifiability.TOP_CORRELATIONS_K
+    assert len(high) == 8
+    assert elapsed < CORRELATION_LISTING_CEILING_SECONDS

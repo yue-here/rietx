@@ -119,18 +119,30 @@ def top_correlations(correlation: np.ndarray, free_paths: list[str],
     resolved pairs can differ from the solver's.  A ``nan`` pair is one whose ρ
     the data does not determine (:func:`~.statistics.resolved_correlation`)
     and is not quoted.
+
+    **Equal |ρ| come out in (i, j) order**, and |ρ| = 1 ties are common.  The
+    pairs are read in array time (WP-2356, at a joint fit's thousands of free
+    paths): every pair tied with the ``k``-th is kept before the cut, and a
+    stable sort of the flat upper-triangle index orders the survivors.
     """
     corr = np.asarray(correlation)
     n = len(free_paths)
-    if corr.ndim != 2 or corr.shape[0] != n or n < 2:
+    if corr.ndim != 2 or corr.shape[0] != n or n < 2 or k < 1:
         return []
-    pairs = sorted(((abs(float(corr[i, j])), i, j)
-                    for i in range(n) for j in range(i + 1, n)
-                    if np.isfinite(corr[i, j])),
-                   key=lambda t: -t[0])
-    return [CorrelationPair(path_a=free_paths[i], path_b=free_paths[j],
-                            rho=float(corr[i, j]))
-            for _, i, j in pairs[:k]]
+    mag = np.abs(corr[:n, :n].astype(np.float64))
+    flat = np.flatnonzero(np.triu(np.isfinite(mag), 1))    # row-major: (i, j)
+    vals = mag.ravel()[flat]
+    if len(vals) > k:
+        kth = np.partition(vals, len(vals) - k)[len(vals) - k]
+        tied = np.flatnonzero(vals >= kth)
+        flat, vals = flat[tied], vals[tied]
+    order = np.argsort(-vals, kind="stable")[:k]
+    out = []
+    for f in flat[order]:
+        i, j = divmod(int(f), n)
+        out.append(CorrelationPair(path_a=free_paths[i], path_b=free_paths[j],
+                                   rho=float(corr[i, j])))
+    return out
 
 
 def soft_modes(jac: np.ndarray, free_paths: list[str],
@@ -300,18 +312,24 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
                   for i, c in enumerate(candidates)
                   if c in r2 and np.isfinite(whole[i]) and whole[i] > 0
                   and np.isfinite(left[i])}
-        Jf = Jt[:, t_free]
+        # a zero-norm or non-finite column carries no information either way,
+        # and is kept out of the solve: one nan right-hand side can poison
+        # LAPACK's scaling of all of them
+        kept = [i for i, c in enumerate(candidates) if c in r2]
+        if t_free and kept:
+            # every candidate against one factorisation of the fitted span
+            # (WP-2356): the same β per column as one solve each, to rounding
+            betas, *_ = lapack.lstsq(Jt[:, t_free],
+                                     Jt[:, [t_cand[i] for i in kept]], rcond=None)
         # ``block_projection_r2`` keeps a tiny target column (WP-1463), so its
         # norm must not square to zero here either, or the loading divides by 0
         rows = []
-        for i, c in enumerate(candidates):
-            if c not in r2:      # zero-norm column: no information either way
-                continue
+        for col, i in enumerate(kept):
+            c = candidates[i]
             partners = {}
             if t_free:
-                beta, *_ = lapack.lstsq(Jf, Jt[:, t_cand[i]], rcond=None)
                 c_norm = float(column_norms(J[:, cand_idx[i]][:, None])[0])
-                loading = beta * f_norms / c_norm
+                loading = betas[:, col] * f_norms / c_norm
                 partners = {free_before[k]: float(loading[k])
                             for k in range(len(free_before))
                             if abs(loading[k]) >= EXCHANGE_MIN_LOADING}
