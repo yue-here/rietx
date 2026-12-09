@@ -154,6 +154,7 @@ from .refine import (
     _resonant_absorber_diagnostics,
     _restore_phase_cells,
     _restrained_scale_phases,
+    _rigid_body_unsupported,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
     _significance_columns,
@@ -252,10 +253,13 @@ ABSENT = "absent"
 #: ``tests/test_multi_diagnostics.py``, and so does a row this module's
 #: ``_build_result`` does not honour (a :data:`PATTERN` helper must be called
 #: inside the per-pattern loop, a :data:`SPECIMEN` or :data:`FIT` one outside
-#: it, an :data:`ABSENT` one nowhere).  Keys are every ``_*_diagnostics``
-#: function defined in :mod:`rietx.refine` and in this module; a helper reached
-#: only through another (``_quantify_phases`` calls the two QPA ones) is
-#: placed by where its caller is.  ``_guard_diagnostics`` is a converter over a
+#: it, an :data:`ABSENT` one nowhere).  Keys are every module-level function
+#: in :mod:`rietx.refine` and in this module that hands back a ``Diagnostic``:
+#: its return annotation names one, its body builds one, or its name ends
+#: ``_diagnostics`` (WP-2332: ``_rigid_body_unsupported`` had no suffix, and
+#: the joint path never called it).  A helper reached only through another
+#: (``_quantify_phases`` calls the three QPA ones) is placed by where its
+#: caller is.  ``_guard_diagnostics`` is a converter over a
 #: ``GuardReport`` and so sits at both levels, one report per level.
 #:
 #: The radiation-keyed rows are the reason this exists: before it the joint
@@ -326,6 +330,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "through _quantify_phases, as above"),
     "_qpa_intensity_factor_diagnostics": (
         (PATTERN,), "through _quantify_phases, as above"),
+    "_quantify_phases": (
+        (PATTERN,), "one pattern's scales partitioned into fractions; the "
+                      "three _qpa_* helpers above are reached through it"),
     # -- both: a converter ----------------------------------------------------
     "_guard_diagnostics": (
         (PATTERN, FIT), "a GuardReport converter: background absorption and "
@@ -344,6 +351,21 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "hold from its copy of the one structure (WP-1912); asked "
                      "of each, through _joint_origin_findings, and a shared "
                      "coordinate told once"),
+    "_centroid_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_joint_origin_findings": (
+        (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
+                     "pattern's table"),
+    "_occupancy_once": (
+        (SPECIMEN,), "joint-only (WP-2028): _occupancy_flag_diagnostics asked "
+                     "of every pattern's table"),
+    "_rigid_body_unsupported": (
+        (SPECIMEN,), "a body DOF is the one structure's, so a column that "
+                     "measured nothing is told once, a per-pattern one in each "
+                     "pattern whose column did (WP-2332, #1988, _rigid_body_once)"),
+    "_rigid_body_once": (
+        (SPECIMEN,), "joint-only (WP-2332): _rigid_body_unsupported asked of "
+                     "every pattern's table"),
     # -- once: the joint solve and the plan ------------------------------------
     "_constraint_diagnostics": (
         (FIT,), "the answer-producing stage's one joint solve"),
@@ -358,6 +380,15 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "worst pattern's loss (WP-2047)"),
     "_max_iter_diagnostics": (
         (FIT,), "a stage's budget is spent by the one joint solve"),
+    "_cell_runaway_diagnostic": (
+        (FIT,), "a cell reset is decided on the one joint solve, one finding "
+                "per stage (WP-2048)"),
+    "_non_finite_diagnostic": (
+        (FIT,), "a non-finite residual stops the one joint solve, one finding "
+                "per stage (WP-2048)"),
+    "_joint_fixed_literals": (
+        (FIT,), "joint-only (#803, WP-1341): _fixed_literal_diagnostics under "
+                "the joint matching rule, below"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
     "_strain_face_diagnostics": (
@@ -467,6 +498,16 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "not called from joint.py: the moment's shift between the "
                    "width preset's rungs (WP-1343) is read by "
                    "Refinement._run_plan, which a joint fit does not run"),
+    "_warm_refit_rejected": (
+        (ABSENT,), "a joint fit has no fit(refit=\"single\") collapse to fall "
+                   "back from (WP-2224): JointRefinement.refit runs its one "
+                   "stage and returns it"),
+    "_dedup_high_correlations": (
+        (ABSENT,), "the joint fit reads its correlations once, off the answer's "
+                   "covariance (GUARD_SCOPES' high_correlations), so there is no "
+                   "list of per-stage findings to merge"),
+    "_lebail_stop_diagnostic": (
+        (ABSENT,), "a joint fit refuses lebail, so it runs no alternation"),
 }
 
 #: The same rule one rank down, over :class:`~rietx.strategy.staged.GuardReport`'s
@@ -2257,6 +2298,40 @@ class JointRefinement:
             if recorder is not None:
                 recorder.close()
 
+    # -- the single fit's body verbs a joint fit does not have (WP-2332) -----
+    def check_rigid_bodies(self, data: list[PatternData] | None = None, **kw):
+        """Refused: :meth:`Refinement.check_rigid_bodies
+        <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
+
+        Its released arm holds each body's atoms near the template with bond
+        and angle restraints, and a joint fit refuses soft restraints.  Raises
+        ``NotImplementedError`` before any work, naming the single-pattern
+        route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no check_rigid_bodies: the check refits each "
+            "body against a released arm that bond and angle restraints hold "
+            "near its template, and a joint fit refuses soft restraints. Check "
+            "a body on one pattern: fit rx.Refinement(joint.fitted_structures[h], "
+            "joint.fitted_instruments[h]) to data[h], then call its "
+            "check_rigid_bodies(data[h]).")
+
+    def geometry(self, request=None):
+        """Refused: :meth:`Refinement.geometry <rietx.refine.Refinement.geometry>`
+        has no joint form.
+
+        Its esds would carry the joint covariance through one pattern's
+        table, which is not built, and a joint result carries no bonding
+        table.  Raises ``NotImplementedError`` before any work, naming the
+        single-pattern route.
+        """
+        raise NotImplementedError(
+            "JointRefinement has no geometry: a joint fit's distances and angles "
+            "would need the joint covariance carried through one pattern's "
+            "table, which is not built. Fit rx.Refinement("
+            "joint.fitted_structures[h], joint.fitted_instruments[h]) to "
+            "data[h] and call its geometry(); its esds are that pattern's alone.")
+
     def report(self, pattern: int, *, plan: RefinementPlan | PlanSpec | str | None = None,
                **kw):
         """The :class:`~rietx.report.FitReport` for one pattern of the last fit.
@@ -3326,6 +3401,10 @@ class JointRefinement:
         # a refined occupancy past a full site (WP-2002, SPECIMEN): asked of
         # every pattern, since an occupancy can be per pattern (WP-2028)
         diagnostics = diagnostics + _occupancy_once(mt, per_values, per_esds)
+        # a free body DOF whose column measured nothing (WP-1805, SPECIMEN),
+        # asked of every pattern as the occupancy is (WP-2332, #1988)
+        if stderr is not None:
+            diagnostics = diagnostics + _rigid_body_once(mt, per_esds)
 
         weight_note = ("unit (each point's esd governs)"
                        if all(w == 1.0 for w in weights)
@@ -3916,6 +3995,39 @@ def _occupancy_once(mtable, per_values, per_esds) -> list[Diagnostic]:
                     "where": [scoped],
                     "message": f"{d.message} (pattern {h})"})
             seen.setdefault(scoped, d)
+    return list(seen.values())
+
+
+def _rigid_body_once(mtable, per_esds) -> list[Diagnostic]:
+    """``RIGID_BODY_UNSUPPORTED`` for the joint fit, asked of every pattern
+    (WP-2332, issue #1988).
+
+    :func:`_occupancy_once`'s shape.  A body DOF is the structure's, so a
+    shared one is one finding named bare; one made per pattern
+    (``Declaration.per_pattern``) is a finding per pattern whose column
+    measured nothing, named ``pattern.h.…``, with the turn its suggestion
+    names to hold scoped the same way, since a bare glob holds every
+    pattern's copy.  ``per_esds`` are each pattern's physical esds off its
+    slice of the joint covariance, where an unmeasured column is absent; the
+    caller asks only when there is a covariance, as the single fit does.
+    """
+    seen: dict[tuple[str, ...], Diagnostic] = {}
+    for h, table in enumerate(mtable.tables):
+        for d in _rigid_body_unsupported(table, per_esds[h],
+                                         verb="JointRefinement"):
+            where = [_specimen_path(mtable, h, p) for p in d.where]
+            if where != d.where:
+                message = d.message
+                for bare, scoped in zip(d.where, where, strict=True):
+                    message = message.replace(bare, scoped, 1)
+                # phases.<i>.rigid_bodies.<k>, the base the advice names
+                turn = ".".join(d.where[0].split(".")[:4]) + ".rotation."
+                suggestion = d.suggestion.replace(
+                    f"{turn}*", _specimen_path(mtable, h, f"{turn}0")[:-1] + "*")
+                d = d.model_copy(update={"where": where,
+                                         "message": f"{message} (pattern {h})",
+                                         "suggestion": suggestion})
+            seen.setdefault(tuple(where), d)
     return list(seen.values())
 
 
