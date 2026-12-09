@@ -428,7 +428,8 @@ its references" holds on Si for either FCJ form and fails on LaB6 for both.
 
 **Settled by Claude.** A blind `decision-check` agent, given the evidence without the
 pick, chose the same for 1, 2 and 4 and called each a clear call. It was not shown the
-#1910 ruling and sent the axial question to the maintainer; item 3 rests on that ruling.
+ruling on #1910 and sent the axial question to the maintainer; item 3 rests on that
+ruling.
 1. The preset never frees the capillary offsets beside λ. Grounds: the measurement above,
    and practice (McCusker et al. 1999 § 5: an analyser removes displacement error; 11-BM
    merges with zero at exactly 0°; GSAS-II's flags are off on load). Alternative: free the
@@ -448,7 +449,7 @@ pick, chose the same for 1, 2 and 4 and called each a clear call. It was not sho
    without the λ decision would repeat the defect this WP exists for, under a name that
    promises every instrument. Alternative: ship a λ-less `instrument_calibrate` now.
 
-#### R3 — how the preset knows λ is a constant, and where it reads that
+**R3. How the preset knows λ is a constant, and where it reads that.**
 
 **The decision.** How `instrument_calibrate` tells a λ that is a physical constant (an
 anode's emission line) from one a monochromator sets, and at which point in a fit it reads
@@ -522,7 +523,7 @@ instrument is known. (i) loses on twelve edits and on the classmethod needing an
 What would flip it: evidence that users often type a Kα average as one line, or that a
 beamline runs at an anode energy. Either favours (a), where the user states it.
 
-#### R4 — the calibrant names, and each entry's fields
+**R4. The calibrant names, and each entry's fields.**
 
 **The decision.** The names of the calibrant library's call, of a user's own calibrant, and
 whether `lab_sample_refine` is renamed. Sent to you because these are names on the main
@@ -594,7 +595,7 @@ the smallest call. An agent learns one constructor for both, and the entry objec
 the certificate and the use class where the preset can read them. The first option loses
 on needing two shapes for the two kinds. A value judgement on naming remains yours.
 
-#### The acceptance gate on LaB6
+**The acceptance gate on LaB6.**
 
 The Acceptance line says λ lands "inside the envelope of its references". On LaB6 the
 references are the `.prm` λ and a prediction that holds only for a fit without an axial
