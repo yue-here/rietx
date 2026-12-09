@@ -618,11 +618,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when the absorption record carries skipped, so "
                   "the radius or thickness the caller declared entered no correction "
                   "(refine.py _absorption_diagnostics); the record says why; gates nothing")),
-    Row("ABSORPTION_MU_R_OUT_OF_RANGE", "code", tier=2, ambiguity=1,
-        evidence=("Rouse, Cooper, York & Chakera (1970) Acta Cryst. A26, 682: the "
-                  "correction's fit domain ends at muR = 1 "
-                  "(model.absorption.CYLINDER_MU_R_MAX, tier 2); fires exactly past it and "
-                  "gates nothing")),
+    Row("ABSORPTION_MU_R_OUT_OF_RANGE", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly past model.absorption.CYLINDER_MU_R_MAX, the end "
+                  "of the correction's fit domain (Rouse, Cooper, York & Chakera 1970, Acta "
+                  "Cryst. A26, 682), which keeps its tier-2 row; gates nothing; a code stating "
+                  "a tiered threshold's outcome is tier 1 for its own part (WP-2005 Question E, "
+                  "settled by Claude 2026-11-21, docs/wp/2005-batch/rulings.md)")),
     Row("ABSORPTION_PLATE_THICKNESS", "code"),
     Row("ABSORPTION_THICKNESS_MATTERS", "code"),
     Row("ADP_NOT_POSITIVE_DEFINITE", "code", tier=1, ambiguity=1,
@@ -676,10 +677,13 @@ ROWS: tuple[Row, ...] = (
                   "and BOUND_HIT_ESD_FRAC, BOUND_HIT_COS_MIN (tier 3, approved 2026-10-19); "
                   "the code tiers its own part and the threshold keeps its row, as "
                   "STAGE_SLOW_DESCENT does; settled by Claude 2026-11-17 (WP-2005)")),
-    Row("BRINDLEY_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
-        evidence=("Brindley (1945) Phil. Mag. 36, 347: the correction's medium-powder class "
-                  "ends at mu*D = 0.1 (optimize.qpa.BRINDLEY_MU_R_FENCE, tier 2, FullProf's "
-                  "classes agree); fires exactly past it and gates nothing")),
+    Row("BRINDLEY_OUTSIDE_REGIME", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly past optimize.qpa.BRINDLEY_MU_R_FENCE, where "
+                  "Brindley's (1945, Phil. Mag. 36, 347) medium-powder class ends at "
+                  "mu*D = 0.1 (FullProf's classes agree), which keeps its tier-2 row; gates "
+                  "nothing; a code stating a tiered threshold's outcome is tier 1 for its own "
+                  "part (WP-2005 Question E, settled by Claude 2026-11-21, "
+                  "docs/wp/2005-batch/rulings.md)")),
     Row("BRML_ABSORBER_ENGAGED", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when the .brml AbsorptionFactor channel is not 1 over '
                   'some finite points (brml.py:335-355) and changes nothing in y. The convention '
@@ -2026,7 +2030,12 @@ ROWS: tuple[Row, ...] = (
                  "Kass-Raftery band is cited, the N/f² count it is applied to is rietx's own, "
                  "so the row stays tier 3 (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("MAGNETIC_WIDTH_MOVED_MOMENT", "code"),
+    Row("MAGNETIC_WIDTH_MOVED_MOMENT", "code",
+        evidence=("Ruled by Mike 2026-11-25 (yue-here/rietx#1075, issuecomment-7167375799): 1 esd is not approved at tier 3 on any family, since in the linear "
+                  "regime the shift in esds is rho/sqrt(1-rho^2) times the width's own "
+                  "value/esd; remove the code and MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA, keeping "
+                  "both rungs in a result field with no verdict. Not yet removed: Mike sends "
+                  "the wording with the removal PR (WP-2005)")),
     Row("MAGNETIC_WIDTH_UNMEASURED", "code"),
     Row("MAGNETIC_WIDTH_UNMODELLED", "code"),
     Row("MICROABSORPTION_SKIPPED", "code", tier=1, ambiguity=1,
@@ -2034,7 +2043,20 @@ ROWS: tuple[Row, ...] = (
                   "qpa.microabsorption_skipped says the Brindley correction could not run (a "
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
-    Row("MODEL_FAR_FROM_DATA", "code"),
+    Row("MODEL_FAR_FROM_DATA", "code", tier=3, ambiguity=1,
+        evidence=("fires on its threshold's approved row (rietx.refine, B12, 2026-10-19); at "
+                  "level error it sets RefinementResult.usable False and drives the series "
+                  "quarantine of a kept attempt (WP-2003 C2 Q5, schemas.sequential._rejected), so "
+                  "moving it to warning or moving the threshold changes what a series carries. "
+                  "Failing case, measured 2026-11-21 (WP-2005, numpy simulation, 2-4e5 draws a "
+                  "point): a correct model of flat Poisson data reads Rwp above 0.8 below about "
+                  "0.65 counts a step under the sqrt(max(y,1)) weights (0.81 at 0.6, 0.77 at 1.0, "
+                  "0.73 at 2.0)"),
+        grounds=("A calculated pattern collapsed towards zero is no answer to any refiner, and "
+                 "the package says so where it stops trusting the fit; the code is the act its "
+                 "approved threshold triggers (WP-2005 consent line, ruled by Yue 2026-11-22, "
+                 "\"All as recommended\", with the low-count failing case written in)."),
+        approved="2026-11-22"),
     Row("MOMENT_ANGLE_STATIONARY", "code", tier=3, ambiguity=1,
         evidence=("WP-1929: two-site Pnma moduli 0.0015/0.0011 mu_B with the angle columns out, "
                   "0.031/0.159 in, 0.0035-0.47 as ftol moved; LaMnO3 BT-1: a polar angle 5.2 deg "
@@ -2515,7 +2537,16 @@ ROWS: tuple[Row, ...] = (
         responds=("read a value in a listed pattern's row, a blank pattern's instrument "
                   "row included, or that pattern's fraction of "
                   "the phase, as the value handed in rather than a measurement")),
-    Row("PHASE_UNCONSTRAINED", "code"),
+    Row("PHASE_UNCONSTRAINED", "code", tier=3, ambiguity=1,
+        evidence=("voices the absent-phase hold, the package's own act (StageResult.held): "
+                  "fires where a phase's scale is under RefinementPlan.phase_support_sigma from "
+                  "zero, or no line of the phase lies in the fitted range, and names the paths "
+                  "held and the stages"),
+        grounds=("The hold is approved by the maintainer (2026-11-04), and a code voicing the "
+                 "package's own act is tier 3 (WP-2005 Question E); tier 3 approved on the "
+                 "hold's approval directly (WP-2005 consent line, ruled by Yue 2026-11-22, "
+                 "\"All as recommended\")."),
+        approved="2026-11-22"),
     Row("PLAN_FREES_NO_MOMENT", "code", tier=1, ambiguity=1,
         evidence=("a statement about the plan: fires exactly when a phase has a moment DOF "
                   "neither locked nor held by the caller and no glob of run_stages() frees "
@@ -2767,7 +2798,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: a Gaussian variance Gamma_G^2 cannot be negative; fires exactly "
                   "where the Caglioti function goes below zero in the fitted range, past "
                   "staged.RESOLUTION_CONE_TOL (tier 1)")),
-    Row("RESOLUTION_UNCONSTRAINED", "code", response="warning",
+    Row("RESOLUTION_UNCONSTRAINED", "code", tier=2, ambiguity=1,
+        evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36, "
+                  "§ 5, Synchrotron, read 2026-11-21: U, V, W refined unconstrained on "
+                  "predominantly Lorentzian data may give nonphysical results, and the remedy "
+                  "is to constrain them or fix them at the instrumental values; "
+                  "\"predominantly\" is a majority of the fitted points, so the test has no "
+                  "free constant (staged.check_resolution_supported); settled by Claude "
+                  "2026-11-21 (WP-2005, docs/wp/2005-batch/rulings.md)"),
+        response="warning",
         responds=("do not quote a width, a crystallite size or a strain from this fit; "
                   "calibrate the instrument on a standard first")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
@@ -3101,7 +3140,11 @@ ROWS: tuple[Row, ...] = (
                   "drops a scoped glob, a declined row and a glob matching nowhere "
                   "(joint.py:2539-2584); raised only in the joint fit; states and gates nothing, "
                   "since one pattern can be the intent (issue #265, WP-1414)")),
-    Row("STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT", "code"),
+    Row("STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT", "code",
+        evidence=("Ruled by Mike 2026-11-25 (yue-here/rietx#1075, issuecomment-7167375799): it goes: on a planted synthetic k = (0, 0, 1/2) family, 880 fits, one "
+                  "joint release never ended at a different moment or width (largest move "
+                  "0.31 esd); StageResult.freed already records the plan. Not yet removed: "
+                  "Mike sends the wording with the removal PR (WP-2005)")),
     Row("STAGE_MAX_ITER", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when a stage's solver stopped at its iteration "
                   "cap before its convergence test passed; the cap is the stage's max_iter, "
@@ -7668,7 +7711,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.LEBAIL_GAP_CYCLES", "constant", value=5),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),
-    Row("rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA", "constant", value=1.0),
+    Row("rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA", "constant", value=1.0,
+        evidence=("Ruled by Mike 2026-11-25 (yue-here/rietx#1075): not approved at tier 3 on "
+                  "any family; goes with MAGNETIC_WIDTH_MOVED_MOMENT in Mike's removal PR")),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_PURITY", "constant", value=0.05),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM", "constant", value=2.0),
@@ -10257,7 +10302,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMODELLED",
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
     "MICROABSORPTION_SKIPPED.suggestion",
-    "MODEL_FAR_FROM_DATA",
     "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
     "NEUTRON_RESONANT_ABSORBER",
@@ -10298,11 +10342,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED.suggestion",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "PHASE_UNCONSTRAINED",
     "PHASE_UNCONSTRAINED.suggestion",
     "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
-    "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",
     "RESTRAINT_TENSION",
     "RESTRAINT_TENSION.suggestion",

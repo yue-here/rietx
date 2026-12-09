@@ -24,8 +24,8 @@ Each item is in one of four groups.
   two (`MODEL_FAR_FROM_DATA`, `PHASE_UNCONSTRAINED`) were ruled by Yue, who answered "All as
   recommended".
 - **Full brief, answered 2026-11-22** (1). `HIGH_CORRELATION`, below.
-- **Not Yue's** (2). The magnetic codes are Mike's to rule (#1075, 2026-11-04). The question
-  was posted on 2026-11-22.
+- **Not Yue's, ruled by Mike 2026-11-25** (2). The magnetic codes are Mike's to rule (#1075,
+  2026-11-04). The question was posted on 2026-11-22 and answered on 2026-11-25: both codes go.
 
 Two rulings of the maintainer's decide most of the class-A rows. On 2026-11-04 (WP-1944,
 ruling 3) he removed `EXTINCTION_UNDECLARED`, a warning read off the residual that suggested an
@@ -182,3 +182,33 @@ added on `SEQUENTIAL_MOMENT_ONSET` (WP-2081). Draft as first written:
 > magnetic width with the moment it first frees. A refiner with a strong magnetic signal
 > frees both at once. Should it stay a warning, become `info`, or go? (Claude wrote this
 > question.)
+
+**Ruled by Mike 2026-11-25** (https://github.com/yue-here/rietx/issues/1075#issuecomment-7167375799),
+recorded here and dated into the two code rows and `MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA`'s row on
+2026-12-09 (WP-2005, fourth session). In his words, shortened:
+
+- (1) `MAGNETIC_WIDTH_MOVED_MOMENT`: "1 esd is not approved at tier 3, on any family." Shown the
+  shift, competent refiners act in opposite ways: on Ba₂FeSbSe₅ (G4.1, `tests/data`) the freed
+  width is unsupported and holding it is right; on La₂O₂Fe₂OS₂ (Oogarah, Suard & McCabe 2018,
+  https://doi.org/10.1016/j.jmmm.2017.09.024) freeing a width was right. "In the linear regime
+  the shift, in the held fit's esds, is ρ/√(1−ρ²) times the width's own value/esd. So the bar
+  measures how strongly the width correlates with the moment, not whether the width is real."
+  "Please remove the code and `MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA`, and keep both rungs in a
+  result field with no verdict (its seat is yours)", holding per moment path both rungs' stage
+  names, |m| and esds, Δ|m| in μ_B, the widths with their esds, any other path freed between
+  the rungs, and optionally the released ρ(moment, width); `None` when no rung has the width
+  held. "No text should say 'quote the released moment' or 'hold the width'." "We will send
+  wording for the help, the skill row, the manual's Cr₂WO₆ example and the `magnetic_lor_size`
+  help with the removal PR."
+- (2) `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`: "it goes." A pre-registered planted test on a
+  synthetic k = (0, 0, ½) family, 880 fits, the staged preset against one joint release: the
+  joint release never ended at a different moment or width (largest move 0.31 esd), and its χ²
+  differed by at most 3e-5 relative, from window sizing. "`StageResult.freed` already records
+  the plan." The help for (1)'s field gains one sentence: it is `None` when the plan never
+  fitted the moment with the widths held.
+- (3) `SEQUENTIAL_MOMENT_ONSET` (WP-2003's, not this WP's): the magnetic case keeps the
+  not-quotable warning; #1410 can merge as it stands.
+
+The removals themselves are not in WP-2005's PR #2136: Mike said the wording comes with the
+removal PR, and the result field's design is his (magnetic path, `docs/milestones/magnetic.md`
+§ Who decides).
