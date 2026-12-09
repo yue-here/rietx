@@ -207,7 +207,12 @@ choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
   WP-2356 replaces the loop with a mask and lands a runaway-ceiling row at
   p = 3 000 for both functions. The grouping this WP lands rewrites
   `_correlation_findings`: keep it to array operations over the pairs, and
-  keep that row green.
+  keep that row green. *Landed 2026-12-09 (WP-2356):* the mask is in, and
+  the ceiling row is
+  `tests/test_report_cost.py::test_the_correlation_listings_run_in_array_time_at_joint_fit_size`
+  (1.0 s; the two calls take 0.05-0.07 s on an arm64 Mac). Its equality row
+  `test_correlation_findings_match_the_loop_in_content_and_order` pins
+  today's content and order, so the grouping rewrites that row with it.
 - **From WP-2036 (2026-11-23), the cut misses an exact degeneracy on zincite.**
   The comparison standards now run their suites' closing stage. At zincite's
   closing stage the Gaussian-size, Gaussian-strain and W triple, which is exactly
