@@ -90,7 +90,12 @@ def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch
     shapes = _counting_lstsq(monkeypatch)
     strain_mod.analyse_strain(model, values)
     solves = [s for s in shapes if s[0] == len(model.tt)]
-    assert len(solves) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    # the shared steps solve two columns, one amplitude and one Λ for the
+    # phase, before the per-reflection steps (WP-2348)
+    shared = [s for s in solves if s[1] == 2]
+    assert 1 <= len(shared) <= strain_mod._GAUSS_NEWTON_ITERATIONS
+    assert solves[:len(shared)] == shared
+    assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
 
 
 def test_the_guard_changes_no_answer_above_the_floor():

@@ -327,8 +327,9 @@ It runs whether or not the phase declares a `Phase.microstrain` block.
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
 | `StrainAnalysis.detected` | true when `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
-| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; its ceiling, 10⁶, means the fit wants zero strain along the narrowest direction, so the ratio is unbounded rather than measured |
-| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` when fewer than two reflections carry enough leverage to contrast; a satellite informs the fit and is never named |
+| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
+| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
+| `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive: a fit that refined Y and not `lor_strain` put the specimen's strain into Y. The ratio then counts Y as specimen strain, so it is a lower bound wherever Y is partly instrumental, and the directions are unchanged. `None` when there was no reading |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
 | `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |

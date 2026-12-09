@@ -124,6 +124,10 @@ open under the same track; neither tiers a gate.
   *2026-12-08, from the issue triage (#2105):* the cap's empty state moves to WP-2348, which
   reworks the same lines of `analyse_strain`'s verdict step on a planted-anisotropy fixture.
   Tick it here when WP-2348 lands; the reference-page split above stays here.
+  *2026-12-09, WP-2348:* done. A zero width along a quotable direction now leaves
+  `StrainAnalysis.anisotropy` and both hkl fields `None`, and the 10⁶ cap is gone.
+  Where the zero came from a refined Y holding the specimen's strain, the arm reads
+  the whole tanθ width instead (`instrument_y_included`).
 
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): two loose ends of the review.** (1) `docs/docs/reference/refinement.md`'s § Held parameters describes the start-of-stage hold and the release, never the collapse restore that `StageResult.collapsed` now records; three sentences there pushed the built twin to 50 279 characters, over `tests/test_manual.py`'s 50 000 cap, so the page needs splitting before the collapse can be explained on it. (2) `strategy.suggest.SUGGEST_SEED_ROUGHNESS` and `SUGGEST_SEED_STEPHENS` are aliases of `strategy.staged.ROUGHNESS_SEED` and `STRAIN_SEED_PPM` since B14's lift, yet keep rows of their own: the roughness one on `UNAUDITED_BASELINE`, the Stephens one at tier 3 repeating its source's evidence. They seed a suggestion's verify probe, whose own start was never measured; tier them as the probe's, or fold each into its source's row.
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): 2002's rows settled.** The holds the report's rival fits run are settled; `StageResult.collapsed` now tells a collapse restore from a start-of-stage hold, which `PHASE_UNCONSTRAINED`'s message could use. This WP still waits on 2003.

@@ -27,14 +27,19 @@ Method
    strongly nonlinear in the widths, and the errors this looks for are a factor
    of two, not a few per cent).  Each of those three is load-bearing: measured
    on the injection test, dropping any one of them biases the recovered
-   broad/narrow ratio by tens of per cent.
+   broad/narrow ratio by tens of per cent.  The iteration starts with one
+   step shared by the whole phase and keeps every step inside a trust region
+   (WP-2348): on a thousand overlapping reflections the bare iteration
+   diverged and named the planted direction narrowest.
 2. **Fit the Laue-allowed patterns.**  Λ² is *linear* in the S_HKL, so with
    T_kj = (basis row j)·(monomials of reflection k),
 
        Λ_k² / (C²·d_k⁴)  ≈  Σ_j θ_j T_kj,     C = (180/π)·10⁻⁶
 
    is an ordinary weighted least-squares problem — no grid search, unlike the
-   nonlinear March-Dollase scan in :mod:`.texture`.
+   nonlinear March-Dollase scan in :mod:`.texture`.  Λ_k is the phase's own
+   strain width, or the whole tanθ width with the instrument's Y added where
+   the phase's own reaches zero (``instrument_y_included``).
 
 Score
 -----
@@ -89,6 +94,22 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: plain linearisation and demonstrably biased on the width errors this looks
 #: for; four converge on the injection test.  See :func:`_strain_errors`.
 _GAUSS_NEWTON_ITERATIONS = 4
+
+
+def _bounded(current: np.ndarray, step: np.ndarray | float,
+             reach: np.ndarray, floor: np.ndarray) -> np.ndarray:
+    """``current + step``, the step held inside the extraction's trust region.
+
+    ``reach`` is the Λ that moves a group's narrowest member's FWHM by that
+    FWHM.  A step may raise Λ by one reach and lower it by half of one, so
+    it at most doubles or halves the peak's width, as the amplitude step's
+    ±50 % at most halves its height.  It never goes below ``floor``, where a
+    member's Lorentzian width reaches zero.  Without this a near-collinear
+    group took steps of 10⁴ FWHM (WP-2348), and the profile, which clamps a
+    negative width to zero, stopped agreeing with the Λ the arm reported.
+    """
+    reach = np.where(np.isfinite(reach), reach, 0.0)
+    return np.maximum(current + np.clip(step, -0.5 * reach, reach), floor)
 
 
 def _components(model: CompiledModel, values: dict[str, float], ip: int
@@ -259,10 +280,18 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     amp_factor = np.ones(n_group)   # multiplicative: each step scales the current
     weight = np.zeros(n_group)
     h_lambda = 1e-6
-    for done in range(max(n_iter, 1)):
+    # the shared steps run until one lands inside every group's trust region,
+    # at most as many as the per-reflection steps that follow
+    shared, n_shared, done, first = n_iter > 0, 0, 0, True
+    while done < max(n_iter, 1):
         y = y_other.copy()
         col_a = np.zeros((npts, n_group))
         col_w = np.zeros((npts, n_group))
+        # the trust region, per group in Λ units: the step that would move
+        # the narrowest member's FWHM by its own size, and the Λ at which a
+        # member's Lorentzian width reaches zero
+        reach = np.full(n_group, np.inf)
+        floor = np.full(n_group, -np.inf)
         for il, (pos, _g, _e, intensity) in enumerate(peaks):
             for k in range(n):
                 i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
@@ -284,15 +313,41 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
                 y[i0:i1] += amp * prof
                 col_a[i0:i1, g] += (amp * sw[i0:i1]) * prof
                 col_w[i0:i1, g] += (amp * sw[i0:i1]) * dp
+                tan_k = float(tan_theta[il, k])
+                if tan_k > 0.0:
+                    reach[g] = min(reach[g], float(model.peak_fwhm(w1, w2)) / tan_k)
+                    floor[g] = max(floor[g], -float(gam_l[il, k]) / tan_k)
         weight = (col_w * col_w).sum(axis=0)
         live = weight > 0.0
         if not live.any():
             return np.zeros(n), np.zeros(n)
-        if not done and min_reflections and int(
+        if first and min_reflections and int(
                 (live[group] & tan_ok).sum()) < min_reflections:
             counts = np.bincount(group, minlength=n_group)
             return np.zeros(n), weight[group] / counts[group]
+        first = False
         delta = (model.y_obs - y) * sw
+        if shared:
+            # one amplitude and one Λ for the whole phase: the isotropic part
+            # of the misfit, which the data determine well, landed before any
+            # group is asked for its own.  A fit that never refined a strain
+            # starts every width far from its answer, and per-reflection steps
+            # from there wandered (WP-2348: a 50° pattern of 1 175 reflections
+            # ended with amplitudes 0.06 to 2.6 and h00 named narrowest)
+            design = np.stack([col_a[:, live].sum(axis=1),
+                               col_w[:, live].sum(axis=1)], axis=1)
+            try:
+                step, *_ = lapack.lstsq(design, delta, rcond=None)
+            except np.linalg.LinAlgError:
+                return np.zeros(n), np.zeros(n)
+            amp_factor[live] *= 1.0 + np.clip(step[0], -0.5, 0.5)
+            free = d_lambda[live] + step[1]
+            d_lambda[live] = _bounded(d_lambda[live], step[1], reach[live],
+                                      floor[live])
+            n_shared += 1
+            held = np.isfinite(reach[live]) & (d_lambda[live] != free)
+            shared = bool(held.any()) and n_shared < n_iter
+            continue
         design = np.hstack([col_a[:, live], col_w[:, live]])
         # rcond, not the machine-precision default: peaks that merely *overlap*
         # strongly leave near-collinear columns whose split the data does not
@@ -312,7 +367,9 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
             break
         n_live = int(live.sum())
         amp_factor[live] *= 1.0 + np.clip(step[:n_live], -0.5, 0.5)
-        d_lambda[live] += step[n_live:]
+        d_lambda[live] = _bounded(d_lambda[live], step[n_live:], reach[live],
+                                  floor[live])
+        done += 1
     counts = np.bincount(group, minlength=n_group)
     return d_lambda[group], weight[group] / counts[group]
 
@@ -323,6 +380,45 @@ def _fit(templates: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[np.ndarra
     coef, *_ = lapack.lstsq(templates * sw, y * np.sqrt(w), rcond=None)
     resid = (templates @ coef - y) * np.sqrt(w)
     return coef, float(resid @ resid)
+
+
+def _zero_width(width: np.ndarray, fitted: np.ndarray) -> bool:
+    """Whether a quotable reflection's width is zero: asked for (``width``,
+    the extraction's) or fitted.  Either way the reading has no ratio."""
+    return bool((width <= 0.0).any() or (fitted <= 0.0).any())
+
+
+def _read(templates: np.ndarray, width: np.ndarray, d: np.ndarray,
+          lev: np.ndarray) -> tuple[float, np.ndarray]:
+    """(r², fitted Λ) of the Laue-allowed patterns over the live reflections.
+
+    ``width`` is the strain coefficient each reflection asks for.  A negative
+    one is unreachable (Λ ≥ 0) and is clipped: "this peak wants to be
+    narrower than a zero-strain model" is a statement about the *instrument*
+    width, not about anisotropy.
+    """
+    target = np.maximum(width, 0.0)
+    scale = (_C * d ** 2) ** 2          # y = Λ²/scale
+    y = target ** 2 / scale
+    # Weight in **Λ** space, propagated: the fit is linear in σ²(M), but σ²
+    # spans three orders of magnitude across a powder pattern (it carries a
+    # 1/d⁴), so least squares on it alone is decided entirely by the
+    # high-angle reflections and returns negative — unphysical — variances
+    # for the low-index ones.  Dividing by (∂y/∂Λ)² makes the solve a
+    # weighted least squares in the width itself, which is the quantity the
+    # residual actually measured.
+    # The propagation factor blows up as Λ → 0, so it is floored at a
+    # quarter of the median: a reflection whose extracted Λ came out at (or
+    # clipped to) zero is the *least* informative one there is, and without
+    # the floor it would carry the largest weight in the solve.
+    floor = 0.25 * max(float(np.median(target)), 1e-12)
+    w = lev * (scale / (2.0 * np.maximum(target, floor))) ** 2
+    # the isotropic baseline: one column, the M² = 1/d⁴ ray — exactly what
+    # lor_strain already spans.  R² against it is the directional content.
+    _, ss_iso = _fit((1.0 / d ** 4)[:, None], y, w)
+    coef, ss_full = _fit(templates, y, w)
+    r2 = float(1.0 - ss_full / ss_iso) if ss_iso > 0 else 0.0
+    return r2, np.sqrt(np.maximum(templates @ coef, 0.0) * scale)
 
 
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
@@ -377,51 +473,24 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                                       n_patterns=len(basis)))
             continue
 
-        # required strain coefficient per reflection.  A negative one is
-        # unreachable (Λ ≥ 0) and is clipped — "this peak wants to be narrower
-        # than a zero-strain model" is a statement about the *instrument*
-        # width, not about anisotropy.
-        target = np.maximum(current + d_lambda, 0.0)
-
         # the direction the width is measured along, which for a satellite is
         # H + m·k — the same array compile_model built strain_monomials from
         mono = monomial_matrix(cp.reflections.index)
         templates = (mono @ basis.T)[live]
-        scale = (_C * d[live] ** 2) ** 2          # y = Λ²/scale
-        y = target[live] ** 2 / scale
-        # Weight in **Λ** space, propagated: the fit is linear in σ²(M), but σ²
-        # spans three orders of magnitude across a powder pattern (it carries a
-        # 1/d⁴), so least squares on it alone is decided entirely by the
-        # high-angle reflections and returns negative — unphysical — variances
-        # for the low-index ones.  Dividing by (∂y/∂Λ)² makes the solve a
-        # weighted least squares in the width itself, which is the quantity the
-        # residual actually measured.
-        # The propagation factor blows up as Λ → 0, so it is floored at a
-        # quarter of the median: a reflection whose extracted Λ came out at (or
-        # clipped to) zero is the *least* informative one there is, and without
-        # the floor it would carry the largest weight in the solve.
-        floor = 0.25 * max(float(np.median(target[live])), 1e-12)
-        w = weight[live] * (scale / (2.0 * np.maximum(target[live], floor))) ** 2
-
-        # the isotropic baseline: one column, the M² = 1/d⁴ ray — exactly what
-        # lor_strain already spans.  R² against it is the directional content.
-        _, ss_iso = _fit((1.0 / d[live] ** 4)[:, None], y, w)
-        coef, ss_full = _fit(templates, y, w)
-        r2 = float(1.0 - ss_full / ss_iso) if ss_iso > 0 else 0.0
-
+        lev = weight[live]
         # The headline ratio is quoted only over reflections that carry real
         # leverage.  The fit is informed by every live reflection, but naming a
         # direction — and dividing by its width — on the strength of a weak
         # high-angle peak is how a diagnostic ends up overstating: the model
         # extrapolates freely where nothing holds it down.
-        fitted = np.sqrt(np.maximum(templates @ coef, 0.0) * scale)
-        lev = weight[live]
-        # a satellite informs the fit (its direction is H + m·k) but is never
+        # A satellite informs the fit (its direction is H + m·k) but is never
         # *named*: ``broadest_hkl`` is three integers and a satellite's
         # direction is rational, so only nuclear rows may be quoted (WP-1326)
         nuclear = ~np.asarray(cp.reflections.is_satellite)[live]
         idx = np.nonzero((lev > _QUOTABLE_WEIGHT_FRAC * lev.max())
                          & nuclear)[0]
+        width = (current + d_lambda)[live]
+        r2, fitted = _read(templates, width, d[live], lev)
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about
@@ -430,23 +499,40 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
             out.append(StrainAnalysis(phase_index=ip, n_reflections_used=n_used,
                                       r2=max(r2, 0.0), n_patterns=len(basis)))
             continue
+        # The instrument's Y is the same tanθ column as the phase's strain
+        # (``lorentzian_fwhm`` adds them), and a plan that frees Y and not
+        # ``lor_strain`` (``mccusker_default``) puts the specimen's strain
+        # there.  The specimen-only widths then sit about zero, half of them
+        # negative, and the fitted width reaches zero along some direction.
+        # That reading has no ratio, so the arm reads the whole tanθ width,
+        # Y included, and says so (WP-2348).
+        y_inst = float(values.get("instrument.profile.y", 0.0))
+        with_y = bool(_zero_width(width[idx], fitted[idx]) and y_inst > 0.0)
+        if with_y:
+            width = width + y_inst
+            r2, fitted = _read(templates, width, d[live], lev)
+        norm = templates / np.maximum(np.linalg.norm(templates, axis=0), 1e-300)
+        cond = float(lapack.cond(norm.T @ norm)) if len(basis) > 1 else 1.0
+        common = dict(phase_index=ip, n_reflections_used=n_used, r2=max(r2, 0.0),
+                      n_patterns=len(basis), gram_condition=cond,
+                      separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
+                      instrument_y_included=with_y)
         hi_i = idx[int(np.argmax(fitted[idx]))]
         lo_i = idx[int(np.argmin(fitted[idx]))]
         lo, hi = float(fitted[lo_i]), float(fitted[hi_i])
-        anisotropy = hi / lo if lo > 0 else float("inf")
+        if _zero_width(width[idx], fitted[idx]):
+            # a zero width along a quotable direction: the ratio has no
+            # value, and the pair it would name is not a measurement
+            out.append(StrainAnalysis(**common))
+            continue
+        anisotropy = hi / lo
         hkl_live = cp.reflections.hkl[live]
-
-        norm = templates / np.maximum(np.linalg.norm(templates, axis=0), 1e-300)
-        cond = float(lapack.cond(norm.T @ norm)) if len(basis) > 1 else 1.0
         detected = (r2 >= STRAIN_MIN_R2 and anisotropy >= STRAIN_MIN_ANISOTROPY
                     and n_used >= STRAIN_MIN_REFLECTIONS)
         out.append(StrainAnalysis(
-            phase_index=ip, n_reflections_used=n_used, r2=max(r2, 0.0),
-            anisotropy=min(anisotropy, 1e6),
+            **common, anisotropy=anisotropy,
             broadest_hkl=tuple(int(v) for v in hkl_live[hi_i]),
             narrowest_hkl=tuple(int(v) for v in hkl_live[lo_i]),
-            n_patterns=len(basis), gram_condition=cond,
-            separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
             detected=detected,
         ))
     return out

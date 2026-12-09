@@ -320,10 +320,15 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     assert fired[-1].where == ["phases.0.microstrain"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
-    # the offending direction: hk0 is pushed to zero strain while 00l broadens
+    # the offending direction: hk0 is pushed to zero strain while 00l broadens.
+    # The phase's own width reads zero along (1 0 1), so the arm reads the
+    # whole tanθ width, the instrument's Y (0.142, held) included (WP-2348):
+    # 2.39, a lower bound on the specimen's ratio.  The old bar, > 3, passed
+    # on the 10⁶ that quoted the zero.
     strain = ani_ref.report().strain[0]
     assert strain.broadest_hkl[:2] == (0, 0)
-    assert strain.anisotropy > 3.0
+    assert strain.instrument_y_included
+    assert strain.anisotropy > 2.0
 
 
 @pytest.mark.slow
@@ -340,9 +345,10 @@ def test_corundum_is_reported_isotropic(corundum_plain):
     # diagnostic fit (r² 0.079) is noise, and it rode the instrument/specimen
     # split of the Lorentzian width (~1.9, 2.02 after WP-1112, 4.51 after
     # WP-1930).  WP-2002's width twin hold fixed that split at the instrument's
-    # stage-start Y, a reflection's specimen width then clips to zero, and the
-    # ratio is infinite (quoted as 1e6, forwarded to WP-2004).  The isotropic
-    # verdict is carried by ``detected`` and ``r2`` above.
+    # stage-start Y, and a reflection's specimen width then clips to zero.
+    # Since WP-2348 that zero leaves no ratio: read with Y, one quotable width
+    # still asks for zero, so ``anisotropy`` is None.  The isotropic verdict
+    # is carried by ``detected`` and ``r2`` above.
     assert strain.n_patterns == 4       # R-3c → Laue -3m
     assert strain.n_reflections_used > 40
 
