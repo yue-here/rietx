@@ -6,7 +6,7 @@ written as (the schema).  The default plan frees the specimen displacement
 with the zero on a Bragg-Brentano instrument and nothing geometry-specific
 anywhere else (``resolve_plan``).  A fit on an unstated geometry says so
 (``GEOMETRY_UNSTATED``).  And the result lists the instrument facts the fit
-held at the package's own value (``RefinementResult.assumed_instrument``).
+held at the package's own value (``RefinementResult.instrument_at_defaults``).
 """
 
 from __future__ import annotations
@@ -225,7 +225,7 @@ def test_a_bragg_brentano_fit_frees_the_displacement_and_lists_what_it_assumed(l
     assert "GEOMETRY_UNSTATED" not in _codes(result)
     # the lab preset's Kα2 ratio, held by this plan, is the package's 0.5;
     # the polarisation is the monochromator's and so is not listed
-    assert result.assumed_instrument == {"instrument.source.lines.1.weight": 0.5}
+    assert result.instrument_at_defaults == {"instrument.source.lines.1.weight": 0.5}
 
 
 def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
@@ -242,7 +242,7 @@ def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
     # a warning for the readers it names: whoever quotes a cell or a phase
     from rietx.schemas.results import level_under
     assert {level_under(finding, p) for p in ("cell", "phase_id")} == {"warning"}
-    assert result.assumed_instrument["instrument.geometry.kind"] == "unstated"
+    assert result.instrument_at_defaults["instrument.geometry.kind"] == "unstated"
 
 
 def test_a_refined_fact_is_measured_and_never_listed():
@@ -257,12 +257,12 @@ def test_a_refined_fact_is_measured_and_never_listed():
     synthetic = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
     held = _fit(structure, cap.model_copy(deep=True), synthetic, "cap_held", plan)
-    assert held.assumed_instrument == {
+    assert held.instrument_at_defaults == {
         "instrument.polarization": DEBYE_SCHERRER_POLARIZATION}
     freed = _fit(structure, cap.model_copy(deep=True), synthetic, "cap_freed",
                  rx.RefinementPlan(stages=[rx.Stage(
                      "scale_k", ["phases.*.scale", "instrument.polarization"])]))
-    assert freed.assumed_instrument == {}
+    assert freed.instrument_at_defaults == {}
 
 
 def test_the_cif_writes_an_unstated_geometry_as_unknown(lab, tmp_path):

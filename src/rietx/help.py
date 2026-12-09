@@ -6601,16 +6601,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "outside Rietveld mode."
         ),
     ),
-    "RefinementResult.assumed_instrument": HelpEntry(
-        title="Instrument values the package supplied",
+    "RefinementResult.instrument_at_defaults": HelpEntry(
+        title="Instrument values at package defaults",
         description=(
-            "The instrument facts this fit used at a value the package supplies rather "
-            "than one read from your instrument, keyed by path: an unstated geometry, a "
-            "polarisation held at 0.5 or 0.99, a Kα2/Kα1 ratio held at 0.5. A value "
-            "you typed that equals one of these is listed too, since the fit cannot "
-            "tell. A refined value is measured and never listed. Empty when nothing was "
-            "assumed; `None` when not recorded: a result stored before the field, or a "
-            "joint fit's, which does not record it yet."
+            "The instrument values this fit held at a value equal to a package default, "
+            "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
+            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
+            "that equals one of these is listed too. A refined value is measured and "
+            "never listed. Empty when no held value equals a default; `None` when not "
+            "recorded: a result stored before the field, or a joint fit's, which does "
+            "not record it yet."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

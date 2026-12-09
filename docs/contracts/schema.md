@@ -945,7 +945,7 @@ default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
 document that omits the key (or the whole geometry) reads at the old
 ``"debye_scherrer"`` through the same readers.  Every writer here writes
 the key, so only a hand-written file meets this.  The new field
-``RefinementResult.assumed_instrument`` is additive and defaults to
+``RefinementResult.instrument_at_defaults`` is additive and defaults to
 ``None``, "a result stored before the field".
 
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on

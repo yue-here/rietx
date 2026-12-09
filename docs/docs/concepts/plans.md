@@ -84,7 +84,7 @@ A plan you build yourself, or a preset you call as `RefinementPlan.mccusker_defa
 An instrument built without `Geometry(kind=...)` has an `unstated` geometry, and a fit on it warns with `GEOMETRY_UNSTATED`.
 Under it the package applies no displacement, transparency, capillary offset, absorption or texture correction, because each belongs to one geometry.
 The instrument presets `Instrument.bragg_brentano`, `Instrument.debye_scherrer` and `Instrument.flat_plate_transmission` each state theirs.
-`RefinementResult.assumed_instrument` lists the instrument values a fit held at the package's own number: an unstated geometry, a polarisation of 0.5 or 0.99, a Kα2/Kα1 ratio of 0.5.
+`RefinementResult.instrument_at_defaults` lists the instrument values a fit held at a value equal to a package default (a value you typed that equals one is listed too): an unstated geometry, a polarisation of 0.5 or 0.99, a Kα2/Kα1 ratio of 0.5.
 `lab_calibrate` and `lab_sample_refine` are the two halves of separating the instrument's peak width from the specimen's ([Instrument and specimen](parameters.md#instrument-and-specimen)).
 
 ## The order the presets follow

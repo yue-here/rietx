@@ -10903,15 +10903,18 @@ def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
                     "Instrument.flat_plate_transmission."))]
 
 
-#: The values the package supplies for the instrument facts
-#: ``RefinementResult.assumed_instrument`` lists (WP-2015).  Imported
+#: The package's default values for the instrument facts
+#: ``RefinementResult.instrument_at_defaults`` lists (WP-2015).  Imported
 #: constants, so a preset that changes its number changes this with it.
 _SUPPLIED_POLARIZATION = (0.5, DEBYE_SCHERRER_POLARIZATION)
 
 
-def _assumed_instrument(model: CompiledModel,
-                        table: ParameterTable) -> dict[str, float | str]:
-    """The instrument facts a fit rests on at the package's value.
+def _instrument_at_defaults(model: CompiledModel,
+                            table: ParameterTable) -> dict[str, float | str]:
+    """The instrument values a fit held at a value equal to a package default.
+
+    Only the value is compared, so a caller who typed the same number is
+    listed too.
 
     Read off the table's entries rather than off the instrument, so a value
     the plan refined is not listed (it was measured), and a locked entry (a
@@ -11595,7 +11598,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         absorption=absorption, identifiability=identifiability,
-        assumed_instrument=_assumed_instrument(model, table),
+        instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
         # guard above: every caller of this function has a compiled model, which
         # is the whole authority for the count, so ``replay`` reports it too.
