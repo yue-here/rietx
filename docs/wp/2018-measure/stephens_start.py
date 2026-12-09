@@ -56,7 +56,12 @@ import numpy as np  # noqa: E402
 import rietx as rx  # noqa: E402
 from rietx.crystallography.stephens import S_NAMES  # noqa: E402
 from rietx.schemas.structure import StephensStrain  # noqa: E402
-from tests.test_acceptance_qpa_roundrobin import DATA, brucite_phase, qarr_instrument, seed_scales  # noqa: E402
+from tests.test_acceptance_qpa_roundrobin import (  # noqa: E402
+    DATA,
+    brucite_phase,
+    qarr_instrument,
+    seed_scales,
+)
 from tests.test_acceptance_stephens import _plan  # noqa: E402
 
 refine_module = importlib.import_module("rietx.refine")
