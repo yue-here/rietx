@@ -536,7 +536,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.RefinementResult.geometry",
     "rietx.schemas.results.RefinementResult.patterns",
     "rietx.schemas.results.RefinementResult.identifiability",
-    "rietx.schemas.results.RefinementResult.microstructure",
     "rietx.schemas.results.RefinementResult.mode",
     "rietx.schemas.results.RefinementResult.n_background_components",
     "rietx.schemas.results.RefinementResult.n_extra_components",
@@ -4054,6 +4053,23 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: Geometry.mu_r/mu_t or capillary_radius_mm/thickness_mm, default None "
                   "(off); choosing flat_plate_transmission applies sec theta; Rouse et al. (1970) "
                   "Acta Cryst. A26, 682 (docstring)")),
+    Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
+        evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
+                  "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
+                  "printed in place of value(esd); value and esd keep their numbers, and the "
+                  "Gaussian/Lorentzian agreement ratio is None beside a bound. Read off the esd, "
+                  "no refit (a test counts solves and evaluations with the rule on and off). "
+                  "Probe, one synthetic LaB6 family, 200 replicates a cell: coverage 0.950 "
+                  "strain, 0.910 size (band 0.920-0.980); with the instrument width 30 % too "
+                  "large every interval missed. Dissent: no diffraction program prints a bound "
+                  "(docs/practice.md, What a refined parameter is); on 11-BM NAC with widths "
+                  "freed over the instrument fit, CaF2's size reads as a bound at c/sigma 1.64 "
+                  "where the profile interval excludes no broadening (0.75-13.9 um). The "
+                  "Gaussian pair's bound, through sqrt(v), is unprobed"),
+        grounds=("rietx's own reading: the maintainer chose option (d), a bound off the esd "
+                 "with no refit, over printing value(esd) and over a profile-refit bound "
+                 "(WP-2232, ruled 2026-12-08)."),
+        approved="2026-12-08"),
     Row("rietx.schemas.results.RefinementResult.qpa", "action", tier=1, ambiguity=1,
         evidence=("arithmetic: a phase's scale is not measured where its column is zero at the "
                   "answer (no reflection in the fitted range), or where the last stage held it "
@@ -6136,6 +6152,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.geometry._COINCIDENT_D2", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: any value between roundoff and the shortest real interatomic "
                   "d^2 (>0.1 A^2) gives the same lists")),
+    Row("rietx.model.microstructure.BOUND_QUANTILE", "constant", tier=2,
+        value=1.6448536269514715,
+        evidence=("the one-sided normal quantile at PARAMETER_INTERVAL_LEVEL (0.95, its own "
+                  "tier-2 row), so it inherits that convention's tier; its square 2.71 is the "
+                  "95 % point of Self & Liang's (1987) boundary mixture, the cut the profile "
+                  "interval and STATIONARY_ANGLE_LEVEL already use. Measured coverage of the "
+                  "bound on WP-2232's probe: 0.950 strain, 0.910 size (band 0.920-0.980); the "
+                  "action it gates is RefinementResult.microstructure's row")),
     Row("rietx.model.origin.A5_CLIP", "constant", tier=1, value=1e-4,
         evidence=("numerical setting with a domain test (tests/test_floating_origin.py, "
                   "test_the_clipped_centroid_stays_within_an_esds_own_error_of_the_hold): moves only "
