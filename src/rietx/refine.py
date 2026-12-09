@@ -5795,11 +5795,13 @@ class Refinement:
             # back holding the seed (the magnetic_width preset's 0.05° under
             # Le Bail, drawn split by the next Rietveld fit).
             reach = table.column_reach()
-            fixed = {p for p in freed
-                     if mode_fixed_column(reach.get(p, [p]), pmodes)}
-            if fixed:
-                table.set_vary(sorted(fixed), False)
-                freed[:] = [p for p in freed if p not in fixed]
+            # its own name: ``fixed`` is the turn_off record ``StageResult``
+            # carries, and a force-fix is not part of it
+            forced = {p for p in freed
+                      if mode_fixed_column(reach.get(p, [p]), pmodes)}
+            if forced:
+                table.set_vary(sorted(forced), False)
+                freed[:] = [p for p in freed if p not in forced]
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled

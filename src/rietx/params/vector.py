@@ -27,6 +27,7 @@ matrix — no pydantic objects are touched per iteration.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -498,9 +499,8 @@ def _split_globs(path_globs: Iterable[str]) -> _Globs:
 
 def _matches(path: str, globs: _Globs) -> bool:
     """Does ``path`` match any of the split globs?  The one test both halves
-    of ``ParameterTable``'s matching rule read."""
-    import fnmatch
-
+    of ``ParameterTable``'s matching rule read.  Called once a row, so its
+    import is the module's."""
     literal, patterns = globs
     return path in literal or any(fnmatch.fnmatchcase(path, g) for g in patterns)
 

@@ -1020,9 +1020,9 @@ _PHASES_GLOBS = ["phases.*.scale", "instrument.background.*", "phases.*.cell.*",
 def _bigcell_phases(k: int = 1) -> Setup:
     """``k`` copies of the Nb₁₈W₁₆O₉₃ start against the one-phase pattern.
 
-    The copies share the scale, so the pattern's height is kept.  They are
-    degenerate with each other, which costs the two iterations nothing worth
-    reading.
+    Each copy starts at the scale divided by ``k``, so the pattern's height is
+    kept; the scales are not tied.  The copies are degenerate with each other,
+    which costs the two iterations nothing worth reading.
     """
     data = _bigcell_pattern(90.0)
     phases = [_bigcell_phase(5e-4) for _ in range(k)]
