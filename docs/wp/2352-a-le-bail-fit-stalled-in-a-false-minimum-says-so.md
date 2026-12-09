@@ -1,6 +1,6 @@
 # WP-2352 — a Le Bail fit stalled in a false minimum reaches the right one or says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — fixture and trace landed (PR #2145); the fix waits on the maintainer's ruling (2026-12-09 entry)
 Track: What fires, and what stays silent
 Depends on: 2062 soft (Pawley as the structure-free default shrinks who meets this)
 Priority: P2 2026-12-08 — a fit six to nine times worse than the reference comes back `usable`, on two documented starts; Le Bail is leaving the default path (2062), so it is a path fewer fits run
@@ -89,16 +89,21 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 
 ## Tasks
 
-- [ ] Reproduce on a synthetic fixture the tree can hold: narrow lines on a pedestal and a
+- [x] Reproduce on a synthetic fixture the tree can hold: narrow lines on a pedestal and a
       held blank, Le Bail from a Lorentzian-heavy start and from a held profile. Record
       Rwp per pass, the background at each pass, and the extracted intensity where no
-      reflection lies.
-- [ ] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
+      reflection lies. *`tests/test_lebail_false_minimum.py`; the lines had to be broad
+      and Lorentzian-rich, as on the reporter's pattern, before it reproduced (2026-12-09
+      entry).*
+- [x] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
+      *Confirmed (2026-12-09 entry): the tails take the pedestal. Far from every
+      reflection the excess is 1 % of the background.*
 - [ ] Measure options 1 and 3 on the fixture and on the reporter's A1 and A2, run
       locally: Rwp against A0, the extra cost in fit time, and every golden that moves.
+      *Measured 2026-12-09, all but the goldens, which need the built option.*
 - [ ] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
       nothing (2062 moves the default to Pawley), with how it sits beside WP-1542's Q1
-      ruling. Record the ruling here.
+      ruling. Record the ruling here. *Brief in the 2026-12-09 entry; the ruling waits.*
 - [ ] Build the ruled option, its `_audit` rows, `help.py` and skill rows, and the
       reader-output check if Le Bail numbers move.
 - [ ] Regression tests on the synthetic fixture, with obs/calc/diff PNGs to
@@ -126,6 +131,143 @@ or each `usable == False`.
 - The outside request of 2026-12-08, held locally (see Context).
 
 ## Handover log
+
+- **2026-12-09** — The stall now reproduces on synthetic data in the tree, and its
+  cause is traced. A Le Bail fit whose background starts low hands the missing counts to
+  the reflections at its first extraction. Broad Lorentzian tails let the reflections hold
+  them. The alternation then raises the background slowly, and on the reporter's pattern
+  it stops short for good. Two fixes reach the reference on both the fixture and the
+  reporter's pattern. Both change what every Le Bail fit does, so the choice goes to the
+  maintainer (brief below). No fix is built. Draft PR #2145 carries the fixture.
+
+  *Done.* `tests/test_lebail_false_minimum.py`: a LaB₆-like pattern, Cu Kα₁,₂, 25-122°
+  at 0.095°, broad lines (U 0.01, W 0.03, Y 0.25), tallest peak seven times the median
+  background, a blank held at 1/6 under 10 Chebyshev terms, the constant seeded at the
+  5th percentile. The reporter's plan and eight passes. Two goal tests are strict
+  `xfail`. Two passing tests pin the mechanism. PNGs go to
+  `tests/output/lebail_false_minimum_*.png`. In them the skill-start fit draws every
+  low-angle peak as a broad Lorentzian hump over a background far below the data. The
+  held fit overdraws the first peak of its 95-122° zoom.
+
+  *Measured* (macOS arm64, `[dev]`, Rwp over the Gaussian start's; times are walls on a
+  machine shared with other runners):
+
+  | Run | Fixture | Reporter's pattern |
+  |---|---|---|
+  | A1, skill start, 8 passes | 34× | 6.0× |
+  | A2, held widths, 8 passes | 7.2× | 9.0× |
+  | A2, 100 passes | 1.02× | 3.4× (a fixed point) |
+  | A2 on a Gaussian truth of the same width | 1.00× | — |
+  | A1 / A2, Gaussian stand-in background first | 1.00× / 1.04× | 1.00× / 1.03× |
+  | A1 / A2, Pawley background first | 1.00× / 0.95× | 1.15× / 0.99× |
+  | A1 / A2 at one pass (the default), baseline | 34× / 38× | not run |
+  | A1 / A2 at one pass, stand-in first | 2.4× / 1.7× | not run |
+
+  The stand-in is one Le Bail run of the first stage at a pure Gaussian of the measured
+  peak width (W = H², U = V = X = Y = 0), whose background becomes the real fit's start.
+  The Pawley route is the same first stage run as a Pawley fit at the start widths. The
+  stand-in route's wall was 1.4-3.4 times the baseline's, mostly because the baseline A1
+  quits at pass 2 or 3 and the good route runs all eight. The Pawley route was 0.3-3.5
+  times. The reporter's harness on this tree: `today` 7 passed, A1 and A2 XFAIL, as filed.
+  Fast suite (`[dev]`, macOS arm64, other runners active): 17562 passed, 497 skipped, 31
+  xfailed, 10.8 min. The two fast tests added here took 1.5 s together.
+
+  *The trace.* After pass 1 of the held fit the background is 9 % low on average and the
+  reflections carry 1.9 times the true Bragg counts. The excess spreads along the tails in
+  proportion. Far from every reflection the fitted Bragg curve is 1.8 times the true one,
+  but that is 1.0 % of the background, against the truth's 0.5 % and the reference fit's
+  0.4 %. Almost all the excess sits under the peaks. Each pass closes a third to a half of the background's gap, and the fixture
+  reaches the truth after about 32 passes. On the reporter's pattern the passes slow to a
+  stop at 3.4 times the reference. On a Gaussian truth of the same width the held fit
+  reaches the reference within eight passes, so the tails are what let the reflections
+  take the pedestal.
+  At the default single pass the bad fits carry no alternation diagnostic at all, since
+  `LEBAIL_ALTERNATION_STOPPED` is written only when `lebail_passes` is above 1.
+
+  *For the maintainer: how should a Le Bail fit reach the right minimum from a poor
+  start?* Sent to you because both working fixes change what every Le Bail fit does.
+
+  Why it matters. Le Bail sets each reflection's intensity by sharing out the observed
+  counts above the background, then refines the background and widths with those
+  intensities held, and repeats. If the background starts low, the first share-out gives
+  the reflections counts that belong to the background. Broad Lorentzian peaks can hold
+  them without looking wrong in their tails. The background then has little left to fit
+  and rises slowly. A user who starts from the skill's width rule, or who holds a profile
+  calibrated on a standard (the documented route), gets a fit six to nine times worse than
+  a Gaussian start reaches, with `usable` True. The plot shows it plainly. Le Bail is
+  leaving the default path (WP-2062), so it reaches fewer fits each month. Moderate.
+
+  Aim. The answer a caller gets from a documented start is the minimum, or it says it is
+  not. That serves a user fitting a lab pattern with Lorentzian peaks, and an agent that
+  reads `usable` before the plot.
+
+  Options. Dropped: the reporter's option 2, a detector. WP-1542's Q1 ruling refused a
+  finding on a low background without a statistic that separates the cases on real
+  patterns. Of the reporter's two statistics, intensity far from every reflection is
+  1.0 % of the background on the stalled fixture fit and 0.4 % on the reference: a small
+  difference on one synthetic pattern. A background below the data between reflections was not
+  measured. It would reopen Q1 only if it separated stalled from converged fits on real
+  patterns.
+  - *A, a Gaussian stand-in first* (the reporter's option 1). Before the first
+    extraction, run the first stage once at a Gaussian of the start widths' FWHM and
+    start the real fit from its background. Reaches 1.00-1.04× on all four runs at eight
+    passes. Every Le Bail fit's numbers move, including fits that were fine. A warm
+    refit whose background is already right would have it moved and moved back. It
+    costs about one extra first stage. Reversible.
+  - *B, a rival fit, keeping the lower χ²* (the reporter's option 3). Run the fit as
+    today and again from the stand-in background, with the caller's holds, and answer
+    with the lower χ². Record which won. Reaches what A reaches, and is never worse than
+    today by construction. A golden moves only where the rival wins. It roughly doubles
+    every Le Bail fit's cost. Reversible.
+  - *C, a Pawley background first* (the reporter's option 1 in Pawley form). Cheap, but
+    misses the reporter's A1 (1.15× against the 1.10× bar), so it does not meet the
+    goal.
+  - *D, nothing.* WP-2062 moves structure-free fitting to Pawley, which reached the
+    reference from all three starts (2026-12-08 entry). The skill row for
+    `LEBAIL_ALTERNATION_STOPPED` already says to fit Pawley under its warning. But the
+    default single pass says nothing, and a held calibrated profile is the documented
+    route.
+
+  Practice (from `docs/practice.md` § Structure-free fitting and recall; not run on this
+  case). GSAS-II, FullProf, TOPAS and RIETAN-FP re-extract once per least-squares cycle
+  and start the background from zero, a constant or the user's numbers. None runs a
+  stand-in or a rival fit. Whether they stall on this pattern was not checked. WP-1542's
+  Q2 ruling kept a package-chosen background start off the default for that reason (a
+  dissenter is named). A is a package-chosen start, so Q2's principle weighs
+  against it. B honours the caller's start and ranks two answers of one model on
+  one data set by χ². The alternation already keeps its lowest-Rwp pass, so B
+  extends a rule rietx has. It is not Rule 4's forbidden Rwp comparison, which judges a
+  correction across two models.
+
+  Recommendation: B, a lean. The crux is whether doubling a Le Bail fit's cost is
+  worth fixing a path WP-2062 is retiring. It falls for B because the failure is
+  silent and the documented routes walk into it. A loses on Q2's principle and on
+  moving fits that were fine. Doing nothing would win if WP-2062 lands before any user
+  meets this. Seeing GSAS-II or FullProf stall the same way on the fixture would not flip
+  the pick. It would make D easier to defend.
+
+  *Settled for the maintainer.* The reporter's option 2 is dropped from the brief under
+  WP-1542's Q1 ruling, settled by Claude under that ruling. The goal tests land now as
+  strict `xfail` and do not pin today's bad numbers, so the fix flips them without
+  rewriting them (settled by Claude under convention: fifteen test files use the form).
+  A blind `decision-check` agreed with both. It corrected the first call's grounds: the
+  measurement covers only one of the reporter's two statistics, so Q1 carries the call
+  alone, and the dropped line now says so. It also asked for `raises=AssertionError` on
+  the strict marks, so a crash cannot pass as the expected failure. Both adopted.
+
+  *Review* (`/code-review high --fix`, six findings). Fixed: the claim that no excess
+  lands away from the reflections (the mechanism test now asserts the 1.8× there, and the
+  trace above is corrected); dispersion declared in the fixture; the peak picker given each
+  pattern's own profile; the Gaussian claim softened to the eight passes the test runs.
+  The goal tests and their reference fit (about 50 s serially, under load) moved to
+  `slow`, since only the fix can change their answer. Declined: widening the two
+  mechanism bars. They sit on fits of fixed Poisson draws, so only the solver's stopping
+  point moves them, and the nightly Linux run will show it if it does.
+
+  *Next.* The ruling. Then task 5 builds it: the rival or the stand-in in
+  `_fit_lebail_alternation` and the single-pass path in `refine.py`, an `_audit` row, a
+  field recording which run won, the reader-output check, and the goldens re-pinned in
+  the same change. Then the strict `xfail` marks come off, and the harness runs again.
 
 - **2026-12-08** — Filed from an outside request, at the maintainer's word ("Yes, file
   A"). No open WP owns it: WP-1542, which owned a low Le Bail background, is closed, and
