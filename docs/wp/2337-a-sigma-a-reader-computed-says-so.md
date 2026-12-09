@@ -128,6 +128,50 @@ measured).
 (WP-2309). Option 2 adds no threshold. A change to the dead-channel gate changes when an
 audited diagnostic fires, so it takes a `_audit` review.
 
+### Decisions (2026-12-09)
+
+Four calls, each settled by Claude under the funnel (`docs/rulings.md`) and checked
+blind by the `decision-check` agent, which was given the evidence and the options but not
+the author's pick. No stored format changes. The measurements are in
+`~/.cache/ghostshift/rietx/wp-2337/` (`measure.py`, `fit_note.py`).
+
+- **A. Kind A takes option 1.** `fullprof_ins0` returns σ `None`, and each run of counts
+  ≤ 0 becomes a reader-set excluded region. Settled by Claude under `io/CLAUDE.md` § σ
+  ("`None` means the Poisson fallback") and Rule 5 *Convention*. The reader's √y equals
+  √max(y, 1) on every channel that counted one or more, so no weight on a counted
+  channel moves. The checker agreed (clear call). Three things follow. `has_sigma`, the
+  GUI and the `.rxt` comment now read the fallback. `PATTERN_INTENSITY_NOT_COUNTS` can
+  run. WinPLOTR's "Sigmas will not be rigourously right" warning now reaches the fit.
+  Until now `refine._reader_note_settled` dropped it, because the fit took √y for a
+  measured σ. Alternatives: option 2 (a stored-format change no fact needs), option 3
+  (it relabels a σ that is not derived), and doing nothing.
+- **B. Kind B keeps its label, and the dead-channel gate declines it.** This was the
+  checker's option (b), and the author adopted it. The author had sent the gate to Yue
+  as option 2, on the premise that only a stored field could carry the fact. The
+  checker showed a fact that is neither stored nor public, so the premise was stale.
+  The label stays "σ from file" under WP-1003's documented meaning and the root
+  invariant. The gate declines because of `dead_channels`' own docstring: under a
+  Poisson-shaped σ "every low channel would look dead", and a derived σ is √(raw count)
+  times a scale. The carrier is `PatternFormat.sigma_from_counts`, set on `uxd`, `ras`,
+  `rasx`, `bruker_raw`, `xrdml` and `brml`. `read_pattern` stores the computed σ in a
+  private attribute (`schemas.pattern._sigma_from_counts`), so a σ the caller assigns
+  later is judged again. `CompiledModel.sigma_from_counts` carries it to the fit's gate.
+  The class is closed in `background.diagnose` too. Its two other measures that read σ
+  for what it says about the experiment, `counting_coverage` and the cutoffs' precision
+  penalty, take the same σ. Before the change, a `_CPS` read reported a coverage plateau
+  of 1/t, which says nothing about the detectors. Alternatives: option 2, option 3, and
+  leaving the gate open.
+- **C. The exclusion is reported by `PATTERN_ZERO_WEIGHT_EXCLUDED` (info).** pdCIF uses
+  it for the same act, so Rule 5 *Convention* settles it. Its audit evidence now names
+  FullProf's convention as well. The checker agreed (lean). Alternatives: a new code,
+  and no note. No note is ruled out by "a pattern reader may repair a file only where it
+  can say that it did".
+- **D. `fullprof_ins0` drops the `nonpositive_sigma` option.** With no σ it acts on
+  nothing, so a caller who passes it gets `READER_OPTION_IGNORED`. That follows the
+  root invariant "a declared name is a claim". The help entry already listed only the
+  formats whose σ is a column. The checker agreed (clear call). A caller who wants a
+  count ≤ 0 back in the fit removes its excluded region.
+
 ## Non-goals
 
 - The weights. Every option keeps √y on a counted Ins = 0 channel and √(y·t)/t on a
@@ -139,7 +183,8 @@ audited diagnostic fires, so it takes a `_audit` review.
 
 ## Tasks
 
-- [ ] Choose among the options above. If option 2, brief Yue (stored-format change).
+- [x] Choose among the options above. If option 2, brief Yue (stored-format change). Done
+      2026-12-09: A option 1, B (b), C reuse, D drop (§ Decisions); no stored format moves.
 - [ ] The reader change(s) and every label site in the table's consumer list.
 - [ ] `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_INTENSITY_NOT_COUNTS` on an Ins = 0 file say
       what the reader did.
