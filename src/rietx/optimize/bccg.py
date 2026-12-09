@@ -348,11 +348,18 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     included; a solve that spends it returns the best point so far, still a
     descent step.
 
-    **The free block is preconditioned by its complete factor**, rebuilt
-    whenever the free set differs from the one it was built on: a direction
+    **The free block is preconditioned by its complete factor**: a direction
     is then the face's Newton step, so CG on a face ends in one product.  A
     dense H takes the Cholesky factor (WP-2011), a sparse H its sparse
-    counterpart (:func:`_sparse_factor`, WP-2315).  The step length is
+    counterpart (:func:`_sparse_factor`, WP-2315).  A face whose free
+    variables the last factorisation covered is solved through that factor
+    (:class:`_FaceFactors`, WP-2315), and refactored only where its CG spends
+    :data:`_RESTRICTED_PRODUCTS` without reaching its floor.  The walk fixes
+    one or two variables a face, and refactoring each one cost
+    ``bigcell-pawley-120`` (1 575-1 583 columns, macOS arm64) 1 072 sparse
+    factorisations in 50 solves, half the fit.  Reused, it took 152, the
+    same variables ended on a bound in every solve and every step agreed to
+    4e-11 of its largest component.  The step length is
     ``(r·z)/(pᵀHp)`` with ``z = M⁻¹r``, which is the exact line minimiser
     along p because ``p·r = r·z`` holds for any preconditioner, so every
     segment lowers the model.  A block that is not numerically positive
@@ -403,6 +410,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     # the free set the preconditioner was built on, and the factor (None
     # where it failed, and the direction is then r)
     factored, ilu = None, None
+    faces = _FaceFactors(H, check)
     while spent < budget:
         if check is not None:
             check()
@@ -419,12 +427,19 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
         free = ~fixed
         if sparse.issparse(H) or _PRECONDITION_DENSE:
             if factored is None or not np.array_equal(free, factored):
-                factored, ilu = free, _factor(H, free, check)
+                factored, ilu = free, faces.factor(free)
         if isinstance(ilu, _Cholesky):
             # the face's Newton step, then a projected search along it
-            w, used, stalled = _face_cg(H, r, rr, ilu, free, floor, budget - spent,
-                                        check)
+            reused = isinstance(ilu, _Restricted)
+            cap = min(budget - spent, _RESTRICTED_PRODUCTS) if reused else budget - spent
+            w, used, stalled, settled = _face_cg(H, r, rr, ilu, free, floor, cap,
+                                                 check)
             spent += used
+            if reused and not (settled or stalled):
+                # the reused factor no longer solves the face: factor it afresh
+                faces.drop()
+                factored = None
+                continue
             if not np.any(w):
                 break
             y, hit, used = _projected_search(H, grad, y, w, lo, hi, budget - spent)
@@ -492,16 +507,24 @@ _CHOLESKY_SHIFT = 1e-3
 #: factorisations tried before the block is left unpreconditioned: one
 #: unshifted, then that shift and its doublings
 _CHOLESKY_SHIFTS = 40
+#: products a face's CG may spend through a reused factor
+#: (:class:`_Restricted`) before the face is factored afresh.  A cost bound:
+#: a face's own factor converges it in 1-2 products, and one sparse
+#: factorisation costs about 60 products at 1 000 free columns.  On the 50
+#: solves of ``bigcell-pawley-120`` a cap of 5, 10, 20 or 40 gave 157, 152,
+#: 151 and 148 factorisations and the same steps; 3 gave 174.
+#: *(Chosen: WP-2315, 2026-12-09 — 10, inside the flat range of 5-40.)*
+_RESTRICTED_PRODUCTS = 10
 
 
 def _face_cg(H, r: np.ndarray, rr: float, ilu, free: np.ndarray, floor: float,
              budget: int, check: Callable[[], None] | None = None
-             ) -> tuple[np.ndarray, int, bool]:
+             ) -> tuple[np.ndarray, int, bool, bool]:
     """Preconditioned CG on the free face from w = 0, ignoring the bounds: the
     direction of Lin & Moré's subspace step.  It runs until the face's
     residual falls to ``floor``, ``budget`` products are spent, or H is flat
-    along a direction.  Returns w, the products spent, and whether it
-    stopped on a flat direction."""
+    along a direction.  Returns w, the products spent, whether it stopped on
+    a flat direction, and whether the residual reached ``floor``."""
     w = np.zeros_like(r)
     z, rz = _preconditioned(ilu, r, rr, free)
     plain = z is r
@@ -514,19 +537,19 @@ def _face_cg(H, r: np.ndarray, rr: float, ilu, free: np.ndarray, floor: float,
         spent += 1
         pq = float(p @ q)
         if pq <= 0.0:
-            return w, spent, True
+            return w, spent, True, False
         alpha = rz / pq
         w = w + alpha * p
         r = np.where(free, r - alpha * q, 0.0)
         rr_next = float(r @ r)
         if rr_next <= floor:
-            break
+            return w, spent, False, True
         z, rz_next = _preconditioned(ilu, r, rr_next, free)
         beta = rz_next / rz if (z is r) == plain else 0.0
         plain = z is r
         p = z + beta * p
         rz = rz_next
-    return w, spent, False
+    return w, spent, False, False
 
 
 def _projected_search(H, grad: np.ndarray, y: np.ndarray, w: np.ndarray,
@@ -565,6 +588,9 @@ def _projected_search(H, grad: np.ndarray, y: np.ndarray, w: np.ndarray,
 class _Cholesky:
     """A dense free block's Cholesky factor, behind a ``solve``."""
 
+    #: whether :func:`_factor` raised the block's diagonal to factor it
+    shifted = False
+
     def __init__(self, factor):
         self.factor = factor
 
@@ -580,6 +606,89 @@ class _SparseCholesky(_Cholesky):
 
     def solve(self, r: np.ndarray) -> np.ndarray:
         return self.lu.solve(r)
+
+
+class _Restricted(_Cholesky):
+    """A face's solve through the factor of a superset of its free variables.
+
+    With H₀ the superset's block and K the superset's variables the face
+    holds, the face's system H_FF·u = r is the bordered system
+    ``[H₀ E; Eᵀ 0]·[u; μ] = [r; 0]``, E the columns of the identity at K.
+    Eliminating u gives ``u = v − Z·S⁻¹·v_K`` with ``v = H₀⁻¹r``,
+    ``Z = H₀⁻¹E`` and ``S = Eᵀ·Z``, the K block of H₀⁻¹, which is positive
+    definite where H₀ is (Gill, P. E., Murray, W., Saunders, M. A. &
+    Wright, M. H. (1990). A Schur-complement method for sparse quadratic
+    programming. In *Reliable Numerical Computation*, ed. Cox, M. G. &
+    Hammarling, S., 113-138. Oxford University Press).  So u is the face's
+    exact solve, to rounding, at one solve with H₀'s factor and one with S's,
+    where refactoring costs a sparse factorisation."""
+
+    def __init__(self, base: _Cholesky, inside: np.ndarray, Z: np.ndarray,
+                 S_factor):
+        self.base, self.inside, self.Z, self.S_factor = base, inside, Z, S_factor
+        self.held = ~inside
+
+    def solve(self, r: np.ndarray) -> np.ndarray:
+        rhs = np.zeros(len(self.inside))
+        rhs[self.inside] = r
+        v = self.base.solve(rhs)
+        u = v - self.Z @ cho_solve(self.S_factor, v[self.held], check_finite=False)
+        return u[self.inside]
+
+
+class _FaceFactors:
+    """The free block's complete factor for each face :func:`projected_cg`
+    visits, refactored only where the face frees a variable the last
+    factorisation did not cover (:class:`_Restricted` serves every other
+    face), or where :func:`projected_cg` drops it.
+
+    Only an unshifted factor is reused: its superset block is then positive
+    definite, so every face inside it is too, and refactoring that face would
+    also have taken no shift.  A shifted factor is a different matrix's, so
+    each face then takes :func:`_factor` as before."""
+
+    def __init__(self, H, check: Callable[[], None] | None):
+        self.H, self.check = H, check
+        self.base, self.cover, self.columns = None, None, {}
+
+    def factor(self, free: np.ndarray):
+        if self.base is not None and not np.any(free & ~self.cover):
+            restricted = self._restricted(free)
+            if restricted is not None:
+                return restricted
+        factor = _factor(self.H, free, self.check)
+        if factor is None or factor.shifted:
+            self.base, self.cover = None, None
+        else:
+            self.base, self.cover = factor, free.copy()
+        self.columns = {}
+        return factor
+
+    def drop(self) -> None:
+        """Forget the factor, so the next face is factored afresh."""
+        self.base, self.cover, self.columns = None, None, {}
+
+    def _restricted(self, free: np.ndarray):
+        idx = np.flatnonzero(self.cover)
+        inside = free[idx]
+        if np.all(inside):
+            return self.base
+        held = np.flatnonzero(~inside)
+        if self.check is not None:
+            self.check()
+        new = [k for k in held if k not in self.columns]
+        if new:
+            E = np.zeros((len(idx), len(new)))
+            E[new, np.arange(len(new))] = 1.0
+            for k, column in zip(new, self.base.solve(E).T):
+                self.columns[k] = column
+        Z = np.column_stack([self.columns[k] for k in held])
+        S = Z[held]
+        try:
+            S_factor = cho_factor(0.5 * (S + S.T), check_finite=False)
+        except LinAlgError:
+            return None
+        return _Restricted(self.base, inside, Z, S_factor)
 
 
 def _sparse_factor(block):
@@ -632,8 +741,6 @@ def _factor(H, free: np.ndarray, check: Callable[[], None] | None = None):
         if is_sparse:
             work = (block + sparse.diags(alpha * raise_by)).tocsc() if alpha else block
             factor = _sparse_factor(work)
-            if factor is not None:
-                return factor
         else:
             # one working copy an attempt, factored in place: a failed attempt
             # leaves it partly overwritten, so the next starts from block again
@@ -641,10 +748,13 @@ def _factor(H, free: np.ndarray, check: Callable[[], None] | None = None):
             if alpha:
                 work[on_diag] += alpha * raise_by
             try:
-                return _Cholesky(cho_factor(work, overwrite_a=True,
-                                            check_finite=False))
+                factor = _Cholesky(cho_factor(work, overwrite_a=True,
+                                              check_finite=False))
             except LinAlgError:
-                pass
+                factor = None
+        if factor is not None:
+            factor.shifted = bool(alpha)
+            return factor
         alpha = max(2.0 * alpha, _CHOLESKY_SHIFT)
     return None
 

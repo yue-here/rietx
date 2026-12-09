@@ -534,3 +534,105 @@ def test_a_cancel_read_mid_solve_abandons_the_step_on_either_path(layout):
     y_plain, side_plain = bccg.projected_cg(H, g, lo, hi)
     assert quiet["n"] > 5, "the solve reads the check more than five times"
     assert np.array_equal(y, y_plain) and np.array_equal(side, side_plain)
+
+
+def test_a_face_inside_a_factored_one_is_solved_through_its_factor():
+    """WP-2315, 7th session: a face holding some of a factored block's
+    variables is solved through that block's factor and the Schur
+    complement of the held ones (:class:`bccg._Restricted`), to rounding of
+    the face's own factor.  A face freeing a variable the factor did not
+    cover is factored afresh."""
+    H, _, _, _ = _banded_box_qp(n=200, seed=5)
+    n = H.shape[0]
+    cover = np.ones(n, dtype=bool)
+    faces = bccg._FaceFactors(H, None)
+    assert faces.factor(cover) is faces.base
+    free = cover.copy()
+    free[np.random.default_rng(0).choice(n, 40, replace=False)] = False
+    restricted = faces.factor(free)
+    assert isinstance(restricted, bccg._Restricted)
+    r = np.random.default_rng(1).standard_normal(int(free.sum()))
+    direct = bccg._factor(H, free).solve(r)
+    np.testing.assert_allclose(restricted.solve(r), direct, rtol=0.0,
+                               atol=1e-10 * float(np.max(np.abs(direct))))
+    faces.drop()
+    faces.factor(free)
+    assert not isinstance(faces.factor(cover), bccg._Restricted)
+    assert np.array_equal(faces.cover, cover)
+
+
+def _plain_faces(monkeypatch):
+    """Factor every face afresh, the walk before WP-2315's 7th session."""
+    def factor(self, free):
+        return bccg._factor(self.H, free, self.check)
+    monkeypatch.setattr(bccg._FaceFactors, "factor", factor)
+
+
+@pytest.mark.parametrize("case", ["banded", "coincident"])
+def test_reusing_a_factor_leaves_the_step_and_saves_factorisations(case, monkeypatch):
+    """WP-2315, 7th session: the walk fixes one or two variables a face, and
+    refactored the free block at each one: on ``bigcell-pawley-120`` 1 072
+    sparse factorisations in 50 solves, half the fit.  A face inside the last
+    factored one is now solved through that factor, and the walk visits the
+    same faces: the same variables end on their floor and the step agrees to
+    rounding, in fewer factorisations."""
+    if case == "banded":
+        H, g, lo, hi = _banded_box_qp(n=300, seed=4)
+    else:
+        H, g, lo, hi = _coincident_sparse_qp()
+    calls = {"n": 0}
+    factor = bccg._factor
+
+    def counted(*args, **kwargs):
+        calls["n"] += 1
+        return factor(*args, **kwargs)
+
+    monkeypatch.setattr(bccg, "_factor", counted)
+    y, side = bccg.projected_cg(H, g, lo, hi)
+    reused = calls["n"]
+    with monkeypatch.context() as m:
+        _plain_faces(m)
+        calls["n"] = 0
+        y_plain, side_plain = bccg.projected_cg(H, g, lo, hi)
+        plain = calls["n"]
+    assert np.array_equal(side, side_plain)
+    np.testing.assert_allclose(y, y_plain, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(y_plain))))
+    dense = H.toarray()
+    assert _model(dense, g, y) == pytest.approx(_model(dense, g, y_plain), rel=1e-12)
+    assert reused < plain
+
+
+def test_a_reused_factor_that_stops_solving_its_face_is_replaced(monkeypatch):
+    """Where the CG through a reused factor does not reach its floor within
+    :data:`bccg._RESTRICTED_PRODUCTS`, the face is factored afresh.  On the
+    bench the Schur correction's error grew with each variable held, from
+    1e-4 to order 1 on a nearly singular block, and the face's CG then spent
+    the whole budget.  With no product allowed every face is refactored, and
+    the walk is the plain one."""
+    H, g, lo, hi = _coincident_sparse_qp()
+    monkeypatch.setattr(bccg, "_RESTRICTED_PRODUCTS", 0)
+    y, side = bccg.projected_cg(H, g, lo, hi)
+    _plain_faces(monkeypatch)
+    y_plain, side_plain = bccg.projected_cg(H, g, lo, hi)
+    assert np.array_equal(side, side_plain)
+    np.testing.assert_allclose(y, y_plain, rtol=0.0,
+                               atol=1e-12 * float(np.max(np.abs(y_plain))))
+
+
+def test_a_shifted_factor_is_not_reused():
+    """A factor :func:`bccg._factor` had to shift is another matrix's, so a
+    face inside it is factored afresh rather than solved through it."""
+    J, _, _, _, _, _ = _paired_box_qp(n_pairs=60, seed=3)
+    J = np.column_stack([J, J[:, 0]])   # one reflection twice
+    H = J.T @ J
+    n = H.shape[0]
+    v = np.zeros(n)
+    v[0], v[-1] = 1.0, -1.0
+    H -= 0.5e-15 * float(H[0, 0]) * np.outer(v, v)
+    faces = bccg._FaceFactors(H, None)
+    full = np.ones(n, dtype=bool)
+    assert faces.factor(full).shifted and faces.base is None
+    part = full.copy()
+    part[-1] = False
+    assert not isinstance(faces.factor(part), bccg._Restricted)

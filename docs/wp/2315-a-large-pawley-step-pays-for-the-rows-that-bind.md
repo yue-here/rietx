@@ -313,6 +313,14 @@ free swap under LM.
       signs as the next guess. On the user's 41° Stephens fit the
       constrained step went from 7.0 s to 2.7-3.3 s and the fit from
       20.6-21.0 s to 16.4-18.4 s, bit-identical.*
+- [x] The box-only step on `bigcell-pawley-120` (the 6th session's Next 1):
+      Angle 4's superset half, for the complete factor. *Done 2026-12-09
+      (7th session): `bccg.projected_cg` solves a face inside the last
+      factored one through that factor and the held variables' Schur
+      complement (`bccg._FaceFactors`), refactoring where the CG through it
+      stalls. 1 072 sparse factorisations in 50 solves became 152, the same
+      active set in every solve, steps to 4e-11. The handover log has the
+      fit's numbers.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
