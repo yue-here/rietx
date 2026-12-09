@@ -118,12 +118,12 @@ which is a fixed input and not a function inside an equation.
 - [x] Forward model and Jacobian: an analytic column for a coefficient inside the table's
       argument, the one-pass nested form included, and a `tests/test_cross_backend.py`
       config.
-- [ ] Save, load and hash: a table survives `save_instrument_profile` →
+- [x] Save, load and hash: a table survives `save_instrument_profile` →
       `load_instrument_profile` unchanged, and the provenance hash moves when one value
       moves.
 - [ ] Cost: a 1000-node and a 5000-node table on a real-size fit, the evaluation's share
       of the fit time recorded here.
-- [ ] Tests on synthetic tables, with obs/calc/diff PNGs to `tests/output/`.
+- [x] Tests on synthetic tables, with obs/calc/diff PNGs to `tests/output/`.
 - [ ] Run the reporter's harness locally (B1-B3), its data left where it is, and record
       the per-line errors in the handover.
 - [ ] Skill: a reference row keyed by the table type, or "none" and why.
