@@ -218,6 +218,13 @@ PROVISIONAL_MODULES: dict[str, str] = {
         "(2026-09-16).  A format's own model mirrors "
         "that format, so its fields move when the reader's coverage does."
     ),
+    "rietx.solve": (
+        "structure solution, of which the observed and difference Fourier "
+        "maps (fourier_maps and the FourierMaps it returns) are the one "
+        "exported part: the default grid and the orbit merge are measured on "
+        "one real dataset, and the GUI panel and the direct-space solver "
+        "still to come read these fields and may reshape them (WP-1901)."
+    ),
 }
 
 # --- the internal sentence, and what WP-1003 filed under it ---------------
