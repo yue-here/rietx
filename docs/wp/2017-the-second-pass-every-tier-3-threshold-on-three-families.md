@@ -833,7 +833,7 @@ and have no free factor to measure, so this file's old list named them without c
 - [ ] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
       `invariant` with the test named; a row that fails goes to a batch for the maintainer.
 - [ ] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
-      PR #1406). WP-2086 holds the instrument on a frame where every phase reads unseen
+      PR #1406). *Moved 2026-12-09 to WP-2003's `### Inherited`, after WP-2081 closed without it.* WP-2086 holds the instrument on a frame where every phase reads unseen
       only when the residual is noise: Durbin-Watson d ≥ Q, Hill & Flack's (1987) 0.1 %
       point. Q is 1.91 at 4200 channels and 1.96 at 21 001. Fourteen blank frames with
       structure read under Q, at d 0.34-1.49. The real empty Kapton capillary reads
@@ -854,9 +854,6 @@ and have no free factor to measure, so this file's old list named them without c
       one fixture set: no real blank frame has yet been seen to pass the check, and the one
       real frame here is from 11-BM. The threshold and anything the reader sees are the
       maintainer's calls.
-      Folded into WP-2003's `### Inherited` (the maintainer, PR #1577 round 3, 2026-12-09),
-      the open WP on what a series decides between patterns: the d is already stored
-      (`SeriesEntry.statistics.durbin_watson`), and the blank-frame variant is what remains.
 - [ ] The batch, in the register of `~/.claude/CLAUDE.md`, if any row failed.
 
 ## Acceptance
@@ -884,9 +881,9 @@ No row this WP lists still names the second pass as owed.
 
   *Siblings.* `-m slow` over every test file that runs a series (the 40 files under `tests/` naming `refine_sequential` or `SequentialRefinement`, `test_magnetic_series.py` and `test_acceptance_sequential.py` among them; 37 slow tests) on `97b515d4f`: 36 passed and only this test failed, so no other frame the model cannot see took the new path in the suite.
 
-  *Task 5* has a home again: WP-2003's `### Inherited`, which the maintainer adds on `main`; the task line says so.
+  *Task 5* has a home again: WP-2003's `### Inherited`, where the maintainer moved it on `main` (#2138); the task line says so.
 
-  *Merge.* `main` at `3c53a2a69` (#1921 merged) is merged in, as round 3 asked once #1921 landed: group A's row keeps this PR's text, with #1921's wording for `FTOL` in its state cell (re-dated 2026-12-07, once a synthetic case reached 1e-10), and #1921's two handover entries sit below this PR's, newest first.
+  *Merge.* `main` at `3c53a2a69` (#1921 merged) and then at `96cd174eb` (#2138 merged) is merged in, as round 3 asked once #1921 landed: group A's row keeps this PR's text, with #1921's wording for `FTOL` in its state cell (re-dated 2026-12-07, once a synthetic case reached 1e-10), and #1921's two handover entries sit below this PR's, newest first.
 
 - **2026-12-07** — The review rounds on PR #1577 are answered here, so this file is where the next session finds them (Yue's round 1 of 2026-11-21 on `d4a7d1706`, round 2 of 2026-12-07 on `399990a6f`). "Ruled" is the maintainer's word; "settled" is Claude's call on his word, with its grounds, and he may reverse it.
 
@@ -900,7 +897,7 @@ No row this WP lists still names the second pass as owed.
 
   *Scripts.* The 2026-12-05 merge left two group scripts that could not run: `group_d.py` built its `cucr_cold` arm with an unimported `Declaration` and passed it as the retired `sharing=` (now `rx.Declaration`, passed as `declare=`, the unused `SharingMap` import dropped), and `group_q.py` had renamed `_lebail_fit` to `_pawley_fit` though it still runs the Le Bail pair (the old name is back). `ruff --select F821,F401` over `2017-batch/` is clean.
 
-- **2026-12-07** — `FTOL`'s approval is dated `2026-12-07`, `approved_by="checked"`, in round 1 of PR #1921. Yue settled it in his review under his 2026-11-17 ruling (the date follows a synthetic case reaching 1e-10, which the 2026-11-30 case does) and his 2026-11-27 ruling (speed against accuracy). The grounds now carry the failing case: a slow contraction over many rows (rho 0.97 at 1e6 rows) stops 0.46 esd short of 1e-10. The gap grows as the square root of the row count, so at rho 0.97 a pattern of 10^5 rows would stop about 0.15 esd short, past the bar; that regime is much slower than the misfit case's, and a plan's last stage runs the shift test before `FTOL` is read. *Not done:* his note that the shift test stops 0.94 esd off at rho 0.9 and 3 esd off at rho 0.97 on the contraction residual belongs in WP-2317's `### Inherited`; that file is the maintainer's, so it is left for him.
+- **2026-12-07** — `FTOL`'s approval is dated `2026-12-07`, `approved_by="checked"`, in round 1 of PR #1921. Settled by Claude in the round-1 review, under Yue's 2026-11-17 ruling (the date follows a synthetic case reaching 1e-10, which the 2026-11-30 case does) and his 2026-11-27 ruling (speed against accuracy). The grounds now carry the failing case: a slow contraction over many rows (rho 0.97 at 1e6 rows) stops 0.46 esd short of 1e-10. The gap grows as the square root of the row count, so at rho 0.97 a pattern of 10^5 rows would stop about 0.15 esd short, past the bar; that regime is much slower than the misfit case's, and a plan's last stage runs the shift test before `FTOL` is read. *Not done here:* the review's note that the shift test stops 0.94 esd off at rho 0.9 and 3 esd off at rho 0.97 on the contraction residual went to WP-2317's `### Inherited` on 2026-12-09. PR #1921 merged as `3c53a2a69` on 2026-12-09.
 
 - **2026-11-30** — The synthetic case the 2026-11-17 ruling asked for. `FTOL`'s stop, three accepted steps running that each lower S by under `ftol` of S, decides only where the solver converges linearly, each step lowering S by a steady fraction of the last. Where Gauss-Newton converges quadratically, as on a clean single-peak fit, the decreases fall from 1e-6 past the fp64 floor (`lm._PREDICTED_FLOOR`, 1e-12) in a step or two, and every tolerance ends on the same point: that is why FAP and SRM 660c closed on `exhausted_fp64`. A misfit model converges linearly, since the second-order term Gauss-Newton leaves out of JᵀJ is no longer noise. 1e-10 then reads, closing on `ftol_runs` rather than on the floor, once three decreases fit between 1e-10 and 1e-12 of S, which every phase of the sequence allows when each is at least 0.215 of the last.
 
