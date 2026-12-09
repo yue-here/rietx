@@ -1,4 +1,4 @@
-# WP-2358 — One preset calibrates every instrument on a named calibrant, and refines λ where a monochromator sets it
+# WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
 Milestone: unscheduled · Status: ⬜
 Track: The specimen is not an angle, and the neutron follow-through
@@ -30,23 +30,26 @@ follow:
   behaviour, apart from `lab_calibrate`'s deprecation.
 - What an agent must know goes in the package's own output first:
   `PLAN_INFO`, `help.py`, the λ record's message and the refusals. The
-  skill carries at most one routing row (root CLAUDE.md § the agent skill,
-  WP-1338's cheapest place). No new skill body text.
+  skill carries at most one routing row (root CLAUDE.md, the `docs/skill/rietx/`
+  bullet; WP-1338's cheapest place). No new skill body text.
 - Its value over a hand refinement is four defaults, each measured: the
   certified cell held; λ refined on a monochromator and held on an anode
-  (30 ppm on Si 640c when missed); one axial ratio free (WP-2012); the
-  closing stage (WP-2222). Anything beyond these needs its own case.
+  (30 ppm on Si 640c when missed); the two axial ratios kept identifiable
+  (WP-2012; design point 2 measures how); the closing stage (WP-2222). A
+  fifth is open until design point 3 is measured: whether the standard's own
+  broadening refines. Anything beyond these needs its own case.
 
 **What the tree has, checked at `403444d17`.**
 
-- `RefinementPlan.lab_calibrate` (`strategy/staged.py:789`) holds the
-  certified cell and frees, in stages: scale and background; zero and
+- `RefinementPlan.lab_calibrate` (`strategy/staged.py:789`) never frees the
+  cell, so the certified value stays where the user set it. It frees, in
+  stages: scale and background; zero and
   `sample_displacement`; W; U, V, X, Y; emission-line weights and `axial_sl`;
   Biso. It runs the closing stage and stops on the solver's 1e-9
   (WP-2222, WP-2317 R6). It never frees λ. That is right on a lab anode,
   where λ is a physical constant.
 - A free λ beside a held cell is admissible in a single-pattern fit since
-  WP-1128 (`ParameterTable.check_wavelength_against_cell`,
+  commit `f8e213e38` (`ParameterTable.check_wavelength_against_cell`,
   `params/vector.py:3589`). WP-1134 gave it the `WAVELENGTH_CALIBRATION`
   record. `save_instrument_profile` stores the source, so a refined λ travels
   with the profile.
@@ -84,7 +87,13 @@ header would leave a larger gap. That size was not measured here.
 `indexing/diagnostics.py:399, 1064`; `PLAN_INFO["series_sample_refine"]`'s
 `when_to_use`; `docs/docs/guides/calibrate.md` and
 `examples/guides/calibrate.py` (lab only, simulated pair). Every one of these
-reaches a synchrotron user too.
+reaches a synchrotron user too. The name also appears in nine manual pages
+(`grep -rl lab_calibrate docs/docs`); five skill files
+(`SKILL.md`, `references/api.md`, `series.md`, `diagnostics.md`,
+`diagnostics-indexing.md`); `schemas/plan.py:210`; `gui/preview.py:15`;
+`gui/src/lib/model.ts` (a GUI rebuild); `examples/guides/series.py`; and
+tutorials 03, 03b and 04 (edit the `.py`, regenerate the `.ipynb`).
+Renaming the existing skill mentions costs the skill no tokens.
 
 **Design points the stage list turns on.** Each is measured on the two
 families below before the preset is written.
@@ -107,8 +116,8 @@ families below before the preset is written.
    SRM 640c is a line-position standard with real broadening. At synchrotron
    resolution the standard's share is larger than on a lab instrument. The
    bundled 11-BM `.prm` files give every width to the instrument from an
-   SRM 660a fit (`tests/data/11bm_gsas.prm`, `11bm_lab6_gsas.prm`), so the beamline follows `lab_calibrate`'s
-   convention.
+   SRM 660a fit (`tests/data/11bm_gsas.prm`, `11bm_lab6_gsas.prm`), so the
+   beamline follows `lab_calibrate`'s convention.
 4. *Held by declaration.* The polarisation fraction (POLA 0.99 at 11-BM) and
    the emission-line weights (one line) are not refined.
 
@@ -139,9 +148,12 @@ own (2026-12-09). Its findings:
 - A user's own calibrant needs only a cell (GSAS-II's `UserCalibrants.py`,
   pyFAI's `Cell`) or a d list (pyFAI, Dioptas).
 - No program checked stores the certified uncertainty, a line-position or
-  line-profile flag, or a temperature correction. rietx's entry carries the
-  kind because it decides whether the standard's own broadening refines
-  (design point 3). That is a departure, and its reason.
+  line-profile flag, or a temperature correction. rietx's entry carries
+  the certificate's stated uses because they decide whether the standard's
+  own broadening refines (design point 3). That is a departure, and its
+  reason. The uses are more than two kinds: SRM 640 certifies line
+  positions, SRM 660 line positions and shapes, and SRM 674b and 676a
+  intensities for quantitative analysis.
 
 Points the design turns on:
 - The minimum a user's own calibrant needs. A cell and a space group suffice
@@ -158,8 +170,10 @@ Points the design turns on:
 
 **Tier.** Holding a certified cell and refining λ and zero on a monochromatic
 source is physics (Bragg) and practice. Every stage beyond that rests on the
-measurements above and the practice survey. The preset's stage list takes
-`_audit` rows like `lab_calibrate`'s.
+measurements above and the practice survey. No preset's stage list has an
+`_audit` row today. The rows this WP adds are the λ freed-or-held decision,
+any new diagnostic code, and the calibrant library's entries if the table
+treats a certified value as a seat.
 
 **References for the tests.** Two families, both 11-BM capillary:
 
@@ -170,10 +184,12 @@ measurements above and the practice survey. The preset's stage list takes
   held. λ against the `.prm`'s 0.4131280 Å, which the beamline calibrated on
   LaB6 itself (header `Calibration from: …/11bmb_3843.calib`, the adjacent
   scan). That makes the cell circular for a cell test (`tests/data/README.md`
-  § the capillary section) and usable for a λ test (cross-code). A prediction
+  § v0.5 capillary absorption acceptance data) and usable for a λ test (cross-code). A prediction
   to write down before the fit: with λ held, rietx's cell lands 16 ppm below
-  the certificate, about 4 ppm of it from 295 K against 22.5 °C. So with the
-  cell held, λ should land about 12-16 ppm below 0.4131280 Å.
+  the certificate. The data fix λ/a, so with the certified cell held, λ
+  should land about 16 ppm above 0.4131280 Å. It would be 12 ppm if the cell
+  were first corrected from 22.5 °C to the scan's 295 K, which this WP does
+  not do.
 
 Both are development data (Rule 2): `test_acceptance_si640c.py` and
 `test_acceptance_capillary.py` have run on them. No sealed synchrotron
@@ -182,9 +198,9 @@ recorded in `tests/validation_matrix.py`.
 
 **CW neutron.** The physics is the same: a monochromator λ, one line, λ
 refinable since WP-1134. The preset applies mechanically. Its line shape
-belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
+belongs to WP-2324, and no neutron acceptance is in scope here.
 
-## Rulings needed
+## Rulings
 
 - **R1, the preset's name and shape.** It is a name on the main user surface,
   and the field has no standard term. GSAS-II calls the action "Calibrate";
@@ -204,7 +220,7 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
     another preset according to a fact the fit already knows.
   - A library of named calibrants supplies the standard. An entry builds the
     standard's phase with its certified cell held, carries its certificate,
-    and says whether it is a line-position or a line-profile standard.
+    and says what the certificate certifies it for.
   - A user can bring their own calibrant and enter their own cell.
   - A structure-free fit on a calibrant uses Pawley (DESIGN-RULES Rule 5).
 - **R3, how the preset knows λ is a constant (open).** `Source` does not
@@ -218,12 +234,15 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
   anode (`Instrument.bragg_brentano(radiation="CuKa")`). The constructor
   knows which it was given and writes it into the new `Source` field. The
   preset reads that field when the fit resolves it, and adds or omits the λ
-  stage. `resolve_plan` takes only the plan and the mode today, so the
-  instrument must reach it. A user who builds a `Source` by hand sets the
+  stage. `resolve_plan` takes only the plan and the mode today and has
+  about a dozen callers (`refine`, `sequential`, `joint`, `project`,
+  `report`, the GUI's session and text document, indexing's extinction
+  screen). Either each one passes the instrument, or the choice moves later,
+  to where the fit compiles against the instrument. Name the seam in R3. A user who builds a `Source` by hand sets the
   field or is refused by name.
 - **R4, the calibrant names (open).** The library's call, the user's own
-  calibrant (the maintainer's working name: "custom calibrant"), and the
-  sample plan that replaces `lab_sample_refine` are names on the main user
+  calibrant (the maintainer's working name: "custom calibrant"), and whether
+  `lab_sample_refine` takes a new name are names on the main user
   surface. Bring them together, after the calibrant survey, with each
   entry's fields.
 
@@ -237,7 +256,7 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
 - A calibration from fitted peak positions (GSAS-II's `DoCalibInst` route).
   rietx calibrates by whole-pattern fit.
 - Refining the polarisation fraction.
-- Neutron line shapes: WP-2324, WP-2056.
+- Neutron line shapes: WP-2324.
 
 ## Tasks
 
@@ -254,48 +273,58 @@ belongs to WP-2324 and WP-2056, and no neutron acceptance is in scope here.
       those numbers and the survey.
 - [ ] The calibrant library: entries for the NIST SRMs a user is likeliest to
       hold (the 640, 660, 674 and 676 series), each with its certified cell,
-      temperature, uncertainty, certificate and kind. Each builds a phase with
+      temperature, uncertainty, certificate and certified uses (line
+      position, line shape, quantitative intensity). Each builds a phase with
       the cell held. The data file states its status where it ships.
 - [ ] A user's own calibrant: a cell and a space group, atoms optional. Without
       atoms the calibration runs Pawley. A malformed one is refused before any
       work, naming the field (Rule 4).
 - [ ] `instrument_calibrate`: classmethod, `PLAN_PRESETS`, `PLAN_INFO`,
       `help.py`, the closing stage and the solver's stop as `lab_calibrate`.
-      On a lab doublet it reproduces `lab_calibrate`'s numbers bit for bit
-      (the lab acceptance and `examples/guides/calibrate.py`).
+      Its modes include `"pawley"`, where the Biso stage has nothing to free
+      and intensities are Pawley's. On a lab doublet it reproduces
+      `lab_calibrate`'s numbers bit for bit (`tests/test_v02_core.py`'s
+      calibration and `examples/guides/calibrate.py`).
       `tests/test_acceptance_si640c.py` keeps its own plan; a new test runs
       the preset on both synchrotron families.
 - [ ] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
       warns once; `test_api_choices.py` and the manual's plans page follow.
-      The sample plan's rename rides with R4.
+      Whether `lab_sample_refine` is renamed rides with R4.
 - [ ] The fit records whether it freed or held λ, and why. `_audit` row,
       `help.py` entry if a code is added; the text is reader output for the
       maintainer before merge.
 - [ ] Every site listed under "Where a user is sent" names
-      `instrument_calibrate`.
+      `instrument_calibrate`: messages, help, manual pages, skill rows, the
+      GUI (`npm --prefix gui test` and a rebuilt dist).
 - [ ] The calibrate guide gains a synchrotron section, its code a script in
       `examples/guides/` run by `tests/test_examples.py`.
-- [ ] `tests/validation_matrix.py` rows: the two families, tier cross-code,
+- [ ] `tests/validation_matrix.py` rows: the two families, tier `cross_code`,
       the topic not yet validated.
 - [ ] Tests: the preset lands λ within the reference envelope on both
-      families; the doublet refusal; the held-λ record. Obs/calc/diff PNGs to
+      families; the λ decision on each constructor (anode, typed wavelength,
+      hand-built source); the record of a freed or held λ; a user's own
+      calibrant by Pawley. Obs/calc/diff PNGs to
       `tests/output/`.
-- [ ] Skill: at most one routing row, keyed by `instrument_calibrate`, and
-      only if the package's own output cannot carry it. Measure the skill's
+- [ ] Skill: rename the existing `lab_calibrate` mentions. Add at most one
+      routing row, keyed by `instrument_calibrate`, and only if the package's
+      own output cannot carry it. Measure the skill's
       size against `tests/skill_caps.py` before and after.
 
 ## Acceptance
 
 On `11BM_Si640c.xy` and `11BM_LaB6_660a.fxye`, `instrument_calibrate` with
 the library's calibrant refines λ inside the envelope of its references. On
-the lab acceptance it reproduces `lab_calibrate`'s numbers bit for bit.
+`tests/test_v02_core.py`'s lab calibration it reproduces `lab_calibrate`'s
+numbers bit for bit.
 `lab_calibrate` runs it and warns. A user's own calibrant with a cell and a
 space group only calibrates by Pawley. Every fit says whether λ was freed or
 held.
 
 ```sh
-.venv/bin/python -m pytest tests/test_acceptance_si640c.py tests/test_acceptance_capillary.py
-.venv/bin/python -m pytest tests/test_audit_table.py tests/test_help.py tests/test_examples.py
+.venv/bin/python -m pytest tests/test_acceptance_si640c.py tests/test_acceptance_capillary.py tests/test_acceptance_srm676a.py tests/test_v02_core.py
+.venv/bin/python -m pytest tests/test_audit_table.py tests/test_help.py tests/test_examples.py tests/test_tutorials.py tests/test_api_choices.py tests/test_validation_matrix.py tests/test_manual_api.py tests/test_skill_surface.py
+.venv/bin/python -m pytest tests/test_skill.py   # the skill size caps (tests/skill_caps.py)
+npm --prefix gui test   # the GUI mentions the plan
 .venv/bin/python -m ruff check src tests examples
 ```
 
@@ -313,8 +342,8 @@ held.
 
 - **2026-12-09** — created at the maintainer's request (synchrotron users
   need a calibration route). No open WP owns it: WP-2148 owns the wavelength
-  fence for a held standard in a mixture, and WP-2324 and WP-2056 own neutron
-  line shapes. The two-plan measurement above was run on `403444d17` with the
+  fence for a held standard in a mixture, and WP-2324 owns neutron line
+  shapes. The two-plan measurement above was run on `403444d17` with the
   acceptance file's own structure and instrument. Same day, the maintainer
   ruled the name (R1) and the shape (R2): one preset, `lab_calibrate`
   deprecated, the radiation read from the instrument, a calibrant library
