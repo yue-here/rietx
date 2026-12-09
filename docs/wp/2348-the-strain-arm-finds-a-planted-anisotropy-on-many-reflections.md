@@ -1,6 +1,6 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — landed in PR #2123; the Y fallback's gating waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-08 — a silent wrong verdict: a planted directional strain reads as none, or with its direction reversed, on a path a subset of fits run (a low-symmetry phase past about a thousand reflections)
@@ -126,24 +126,31 @@ fixture.
 
 ## Tasks
 
-- [ ] A planted-anisotropy fixture at one to two thousand reflections. COD
+- [x] A planted-anisotropy fixture at one to two thousand reflections. COD
       1542181 is public domain, so a fixture may carry its coordinates with
       the id cited; the LaMnO₃ substitute is already in `tests/data`. Mark it
       slow if its report costs more than a few seconds.
-- [ ] Find why the extracted ΔΛ lose the planted direction as the range
+      *Done:* `tests/test_strain_arm_planted.py`, LaMnO₃ at 20°, 30° and 50°
+      (87 to 1 175 reflections), profile held and free; the 50° rows are slow.
+- [x] Find why the extracted ΔΛ lose the planted direction as the range
       grows. Measure equilibrated columns and held amplitude columns against
       today's solve, by the rank correlation of ΔΛ with the planted share at
       20°, 30° and 50°.
-- [ ] The verdict step: what the arm reports when its own ΔΛ are unphysical,
+      *Done:* the steps diverged and Y held the strain (handover entry).
+- [x] The verdict step: what the arm reports when its own ΔΛ are unphysical,
       or the fitted template reaches zero at a quotable reflection. Include
       the 10⁶ cap's empty state (WP-2004's item) and tick it there.
-- [ ] Tests, each saving its obs/calc/difference PNGs: the planted direction
+      *Done:* read with Y where the phase's own width reaches zero, else no
+      ratio and no pair; ticked in WP-2004.
+- [x] Tests, each saving its obs/calc/difference PNGs: the planted direction
       named broadest, or the arm abstaining with its reason; never r² = 0
       beside a confident pair. The brucite test and
       `tests/test_report_cost.py`'s bit-identity oracles stay green, or move
       for a stated reason.
-- [ ] Skill: none expected. If the reading of `report.strain` changes, its
+- [x] Skill: none expected. If the reading of `report.strain` changes, its
       row in `references/judging.md`.
+      *Done:* no skill row reads the ratio; the fields' reading is in
+      `docs/docs/reference/report.md`.
 
 ## Acceptance
 
@@ -164,6 +171,116 @@ range the issue measured.
 - `report/strain.py` (the arm), WP-1335 (its cost), WP-2004 (the 10⁶ cap).
 
 ## Handover log
+
+- **2026-12-09** — work landed, PR #2123; one question waits on Yue (below). The strain arm now finds the planted
+  direction on a pattern of a thousand reflections, or says it cannot. Two
+  things were wrong. The arm's own solve diverged: a step could move a
+  reflection's width by ten thousand times that width, and from a fit that
+  never refined a strain the per-reflection steps wandered before the common
+  part had landed. And the default plan refines the instrument's Lorentzian Y,
+  never a phase's `lor_strain`, so Y held the specimen's strain while the arm
+  read the phase's own share, half of it negative. The arm now reads the
+  whole tanθ width, Y included, where the phase's own width reaches zero, and
+  says so; where a zero remains it reports no ratio and no pair.
+
+  *Done.* `report/strain.py`: shared steps (one Λ and one amplitude for the
+  phase) run until one lands inside every group's trust region, at most four;
+  every step at most halves or doubles a peak's width and never takes its
+  Lorentzian width below zero (`_bounded`). The verdict (`_read`,
+  `_zero_width`): a quotable reflection asking for, or fitted to, a zero width
+  leaves no ratio; with Y > 0 the arm re-reads with Y first.
+  `StrainAnalysis.anisotropy` is `float | None` (was `float = 1.0`, and 10⁶ at a
+  zero), and `StrainAnalysis.instrument_y_included` is new. WP-2004's item is
+  ticked there. `tests/test_strain_arm_planted.py` is the fixture.
+  `tests/test_acceptance_stephens.py`'s brucite bar moved from "> 3" to "> 2
+  with Y": the old 10⁶ passed it. `tests/test_report_cost.py` counts the shared
+  two-column solves beside the four per-reflection ones.
+
+  *Measured* (`[dev]` venv, darwin arm64; LaMnO₃ substitute, issue #2105's
+  synthesis). Spearman ρ of the extracted ΔΛ against the truth minus the
+  fitted width, over the quotable reflections:
+
+  | range, profile | today | equilibrated | amplitudes held | this branch |
+  |---|---|---|---|---|
+| 20°, free | 0.93 | 0.93 | 0.96 | 0.93 |
+  | 20°, held | 0.78 | 0.76 | 0.83 | 0.83 |
+  | 30°, free | 0.85 | 0.85 | 0.90 | 0.89 |
+  | 30°, held | 0.56 | 0.56 | 0.70 | 0.63 |
+  | 50°, free | 0.39 | 0.26 | 0.62 | 0.81 |
+  | 50°, held | 0.26 | 0.33 | 0.48 | 0.67 |
+
+  Today's ΔΛ reached −21 at 30° held and −200 at 50° free (−2·10¹⁰ equilibrated) against a truth
+  spread of 0.012; equilibrating the columns made it worse (−617 at 50° held).
+  Held amplitudes score best on ρ, and were not taken: a per-reflection
+  intensity error (texture, a wrong structure) would then read as a width.
+  The arm, after:
+
+  | range, profile | reflections used | r² | ratio | broadest | narrowest | with Y | detected |
+  |---|---|---|---|---|---|---|---|
+  | 20°, free | 89 | 0.93 | 2.22 | (2 0 0) | (0 2 2) | yes | yes |
+  | 20°, held | 87 | 0.33 | 1.96 | (2 0 0) | (1 0 3) | no | no |
+  | 30°, free | 275 | 0.71 | 2.72 | (2 0 0) | (0 0 2) | yes | yes |
+  | 30°, held | 271 | 0.24 | 2.13 | (2 0 0) | (1 0 3) | no | no |
+  | 50°, free | 1 154 | 0.35 | 2.39 | (2 0 0) | (0 0 2) | yes | no |
+  | 50°, held | 1 146 | 0.04 | 1.50 | (2 0 0) | (0 6 0) | no | no |
+
+  The truth's ratio is 2.0 at every pair named. Brucite's injection test reads
+  3.47 against 3.46, as before. CPD brucite with its out-of-cone block reads
+  2.39 with Y (0.142, held); CPD corundum reads no ratio (one quotable width
+  still zero with Y), r² 0.12, not detected. The arm took 59-72 s at 50°
+  under load; WP-1335 owns that cost and has the fixture (its `### Inherited`).
+
+  *Gotchas.* A fixed count of shared steps was fixture-tuned: one step named
+  (2 3 0) broadest and (2 0 0) narrowest at 50° held, two did not. The
+  stopping rule (land inside the trust region) replaced the count and needs no
+  constant. The 50°-held row still names a pair at r² 0.04; see *Settled*.
+
+  *Settled* (blind decision check agreed with every pick; reader-output
+  delegation of 2026-11-22). C1: where the phase's own width reaches zero, read
+  with Y added and flag it, over always adding Y (moves every calibrated
+  reading towards 1) and abstaining only (silences the arm on the default
+  plan). C2: `None` for an unmeasured ratio, pair, `r2` and `gram_condition`
+  (Rule 4), over a cap or withholding unless `detected` (a tuned-threshold
+  withholding, the 2026-11-16 trigger's area). C3: trust region plus shared
+  steps, over equilibration (measured worse) and held amplitudes (an intensity
+  error would read as width). C4: the pair stays beside a low `r2` with
+  `detected` False, over withholding it. C5: `instrument_y_included: bool |
+  None`, over a two-member Literal. `/code-review high` added the thresholds
+  bump to 1.17 and the None-state wording; its finding that a shared-only
+  round should count as a reading was declined (those widths are isotropic by
+  construction), as was its window-truncation finding (pre-existing, the
+  forward model's window sizing).
+
+  **Question for Yue** (the decision check routes it to you: an automatic
+  action's audit row is yours, `docs/rulings.md` § Triggers, 2026-11-22). The
+  Y fallback fires on any positive Y, held or refined. Its reason holds for a
+  refined Y (the default plan); on a calibrated, held Y it counts instrument
+  width as specimen strain, so the ratio is a lower bound. CPD brucite (Y 0.142,
+  held) reads 2.39 that way, where the phase-only reading had a zero width and
+  no ratio. Choices: (a) keep it as landed, documented as a lower bound;
+  (b) gate it on Y having been refined, which needs the stage record passed
+  into the arm, and abstain on a held Y; (c) record why it fired as a field.
+  Recommendation (a), a lean: it never names a wrong direction, and (b)
+  turns every calibrated-instrument fit with a zero-strain direction into
+  no reading. `StrainAnalysis` is not in `_audit.RECORD_SCHEMAS`, so no
+  action row exists; adding one is part of the same question.
+
+  *Generality* (`generality-review`, excerpt of its verdicts). 1, trust
+  region: **holds**; floor tier 1, the factors 0.5 and 1 tier 3 under the
+  solver-constant clause, inline so no row carries them yet; would change on
+  an ablation where the arm still names h00 with the region off. 2, shared
+  steps: **weak**; the ordering follows rietx's isotropic-seed convention, the
+  cap of four reuses the unaudited `_GAUSS_NEWTON_ITERATIONS`, and neither
+  the shared-step count nor its cost is recorded. 3, Y fallback: **weak**;
+  strong on the free-Y path, but the trigger is wider than its reason (a held
+  Y), "the directions are the same" is not tested, and a zero-width
+  abstention leaves `detected` False on a directional specimen. Author: 3 is
+  the question above; 1 and 2's constants wait on Yue's answer, since lifting
+  them to rows is the same batch.
+
+  Next: Yue's answer to the question above; then lift the trust-region
+  factors and the shared-step cap to audited constants and close. WP-1335
+  measures its faster solve against the fixture.
 
 - **2026-12-08** — created, from the 2026-12-08 issue triage (issue #2105).
   Checked against the tree at `2ad1d9234`: `_strain_errors` solves with

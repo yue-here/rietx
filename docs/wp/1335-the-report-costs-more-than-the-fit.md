@@ -122,6 +122,17 @@ choice.
 
 ### Inherited
 
+- **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
+  here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
+  for the phase, a two-column solve) before the four per-reflection solves, and every
+  step sits in a halve-or-double trust region. A shared step costs a column build and no
+  dense solve. A faster per-reflection solve (#2104's split by overlap cluster, or any
+  other) is checked against `tests/test_strain_arm_planted.py`: its six rows name h00
+  broadest or abstain, and the two 50° rows (1 146 and 1 154 reflections used, 59-72 s for
+  the arm alone on darwin arm64 under load) are `slow`. Equilibrating the columns before
+  the `rcond` cut was measured there and made the extraction worse (ΔΛ to −617 at 50°
+  with the profile held), so the cut's scaling is not the lever.
+
 - **From WP-2152 (2026-11-22): the strain report's θ may lag a refined λ.**
   `report/strain.py::_components` takes each line's Bragg angle off
   `model.line_wavelengths`, which is frozen at compile, through a clipped arcsin. A phase

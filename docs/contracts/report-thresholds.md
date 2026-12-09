@@ -293,6 +293,16 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
+1.16 → 1.17 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  The
+extraction's steps now sit in a trust region, after a step shared by the
+phase, which moves the arm's numbers on every phase.  No threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
