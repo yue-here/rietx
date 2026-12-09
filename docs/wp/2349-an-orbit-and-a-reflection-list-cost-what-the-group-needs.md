@@ -121,7 +121,7 @@ in at least one group per crystal system for the orbit.
 
 - [x] Lift the `rot_int` build into a helper (no behaviour change) and add
   the count row, failing.
-- [ ] The rotation dedup. The row passes; `hkl` and multiplicity are equal
+- [x] The rotation dedup. The row passes; `hkl` and multiplicity are equal
   over every gemmi setting.
 - [ ] The orbit ceiling row, shown failing on the loop.
 - [ ] The vectorised orbit, with `SiteOrbit` equal on general and special

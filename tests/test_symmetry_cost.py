@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import gemmi
 import numpy as np
+import pytest
 
 from rietx.crystallography import symmetry
 from rietx.crystallography.symmetry import generate_reflections
@@ -66,3 +67,60 @@ def test_a_reflection_list_images_each_hkl_by_the_distinct_laue_rotations(
     assert seen and max(seen) <= distinct, (
         f"generate_reflections imaged hkl through {seen} rotations; the "
         f"distinct members of Rᵀ ∪ −Rᵀ number {distinct}")
+
+
+def _every_operation_twice(sg) -> np.ndarray:
+    """The rotations before WP-2349: every operation's Rᵀ, then its negative."""
+    rot_t = np.rint(np.transpose(symmetry.rotation_matrices(sg),
+                                 (0, 2, 1))).astype(np.int64)
+    return np.concatenate([rot_t, -rot_t], axis=0)
+
+
+#: a cell each setting allows: its free parameters at these values, the tied
+#: edges and the fixed angles filled in by the setting itself
+_FREE_VALUES = {"a": 5.1, "b": 6.3, "c": 7.4, "alpha": 82.0, "beta": 97.0,
+                "gamma": 104.0}
+
+
+def _settings(sample: bool) -> list[gemmi.SpaceGroup]:
+    from tests.space_group_sample import TRAP_SAMPLE
+
+    out = [sg for sg in gemmi.spacegroup_table()
+           if not sample or sg.number in TRAP_SAMPLE]
+    assert len(out) == (74 if sample else 564)
+    return out
+
+
+@pytest.mark.parametrize("sample", [
+    pytest.param(True, id="sample"),
+    pytest.param(False, id="all-564", marks=pytest.mark.slow)])
+def test_the_distinct_rotations_give_the_same_reflection_list(sample,
+                                                              monkeypatch) -> None:
+    """``hkl``, multiplicity, d and order, element for element, in every setting.
+
+    The Rᵀ action is the module's trap: a wrong one keeps the orbit *count*
+    right in every crystal system, so the sweep takes every setting of the
+    trap-chosen groups (the nightly all 564), each at a cell its own
+    constraints allow, and compares against the build that imaged through
+    every operation twice.  ``reflection_orbits`` reads the same helper.
+    """
+    _clear_symmetry_caches()
+    distinct = symmetry._laue_rotations
+    for sg in _settings(sample):
+        free = symmetry.free_cell_names(sg)
+        cell = symmetry.complete_cell(sg, {k: _FREE_VALUES[k] for k in free})
+        args = (sg.xhm(), tuple(cell[k] for k in symmetry.CELL_NAMES), 1.5406, 70.0)
+        monkeypatch.setattr(symmetry, "_laue_rotations", _every_operation_twice)
+        before = generate_reflections(*args)
+        orbits_before = symmetry.reflection_orbits(sg.xhm(), before.hkl[:40])
+        monkeypatch.setattr(symmetry, "_laue_rotations", distinct)
+        after = generate_reflections(*args)
+        orbits_after = symmetry.reflection_orbits(sg.xhm(), before.hkl[:40])
+        assert len(after) > 0, sg.xhm()
+        np.testing.assert_array_equal(after.hkl, before.hkl, err_msg=sg.xhm())
+        np.testing.assert_array_equal(after.multiplicity, before.multiplicity,
+                                      err_msg=sg.xhm())
+        np.testing.assert_array_equal(after.d, before.d, err_msg=sg.xhm())
+        assert len(orbits_after) == len(orbits_before)
+        for a, b in zip(orbits_after, orbits_before, strict=True):
+            np.testing.assert_array_equal(a, b, err_msg=sg.xhm())

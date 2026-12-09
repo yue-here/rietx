@@ -1806,9 +1806,19 @@ def _laue_rotations(sg) -> np.ndarray:
     a powder merges Friedel mates, so a reflection's Laue orbit is its images
     under Rᵀ ∪ −Rᵀ.  :func:`generate_reflections` and
     :func:`reflection_orbits` both read their rotations here.
+
+    **Each distinct rotation once** (WP-2349), as :func:`lattice_coincidences`
+    already takes them.  A centred group repeats every rotation once per
+    centring vector, and a centrosymmetric one holds −Rᵀ already, so an
+    F-centred cubic group's 192 operations and their negatives are 384 rows
+    of which 48 differ.  The orbit is a set and its size the count of
+    distinct images, so neither depends on how often a member repeats, and
+    every reflection list is the same, checked over all 564 gemmi settings
+    (``tests/test_symmetry_cost.py``).
     """
     rot_t = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
-    return np.concatenate([rot_t, -rot_t], axis=0)
+    both = np.concatenate([rot_t, -rot_t], axis=0).reshape(-1, 9)
+    return np.unique(both, axis=0).reshape(-1, 3, 3)
 
 
 def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
