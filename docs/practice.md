@@ -126,6 +126,22 @@ GSAS-II 5.8.4 sources: the floor at `GSASIIstrMath.py:3980` (profile) and `:4309
 (`GSASIIpwd.py:811-832`) widens its low-angle side by 50·SH/L·|cos 2θ|; the zero branch and its
 stand-in derivative in `sources/powsubs/psvfcjo.for:139` and `:288-299`.
 
+## A one-sided tail on a constant-wavelength line
+
+Surveyed 2026-12-09 for WP-2351. The question is how a program draws the low-angle tail that a
+flat specimen's transparency or beam footprint adds to a monochromatic line, beyond the peak
+shift those effects also cause.
+
+| Program | One-sided tail on a CW line | The shift alone |
+|---|---|---|
+| rietx | none; FCJ axial asymmetry only | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
+| TOPAS | `exp_conv_const` and `circles_conv`, each with an extent written as an equation (Technical Reference, as WP-2351's Context records it; not re-read this session) | yes, by equation |
+| GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
+| FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
+
+Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+fundamental-parameters route. GSAS-II models only the shift that transparency causes.
+
 ## Reflections past the fitted range
 
 | Program | Margin |
