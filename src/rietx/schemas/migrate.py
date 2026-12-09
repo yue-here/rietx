@@ -201,8 +201,7 @@ def declared_range_repairs(model: Base, written: str, prefix: str = "") -> list[
     bare attribute and an omission were the same thing, so reading one as the
     other loses nothing a caller could have meant; from it on, an explicit
     ``min=-inf`` is a choice, and a document written then is left alone.  A
-    bound that is merely *wider* than the declared one is never touched:
-    WP-1311 made ``max=60`` on a hot specimen's ``biso`` the documented escape.
+    bound that is merely *wider* than the declared one is never touched.
 
     **In the reader, with a diagnostic, never in a schema validator** (root
     CLAUDE.md: a silent correction is a reader's to make, because only the read
@@ -331,8 +330,7 @@ def _restored_note(candidate: dict, document: str, ids: list[str]) -> Diagnostic
             f"moved."),
         where=[candidate["path"]],
         suggestion=(
-            "Set a range on the Parameter explicitly to keep a different one "
-            "(for example max=60 for a hot specimen's biso)."))
+            "Set a range on the Parameter explicitly to keep a different one."))
 
 
 def _not_restored_note(candidate: dict, document: str, ids: list[str],

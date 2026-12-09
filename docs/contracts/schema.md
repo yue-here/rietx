@@ -1066,3 +1066,10 @@ document written before still opens: a ``mode="before"`` validator on
 magCIF reader fills the record on every file naming a parent, so a magnetic
 phase read from a magCIF serializes the new key, and an older build refuses
 it.
+
+Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
+the patterns each equation applies to as its ``patterns=`` or ``where=``
+resolved, since a stored condition is re-evaluated at every resolution and the
+coordinate table is not stored.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
+the field.  An older build refuses a result carrying the key.
