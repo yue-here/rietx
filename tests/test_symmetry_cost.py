@@ -75,7 +75,7 @@ def test_a_reflection_list_images_each_hkl_by_the_distinct_laue_rotations(
 #: (WP-2347 § Decisions, 3).  Measured serially on darwin/arm64 (WP-2349):
 #: 0.9-1.3 ms a site after the fix against 70-107 ms with the coset walk; on
 #: Linux x86-64 WP-2347 read 2.7 ms against 67-150 ms.  15 ms sits near the
-#: geometric mean of the Linux pair, so it leaves a factor of 5 or more on
+#: geometric mean of the Linux pair, so it leaves a factor of 4.5 or more on
 #: each side, and the row reads the fastest of three passes, so one stall
 #: under load does not decide it.  A ceiling, never a timer
 #: (``tests/CLAUDE.md`` § Budgets in tests).
@@ -133,11 +133,12 @@ def test_the_vectorised_orbit_is_the_coset_walk_field_for_field(sample,
     """Every ``SiteOrbit`` field, bit for bit, on general and special positions.
 
     The positions are ``test_symmetry_orbits``' own: on, near and off the
-    cubic ¼¼¼ and ⅛⅛⅛ sites and a hexagonal ⅓⅔ one, jittered up to and past
-    the tolerance, in every setting of the trap-chosen groups (all 564 in
-    the nightly), so each crystal system's special positions are met.
-    ``wyckoff.stabilizer_rotations``, which now reads the snap without the
-    images, is compared with the stabiliser the orbit reports.
+    cubic ¼¼¼ and ⅛⅛⅛ sites and a hexagonal ⅓⅔ one, exact and jittered past
+    the tolerance, in every setting of the trap-chosen groups.  The nightly
+    takes all 564 and adds a jitter inside the tolerance, which the snap
+    returns to the exact site.  ``wyckoff.stabilizer_rotations``, which now
+    reads the snap without the images, is compared with the stabiliser the
+    orbit reports.
     """
     from rietx.crystallography.wyckoff import stabilizer_rotations
 
@@ -147,10 +148,11 @@ def test_the_vectorised_orbit_is_the_coset_walk_field_for_field(sample,
     bases = [np.array(p) for p in ((0.1234, 0.5678, 0.9137), (0.0, 0.0, 0.0),
                                    (0.25, 0.25, 0.25), (0.5, 0.0, 0.25),
                                    (1 / 3, 2 / 3, 0.1), (0.125, 0.125, 0.125))]
+    scales = (0.0, 1.01e-4) if sample else (0.0, 3e-5, 1.01e-4)
     special = 0
     for sg in _settings(sample):
         for base in bases:
-            for scale in (0.0, 3e-5, 1.01e-4):
+            for scale in scales:
                 xyz = base + scale * rng.standard_normal(3)
                 monkeypatch.setattr(symmetry, "_coset_images", _coset_walk)
                 before = symmetry.site_orbit(sg, xyz)
