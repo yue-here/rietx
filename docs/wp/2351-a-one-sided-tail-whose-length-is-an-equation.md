@@ -107,7 +107,9 @@ number below is a fit's offset from the drawn truth in that fit's own esd. The e
 the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.9.
 
 - **Weight fractions: no bias.** Every phase within 1.1 esd of the untailed fit, in all
-  five tails, two plans and two noise seeds; the 2.3 wt % trace phase included.
+  three runs in `results.txt`; the 2.3 wt % trace phase included. The runs are
+  `mccusker_structural` at seed 11 (four tails; it predates the 1/sin θ case) and at
+  seed 12 (all five), and `lab_bragg_brentano` at seed 11 (all five).
 - **Biso: no bias.** Every site within 1.5 esd in the tailed fits (`mccusker_structural`,
   seeds 11 and 12); the untailed fit itself sits up to 1.7 esd off by noise alone.
 - **Scale: biased only when Biso is held.** With Biso free, within 1.5 esd. Under
@@ -116,7 +118,8 @@ the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.9.
   phase, so the fractions do not move.
 - **Cell: biased only when the shift model lacks the tail's angle shape.** The tail moves
   each line's centroid. Zero alone absorbs a constant tail (cells within 2.5 esd) but not
-  an angle-dependent one: 9-14 esd under the sin 2θ and 1/sin θ tails. Freeing the
+  an angle-dependent one. Under the sin 2θ and 1/sin θ tails, corundum's and fluorite's
+  cells sit 6.5-14 esd off, and zincite's up to 2.8 esd. Freeing the
   displacement as well (`lab_bragg_brentano`) brings every cell within 2.1 esd.
 - **Pawley intensities: a weak line just below a strong one moves.** 80 reflections at
   20-130°. Isolated ones stay within 2.3 esd, overlapped pairs (closer than 0.15°) within
@@ -194,13 +197,13 @@ WP-2155 lands.
   affected" holds for those. It does move three things past their esds: a weak line just
   below a strong one in a Pawley fit (3.4-3.5 esd), an absolute scale when Biso is held
   (up to 7 %), and the cells when only the zero shift is free and the tail length varies
-  with angle (9-14 esd). rietx already has a remedy for the last two. Nothing short of the
+  with angle (up to 14 esd). rietx already has a remedy for the last two. Nothing short of the
   tail fixes the first. Numbers in Context § Measured; nothing was built.
 
   *Done.* The intensity measurement (`docs/wp/2351-measure/`, synthetic only) and the
   practice survey (`docs/practice.md` § A one-sided tail on a constant-wavelength line).
-  *Measured.* `[dev]` venv, darwin/arm64. Six Rietveld fits per plan and seed, four Pawley
-  fits per range; each fit 10-60 s. The reporter's harness, run locally with its adapter
+  *Measured.* `[dev]` venv, darwin/arm64. Five or six Rietveld fits per plan and seed
+  (`mccusker_structural` seed 11 predates the 1/sin θ case), four Pawley fits per range; each fit 10-60 s. The reporter's harness, run locally with its adapter
   untouched: the C0 baseline passes, and every C1-C3 test is xfail, as nothing is built.
   `tests.reader_output`: exit 0, unchanged against main. *Not run.* The fast suite: this
   branch changes no code and no test (docs and a measurement directory). *Gotchas.*
@@ -230,8 +233,9 @@ WP-2155 lands.
      fractions or cells, which are fine without it.
   4. *Options.* (a) Lift the fence for the exponential tail only, and build this WP as
      filed after #2025 merges. Opt-in; off reproduces every number bit for bit; reversible.
-     Several sessions: kernel, Jacobian, Theory-tab equation, harness. The lab's C2 test
-     becomes reachable. Circles waits on FCJ failing C2. (b) Park: keep the fence, keep
+     Several sessions: kernel, Jacobian, Theory-tab equation, harness. The lab's C2 test (their
+     harness's fit test, which refits their standards with the tail) becomes reachable.
+     A circles kernel (TOPAS's axial convolution) waits on FCJ failing C2. (b) Park: keep the fence, keep
      this measurement, close or leave unscheduled. Users keep the symmetric profile, which
      the reporter accepts for cells and sizes, and the weak-line bias stays unmodelled and
      unflagged. (c) Ship the diagnostic the fence note planned first: the transparency
