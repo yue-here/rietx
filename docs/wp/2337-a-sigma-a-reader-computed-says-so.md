@@ -1,6 +1,6 @@
 # WP-2337 — a σ a reader computed says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: — (2309 soft: its question 2 is this WP's origin)
 Priority: P3 2026-12-05 — no fitted number moves (the weights match FullProf's); a label and two diagnostics name the wrong source of σ, and one suggestion steers toward a worse fit
