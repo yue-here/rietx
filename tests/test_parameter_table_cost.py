@@ -206,3 +206,102 @@ def test_a_literal_is_a_lookup_with_the_sweep_s_answer():
             expected = [p for p in expected if not p.endswith(".wavelength")]
         table.set_vary(["*"], False)
         assert table.set_vary(globs, True) == expected
+
+
+def _reach_row_by_row(table: ParameterTable):
+    """``_rebuild_derived``'s reach as it stood before WP-2355, the oracle:
+    each output row the union of its inputs' rows, added one at a time."""
+    from scipy import sparse
+
+    reach = (abs(table._C) > 0.0).astype(np.float64).tolil()
+    for block, (ins, outs) in zip(table.derived, table._derived_idx, strict=True):
+        pattern = block.reach_pattern()
+        for r, out in enumerate(outs):
+            row = sparse.csr_matrix((1, reach.shape[1]), dtype=np.float64)
+            for k in np.flatnonzero(pattern[r]):
+                row = row + reach[int(ins[k])].tocsr()
+            reach[int(out)] = (abs(row) > 0.0).astype(np.float64)
+    return reach.tocsr()
+
+
+def _acridines(k: int) -> ParameterTable:
+    from tests.test_body_misfit import _acridine
+    from tests.test_rigid_body import INS
+
+    one = _acridine().phases[0]
+    return ParameterTable(Structure(phases=[one.model_copy(deep=True)
+                                            for _ in range(k)]), INS)
+
+
+def _parent_cell_child() -> ParameterTable:
+    """A cell block before the distortion block that reads its outputs."""
+    from tests.test_parent_cell import REFUSED_FIVE, _child
+
+    return ParameterTable(Structure(phases=[_child(*REFUSED_FIVE[0][0]).phase]),
+                          Instrument.debye_scherrer(wavelength=1.5406))
+
+
+def _formula() -> ParameterTable:
+    ref = _brucites(1)
+    ref.add_variable("t", 0.5)
+    ref.tie("phases.0.atoms.1.biso", expression="2*t + 0.1")
+    return ref._prepare_table(restore=True)
+
+
+def _chained() -> ParameterTable:
+    """Two blocks where the second reads the first's output, the order
+    ``add_derived`` allows and the reach must follow.  Each holds its outputs
+    where they stand; only the declared pattern is under test."""
+    from rietx.params.derived import DerivedBlock
+
+    class Hold(DerivedBlock):
+        def __init__(self, inputs, outputs, pattern, at):
+            self.inputs, self.outputs = tuple(inputs), tuple(outputs)
+            self._pattern, self._at = np.asarray(pattern, dtype=bool), np.asarray(at)
+
+        def evaluate(self, x):
+            return self._at.copy()
+
+        def jacobian(self, x):
+            return np.zeros(self._pattern.shape)
+
+        def evaluate_traced(self, x):
+            return [float(v) for v in self._at]
+
+        def reach_pattern(self):
+            return self._pattern
+
+    table = ParameterTable(Structure(phases=[brucite()]),
+                           Instrument.debye_scherrer(wavelength=1.5406))
+
+    def at(paths):
+        return [table.entries[table._paths[q]].value for q in paths]
+
+    first = ["phases.0.atoms.0.x", "phases.0.atoms.0.y"]
+    table.add_derived(Hold(["phases.0.cell.a", "phases.0.scale"], first,
+                           [[True, False], [True, True]], at(first)))
+    second = ["phases.0.atoms.0.z"]
+    table.add_derived(Hold([first[0], "phases.0.cell.c"], second,
+                           [[True, True]], at(second)))
+    return table
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(_chained, id="chained"),
+    pytest.param(lambda: _body()._prepare_table(restore=True), id="one-body"),
+    pytest.param(lambda: _acridines(2), id="two-bodies"),
+    pytest.param(_parent_cell_child, id="parent-cell"),
+    pytest.param(_formula, id="formula-tie"),
+])
+@pytest.mark.parametrize("free", ["*", "phases.*.scale"])
+def test_the_derived_reach_is_one_product_with_the_row_by_row_pattern(build, free):
+    """Part 3: the same boolean pattern as the row-by-row union, at two free
+    sets, on each kind of derived block."""
+    table = build()
+    assert table.derived
+    table.set_vary(["*"], False)
+    table.set_vary([free], True)
+    old = _reach_row_by_row(table)
+    assert table._reach.shape == old.shape
+    assert ((table._reach != 0) != (old != 0)).nnz == 0
+    assert set(np.unique(table._reach.data)) <= {1.0}

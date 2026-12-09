@@ -122,7 +122,7 @@ rigid-body one.
 - [x] Part 1, one `set_vary` call in `_prepare_table`, `replay` and
   `MultiParameterTable`. Remove the `xfail`.
 - [x] Part 2, the literal-path lookup.
-- [ ] Part 3, the derived reach as one product, with the pattern-equality
+- [x] Part 3, the derived reach as one product, with the pattern-equality
   check on a rigid-body table.
 - [ ] The ladder for free paths and rigid bodies in the bench, and the
   before and after in the handover entry.

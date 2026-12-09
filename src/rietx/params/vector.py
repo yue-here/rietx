@@ -3359,15 +3359,25 @@ class ParameterTable:
             ins = np.array([self._paths[q] for q in block.inputs], dtype=np.intp)
             outs = np.array([self._paths[q] for q in block.outputs], dtype=np.intp)
             self._derived_idx.append((ins, outs))
-        reach = (abs(self._C) > 0.0).astype(np.float64).tolil()
+        # One sparse product a block (WP-2355): the outputs' rows are the
+        # pattern times the inputs' rows, nonzero where any input reaches.
+        # Every factor is 0 or 1, so a sum is positive exactly where the
+        # union of the row-by-row additions was.  In declaration order, since
+        # a later block may read an earlier one's output.
+        n = self._C.shape[0]
+        reach = (abs(self._C) > 0.0).astype(np.float64).tocsr()
         for block, (ins, outs) in zip(blocks, self._derived_idx, strict=True):
-            pattern = block.reach_pattern()
-            for r, out in enumerate(outs):
-                row = sparse.csr_matrix((1, reach.shape[1]), dtype=np.float64)
-                for k in np.flatnonzero(pattern[r]):
-                    row = row + reach[int(ins[k])].tocsr()
-                reach[int(out)] = (abs(row) > 0.0).astype(np.float64)
-        self._reach = reach.tocsr()
+            pattern = sparse.csr_matrix(np.asarray(block.reach_pattern(),
+                                                   dtype=np.float64))
+            rows = ((pattern @ reach[ins]) > 0.0).astype(np.float64)
+            keep = np.ones(n)
+            keep[outs] = 0.0
+            place = sparse.csr_matrix(
+                (np.ones(len(outs)), (outs, np.arange(len(outs)))),
+                shape=(n, len(outs)))
+            reach = (sparse.diags(keep) @ reach + place @ rows).tocsr()
+        reach.eliminate_zeros()
+        self._reach = reach
 
     def add_derived(self, block: DerivedBlock) -> None:
         """Declare a nonlinear block after the affine one (WP-1804).
