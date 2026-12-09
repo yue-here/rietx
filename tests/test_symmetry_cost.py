@@ -15,6 +15,8 @@ its answer does not depend on which test ran first.
 
 from __future__ import annotations
 
+import time
+
 import gemmi
 import numpy as np
 import pytest
@@ -67,6 +69,40 @@ def test_a_reflection_list_images_each_hkl_by_the_distinct_laue_rotations(
     assert seen and max(seen) <= distinct, (
         f"generate_reflections imaged hkl through {seen} rotations; the "
         f"distinct members of Rᵀ ∪ −Rᵀ number {distinct}")
+
+
+#: A runaway ceiling on one general-position orbit in Fm-3m, in seconds
+#: (WP-2347 § Decisions, 3).  Measured serially on darwin/arm64 (WP-2349):
+#: 0.9-1.3 ms a site after the fix against 70-107 ms with the coset walk; on
+#: Linux x86-64 WP-2347 read 2.7 ms against 67-150 ms.  15 ms sits near the
+#: geometric mean of the Linux pair, so it leaves a factor of 5 or more on
+#: each side, and the row reads the fastest of three passes, so one stall
+#: under load does not decide it.  A ceiling, never a timer
+#: (``tests/CLAUDE.md`` § Budgets in tests).
+ORBIT_CEILING_SECONDS = 0.015
+
+
+def test_a_general_position_orbit_stays_under_its_runaway_ceiling() -> None:
+    """A ceiling: ``site_orbit`` over twenty general positions of Fm-3m.
+
+    Vectorising the coset walk changes no call count, so nothing here can be
+    counted.  A general position of Fm-3m has the whole group, 192 images,
+    as its orbit: the walk's worst case.
+    """
+    _clear_symmetry_caches()
+    sg = symmetry.get_spacegroup("F m -3 m")
+    xyz = np.random.default_rng(0).uniform(0.02, 0.48, (20, 3))
+    symmetry.site_orbit(sg, xyz[0])          # the group's arrays, off the clock
+    passes = []
+    for _ in range(3):
+        t0 = time.perf_counter()
+        for p in xyz:
+            assert symmetry.site_orbit(sg, p).multiplicity == 192
+        passes.append((time.perf_counter() - t0) / len(xyz))
+    assert min(passes) < ORBIT_CEILING_SECONDS, (
+        f"site_orbit took {min(passes) * 1e3:.1f} ms a general position of "
+        f"Fm-3m at best of three passes, over the "
+        f"{ORBIT_CEILING_SECONDS * 1e3:.0f} ms runaway ceiling")
 
 
 def _every_operation_twice(sg) -> np.ndarray:

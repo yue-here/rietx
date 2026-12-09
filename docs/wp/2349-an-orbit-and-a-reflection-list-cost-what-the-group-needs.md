@@ -123,7 +123,7 @@ in at least one group per crystal system for the orbit.
   the count row, failing.
 - [x] The rotation dedup. The row passes; `hkl` and multiplicity are equal
   over every gemmi setting.
-- [ ] The orbit ceiling row, shown failing on the loop.
+- [x] The orbit ceiling row, shown failing on the loop.
 - [ ] The vectorised orbit, with `SiteOrbit` equal on general and special
   positions. `stabilizer_rotations` reads `_snapped_stabilizer`.
 - [ ] The high-symmetry rung and the before and after (read, table build,
