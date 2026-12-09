@@ -391,13 +391,14 @@ def compile_joint_origin(models, tables, canonical, weights=None
     (eq 9), never one per pattern: the joint residual stacks the patterns'
     rows √w_h·r_h, so its normal matrix is A = Σ_h w_h·A_h, and eq 21's bₘ is
     the same sum of each pattern's :func:`site_curvatures`.  A phase whose
-    coordinates are shared rows (``canonical(h, path)`` names one joint
-    column for every pattern) gets its rows once, on the first pattern that
-    slides it, with every pattern's curvature in its weights; a phase whose
-    coordinates are a pattern's own gets that pattern's rows from its data
-    alone, as a single fit would.  The joint driver multiplies a pattern's
-    rows by √w_h, so the owner's matrix carries aₙ/√w_h and the stacked row
-    is aₙ·Δ_p itself, the row eq 20 is solved for.
+    coordinate DOFs are shared (``canonical(h, path)`` names one joint
+    column for every pattern, :func:`_dof_names`) gets its rows once, on
+    the first pattern that slides it, with every pattern's curvature in its
+    weights; a phase whose coordinate DOFs are a pattern's own gets that
+    pattern's rows from its data alone, as a single fit would.  The joint
+    driver multiplies a pattern's rows by √w_h, so the owner's matrix carries
+    aₙ/√w_h and the stacked row is aₙ·Δ_p itself, the row eq 20 is solved
+    for.
 
     A phase whose coordinates are shared in part is refused
     (:func:`check_joint_origin_sharing`).
@@ -410,8 +411,7 @@ def compile_joint_origin(models, tables, canonical, weights=None
         if model.mode != "rietveld":
             continue
         for ip, axes in sorted(table.origin_slides().items()):
-            names = tuple(canonical(h, f"{s}.{c}")
-                          for s in table.origin_phases[ip].sites for c in "xyz")
+            names = _dof_names(h, table.origin_phases[ip], canonical)
             slid.append((h, ip, axes,
                          (names, tuple(tuple(int(v) for v in f) for f in axes))))
     check_joint_origin_sharing(tables, canonical)
@@ -454,19 +454,32 @@ def check_joint_origin_sharing(tables, canonical) -> None:
         for ip, rec in sorted(table.origin_phases.items()):
             if rec.mode != "centroid":
                 continue
-            key = (ip, tuple(canonical(h, f"{s}.{c}")
-                             for s in rec.sites for c in "xyz"))
+            key = (ip, _dof_names(h, rec, canonical))
             for name in key[1]:
+                # a name two patterns both reach is a shared column, so a
+                # clash always names the shared side
                 if claimed.setdefault(name, key) != key:
                     raise ValueError(
                         f"phase {ip} ({rec.space_group}) declares "
                         f"floating_origin='centroid', and the patterns share "
                         f"its coordinates only in part ({name!r} is one "
-                        f"pattern's while others are shared). rietx builds no "
+                        f"column for every pattern while others are each "
+                        f"pattern's own). rietx builds no "
                         f"single origin restraint across patterns for it. "
                         f"Share every coordinate of the phase, declare every "
                         f"one per pattern (Declaration(per_pattern=[...])), "
                         f"or use floating_origin='hold'")
+
+
+def _dof_names(h: int, rec, canonical) -> tuple[str, ...]:
+    """The joint columns of a phase's coordinate DOFs in pattern ``h``.
+
+    Keyed on the DOFs, never on the ``x/y/z`` rows they drive: a row is
+    tied to its DOFs, and ``canonical`` names a tied row by its own path, so
+    ``per_pattern=["phases.*.atoms.*.dof.*"]`` leaves every row's name bare
+    while each pattern's coordinates are its own columns.
+    """
+    return tuple(canonical(h, d) for d in rec.labels)
 
 
 def _phase_curvatures(model, table, values, ip, axes):

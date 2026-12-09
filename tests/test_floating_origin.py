@@ -1309,6 +1309,35 @@ def test_a_joint_fit_refuses_a_centroid_shared_in_part_before_any_work():
             declare=rx.Declaration(per_pattern=["phases.0.atoms.0.*"]))
 
 
+def test_per_pattern_coordinate_dofs_get_one_row_set_per_pattern(zincite_data):
+    """``per_pattern`` naming the DOFs alone leaves the x/y/z rows' own
+    names bare, as rows tied to them: the DOFs decide the sharing, so each
+    pattern restrains its own coordinates, and one atom's DOFs declared per
+    pattern is refused as shared in part."""
+    from rietx.model.forward import compile_model
+    from rietx.model.origin import compile_joint_origin
+
+    ins = _zincite_instrument()
+    for glob, n_rows in (("phases.0.atoms.*.dof.*", [1, 1]),
+                         ("phases.0.atoms.0.dof.*", None)):
+        build = lambda glob=glob: rx.JointRefinement(  # noqa: E731
+            rx.Structure(phases=[_zincite(Z_O, "centroid")]),
+            [ins, ins.model_copy(deep=True)],
+            declare=rx.Declaration(per_pattern=[glob]))
+        if n_rows is None:
+            with pytest.raises(ValueError, match="only in part"):
+                build()
+            continue
+        mtable = build().mtable
+        mtable.set_vary(["*"], False)
+        assert mtable.set_vary(["phases.0.scale", "phases.0.atoms.*.dof.*"], True)
+        models = [compile_model(s, i, zincite_data, moving_paths=set(t.moving_paths))
+                  for s, i, t in zip(mtable.structures, mtable.instruments,
+                                     mtable.tables, strict=True)]
+        origins = compile_joint_origin(models, mtable.tables, mtable._canonical)
+        assert [o.n_rows for o in origins] == n_rows
+
+
 def test_a_joint_fit_accepts_a_centroid_where_nothing_floats():
     """Off a polar group the declaration builds nothing, so the joint fit
     has nothing to build or refuse."""
@@ -1318,4 +1347,4 @@ def test_a_joint_fit_accepts_a_centroid_where_nothing_floats():
                      floating_origin="centroid")
     ins = _zincite_instrument()
     rx.JointRefinement(rx.Structure(phases=[phase]),
-                                [ins, ins.model_copy(deep=True)])
+                       [ins, ins.model_copy(deep=True)])
