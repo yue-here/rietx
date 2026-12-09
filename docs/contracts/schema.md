@@ -1053,6 +1053,13 @@ an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
 
+Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
+the patterns each equation applies to as its ``patterns=`` or ``where=``
+resolved, since a stored condition is re-evaluated at every resolution and the
+coordinate table is not stored.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
+the field.  An older build refuses a result carrying the key.
+
 Also in 0.63 (WP-2232, the maintainer's ruling of 2026-12-08):
 ``MicrostructureTerm.lower`` and ``MicrostructureTerm.upper``, a one-sided 95 %
 bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
