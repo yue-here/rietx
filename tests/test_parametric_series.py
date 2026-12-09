@@ -918,6 +918,9 @@ def test_a_joint_fit_holds_a_coefficient_whose_phase_no_pattern_sees(lab6_pair):
     (blind,) = [d for d in result.diagnostics if d.code == "PARAMETRIC_TARGET_UNSEEN"]
     assert blind.level == "warning" and blind.value == 2.0
     assert blind.where == ["pattern.0.phases.1.cell.a", "pattern.1.phases.1.cell.a"]
+    # with no pattern seeing the phase nothing measures the equation, so the
+    # suggestion says to quote none of its coefficients (WP-2350)
+    assert "quote none of its coefficients" in blind.suggestion
     # the held coefficient moves no cell, so no cell row of phase 1 is reported
     # (WP-1999); the warning above and ``result.parametric`` say what set it
     assert not [p.path for p in result.parameters if ".phases.1.cell." in p.path]
