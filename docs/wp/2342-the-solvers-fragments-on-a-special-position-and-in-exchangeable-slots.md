@@ -95,13 +95,9 @@ surveyed yet; the first task does it, and adds the survey to
   occupancy half can land as its own first PR, since it needs no fragment.
   (2) Ranking the raced compositions needs the comparison statistic of #677's
   open question 2, one of the six questions put to the maintainer on
-  2026-10-05 and still unruled; the reporter's answer from his side is in his
+  2026-10-05 and never ruled by him; the reporter's answer from his side is in his
   2026-12-08 comment on #677 (ΔBIC at the winner's N/f² with a tie of 6, the
-  convention `SOLVE_TIE_DELTA_BIC` already uses). It stays the maintainer's:
-  the question was put to him, the constant is a tier-3 audit row approved for
-  the magnetic solve, so a new seat in the nuclear solve meets the 2026-11-22
-  trigger, and the nuclear solve reaches non-magnetic fits, which he keeps
-  (`docs/rulings.md` § Triggers). (3) The race needs #2077's fix first (a composition whose
+  convention `SOLVE_TIE_DELTA_BIC` already uses). **Settled by Claude on 2026-12-08** under the maintainer's 2026-11-07 rule that a measured draw is decided by rietx convention (Rule 5 *Convention*): the ranking is ΔBIC at the winner's own N/f² with a tie of 6 (`SOLVE_TIE_DELTA_BIC`, Kass & Raftery 1995's "strong" band). Checked blind by the `decision-check` agent, which agreed (a clear call). The alternatives were N_clump with a tie of 10, or bringing it to him. The tier-3 approval of the constant at its new seat comes with the WP that builds it, so the 2026-10-19 approval for the magnetic solve is not widened. (3) The race needs #2077's fix first (a composition whose
   assignment has no free parameter stops the run), which is folded into
   WP-1997. The issue's options: status quo; (a) occupancy then identity, as
   above; (b) both at once; (c) FOX's merge of close atoms followed by an

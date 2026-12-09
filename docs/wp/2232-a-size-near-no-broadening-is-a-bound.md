@@ -1,6 +1,6 @@
 # WP-2232 — A size near no broadening is quoted as a bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — probe and real data measured; the rule waits on the maintainer (brief in the 2026-12-08 entry)
+Milestone: unscheduled · Status: 🔄 2026-12-08 — the maintainer chose (d), the bound read off the esd with no refits; the build is next
 Track: What fires, and what stays silent
 Depends on: 2060 soft (the profile interval and its one-sided cut)
 Priority: P3 2026-11-21 — a well-crystallised sample is common; its size reads as a symmetric ± esd where the data give only a lower bound, and nothing says so
@@ -65,11 +65,12 @@ Stram & Lee 1994).
       that day's entry.*
 - [x] Measure on real data: SRM 660c and 11-BM NAC with size and strain freed, printing each
       derived size, its esd and the profile interval. — *2026-12-08, same entry.*
-- [ ] Choose the rule by its kind (DESIGN.md § Rules 1 and 4) from the probe. The maintainer
+- [x] Choose the rule by its kind (DESIGN.md § Rules 1 and 4) from the probe. The maintainer
       approves any new default and the reader-output change. — *2026-12-08: the brief is in that
-      day's entry; waiting on the maintainer.*
-- [ ] Implement the chosen rule in `microstructure.py`. A size whose interval reaches no
-      broadening carries its lower bound and no ± esd. A strain likewise carries its upper bound.
+      day's entry. Ruled the same day: option (d), no refits (second 2026-12-08 entry).*
+- [ ] Implement the chosen rule in `microstructure.py`. Where the width coefficient
+      c < 1.645 σ_c, a size prints as size ≥ Kλ/(c + 1.645 σ_c) and a strain as its matching
+      upper bound, in place of value ± esd. The value and esd stay in their fields. No refit.
 - [ ] `help.py`, the manual's microstructure page, the skill's reference row, an `_audit` row for
       any threshold, and the reader-output diff (`python -m tests.reader_output`).
 
@@ -94,6 +95,24 @@ coefficient interval reaches 0 prints as a lower bound.
 - WP-2060 (the profile interval's coverage table and its width caution).
 
 ## Handover log
+
+- **2026-12-08 (second)** — the maintainer ruled the brief: option (d). His words on the
+  options: "The one thing we don't want to do is spend more time in a fit on this." So
+  options (b) and (c), whose bound comes from a pinned refit and a profile scan, are out.
+  Then, on the decision list: "Accept both". Recorded by the rulings PR (ghostshift runner);
+  another runner builds it, so no code changed here.
+
+  *The rule to build.* Where the width coefficient c < 1.645 σ_c, print a one-sided bound read
+  off the esd alone, in place of value ± esd: size ≥ Kλ/(c + 1.645 σ_c), with K = 0.9, and
+  strain ≤ (π/360)·(c + 1.645 σ_c). The value and its esd stay in their fields, and the bound
+  rides beside them. No refit runs. Measured coverage on the registered probe (first
+  2026-12-08 entry): 95.0 % for the strain and 91.0 % for the size, against a target of 95 %
+  and a binomial band of 92-98 %. So the size bound sits just under the band. With the
+  instrument's width 30 % too large, every rule misses, and (d) reads the floored coefficient
+  as a bound.
+
+  Next: task 4, then task 5 (help, the manual's microstructure page, the skill's row, an
+  `_audit` row for the 1.645 one-sided cut, and the reader-output diff).
 
 - **2026-12-08** — (PR #2094) the probe and the real-data measurement ran, and the rule now waits
   on the maintainer. On a correct model, today's value ± esd already covers the truth about as often
