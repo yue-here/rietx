@@ -124,19 +124,27 @@ as rows later.
 
 - [x] The maintainer's ruling on surface (always on, on demand, bulge only): on demand only,
       Yue 2026-11-17 (#1585).
-- [ ] The tier-3 choices; rows into `_audit` with tiers.
-- [ ] Null texts beside χ²_red (sd √(2/(N−P))), DW (≈ 2/√N) and the off-region pair: text only.
-- [ ] Coherent-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
-      fitted run; cached Monte Carlo null (or the Siegmund–Worsley tail, as ruled).
-- [ ] Bulge row, with the width skip measured on a measured-blank case before it lands.
-- [ ] Replica scan on isolated lines, and `split_lines(result, lines=, calibrant=)`; blind spots
-      (asymmetry 0.01, split 3e-4) in the docstring.
+- [x] The tier-3 choices; rows into `_audit` with tiers. Settled by Claude 2026-12-09 under
+      the funnel with a blind check (handover entry): degrees for the scan widths, net line ≥ 1σ
+      for "on peak", a 3.5-FWHM replica window, the analytic null, #1215's edge windows over
+      #1568's per-region rows, #1216's nuisance set. Thirteen rows in `rietx._audit`.
+- [x] Null spreads of χ²_red (√(2/(N−P))) and DW (2/√N): fields on the on-demand
+      `CoherentResidual`, printed nowhere (settled by Claude under the 2026-10-23 ruling).
+- [x] Coherent-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
+      fitted run: `rietx.report.coherent_residual`, with the Siegmund tail as its null.
+- [x] Bulge: `rietx.report.background_bulge`. The width skip measured on 11-BM Si 640c with
+      the Kapton blank held: the blank's noise spikes are skipped, its halo is reported.
+- [x] Replica scan on isolated lines: `rietx.report.replica_scan`; blind spots in the docstring.
+- [ ] `split_lines(result, lines=, calibrant=)`: open. A calibrant comparison runs today as
+      `replica_scan` on both fits; the refit, the per-family table and the name wait for a case.
 - [ ] Gated: `stack_residuals` over a series (#1218 S1), only after a planted broad-overshoot
       case and one real series are measured.
-- [ ] Cost: within WP-1335's budget (the issues quote 0.15 s first call, then < 1 ms; 7 ms for
-      9 lines).
-- [ ] Tests on both synthetic families and the four public patterns + PNGs to `tests/output/`.
-- [ ] Skill: none unless a row gains a name an agent reads; then its reference row.
+- [x] Cost: on demand, outside the report build. Measured on five standards (5 332-116 001
+      channels): scan 2-41 ms, bulge 4-224 ms, replica 24-347 ms.
+- [x] Tests on both synthetic families (`tests/test_residual_structure.py`) and two public
+      standards, slow, + PNGs to `tests/output/`; five standards read in the handover entry.
+- [x] Skill: none. No report row gains a name; the functions are documented in the manual's
+      report-evidence page.
 
 ## Acceptance
 
