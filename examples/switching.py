@@ -118,7 +118,7 @@ def build() -> tuple[rx.PatternData, rx.Refinement]:
 
 
 def free_paths(ref: rx.Refinement) -> list[str]:
-    return [row.path for row in ref.parameters() if row.vary]
+    return [row.path for row in ref.parameters() if row.free]
 
 
 def gsas2_page(out: Path) -> None:
@@ -183,14 +183,22 @@ def topas_page(out: Path) -> None:
     assert model.format.name == "topas_inp"
     assert model.stated.data_files == ["refined.xye"]
     assert (model.stated.background_terms, model.stated.background_refined) == (6, True)
+    # topas.md: the flags are parsed onto model.stated; the structure leaves
+    # every parameter to the plan, and apply_ties sets the file's free set.
+    assert model.stated.phases[0].vary == {
+        "a": True, "b": True, "c": True, "al": False, "be": False, "ga": False,
+        "scale": True}
     cons = TopasConstraints()
     back = rx.Refinement(model.to_structure(scale="rietx", constraints=cons),
                          rx.Instrument.bragg_brentano(radiation="CuKa"))
+    assert not [row.path for row in back.parameters() if row.vary is not None]
     apply_ties(back, cons)
     assert free_paths(back)[:4] == [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.dof.0"]
-    # The oxygens' shared name came back as a tie: two of the three are not free.
-    assert OXYGENS[0] in free_paths(back) and not set(OXYGENS[1:]) & set(free_paths(back))
+    # The oxygens' shared name came back as a tie on the second and third.
+    rows = {row.path: row for row in back.parameters()}
+    assert rows[OXYGENS[0]].tie is None
+    assert all(rows[path].tie is not None for path in OXYGENS[1:])
     # One: the `LP_Factor(…)` the writer states is read, not an unread call (WP-1530).
     assert [d.code for d in model.diagnostics] == ["TOPAS_FEATURES_NOT_IMPORTED"]
     # topas.md quotes this message after the file's own path.
@@ -200,14 +208,18 @@ def topas_page(out: Path) -> None:
 
 
 def gsas_exp_page() -> None:
-    """The GSAS experiment file, read for its free set."""
+    """The GSAS experiment file, its flags parsed and left on the model."""
     model = rx.read_project_model(examples_dir() / "FAP.EXP")
     assert (model.format.name, model.stated.rwp, model.stated.rp) == ("gsas_exp", 0.1005, 0.0766)
     assert (model.stated.n_variables, model.stated.n_observations) == (28, 5750)
     assert model.stated.profile().refined_names == ("LX", "LY", "shft")
+    # gsas2.md: the flags are parsed onto model.stated, and the structure
+    # leaves every parameter to the plan.
+    assert [(a.refine_xyz, a.refine_u, a.refine_occupancy)
+            for a in model.stated.phases[0].atoms[:2]] == [(True, True, False)] * 2
     structure_only = rx.Refinement(model.to_structure(),
                                    rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert len(free_paths(structure_only)) == 21
+    assert [row.path for row in structure_only.parameters() if row.vary is not None] == []
     assert [d.code for d in model.diagnostics] == ["GSAS_EXP_BACKGROUND_NOT_CARRIED"]
     # gsas2.md quotes this message after the file's own path.
     assert model.diagnostics[0].message.endswith(
@@ -217,7 +229,7 @@ def gsas_exp_page() -> None:
 
 
 def fullprof_page(out: Path) -> None:
-    """One codeword for each free parameter, and the same free set read back."""
+    """One codeword for each free parameter, and the codewords read back."""
     structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
     phase = structure.phases[0]
     phase.cell.a.vary = phase.cell.c.vary = phase.scale.vary = True
@@ -229,10 +241,14 @@ def fullprof_page(out: Path) -> None:
 
     model = rx.read_project_model(path)
     ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
-    expected = [
-        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.biso",
-        "phases.0.atoms.6.dof.0", "phases.0.atoms.6.dof.1", "phases.0.atoms.6.dof.2"]
-    assert free_paths(ref) == expected
+    # fullprof.md: each codeword is decoded onto model.stated, and the
+    # structure leaves every parameter to the plan.
+    assert [row.path for row in ref.parameters() if row.vary is not None] == []
+    expected = {"a": True, "b": True, "c": True,
+                "alpha": False, "beta": False, "gamma": False}
+    stated = model.stated.phases[0]
+    assert {k: v.vary for k, v in stated.cell.items()} == expected
+    assert [k for k, v in stated.atoms[6].values.items() if v.vary] == ["z"]
 
     # fullprof.md: the reader also accepts b sharing a's codeword, by hand or
     # as FullProf rewrites it (b and gamma on a's).
@@ -241,9 +257,9 @@ def fullprof_page(out: Path) -> None:
         shared = out / "shared.pcr"
         shared.write_text(text.replace(PCR[-1][-1], codes), encoding="utf-8")
         model = rx.read_project_model(shared)
-        back = rx.Refinement(model.to_structure(),
-                             rx.Instrument.bragg_brentano(radiation="CuKa"))
-        assert free_paths(back) == expected
+        rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
+        cell = model.stated.phases[0].cell
+        assert {k: cell[k].vary for k in ("a", "b", "c")} == {"a": True, "b": True, "c": True}
 
 
 def main() -> None:

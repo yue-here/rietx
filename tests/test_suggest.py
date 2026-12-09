@@ -352,7 +352,7 @@ def _refinement(truth, free=("phases.*.scale", "instrument.background.*")):
     """A Refinement at the truth state (deep-copied by __init__) + the data."""
     structure, ins, data = truth
     r = rx.Refinement(structure, ins)
-    r.set_vary(["*"], False)
+    r.set_vary(["*"], None)
     for glob in free:
         r.set_vary([glob])
     return r, data
@@ -610,7 +610,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
     data = rx.PatternData(two_theta=tt.tolist(), intensity=counts.tolist())
 
     r = rx.Refinement(start(), ins)
-    r.set_vary(["*"], False)
+    r.set_vary(["*"], None)
     r.fit(data, mode="pawley", plan=RefinementPlan(
         stages=[Stage(name="background", turn_on=["instrument.background.*"])]))
     assert all(getattr(r.structure.phases[0], n).value == 0.0 for n in widths)

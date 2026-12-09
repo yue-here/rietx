@@ -202,12 +202,6 @@ def test_run_stage_honours_a_row_set_to_refine(data, verb_first):
     assert ("instrument.background.c0" in paths) is verb_first
 
 
-def test_set_vary_on_a_fixed_row_names_the_setting():
-    ref = _ref(zero_shift=False)
-    with pytest.raises(ValueError, match="refine setting"):
-        ref.set_vary("instrument.zero_shift", True)
-
-
 def test_a_package_hold_releases_a_row_set_to_refine_again(data):
     """Clause 9: the absent-phase hold takes the row for one stage; the next
     stage lifts it, and its own ``turn_off`` cannot fix it."""
@@ -251,3 +245,187 @@ def test_the_warm_refit_gate_counts_a_row_set_to_refine():
         rx.Stage("one", ["phases.*.scale"]),
         rx.Stage("two", ["instrument.zero_shift"], turn_off=["instrument.*"])]))
     assert "instrument.zero_shift" in frees
+
+
+# ------------------------------------------------- the verb (task A8, clause 5)
+ZERO = "instrument.zero_shift"
+
+
+def test_set_vary_writes_each_setting_on_the_model_and_the_last_call_wins():
+    ref = _ref()
+    assert ref.instrument.zero_shift.vary is None
+    assert ref.set_vary(ZERO, True) == [ZERO]
+    assert ref.instrument.zero_shift.vary is True
+    assert ZERO in ref.set_vary("instrument.*", False)
+    assert ref.set_vary("instrument.*", False) == [], "already as asked"
+    assert ref.instrument.zero_shift.vary is False
+    # a later literal replaces an earlier pattern, with no warning (D6 call 1)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ref.set_vary(ZERO, None) == [ZERO]
+    assert ref.instrument.zero_shift.vary is None
+    with pytest.raises(ValueError, match=r"vary=True .*False .*None"):
+        ref.set_vary(ZERO, 1)
+
+
+def test_a_dof_writes_through_to_the_coordinates_it_moves_one_dof_at_a_time():
+    """§ Rows that have no ``Parameter``: fixing one DOF does not fix the site."""
+    ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    assert ref.set_vary("phases.0.atoms.0.dof.1", False) == ["phases.0.atoms.0.dof.1"]
+    atom = ref.structure.phases[0].atoms[0]
+    assert (atom.x.vary, atom.y.vary, atom.z.vary) == (None, False, None)
+    # an (x, x, x) site: its one DOF moves all three coordinates
+    diag = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
+                         history=False)
+    diag.set_vary("phases.0.atoms.0.dof.0", True)
+    atom = diag.structure.phases[0].atoms[0]
+    assert (atom.x.vary, atom.y.vary, atom.z.vary) == (True, True, True)
+
+
+def test_two_dofs_sharing_a_source_are_both_returned():
+    """P -3's Stephens basis has one S_HKL moved by two DOFs (monomial 4), so a
+    setting written through one DOF changes the other's too, and the return
+    value names both (§ Rows that have no ``Parameter``)."""
+    from rietx.crystallography.stephens import S_NAMES, strain_basis
+    from rietx.crystallography.symmetry import resolve_group, rotation_matrices
+    from rietx.schemas.structure import StephensStrain
+
+    basis = strain_basis(rotation_matrices(resolve_group("P -3", None)))
+    sharing = [k for k in range(len(basis)) if basis[k][4] != 0]
+    assert len(sharing) == 2
+    cell = Cell(a=Parameter(value=5.0), b=Parameter(value=5.0), c=Parameter(value=7.0),
+                alpha=Parameter(value=90.0), beta=Parameter(value=90.0),
+                gamma=Parameter(value=120.0))
+    phase = Phase(name="trig", space_group="P -3", cell=cell,
+                  atoms=[Atom(label="O", species="O", x=Parameter(value=0.0),
+                              y=Parameter(value=0.0), z=Parameter(value=0.0))],
+                  microstrain=StephensStrain.isotropic(1000.0, cell))
+    ref = rx.Refinement(Structure(phases=[phase]),
+                        Instrument.debye_scherrer(wavelength=1.5406), history=False)
+    first = f"phases.0.microstrain.dof.{sharing[0]}"
+    second = f"phases.0.microstrain.dof.{sharing[1]}"
+    hits = ref.set_vary(first, False)
+    assert first in hits and second in hits
+    assert getattr(ref.structure.phases[0].microstrain, S_NAMES[4]).vary is False
+
+
+def test_a_coordinate_takes_a_setting_and_a_symmetry_tie_does_not():
+    """x, y, z are tied to their DOFs by the package's reparameterisation, so
+    they take a setting by name; a cubic ``b`` follows ``a`` by symmetry and
+    takes none (measured 2026-12-07: ``set_vary(x, True)`` returned ``[]``)."""
+    ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    hits = ref.set_vary("phases.0.atoms.0.x", True)
+    assert hits == ["phases.0.atoms.0.x", "phases.0.atoms.0.dof.0"]
+    assert ref.structure.phases[0].atoms[0].x.vary is True
+    cubic = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
+                          history=False)
+    with pytest.warns(UserWarning, match="follows phases.0.cell.a"):
+        assert cubic.set_vary("phases.0.cell.b", True) == []
+    assert cubic.structure.phases[0].cell.b.vary is None
+
+
+def test_hold_and_unhold_are_set_vary_false_and_none():
+    """D6 call 2: thin callers, kept until part B retires them."""
+    held, fixed = _ref(), _ref()
+    assert held.hold(ZERO) == fixed.set_vary(ZERO, False) == [ZERO]
+    assert held.instrument.zero_shift.vary is fixed.instrument.zero_shift.vary is False
+    assert held.unhold(ZERO) == fixed.set_vary(ZERO, None) == [ZERO]
+    assert held.instrument.zero_shift.vary is fixed.instrument.zero_shift.vary is None
+    # unhold matches fixed rows only, so a sweep leaves a row set True alone
+    held.set_vary("phases.0.scale", True)
+    held.unhold("phases.*")
+    assert held.structure.phases[0].scale.vary is True
+
+
+def test_unhold_still_withdraws_a_floating_origin():
+    from tests.test_floating_origin import _zno
+
+    ref = rx.Refinement(Structure(phases=[_zno()]),
+                        rx.Instrument.bragg_brentano(radiation="CuKa"), history=False)
+    ref.hold_floating_origin()
+    assert ref.structure.phases[0].floating_origin == "hold"
+    with pytest.raises(ValueError, match="floating origin"):
+        ref.set_vary("phases.0.atoms.0.dof.0", True)
+    assert ref.unhold("phases.0.atoms.0.dof.0") == ["phases.0.atoms.0.dof.0"]
+    assert ref.structure.phases[0].floating_origin is None
+
+
+def test_hold_still_refuses_a_row_a_rigid_body_places_and_the_body_takes_a_setting():
+    from tests.test_rigid_body import INS, Q_TRUE, body_structure
+
+    ref = rx.Refinement(body_structure(Q_TRUE), INS, history=False)
+    with pytest.raises(ValueError, match="placed by rigid body"):
+        ref.hold("phases.0.atoms.*.x")
+    # the rotation rows share the body's plain field (§ Rows that have no
+    # ``Parameter``), so the return names all three
+    hits = ref.set_vary("phases.0.rigid_bodies.0.rotation.0", False)
+    assert len(hits) == 3 and all(".rotation." in p for p in hits)
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is False
+
+
+def test_the_plan_keeps_its_free_set_when_a_row_returns_to_it(data):
+    """Clause 8: between fits the free state is the plan's.  ``None`` leaves a
+    row as the last stage left it; ``False`` fixes it now; a row only the
+    setting freed is not the plan's, so ``None`` leaves it fixed."""
+    ref = _ref()
+    ref.run_stage(data, rx.Stage("one", ["phases.*.scale"], max_iter=3), telemetry=False)
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.scale"].free and rows["phases.0.scale"].vary is None
+    ref.set_vary("phases.0.scale", None)
+    assert {r.path: r for r in ref.parameters()}["phases.0.scale"].free
+    ref.set_vary(ZERO, True)
+    assert {r.path: r for r in ref.parameters()}[ZERO].free
+    ref.set_vary(ZERO, None)
+    assert not {r.path: r for r in ref.parameters()}[ZERO].free
+    ref.set_vary("phases.0.scale", False)
+    ref.set_vary("phases.0.scale", None)
+    assert not {r.path: r for r in ref.parameters()}["phases.0.scale"].free
+
+
+def test_a_row_carries_its_setting_and_whether_it_is_free():
+    """D4(a), ruled: ``ParameterRow.vary`` is the setting, ``free`` the state."""
+    ref = _ref(zero_shift=True)
+    ref.set_vary("phases.0.scale", False)
+    rows = {r.path: r for r in ref.parameters()}
+    assert (rows[ZERO].vary, rows[ZERO].free) == (True, True)
+    assert (rows["phases.0.scale"].vary, rows["phases.0.scale"].free) == (False, False)
+    assert "refine setting" in rows["phases.0.scale"].held_because
+    lor = rows["phases.0.lor_size"]
+    assert (lor.vary, lor.free, lor.held_because) == (None, False, "")
+
+
+def test_a_checkout_restores_the_settings(data):
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    ref._ensure_history(data)
+    ref.set_vary(ZERO, False)
+    fixed = ref.history.head
+    ref.set_vary(ZERO, True)
+    ref.checkout(fixed)
+    assert ref.instrument.zero_shift.vary is False
+    assert {r.path: r for r in ref.parameters()}[ZERO].held
+
+
+def test_an_old_history_hold_reads_as_a_fixed_setting(data, tmp_path):
+    """D3: a state written before the setting kept its holds in a register;
+    a checkout writes each as ``False`` on the restored models."""
+    import json
+
+    log = tmp_path / "old.jsonl"
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins, history=log)
+    ref._ensure_history(data)
+    ref.set_values({"instrument.profile.w": 0.02})
+    lines = log.read_text(encoding="utf-8").splitlines()
+    record = json.loads(lines[-1])
+    record["node"]["state"]["holds"] = [ZERO]
+    record["node"]["state"]["instrument"]["zero_shift"]["vary"] = None
+    lines[-1] = json.dumps(record)
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    reopened = rx.Refinement.from_node(rx.RefinementTree.load(log), "head")
+    assert reopened.instrument.zero_shift.vary is False
+    row = {r.path: r for r in reopened.parameters()}[ZERO]
+    assert row.held and row.vary is False

@@ -125,7 +125,9 @@ class NodeAction(Base):
     after its ``turn_on``; for the closing stage of a plan that fixes, they are
     the model's paths the declared stages left fixed.
     ``held``/``unheld`` (WP-1435) are ``"set_hold"``'s, on that same pattern,
-    against :attr:`RefinementState.holds`.
+    against :attr:`RefinementState.holds`.  Nothing writes a ``"set_hold"``
+    node now: ``Refinement.hold`` writes the refine setting and records a
+    ``"set_vary"`` node (WP-2341).  An old one still reads and replays.
 
     ``lebail_cycles`` and ``lebail_tol`` keep the defaults of the stage a node
     without them ran (WP-1542): three cycles, no test.  The stage's own defaults
@@ -179,12 +181,10 @@ class NodeAction(Base):
     variables: dict[str, Parameter] = Field(default_factory=dict)
     removed_variables: list[str] = Field(default_factory=list)
     #: ``"set_hold"``'s own arguments (WP-1435), by the same rule as
-    #: ``ties``/``untied``: the paths this action held and released, with the
-    #: whole register on :attr:`RefinementState.holds`, which is what a
-    #: checkout restores.  Resolved paths rather than the globs the caller
-    #: typed, because that is what ``Refinement.hold`` matched and returned,
-    #: and a log replaying the glob against a later model would hold a
-    #: different set.
+    #: ``ties``/``untied``: the resolved paths the action held and released,
+    #: with the whole register on :attr:`RefinementState.holds`.  Read from
+    #: documents written before WP-2341, which moved the fix onto the models'
+    #: refine setting; nothing writes them now.
     held: list[str] = Field(default_factory=list)
     unheld: list[str] = Field(default_factory=list)
 
@@ -368,14 +368,10 @@ class RefinementState(Base):
     # ``apply_to_models`` writes values but not vary flags, so the free set has
     # to be carried alongside the models.
     free_paths: list[str] = Field(default_factory=list)
-    # Whether ``free_paths`` is a declaration (``set_vary``, a hold or tie edit,
-    # a stage) rather than "nothing declared yet", in which case the models'
-    # own ``vary`` flags are the free set.  A fact about the state, so it rides
-    # with it like ``ties`` and ``holds``: it cannot be read off the node's
-    # kind, since ``set_value``, ``edit_model``, ``set_variable`` and ``merge``
-    # snapshot the free set without declaring one.  A non-empty set is always a
-    # declaration; the flag only matters for an empty one.  Absent reads as
-    # "not declared", which is what every earlier document meant.
+    # Whether ``free_paths`` was a declaration, from before the refine setting
+    # rode on the models (WP-2341).  Read and ignored: the models' settings
+    # and the plan's free set now say everything it did, and nothing writes
+    # it.
     free_declared: bool = False
     two_theta_limits: tuple[float, float] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
@@ -393,12 +389,11 @@ class RefinementState(Base):
     # carry it would restore a state whose ties reference a parameter that no
     # longer exists.
     variables: dict[str, Parameter] = Field(default_factory=dict)
-    # Caller-declared holds (WP-1435), the paths a plan's ``turn_on`` may not
-    # free.  Carried for the reason ``ties`` is: a hold is not a property of
-    # the models, ``vary`` cannot express it (a plan replaces the vary flags),
-    # and a node that did not carry it would restore a state where the
-    # declaration had silently lapsed.  A hold that does not survive reopening
-    # a ``.rex`` is worse than no hold, being a promise that expires quietly.
+    # Caller-declared holds (WP-1435), from before the refine setting rode on
+    # the models (WP-2341, D3).  Nothing writes it now; a checkout or replay of
+    # a state that carries it writes each path's setting ``False`` on the
+    # restored models (``Refinement._settle_old_holds``), which is what the
+    # hold meant.
     holds: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")

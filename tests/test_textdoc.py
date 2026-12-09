@@ -245,12 +245,12 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
 
-    # and freeing it by hand is refused with the sentence that names the verb
+    # and the @ marker replaces the fix, as a later set_vary does (WP-2341):
+    # the annotation is read-only, and left as printed it states no opinion
     edited = _edit(text, "cell.a", "  cell.a @ " + f"{rows['phases.0.cell.a'].value}"
                    + "  held")
-    _, errors = _changes(edited, project)
-    assert errors and "cannot be freed" in errors[0].message
-    assert "unhold()" in errors[0].message
+    delta, errors = _changes(edited, project)
+    assert errors == [] and delta.vary == {"phases.0.cell.a": True}
 
 
 def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):

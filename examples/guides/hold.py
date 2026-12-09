@@ -33,8 +33,8 @@ for d in result.diagnostics:
 # The last stage converges on darwin and can stop on its iteration budget on
 # Linux CI (2026-10-17); the page quotes no status, and the hold is the claim.
 assert result.status in ("converged", "max_iter")
-assert held == ["phases.0.cell.a", "phases.0.cell.alpha", "phases.0.cell.b",
-                "phases.0.cell.beta", "phases.0.cell.c", "phases.0.cell.gamma"]
+# the space group ties b to a and fixes the angles, so only a and c take a setting
+assert held == ["phases.0.cell.a", "phases.0.cell.c"]
 assert ref.fitted_structure.phases[0].cell.a.value == 9.3717
 assert ref.fitted_structure.phases[0].cell.c.value == 6.8859
 # The plan ends at its last declared stage since WP-2222 (closing stage off by

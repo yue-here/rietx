@@ -44,6 +44,10 @@ SHORT = rx.RefinementPlan(stages=[
 #: with another parameter's state, which is why it cannot be an ``Entry.locked``
 #: flag and has to be recomputed each time the surface is read.
 #:
+#: ``free`` (WP-2341, D4(a)) is ``Entry.vary`` under its own name: whether the
+#: row is free in the working table now.  The row's ``vary`` is the refine
+#: setting the models carry, so the entry's free state needs a second name.
+#:
 #: ``body`` (WP-1805) names the rigid body writing a row, which outranks
 #: ``locked`` in ``held_because`` because its remedy differs — and is
 #: outranked by ``mode_fixed``, which force-fixes that remedy too.
@@ -56,7 +60,7 @@ SHORT = rx.RefinementPlan(stages=[
 #: ``rietx.help`` family that describes the path, which is a fact about the
 #: path's *shape* and so belongs to no single entry.
 DELIBERATE_EXTRAS = {"esd", "mode_fixed", "needs_held_cell", "help_key", "body",
-                     "origin_axis", "carried_by"}
+                     "origin_axis", "carried_by", "free"}
 
 
 @pytest.fixture(scope="module")
@@ -153,8 +157,8 @@ def test_parameters_merges_the_last_fits_esds(ref, pattern):
 def test_parameters_reflects_the_free_set_after_a_stage(ref, pattern):
     ref.fit(pattern, plan=SHORT)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.cell.a"].vary and rows["phases.0.scale"].vary
-    assert not rows["instrument.profile.w"].vary
+    assert rows["phases.0.cell.a"].free and rows["phases.0.scale"].free
+    assert not rows["instrument.profile.w"].free
 
 
 def test_lebail_mode_marks_the_dummy_atom_not_editable(ref, pattern):
@@ -229,7 +233,7 @@ def test_verbs_record_the_reserved_node_kinds(ref, pattern):
     # the free set and the value are in the recorded state, so a checkout
     # restores an edit exactly like it restores a stage
     node = ref.history[ref.history.order[-1]]
-    assert "instrument.profile.w" in node.state.free_paths
+    assert node.state.instrument.profile.w.vary is True   # the setting (WP-2341)
     assert node.state.instrument.profile.w.value == 0.02
 
 
@@ -302,29 +306,21 @@ def _declaring_only(path):
 
 
 def _free(ref):
-    return sorted(r.path for r in ref.parameters() if r.vary)
+    return sorted(r.path for r in ref.parameters() if r.free)
 
 
-#: ``Refinement.set_vary(path, False)`` fixes the working table only, while the
-#: model's ``vary=True`` frees the row again at the next build (WP-2341 A7,
-#: clause 3); task A8 makes the verb write the setting, and these pass again
-_A8_SET_VARY_WRITES_THE_SETTING = pytest.mark.xfail(
-    strict=True, reason="WP-2341 A8: set_vary does not yet write the model's setting")
-
-
-@_A8_SET_VARY_WRITES_THE_SETTING
 @pytest.mark.parametrize("also_free", [[], ["instrument.zero_shift"]],
                          ids=["the-last-free-path", "one-of-two"])
 def test_holding_a_model_declared_path_outlasts_the_next_set_vary(also_free):
-    """``set_vary(path, False)`` is a declaration, and an empty one is too.
+    """``set_vary(path, False)`` writes the setting, and it outlasts the next call.
 
-    The models' ``vary`` flags are the declaration only until the refinement
-    has one of its own.  Holding the *last* free path used to leave an empty
-    free set that read as "none declared yet", so the next table build went
-    back to the model flags: the row reported free again, and the next
-    ``set_vary`` folded it into the declared set, where ``run_stage`` refined
-    it.  The second case is the positive arm: with another path still free the
-    hold always held.
+    Holding the *last* free path used to leave an empty free set that read as
+    "none declared yet", so the next table build went back to the model flags:
+    the row reported free again, and the next ``set_vary`` folded it into the
+    declared set, where ``run_stage`` refined it.  The setting lives on the
+    model now (WP-2341), so there is no second reading to fall back to.  The
+    second case is the positive arm: with another path still free the hold
+    always held.
     """
     ref = rx.Refinement(*_declaring_only("phases.0.lor_size"), history=False)
     if also_free:
@@ -338,7 +334,6 @@ def test_holding_a_model_declared_path_outlasts_the_next_set_vary(also_free):
     assert _free(ref) == sorted(["phases.0.scale", *also_free])
 
 
-@_A8_SET_VARY_WRITES_THE_SETTING
 def test_a_stage_after_holding_the_last_free_path_leaves_it_held(pattern):
     ref = rx.Refinement(*_declaring_only("phases.0.lor_size"), history=False)
     ref.set_vary(["phases.0.lor_size"], False)
@@ -748,10 +743,13 @@ def test_a_fit_that_declares_no_hold_is_silent_and_unchanged(ref, pattern):
 
 
 def test_a_hold_marks_the_row_and_names_itself(ref):
+    """``hold`` writes the setting ``False`` (WP-2341), and the row says so."""
     ref.hold(CELL)
     row = {r.path: r for r in ref.parameters()}[CELL]
-    assert row.held and not row.refinable
-    assert "hold()" in row.held_because and "unhold()" in row.held_because
+    assert row.held and row.vary is False and not row.free
+    assert row.refinable, "set_vary(path, True) replaces the setting"
+    assert "refine setting" in row.held_because
+    assert "set_vary(path, None)" in row.held_because
 
 
 def test_the_reasons_a_caller_cannot_lift_outrank_a_hold(ref):
@@ -764,38 +762,38 @@ def test_the_reasons_a_caller_cannot_lift_outrank_a_hold(ref):
     """
     ref.hold("phases.0.cell.*")
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.cell.b"].held and rows["phases.0.cell.alpha"].held
+    # a tied or locked row takes no setting (WP-2341, clause 7)
+    assert rows["phases.0.cell.b"].vary is None and rows["phases.0.cell.alpha"].vary is None
     assert rows["phases.0.cell.b"].held_because.startswith("tied:")
     assert rows["phases.0.cell.alpha"].held_because.startswith("structurally fixed")
-    assert rows[CELL].held_because.startswith("held by this refinement")
-    # …and the refusal reads the table too, so it never gives advice that
-    # would not work: `unhold` gives a tied or locked row back no freer than
-    # it was, so those are declined with the symmetry's reason, never the
-    # hold's (the warning is WP-1951's; before it they declined in silence)
+    assert rows[CELL].held_because.startswith("fixed by its refine setting")
+    # …and the warnings read the table too, so they never give advice that
+    # would not work: those rows are declined with the symmetry's reason
     with pytest.warns(UserWarning, match="follows phases.0.cell.a") as caught:
         assert ref.set_vary("phases.0.cell.b", True) == []
     with pytest.warns(UserWarning, match="fixed by symmetry") as more:
         assert ref.set_vary("phases.0.cell.alpha", True) == []
     assert not any("unhold" in str(w.message) for w in [*caught, *more])
-    with pytest.raises(ValueError, match="held by this refinement"):
-        ref.set_vary(CELL, True)
+    # a later setting replaces the fix (D6, call 1)
+    assert ref.set_vary(CELL, True) == [CELL]
 
 
-def test_set_vary_refuses_a_held_path_and_sweeps_past_it(ref):
-    """A literal path is a claim, a pattern is a sweep.
+def test_a_later_set_vary_replaces_a_fix_by_pattern_or_literal(ref):
+    """The last call wins, for a pattern and a literal alike, with no warning
+    (WP-2341, D6 call 1, as in TOPAS, GSAS-II and FullProf)."""
+    import warnings
 
-    The rule ``ParameterTable.set_vary`` already applies to a wavelength the
-    free cell makes degenerate: turning a broad glob into an error is worse
-    than declining one row of it, while a named path that cannot be honoured
-    has to say so.
-    """
     ref.hold(CELL)
-    with pytest.raises(ValueError, match="held by this refinement"):
-        ref.set_vary(CELL, True)
-    assert ref.set_vary("phases.*.cell.*", True) == []
-    assert not {r.path: r for r in ref.parameters()}[CELL].vary
-    # holding does not block fixing, which a held row already is
-    assert CELL in ref.set_vary("phases.*.cell.*", False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ref.set_vary("phases.*.cell.*", True) == [CELL]
+        row = {r.path: r for r in ref.parameters()}[CELL]
+        assert row.vary is True and row.free
+        assert ref.set_vary(CELL, False) == [CELL]
+        assert ref.set_vary(CELL, None) == [CELL]
+        row = {r.path: r for r in ref.parameters()}[CELL]
+        assert row.vary is None and not row.free and not row.held
+        assert ref.set_vary(CELL, None) == [], "already as asked"
 
 
 def test_unhold_gives_it_back_fixed_rather_than_free(ref):
@@ -827,14 +825,16 @@ def test_a_checkout_restores_the_holds_the_node_had(ref, pattern):
     before = ref.history.head
     ref.hold(CELL)
     held_node = ref.history.head
-    assert ref.history[held_node].state.holds == [CELL]
+    # the setting rides on the snapshotted models (WP-2341), not a register
+    assert ref.history[held_node].state.holds == []
+    assert ref.history[held_node].state.structure.phases[0].cell.a.vary is False
 
     ref.checkout(before)
-    assert ref._user_holds == set()
+    assert ref.structure.phases[0].cell.a.vary is None
     assert not {r.path: r for r in ref.parameters()}[CELL].held
 
     ref.checkout(held_node)
-    assert ref._user_holds == {CELL}
+    assert ref.structure.phases[0].cell.a.vary is False
     assert {r.path: r for r in ref.parameters()}[CELL].held
 
 
@@ -852,35 +852,38 @@ def test_a_hold_records_a_node_that_renders_the_call_that_made_it(ref, pattern):
     ref.fit(pattern, plan=SHORT)
     ref.hold(CELL)
     action = ref.history[ref.history.head].action
-    assert action.kind == "set_hold" and action.held == [CELL]
-    assert action.api_call() == f"ref.hold({[CELL]!r})"
+    # hold is a thin caller of set_vary now (WP-2341, D6), so its node is one
+    assert action.kind == "set_vary" and action.turn_off == [CELL]
+    assert action.api_call() == f"ref.set_vary({[CELL]!r}, False)"
     ref.unhold(CELL)
     action = ref.history[ref.history.head].action
-    assert action.unheld == [CELL]
-    assert action.api_call() == f"ref.unhold({[CELL]!r})"
+    assert action.unset == [CELL]
+    assert action.api_call() == f"ref.set_vary({[CELL]!r}, None)"
 
 
 def test_a_branch_inherits_the_declarations_it_is_rivalling_under(ref, pattern):
     ref.fit(pattern, plan=SHORT)
     ref.hold(CELL)
     rival = ref.branch()
-    assert rival._user_holds == {CELL}
+    assert rival.structure.phases[0].cell.a.vary is False
     assert {r.path: r for r in rival.parameters()}[CELL].held
 
 
-def test_a_hold_on_a_path_an_edit_removed_is_kept_and_said_out_loud(ref):
-    """Opposite of a tie, which is dropped.
+def test_a_fix_on_an_atom_an_edit_removed_goes_with_it(ref):
+    """The setting rides on the atom's own parameter (WP-2341), so an edit that
+    removes the atom removes the fix, and no other atom inherits it by number.
+    A checkout back to the node before the edit restores both."""
+    import warnings
 
-    A tie describes a relation, so one whose model is gone is stale and goes.
-    A hold forbids, so there is nothing in it to go stale — and dropping it at
-    an edit is the one way a declaration could lapse in silence.
-    """
+    before = ref.structure.model_copy(deep=True)
     ref.hold("phases.0.atoms.1.biso")
     thinner = ref.structure.model_copy(deep=True)
     del thinner.phases[0].atoms[1]
-    with pytest.warns(UserWarning, match="hold nothing here"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         ref.edit(structure=thinner)
-    assert ref._user_holds == {"phases.0.atoms.1.biso"}, "kept, for a checkout back"
+    assert all(a.biso.vary is not False for a in ref.structure.phases[0].atoms)
+    assert len(before.phases[0].atoms) == len(thinner.phases[0].atoms) + 1
 
 
 def test_hold_without_history_still_edits():
@@ -1308,7 +1311,7 @@ def test_a_glob_verb_commits_before_it_warns():
         warnings.simplefilter("error")
         with pytest.raises(UserWarning, match="phases.0.cel"):
             ref.hold(["phases.0.cell.*", "phases.0.cel.*"])
-    assert "phases.0.cell.a" in ref._user_holds
+    assert ref.structure.phases[0].cell.a.vary is False
 
 
 def test_tie_equal_refuses_an_unknown_literal_as_its_siblings_do():

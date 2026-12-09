@@ -190,13 +190,13 @@ There is no writer for a `.gpx`.
 ### A GSAS experiment file
 
 GSAS's `.EXP` states a whole experiment, including which parameters the run freed.
-`read_project_model` opens one:
+`read_project_model` opens one.
+The reader parses each atom's refine flags and keeps them on `model.stated`, and the structure it builds leaves every parameter to the plan (`vary=None`):
 
 <!-- api-doc: no-exec — reads FAP.EXP from the working directory; examples/switching.py reads the shipped copy and asserts the output -->
 ```python
 model = rx.read_project_model("FAP.EXP")
 ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
-free = [row.path for row in ref.parameters() if row.vary]
 ```
 
 ```text
@@ -206,14 +206,17 @@ free = [row.path for row in ref.parameters() if row.vary]
 (28, 5750)
 >>> model.stated.profile().refined_names
 ('LX', 'LY', 'shft')
->>> len(free)
-21
+>>> atom = model.stated.phases[0].atoms[0]
+>>> atom.refine_xyz, atom.refine_u, atom.refine_occupancy
+(True, True, False)
+>>> [row.path for row in ref.parameters() if row.vary is not None]
+[]
 >>> for d in model.diagnostics: print(d.code, "|", d.message)
 GSAS_EXP_BACKGROUND_NOT_CARRIED | FAP.EXP: histogram 1 fitted GSAS background function 5 (reciprocal expansion in Q², for low-angle air scatter) with 3 terms. The coefficients are on model.histograms[...].background.
 ```
 
-The structure carries 21 of the 28 variables: 2 cell parameters, 12 coordinate directions and 7 displacement parameters.
-The other seven are the histogram's scale, three background terms and three profile terms, which belong to the instrument and the pattern.
+Seven of the 28 variables belong to the instrument and the pattern: the histogram's scale, three background terms and three profile terms.
+The rest are on the structure, and a plan decides which of them a rietx fit refines.
 The read reports the background function it did not carry, with its terms, so that you can set an equivalent background.
 
 GSAS's profile coefficients are in centidegrees, and `GsasProfileTerm.degrees` gives them in degrees.

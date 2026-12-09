@@ -483,6 +483,10 @@ def _moment_ties(structure, moments, symbols, out: TopasConstraints) -> None:
                                          float(d[2] - d0[2]), (name,)))
 
 
+_SITE_SOURCE = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
+_SITE_DOF = re.compile(r"^phases\.\d+\.atoms\.\d+\.(dof|adp)\.\d+$")
+
+
 def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
     """Declare ``constraints`` on ``refinement``: the free set, then each tie.
 
@@ -494,11 +498,20 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
     """
     rows = {r.path: r for r in refinement.parameters()}
 
-    def usable(path, freeing=False):
+    def site_source(path, row):
+        # x, y, z and U^ij are tied to their own site's DOFs, a
+        # reparameterisation that takes the setting (WP-2341, § Rows that have
+        # no Parameter); a symmetry or caller tie does not
+        atom = _SITE_SOURCE.match(path)
+        return (atom is not None and not row.locked and row.tie.terms
+                and all(_SITE_DOF.match(src) and src.startswith(atom[1] + ".")
+                        for src, _ in row.tie.terms))
+
+    def usable(path, freeing=False, setting=False):
         row = rows.get(path)
         if row is None:
             constraints.skipped.append(f"{path}: not applied, the model has no such parameter")
-        elif row.tie is not None:
+        elif row.tie is not None and not (setting and site_source(path, row)):
             constraints.skipped.append(f"{path}: not applied, already tied (symmetry or an "
                                        f"earlier tie)")
         elif row.locked:
@@ -515,12 +528,12 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
 
     for vary in (True, False):
         want = [p for p, v in constraints.free.items()
-                if bool(v) is vary and usable(p, freeing=vary)]
+                if bool(v) is vary and usable(p, freeing=vary, setting=True)]
         if want:
             changed = set(refinement.set_vary(want, vary))
             for p in want:
                 row = rows[p]
-                if p not in changed and bool(row.vary) is not vary:
+                if p not in changed and row.vary is not vary:
                     constraints.skipped.append(
                         f"{p}: set_vary({'free' if vary else 'hold'}) declined it")
     tied = []

@@ -278,7 +278,9 @@ The [report](../concepts/report.md) says where the pattern is misfit and what th
 ### Reading an `.inp`
 
 `read_project_model` opens a TOPAS `.inp` by its content, whatever its extension.
-The structure comes with the file's refine flags and its constraints:
+The reader parses the file's refine flags and keeps them on `model.stated`, each phase's and each site's under `vary`.
+The structure it builds leaves every parameter to the plan (`vary=None`).
+`apply_ties` then sets each parameter the file refines to refine, and declares the file's ties:
 
 <!-- api-doc: no-exec — needs a refined.inp on disk; examples/switching.py writes one, runs this and asserts the output -->
 ```python
@@ -300,7 +302,9 @@ apply_ties(ref, cons)
 ['refined.xye']
 >>> model.stated.background_terms, model.stated.background_refined
 (6, True)
->>> [r.path for r in ref.parameters() if r.vary][:4]
+>>> model.stated.phases[0].vary
+{'a': True, 'b': True, 'c': True, 'al': False, 'be': False, 'ga': False, 'scale': True}
+>>> [r.path for r in ref.parameters() if r.free][:4]
 ['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.dof.0']
 ```
 

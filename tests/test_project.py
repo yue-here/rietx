@@ -85,10 +85,11 @@ def fitted_project(tmp_path_factory, pattern_file):
 def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
     """A promise that expires on reopen is worse than no promise (WP-1435).
 
-    The register rides on the history node rather than in ``project.json``,
-    which is the split working as designed: a hold is model state, the
-    document holds settings, and the head *is* the working state. So the
-    assertion is on what the reopened refinement enforces, not on a field.
+    The fix rides on the model in the history node rather than in
+    ``project.json`` (WP-2341), which is the split working as designed: a hold
+    is model state, the document holds settings, and the head *is* the
+    working state. So the assertion is on what the reopened refinement
+    enforces, not on a field.
     """
     project = _create(tmp_path / "held.rex", pattern_file)
     assert project.refinement.hold("phases.0.cell.a") == ["phases.0.cell.a"]
@@ -96,7 +97,7 @@ def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
 
     reopened = rx.Project.open(project.path)
     row = {r.path: r for r in reopened.refinement.parameters()}["phases.0.cell.a"]
-    assert row.held and not row.refinable
+    assert row.held and row.vary is False and not row.free
 
     # and it is still enforced, not merely remembered
     result = reopened.fit(plan=SHORT)
@@ -919,7 +920,9 @@ def test_an_unrun_edit_is_in_the_log_before_any_save(tmp_path, pattern_file):
     assert [n.action.kind for n in reopened.history.nodes.values()] == \
            ["root", "set_vary", "set_value"]
     assert reopened.refinement.fitted_structure.phases[0].cell.a.value == 4.16
-    assert "instrument.zero_shift" in reopened.refinement._free_paths
+    # the setting rides on the model in the node (WP-2341)
+    row = {r.path: r for r in reopened.refinement.parameters()}["instrument.zero_shift"]
+    assert row.vary is True and row.free
 
 
 def test_reopen_mid_history_resumes_at_head(fitted_project, pattern):

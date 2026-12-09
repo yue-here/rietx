@@ -4973,7 +4973,7 @@ def _flags_misstate_the_table(structure: Structure) -> bool:
             (src, coeff), *rest = row.tie.terms or (("", 0.0),)
             own = (not rest and coeff == 1.0 and src not in plain
                    and followers[src] == 1)
-        if moving != param.vary or (moving and not own):
+        if moving != (param.vary is True) or (moving and not own):
             return True
     return False
 

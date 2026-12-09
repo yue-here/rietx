@@ -4104,26 +4104,6 @@ _MAGNETIC_CASES = {
 }
 
 
-def _hold_unset(model):
-    """Fix every setting a hand-built model leaves to the plan (``vary=None``).
-
-    A default is now ``None``, left to the plan (WP-2341), which the writer's
-    table reads as free; these fixtures stand for a model whose unnamed
-    parameters are held."""
-    from pydantic import BaseModel
-
-    if isinstance(model, rx.Parameter):
-        if model.vary is None:
-            model.vary = False
-    elif isinstance(model, BaseModel):
-        for name in type(model).model_fields:
-            _hold_unset(getattr(model, name))
-    elif isinstance(model, (list, tuple)):
-        for item in model:
-            _hold_unset(item)
-    return model
-
-
 def _magnetic_phase(case, moment=(2.08, -2.07, 2.52), *, vary=True, g=None,
                     species="Fe3+", ion=None):
     bns, sg, (a, b, c, al, be, ga) = _MAGNETIC_CASES[case]
@@ -4138,8 +4118,8 @@ def _magnetic_phase(case, moment=(2.08, -2.07, 2.52), *, vary=True, g=None,
                                               vary=vary))
     o = rx.Atom(label="O1", species="O2-", x=rx.Parameter(value=0.31),
                 y=rx.Parameter(value=0.07), z=rx.Parameter(value=0.19))
-    return _hold_unset(rx.Phase(name=f"Fe_{case}", space_group=sg, cell=cell,
-                                atoms=[fe, o], magnetic_symmetry=bns))
+    return rx.Phase(name=f"Fe_{case}", space_group=sg, cell=cell,
+                    atoms=[fe, o], magnetic_symmetry=bns)
 
 
 def _round_trip(structure, tmp_path, diagnostics=None):

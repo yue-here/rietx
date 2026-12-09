@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,12 @@ INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
 @pytest.fixture(scope="module")
 def pbso4() -> Phase:
     return to_structure(read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")).phases[0]
+
+
+def _fixed(ref) -> set[str]:
+    """The rows the caller fixed by setting ``vary=False`` (WP-2341)."""
+    table = ref._working_table()
+    return {e.path for e in table.entries if table.held_by_setting(e.path)}
 
 
 def _moved(phase: Phase, label: str, **shift) -> Phase:
@@ -748,20 +755,22 @@ def _o5(pbso4) -> int:
 
 
 def test_a_hold_follows_its_direction_through_the_dof_renumbering(pbso4):
-    """O5 (Pnma 8d → 4c on y = ¼): DOFs x, y, z become x, z.  Held y is dropped and
-    said; held z follows to ``dof.1`` instead of freezing z by accident of its number."""
+    """O5 (Pnma 8d → 4c on y = ¼): DOFs x, y, z become x, z.  The fix rides on y and z
+    themselves (WP-2341), so y's is moot on the mirror and z's reads ``dof.1`` with
+    nothing renumbered, instead of freezing z by accident of its number."""
     j = _o5(pbso4)
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=False)
     ref.hold([f"{site}.dof.1", f"{site}.dof.2"])         # y and z on the general position
     ref.set_values({f"{site}.dof.1": 0.2501 - pbso4.atoms[j].y.value})   # y → 0.2501
     assert _y(ref.structure, "O5") == 0.25
-    assert ref._user_holds == {f"{site}.dof.1"}          # was dof.2: z
+    assert _fixed(ref) == {f"{site}.dof.1"}          # was dof.2: z
     rows = {r.path: r for r in ref.parameters()}
     assert rows[f"{site}.dof.1"].held_because and not rows[f"{site}.dof.0"].held_because
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
-    assert f"the hold on {site}.dof.1 was dropped" in d.message
-    assert f"the hold on {site}.dof.2 now reads {site}.dof.1" in d.message
+    assert "Constraints:" not in d.message
+    atom = ref.structure.phases[0].atoms[j]
+    assert (atom.y.vary, atom.z.vary, atom.x.vary) == (False, False, None)
 
 
 def test_a_tie_on_a_renumbered_dof_follows_it_or_is_dropped(pbso4):
@@ -788,7 +797,12 @@ def test_a_tie_on_the_direction_the_position_fixes_is_dropped_and_said(pbso4):
 
 
 def test_a_stored_history_carries_its_holds_through_the_merge(tmp_path, pbso4, pattern):
-    """The load route: a node recorded with a hold on z, its site stored off the mirror."""
+    """The load route: a node recorded with a hold on z, its site stored off the mirror.
+
+    A hold now writes z's setting on the stored models (WP-2341), which no
+    renumbering touches.  A document written before that carries the hold as a
+    path on the node's state (``RefinementState.holds``), and that path still
+    follows z."""
     j = _o5(pbso4)
     site = f"phases.0.atoms.{j}"
     path = tmp_path / "held.jsonl"
@@ -800,11 +814,14 @@ def test_a_stored_history_carries_its_holds_through_the_merge(tmp_path, pbso4, p
         doc = json.loads(line)
         if doc.get("node") is not None:
             doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
+            doc["node"]["state"]["holds"] = [f"{site}.dof.2"]       # as an old document
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     tree = RefinementTree.load(path)
     holds = {h for nid in tree.order for h in tree[nid].state.holds}
     assert holds == {f"{site}.dof.1"}
+    atom = tree[tree.order[-1]].state.structure.phases[0].atoms[j]
+    assert atom.y.value == 0.25 and atom.z.vary is False
 
 
 def _shared_site(occ_fe: float, occ_mn: float) -> Structure:
@@ -922,7 +939,7 @@ def test_a_branch_and_a_trial_carry_the_constraints_through_their_own_merge(pbso
     for make in (lambda r: r._trial(record=False), lambda r: r._trial()):
         other = make(ref)
         assert _y(other.structure, "O5") == 0.25
-        assert other._user_holds == set()                # y is fixed on the mirror
+        assert _fixed(other) == set()                # y is fixed on the mirror
         assert list(other._ties) == [f"{site}.dof.1"]    # z is dof.1 there
         assert other._ties[f"{site}.dof.1"].sources == [f"{site}.dof.0"]
         assert _z_dofs(other, j) == [1]
@@ -948,7 +965,7 @@ def test_an_edit_reads_the_old_numbering_off_the_current_model_not_the_candidate
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[j].y.value = 0.2502
     ref.edit(structure=candidate)
-    assert ref._user_holds == {f"{site}.dof.1"}
+    assert _fixed(ref) == {f"{site}.dof.1"}
     assert not any("dropped" in d.message for d in ref._twin_findings)
 
 
@@ -959,11 +976,12 @@ def test_a_site_that_becomes_special_without_a_merge_carries_its_constraints(pbs
     ref, j, site = _o5_state(pbso4)
     ref.hold([f"{site}.dof.1", f"{site}.dof.2"])
     ref.set_values({f"{site}.dof.1": y - pbso4.atoms[j].y.value})
-    assert ref._user_holds == {f"{site}.dof.1"}          # z, renumbered; y's hold dropped
+    assert _fixed(ref) == {f"{site}.dof.1"}          # z, renumbered; y's fix is moot
     assert _z_dofs(ref, j) == [1]
     said = [d for d in ref._twin_findings
             if d.code in ("SITE_TWINS_MERGED", "SITE_DOFS_RENUMBERED")]
-    assert said and any("dropped" in d.message for d in said)
+    # the fix rides on y and z (WP-2341), so no constraint moved and none is named
+    assert not any("Constraints:" in d.message for d in said)
 
 
 def test_a_loaded_history_keeps_the_constraints_note_when_only_later_nodes_hold_it(
@@ -979,13 +997,19 @@ def test_a_loaded_history_keeps_the_constraints_note_when_only_later_nodes_hold_
     for line in path.read_text(encoding="utf-8").splitlines():
         doc = json.loads(line)
         if doc.get("node") is not None:
-            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
+            atom = doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]
+            atom["y"]["value"] = 0.2501
+            if atom["y"]["vary"] is False:     # held: as an old document stored it
+                doc["node"]["state"]["holds"] = [f"{site}.dof.1"]
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     found: list = []
     RefinementTree.load(path, diagnostics=found)
     (d,) = [d for d in found if d.code == "SITE_TWINS_MERGED" and d.where == [site]]
-    assert f"Constraints: the hold on {site}.dof.1 was dropped" in d.message
+    assert "Constraints: " in d.message
+    assert f"the hold on {site}.dof.1 was dropped" in d.message
+    # the hold itself is a set_vary node now (WP-2341), its turn_off on y
+    assert f"the recorded set_vary's turn_off on {site}.dof.1 was dropped" in d.message
     assert d.message.count("Constraints:") == 1
 
 
@@ -1086,7 +1110,7 @@ def test_every_route_keeps_a_hold_on_z_and_a_tie_to_it_on_z(pbso4, route):
     ref.tie(f"{site}.dof.0", f"{site}.dof.2")            # x follows z
     out = route(ref, j, site, pbso4.atoms[j].y.value)
     (k,) = _z_dofs(out, j)
-    assert out._user_holds == {f"{site}.dof.{k}"}
+    assert _fixed(out) == {f"{site}.dof.{k}"}
     assert [s for s, _ in out._ties[f"{site}.dof.0"].terms] == [f"{site}.dof.{k}"]
 
 
@@ -1194,7 +1218,7 @@ def test_a_shift_of_atom_indices_puts_the_findings_at_the_sites_new_path(pbso4, 
     ref.edit(structure=candidate)
     new_site = f"phases.0.atoms.{j + shift}"
     (k,) = _z_dofs(ref, j + shift)
-    assert ref._user_holds == {f"{new_site}.dof.{k}"}
+    assert _fixed(ref) == {f"{new_site}.dof.{k}"}
     assert [src for src, _ in ref._ties[f"{new_site}.dof.0"].terms] == [f"{new_site}.dof.{k}"]
     findings = [d for d in ref._twin_findings]
     (merged,) = [d for d in findings if d.code == "SITE_TWINS_MERGED"]
@@ -1218,15 +1242,18 @@ def test_a_site_further_than_the_reach_from_every_hexagonal_special_position_is_
 
 
 def test_a_site_that_loses_its_symmetry_says_so_in_its_own_words(pbso4):
-    """O5 on the mirror (DOFs x, z), z held; an edit moves it off to y = 0.30: the
-    hold follows z to ``dof.2`` and the message does not say the site gained anything."""
+    """O5 on the mirror (DOFs x, z), z freed by a stage and then held; an edit moves it
+    off to y = 0.30: the hold follows z to ``dof.2`` (it rides on z, WP-2341), the
+    plan's free path is renumbered, and the message does not say the site gained
+    anything."""
     ref, j, site = _o5_state(pbso4)
     ref.set_values({f"{site}.dof.1": 0.25 - pbso4.atoms[j].y.value})
     ref.hold([f"{site}.dof.1"])
+    ref._free_paths = [f"{site}.dof.1"]                  # as a stage that freed z leaves it
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[j].y.value = 0.30
     ref.edit(structure=candidate)
-    assert ref._user_holds == {f"{site}.dof.2"}
+    assert _fixed(ref) == {f"{site}.dof.2"}
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_DOFS_RENUMBERED"]
     assert "gained" not in d.message and f"{site}.dof.2" in d.message
 
@@ -1358,9 +1385,11 @@ _COUPLED = [
 
 
 def _onto_coupled(group, cell, y_of_x, hold: list[int], *, free: list[int] = (),
-                  tie: tuple[int, int] | None = None):
+                  plan_free: list[int] = (), tie: tuple[int, int] | None = None):
     """A general site moved within the reach of the coupled position, as ``set_values``
-    moves one; ``hold``, ``free`` and ``tie`` name DOFs on the general position."""
+    moves one; ``hold``, ``free``, ``plan_free`` and ``tie`` name DOFs on the general
+    position.  ``free`` sets them to refine; ``plan_free`` leaves them in the plan's
+    free set, as a stage that freed them does (``Refinement._free_paths``)."""
     x, z = 0.17, 0.0705
     ref = rx.Refinement(Structure(phases=[_phase(group, cell, (x, 0.29, z))]),
                         INSTRUMENT, history=False)
@@ -1369,6 +1398,8 @@ def _onto_coupled(group, cell, y_of_x, hold: list[int], *, free: list[int] = (),
         ref.hold([f"{site}.dof.{k}" for k in hold])
     if free:
         ref.set_vary([f"{site}.dof.{k}" for k in free], True)
+    if plan_free:
+        ref._free_paths = [f"{site}.dof.{k}" for k in plan_free]
     if tie is not None:
         ref.tie(f"{site}.dof.{tie[0]}", f"{site}.dof.{tie[1]}")
     ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 2e-4 - 0.29})
@@ -1398,20 +1429,32 @@ def test_a_hold_on_a_coordinate_the_position_couples_holds_the_coupled_direction
     assert len(basis) == 2
     want = {f"{site}.dof.{k}" for k, v in enumerate(basis)
             if any(v[c] != 0 for c in held)}
-    assert ref._user_holds == want
+    assert _fixed(ref) == want
     rows = {r.path: r for r in ref.parameters()}
     assert all(bool(rows[p].held_because) == (p in want) for p in rows if ".dof." in p)
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
-    assert "was dropped" not in d.message
-    if held != [2]:
-        assert "the special position couples x and y" in d.message
+    # the fix rides on x, y and z (WP-2341): the coupled direction reads it off its
+    # sources, so nothing is renumbered and the merge names no constraint
+    assert "Constraints:" not in d.message
+
+
+@pytest.mark.parametrize("hold, free, setting", [
+    ([], [0], True), ([], [0, 1], True), ([1], [0], False)])
+def test_a_setting_reaches_the_coupled_direction_from_its_sources(hold, free, setting):
+    """WP-2341's rule for a derived row: the coupled direction is fixed when x or y is
+    fixed, set to refine when either is set to refine and neither is fixed."""
+    group, cell, y_of_x, _ = _COUPLED[0]
+    ref, site = _onto_coupled(group, cell, y_of_x, hold, free=free)
+    assert len(_directions(ref)) == 2
+    assert ref._working_table().setting(f"{site}.dof.0") is setting
+    assert ref._working_table().setting(f"{site}.dof.1") is None        # z
 
 
 @pytest.mark.parametrize("free, frees_xy", [([0], False), ([0, 1], True)])
 def test_a_free_path_frees_the_coupled_direction_only_where_both_coordinates_were_free(
         free, frees_xy):
     group, cell, y_of_x, _ = _COUPLED[0]
-    ref, site = _onto_coupled(group, cell, y_of_x, [], free=free)
+    ref, site = _onto_coupled(group, cell, y_of_x, [], plan_free=free)
     assert (f"{site}.dof.0" in ref._free_paths) == frees_xy
     if not frees_xy:
         (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
@@ -1431,18 +1474,24 @@ def test_a_tie_on_a_coupled_coordinate_is_dropped_and_says_coupled():
 
 def test_a_hold_on_the_coupled_direction_holds_x_and_y_when_the_site_leaves_it():
     """The other direction: on (x, 2x, z) ``dof.0`` moves x and y together.  An edit
-    taking the site off the position must hold both, not drop the hold."""
+    taking the site off the position must hold both, not drop the hold.  The hold
+    wrote x and y's settings (WP-2341), so it needs no carrying; the plan's free set
+    on that direction does, and covers both."""
     group, cell, _, _ = _COUPLED[0]
     ref = rx.Refinement(Structure(phases=[_phase(group, cell, (0.17, 0.34, 0.0705))]),
                         INSTRUMENT, history=False)
     site = "phases.0.atoms.0"
     assert len(_directions(ref)) == 2
     ref.hold([f"{site}.dof.0"])
+    atom = ref.structure.phases[0].atoms[0]
+    assert (atom.x.vary, atom.y.vary, atom.z.vary) == (False, False, None)
+    ref._free_paths = [f"{site}.dof.0"]                # as a stage that freed it leaves it
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[0].y.value = 0.31
     ref.edit(structure=candidate)
     assert len(_directions(ref)) == 3
-    assert ref._user_holds == {f"{site}.dof.0", f"{site}.dof.1"}       # x and y, not z
+    assert _fixed(ref) == {f"{site}.dof.0", f"{site}.dof.1"}       # x and y, not z
+    assert ref._free_paths == [f"{site}.dof.0", f"{site}.dof.1"]
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_DOFS_RENUMBERED"]
     assert "no longer couples x and y" in d.message
 
@@ -1474,13 +1523,13 @@ def test_a_loaded_history_carries_its_recorded_actions_through_the_merge(
     acts = {tree[n].action.kind + str(i): tree[n].action for i, n in enumerate(tree.order)}
     stage = next(a for a in acts.values() if a.kind == "stage")
     assert stage.turn_on == ["phases.*.scale", f"{site}.dof.1"]       # z, renumbered
+    # the hold is the third set_vary node (WP-2341): its turn_off on z, renumbered
     set_vary = [a for a in acts.values() if a.kind == "set_vary"]
-    assert [a.turn_on for a in set_vary] == [[], []]                  # y: fixed on the mirror
-    assert [a.turn_off for a in set_vary] == [[], []]
+    assert [a.turn_on for a in set_vary] == [[], [], []]              # y: fixed on the mirror
+    assert [a.turn_off for a in set_vary] == [[], [], [f"{site}.dof.1"]]
     (set_value,) = [a for a in acts.values() if a.kind == "set_value"]
     assert set_value.values == {f"{site}.dof.1": 1e-4}
-    (set_hold,) = [a for a in acts.values() if a.kind == "set_hold"]
-    assert set_hold.held == [f"{site}.dof.1"]
+    assert not [a for a in acts.values() if a.kind == "set_hold"]
     (d,) = [d for d in found if d.code == "SITE_TWINS_MERGED"]
     assert f"the recorded stage's turn_on on {site}.dof.2 now reads {site}.dof.1" in d.message
     assert f"the recorded set_vary's turn_on on {site}.dof.1 was dropped" in d.message
@@ -1507,7 +1556,7 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
         inner = ref.fit
 
         def fit(*args, **kwargs):
-            seen[index] = (set(ref._user_holds), _y(ref.structure, "O5"), _z_dofs(ref, j),
+            seen[index] = (_fixed(ref), _y(ref.structure, "O5"), _z_dofs(ref, j),
                            [d.message for d in ref._twin_findings
                             if d.code == "SITE_TWINS_MERGED"])
             return inner(*args, **kwargs)
@@ -1521,8 +1570,7 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
     assert y == 0.25 and z == [1]
     assert holds == {f"{site}.dof.1"}                                 # z held, y fixed
     (message,) = messages
-    assert f"the hold on {site}.dof.2 now reads {site}.dof.1" in message
-    assert f"the hold on {site}.dof.1 was dropped" in message
+    assert "Constraints:" not in message          # the fix rides on y and z (WP-2341)
 
 
 def test_a_tie_through_a_scaled_dof_rescales_its_target_and_its_constant():
@@ -1702,13 +1750,15 @@ def test_an_edit_that_removes_an_atom_moves_each_constraint_onto_its_own_atom(pb
     candidate.phases[0].atoms = [a for a in candidate.phases[0].atoms if a.label != "O3"]
     with pytest.warns(UserWarning, match="no longer has") as caught:
         ref.edit(structure=candidate)
-    assert ref._user_holds == {"phases.0.atoms.2.biso"}                # O4, now atom 2
+    assert _fixed(ref) == {"phases.0.atoms.2.biso"}                # O4, now atom 2
     assert list(ref._ties) == ["phases.0.atoms.3.biso"]                # O5, now atom 3
     assert ref._ties["phases.0.atoms.3.biso"].sources == ["phases.0.atoms.1.biso"]
-    assert set(ref._free_paths) >= {f"phases.0.atoms.3.dof.{k}" for k in range(3)}
-    assert not [p for p in ref._free_paths if p.startswith("phases.0.atoms.4.")]
+    refined = set(ref._working_table().paths_with_setting(True))
+    assert refined >= {f"phases.0.atoms.3.dof.{k}" for k in range(3)}
+    assert not [p for p in refined if p.startswith("phases.0.atoms.4.")]
     (message,) = [str(w.message) for w in caught if "no longer has" in str(w.message)]
-    assert "the hold on phases.0.atoms.2.biso" in message
+    # O3's fix rode on O3 (WP-2341) and left with it, so only the tie is named
+    assert "the hold on" not in message
     assert "the tie phases.0.atoms.0.biso" in message
 
 
@@ -1798,14 +1848,16 @@ def test_a_hold_and_a_tie_on_an_adp_pattern_follow_it_onto_the_mirror(pbso4):
     assert _y(ref.structure, "O5") == 0.25
     (u13,) = _tied_to(ref, f"{site}.u13")
     assert _tied_to(ref, f"{site}.u12") == []                # zero on the mirror
-    assert ref._user_holds == {u13}
+    assert _fixed(ref) == {u13}
     assert [s for s, _ in ref._ties[f"{site}.adp.0"].terms] == [u13]
     rows = {r.path: r for r in ref.parameters()}
-    assert [p for p in rows if ".adp." in p and "hold()" in (rows[p].held_because or "")] \
-        == [u13]
+    assert [p for p in rows if ".adp." in p
+            and "refine setting" in (rows[p].held_because or "")] == [u13]
+    # the fix rides on U12 and U13 (WP-2341): nothing to renumber, nothing named
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
-    assert f"the hold on {site}.adp.3 was dropped" in d.message
-    assert f"the hold on {site}.adp.4 now reads {u13}" in d.message
+    assert "the hold on" not in d.message
+    atom = ref.structure.phases[0].atoms[j]
+    assert (atom.aniso.u12.vary, atom.aniso.u13.vary) == (False, False)
 
 
 def test_a_hold_on_u22_holds_the_adp_pattern_a_position_couples_it_into():
@@ -1823,7 +1875,22 @@ def test_a_hold_on_u22_holds_the_adp_pattern_a_position_couples_it_into():
     ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 2e-4 - 0.29})
     assert _multiplicity(ref.structure.phases[0], "X") == mult
     want = set(_tied_to(ref, f"{site}.u22"))
-    assert want and ref._user_holds == want
+    assert want and _fixed(ref) == want
+
+
+def test_a_free_path_on_u22_names_the_pattern_a_position_couples_it_into_in_uij():
+    """The same 12k merge with U22 and U12 in the plan's free set (as a stage that
+    freed them leaves it): the free path on U22 covers the coupled pattern, and the
+    message names the components in U^ij rather than in x, y, z."""
+    group, cell, y_of_x, mult = _COUPLED[0]
+    x, z = 0.17, 0.0705
+    phase = _with_tensor(_phase(group, cell, (x, 0.29, z)), "X")
+    ref = rx.Refinement(Structure(phases=[phase]), INSTRUMENT, history=False)
+    site = "phases.0.atoms.0"
+    assert _tied_to(ref, f"{site}.u12") == [f"{site}.adp.3"]
+    ref._free_paths = [f"{site}.adp.1", f"{site}.adp.3"]
+    ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 2e-4 - 0.29})
+    assert _multiplicity(ref.structure.phases[0], "X") == mult
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
     assert "in U11, U22, U33, U12, U13, U23" in d.message
     assert "x, y, z" not in d.message.split("Constraints:")[1]
@@ -1882,13 +1949,16 @@ def test_atom_moves_matches_phases_by_name():
 
 def test_an_edit_that_removes_a_phase_keeps_the_hold_on_the_phase_behind_it():
     """``Refinement.edit`` with phase A removed: a hold on B's cell follows B to
-    ``phases.0``, and a hold on A's is dropped and said, where before both stayed on
-    their numbers and B's cell refined."""
+    ``phases.0``, where before both stayed on their numbers and B's cell refined.  The
+    fix rides on each phase's own cell (WP-2341), so A's leaves with A and nothing is
+    left to name."""
     ref = rx.Refinement(_two_phases(), INSTRUMENT, history=False)
     ref.hold(["phases.0.cell.a", "phases.1.cell.a"])
-    with pytest.warns(UserWarning, match="the hold on phases.0.cell.a"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         ref.edit(structure=Structure(phases=[ref.structure.phases[1]]))
-    assert ref._user_holds == {"phases.0.cell.a"}
+    assert not [w for w in caught if "the hold on" in str(w.message)]
+    assert _fixed(ref) == {"phases.0.cell.a"}
     assert ref.structure.phases[0].name == "B"
 
 
