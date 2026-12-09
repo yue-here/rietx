@@ -208,12 +208,15 @@ class BackgroundBulge(Base):
 
     Built by :func:`~rietx.report.residual_structure.background_bulge`.
     ``features`` holds every stretch at least ``HUMP_MIN_WIDTH_MULT`` line
-    widths wide, largest share first; ``n_narrow`` counts the narrower ones
-    left out, which a measured blank's sharp lines are.
+    widths wide, largest share first; ``narrow`` holds the narrower ones,
+    in the same form, which a measured blank's noise spikes are.  The width
+    is the fitted line's, instrument and specimen together, so on a broad-
+    lined specimen a halo a few line widths wide lands in ``narrow``: it is
+    sorted there, never dropped.
     """
 
     features: list[BulgeFeature] = Field(default_factory=list)
-    n_narrow: int = 0
+    narrow: list[BulgeFeature] = Field(default_factory=list)
 
 
 class ReplicaLine(Base):
@@ -230,7 +233,9 @@ class ReplicaLine(Base):
     delta_chi2: float
     #: Monte Carlo p value of ``delta_chi2`` under white noise through the same design
     p_value: float
-    #: Benjamini-Hochberg q over the pattern's lines
+    #: Benjamini-Hochberg q over the pattern's lines; it cannot fall below
+    #: L/(NULL_DRAWS + 1) for L lines, the Monte Carlo's resolution, so a lone
+    #: strongest line on a pattern of 21 or more lines never reads q < 0.01
     q_value: float
     #: the copy's offset, degrees 2θ (positive: on the high-angle side)
     delta_deg: float
@@ -485,8 +490,8 @@ def background_bulge(result) -> BackgroundBulge:
     hull is one feature: its highest excess as a percent of the hull there,
     its full width at half that excess, and its counts as a share of the
     background's.  A feature narrower than ``HUMP_MIN_WIDTH_MULT`` times the
-    FWHM of the nearest line is counted in ``n_narrow`` and left out, so a
-    measured blank's counting noise does not read as a bulge.  A result
+    FWHM of the nearest line goes to ``narrow`` instead, so a measured
+    blank's counting noise does not read as a bulge.  A result
     with no ticks has no line width to compare, so every feature is kept.
 
     A shape fact about the fitted curve, with no null: a broad hump the
@@ -495,10 +500,10 @@ def background_bulge(result) -> BackgroundBulge:
     features are part of that curve and read here too: on 11-BM Si 640c with
     the empty Kapton capillary held, the halo at 5.1° reads 184 % above the
     hull and 0.59° wide, about sixty line widths, while five spikes of the
-    blank's noise, 0.001-0.004° wide, are counted narrow (WP-2074).  One
+    blank's noise, 0.001-0.004° wide, go to ``narrow`` (WP-2074).  One
     blind spot: a feature is read from its stretch's highest point, so a
     sharp line sitting on a broad hump takes the reading, and a tall one
-    hides the hump as narrow (a 30-count halo under a 100-count line reads
+    puts the hump in ``narrow`` (a 30-count halo under a 100-count line reads
     no feature; WP-2074 keeps the fix open).  Raises
     where the result carries no background curve.
     """
@@ -514,7 +519,7 @@ def background_bulge(result) -> BackgroundBulge:
                              for v in (getattr(result, "ticks", None) or {}).values()])
              if getattr(result, "ticks", None) else np.array([]))
     total = float(bkg.sum())
-    feats, narrow = [], 0
+    feats, narrow = [], []
     for a, b in zip(hull_idx[:-1], hull_idx[1:]):
         if b - a < 2:
             continue
@@ -531,15 +536,17 @@ def background_bulge(result) -> BackgroundBulge:
             hi += 1
         width = float(tt[a + hi] - tt[a + lo])
         fwhm = _fwhm_near(tt, net, ticks, float(tt[a + k]))
-        if fwhm is not None and width < HUMP_MIN_WIDTH_MULT * fwhm:
-            narrow += 1
-            continue
-        feats.append(BulgeFeature(
+        feature = BulgeFeature(
             two_theta=float(tt[a + k]), height_percent=100.0 * top / float(hull[a + k]),
             width_deg=width,
-            share_of_background=float(seg.sum() / total) if total > 0 else 0.0))
+            share_of_background=float(seg.sum() / total) if total > 0 else 0.0)
+        if fwhm is not None and width < HUMP_MIN_WIDTH_MULT * fwhm:
+            narrow.append(feature)
+        else:
+            feats.append(feature)
     feats.sort(key=lambda f: -f.share_of_background)
-    return BackgroundBulge(features=feats, n_narrow=narrow)
+    narrow.sort(key=lambda f: -f.share_of_background)
+    return BackgroundBulge(features=feats, narrow=narrow)
 
 
 # -- the replica scan --------------------------------------------------------

@@ -251,7 +251,7 @@ def test_a_measured_blanks_sharp_line_is_not_a_bulge():
     halo = 30.0 * np.exp(-0.5 * ((tt - 20.0) / 3.0) ** 2)
     blank = level + sharp + halo
     b = background_bulge(_result(tt, blank + net, blank + net, blank, ticks, hkl))
-    assert b.n_narrow >= 1
+    assert any(abs(f.two_theta - 40.0) < 0.2 for f in b.narrow)
     assert all(abs(f.two_theta - 40.0) > 1.0 for f in b.features)
     assert any(abs(f.two_theta - 20.0) < 0.2 for f in b.features)
 

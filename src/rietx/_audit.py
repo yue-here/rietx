@@ -7166,9 +7166,10 @@ ROWS: tuple[Row, ...] = (
                   "ten seeds on both synthetic families")),
     Row("rietx.report.residual_structure.NULL_LEVEL", "constant", tier=3, value=0.99,
         evidence=("Issue #1215's level for the white-noise point printed beside each scan "
-                  "scale. Exact-model synthetic nulls stay under it on 20 of 20 seeds per "
-                  "family (tests/test_residual_structure.py); the five public standards read "
-                  "4.5-7 times above it at 10 deg and 4-22 times at 0.3 deg (WP-2074 handover, "
+                  "scale. Exact-model synthetic nulls stay under it on at least 19 of 20 seeds "
+                  "per family (tests/test_residual_structure.py); the three public standards "
+                  "long enough to scan at 10 deg read 4.6-6.7 times above it, all five 4-22 "
+                  "times at 0.3 deg (WP-2074 handover, "
                   "development data, four unrelated families). Fails as a test on real data, "
                   "where every scale exceeds it: hence a reference, never a test"),
         grounds=("Report only: a reference point printed beside a number, gating nothing "
@@ -7178,8 +7179,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-09", approved_by="checked"),
     Row("rietx.report.residual_structure.ON_PEAK_NET_SIGMA", "constant", tier=3, value=1.0,
         evidence=("A channel is on a peak where the model's net line is at least 1 sigma. "
-                  "SRM 660c's 0.3 deg window on a line reads 100 % on peak (#1215 reported "
-                  "100 % on (200)); with Layer 0's tick regions instead it read 37 %. FAP's 10 "
+                  "SRM 660c's largest 0.3 deg window, on a line, reads 100 % on peak (#1215: "
+                  "100 % on (200)); under Layer 0's tick regions a 0.3 deg window on (200) "
+                  "read 37 %. FAP's 10 "
                   "deg window 99 % (#1215: 99 %), the 11-BM capillary's 26 % (#1215: 26 %). "
                   "Synthetic: a hump between lines reads under 0.6, a low-edge rise 0 "
                   "(tests/test_residual_structure.py). Five public standards, four unrelated "
@@ -7229,8 +7231,9 @@ ROWS: tuple[Row, ...] = (
                   "largest offset (2.5) plus one FWHM, so the furthest copy's core lies inside "
                   "the window. Issue #1216 isolated at 2.5; at 2.5 SRM 660c's amplitudes read "
                   "1.6-35 % (median 10.5 %), at 3.5 1.2-8.4 % (median 3.5 %; #1216 reported "
-                  "0.7-3.6 %). Public standards at 3.5 (WP-2074 handover, development data, "
-                  "four unrelated families): median amplitudes 0.9-5.9 %. Fails on a crowded "
+                  "0.7-3.6 %). Chosen on SRM 660c alone; the other four standards are its "
+                  "held-out cases (WP-2074 handover, development data, four unrelated "
+                  "families): median amplitudes 0.9-5.9 % at 3.5. Fails on a crowded "
                   "pattern: fewer lines are isolated"),
         grounds=("Report only: the window one printed statistic reads, deciding nothing (on "
                  "demand, ruled 2026-11-17). Departs from #1216's 2.5 for the reason in the "
