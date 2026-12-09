@@ -946,6 +946,17 @@ def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
     lines = (tmp_path / "refl.csv").read_text(encoding="utf-8").splitlines()
     assert tuple(lines[0].split(",")) == BANK_REFLECTION_COLUMNS
     assert len(lines) == len(rows) + 1
+    # one file has one set of columns, so a scan's row beside a bank's is
+    # refused before the file is opened
+    import dataclasses
+
+    from rietx.io.exporters import write_reflection_table
+
+    scan_row = dataclasses.replace(rows[0], tof=None, two_theta=30.0,
+                                   wavelength=1.54)
+    with pytest.raises(ValueError, match="mix a time-of-flight bank"):
+        write_reflection_table([*rows, scan_row], tmp_path / "mixed.csv")
+    assert not (tmp_path / "mixed.csv").exists()
 
     ref.write_cif(tmp_path / "bank.cif")
     block = gemmi.cif.read(str(tmp_path / "bank.cif"))[0]
@@ -953,6 +964,11 @@ def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
     f2 = [float(x) for x in block.find_loop("_refln_F_squared_calc")]
     assert d == pytest.approx([r.d for r in rows], rel=1e-12)
     assert f2 == pytest.approx([r.f_squared for r in rows], rel=1e-12, abs=1e-12)
+    # a bank is a neutron experiment: the probe and every scattering-length
+    # source say so, not the X-ray default
+    assert block.find_value("_diffrn_radiation_probe") == "neutron"
+    assert all(gemmi.cif.as_string(s).startswith("Sears")
+               for s in block.find_loop("_atom_type_scat_source"))
 
 
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
@@ -1945,3 +1961,11 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
                                          r"fit's abscissa as 2θ"):
         _write_fit_profile(ref, result, tmp_path)
+    # the public verb refuses before writing anything: its peak list reads
+    # each row's 2θ, which a bank's row does not have (#1985)
+    from rietx.io.recipe import write_recipe_tables
+
+    with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
+                                         r"fit's abscissa as 2θ"):
+        write_recipe_tables(ref, tmp_path / "tables")
+    assert not (tmp_path / "tables").exists()

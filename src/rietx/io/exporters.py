@@ -294,6 +294,12 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
     bank = bool(rows) and rows[0].tof is not None
+    if any((r.tof is not None) != bank for r in rows):
+        raise ValueError(
+            "write_reflection_table(): the rows mix a time-of-flight bank's "
+            "(placed by tof) with a scan's (placed by two_theta), and one file "
+            "has one set of columns. Write each refinement's rows to its own "
+            "file.")
     with p.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=delimiter)
         w.writerow(BANK_REFLECTION_COLUMNS if bank else REFLECTION_COLUMNS)
@@ -691,8 +697,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_pd_calc_method", text("_pd_calc_method", _CALC_METHOD[result.mode])),
         ("_pd_instr_geometry",
          text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
-        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
-         else "x-ray"),
+        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind
+         in ("neutron_cw", "neutron_tof") else "x-ray"),
     ]
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
@@ -1003,7 +1009,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
     agreement = {row.name: row for row in result.phase_agreement}
-    probe = "neutron" if instrument.source.kind == "neutron_cw" else "xray"
+    probe = ("neutron" if instrument.source.kind in ("neutron_cw", "neutron_tof")
+             else "xray")
     taken: set[str] = set()
     volume_su = {row.phase_index: row.stderr for row in result.cell_volumes or []}
     # every row of ``parameters`` refined (WP-1999), so one with no esd is a
