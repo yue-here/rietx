@@ -1429,10 +1429,10 @@ ROWS: tuple[Row, ...] = (
                   'them')),
     Row("GSAS2_INSTPRM_FIELD_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('info; one record per TOF .instprm read, listing the keys read and not carried '
-                  '(instrument_tof.py:885-889). The list is built at instrument_tof.py:858-870 '
-                  'from two sets: _INSTPRM_ZERO_ONLY keys (beta-q, sig-q, Z, X, Y, SH/L, '
-                  'Polariz., Lam), which are carried only if exactly 0 and refused otherwise (a '
-                  'non-zero value raises, instrument_tof.py:862-868), so a dropped one held 0.0; '
+                  '(instrument_tof.py:1152-1155). The list is built at instrument_tof.py:1104-1122 '
+                  'from two sets: _INSTPRM_ZERO_ONLY keys (beta-q, sig-q, SH/L, Polariz., Lam), '
+                  'which are carried only if exactly 0 and refused otherwise (a non-zero value '
+                  'raises, instrument_tof.py:1108-1120), so a dropped one held 0.0; '
                   'and _INSTPRM_METADATA (Bank, fltPath, Azimuth), which carry no model '
                   'parameter (DIFC, DIFA, ZERO and the angle already fix the bank). Fires '
                   'exactly when one of those keys is present. Nothing a model number depends on '
@@ -1442,6 +1442,26 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds=('note which keys were read and not carried; nothing to do, their values were '
                   'zero or metadata'),
+        scope=('calibration',)),
+    Row("GSAS2_INSTPRM_LORENTZ_READ", "code", tier=1, ambiguity=1,
+        evidence=('info; fires once per TOF .instprm read when Z, X or Y is non-zero, naming each '
+                  'and the ProfileTOF field it filled (instrument_tof.py:1139-1151). GSAS-II\'s '
+                  'documentation gives these keys no law. Measured against GSAS-II 5.8.4\'s own '
+                  'simulation (WP-2331, docs/wp/2331-measure/; each key alone at two values on a '
+                  'LaB6 bank, d 0.91-2.94 A): its reflection list\'s gamma is Z + X*d + Y*d^2 in us '
+                  'to 8.6e-6 us, its own size term. The message also states the bank profile\'s '
+                  'shape gap to GSAS-II, up to 3.3e-3 of peak height at eta 0.42 (the largest '
+                  'Lorentzian share measured; it grows with eta) with every width equal; '
+                  'rietx\'s shape equals the numerical convolution it defines to 3.6e-8. '
+                  'tests/test_tof_axis.py::test_a_lorentzian_instprm_term_reads_as_the_width_gsas_ii_computes '
+                  'pins the widths against GSAS-II\'s list'),
+        grounds=('Measurement: the format\'s own reference output fixes the law (the root '
+                 'CLAUDE.md rule for a foreign format\'s unit), and the iparm reader already reads '
+                 'gam-0..2 into the same fields. Settled by Claude 2026-12-08 (WP-2331, S1), '
+                 'checked blind.'),
+        response='info',
+        responds=('note which fields the keys filled; expect a fit compared with GSAS-II\'s to '
+                  'differ by up to 0.33 % of peak height at a 40 % Lorentzian share, more above'),
         scope=('calibration',)),
     Row("GSAS2_INSTPRM_FIELD_NOT_READ", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1626: fires when the file states items '
@@ -1554,11 +1574,11 @@ ROWS: tuple[Row, ...] = (
         grounds="The format's overflow convention leaves no number to read."),
     Row("GSAS_IPARM_FIELD_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a GSAS-I TOF .iparm holds a record or field the schema has '
-                  'no slot for, listing them (instrument_tof.py:967-969). The fields it names '
-                  'are CHKSUM (instrument_tof.py:532-533; the checksum algorithm is unpublished, '
+                  'no slot for, listing them (instrument_tof.py:994-996). The fields it names '
+                  'are CHKSUM (instrument_tof.py:559-560; the checksum algorithm is unpublished, '
                   'so it is read and never checked) and IECOR (no slot). A field the schema '
                   "could hold, or a non-zero slot beyond a function's coefficients, is refused "
-                  'rather than dropped (instrument_tof.py:540-559, 699-715). Fires exactly when '
+                  'rather than dropped (instrument_tof.py:567-586, 726-742). Fires exactly when '
                   'such a field is present'),
         grounds=('Arithmetic: a checksum or a correction record with no model meaning is read, '
                  'named and not carried; a number the model needs is never in this list.'),
@@ -1587,7 +1607,7 @@ ROWS: tuple[Row, ...] = (
                   'way GSAS-II reads them; nothing to do'),
         scope=('calibration',)),
     Row("GSAS_IPARM_PROFILE_DECLINED", "code", tier=1, ambiguity=1,
-        evidence=('five sites, one of them either level (instrument_tof.py:594-639 and 674-697), '
+        evidence=('five sites, one of them either level (instrument_tof.py:621-666 and 701-724), '
                   'so levels is two literals and no response is proposed. (a) An unnumbered PRCF '
                   'set beside a numbered set, or one of several unnumbered sets, is declined '
                   '(warning when the bank has no numbered set, info otherwise): the manual numbers '
@@ -1613,7 +1633,7 @@ ROWS: tuple[Row, ...] = (
                  'keeping the calibration a refusal would withhold.')),
     Row("GSAS_IPARM_PROFILE_READ", "code", tier=2, ambiguity=1,
         evidence=('info; fires once per bank when PRCF set 1 (function 1 or 3) is read '
-                  '(instrument_tof.py:727-732). The coefficients are read in the order the GSAS '
+                  '(instrument_tof.py:754-759). The coefficients are read in the order the GSAS '
                   'Technical Manual lists them (p. 144, 148), which the manual never says is the '
                   'record order, so the message calls it an assumption. Checked against GSAS-II: '
                   'v5.8.2 as a black box places slots 2,3,4,6,7 of function 1 as that order says '

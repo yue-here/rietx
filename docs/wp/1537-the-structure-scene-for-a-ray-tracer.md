@@ -1,6 +1,6 @@
 # WP-1537 — the structure scene for a ray tracer: POV-Ray and glTF
 
-Milestone: rietview · Status: 🔄 2026-11-24 — the .pov and .glb writers landed (PR #1666); the GUI menu, the one-off renders and the validator run wait, with #1667 as the pointer; the close is decided at the post-merge handover
+Milestone: rietview · Status: 🔄 2026-11-24 — the .pov and .glb writers merged (PR #1666); the GUI menu, the one-off renders and the validator run wait on #1667
 Depends on: 1536 soft (the GUI menu lists SVG once it lands)
 Priority: P3 2026-10-02 — a workaround covers it: a CIF opened in Blender's atomic add-on or in VESTA, which loses rietx's bond rules, polyhedra and colours
 
@@ -215,6 +215,14 @@ camera and renders it in Cycles.
   `mesh2`.
 
 ## Handover log
+
+### 2026-12-09 — PR #1666 merged; the WP stays open
+
+The `.pov` and `.glb` writers are on `main`. The WP stays open because three tasks are unticked:
+the Khronos validator's run, the POV-Ray and Blender renders, and the GUI menu (#1667). The
+maintainer judges the look (roughness, linear colour factors, the light) from those renders. Mike
+has two fixes to send as a PR of their own: an empty scene writes an invalid `.glb`, and
+PNG-only keywords are dropped without a word for a scene suffix.
 
 ### 2026-11-17 — the .pov and .glb writers (PR #1666, rest waits on #1667)
 
