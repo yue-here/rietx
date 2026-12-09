@@ -165,6 +165,7 @@ WALKED: dict[str, int] = {
     "project.py": 2002,
     "io/formats/dif.py": 2006,
     "io/formats/fullprof_ins0.py": 2006,
+    "io/formats/fullprof_ins8.py": 2006,
     "io/formats/gsas.py": 2006,
     "io/formats/pdcif.py": 2006,
     "io/formats/peaklist.py": 2006,
@@ -1113,7 +1114,14 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
                   "'1.000 as printed'")),
-    Row("FLAT_DIRECTION_OMITTED", "code"),
+    Row("FLAT_DIRECTION_OMITTED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: written by the printed view alone "
+                  "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
+                  "FLAT_DIRECTION rows are stored, counting exactly the rows left out, none "
+                  "stronger than any row shown; the stored list keeps them all "
+                  "(tests/test_walking_bounds.py::test_each_pair_keyed_code_is_capped_on_its_own_budget); "
+                  "it keeps no response while the walk cannot read the level of a code "
+                  "raised through _CAPPED_PAIR_CODES")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -1693,7 +1701,15 @@ ROWS: tuple[Row, ...] = (
                   "in no stage, so it stays at its declared value (refine.py "
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code"),
-    Row("HIGH_CORRELATION_OMITTED", "code"),
+    Row("HIGH_CORRELATION_OMITTED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: written by the printed view alone "
+                  "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
+                  "HIGH_CORRELATION rows are stored, counting exactly the rows left out, none "
+                  "stronger than any row shown; the stored list keeps them all "
+                  "(tests/test_high_correlation_dedup.py::test_cap_keeps_the_worst_ten_and_names_the_rest, "
+                  "::test_the_cap_is_never_applied_to_a_stored_diagnostics_list); it keeps no "
+                  "response while the walk cannot read the level of a code raised through "
+                  "_CAPPED_PAIR_CODES")),
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: the node reads as stored and no number moves; rename the atom "
@@ -1986,7 +2002,18 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: in a polar space group with nothing holding the origin along the "
                   "polar axis, every coordinate along it shares one zero-gradient direction "
                   "(Flack & Schwarzenbach 1988); fires exactly then")),
-    Row("PARAMETRIC_FORM_REJECTED", "code"),
+    Row("PARAMETRIC_FORM_REJECTED", "code", tier=2, ambiguity=1,
+        evidence=("Rao (1948) Proc. Camb. Phil. Soc. 44, 50: the score test of a declared "
+                  "equation against its target freed in each pattern, read at the answer "
+                  "(params.parametric.form_tests); fires exactly past the chi-squared point "
+                  "at params.parametric.FORM_TEST_LEVEL (tier 2, the 95 % convention) for its "
+                  "degrees of freedom, and gates nothing: the equation, its coefficients and "
+                  "their esds are kept as fitted (joint.py _parametric_form_diagnostics). "
+                  "Opt-in: a Declaration.parametric is the caller's, and no default path "
+                  "declares one. Raised per equation and once for the joint reading. With "
+                  "the chi2_red denominator it rejected 12 of 242 readings (5.0 %) on three "
+                  "real ramps (params/parametric.py form_tests docstring; development "
+                  "data)")),
     Row("PARAMETRIC_OUT_OF_RANGE", "code", tier="caller", ambiguity=1,
         response="warning",
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
@@ -2015,7 +2042,13 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("note which matched path was held for the floating origin; drive it on its own "
                   "if it was meant to be driven")),
-    Row("PARAMETRIC_TARGET_UNSEEN", "code"),
+    Row("PARAMETRIC_TARGET_UNSEEN", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly when a declared equation's subset holds a pattern "
+                  "the support hold's own predicate calls blind to the target's phase "
+                  "(joint._parametric_unseen, at the PHASE_SUPPORT_SIGMA PHASE_UNCONSTRAINED "
+                  "reads, tiered on its own row); there the target's value and esd are the "
+                  "equation's, and the form test leaves the pattern out. A record of what "
+                  "the fit did: it gates nothing (joint.py _parametric_unseen_diagnostics)")),
     Row("PARENT_STRAIN_HELD", "code", tier=3, ambiguity=1,
         evidence=("info; fires when a stage frees a Phase.parent_cell phase's cell edges while a "
                   "strain stays held: phases.*.cell.* reaches the edges and never a strain, since "
@@ -2058,7 +2091,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("a statement about the file: the GSAS reader raises it exactly when a "
                   "time-of-flight bank declares none of the three things that settle what "
                   "a channel holds (a SaveGSS header stating the bin-width multiplication, "
-                  "an STD or ESD raw-histogram layout, a TIME_MAP bintype; "
+                  "an STD raw-histogram layout, a TIME_MAP bintype; an ESD layout is not one, "
+                  "#1980; "
                   "io/formats/gsas.py _intensity_basis) and leaves intensity_basis None; "
                   "it tests no value, a count per channel and a count per us being both "
                   "plausible positive reals, and changes nothing in the read: which one the "
@@ -5014,6 +5048,18 @@ ROWS: tuple[Row, ...] = (
                   "to the Program FullProf 2000, section FILE.dat), so such a line is header. "
                   "Not run against FullProf 8.20: no deposit file holds one "
                   "(tests/data/README.md, FullProf Ins = 0 fact table)")),
+    Row("rietx.io.formats.fullprof_ins8.FIELD_CHARS", "constant", tier=1, value=8,
+        evidence=("the width of one field of a FullProf Ins = 8 data record, a format fact: the "
+                  "manual reads each block with READ(i_dat,'(10F8.0)') (An Introduction to the "
+                  "Program FullProf 2000, section FILE.dat, Ins = 8). No real file was read: the "
+                  "NAC8 standard is not vendorable (tests/data/README.md, PSI HRPT pattern files)"),
+        grounds="A format's own field width, stated by its specification."),
+    Row("rietx.io.formats.fullprof_ins8.FIELDS_PER_ROW", "constant", tier=1, value=10,
+        evidence=("the number of fields in one FullProf Ins = 8 data record, the 10 of "
+                  "'(10F8.0)' in the manual's Fortran (An Introduction to the Program FullProf "
+                  "2000, section FILE.dat, Ins = 8); issue #2019 reads ten to a row off PSI's "
+                  "NAC8 standard"),
+        grounds="A format's own record length, stated by its specification."),
     Row("rietx.io.formats.gsas.ESD_FIELD_CHARS", "constant", tier=1, value=8,
         evidence=('the width of one field of an ESD bank data record, a format fact: eight '
                   'characters per number, ten to an 80-column record (Larson and Von Dreele '
@@ -7542,7 +7588,16 @@ ROWS: tuple[Row, ...] = (
                  "caller's option, PlanSpec.phase_support_sigma with None for off (B1, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.schemas.results.HIGH_CORRELATION_MAX", "constant", value=10),
+    Row("rietx.schemas.results.HIGH_CORRELATION_MAX", "constant", tier=1, value=10,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): it bounds only the "
+                  "printed view of HIGH_CORRELATION and of FLAT_DIRECTION, each on its own "
+                  "budget; the rows shown are the strongest by |rho| and nothing below the "
+                  "cap survives, the _OMITTED row counts exactly what was left out, and the "
+                  "stored result.diagnostics keeps every row, so a series still counts a pair "
+                  "ranked eleventh in every pattern "
+                  "(tests/test_high_correlation_dedup.py::test_cap_keeps_the_worst_ten_and_names_the_rest, "
+                  "::test_the_cap_is_never_applied_to_a_stored_diagnostics_list; "
+                  "tests/test_walking_bounds.py::test_each_pair_keyed_code_is_capped_on_its_own_budget)")),
     Row("rietx.schemas.structure.BISO_SEED", "constant", tier=3, value=0.5,
         evidence=("starts 0.5 and 1.5 within 0.1 plain esd behind the closing stage on FAP and "
                   "11-BM NAC (0.000, 0.000; tests/test_staged_start_invariance.py); cpd-1a 0.070 "
@@ -9007,7 +9062,10 @@ ROWS: tuple[Row, ...] = (
     Row("DATA_SUPPORT_LOW.suggestion", "suggestion", value=1),
     Row("DECLARED_RANGE_NOT_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the act that restores a limit"),
-    Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", value=1),
+    Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the act that keeps a range other than the declared one, "
+                  "an explicit range on the Parameter, and sets no limit itself "
+                  "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
     Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", value=1),
     Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", value=1),
@@ -9202,11 +9260,27 @@ ROWS: tuple[Row, ...] = (
                   "it slide is a flat direction")),
     Row("ORIGIN_NOT_FIXED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names two ways to fix the origin; picks neither"),
-    Row("PARAMETRIC_FORM_REJECTED.suggestion", "suggestion", value=2),
+    Row("PARAMETRIC_FORM_REJECTED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+        evidence=("arithmetic: first names any coefficient no stage freed and the caller "
+                  "does not hold, since one left at its start makes a right equation read as "
+                  "wrong (WP-2101) and a caller's hold says the start is meant, as "
+                  "VARIABLE_NOT_FREED reads it (MultiParameterTable.held_by); then names two "
+                  "levers, the next term or a narrower subset, and picks neither, since "
+                  "whether the form should hold across the whole subset is the caller's; "
+                  "where no equation's own reading rejects, the data cannot say which form is "
+                  "wrong, so it names one equation at a time, the order that attributes the "
+                  "misfit (joint.py _parametric_form_diagnostics)")),
     Row("PARAMETRIC_OUT_OF_RANGE.suggestion", "suggestion", tier="caller", ambiguity=1, value=1,
         evidence=("opt-in, as its code: names three changes to the caller's own declaration "
                   "(subset, order, basis) and picks none (joint.py:2334-2336)")),
-    Row("PARAMETRIC_TARGET_UNSEEN.suggestion", "suggestion", value=1),
+    Row("PARAMETRIC_TARGET_UNSEEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: at a blind pattern the target is the equation's, so it names "
+                  "the coefficients as the quantity to quote, and a narrower subset only on "
+                  "the caller's condition, whether the equation should hold where it is not "
+                  "measured, which the pattern cannot say; where every pattern is blind no "
+                  "pattern measures the equation, and it says to quote none of its "
+                  "coefficients unless another equation measures them, since a variable "
+                  "may feed several (joint.py _parametric_unseen_diagnostics)")),
     Row("PARENT_STRAIN_HELD.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence="names the two verbs that free a held strain: set_values to seed it, turn_on to free it",
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
@@ -9541,7 +9615,11 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", value=1),
-    Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", value=1),
+    Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
+                  "row the printed view left out (schemas/results.py _cap_one_code; "
+                  "tests/test_high_correlation_dedup.py)")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
@@ -9560,7 +9638,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "COVARIANCE_UNAVAILABLE.suggestion",
     "DATA_SUPPORT_LOW",
     "DATA_SUPPORT_LOW.suggestion",
-    "DECLARED_RANGE_RESTORED.suggestion",
     "DISPERSION_NEGLECTED",
     "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_CONDITIONS_PARTIAL",
@@ -9577,7 +9654,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "EXTINCTION_SYMBOL_AMBIGUOUS.suggestion",
     "EXTRA_PEAK_ON_REFLECTION",
     "EXTRA_PEAK_ON_REFLECTION.suggestion",
-    "FLAT_DIRECTION_OMITTED",
     "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
     "GSAS2_GPX_SCALE_NOT_COMPARABLE",
@@ -9592,7 +9668,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "HARMONIC_HELD.suggestion",
     "HIGH_CORRELATION",
     "HIGH_CORRELATION.suggestion",
-    "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_ABSTAINED",
@@ -9659,10 +9734,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MOMENT_PAIR_DEGENERATE",
     "NEUTRON_RESONANT_ABSORBER",
     "NEUTRON_RESONANT_ABSORBER.suggestion",
-    "PARAMETRIC_FORM_REJECTED",
-    "PARAMETRIC_FORM_REJECTED.suggestion",
-    "PARAMETRIC_TARGET_UNSEEN",
-    "PARAMETRIC_TARGET_UNSEEN.suggestion",
     "PATTERN_DEAD_CHANNELS",
     "PATTERN_DEAD_CHANNELS.suggestion",
     "PATTERN_MULTISCAN_DEFAULTED",
@@ -10084,8 +10155,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.instrument.HUMP_FWHM_MIN",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
-    "rietx.schemas.results.HIGH_CORRELATION_MAX",
-    "rietx.schemas.results._cap_one_code.suggestion",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
     "rietx.schemas.suggest.SUGGEST_GROUP_R2",
     "rietx.schemas.suggest.SUGGEST_MIN_GAIN",

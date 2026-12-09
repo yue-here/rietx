@@ -5131,9 +5131,10 @@ class Refinement:
         # leave free — mirror _run_stage's mode-fixed drop
         reach = table.column_reach()
         pmodes = phase_modes(self.structure, mode)
-        for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), pmodes)]:
-            table.set_vary([path], False)
+        fixed = [p for p in table.free_paths
+                 if mode_fixed_column(reach.get(p, [p]), pmodes)]
+        if fixed:
+            table.set_vary(fixed, False)
         free_before = set(table.free_paths)
 
         import fnmatch
@@ -5482,11 +5483,14 @@ class Refinement:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
             # vanished parameter; the register is asked too, for a held path
-            # the model no longer has
-            missing = [p for p in self._free_paths
-                       if p not in self._ties and p not in self._user_holds
-                       and table.held_by(p) is None
-                       and not table.set_vary([p], True)]
+            # the model no longer has.  One call for the whole set (WP-2355):
+            # a call per path rebuilt the table once per free path, and one
+            # call frees in entry order, so the cell is free before λ is asked
+            asked = [p for p in self._free_paths
+                     if p not in self._ties and p not in self._user_holds
+                     and table.held_by(p) is None]
+            hits = set(table.set_vary(asked, True)) if asked else set()
+            missing = [p for p in asked if p not in hits]
             if missing:
                 # set_vary reports no hits for a path that no longer exists
                 # (e.g. a phase was removed); dropping it silently would lose
@@ -5507,9 +5511,11 @@ class Refinement:
         one stage's measurement into a permanently fixed parameter, and the
         phase would then stay unrefined in the very pattern where it appears.
 
-        Entry order, because the restore in :meth:`_prepare_table` replays
-        ``set_vary`` one path at a time and the cell-before-λ ordering is
-        load-bearing there (``ParameterTable.wavelength_pin``).
+        Entry order, as the table lists them.  The restore in
+        :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
+        (WP-2355), and that call asks :meth:`ParameterTable.wavelength_pin`
+        once, after every other row of the call is applied, so the order of
+        the list does not matter to the λ skip (WP-2148).
         """
         held = set(self._held)
         self._free_paths = [e.path for e in table.entries
@@ -5807,10 +5813,13 @@ class Refinement:
             # back holding the seed (the magnetic_width preset's 0.05° under
             # Le Bail, drawn split by the next Rietveld fit).
             reach = table.column_reach()
-            for path in list(freed):
-                if mode_fixed_column(reach.get(path, [path]), pmodes):
-                    table.set_vary([path], False)
-                    freed.remove(path)
+            # its own name: ``fixed`` is the turn_off record ``StageResult``
+            # carries, and a force-fix is not part of it
+            forced = {p for p in freed
+                      if mode_fixed_column(reach.get(p, [p]), pmodes)}
+            if forced:
+                table.set_vary(sorted(forced), False)
+                freed[:] = [p for p in freed if p not in forced]
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -14765,8 +14774,10 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
             f"to its model and were dropped: {'; '.join(dropped)}.",
             UserWarning, stacklevel=2)
     table.refresh_ties()
-    for path in state.free_paths:
-        table.set_vary([path], True)
+    # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
+    # per path rebuilt the table once per free path
+    if state.free_paths:
+        table.set_vary(list(state.free_paths), True)
 
     # the compile settings the stage ran at, which the node records: its
     # windows (a closing stage's area fraction, WP-2002, the sixth round's Q1
