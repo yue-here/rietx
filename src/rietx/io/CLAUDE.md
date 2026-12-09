@@ -466,8 +466,8 @@ axis over.
   a file stating `Type: PNT` *by path* to `read_tof_instprm`, before
   `projects/gsas2.read_instprm` (written from GSAS-II's modules) sees it, so
   the TOF path keeps its own observed grammar — never a `_tof`-suffixed second
-  public name. Keys with no published TOF law are accepted only at exactly
-  zero; **`difB` is read because dropping it is silent**.
+  public name. Keys with no TOF law, published or measured (WP-2331), are
+  accepted only at exactly zero; **`difB` is read because dropping it is silent**.
 
 ## `legacy/` — a documented deviation, read only when asked
 
