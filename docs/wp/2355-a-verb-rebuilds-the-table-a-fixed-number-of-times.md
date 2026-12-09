@@ -119,7 +119,7 @@ rigid-body one.
   row in the table's own test file) that counts `_rebuild` calls per
   `parameters()` at two sizes. Commit it marked `xfail(strict=True)` with
   the measured counts in its reason.
-- [ ] Part 1, one `set_vary` call in `_prepare_table`, `replay` and
+- [x] Part 1, one `set_vary` call in `_prepare_table`, `replay` and
   `MultiParameterTable`. Remove the `xfail`.
 - [ ] Part 2, the literal-path lookup.
 - [ ] Part 3, the derived reach as one product, with the pattern-equality

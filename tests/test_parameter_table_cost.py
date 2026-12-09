@@ -8,6 +8,7 @@ number with no term in the free paths (WP-2347 § The guard, site by site,
 row A3).  No row times anything (``tests/CLAUDE.md`` § Budgets in tests).
 """
 
+import numpy as np
 import pytest
 
 from rietx import Instrument, Refinement, Structure
@@ -50,11 +51,6 @@ def _constructor(monkeypatch, ref: Refinement) -> int:
     return _rebuilds(monkeypatch,
                      lambda: ParameterTable(ref.structure, ref.instrument))
 
-
-pytestmark = pytest.mark.xfail(strict=True, reason=(
-    "WP-2355 unfixed: the restore frees one path per set_vary call; "
-    "parameters() rebuilds 27 times at 25 free and 255 at 253 (b0 = 1); "
-    "set_vary/set_values/hold 28/29/28 at 25 free, 256/257/256 at 253"))
 
 #: the two sizes: 25 and 253 free paths, the same structure duplicated
 _SIZES = (1, 20)
@@ -108,3 +104,78 @@ def test_every_verb_through_the_working_table_is_flat_in_free_paths(
               - _rebuilds(monkeypatch, lambda k=k: _brucites(k))
               for k in _SIZES]
     assert counts[0] == counts[1], counts
+
+
+# --------------------------------------------- the fix moves no number (Rule 5)
+def _one_path_a_call(ref: Refinement) -> ParameterTable:
+    """The restore as it stood before WP-2355, kept here as the oracle: the
+    free set replayed one ``set_vary`` call per path, in the recorded order."""
+    table = ParameterTable(ref.structure, ref.instrument)
+    ref._declare_variables(table)
+    table.set_vary(["*"], False)
+    ref._apply_ties(table)
+    ref._apply_holds(table)
+    for p in ref._free_paths:
+        if (p not in ref._ties and p not in ref._user_holds
+                and table.held_by(p) is None):
+            table.set_vary([p], True)
+    return table
+
+
+def _assert_same_table(new: ParameterTable, old: ParameterTable) -> None:
+    assert new.free_paths == old.free_paths
+    assert [e.vary for e in new.entries] == [e.vary for e in old.entries]
+    assert (new._C != old._C).nnz == 0
+    np.testing.assert_array_equal(new._d, old._d)
+    assert new._reach.shape == old._reach.shape
+    assert ((new._reach != 0) != (old._reach != 0)).nnz == 0
+
+
+def _tied() -> Refinement:
+    ref = _brucites(3)
+    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+    ref.tie_equal("phases.*.cell.a")
+    ref.hold("phases.1.scale")
+    return ref
+
+
+def _body() -> Refinement:
+    from tests.test_rigid_body import INS, Q_TRUE, body_structure
+
+    ref = Refinement(body_structure(Q_TRUE), INS.model_copy(deep=True),
+                     history=False)
+    ref.set_vary("*", True)
+    return ref
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(lambda: _brucites(3), id="plain"),
+    pytest.param(_tied, id="tied"),
+    pytest.param(_body, id="rigid-body"),
+])
+def test_one_call_restores_the_table_the_call_per_path_did(build):
+    """The free set, C, d and the reach pattern equal the oracle's, at fixed
+    parameters, on a plain, a tied and a rigid-body model."""
+    ref = build()
+    new = ref._prepare_table(restore=True)
+    _assert_same_table(new, _one_path_a_call(ref))
+    if build is _body:
+        assert new.derived, "the rigid-body case must carry a derived block"
+
+
+def test_a_free_cell_still_declines_lambda_in_one_call():
+    """The cell-before-λ order (``ParameterTable._cell_is_free``).  λ freed
+    while the cell was held, then the cell: the recorded set holds both.  The
+    one-at-a-time replay freed the cell first and declined λ, which the
+    restore reports as a vanished path; one call does the same."""
+    ref = _brucites(1)
+    ref.set_vary("*", False)
+    lam = "instrument.source.lines.0.wavelength"
+    assert ref.set_vary(lam, True) == [lam]
+    ref.set_vary("phases.0.cell.a", True)
+    assert {lam, "phases.0.cell.a"} <= set(ref._free_paths)
+    with pytest.warns(UserWarning, match="no longer exist") as caught:
+        new = ref._prepare_table(restore=True)
+    assert lam in str(caught[0].message)
+    _assert_same_table(new, _one_path_a_call(ref))
+    assert lam not in new.free_paths and "phases.0.cell.a" in new.free_paths
