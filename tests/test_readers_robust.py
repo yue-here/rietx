@@ -81,14 +81,22 @@ REAL_FIXTURES = [
 #: vendored and truncated above, but **no V5 file exists anywhere**, and V5's
 #: header is 810 bytes against V3's 250 — so a cut lands at depths the V3 file
 #: cannot reach, and this arm is the only truncation coverage that version has.
+#: ``zip`` is the seventh: a plain zip of patterns has no real fixture that may
+#: be vendored (WP-1315, ``tests/data/README.md`` § Zip collections), and its
+#: members are *stored*, so a cut lands in GSAS text a sniff can read through
+#: the archive's bytes — the mis-dispatch the format was added to end.
+#: ``fullprof_ins8`` is the ``.uxd`` case: PSI's NAC8 standard is the one real
+#: file known, and PSI's terms allow non-commercial use only
+#: (``tests/data/README.md`` § PSI HRPT pattern files).
 SYNTHETIC_FIXTURES = ["uxd", "rasx", "brml", "raw4", "raw3", "raw2", "gsas_esd",
-                      "udf", "philips_v5"]
+                      "udf", "philips_v5", "zip", "fullprof_ins8"]
 
 
 def _synthesize(kind: str, path: Path) -> Path:
     from tests.test_readers import (
         write_brml,
         write_gsas_esd,
+        write_ins8,
         write_rasx,
         write_udf,
         write_uxd,
@@ -101,8 +109,22 @@ def _synthesize(kind: str, path: Path) -> Path:
         write_raw4,
     )
 
+    if kind == "zip":
+        import zipfile
+
+        from tests.test_reader_zip import fxye_text, write_zip_collection
+
+        return write_zip_collection(path, [("a/first.fxye", fxye_text(200)),
+                                           ("b/second.fxye", fxye_text(200))],
+                                    compression=zipfile.ZIP_STORED)
     if kind == "udf":
         return write_udf(path, [500 + i % 7 for i in range(400)])
+    if kind == "fullprof_ins8":
+        # 403 points, so each block ends on a short line and a cut lands in
+        # the counts, the σ and the footer
+        return write_ins8(path, [500.0 + i % 7 for i in range(403)],
+                          [22.4 + i % 3 for i in range(403)], start=10.0,
+                          step=0.05)
     if kind == "philips_v5":
         # 400 points of real counts, so the 810-byte header and a long data
         # block are both deep enough for a cut to land inside either
@@ -775,7 +797,8 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys", "fullprof_ins0": "y"}
+               "brml": "xy", "pdcif": "xys", "zip_collection": "xys",
+               "fullprof_ins0": "y", "fullprof_ins8": "ys"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -790,6 +813,7 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         write_chi,
         write_gsas,
         write_gsas_esd,
+        write_ins8,
         write_ras,
         write_rasx,
         write_udf,
@@ -833,6 +857,12 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         return _write_pdcif(d / "a.cif", {"_pd_meas_2theta_scan": tt,
                                           "_pd_meas_counts_total": y,
                                           "_pd_meas_counts_total_su": s})
+    if kind == "zip_collection":
+        # one member, so the archive adds nothing to the reader's one report
+        from tests.test_reader_zip import write_zip_collection
+
+        member = write_xy(d / "a.xye", tt, y, s)
+        return write_zip_collection(d / "a.zip", [("a.xye", member.read_bytes())])
     if kind == "fullprof_ins0":
         body = "".join(" ".join(f"{v}" for v in y[i:i + 6]) + "\n"
                        for i in range(0, _NF_N, 6))
@@ -840,6 +870,8 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         path.write_text(f"! t\n 10.0 0.02 {_NF_TT[-1]:.2f}\n{body}",
                         encoding="utf-8")
         return path
+    if kind == "fullprof_ins8":
+        return write_ins8(d / "a.dat", y, s, start=10.0, step=0.02)
     if kind == "raw4":
         return write_raw4(d / "a.raw", [dict(start=10.0, step=0.02, intensity=y)])
     assert kind == "raw3"

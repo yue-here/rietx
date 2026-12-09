@@ -51,18 +51,6 @@ promise stages every break).
   give the decision to mike. He owns magnetic". Each new non-magnetic case still goes to Yue.
   Whether distortion-mode readers count as magnetic was not said. Recorded in
   `docs/rulings.md` § Triggers; update the held line when this WP is next worked.
-- **2026-12-01, from the issue triage (#1593, WP-1315's follow-ups): a zip of patterns is one
-  more multi-scan format.** WP-1315's PR #1592 (mustachefeeling, open) reads a plain `.zip`
-  as N scans, member k in sorted name order, and with no `scan=` reads member 0 under
-  `PATTERN_MULTISCAN_DEFAULTED`. Item 2 of the issue asks whether to refuse instead. Rulings
-  23 (Yue, 2026-11-21) already answers it for every multi-scan reader, so the refusal task
-  above covers `zip_collection` too once #1592 merges, and its test needs a zip arm. Item 1
-  (whether the `xy` catch-all and the `pdcif` suffix match count as a member's claim, and
-  whether `list_scans` lists an unreadable member rather than failing whole) is a reader
-  output of #1592's own design, so it is that PR's review question, not this WP's. Item 3
-  landed: PR #1602 (`a8b548ded`, `6a83644b6`) catches `NotImplementedError` in the rasx and
-  brml sniffs. Checked against the tree at `adc4fcd79`: both sniffs catch it; no
-  `zip_collection` exists under `src/` yet.
 
 Pruned 2026-11-17 (part 2's session; the handover entry says why each other entry went).
 
@@ -266,6 +254,17 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-09** — the zip of patterns joins the refusal (PR #2066, after #1592 merged).
+  A `.zip` holding several patterns, read with no `scan=`, is now refused and lists its members,
+  as every multi-scan format is. This is item 2 of #1593, settled by § Rulings 23; items 1 and 3
+  had landed in #1592 and #1602, so the inherited note is gone. Two consequences were fixed with
+  it. A member that itself holds several scans is refused with "extract that member", since its
+  own reader's `scan=` advice would pick another member. `ScanInfo` gains `axis`, so a
+  time-of-flight member's range reads in µs, and the listing takes the caller's reader options.
+  *Settled by Claude:* `ScanInfo.axis` takes `PatternData.axis`'s name and spellings (Rule 5
+  *Convention*); the alternative was to leave the unit off every range. The picker's look still
+  waits on Yue.
 
 - **2026-12-07** — part 3, by a ghostshift runner. PR #2066.
   A vendor file that holds several scans is no longer read as its first scan when nobody

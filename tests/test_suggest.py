@@ -60,6 +60,50 @@ def test_joint_gain_equals_lstsq_ssr_drop(seed):
     assert gains["grp"] == pytest.approx(expected, rel=1e-9, abs=1e-12)
 
 
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("noise", [0.5, 3.0])
+def test_shift_is_the_gauss_newton_step_over_its_esd(seed, noise):
+    """``one_parameter_shifts`` (WP-2336) is the held column's component of
+    the explicit Gauss-Newton step on ``[F | j]``, δ = −lstsq(J, r), over
+    √(min(χ²_red, 1)·[(JᵀJ)⁻¹]_jj), χ²_red counting the column free.
+    ``noise`` puts χ²_red under 1 and over it, so the cap is crossed both
+    ways; a rescaled column reads the same number, since units cancel."""
+    from rietx.optimize.statistics import one_parameter_shifts
+
+    rng = np.random.default_rng(300 + seed)
+    m, n_free, n_cand = 150, 5, 4
+    jac = rng.standard_normal((m, n_free + n_cand))
+    r = noise * rng.standard_normal(m)
+    block = list(range(n_free))
+    targets = [(n_free + i, f"cand.{i}") for i in range(n_cand)]
+    shifts = one_parameter_shifts(jac, r, block, targets)
+    for k, path in targets:
+        design = np.column_stack([jac[:, block], jac[:, k]])
+        step, *_ = np.linalg.lstsq(design, -r, rcond=None)
+        chi2 = min(float(r @ r) / (m - n_free - 1), 1.0)
+        esd = np.sqrt(chi2 * np.linalg.inv(design.T @ design)[-1, -1])
+        assert shifts[path] == pytest.approx(step[-1] / esd, rel=1e-9)
+    scaled = jac.copy()
+    scaled[:, n_free] *= -3.7e-6
+    again = one_parameter_shifts(scaled, r, block, targets[:1])["cand.0"]
+    # a column of the opposite sign is a parameter of the opposite sign
+    assert again == pytest.approx(-shifts["cand.0"], rel=1e-9)
+
+
+def test_shift_is_none_where_no_esd_exists():
+    """A zero column and one the free block absorbs have no esd, so their
+    shift/esd is ``None`` rather than a number made of rounding."""
+    from rietx.optimize.statistics import one_parameter_shifts
+
+    rng = np.random.default_rng(11)
+    jac = rng.standard_normal((60, 5))
+    jac[:, 3] = 0.0
+    jac[:, 4] = 2.0 * jac[:, 0] - jac[:, 1]
+    r = rng.standard_normal(60)
+    shifts = one_parameter_shifts(jac, r, [0, 1, 2], [(3, "dead"), (4, "absorbed")])
+    assert shifts == {"dead": None, "absorbed": None}
+
+
 def test_gain_scale_invariant():
     """Rescaling a candidate column (any dp/du) leaves its gain unchanged."""
     rng = np.random.default_rng(7)

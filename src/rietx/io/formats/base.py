@@ -60,6 +60,9 @@ class ScanInfo:
     #: file enumerates as 82 identical labels, which is the thing :attr:`label`
     #: exists not to do.  ``None`` is "the file says nothing", never "ambient"
     temperature_k: float | None = None
+    #: the spelling of ``PatternData.axis``: what :attr:`two_theta_range` is in,
+    #: degrees, or µs for a flight time (a time-of-flight member of a zip)
+    axis: AxisKind = "two_theta"
 
 
 @dataclass(frozen=True)
@@ -193,7 +196,8 @@ READER_OPTIONS: dict[str, ReaderOption] = {
 #: here rather than a string that works until someone reads it.
 METADATA_KEYS: dict[str, str] = {
     "source_file": "the file's own name, as opened",
-    "format": "the registered format that claimed it",
+    "format": "the registered format that claimed it; for a member of a "
+              "zip_collection archive, the reader that claimed the member",
     "block": "the pdCIF data block read, when the file held more than one",
     "title": "the file's own title line, verbatim",
     "sample": "the sample name the file records",
@@ -329,6 +333,10 @@ class ScanNotChosen(ValueError):
 
 def _scan_parts(s: ScanInfo) -> list[str]:
     lo, hi = s.two_theta_range
+    if s.axis == "tof":
+        # a flight time is binned in constant Δt/t as often as in constant Δt,
+        # so a mean step would describe no channel of it
+        return [f"{lo:g}–{hi:g} µs", "", f"{s.n_points} points"]
     step = f"step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
     return [f"{lo:.4g}–{hi:.4g}°", step, f"{s.n_points} points"]
 
