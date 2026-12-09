@@ -91,6 +91,40 @@ certificates) runs on development data.
 **Practice.** TOPAS offers `exp_conv_const` and `circles_conv` with equation-valued extents
 (Technical Reference). GSAS-II and FullProf: not checked.
 
+### Measured: the intensity case (2026-12-09)
+
+Scripts and tables in `docs/wp/2351-measure/` (`results.txt`); synthetic data only, `[dev]`
+venv, darwin/arm64. A three-phase mixture (corundum, zincite at 2.3 wt %, fluorite) on a
+Cu Kα Bragg-Brentano preset, 10-130° 2θ in 0.02° steps, peaks near 20 000 counts. The line
+was convolved numerically with the truncated exponential above, then fitted without one.
+Five tails: m = −0.1, −0.3 and −0.6° (constant), −0.5·sin 2θ (transparency-like) and
+−0.175/sin θ (footprint-like, about the reporter's b·F range). The m = −0.6° tail raises Rwp
+from 4.4 % to 11.7 %, the reporter's 2.5-fold ratio, so it is the realistic size. Each
+number below is a fit's offset from the drawn truth in that fit's own esd. The esds carry
+the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.9.
+
+- **Weight fractions: no bias.** Every phase within 1.1 esd of the untailed fit, in all
+  five tails, two plans and two noise seeds; the 2.3 wt % trace phase included.
+- **Biso: no bias.** Every site within 1.5 esd in the tailed fits (`mccusker_structural`,
+  seeds 11 and 12); the untailed fit itself sits up to 1.7 esd off by noise alone.
+- **Scale: biased only when Biso is held.** With Biso free, within 1.5 esd. Under
+  `lab_bragg_brentano`, which holds Biso, every phase's scale rises by up to 7 % (up to
+  7 esd) for the tails from m = −0.3° up. It rises by about the same factor for each
+  phase, so the fractions do not move.
+- **Cell: biased only when the shift model lacks the tail's angle shape.** The tail moves
+  each line's centroid. Zero alone absorbs a constant tail (cells within 2.5 esd) but not
+  an angle-dependent one: 9-14 esd under the sin 2θ and 1/sin θ tails. Freeing the
+  displacement as well (`lab_bragg_brentano`) brings every cell within 2.1 esd.
+- **Pawley intensities: a weak line just below a strong one moves.** 80 reflections at
+  20-130°. Isolated ones stay within 2.3 esd, overlapped pairs (closer than 0.15°) within
+  2.1. Of the 7 weak lines within 0.6° below a line five times stronger, 1 or 2 move by
+  3.4-3.5 esd under the constant tails, and none under the footprint-like one.
+
+So the Rule 4 stop condition does not fire cleanly. Phase fractions and Biso are safe. An
+absolute scale, a cell under a zero-only shift model, and a weak line below a strong one
+move past their esds. Each of the first two already has a remedy in rietx (free Biso; free
+the displacement or the transparency shift). The third has none short of the tail.
+
 ## Non-goals
 
 - A kernel for the smear a sample displacement causes. The reporter finds a Gaussian width
@@ -102,7 +136,7 @@ certificates) runs on development data.
 
 - [ ] Decide with the maintainer: lift WP-2107's convolution non-goal and WP-1926's
       transparency-shape fence for the exponential tail. Record as `Decided YYYY-MM-DD`.
-- [ ] Measure the intensity case (Rule 4): a synthetic pattern with overlapping
+- [x] Measure the intensity case (Rule 4): a synthetic pattern with overlapping
       reflections, drawn with a tail and fitted without one. Record the bias in
       partitioned intensities, Biso and phase fraction, each in its esd. Stop here if none
       exceeds its esd.
