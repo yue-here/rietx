@@ -172,6 +172,8 @@ describe("a line's drawing", () => {
     for (const n of ["12", "1_000", "0.5", ".5", "1e-3", "2.5E+4", "0x1f", "2j"])
       expect(kinds(`f(${n})`)).toEqual([["f", "path"], [n, "number"]]);
     expect(kinds("phases0 = x2")).toEqual([["phases0", "path"], ["=", "operator"], ["x2", "path"]]);
+    // a Greek name is one name, its digits included
+    expect(kinds("Δ2θ0 = 1")).toEqual([["Δ2θ0", "path"], ["=", "operator"], ["1", "number"]]);
     // a minus sign is an operator, the digits after it the number
     expect(kinds("y = -3")).toEqual([["y", "path"], ["=", "operator"], ["-", "operator"], ["3", "number"]]);
   });

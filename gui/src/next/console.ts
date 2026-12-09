@@ -227,11 +227,12 @@ const TOKENS = new RegExp([
   // a string, its prefix (f, r, b, rb …) included
   /((?:[rRbBuUfF]{1,2})?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))/.source,
   /(#.*$)/.source,
-  /([A-Za-z_][A-Za-z0-9_]*)/.source,
+  // a name, Greek and other letters included, as Python allows (`two_θ`)
+  /([\p{L}_][\p{L}\p{N}_]*)/u.source,
   // a number: 12, 1_000, 0.5, .5, 1e-3, 0x1f, 2j
   /(0[xXoObB][0-9a-fA-F_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?[jJ]?)/.source,
   /([-+*/%@=<>!&|^~]+|,)/.source,
-].join("|"), "g");
+].join("|"), "gu");
 
 export function pieces(text: string): Piece[] {
   const out: Piece[] = [];
