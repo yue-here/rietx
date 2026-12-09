@@ -56,7 +56,9 @@ class ParameterCandidate(Base):
     parameter's physical units, sign included, so a consumer sees which way
     the parameter wants to move.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
-    free).
+    free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
+    reads a group's, for this parameter alone; ``None`` in a result stored
+    before the field.
 
     ``seeded`` marks a candidate whose stored value sits on a floor the probe
     lifts it off (surface roughness at 0, a Stephens block at S ≡ 0): the
@@ -75,6 +77,7 @@ class ParameterCandidate(Base):
     gain: float
     gradient: float
     absorption: float = 0.0
+    delta_bic: float | None = None
     seeded: bool = False
     seed_value: float | None = None
     action_kind: str | None = None

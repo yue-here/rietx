@@ -1,7 +1,12 @@
 (guide-next)=
 # How to choose the next parameter to free
 
-Call `Refinement.suggest` after a stage, free its top group if the group is resolved, its `delta_bic` is positive and the parameter is not on a bound, then measure the move with `rietx.report.compare_freed` against a re-solved copy of the fit.
+Call `Refinement.suggest` after a stage to see which fixed parameters the data respond to.
+Free one only if it describes something plausible for your specimen or instrument.
+Then measure the move with `rietx.report.compare_freed` against a re-solved copy of the fit.
+
+`suggest` scores only the parameters already in the model, and it cannot judge what one means.
+A missing phase or an undeclared effect never appears in its list, and the parameter that best absorbs the misfit can lead it.
 
 `suggest` changes nothing.
 It scores copies of the model and records no history node.
