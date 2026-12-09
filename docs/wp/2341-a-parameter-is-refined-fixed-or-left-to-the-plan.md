@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by ghostshift runner
+Milestone: unscheduled · Status: 🔄 2026-12-09 — part A begun: A1-A3 done, A4 next
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -762,6 +762,48 @@ measured number.
 
 ## Handover log
 
+- **2026-12-09 (part A begun: A1-A3, ghostshift runner)** — Part A now has its map and its
+  size. Every place the package writes or reads a refine flag is listed in § Inventory, with
+  the joint-fit rule the plan asked for. A spike that only gives the flag its third value and
+  makes `fit()` obey it breaks 330 fast tests. 80 % of the failure reports trace to two places
+  that wrote "refine" where it used to mean nothing: one test helper and one background
+  helper. So most of part A's churn is mechanical, and the real work sits in about 45 reports
+  over 20 test files. One new consequence for the release note: a script that sets
+  `vary=True` on a parameter its plan never frees will now raise, where today the flag is
+  ignored. No package code changed.
+  - **Done.** A1: the six-program survey is `docs/practice.md` § Fixed parameters, strategies
+    and loaded calibrations, and `2341-design/practice-draft.md` is gone. A2: § Inventory,
+    (a)-(f), read by three agents and spot-checked at the lines tasks rest on. A3: § Measurements,
+    "What the setting alone moves", with the script at `2341-measure/spike_a.py`. PR #2122.
+  - **Settled by Claude.** The joint rule (§ Inventory (e)): two patterns giving one shared
+    column different settings is refused before any work, naming the column, each pattern's
+    setting and three fixes. Grounds: DESIGN-RULES Rule 1's surfaced-input clause, Rule 4's
+    raise-before-work, and Rule 5's convention (disagreeing per-pattern starts are refused
+    today). Alternatives: combine by the derived-row rule; an explicit setting beats `None`
+    with only `True` against `False` refused; pattern 0 wins; ignore settings as today. A
+    blind `decision-check` agent picked the same option. It also caught two errors in the
+    brief, both fixed in § Inventory (e): a shared instrument path (the caller's `shared`
+    globs) meets the conflict with one structure, and the bounds intersection is at
+    M:2209-2218.
+  - **Measured.** Fast selection on a `git archive` copy of `main` `328bc2712`, `[dev]` venv,
+    CPython 3.12, macOS arm64: 17231 passed, 497 skipped, 31 xfailed, 16 failed and 35
+    errors, all 51 from the copy having no `.git`. The spike on the same copy: 16901 passed,
+    279 failed, 102 errors, skips and xfails unchanged. 330 new failures or errors, none
+    fixed. `tests.reader_output` exits 0 on this branch.
+  - **Gotchas.** The spike runs on a copy, never in a worktree, because it edits
+    `params/vector.py` and `refine.py`. PR #2113 (WP-2355, unmerged) changes how often a verb
+    rebuilds the table in those files, so A5 and A8 should start after it lands or rebase onto
+    it. pytest-xdist collected nothing from a list of node ids on the copy, so the
+    per-failure classification read the spike's own log by failure section.
+    `make_lab6`'s `vary=True` cell feeds 302 test uses: change it in A4's commit, or the
+    refusal floods the run.
+  - **Not done.** A4-A11 and the skill line. A6 (the published family order) is settled by
+    the D1 ruling, but its family names reach the help entries and the manual, so check first
+    whether `help.py`'s existing family globs can carry it before naming anything new.
+  - **Next.** A4 (schema, `schema_version`, every non-caller writer to `None`, the `True`
+    helpers to `None`, `make_lab6` with no setting), then A5 and A7 together, since the spike
+    shows the table and `fit()` change as one. Yue still owes D4(b) and D5, which gate part C
+    only.
 - **2026-12-08 (renumbered and handed over, ghostshift runner)** — This plan was filed as
   WP-2340 on a branch that never reached `main`, and `main` gave 2340 to the strain-surface
   WP first. It is now WP-2341, the next number free on `main` and on every remote branch, and
