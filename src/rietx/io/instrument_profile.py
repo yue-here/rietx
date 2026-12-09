@@ -162,11 +162,12 @@ def load_instrument_profile(path: str | Path, *,
     is data, not a starting guess.  That covers every parameter the file
     holds: the widths, the zero, the axial ratios, the emission lines'
     weights and wavelengths, the capillary offsets, a neutron source's
-    harmonic weights and a peak equation's coefficients.  The background is a fresh default
-    (attach the model the new measurement needs); displacement and
-    transparency are 0 and refinable per the sample plan, and surface roughness
-    and specimen absorption are absent (declare them per specimen if the fit
-    needs them).
+    harmonic weights and a peak equation's coefficients.  The background is a
+    fresh default (attach the model the new measurement needs); displacement
+    and transparency are 0 and refinable per the sample plan.  Surface
+    roughness and specimen absorption are absent from a file
+    :func:`save_instrument_profile` wrote (declare them per specimen if the fit
+    needs them); a hand-written file that carries them gets them back held.
 
     ``diagnostics``, when a list is passed, collects what the read repaired:
     a profile saved before a class inherited its declared ranges (issue #204)

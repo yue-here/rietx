@@ -419,9 +419,7 @@ def _calibrated_instruments():
 
 def _free_instrument_rows(ins):
     """The instrument rows a table built on ``ins`` refines, background aside."""
-    structure = rx.Structure(phases=[make_lab6().phases[0]])
-    structure.phases[0].cell.a.vary = False   # a free λ beside a free cell is refused
-    table = ParameterTable(structure, ins)
+    table = ParameterTable(rx.Structure(phases=[make_lab6().phases[0]]), ins)
     return sorted(e.path for e in table.entries
                   if e.vary and e.path.startswith("instrument.")
                   and not e.path.startswith("instrument.background."))
