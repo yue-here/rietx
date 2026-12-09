@@ -85,14 +85,18 @@ REAL_FIXTURES = [
 #: be vendored (WP-1315, ``tests/data/README.md`` § Zip collections), and its
 #: members are *stored*, so a cut lands in GSAS text a sniff can read through
 #: the archive's bytes — the mis-dispatch the format was added to end.
+#: ``fullprof_ins8`` is the ``.uxd`` case: PSI's NAC8 standard is the one real
+#: file known, and PSI's terms allow non-commercial use only
+#: (``tests/data/README.md`` § PSI HRPT pattern files).
 SYNTHETIC_FIXTURES = ["uxd", "rasx", "brml", "raw4", "raw3", "raw2", "gsas_esd",
-                      "udf", "philips_v5", "zip"]
+                      "udf", "philips_v5", "zip", "fullprof_ins8"]
 
 
 def _synthesize(kind: str, path: Path) -> Path:
     from tests.test_readers import (
         write_brml,
         write_gsas_esd,
+        write_ins8,
         write_rasx,
         write_udf,
         write_uxd,
@@ -115,6 +119,12 @@ def _synthesize(kind: str, path: Path) -> Path:
                                     compression=zipfile.ZIP_STORED)
     if kind == "udf":
         return write_udf(path, [500 + i % 7 for i in range(400)])
+    if kind == "fullprof_ins8":
+        # 403 points, so each block ends on a short line and a cut lands in
+        # the counts, the σ and the footer
+        return write_ins8(path, [500.0 + i % 7 for i in range(403)],
+                          [22.4 + i % 3 for i in range(403)], start=10.0,
+                          step=0.05)
     if kind == "philips_v5":
         # 400 points of real counts, so the 810-byte header and a long data
         # block are both deep enough for a cut to land inside either
@@ -778,7 +788,7 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
                "brml": "xy", "pdcif": "xys", "zip_collection": "xys",
-               "fullprof_ins0": "y"}
+               "fullprof_ins0": "y", "fullprof_ins8": "ys"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -793,6 +803,7 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         write_chi,
         write_gsas,
         write_gsas_esd,
+        write_ins8,
         write_ras,
         write_rasx,
         write_udf,
@@ -849,6 +860,8 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         path.write_text(f"! t\n 10.0 0.02 {_NF_TT[-1]:.2f}\n{body}",
                         encoding="utf-8")
         return path
+    if kind == "fullprof_ins8":
+        return write_ins8(d / "a.dat", y, s, start=10.0, step=0.02)
     if kind == "raw4":
         return write_raw4(d / "a.raw", [dict(start=10.0, step=0.02, intensity=y)])
     assert kind == "raw3"

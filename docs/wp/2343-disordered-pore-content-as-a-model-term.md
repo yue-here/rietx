@@ -1,0 +1,238 @@
+# WP-2343 — disordered pore content as a model term, for the solve cost and the fit
+
+Milestone: unscheduled · Status: 🔄 2026-12-09 — survey and measurement done; the form waits on Yue (brief in the handover log)
+Track: Data and metadata in, a structure out
+Depends on: — (1997 soft: the solve cost the term would also enter)
+Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
+
+## Goal
+
+A porous solid's disordered guests or solvent have a term with few
+parameters that enters both the Rietveld model and the direct-space solve
+cost. It refines to zero within its esd on a guest-free pattern, and recovers a
+known guest density on a simulated framework.
+
+## Context
+
+From issue #2072 (mustachefeeling, 2026-12-07), a proposal with three
+candidate forms and no code. The reporter will survey the literature first and
+read no other program's source.
+
+**Checked against the tree at `be05e4760`.** No model term carries pore
+content. The report already names its signature: Layer 1's pore-proxy
+scenario reads a low-angle intensity deficit as possible "un-modelled
+scattering contents (guest or pore species, …)" (`report/layer1.py`), and
+`solve/chemistry.py` documents a composition gate that tolerates "a framework
+with its pore contents left out". So the report says the term is missing, and
+this WP would let the fit model it.
+
+**The forms the issue compares:**
+- (a) pseudo-atoms or smeared density at chosen pore centres, with refined
+  occupancy and a large isotropic displacement. Recalled as common practice
+  in powder work on MOFs and zeolites (not checked).
+- (b) a solvent-mask correction: the structure factor of a uniform density
+  filling the voids the framework leaves, with a scale and a smearing B. The
+  single-crystal origin is van der Sluis & Spek (1990), *Acta Cryst.* A46,
+  194-201 (BYPASS, later PLATON's SQUEEZE). PLATON is closed: paper only.
+  cctbx's masks are BSD-licensed, to confirm at the start.
+- (c) a broad background component tied to a pore length scale, for content
+  that is not periodic at all. It would be an `Instrument.extra_components`
+  member (root CLAUDE.md: an additive non-Bragg term is a member, never a new
+  field), whose six-clause contract applies.
+
+**What a new topic owes** (DESIGN-RULES.md Rule 4): a test that verifies it
+lands with the code; an independent measurement named before the code is
+written, or the topic recorded not yet validated; its equation in the manual's
+Theory tab with its source; its off state reproducing every earlier number.
+
+**Open questions from the issue**, to settle under the decision funnel:
+the form; whether the void is recomputed from the current model during a
+search (the cost then moves as the search moves) or fixed from a declared
+framework; how the term enters the Pawley floor comparison, and how the guest
+electron count is reported with its esd. A new model term is new physics on
+the main refinement surface, so the chosen form comes to Yue as a brief.
+
+### Inherited
+
+## Non-goals
+
+- Ordered guests, which are atoms or rigid bodies like any other.
+- Total scattering or a PDF treatment of the pore contents (v2+, #192).
+
+## Tasks
+
+- [x] Practice survey: TOPAS, GSAS-II, FullProf and the literature on guest
+      and solvent density in powder refinement, and the single-crystal mask
+      methods; into `docs/practice.md`
+- [x] A brief to Yue choosing the form, with the survey and a measurement on
+      a simulated framework
+- [ ] The term in the forward model, its Jacobian columns and a
+      `test_cross_backend.py` row; the off state reproduces every number
+- [ ] The term in the solve cost, with the Pawley floor comparison settled
+- [ ] Tests: a simulated framework with a known guest density recovers the
+      framework atoms and the guest scale within their esds; without the term
+      the same fit is measurably biased; on a guest-free pattern the term
+      refines to zero within its esd
+- [ ] The equation in the manual's Theory tab with its `*Source:*` line
+- [ ] Skill: a reference row naming the term and the Layer 1 scenario that
+      points to it
+
+## Acceptance
+
+The issue's three arms pass as tests, and the topic carries its validation
+state in `tests/validation_matrix.py`.
+
+```sh
+.venv/bin/python -m pytest tests/test_cross_backend.py -q
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Issue #2072. van der Sluis, P. & Spek, A. L. (1990), *Acta Cryst.* A46, 194-201.
+- `report/layer1.py` (the pore-proxy scenario), WP-1997 (the solve cost).
+
+## Handover log
+
+- **2026-12-09** — survey and measurement done; the form waits on Yue (brief below). PR #2127.
+
+  The survey and a simulated framework now answer what the form choice turns on. Every
+  program models disordered pore content in the structure factor, and the form all of them
+  offer is a partly occupied atom with a large B, which rietx can already do. No powder
+  program offers a solvent mask, and no powder paper read uses one or a smeared-sphere
+  scatterer for a guest. On a simulated zeolite, leaving the guest out of a full-range fit
+  makes it unusable (scale 5× low, every framework B negative). Excluding the low angles
+  rescues most of it but leaves one framework O 4-5 esd off. Each form recovers the guest's
+  electron count only to within −15 % to +81 %, while its esd claims 3-6 %. No model code was
+  written: the form decides it.
+
+  **Brief for Yue: the form of the pore-content term**
+
+  1. *The decision.* Which form, if any, rietx builds for disordered guests or solvent in a
+     framework's pores. It goes to you because it is new physics on the main refinement
+     surface, it would put a new kind of scatterer and its name on that surface, and the
+     WP routes the form to you.
+  2. *Why it matters.* A MOF or zeolite holds water or solvent in its cages, disordered from
+     cell to cell. Averaged over the crystal, that content is a smooth cloud of electron
+     density centred in each cage. It repeats with the lattice, so it adds to every Bragg
+     reflection's structure factor. A smooth cloud scatters mostly at low angle, where it
+     partly cancels the framework's own scattering. A fit that leaves it out sees low-angle
+     peaks too strong and must distort something else. Measured on a simulated pure-silica
+     LTA zeolite (Cu Kα, 4-90° 2θ, 200 guest electrons in the large cage), a framework-only
+     fit over the whole range lands with the scale at 0.19 of its true value, the Si B at
+     −5.4 Å² (true 0.8) and GoF 12. Today's workaround excludes 2θ < 15°. It brings the scale
+     within 4 % and the B values within their esds, but GoF stays 2.3 and one O coordinate
+     sits 4 esd off (0.044 Å). With water in both cages GoF is 4.4 and one O is 5 esd off
+     (0.15 Å). A user of porous materials sees a plausible framework with a few positions
+     quietly wrong, and no guest count. Importance: moderate. It touches only porous
+     frameworks, and the workaround exists (P3).
+  3. *Aim.* My reading: the framework's geometry comes out unbiased, and the user gets a guest
+     electron count to compare with TGA or an isotherm. For an agent, Layer 1 already reports
+     "un-modelled scattering contents (guest or pore species)" and needs a next call to name.
+  4. *Options.* Dropped: a background term (settled below; it cannot change Bragg
+     intensities) and GSAS-II's Babinet correction (its own help limits it to protein
+     solvent).
+     - **A. Nothing new in the model.** Document the route that exists. A difference Fourier
+       map (`rietx.solve.fourier.fourier_maps`, WP-1901) shows where the density is. An O
+       atom on that site with free occupancy and a large B models it. Measured: GoF 2.7, the
+       framework within 3.4 esd, and a guest count of 273 ± 9 electrons against 200 (+37 %).
+       With water in both cages, two such atoms give 415 against 240 (+73 %). Cost: a skill
+       row and a manual paragraph. Fully reversible. In a search, a `FreeSite` on a position with no free coordinate
+       is held (`solve/moves.py:262`). So a pore centre on such a position (the cage
+       centres in LTA are) already enters the solve cost as fixed content, at the occupancy
+       and B the caller declares. A centre with a free coordinate would move.
+     - **B. A smeared-sphere scatterer.** A new scatterer kind: n electrons spread uniformly
+       over a sphere of radius R, placed on a site, with form factor
+       n·3(sin x − x cos x)/x³, x = 4πR·sinθ/λ. n is linear, so its esd is exact. FullProf
+       (`SPHS`), GSAS-II (spinning rigid body, its L = 0 shell) and FOX (`ScatteringPowerSphere`)
+       each ship an equivalent. Measured on the structure factors below 40° 2θ: misfit 0.20
+       against the Gaussian atom's 0.34, and a count 13 % low against 44 % high. That edge
+       is partly built in, because the simulated guest is itself a set of balls. Cost: a
+       scatterer kind through the structure factor, its Jacobian columns, a cross-backend
+       row, a Theory page and a help entry. It enters the solve cost as a fixed term. Cheap
+       to remove before a release.
+     - **C. A flat solvent mask.** Uniform density k filling the voids the framework leaves,
+       smeared by B. Standard in macromolecular refinement (cctbx, every MX program); no
+       powder program offers it. Measured: the count depends on the probe radius that
+       defines the void, 245, 287 and 362 electrons at 1.4, 1.2 and 1.0 Å (true 200). It
+       also fills cages the guest does not occupy. Cost: the largest. A gridded mask and its
+       transform, plus a rule for when a search recomputes it (cctbx recomputes after a
+       0.1 Å mean shift; no search code computes a mask).
+  5. *Practice* (`docs/practice.md` § Disordered guest or solvent in a framework's pores,
+     checked source or manual unless marked). Every program offers A. McCusker et al.
+     (1999, § 6) give the zeolite recipe: set the scale from high angles, read the low-angle
+     misfit in a difference map, add partly occupied sites. MOF gas-loading work locates the
+     guest and refines it as atoms or a rigid body (Carrington et al. 2014, read through a
+     summary). B exists in three programs, each documented for rotating molecules and
+     fullerenes; no powder guest paper read uses it. C is macromolecular and single-crystal
+     practice and has not moved to powder work. No source reports a guest count with an esd.
+  6. *Recommendation.* A now, and B when a real pattern needs it. A lean. The crux is
+     whether a Gaussian atom's shape error matters on real guests. Practice says people
+     refine real guests with atoms, several where one is not enough. My measured advantage
+     for B comes from a simulated guest built in B's own shape, so it cannot settle the
+     crux. C loses on two counts: no powder practice, and a count that moves 48 % with a
+     probe radius nobody measures. What would flip me to B: a real guest-loaded pattern with
+     an independent loading (TGA or an isotherm) where the atom's count misses and the
+     sphere's lands. Whatever the form, the report should say the count depends on the
+     form, since the spread between forms is more than ten times the esd.
+
+  *Done.* Claimed (draft PR). Survey: three agents (Rietveld programs; solve codes and
+  macromolecular masks; powder literature) into `docs/practice.md`, with GSAS-II's Babinet
+  lines and help text checked at their lines by the lead. Measurement scripts in the
+  runner's scratch, not committed: `lta_sim.py` (fits), `fcompare.py` (structure-factor
+  shapes), `summ.py`.
+
+  *Measured* (rietx `[dev]`, darwin/arm64, 2026-12-09). Framework: pure-silica LTA,
+  Pm-3m, a = 11.867 Å, Si-O 1.59-1.60 Å. Guest: 150 random O sites in a 3.9 Å ball at
+  the large-cage centre, ×48 by symmetry, B 20 Å², 200 electrons; the "both" case adds
+  40 electrons in a 1.5 Å ball in the small cage. Poisson counts, strongest peak ~3.5×10⁴.
+  | Fit | GoF | scale/true | Si B (0.8) | worst framework coordinate | guest electrons |
+  |---|---|---|---|---|---|
+  | framework, full range | 12.1 | 0.19 | −5.4 | 1.6 esd | — |
+  | framework, 2θ ≥ 15° | 2.31 | 1.04 | 0.97(15) | 4.2 esd | — |
+  | + O pseudo-atom, occ and B free | 2.73 | 0.98 | 0.65(18) | 3.4 esd | 273(9) vs 200 |
+  | + pseudo-atom, B held at 300 | 3.44 | 0.88 | 0.11(22) | 2.2 esd | 201(3) vs 200 |
+  | both cages, 2θ ≥ 15° | 4.39 | 0.98 | 0.67(32) | 5.2 esd | — |
+  | both cages, two pseudo-atoms | 2.54 | 1.07 | 1.21(18) | 2.8 esd | 415 vs 240 |
+  Guest-free pattern: every framework parameter matches the framework-only fit. With the
+  pseudo-atom's B free its occupancy is 0.35 ± 12 (2.8 ± 96 electrons) and B 1746 ± 19000 Å².
+  With B held at 300 Å² it is 0.23 ± 0.27 electrons. The guest's rms structure factor is 0.53
+  of the framework's below 15° and 0.08 above. Structure-factor fits below 40° (misfit is
+  the rms difference over the rms guest F): Gaussian atom 0.34, sphere 0.20, mask 0.26-0.40
+  over probe 1.4-1.0 Å; both cages 0.29, 0.18, 0.45-0.51.
+
+  Gates: fast suite 17371 passed, 497 skipped, 31 xfailed (`[dev]`, darwin/arm64, beside other
+  sessions' suites, so its 16 min wall is not a timing); `test_docs_consistency.py` 64 passed, 1
+  skipped; ruff clean; Vale 0 errors. This branch adds no test.
+
+  *Settled by Claude* (blind-checked; see the PR). (1) The null arm, "refines to zero within
+  its esd", runs with the form's width held. With it free the arm passes with a 96-electron
+  esd, which tests nothing (measurement; Hartmann et al. 2011 on fixed guest ADPs). The checker
+  added two points, both taken: keep the all-free run as a second assertion that the fit
+  reports the degeneracy (its esd, or `FLAT_DIRECTION`), and give the held width a source and
+  a `Chosen:` tag. It is a test protocol. Whether users get the width held belongs to the form.
+  (2) A background term is dropped from the form choice. It cannot move relative Bragg
+  intensities, the signature the issue names, and GSAS-II and FullProf both keep it as a
+  separate background term for amorphous content. A broad non-Bragg component already
+  exists as the `hump` member of `Instrument.extra_components`, so (c) needs no WP now. (3) The Pawley floor needs no change. It is the minimum over free
+  per-reflection intensities, so it already holds whatever the guest scatters, and a
+  Bragg-type term changes only χ²(F) above it (`solve/cost.py`'s docstring).
+
+  *Gotchas.* The fixed-B row recovers 201 electrons only because 300 Å² happens to suit
+  this guest. Holding B makes the count as good as the guess, so the count's error comes
+  from the width parameter, in every form. Mike's
+  fork has a branch `wp2072-srm660c-cert-quotes`: that is WP-2072, unrelated to issue
+  #2072. `fourier_maps` is reachable only as `rietx.solve.fourier.fourier_maps` and is not
+  in the manual.
+
+  Next: Yue picks A, B or C. Under A, the WP shrinks to a skill row naming the route, a
+  manual paragraph, and the Layer 1 scenario's suggestion pointing at it; the solve half
+  is the case of a pore centre with a free coordinate, noted in WP-1997's `### Inherited`. Under B or C,
+  the remaining tasks stand as written, starting with the forward-model task.
+- **2026-12-08** — created, from the 2026-12-08 issue triage (issue #2072).
+  Checked against the tree at `be05e4760`: no model term carries pore content;
+  Layer 1's pore-proxy scenario and the solver's composition gate both name
+  the gap. No open WP owns it: WP-1997's tasks are the solver's machinery, and
+  no other open WP adds a scattering term for disordered content. Next: the
+  survey.

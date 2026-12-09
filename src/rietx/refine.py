@@ -5058,7 +5058,8 @@ class Refinement:
 
         Every held-but-refinable parameter (the :meth:`parameters` surface:
         locked, tied and mode-fixed rows never enumerate) matching
-        ``include``/``exclude`` is scored by its exact Gauss-Newton
+        ``include``/``exclude`` (each a pattern or a list; one matching no
+        parameter warns, WP-2303) is scored by its exact Gauss-Newton
         one-parameter gain at the current state — one combined probe table
         (free ∪ candidates), one Jacobian build, no solve — then gated for
         absorption by the free set and grouped by pairwise collinearity, so a
@@ -5110,22 +5111,35 @@ class Refinement:
         mode = mode or self._mode
         limits = two_theta_limits or self._two_theta_limits
         includes = [include] if isinstance(include, str) else list(include)
-        excludes = list(exclude)
+        # a bare string is one pattern, as ``include`` takes it: split into
+        # characters, its ``*`` excluded every candidate
+        excludes = [exclude] if isinstance(exclude, str) else list(exclude)
+        rows = self.parameters(mode=mode)
+        # Rule 4's empty match (WP-2303): a misspelt include scores nothing
+        # and a misspelt exclude lets its candidates through, both silently
+        known = {row.path for row in rows}
+        _warn_each(_empty_match_findings("suggest(include=) scored", includes,
+                                         known, literals=True,
+                                         instrument=self.instrument)
+                   + _empty_match_findings("suggest(exclude=) excluded", excludes,
+                                           known, literals=True,
+                                           instrument=self.instrument))
 
         table = self._working_table()
         # the free block must be the set a stage in `mode` would actually
         # leave free — mirror _run_stage's mode-fixed drop
         reach = table.column_reach()
         pmodes = phase_modes(self.structure, mode)
-        for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), pmodes)]:
-            table.set_vary([path], False)
+        fixed = [p for p in table.free_paths
+                 if mode_fixed_column(reach.get(p, [p]), pmodes)]
+        if fixed:
+            table.set_vary(fixed, False)
         free_before = set(table.free_paths)
 
         import fnmatch
 
         cand_paths = [
-            row.path for row in self.parameters(mode=mode)
+            row.path for row in rows
             if row.refinable and not row.vary
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
@@ -5468,11 +5482,14 @@ class Refinement:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
             # vanished parameter; the register is asked too, for a held path
-            # the model no longer has
-            missing = [p for p in self._free_paths
-                       if p not in self._ties and p not in self._user_holds
-                       and table.held_by(p) is None
-                       and not table.set_vary([p], True)]
+            # the model no longer has.  One call for the whole set (WP-2355):
+            # a call per path rebuilt the table once per free path, and one
+            # call frees in entry order, so the cell is free before λ is asked
+            asked = [p for p in self._free_paths
+                     if p not in self._ties and p not in self._user_holds
+                     and table.held_by(p) is None]
+            hits = set(table.set_vary(asked, True)) if asked else set()
+            missing = [p for p in asked if p not in hits]
             if missing:
                 # set_vary reports no hits for a path that no longer exists
                 # (e.g. a phase was removed); dropping it silently would lose
@@ -5493,9 +5510,11 @@ class Refinement:
         one stage's measurement into a permanently fixed parameter, and the
         phase would then stay unrefined in the very pattern where it appears.
 
-        Entry order, because the restore in :meth:`_prepare_table` replays
-        ``set_vary`` one path at a time and the cell-before-λ ordering is
-        load-bearing there (``ParameterTable._cell_is_free``).
+        Entry order, as the table lists them.  The restore in
+        :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
+        (WP-2355), which tests rows in entry order whatever order the list is
+        in, so the cell is freed before λ is tested
+        (``ParameterTable._cell_is_free``).
         """
         held = set(self._held)
         self._free_paths = [e.path for e in table.entries
@@ -5776,10 +5795,13 @@ class Refinement:
             # back holding the seed (the magnetic_width preset's 0.05° under
             # Le Bail, drawn split by the next Rietveld fit).
             reach = table.column_reach()
-            for path in list(freed):
-                if mode_fixed_column(reach.get(path, [path]), pmodes):
-                    table.set_vary([path], False)
-                    freed.remove(path)
+            # its own name: ``fixed`` is the turn_off record ``StageResult``
+            # carries, and a force-fix is not part of it
+            forced = {p for p in freed
+                      if mode_fixed_column(reach.get(p, [p]), pmodes)}
+            if forced:
+                table.set_vary(sorted(forced), False)
+                freed[:] = [p for p in freed if p not in forced]
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -10026,7 +10048,9 @@ def _retired_words(current: str) -> str:
 
 
 def _empty_match_findings(verb: str, globs, known, *,
-                           lists: str = "Refinement.parameters()") -> list[str]:
+                           lists: str = "Refinement.parameters()",
+                           literals: bool = False,
+                           instrument=None) -> list[str]:
     """What a glob verb warns for each pattern matching no path in ``known``.
 
     Rule 4's empty match (WP-2303): a pattern the caller passed that names no
@@ -10048,16 +10072,23 @@ def _empty_match_findings(verb: str, globs, known, *,
     ``phases[0]`` as a set of characters, and no name has brackets.  Where
     writing each ``[N]`` as ``.N`` gives a pattern that matches, that pattern
     is named in place of the list.
+
+    ``literals=True`` judges a literal path as well, for a surface that never
+    raised on an unknown one: ``suggest``'s ``include``/``exclude`` and a
+    series' ``carry``, where a misspelt literal was as silent as a glob.  A
+    literal takes the hint the raising verbs give (:func:`_path_hint`, which
+    reads ``instrument``), the list pointer only where there is none.
     """
     out = []
     for glob in dict.fromkeys(globs):
-        if is_literal_path(glob) or any(fnmatch.fnmatchcase(p, glob)
+        if (is_literal_path(glob) and not literals) or any(fnmatch.fnmatchcase(p, glob)
                                         for p in known):
             continue
         current = retired_spelling(glob)
-        if current is not None:
-            words = _retired_words(current)
-            tail = f" {words[:1].upper()}{words[1:]}"
+        hint = (_path_hint(glob, known, instrument) if is_literal_path(glob)
+                else _retired_words(current) if current is not None else "")
+        if hint:
+            tail = f" {hint[:1].upper()}{hint[1:]}"
         else:
             tail, pointer = "", f" {lists} lists every path."
             if "[" in glob:
@@ -14587,8 +14618,10 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
             f"to its model and were dropped: {'; '.join(dropped)}.",
             UserWarning, stacklevel=2)
     table.refresh_ties()
-    for path in state.free_paths:
-        table.set_vary([path], True)
+    # one call, as ``Refinement._prepare_table`` restores (WP-2355): a call
+    # per path rebuilt the table once per free path
+    if state.free_paths:
+        table.set_vary(list(state.free_paths), True)
 
     # the compile settings the stage ran at, which the node records: its
     # windows (a closing stage's area fraction, WP-2002, the sixth round's Q1

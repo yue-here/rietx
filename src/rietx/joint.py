@@ -306,8 +306,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "McCusker's observations-per-parameter has no agreed "
                       "joint definition — one pattern's reflections against "
                       "the shared columns would warn on a fit the other "
-                      "patterns support (no agreed joint definition; WP-2028 task 8 "
-                      "measured three candidates on #1124)"),
+                      "patterns support.  WP-2028 task 8 measured three "
+                      "candidates on #1124: two warn on fits the other "
+                      "patterns support, and the third over-counts repeats of "
+                      "one radiation.  None was taken (2026-10-31)"),
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
@@ -395,6 +397,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_parametric_form_diagnostics": (
         (FIT,), "joint-only (WP-1325): a declaration's form is tested against "
                 "every pattern of its subset at once"),
+    "_parametric_glob_diagnostics": (
+        (FIT,), "joint-only (WP-1965): what one glob declaration expanded to is "
+                "told once per declaration, naming each skipped path"),
     "_parametric_unseen_diagnostics": (
         (FIT,), "joint-only (WP-1325): one equation sets its target across its "
                 "subset, so the patterns that cannot see it are told once per "
@@ -425,9 +430,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- deliberately not computed ---------------------------------------------
     "_site_glob_diagnostics": (
         (ABSENT,), "not called from joint.py yet: a single fit reports a glob "
-                   "naming one site that frees nothing (WP-1951), and wiring it "
-                   "beside _joint_fixed_literals waits on PR #1270 reshaping "
-                   "that wrapper; the follow-up is in WP-2028's Inherited"),
+                   "naming one site that frees nothing (WP-1951); wiring it "
+                   "beside _joint_fixed_literals is a WP-2028 task, unblocked "
+                   "since PR #1270 merged"),
     "_hold_diagnostics": (
         (FIT,), "the caller's holds (JointRefinement.hold, WP-2103) "
                 "are the fit's declarations, read off every stage's "
@@ -3207,6 +3212,8 @@ class JointRefinement:
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
         diagnostics = diagnostics + _parametric_range_diagnostics(mt)
+        # the paths a glob target matched and no equation can drive (WP-1965)
+        diagnostics = diagnostics + _parametric_glob_diagnostics(mt)
         # the subset patterns that cannot see each equation's target: there the
         # value is the equation's alone, and the form test leaves them out (WP-1325)
         unseen = _parametric_unseen(models, mt, support_sigma)
@@ -3399,7 +3406,8 @@ class JointRefinement:
                 out.append(RefinedParametricEquation(
                     equation=r.equation,
                     unit=None if r.target is None else _display_unit(r.target),
-                    span={}, covariance=None))
+                    span={}, covariance=None,
+                    patterns=None if r.target is None else list(r.patterns)))
                 continue
             # a held variable is a constant of the answer: its row and column
             # are zero, so the esd is the free variables' alone
@@ -3418,7 +3426,9 @@ class JointRefinement:
             out.append(RefinedParametricEquation(
                 equation=r.equation,
                 unit=None if r.target is None else _display_unit(r.target),
-                span=span, covariance=covariance))
+                span=span, covariance=covariance,
+                # an intermediate has no subset of its own (WP-2327)
+                patterns=None if r.target is None else list(r.patterns)))
         return out
 
     def _parametric_rows(self, esd0: dict[str, float],
@@ -4195,6 +4205,39 @@ def _parametric_unseen(models, mtable, sigma: float = PHASE_SUPPORT_SIGMA
             for r in (*mtable.parametric, *mtable.expressions)}
 
 
+def _parametric_glob_diagnostics(mtable) -> list[Diagnostic]:
+    """``PARAMETRIC_GLOB_SKIPPED`` — a glob target's matched paths that no
+    equation can drive and the caller could not foresee (WP-1965).
+
+    A glob target expands at resolution into one declaration per matched path
+    (``params.parametric.expand_glob``), skipping each path a bare target on it
+    would be refused for: tied, locked or held.  Only the skip the caller could
+    not foresee stays on the record, the floating origin's hold; a symmetry tie
+    or lock is silent (the maintainer's ruling on #1619, 2026-11-17), so a cubic
+    ``phases.0.cell.*`` does not print one line on every fit.  One info per
+    declaration with any such path; ``where`` names each, ``value`` counts them.
+    """
+    out: list[Diagnostic] = []
+    for record in mtable.glob_expansions:
+        if not record.skipped:
+            continue
+        by_reason: dict[str, list[str]] = {}
+        for path, why in record.skipped:
+            by_reason.setdefault(why, []).append(path)
+        reasons = "; ".join(
+            f"{', '.join(paths)} {('are ' + why[3:]) if len(paths) > 1 and why.startswith('is ') else why}"
+            for why, paths in by_reason.items())
+        n_skip, n_kept = len(record.skipped), len(record.members)
+        out.append(Diagnostic(
+            level="info", code="PARAMETRIC_GLOB_SKIPPED",
+            where=[path for path, _ in record.skipped], value=float(n_skip),
+            message=(f"Parametric equation {record.name!r} on {record.glob} drives "
+                     f"{n_kept} path{'' if n_kept == 1 else 's'} "
+                     f"({', '.join(record.members)}) and skipped {n_skip} it matched "
+                     f"that no equation can drive: {reasons}.")))
+    return out
+
+
 def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
                                    ) -> list[Diagnostic]:
     """``PARAMETRIC_TARGET_UNSEEN`` — an equation setting its target in patterns that
@@ -4217,11 +4260,19 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
         shown = ", ".join(str(h) for h in blind[:10])
         more = f" and {len(blind) - 10} more" if len(blind) > 10 else ""
         # with every pattern blind there is no seeing pattern to carry the equation
-        # from: the coefficients are held where they started (WP-1301)
-        whence = ("carried from the patterns that see the phase." if
-                  len(blind) < len(r.patterns) else
-                  "so the equation itself is not measured: no pattern of the "
-                  "subset sees the phase.")
+        # from.  The support hold keeps its own coefficients where they started
+        # (WP-1301), but a plan with the hold off (phase_support_sigma=None) frees
+        # them against nothing, and a variable another equation reads is measured
+        # there, so the advice claims neither
+        all_blind = len(blind) == len(r.patterns)
+        whence = ("so the equation itself is not measured: no pattern of the "
+                  "subset sees the phase." if all_blind else
+                  "carried from the patterns that see the phase.")
+        advice = ("No pattern measures the equation, so quote none of its "
+                  "coefficients unless another equation measures them." if all_blind else
+                  "Quote the equation's coefficients. Narrow the subset to "
+                  "the patterns that see the phase if the equation should "
+                  "hold only where it is measured.")
         out.append(Diagnostic(
             level="warning", code="PARAMETRIC_TARGET_UNSEEN",
             where=[f"pattern.{h}.{r.target}" for h in blind], value=float(len(blind)),
@@ -4229,9 +4280,7 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
                      f"its {len(r.patterns)} patterns that cannot see its phase "
                      f"(patterns {shown}{more}). There the value and its esd are "
                      f"the equation's, {whence}"),
-            suggestion=("Quote the equation's coefficients. Narrow the subset to "
-                        "the patterns that see the phase if the equation should "
-                        "hold only where it is measured.")))
+            suggestion=advice))
     return out
 
 
@@ -4482,12 +4531,16 @@ def _parametric_form_diagnostics(mtable, tests: list[ParametricFormTest] | None,
         if not t.rejected:
             continue
         # a coefficient no stage freed makes a right formula read as wrong:
-        # name it before the rewrite (WP-2101, ruled 2026-11-19)
-        held = [] if ever is None else [p for p in paths[t.equation] if p not in ever]
+        # name it before the rewrite (WP-2101, ruled 2026-11-19); one the caller
+        # holds is left out, as VARIABLE_NOT_FREED leaves it: the hold says the
+        # start is meant (WP-2350)
+        idle = [] if ever is None else [
+            p for p in paths[t.equation]
+            if p not in ever and mtable.held_by(p) != "caller"]
         check = ""
-        if held:
-            them = len(held) > 1
-            check = (f"No stage freed {', '.join(held)}, so {'they' if them else 'it'} "
+        if idle:
+            them = len(idle) > 1
+            check = (f"No stage freed {', '.join(idle)}, so {'they' if them else 'it'} "
                      f"kept {'their' if them else 'its'} starting "
                      f"value{'s' if them else ''}. Free {'them' if them else 'it'} and "
                      "refit before changing the equation. ")

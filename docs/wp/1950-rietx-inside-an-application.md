@@ -93,6 +93,17 @@ hook is the `pyinstaller40` entry point: `hook-dirs =
 
 ### Inherited
 
+- **2026-12-07, from the issue triage (issue #1651, the follow-up PR #1644 files).**
+  Checked against the tree at `cbd3f05d1`: PR #1644 (the shipped PyInstaller hook through
+  the `pyinstaller40` entry point) is open and unmerged; `pyproject.toml` declares no such
+  entry point and `tests/test_pyinstaller_hook.py` does not exist on `main`. The issue asks
+  for this WP's task "verify it with a real freeze of a one-fit script in CI", which the PR
+  verified once by hand on macOS arm64 only: a CI or nightly job that installs the built
+  wheel and PyInstaller, freezes `one_fit.py`, runs it from an empty working directory with
+  `RIETX_RUNS_DIR` set, and asserts the compiled kernels loaded, the provenance version
+  equals the installed metadata and exactly one run directory exists under the root; the
+  same on Windows. It stays this WP's task, or a follow-up WP's, when #1644 merges.
+
 - **From WP-1966 (2026-10-14): a second host where run records are useless.**
   The JupyterLite site's install cell sets `RIETX_TELEMETRY=0` before rietx
   is imported, because no `rietx watch` can read a browser tab's runs

@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-05 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-07 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
@@ -181,6 +181,9 @@ the transposed rotation set is a group too and passes any dimension count.
   reporter used on a public Mn₂NiReO₆ WISH series. Mike's open PR #2024 carries the function
   unchanged. This entry re-rates the Priority line. The fix is on the distortion-mode path,
   which is Mike's since 2026-11-21.
+  *Answered 2026-12-07:* PR #2046 merged as `f7cc67329` and closed #2026.
+  `_lost_translations` now counts a centred parent's classes, and an integral P's list is
+  unchanged.
 - **2026-12-05, from the issue triage (#2021, a measured report with Mike's provisional
   ruling): a model on mode amplitudes can have several minima the data barely separate.** On
   a synthetic X-ray SrZrO₃ Pnma pattern (Cu Kα, 1 000 counts), a fit on mode amplitudes lands
@@ -770,6 +773,26 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+- **2026-12-07** — PRs #2046 and #2024 merged from outside (a ghostshift runner,
+  close-only PR #2065). Two changes reach a user of mode amplitudes. A double perovskite
+  stated on its Fm-3m aristotype, or any centred parent whose child cell is smaller than
+  the conventional one, is now stated instead of raising "this is a bug" (#2026). And
+  amplitudes are now read against the stated parent cell by default, as AMPLIMODES and
+  ISODISPLACE read them, with the Γ1 strain against that cell printed beside A_τ. On a
+  strained child this moves A_τ by the strain, about 1 % on SrZrO₃. `reference="average"`
+  keeps the old reading. C4b, the verdict, remains.
+  *Done.* #2046 merged as `f7cc67329` (one commit, `8131dbaf8`, 2026-12-05). #2024 merged
+  as `a05d5cad3`. Its commits after the 2026-12-04 entry: `c488d5f69` (2026-12-06, round
+  2: the Theory equations for the reference metric and the Γ1 strain, the parameter-table
+  page under its cap, the temperature series recorded in that entry), `cae7e40c2` (the
+  page's twin under its cap on the merged tree) and `d4b370403` (round 1 item 2:
+  `distortion_candidates` reads the parent cell as its table reads it). The #2026 note in
+  `### Inherited` is marked answered. Status line extended. The session-start hook
+  flagged this WP because the round commits of 2026-12-06 had no entry; this entry is that
+  record. Not run here.
+  *Next.* C4b, the verdict, on the 2026-10-31 entry's questions that remain. The #2021
+  multi-start search and the #2020 naming question stay in `### Inherited`.
 
 - **2026-12-05** — the block tests' machinery merged from outside as PR #1916 (merge
   commit `45e87c26a`) after two review rounds. `distortion_block_tests` now keeps each
