@@ -202,6 +202,10 @@ state in `tests/validation_matrix.py`.
   the rms difference over the rms guest F): Gaussian atom 0.34, sphere 0.20, mask 0.26-0.40
   over probe 1.4-1.0 Å; both cages 0.29, 0.18, 0.45-0.51.
 
+  Gates: fast suite 17371 passed, 497 skipped, 31 xfailed (`[dev]`, darwin/arm64, beside other
+  sessions' suites, so its 16 min wall is not a timing); `test_docs_consistency.py` 64 passed, 1
+  skipped; ruff clean; Vale 0 errors. This branch adds no test.
+
   *Settled by Claude* (blind-checked; see the PR). (1) The null arm, "refines to zero within
   its esd", runs with the form's width held. With it free the arm passes with a 96-electron
   esd, which tests nothing (measurement; Hartmann et al. 2011 on fixed guest ADPs). The checker
