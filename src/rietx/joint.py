@@ -306,8 +306,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "McCusker's observations-per-parameter has no agreed "
                       "joint definition — one pattern's reflections against "
                       "the shared columns would warn on a fit the other "
-                      "patterns support (no agreed joint definition; WP-2028 task 8 "
-                      "measured three candidates on #1124)"),
+                      "patterns support.  WP-2028 task 8 measured three "
+                      "candidates on #1124: two warn on fits the other "
+                      "patterns support, and the third over-counts repeats of "
+                      "one radiation.  None was taken (2026-10-31)"),
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
@@ -428,9 +430,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- deliberately not computed ---------------------------------------------
     "_site_glob_diagnostics": (
         (ABSENT,), "not called from joint.py yet: a single fit reports a glob "
-                   "naming one site that frees nothing (WP-1951), and wiring it "
-                   "beside _joint_fixed_literals waits on PR #1270 reshaping "
-                   "that wrapper; the follow-up is in WP-2028's Inherited"),
+                   "naming one site that frees nothing (WP-1951); wiring it "
+                   "beside _joint_fixed_literals is a WP-2028 task, unblocked "
+                   "since PR #1270 merged"),
     "_hold_diagnostics": (
         (FIT,), "the caller's holds (JointRefinement.hold, WP-2103) "
                 "are the fit's declarations, read off every stage's "
@@ -3405,7 +3407,8 @@ class JointRefinement:
                 out.append(RefinedParametricEquation(
                     equation=r.equation,
                     unit=None if r.target is None else _display_unit(r.target),
-                    span={}, covariance=None))
+                    span={}, covariance=None,
+                    patterns=None if r.target is None else list(r.patterns)))
                 continue
             # a held variable is a constant of the answer: its row and column
             # are zero, so the esd is the free variables' alone
@@ -3424,7 +3427,9 @@ class JointRefinement:
             out.append(RefinedParametricEquation(
                 equation=r.equation,
                 unit=None if r.target is None else _display_unit(r.target),
-                span=span, covariance=covariance))
+                span=span, covariance=covariance,
+                # an intermediate has no subset of its own (WP-2327)
+                patterns=None if r.target is None else list(r.patterns)))
         return out
 
     def _parametric_rows(self, esd0: dict[str, float],
@@ -4256,11 +4261,19 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
         shown = ", ".join(str(h) for h in blind[:10])
         more = f" and {len(blind) - 10} more" if len(blind) > 10 else ""
         # with every pattern blind there is no seeing pattern to carry the equation
-        # from: the coefficients are held where they started (WP-1301)
-        whence = ("carried from the patterns that see the phase." if
-                  len(blind) < len(r.patterns) else
-                  "so the equation itself is not measured: no pattern of the "
-                  "subset sees the phase.")
+        # from.  The support hold keeps its own coefficients where they started
+        # (WP-1301), but a plan with the hold off (phase_support_sigma=None) frees
+        # them against nothing, and a variable another equation reads is measured
+        # there, so the advice claims neither
+        all_blind = len(blind) == len(r.patterns)
+        whence = ("so the equation itself is not measured: no pattern of the "
+                  "subset sees the phase." if all_blind else
+                  "carried from the patterns that see the phase.")
+        advice = ("No pattern measures the equation, so quote none of its "
+                  "coefficients unless another equation measures them." if all_blind else
+                  "Quote the equation's coefficients. Narrow the subset to "
+                  "the patterns that see the phase if the equation should "
+                  "hold only where it is measured.")
         out.append(Diagnostic(
             level="warning", code="PARAMETRIC_TARGET_UNSEEN",
             where=[f"pattern.{h}.{r.target}" for h in blind], value=float(len(blind)),
@@ -4268,9 +4281,7 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
                      f"its {len(r.patterns)} patterns that cannot see its phase "
                      f"(patterns {shown}{more}). There the value and its esd are "
                      f"the equation's, {whence}"),
-            suggestion=("Quote the equation's coefficients. Narrow the subset to "
-                        "the patterns that see the phase if the equation should "
-                        "hold only where it is measured.")))
+            suggestion=advice))
     return out
 
 
@@ -4521,12 +4532,16 @@ def _parametric_form_diagnostics(mtable, tests: list[ParametricFormTest] | None,
         if not t.rejected:
             continue
         # a coefficient no stage freed makes a right formula read as wrong:
-        # name it before the rewrite (WP-2101, ruled 2026-11-19)
-        held = [] if ever is None else [p for p in paths[t.equation] if p not in ever]
+        # name it before the rewrite (WP-2101, ruled 2026-11-19); one the caller
+        # holds is left out, as VARIABLE_NOT_FREED leaves it: the hold says the
+        # start is meant (WP-2350)
+        idle = [] if ever is None else [
+            p for p in paths[t.equation]
+            if p not in ever and mtable.held_by(p) != "caller"]
         check = ""
-        if held:
-            them = len(held) > 1
-            check = (f"No stage freed {', '.join(held)}, so {'they' if them else 'it'} "
+        if idle:
+            them = len(idle) > 1
+            check = (f"No stage freed {', '.join(idle)}, so {'they' if them else 'it'} "
                      f"kept {'their' if them else 'its'} starting "
                      f"value{'s' if them else ''}. Free {'them' if them else 'it'} and "
                      "refit before changing the equation. ")

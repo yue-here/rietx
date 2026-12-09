@@ -257,6 +257,17 @@ _STEPHENS_S = HelpEntry(
     anchor="theory/microstructure.html#stephens-anisotropic-strain",
 )
 
+#: The sentence the four time-of-flight rate entries share (issue #2074).  It is
+#: arithmetic: the back-to-back pair's mean lies (α − β)/(αβ) = 1/β − 1/α past
+#: the reflection's flight time, so a rate moves the peak as well as shaping it,
+#: the way DIFA does.
+_TOF_RATE_MOVES_PEAK = (
+    "α and β also move the peak, because the pair's centroid sits 1/β − 1/α after "
+    "the flight time. A free α or β therefore trades against TZERO, DIFC, DIFA "
+    "and a free cell, and is best refined against a held calibration. A rate "
+    "that runs toward infinity has switched its exponential off."
+)
+
 PARAMETER_HELP: dict[str, HelpEntry] = {
     # -- instrument --------------------------------------------------
     "instrument.zero_shift": HelpEntry(
@@ -609,7 +620,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "α₁/d. It describes the rise of the back-to-back pair, which is the "
             "short-flight-time side of the peak. A larger α gives a sharper leading "
             "edge. The shape has amplitude αβ/(α+β), and its width becomes infinite as "
-            "either rate goes to zero. A fit therefore refuses an all-zero block."
+            "either rate goes to zero. A fit therefore refuses an all-zero block. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0-1 µs⁻¹; often left at 0 with all of α in α₁",
@@ -621,7 +633,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The 1/d term of the rise rate, and usually the whole of it. GSAS-II spells "
             "this one `alpha`. It enters as α₁/d, so the leading edge sharpens toward "
             "short d. That trend is the moderator pulse seen through the flight-time "
-            "map. No specimen effect is involved."
+            "map. No specimen effect is involved. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å/µs", default="0.0",
         typical="0.1-2 Å/µs",
@@ -633,7 +646,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The d-independent part of the rate of the trailing exponential, β(d) = β₀ "
             "+ β₁/d⁴. Normally β < α, and that makes a time-of-flight peak lean toward "
             "long flight times. The asymmetry comes from the moderator, so it has no "
-            "angular analogue in an axial-divergence correction."
+            "angular analogue in an axial-divergence correction. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0.01-0.2 µs⁻¹",
@@ -644,7 +658,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The 1/d⁴ term of the decay rate. The fourth power confines it to the "
             "short-d end of a bank. On a range that does not reach there, the data "
-            "cannot see it."
+            "cannot see it. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å⁴/µs", default="0.0",
         typical="0-0.05 Å⁴/µs",
@@ -1229,7 +1244,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few hundredths of an Å of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.angle": HelpEntry(
         title="Z-matrix bond angle",
@@ -1240,7 +1255,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few degrees of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.dihedral": HelpEntry(
         title="Z-matrix dihedral angle",
@@ -1252,7 +1267,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="a few degrees to a few tens of degrees from the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.distortion_modes.modes.*.amplitude": HelpEntry(
         title="Distortion-mode amplitude",
@@ -2666,7 +2681,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "first); below it, the reference misfits them. The bound, "
             "1/√2 (at most half of the net weighted power unexplained), was measured on "
             "synthetic Si and P 2₁/c, 11-BM NAC, the GSAS-II fluorapatite and PbSO₄ "
-            "patterns and SRM 676a corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
+            "patterns and the round-robin corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
             "(cell refined; ≤ 0.36 was measured with the cell held), "
             "and cells outside the refinable basin read 1.0-2.3 (corundum at ×1.02, "
             "fluorapatite at ×0.99, NAC at ×0.99 and ×1.02, PbSO₄ at ×1.02, Si at ×1.01) "
@@ -2678,7 +2693,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "range can read above the bound: GSAS-II's own fit of the PbSO₄ X-ray pattern "
             "reads 0.436 against the envelope and 0.245 against its fitted background over "
             "110-160°. The gate does "
-            "not reach a local misfit: on certified SRM 676a corundum "
+            "not reach a local misfit: on the round-robin corundum at the SRM 676a cell "
             "(`R -3 c`) the shared profile fit's `profile_rwp` is 0.149 over 20–90°, where "
             "`R - c -` wins, and 0.227 over 5–150° with declared widths, where `R - - -` "
             "wins, with this code silent in both (measured on that one pattern)."
@@ -2736,8 +2751,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The data cannot tell some combinations of parameters apart, and the list "
             "shows only the strongest of these flat directions. This entry counts the "
-            "weaker ones left out. Nothing was dropped from the fit. The identifiability "
-            "record on the result holds the full set."
+            "weaker ones left out. Nothing was dropped from the fit or from the stored "
+            "diagnostics: result.diagnostics holds every row."
         ),
     ),
     "FLOOR_HIT": HelpEntry(
@@ -3395,8 +3410,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some pairs of parameters are correlated so strongly that their separate "
             "values are less reliable. The list shows only the strongest pairs, to stay "
             "readable. This entry counts the weaker pairs left out. The fit used all of "
-            "them. The identifiability record on the result holds the full correlation "
-            "matrix."
+            "them, and result.diagnostics holds every row."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -3607,8 +3621,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not using, and M₂₀ cannot see it. The code caps the grade and never "
             "refutes: a correct cell's weak general reflections below detection count "
             "too. Glides and screws are left out of the count, so a correct cell reads "
-            "near 0: 0 on synthetic Si, a synthetic tetragonal set and SRM 676a "
-            "corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
+            "near 0: 0 on synthetic Si, a synthetic tetragonal set and the "
+            "round-robin corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
             "the wrong cells tested (Si's cubic I √2·a₀ 11–12, cubic P 2a₀ 76–79); "
             "measured on those patterns, untested beyond them. Do not check it with "
             "Rwp: a converged fit of a cell that predicts every reflection of another "

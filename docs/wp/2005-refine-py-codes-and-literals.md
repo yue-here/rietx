@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-11-21 — 44 of 75 codes tiered; the other 31 answered in `2005-batch/rulings.md` (9 settled by Claude, 19 consent lines and 1 brief for the maintainer, 2 for Mike), nothing approved yet
+Milestone: generality · Status: 🔄 2026-12-08 — 44 of 75 codes tiered; the other 31 in `2005-batch/rulings.md`: 9 settled by Claude, the 19 consent lines and the brief answered 2026-11-22 (`HIGH_CORRELATION` deferred to WP-2008's agent run), 2 with Mike; dating the answers into the table is open
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
