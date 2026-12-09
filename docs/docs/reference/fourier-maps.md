@@ -89,6 +89,7 @@ Each entry is a `MapPeak`:
 ## Reading a peak
 
 A difference peak far from every model atom, well above the map's other peaks, is where to try an atom.
+When the missing atom scatters a large share of the cell's electrons, such as La in LaMnO₃, the top difference peak can sit on an atom already placed instead, because the coefficients then carry the partial model's own phases; look further down the list.
 
 `MapPeak.significance` is a height over the map's own spread, signal included, and not a counting-statistics esd.
 Because σ includes the signal, even a complete model can leave difference peaks several σ high, so compare a peak with the others on the same map rather than with a fixed bar.

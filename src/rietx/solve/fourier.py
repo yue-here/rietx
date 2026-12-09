@@ -74,14 +74,16 @@ if TYPE_CHECKING:
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
 
 #: Grid points across d_min when the caller names no ``grid_step``: the
-#: default step is d_min / 3, three samples across the shortest fringe the data
-#: resolve.  The no-aliasing floor still applies on top of it.  Tier 3, ours,
-#: measured on 11-BM NAC alone (WP-1901).
+#: default step is d_min divided by this, so many samples across the shortest
+#: fringe the data resolve.  The no-aliasing floor still applies on top of it.
+#: Tier 3, ours: one real dataset (11-BM NAC) and three synthetic
+#: self-partitions (``rietx._audit``'s row, WP-1901).
 GRID_SAMPLES_PER_D_MIN = 3
 
 #: The radius, in grid spacings, within which an extremum is dropped as an
 #: image of a stronger one already listed (``FourierMap.n_merged`` counts
-#: them).  Tier 3, ours, measured on 11-BM NAC alone (WP-1901).
+#: them).  Tier 3, ours: one real dataset (11-BM NAC) and three synthetic
+#: self-partitions (``rietx._audit``'s row, WP-1901).
 MERGE_GRID_SPACINGS = 1.0
 
 
@@ -114,8 +116,8 @@ class FourierMap:
     the unit of every ``significance``.  ``peaks`` are the maxima above zero,
     highest first; ``holes`` the minima below zero, deepest first.  Neither is
     thresholded: a significance cut is the reader's (WP-1901).  ``n_merged``
-    counts the extrema left out of the two lists as lying within one grid
-    spacing of an image of a stronger one kept.
+    counts the extrema left out of the two lists as lying within
+    ``MERGE_GRID_SPACINGS`` grid spacings of an image of a stronger one kept.
     """
 
     kind: Literal["observed", "difference"]
@@ -170,7 +172,7 @@ def fourier_maps(refinement: Refinement, phase: int | None = None, *,
     phase's index; it may be left out only when the fit has one phase, and a
     fit with several raises naming them rather than mapping the first.
     ``grid_step`` (Å) is the largest spacing between grid points along each
-    axis; ``None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, three samples
+    axis; ``None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, that many samples
     across the shortest fringe the data resolve.  The grid is enlarged beyond
     that wherever needed so that no reflection index aliases.
 
