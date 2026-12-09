@@ -10,6 +10,7 @@ stale anchor caught at the next build; a tie from a rotation increment refused.
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import numpy as np
@@ -1121,12 +1122,16 @@ def test_the_refused_shape_has_no_re_chart_to_give():
     assert gap > 1e-3, gap
 
 
-def test_a_hold_on_one_turn_direction_fixes_the_whole_turn():
+def test_a_hold_on_one_turn_direction_is_refused_and_the_whole_turn_is_not():
     """A body's turn has one refine setting, ``rotation_vary`` (WP-2341), so a
-    hold on one direction fixes all three and says so: the partial turn a
-    per-direction hold once made cannot be declared."""
+    hold on one direction cannot be honoured and is refused before any work,
+    naming the glob for the whole turn (DESIGN-RULES Rule 4); that glob fixes
+    all three."""
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
-    assert ref.hold(f"{ROT}.2") == [f"{ROT}.0", f"{ROT}.1", f"{ROT}.2"]
+    with pytest.raises(ValueError, match=r"one refine setting.*rotation\.\*"):
+        ref.hold(f"{ROT}.2")
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is None
+    assert ref.hold(f"{ROT}.*") == [f"{ROT}.0", f"{ROT}.1", f"{ROT}.2"]
     assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is False
 
 
@@ -1210,15 +1215,20 @@ def test_unsupported_advice_never_names_the_refused_hold():
     """``RIGID_BODY_UNSUPPORTED``'s suggestion (answer (c)): holding one blind
     turn DOF of three would leave two free, so it names the whole turn; two
     blind leave one, and a blind origin leaves the turn alone, so it names
-    just them.  Whatever it names, holding it passes the stage-start check."""
+    just them.  Whatever it names, holding it passes the stage-start check.
+    On a single fit the turn carries one refine setting (WP-2341), so any blind
+    turn direction names the whole turn there; a joint fit's hold is per row."""
     from rietx.refine import _unsupported_body_advice
 
     bbase = "phases.0.rigid_bodies.0"
-    for blind, whole in (([f"{ROT}.0"], True), ([f"{ROT}.0", f"{ROT}.1"], False),
-                         ([f"{bbase}.origin.dof.0"], False)):
+    cases = (([f"{ROT}.0"], True, True), ([f"{ROT}.0", f"{ROT}.1"], False, True),
+             ([f"{bbase}.origin.dof.0"], False, False))
+    for (blind, joint_whole, single_whole), verb in itertools.product(
+            cases, ("JointRefinement", "Refinement")):
+        whole = single_whole if verb == "Refinement" else joint_whole
         table = ParameterTable(body_structure(Q_TRUE), INS)
         table.set_vary(BODY_GLOBS, True)
-        advice = _unsupported_body_advice(table, bbase, blind)
+        advice = _unsupported_body_advice(table, bbase, blind, verb)
         assert (f"({ROT}.*)" in advice) is whole, advice
         table.set_vary([f"{ROT}.*"] if whole else blind, False)
         table.refuse_partial_turns()

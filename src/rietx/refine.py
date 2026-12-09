@@ -141,6 +141,7 @@ from .optimize.statistics import (
 )
 from .params.multi import _unscoped
 from .params.vector import (
+    _ROTATION_PATH,
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
@@ -2636,6 +2637,31 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     return out
 
 
+def _refuse_part_of_a_rotation(targets: list[str], table: ParameterTable) -> None:
+    """Refuse a setting that names some of a rigid body's turn directions only.
+
+    The rotation rows share one setting, ``RigidBody.rotation_vary``
+    (WP-2341), so a setting written on one direction lands on all of them.  A
+    request the call cannot honour raises before any work (DESIGN-RULES Rule
+    4), naming the glob that covers the whole rotation.  A plan's ``turn_on``
+    can still free one direction alone, since a stage is not a setting.
+    """
+    rows: dict[str, list[str]] = {}
+    for e in table.entries:
+        if m := _ROTATION_PATH.match(e.path):
+            rows.setdefault(f"phases.{m['ip']}.rigid_bodies.{m['b']}", []).append(e.path)
+    named = set(targets)
+    for body, paths in rows.items():
+        hit = [p for p in paths if p in named]
+        if hit and len(hit) < len(paths):
+            raise ValueError(
+                f"{hit[0]!r} is one turn direction of rigid body {body!r}, and "
+                "the body's rotation carries one refine setting "
+                "(RigidBody.rotation_vary) for all its directions; set it with "
+                f"{body + '.rotation.*'!r}.  A stage's turn_on can free one "
+                "direction alone")
+
+
 def _lift_user_holds(tables, paths: set[str]) -> list:
     """Clear the user hold (WP-1435) on each entry of ``tables`` at ``paths``,
     returning the entries cleared, for the support test's measurement alone.
@@ -3976,8 +4002,9 @@ class Refinement:
         site; where two DOFs share a source the return names both.  Those
         sources take a setting by name although the package ties them to their
         DOFs, since that tie is a reparameterisation.  A moment DOF writes its
-        three components, a rigid body's rotation rows its ``rotation_vary``, a
-        torsion row its ``vary``, and ``vars.<name>`` the variable's
+        three components, a rigid body's rotation rows its ``rotation_vary``
+        (one setting for all its directions, so a call naming some of them is
+        refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
         declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
         caller's :meth:`tie`, and a locked row, take no setting: a pattern skips
         them and a literal warns, naming what would free it.
@@ -4051,6 +4078,7 @@ class Refinement:
         matched = [e.path for e in table.entries
                    if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
         targets = [p for p in matched if table.takes_setting(p, user_ties)]
+        _refuse_part_of_a_rotation(targets, table)
         before = {e.path: (table.setting(e.path), e.vary) for e in table.entries}
         # all or nothing, so the refusal below leaves the models as it found them
         missed = table.write_setting(self.structure, self.instrument,
@@ -5266,9 +5294,12 @@ class Refinement:
 
         import fnmatch
 
+        # a row the caller fixed (its setting ``False``) is no candidate: a
+        # trial honours the settings it copied (WP-2341, A9), and its probe
+        # table would skip the held row without ever freeing it
         cand_paths = [
             row.path for row in rows
-            if row.refinable and not row.free
+            if row.refinable and not row.free and row.vary is not False
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
         if cand_paths:
@@ -14451,10 +14482,17 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     Holding the blind DOFs alone, unless that leaves the body's turn free in
     some of its directions but neither one nor all, the shape a stage refuses
     (``ParameterTable.refuse_partial_turns``); then the whole turn with them.
+    On a single fit a hold is the rotation's one refine setting (WP-2341), so
+    a blind turn direction always names the whole turn there.
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
-    if free in (0, 1, k):
+    one_setting = verb == "Refinement" and any(_ROTATION_PATH.match(p) for p in paths)
+    if free in (0, 1, k) and not one_setting:
         return f"Hold them ({verb}.hold) and refit."
+    if one_setting:
+        return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
+                f"{verb}.hold, and refit: the turn's directions share one "
+                "refine setting.")
     return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
             f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "

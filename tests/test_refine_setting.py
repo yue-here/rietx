@@ -364,8 +364,14 @@ def test_hold_still_refuses_a_row_a_rigid_body_places_and_the_body_takes_a_setti
     with pytest.raises(ValueError, match="placed by rigid body"):
         ref.hold("phases.0.atoms.*.x")
     # the rotation rows share the body's plain field (§ Rows that have no
-    # ``Parameter``), so the return names all three
-    hits = ref.set_vary("phases.0.rigid_bodies.0.rotation.0", False)
+    # ``Parameter``), so a setting on one direction alone is refused before
+    # any work (Rule 4), naming the glob for the whole rotation
+    with pytest.raises(ValueError, match=r"rigid_bodies\.0\.rotation\.\*"):
+        ref.set_vary("phases.0.rigid_bodies.0.rotation.0", False)
+    with pytest.raises(ValueError, match="one refine setting"):
+        ref.hold("phases.0.rigid_bodies.0.rotation.1")
+    assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is None
+    hits = ref.set_vary("phases.0.rigid_bodies.0.rotation.*", False)
     assert len(hits) == 3 and all(".rotation." in p for p in hits)
     assert ref.structure.phases[0].rigid_bodies[0].rotation_vary is False
 
@@ -474,6 +480,16 @@ def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
             kind="refine_zero_shift", confidence=0.9, rationale="test",
             parameter_paths=[ZERO]))
     assert (ref.instrument, ref._free_paths) == before
+
+
+def test_suggest_offers_no_row_the_caller_fixed(data):
+    """``suggest`` asks what to free next, so a row the caller fixed is no
+    candidate: its probe would skip the held row and score it unfreed."""
+    ref = _ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[PLAN.stages[0]]), telemetry=False)
+    assert ref.suggest(data, include=[ZERO]).n_evaluated == 1
+    ref.set_vary(ZERO, False)
+    assert ref.suggest(data, include=[ZERO]).n_evaluated == 0
 
 
 def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
