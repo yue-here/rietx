@@ -170,6 +170,9 @@ def test_every_preset_has_a_ladder_with_every_stage_and_glob():
 
     text = reference_pages.plan_ladder()
     sections = re.split(r"^## ", text, flags=re.M)[1:]
+    # the family order (WP-2341, A6) closes the page after the presets
+    assert sections[-1].startswith("Family order")
+    sections = sections[:-1]
     heading = [s.splitlines()[0].strip('`') for s in sections]
     assert heading == list(PLAN_PRESETS)
     for name, section in zip(heading, sections):
