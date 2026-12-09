@@ -229,7 +229,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -237,10 +237,14 @@ FEATURES: dict[str, Feature] = {
             "phases.*.rigid_bodies.*.origin.dof.*",
             "phases.*.rigid_bodies.*.rotation.*",
             "phases.*.rigid_bodies.*.torsions.*.twist",
+            "phases.*.rigid_bodies.*.zmatrix.*.r",
+            "phases.*.rigid_bodies.*.zmatrix.*.angle",
+            "phases.*.rigid_bodies.*.zmatrix.*.dihedral",
         ),
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
@@ -550,6 +554,7 @@ FEATURES: dict[str, Feature] = {
             "subgroups § The k-subgroups over a prime field",
             "subgroups § Conjugacy classes",
             "subgroups § The transformation to a standard setting",
+            "subgroups § A phase in its standard setting",
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",

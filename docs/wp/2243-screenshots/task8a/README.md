@@ -6,6 +6,10 @@ rebuilt page at `/next`, driven by clicks in Chromium, 1440 × 900, on synthetic
 round-2 prototypes of A and B are in this folder's history at commit `3823e5b95`, and
 round 3's two drawn options for Lines at commit `edd349e5b`.
 
+## No open question
+
+This page asks nothing. The questions these pictures raised were ruled, and [WP-2243](../../2243-the-series-workflow.md)'s handover log records each.
+
 ## Round 3, built (2026-12-04)
 
 Yue's words: "2002: 1. shrink. 2. your call." Nothing on this page waits on a decision.
