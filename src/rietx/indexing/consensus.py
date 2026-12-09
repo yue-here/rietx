@@ -42,7 +42,7 @@ constant is raised.  Closing it on real data is WP-1026.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -160,7 +160,8 @@ def _merged_groups(results: Sequence[EngineResult],
 
 
 def _unit_first_cells(results: Sequence[EngineResult],
-                     ) -> list[tuple[str, EngineCandidate]]:
+                      placed: Container[int],
+                      ) -> list[tuple[str, EngineCandidate]]:
     """Each engine's highest-ranked cell in each crystal system it returned,
     labelled ``engine:system`` (WP-2112).
 
@@ -171,12 +172,17 @@ def _unit_first_cells(results: Sequence[EngineResult],
     searched, never one for the whole run: the units are never ranked against
     each other before the merge.  A direct multi-system engine call gives the
     same reading, its best cell in each system.
+
+    Only cells the merge placed count, ``placed`` holding their ``id``: a cell
+    whose reduction failed joins no group (``engines.dedup_groups``), so it
+    could never have been reported.  An engine's own ranking already drops
+    such cells, so this matters only for hand-built results.
     """
     firsts: list[tuple[str, EngineCandidate]] = []
     for result in results:
         seen: set[str] = set()
         for cand in result.candidates:
-            if cand.system not in seen:
+            if id(cand) in placed and cand.system not in seen:
                 seen.add(cand.system)
                 firsts.append((f"{result.engine}:{cand.system}", cand))
     return firsts
@@ -576,7 +582,7 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
         lattice_of = {id(c): group[0] for group in groups for c in group}
         kept = {id(c) for c in ranked}
         unreported = [(label, not corroborated(lattice_of[id(cand)]))
-                      for label, cand in _unit_first_cells(results)
+                      for label, cand in _unit_first_cells(results, lattice_of)
                       if id(lattice_of[id(cand)]) not in kept]
         out.diagnostics.append(candidates_truncated_diagnostic(
             len(merged), len(ranked), capped, spec.engine_pool(),

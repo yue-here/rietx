@@ -2371,7 +2371,9 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
 
     The **first-cell** clause (WP-2112) names each ``engine:system`` unit whose
     own rank 1 is not in the reported list, as ``unreported_firsts`` pairs of
-    label and "found by that engine alone".  The count cannot say this,
+    label and "found by that engine alone".  ``where`` holds the union of
+    both clauses' labels, pool-capped units first, each unit once.  The count
+    cannot say this,
     because corroboration sorts every cell one engine found below every cell
     two found (:func:`corroborated`): a list filled by corroborated cells cuts
     a whole tier, and the tier is where an engine's lone first choice sits.  It

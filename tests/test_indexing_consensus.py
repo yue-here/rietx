@@ -612,9 +612,15 @@ def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
             candidates=[replace(c, engine=name, fom=[], found_by=[])
                         for c in cands])
 
+    # a cell whose reduction fails joins no merge group, so it is no unit's
+    # first cell: listed first under its own system, it is passed over and
+    # not named (and, unplaced, it once raised a KeyError here)
+    unreducible = replace(truth[0], system="tetragonal",
+                          fit=replace(truth[0].fit, af=np.zeros(6)))
+
     def results():
         return [engine("dichotomy", others), engine("trial_error", others),
-                engine("svd", truth)]
+                engine("svd", [unreducible, *truth])]
 
     # a cap with room reports the lone cell, so ``reported`` below can fire
     roomy = consensus(results(), cubic_peaks, ambiguity=False,
@@ -635,7 +641,7 @@ def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
     assert truncated[0].where == ["svd:cubic"]
     assert ("The first cell of svd:cubic was found by that engine alone and "
             "is not in the list.") in truncated[0].message
-    assert "19 distinct lattices" in truncated[0].message
+    assert f"{len(found)} distinct lattices" in truncated[0].message
 
 
 def test_the_expensive_checks_cover_every_promotable_candidate():
