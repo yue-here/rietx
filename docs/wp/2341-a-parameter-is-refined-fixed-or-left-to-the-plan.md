@@ -113,11 +113,18 @@ takes no setting. Task A2 lists every row kind against these classes before any 
 
 Read on 2026-12-09 at `main` `328bc2712` by three read-only agents, each answer checked at its
 line where a task below rests on it. Paths are under `src/rietx/`. V is `params/vector.py`, M
-is `params/multi.py`, J is `joint.py`.
+is `params/multi.py`, J is `joint.py`. A bare `twins.py` or `riding.py` is under
+`crystallography/`. A bare `gsas.py`, `gsas2.py`, `topas.py`, `topas_tof.py`, `topas_refined.py`
+or `topas_ties.py` is under `io/projects/`, never `io/formats/gsas.py`.
 
-**(a) Row kinds.** Every table row crosses from the model at one place, `V:_add` (1543-1553):
-`vary = p.vary and not force_fixed and tie is None`. A `None` setting would arrive there as a
-`None` entry, so A5 coerces it and keeps the setting beside the entry.
+**(a) Row kinds.** A row with its own `Parameter` crosses from the model at one place,
+`V:_add` (1543-1553): `vary = p.vary and not force_fixed and tie is None`. A `None` setting
+would arrive there as a `None` entry, so A5 coerces it and keeps the setting beside the entry.
+Eight other sites append an `Entry` directly and bypass `_add`: the Stephens rows (V:1940,
+1948), the coordinate DOFs (V:1988), the body rotation and torsion rows (V:2340, 2348), the
+ADP DOFs (V:2750), the moment DOFs (V:2797) and `add_parameter` (V:3612). A5 records their
+setting at each of those sites. The A3 spike recorded it in `_add` alone, so it measured
+nothing about these rows.
 
 | Class | Row kinds (glob) | Where the flag comes from |
 |---|---|---|
@@ -144,12 +151,12 @@ for every group.
 
 | Class | Sites | What A4 does with them |
 |---|---|---|
-| Schema default | the field (`schemas/common.py:238`); `Parameter.positive`; `Cell.cubic`, `AnisoU.from_values` and `.isotropic`, `StephensStrain.from_values`, `Moment.from_values` (all `False`); `StephensStrain.isotropic` (`True`, `schemas/structure.py:453`); the March-Dollase and extinction default factories (`False`); Chebyshev's default terms (`False`, `schemas/instrument.py:1576`); `BackgroundChebyshev.with_terms` and `BackgroundPSpline` (`True`); the bare-float coercions `_as_wavelength` and `_as_parameter` (`False`, `schemas/instrument.py:55, 445`) | each becomes `None`, the `True` helpers included, since a helper's `True` would mean "refine in every fit" |
+| Schema default | the field (`schemas/common.py:237`); `Parameter.positive`; `Cell.cubic`, `AnisoU.from_values` and `.isotropic`, `StephensStrain.from_values`, `Moment.from_values` (all `False`); `StephensStrain.isotropic` (`True`, `schemas/structure.py:453`); the March-Dollase and extinction default factories (`False`); Chebyshev's default terms (`False`, `schemas/instrument.py:1576`); `BackgroundChebyshev.with_terms` and `BackgroundPSpline` (`True`); `BackgroundFixedPlusChebyshev.from_pattern`, whose Chebyshev terms are hard-coded `True` and whose `vary_scale` defaults `False` (`schemas/instrument.py:1765, 1803-1804`); the bare-float coercions `_as_wavelength` and `_as_parameter` (`False`, `schemas/instrument.py:55, 445`) | each becomes `None`, the `True` helpers included, since a helper's `True` would mean "refine in every fit" |
 | File's own flag, or an unflagged value written `False` | `gsas.py:1608-1621`; `gsas2.py:1815-1832` (its `_flag` returns `False` for a short list, 797-843); `topas.py:4502-4507` (moments), `:4676`; `topas_tof.py:449, 601, 653-654, 832-834`; every `bool(flag)` in `io/recipe.py` through `_spec` (241) and at 911 and 1243-1244 | all write `None` in A4. B2 then writes them faithful with a record that they came from a file (D2). `fullprof.py` refuses an unflagged value and `topas.py`'s 4454-4559 writers omit the key, so neither needs an edit |
 | Calibration loader | `load_instrument_profile` (`io/instrument_profile.py:201`), the GSAS `.prm` builder (790), `.instprm` (1556), `io/instrument_tof.py:575, 794` | `None` in A4, as the task says. B1 then writes the calibration terms `False` (Q3) and leaves displacement and transparency `None` |
 | Caller verb | `Refinement.set_vary` (`refine.py:3788`); `fix_special_positions` (`refine.py:3676`, writes the model); the GUI's `PATCH /api/params` (`gui/session.py:4966`, which coerces with `bool(flag)`); `.rxt` apply (`gui/textdoc.py:1356`); `topas_ties.py:520` | A8 and part C |
 | Structural | line 0's weight and the polarization pins (`schemas/instrument.py:372, 408, 781`); a harmonic's wavelength (374); TOPAS's inert aniso `biso` (`topas.py:4479`); `difb = 0` (`topas_tof.py:626`); `twins.py:108`; `riding.py:142` | stay `False`. Each is a value fixed on purpose, and `False` will mean exactly that. The table locks most of them as well. The riding-H length (a z-matrix internal) and `difb` are not locked, so for them `False` is what keeps them fixed |
-| Package | 68 `set_vary`/`set_held` calls on tables; three `set_vary(["*"], False)` starts (`refine.py:5472, 14568`, `J:2412`) and one in `sequential.py:724`; package-chosen `True` on models at `strategy/magnetic.py:1151, 1196, 1577`, `background/auto.py:185`, `crystallography/magnetic/supercell.py:1556` | the table writes stay. The five package `True`s must become `None` or be freed by the plan they run under, since `True` now means "refused unless the plan frees it" |
+| Package | 68 `set_vary`/`set_held` calls on tables; three `set_vary(["*"], False)` starts (`refine.py:5472, 14568`, `J:2412`) and one in `sequential.py:724`; package-chosen `True` on models at `strategy/magnetic.py:1151, 1196, 1577`, `background/auto.py:185`, `crystallography/magnetic/supercell.py:1556`, and the scale and Chebyshev terms of `rietx compare`'s arPLS variant (`viz/compare.py:634-635`) | the table writes stay. The seven package `True`s must become `None` or be freed by the plan they run under, since `True` now means "refused unless the plan frees it" |
 
 Three defaults disagree today and the flip exposes them: `Refinement.add_variable` defaults
 `False` and `JointRefinement.add_variable` `True` (J:2016); six `_audit.py` snapshot rows pin
@@ -268,8 +275,8 @@ re-fixes columns inside `_answer_significance` (2646, 2672); the intensity mode'
 (5780-5797); and a stage's `turn_off` (5772-5779). The joint runner mirrors the holds (J:1033,
 1049, 1148, 1214, 1356, 1414) and lifts them at J:2476.
 
-For clause 9, the lift at 5765 (`set_vary(self._held, True)`) and the releases at 6197 and
-2672 must free a row again only where the plan or a `True` setting wants it free. A caller's
+For clause 9, the lift at 5765 (`set_vary(self._held, True)`) and the frees at 6197 and
+2646 (2672 re-fixes what 2646 freed) must free a row again only where the plan or a `True` setting wants it free. A caller's
 `False` must stay fixed. Today that holds because `set_vary` skips a held row, and the hold
 register is what makes it a held row. A7 keeps the result once that register is gone. The
 holds' existing record fields are where clause 9's "the result records the row and the rule"
@@ -347,8 +354,8 @@ stage of the plan frees (D1). It leaves out everything else: the readers and loa
 helpers that default to `True`, derived rows, plain booleans, `turn_off` against a `True` row,
 and the verbs. It ran on a copy of `main` `328bc2712` made by `git archive`, imported through
 `PYTHONPATH`, in this worktree's `[dev]` venv (CPython 3.12, macOS arm64, compiled tier on).
-The copy has no `.git`, so 51 tests that read the repository fail in both runs and are left
-out below.
+The copy has no `.git`, so 51 tests that read the repository fail in both runs. They are
+the baseline's 16 failures and 35 errors below, and the counts after the table are net of them.
 
 | Fast selection | Passed | Failed | Errors | Skipped | Xfailed |
 |---|---|---|---|---|---|
@@ -367,8 +374,8 @@ baseline lacks (the setup errors of one shared fixture make one report each):
 | Number or record moves: the aperture-lift tests (WP-1955), whose "freed by hand" premise now reads the model; a guide script whose loaded calibration now stays fixed; a texture or March-Dollase row fixed by a test's explicit `False`; TOPAS round trips writing `None` as `!` | about 25 | A5, A7, A8 and B6 each take theirs. The guide-script moves are Q3's intended effect, arriving before B1 because the spike did not neutralise the loaders |
 | Manual and API pages that render a signature or a default | about 5 | regenerated in A11 |
 
-So 185 of the 230 reports (80 %) come from two places that wrote `True` where it meant
-nothing. Each fix is mechanical and moves no number. The other 45 or so are the real work of
+So 183 of the 230 reports (80 %) come from two places that wrote `True` where it meant
+nothing. Each fix is mechanical and moves no number. The other 47 or so are the real work of
 part A, spread over about 20 test files. That supports the size the plan gave: part A in one
 or two sessions, the second needed if A5's derived rows and A8's verbs move more than the
 spike shows.
@@ -767,7 +774,7 @@ measured number.
   the joint-fit rule the plan asked for. A spike that only gives the flag its third value and
   makes `fit()` obey it breaks 330 fast tests. 80 % of the failure reports trace to two places
   that wrote "refine" where it used to mean nothing: one test helper and one background
-  helper. So most of part A's churn is mechanical, and the real work sits in about 45 reports
+  helper. So most of part A's churn is mechanical, and the real work sits in about 47 reports
   over 20 test files. One new consequence for the release note: a script that sets
   `vary=True` on a parameter its plan never frees will now raise, where today the flag is
   ignored. No package code changed.
@@ -797,6 +804,11 @@ measured number.
     per-failure classification read the spike's own log by failure section.
     `make_lab6`'s `vary=True` cell feeds 302 test uses: change it in A4's commit, or the
     refusal floods the run.
+  - **Review** (`/code-review high --fix`, 7 findings, all applied). Two mattered: eight
+    sites in `params/vector.py` append a table row without passing `_add`, so A5 must record
+    the setting at each (the spike saw none of them); and three more package `True` writers
+    (`BackgroundFixedPlusChebyshev.from_pattern`, `rietx compare`'s arPLS variant). The rest
+    corrected line numbers, path prefixes and the 183/47 split.
   - **Not done.** A4-A11 and the skill line. A6 (the published family order) is settled by
     the D1 ruling, but its family names reach the help entries and the manual, so check first
     whether `help.py`'s existing family globs can carry it before naming anything new.
