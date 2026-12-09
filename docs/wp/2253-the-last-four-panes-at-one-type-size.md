@@ -64,7 +64,7 @@ names with the code tokens the Text tab already uses.
       drawn through `app.css`'s `.tok-*` class, so the Console and the Text tab read one
       mapping; operators take the muted ink, and brackets, commas and dots stay plain.
 - [ ] The review page, `2253-screenshots/README.md`, for the maintainer's look.
-- [ ] The committed dist rebuilt.
+- [x] The committed dist rebuilt.
 
 ## Acceptance
 
