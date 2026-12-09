@@ -7142,6 +7142,144 @@ ROWS: tuple[Row, ...] = (
                   "Finger-Cox-Jephcoat tail is live, the column at 1e-4 differs from the one "
                   "at 1e-5 by under 1e-6 of its peak on every line, about 6e-8 measured, "
                   "and a step of 1e-3 misses the bar")),
+    Row("rietx.report.residual_structure.EDGE_WIDTHS_DEG", "constant", tier=3, value=(1.0, 3.0),
+        evidence=("Issue #1215's edge widths. Synthetic (tests/test_residual_structure.py, one "
+                  "source): a low-edge rise 0.1 of the background reads above 10 on both head "
+                  "windows and under 4 on both tails. Read on five public standards, four "
+                  "unrelated families by laboratory and instrument (NIST lab SRM 660c, GSAS-II "
+                  "tutorial lab FAP, CPD round-robin lab corundum, APS 11-BM LaB6 660a and NAC; "
+                  "WP-2074 handover, development data): FAP's 15-18 deg head +17, corundum's 5-8 "
+                  "deg head +32, the 11-BM capillary's 2-3 deg head -11. Fails where a run is "
+                  "shorter than the width (SRM 660c's per-line windows): that edge is not read"),
+        grounds=("Report only: on demand (ruled 2026-11-17), no threshold, no code; a width "
+                 "sets which channels one printed sum covers and moves no fitted value. Two "
+                 "widths so a step at the very edge and a slope over a few degrees both show. "
+                 "No dissenter found: a refiner wanting another width passes "
+                 "edge_widths_deg=."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.NULL_DRAWS", "constant", tier=1, value=2000,
+        evidence=("numerical setting: the Monte Carlo draws behind each replica p value; the "
+                  "smallest p is 1/2001, five times under the 0.01 count level, and a p at the "
+                  "level carries a binomial error of +-0.0022. Tested under a stated bar "
+                  "(tests/test_residual_structure.py::test_an_exact_models_lines_carry_no_copy): "
+                  "exact-model lines at p < 0.01 stay within three times the level's rate over "
+                  "ten seeds on both synthetic families")),
+    Row("rietx.report.residual_structure.NULL_LEVEL", "constant", tier=3, value=0.99,
+        evidence=("Issue #1215's level for the white-noise point printed beside each scan "
+                  "scale. Exact-model synthetic nulls stay under it on 20 of 20 seeds per "
+                  "family (tests/test_residual_structure.py); the five public standards read "
+                  "4.5-7 times above it at 10 deg and 4-22 times at 0.3 deg (WP-2074 handover, "
+                  "development data, four unrelated families). Fails as a test on real data, "
+                  "where every scale exceeds it: hence a reference, never a test"),
+        grounds=("Report only: a reference point printed beside a number, gating nothing "
+                 "(on demand, ruled 2026-11-17). 1 % is the conventional significance level "
+                 "of the issues' own tables. No dissenter found: the quantity a reader "
+                 "weighs is the span and the effect in counts, which the level does not touch."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.ON_PEAK_NET_SIGMA", "constant", tier=3, value=1.0,
+        evidence=("A channel is on a peak where the model's net line is at least 1 sigma. "
+                  "SRM 660c's 0.3 deg window on a line reads 100 % on peak (#1215 reported "
+                  "100 % on (200)); with Layer 0's tick regions instead it read 37 %. FAP's 10 "
+                  "deg window 99 % (#1215: 99 %), the 11-BM capillary's 26 % (#1215: 26 %). "
+                  "Synthetic: a hump between lines reads under 0.6, a low-edge rise 0 "
+                  "(tests/test_residual_structure.py). Five public standards, four unrelated "
+                  "families (WP-2074 handover, development data). Fails on a line whose tail "
+                  "is under 1 sigma but still misfit: those channels read off peak"),
+        grounds=("Report only: a share printed beside a window, deciding nothing (on demand, "
+                 "ruled 2026-11-17). One sigma is the counting noise's own unit: where the "
+                 "line is below it, a line-shape error of the line's size cannot show. No "
+                 "dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_COUNT_LEVEL", "constant", tier=3, value=0.01,
+        evidence=("Issue #1216's level for the per-pattern count of lines with a shifted copy, "
+                  "against Binomial(L, 0.01). Exact-model synthetic lines stay within three "
+                  "times its rate over ten seeds per family; a planted 5 % copy one FWHM out "
+                  "is at p < 0.01 on at least 60 % of lines (tests/test_residual_structure.py). "
+                  "Public standards (WP-2074 handover, development data, four unrelated "
+                  "families): 19/24 SRM 660c, 12/21 FAP, 36/66 11-BM LaB6, 11/12 corundum, "
+                  "43/56 NAC. Fails as a detector on real data: line-shape tails reach it"),
+        grounds=("Report only: a count printed with its binomial tail, and every line's p and "
+                 "q stay on the record (on demand, ruled 2026-11-17). 1 % is the issues' "
+                 "conventional level. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_DELTA_FWHM", "constant", tier=3, value=(0.3, 2.5),
+        evidence=("Issue #1216's offset range, in FWHMs of the line. Under 0.3 a shifted copy "
+                  "is a width change the nuisance shift absorbs; past 2.5 the copy leaves the "
+                  "line. A planted copy at 1 FWHM reads back at 1.0 +- 0.3 "
+                  "(tests/test_residual_structure.py). On the public standards hits land at "
+                  "both ends (SRM 660c: 10 of 19 at 2.5), so the range is a choice (WP-2074 "
+                  "handover, development data, four unrelated families). Fails on a component "
+                  "closer than 0.3 FWHM (a relative split of 3e-4 goes unseen, #1216)"),
+        grounds=("Report only: the offsets scanned for one printed statistic per line, deciding "
+                 "nothing (on demand, ruled 2026-11-17). No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_LINE_FLOOR_SIGMA", "constant", tier=3, value=20.0,
+        evidence=("Issue #1216's floor: a line is scanned when its net peak stands 20 sigma. "
+                  "A 5 % copy of a 20-sigma line is 1 sigma at its top, the least the scan can "
+                  "find. Public standards: SRM 660c scans 24 lines, FAP 21 (183 ticks "
+                  "skipped as weak or crowded), 11-BM LaB6 66, corundum 12, NAC 56 (WP-2074 "
+                  "handover, development data, four unrelated families). Fails on a weak "
+                  "pattern: no line is scanned and the table is empty"),
+        grounds=("Report only: which lines one printed table covers, deciding nothing (on "
+                 "demand, ruled 2026-11-17); every skipped tick is counted in n_skipped. No "
+                 "dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_WINDOW_FWHM", "constant", tier=3, value=3.5,
+        evidence=("The replica window's half-width and its isolation radius, in FWHMs: the "
+                  "largest offset (2.5) plus one FWHM, so the furthest copy's core lies inside "
+                  "the window. Issue #1216 isolated at 2.5; at 2.5 SRM 660c's amplitudes read "
+                  "1.6-35 % (median 10.5 %), at 3.5 1.2-8.4 % (median 3.5 %; #1216 reported "
+                  "0.7-3.6 %). Public standards at 3.5 (WP-2074 handover, development data, "
+                  "four unrelated families): median amplitudes 0.9-5.9 %. Fails on a crowded "
+                  "pattern: fewer lines are isolated"),
+        grounds=("Report only: the window one printed statistic reads, deciding nothing (on "
+                 "demand, ruled 2026-11-17). Departs from #1216's 2.5 for the reason in the "
+                 "evidence. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.RUN_GAP_NEIGHBOURS", "constant", tier=1, value=5,
+        evidence=("arithmetic: the local median step is taken over five steps each side, so "
+                  "one wide step is outvoted ten to one and a change of step between scan "
+                  "segments (SRM 660c: 0.008 to 0.016 deg) moves the median with it. Tested "
+                  "(tests/test_residual_structure.py::test_a_run_breaks_at_an_excluded_gap_and"
+                  "_not_at_a_step_change): a step change makes no break, one missing channel "
+                  "makes one")),
+    Row("rietx.report.residual_structure.RUN_GAP_STEPS", "constant", tier=1, value=1.5,
+        evidence=("arithmetic: one excluded channel doubles the step, so any factor between 1 "
+                  "and 2 separates a gap from a uniform grid; 1.5 is the midpoint. Tested by "
+                  "the same test as RUN_GAP_NEIGHBOURS. SRM 660c's per-line windows read 24 "
+                  "runs, one per measured window")),
+    Row("rietx.report.residual_structure.SCAN_MAX_RUN_FRACTION", "constant", tier=3, value=0.25,
+        evidence=("Issue #1215's rule: a scale is scanned on a run only where its window is at "
+                  "most a quarter of the run; a window as long as the run is the run's edge "
+                  "sum, which the edge windows report. SRM 660c's per-line windows (about 3 "
+                  "deg) scan only at 0.3 deg; NAC's 22 deg run is not scanned at 10 deg "
+                  "(WP-2074 handover, development data). The analytic null is held within 0.15 "
+                  "of a Monte Carlo down to a window of a quarter of the run "
+                  "(tests/test_residual_structure.py)"),
+        grounds=("Report only: which scales one run is read at, deciding nothing (on demand, "
+                 "ruled 2026-11-17); a scale with no run scanned says so (n_runs_scanned 0). "
+                 "No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.SCAN_SCALES_DEG", "constant", tier=3, value=(0.3, 1.0, 3.0, 10.0),
+        evidence=("Issue #1215's widths, degrees 2theta: a line, a cluster, a background wave, "
+                  "a hump. Synthetic: a planted hump 3 deg wide is found at 10 deg over its "
+                  "position at 4-12 % of the background (tests/test_residual_structure.py). "
+                  "Public standards (WP-2074 handover, development data, four unrelated "
+                  "families): FAP +24.8 over 43-53 deg (#1215: +25 over 43-53), 11-BM LaB6 "
+                  "+25.9 over 10-20 deg (#1215: +26 over 10-20). Fails where runs are short: "
+                  "SRM 660c reads at 0.3 deg only"),
+        grounds=("Report only: the widths one function reports at, each with its own null, "
+                 "deciding nothing (on demand, ruled 2026-11-17). Degrees rather than line "
+                 "widths, since a background feature's width does not scale with "
+                 "resolution; a caller passes scales_deg= for others. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure._NU_RHO", "constant", tier=1, value=0.5825971579390108,
+        evidence=("mathematics: -zeta(1/2)/sqrt(2 pi), the constant of Siegmund's "
+                  "discrete-sampling correction nu(x) ~ exp(-0.5826 x) (Siegmund 1985, "
+                  "Sequential Analysis; Siegmund & Yakir 2007 sec. 4.4). The scan's analytic "
+                  "99 % point is held within 0.15 of a 4000-draw Monte Carlo of the same scan on "
+                  "five configurations (tests/test_residual_structure.py::test_the_analytic_"
+                  "null_meets_a_monte_carlo_of_the_same_scan)")),
     Row("rietx.report.satellites._FWHM_FALLBACK_DEG", "constant", value=0.2),
     Row("rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE", "constant", value=0.25),
     Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
