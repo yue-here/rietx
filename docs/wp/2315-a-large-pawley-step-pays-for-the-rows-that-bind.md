@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — the box step reuses its factor across faces (the 120° bench 14.7-15.4 s → 7.7-8.0 s); handover in progress (PR #2139); the 3× target open, its remainder outside the step
+Milestone: unscheduled · Status: 🔄 2026-12-09 — the box step reuses its factor across faces (the 120° bench 14.7-15.4 s → 7.7-8.0 s); handed over (PR #2139); the 3× target open at about 1.9×, its remainder outside the step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
@@ -367,7 +367,7 @@ free swap under LM.
 
 ## Handover log
 
-### 2026-12-09 (7th session) — the box step reuses its factor across faces (ghostshift runner; PR #2139; handed off mid-handover)
+### 2026-12-09 (7th session) — the box step reuses its factor across faces (ghostshift runner; PR #2139; handover finished by a second runner)
 
 On the large-cell bench, which never crosses a width row, half the fit was
 the ordinary bounded step. That step finds which intensities sit on their
@@ -438,13 +438,25 @@ remaining change-of-method angle and would cut the step and the normal
 equations. Brief it only after the R0 moves on the covariance and the
 Jacobian, and check it against "changes what a default does for every user".
 
-*Next* (the successor finishes this handover).
-1. Read the fast suite in the ghostshift scratch (`s7/fast.log`, junit
-   beside it), run the full suite on main merged in through `serial.py`
-   (FAP.XRA and NAC Pawley acceptance are in it), and
-   `python -m tests.reader_output`. Fill the counts here.
-2. Finish `/wp-handover` from step 7: Status line, index, PR body, ready.
-3. Then the covariance `eigh` on a Pawley block (1.1 s of the 120° fit).
+*Gates* (a second runner, same day; worktree `.venv` `[dev]`, macOS
+arm64).
+- Fast selection on 884e8093f: 17 419 passed, 497 skipped, 31 xfailed.
+  The six added tests cost 0.27 s together (`tests.added_test_times`).
+- Full suite on origin/main (a8988d7b0) merged in, through `serial.py`:
+  18 566 passed, 509 skipped, 49 xfailed, 1 xpassed, 46 min. The NAC
+  Pawley acceptance (both tiers) and FAP's Pawley-past-the-BVLS-cut test
+  passed. An earlier run is not quoted: it overlapped a broken shared
+  matplotlib font cache, and its 23 errors were the manual build's 300 s
+  runaway guard.
+- `tests.reader_output`: exit 0, printout unchanged. CI's lint steps,
+  Vale included: clean, Vale 0 errors (its warnings are on pages this
+  branch does not touch). Audit delta: one row added, tier 1.
+
+*Next.*
+1. The covariance `eigh` on a Pawley block (1.1 s of the 120° fit), then
+   the Jacobian and the normal equations, each under R0.
+2. Brief Angle 7 (profiling out the intensities) to the maintainer only
+   after those, as a change of method.
 
 ### 2026-12-04 (6th session) — a failed block pass takes its flipped signs as the next guess (ghostshift runner; PR #2001)
 
