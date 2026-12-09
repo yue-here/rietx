@@ -106,6 +106,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2253](2253-the-last-four-panes-at-one-type-size.md) | The last four panes at one type size, and the Console's calls in every code colour | P2 | — | [gui-overhaul](#gui-overhaul) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2365](2365-a-loaded-calibration-holds-every-term.md) | A loaded calibration holds every term it carries | P2 | — | [Unscheduled](#unscheduled) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -591,6 +592,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [2335](2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md) | A vary flag set before a fit says what the plan did with it | ⬜ | P4 | — |
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 🔄 2026-12-09 | P2 | — |
+| [2365](2365-a-loaded-calibration-holds-every-term.md) | A loaded calibration holds every term it carries | ⬜ | P2 | — |
 
 ### <a id="unscheduled-coming-from-another-code"></a>Coming from another code
 

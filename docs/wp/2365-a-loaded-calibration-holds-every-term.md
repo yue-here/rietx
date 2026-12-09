@@ -1,0 +1,99 @@
+# WP-2365 — A loaded calibration holds every term it carries
+
+Milestone: unscheduled · Status: ⬜
+Depends on: —
+Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: a calibration term the loader leaves free refines again on the sample once a caller edits the free set by hand, and the docstring says it cannot; WP-2341's task B1 makes it every fit
+
+## Goal
+
+`load_instrument_profile`, `read_gsas_prm` and `read_gsas2_instprm` return every
+parameter the instrument carries with `vary=False`, as their docstrings, the
+calibration guide and the root `CLAUDE.md` (§ Instrument ⊕ sample profile split)
+already say. A field the schema gains later is held with the rest.
+
+## Context
+
+**The defect.** `io/instrument_profile._iter_parameters` named eleven fields:
+the zero shift, the polarisation, the line weights, the displacement and
+transparency, the two axial ratios and U, V, W, X, Y. All three calibration
+readers freeze through it. Measured on `main` at `d1d7be0a4` by a script that
+sets `vary=True` on every parameter, saves and loads:
+
+| calibration | parameters still free after `load_instrument_profile` |
+|---|---|
+| Bragg-Brentano, Cu Kα doublet, a `shift` peak equation | `source.lines.0.wavelength`, `source.lines.1.wavelength`, `peak_equations.0.coefficients.a`, `.b` |
+| Debye-Scherrer, goniometer radius set | `source.lines.0.wavelength`, `geometry.capillary_offset_along_beam`, `geometry.capillary_offset_across_beam` |
+| CW neutron, λ/2 harmonic | `source.wavelength`, the two capillary offsets |
+
+The harmonic's weight was held: `NeutronSource.lines` hands out the harmonic's
+own `weight` object. A hand-written profile carrying `extra_components` or a
+`surface_roughness` block (the writer strips both) left those free too.
+
+**What a caller saw.** `Refinement.parameters()` listed the coefficient as
+`vary=True`. `fit(plan=...)` clears every flag first (`refine._prepare_table`),
+so a plan fit was unaffected. The incremental verbs were not:
+`set_vary(["phases.*.scale"], True)` then `run_stage(scale)` refined
+`instrument.peak_equations.0.a` beside the scale, and `set_vary` on the cell
+left a loaded λ free beside it. Before the first stage the model's own flags
+are the declared free set (`Refinement._working_table`), and the first hold,
+tie or `set_vary` records them.
+
+**The decision, settled by the docstring.** The docstring and the code
+disagreed; the docstring is right. The calibration workflow's intent is that
+a calibrated instrument is held while samples refine, and Yue ruled exactly
+that on 2026-12-06 (WP-2341 Q3, verbatim: "Clearly, we should hold them on
+load. Otherwise, why would we even do a calibration?").
+
+**The fix.** `_iter_parameters` walks the model's fields and yields every
+`Parameter` outside `background`, so nothing is listed by name. The background
+stays out because the loader replaces it with a fresh default for the next
+measurement. The two writers (`from_instrument` for `.prm`,
+`write_gsas2_instprm`) read the same function to say "every refine flag reads
+back as vary=False", which is now true of more flags.
+
+**WP-2341 (PR #2129, open).** That PR makes `vary` three-valued and adds
+`_calibration_parameters`, which filters `_iter_parameters` by object identity
+to leave displacement and transparency to the plan. It wraps this function
+and does not replace it, so it inherits the wider walk unchanged. The two
+diffs touch neighbouring lines of `instrument_profile.py` (its new function
+sits just above `_iter_parameters`), so whichever merges second resolves one
+small textual conflict. Under #2129 a term left `True` is refined by every
+fit, so this fix is what keeps B1 from carrying the gap.
+
+**Tier.** No heuristic: the loader acts on the written contract, and the
+kind of ambiguity is Rule 1's first (a calibration is held; GSAS-II and
+FullProf deliver one fixed, `docs/practice.md` § Fixed parameters,
+strategies and loaded calibrations).
+
+## Non-goals
+
+- Whether `save_instrument_profile` should zero the capillary offsets as it
+  zeros the displacement. The offsets are where the capillary sits, which may
+  be the mount's rather than the goniometer's. The loader now holds them at
+  the calibrated value, which is what the file stores.
+- The `.prm` and `.instprm` writers drop `peak_equations` without naming them
+  in their `*_FIELD_NOT_WRITTEN` diagnostics. A writer omission, a different
+  class.
+- `fit(plan=None)` raising `AttributeError`; WP-2341 carries that fix.
+
+## Tasks
+
+- [ ] Walk every `Parameter` in the instrument, background aside, in
+      `_iter_parameters`; correct the loader's docstring and the bank refusal's
+      comment, whose stated reason expired with the walk.
+- [ ] Test: three calibrations that free every unlocked instrument row the
+      table registers, saved and loaded, leave none free; the setup is held
+      to the table so a row the schema gains fails it.
+- [ ] Skill: none. The skill and the manual already say the loader returns
+      every parameter fixed, which is now true.
+
+## Acceptance
+
+```sh
+.venv/bin/python -m pytest tests/test_v02_core.py -k loaded_profile_holds
+.venv/bin/python -m ruff check src tests examples
+```
+
+## Handover log
+
+- **2026-12-09** — created.
