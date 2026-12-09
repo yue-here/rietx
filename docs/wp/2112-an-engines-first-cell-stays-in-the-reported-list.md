@@ -1,6 +1,6 @@
 # WP-2112 — an engine's first cell stays in the reported list
 
-Milestone: unscheduled · Status: ⬜ 2026-12-08 — two `preset="full"` re-runs never filled the cap of 12 (4 lattices at most); stays open (settled by Claude, 2026-12-08); next, task 5's synthetic cap-filling test
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @mustachefeeling (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-05 — a ranking defect on one synthetic list, seen before WP-2079 and WP-2082 changed the ranking key and not re-run; a caller's workaround is a larger `max_candidates`
