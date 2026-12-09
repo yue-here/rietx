@@ -1146,7 +1146,7 @@ def read_tof_instprm(path: str | Path, *,
                           f"as ProfileTOF.{_INSTPRM_LORENTZ[key]}"
                           for key in lorentz)
               + ". The widths match GSAS-II's. The peak shapes differ by up "
-                "to 0.3 % of peak height where the Lorentzian is 40 % of the "
+                "to 0.33 % of peak height where the Lorentzian is 40 % of the "
                 "width, and more where it is larger.",
               where=lorentz)
     if dropped:

@@ -467,8 +467,8 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     a translation table anyone has to remember.  GSAS-II spells the first term
     of α as a lone ``alpha``, γ's three terms as ``Z``, ``X``, ``Y``, and
     adds ``beta-q``/``sig-q`` terms this container
-    does not carry; the readers in :mod:`rietx.io.instrument_tof` record what
-    they dropped rather than dropping it silently.
+    does not carry; the readers in :mod:`rietx.io.instrument_tof` drop those
+    only at zero, reporting it, and refuse a non-zero one.
 
     **These are refinable parameters**: ``params.vector`` registers all ten
     as ``instrument.source.profile_tof.*`` — fixed by default, like the

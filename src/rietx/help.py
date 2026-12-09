@@ -3096,7 +3096,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "no law for them. Run against GSAS-II's own simulation, they are the bank "
             "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
             "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
-            "shapes built from them differ from GSAS-II's by up to 0.3 % of peak height "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
             "where the Lorentzian is 40 % of the width, and by more where it is larger. "
             "A fit beside a GSAS-II one differs by that much for this reason alone."
         ),

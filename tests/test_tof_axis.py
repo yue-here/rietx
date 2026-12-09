@@ -1202,7 +1202,7 @@ def test_a_lorentzian_instprm_term_reads_as_the_width_gsas_ii_computes(
     (read,) = [n for n in notes if n.code == "GSAS2_INSTPRM_LORENTZ_READ"]
     assert read.where == [key]
     assert f"{key} = 10.0 read as ProfileTOF.{field}" in read.message
-    assert "0.3 % of peak height" in read.message
+    assert "0.33 % of peak height" in read.message
     (dropped,) = [n for n in notes if n.code == "GSAS2_INSTPRM_FIELD_DROPPED"]
     assert key not in dropped.where
 
