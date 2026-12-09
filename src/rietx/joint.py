@@ -48,6 +48,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
+from .model.origin import check_joint_origin_sharing
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
 from .optimize.identifiability import soft_modes, top_correlations
@@ -1653,6 +1654,9 @@ class JointRefinement:
             parametric=list(declare.parametric) or None,
             coordinates=coordinates, variables=variables)
         _hold_declared(self.mtable, declare)
+        # a "centroid" phase shared in part has no one origin restraint:
+        # refused here, before any stage runs (WP-2029)
+        check_joint_origin_sharing(self.mtable.tables, self.mtable._canonical)
         # Resolve each pattern's specimen absorption (capillary µR or
         # flat-plate µt) from composition, exactly as the single-pattern path
         # does.  Without this a user who set ``capillary_radius_mm`` or

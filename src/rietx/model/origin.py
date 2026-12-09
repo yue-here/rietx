@@ -399,10 +399,8 @@ def compile_joint_origin(models, tables, canonical, weights=None
     rows by √w_h, so the owner's matrix carries aₙ/√w_h and the stacked row
     is aₙ·Δ_p itself, the row eq 20 is solved for.
 
-    A phase whose coordinates are shared in part (one atom's per pattern,
-    the rest shared) has no single row set: the shift that keeps every
-    pattern's intensities moves all of them, and one row per pattern would
-    restrain a structural combination.  It is refused, naming the phase.
+    A phase whose coordinates are shared in part is refused
+    (:func:`check_joint_origin_sharing`).
     """
     n = len(models)
     w = [1.0] * n if weights is None else [float(x) for x in weights]
@@ -416,18 +414,7 @@ def compile_joint_origin(models, tables, canonical, weights=None
                           for s in table.origin_phases[ip].sites for c in "xyz")
             slid.append((h, ip, axes,
                          (names, tuple(tuple(int(v) for v in f) for f in axes))))
-    claimed: dict[str, tuple] = {}
-    for h, ip, _axes, key in slid:
-        for name in key[0]:
-            if claimed.setdefault(name, key) != key:
-                rec = tables[h].origin_phases[ip]
-                raise ValueError(
-                    f"phase {ip} ({rec.space_group}) declares floating_origin="
-                    f"'centroid', and its coordinates are shared between the "
-                    f"patterns only in part ({name!r} is one pattern's and "
-                    f"shared at once), so no one restraint fixes its origin. "
-                    f"Share every coordinate of the phase, make every one per "
-                    f"pattern, or use floating_origin='hold'")
+    check_joint_origin_sharing(tables, canonical)
     groups: dict[tuple, dict] = {}
     values = {}
     for h, ip, axes, key in slid:
@@ -448,6 +435,38 @@ def compile_joint_origin(models, tables, canonical, weights=None
         if out is not None:
             per[h].append(out)
     return [_assemble(per[h], values[h]) if per[h] else None for h in range(n)]
+
+
+def check_joint_origin_sharing(tables, canonical) -> None:
+    """Refuse a ``"centroid"`` phase whose coordinates the joint patterns
+    share only in part (WP-2029).
+
+    One atom's coordinates per pattern and the rest shared: the shift that
+    keeps every pattern's intensities moves all of them, so one row per
+    pattern would restrain a combination of coordinates the data determine,
+    and rietx builds no single row across patterns for it.  Asked of every
+    declaring phase's sites, whatever a stage frees, so the joint fit asks
+    it at construction, before any work (``JointRefinement.__init__``), and
+    :func:`compile_joint_origin` again for a table changed since.
+    """
+    claimed: dict[str, tuple] = {}
+    for h, table in enumerate(tables):
+        for ip, rec in sorted(table.origin_phases.items()):
+            if rec.mode != "centroid":
+                continue
+            key = (ip, tuple(canonical(h, f"{s}.{c}")
+                             for s in rec.sites for c in "xyz"))
+            for name in key[1]:
+                if claimed.setdefault(name, key) != key:
+                    raise ValueError(
+                        f"phase {ip} ({rec.space_group}) declares "
+                        f"floating_origin='centroid', and the patterns share "
+                        f"its coordinates only in part ({name!r} is one "
+                        f"pattern's while others are shared). rietx builds no "
+                        f"single origin restraint across patterns for it. "
+                        f"Share every coordinate of the phase, declare every "
+                        f"one per pattern (Declaration(per_pattern=[...])), "
+                        f"or use floating_origin='hold'")
 
 
 def _phase_curvatures(model, table, values, ip, axes):

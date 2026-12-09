@@ -42,8 +42,10 @@ each z is quoted at half the honest esd.
   weights aₙ change only the covariance. They solve aₘ·Σ_{n≠m} aₙ = bₘ (eq 21)
   by the (A6) iteration, with a Brent solve on S = Σa as a fallback. bₘ is the
   unrestrained normal matrix's diagonal block for site m,
-  Σ_p ‖J·αₘ,ₚ‖²/P, and is computed today by central difference
-  (`model/origin.site_curvatures`). The rows are a block of their own,
+  Σ_p ‖J·αₘ,ₚ‖²/P. *(Superseded in part 2026-12-09: it was a central
+  difference; since this WP's task 2 `model/origin.site_curvatures` builds it
+  from the analytic coordinate columns, and the difference,
+  `site_curvatures_fd`, is kept for a phase with a moment on a site.)* The rows are a block of their own,
   `origin_restraint`, last in `model/rows.BLOCK_ORDER`. They are never
   `soft_restraint`, whose c_w = 0 would silence them and free the origin. They
   are added only where the stage's free set realises the slide
@@ -80,7 +82,10 @@ golden (zincite with `phases.0.atoms.*.dof.*` free;
 `api.md`. No slow test frees a coordinate on a polar phase, and no shipped CIF
 is in a polar group. A centroid flip has not been run.
 
-**The joint fit refuses the centroid** (`multi._refuse_centroid_origin`). A
+*(Superseded 2026-12-09 by task 1: the refusal is gone, and a joint fit
+builds the rows once per shared structure,
+`model/origin.compile_joint_origin`. The paragraph below is the state it
+replaced.)* **The joint fit refused the centroid** (`joint._refuse_centroid_origin`). A
 shared structure is compiled once per histogram, so stacked origin rows would
 count N times. WP-1995 (⬜) builds the once-per-structure placement for soft
 restraints in a joint fit and names this refusal as the same problem. Its
@@ -97,7 +102,8 @@ example through pydantic's validation `context` passed in at the read points.
 `schemas/migrate.py`'s `READ_POINTS` lists every place a stored document is
 read.
 
-**Cost.** `site_curvatures` runs 2·N·P full forward evaluations per compile
+**Cost** *(superseded 2026-12-09 by task 2; the handover entry has the new
+figures)*. `site_curvatures` ran 2·N·P full forward evaluations per compile
 (N sites, P directions; a 60-site P 1 is 360). It runs once per stage that
 slides a phase, again on a release re-solve, and in `suggest`'s probe. bₘ needs
 only J·αₘ,ₚ, a fixed combination of the coordinate-DOF columns the analytic

@@ -1298,9 +1298,20 @@ def test_a_coordinate_shared_in_part_is_refused_by_name():
         compile_joint_origin([_Stub(), _Stub()], tables, canonical)
 
 
+def test_a_joint_fit_refuses_a_centroid_shared_in_part_before_any_work():
+    """The caller's route to it, one atom declared per pattern: refused at
+    construction, naming the declaration that fixes it."""
+    ins = _zincite_instrument()
+    with pytest.raises(ValueError, match=r"only in part.*per_pattern"):
+        rx.JointRefinement(
+            rx.Structure(phases=[_zincite(Z_O, "centroid")]),
+            [ins, ins.model_copy(deep=True)],
+            declare=rx.Declaration(per_pattern=["phases.0.atoms.0.*"]))
+
+
 def test_a_joint_fit_accepts_a_centroid_where_nothing_floats():
-    """Off a polar group the declaration builds nothing, so the joint fit,
-    which refuses it on a polar phase, has nothing to refuse."""
+    """Off a polar group the declaration builds nothing, so the joint fit
+    has nothing to build or refuse."""
     phase = rx.Phase(name="p212121", space_group="P 21 21 21",
                      cell=_cell(5.1, 6.3, 7.4), scale=rx.Parameter(value=0.01),
                      atoms=[_atom("Si", "Si", 0.11, 0.23, 0.37)],
