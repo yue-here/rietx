@@ -922,16 +922,18 @@ def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
     """WP-2337: the format carries no σ, so the reader returns none, and the
     checks that read a missing σ run.  A value no count can take is reported
     by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
-    silence.  The count below zero is already excluded, so it is not counted
-    again as a point the fallback weights.  ``nonpositive_sigma`` has no σ to
-    act on and is reported as ignored."""
+    silence.  The count below zero is excluded and still counted, since one
+    such value shows the column is not raw counts (a background-subtracted
+    file).  ``nonpositive_sigma`` has no σ to act on and is reported as
+    ignored."""
     p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
     assert pattern.sigma is None
     (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
-    assert not_counts.value == 1.0
-    assert "1 between 0 and 1" in not_counts.message
+    assert not_counts.value == 2.0
+    assert "1 between 0 and 1 and 1 below 0" in not_counts.message
+    assert "each fitted point is weighted" in not_counts.message
     codes = [d.code for d in found]
     assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
     assert "READER_OPTION_IGNORED" in codes
@@ -969,6 +971,12 @@ def test_a_sigma_computed_from_the_counts_is_declined_by_the_dead_channel_check(
     from rietx.background.diagnostics import diagnose
     assert diagnose(cps).coverage_plateau is None
     assert _sigma_from_counts(cps.model_copy()) is True
+    # a crop keeps it, or auto_background(two_theta_limits=) and a fit on a
+    # cropped pattern would read the computed σ as the file's
+    cropped = cps.crop(12.0, 38.0)
+    assert _sigma_from_counts(cropped) is True
+    assert diagnose(cropped).dead_channels == []
+    assert diagnose(cropped).coverage_plateau is None
     cps.sigma = list(cps.sig())                       # the caller's, unchanged
     assert _sigma_from_counts(cps) is True
     cps.sigma = list(np.sqrt(np.maximum(cps.y(), 1.0)) / 3.0)

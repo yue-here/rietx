@@ -282,8 +282,8 @@ def _sigma_warning(p: Path, header: list[bytes],
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name}: line {hit} of the header says {said!r}. This "
-                 f"format carries no σ, so each point is weighted by the "
-                 f"Poisson σ = √max(y, 1), and the file says that σ is not "
+                 f"format carries no σ, so each fitted point is weighted by "
+                 f"the Poisson σ = √max(y, 1), and the file says that σ is not "
                  f"right for its values.{origin}"),
         where=["sigma"],
         suggestion="Read the original file if you have it, or supply the esds."))

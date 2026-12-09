@@ -409,12 +409,13 @@ class PatternData(Base):
         The axis kind is preserved: cropping a TOF pattern returns a TOF
         pattern, which is why the bounds are in µs there and in degrees here.
         :attr:`intensity_basis` is preserved too — dropping channels does not
-        change what one of the kept channels holds.
+        change what one of the kept channels holds, and so is whether σ is one
+        a reader computed from the counts.
         """
         x = self.x()
         keep = (x >= lo) & (x <= hi)
         kept = x[keep].tolist()
-        return PatternData(
+        out = PatternData(
             two_theta=kept if self.axis == "two_theta" else None,
             tof=kept if self.axis == "tof" else None,
             intensity=self.y()[keep].tolist(),
@@ -425,6 +426,11 @@ class PatternData(Base):
             metadata=self.metadata,
             diagnostics=self.diagnostics,
         )
+        # so is where σ came from: a reader's σ computed from the counts stays
+        # one on the kept channels (WP-2337)
+        if _sigma_from_counts(self):
+            out._counted_sigma = tuple(out.sigma or ())
+        return out
 
 
 def require_two_theta(pattern: PatternData | None, where: str, *,

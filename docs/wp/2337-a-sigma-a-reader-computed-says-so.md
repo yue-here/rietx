@@ -160,10 +160,20 @@ the author's pick. No stored format changes. The measurements are in
   for what it says about the experiment, `counting_coverage` and the cutoffs' precision
   penalty, take the same σ. Before the change, a `_CPS` read reported a coverage plateau
   of 1/t, which says nothing about the detectors. Alternatives: option 2, option 3, and
-  leaving the gate open.
+  leaving the gate open. *Superseded in part, the same day:* the Context's claim that
+  the coverage ratio is constant under a derived σ holds only where the scale is
+  constant (the generality judge). An `.xrdml` with a counting time per point, or an
+  `.xrdml` or `.brml` with an attenuator or absorber in part of the scan, has
+  σ²/max(y, 1) = s, the scale itself, so declining coverage there loses a reading. It
+  stays declined, settled by Claude under `counting_coverage`'s own rule, "nothing
+  here looks at the intensities except through that ratio". The reading only restates
+  the schedule the file already declares, and a correct σ is already the whole
+  handling. The alternative was to keep coverage open on a varying scale, with a new
+  marker saying the dead-channel test was not run.
 - **C. The exclusion is reported by `PATTERN_ZERO_WEIGHT_EXCLUDED` (info).** pdCIF uses
   it for the same act, so Rule 5 *Convention* settles it. Its audit evidence now names
-  FullProf's convention as well. The checker agreed (lean). Alternatives: a new code,
+  FullProf's convention as well, and GSAS-II 5.8.4's (`G2pwd_FP.py` sets w = 0 at a count
+  ≤ 0). The checker agreed (lean). Alternatives: a new code,
   and no note. No note is ruled out by "a pattern reader may repair a file only where it
   can say that it did".
 - **D. `fullprof_ins0` drops the `nonpositive_sigma` option.** With no σ it acts on

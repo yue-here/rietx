@@ -222,11 +222,11 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
     if data.sigma is not None:
         return []
     y = np.asarray(data.y(), dtype=np.float64)
-    # a point a reader already excluded (a FullProf Ins = 0 count below zero)
-    # is weighted by nothing, so it is not counted here (WP-2337)
-    fitted = data.in_range_mask()
-    frac = fitted & np.isfinite(y) & (y > 0) & (y < 1)
-    neg = fitted & np.isfinite(y) & (y < 0)
+    # every point, the ones a reader excluded too (a FullProf Ins = 0 count
+    # below zero): one such value already shows the column is not raw counts,
+    # which is what a background-subtracted file needs to hear (WP-2337)
+    frac = np.isfinite(y) & (y > 0) & (y < 1)
+    neg = np.isfinite(y) & (y < 0)
     bad = frac | neg
     if not bad.any():
         return []
@@ -240,7 +240,7 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
     has = "has" if n == 1 else "have"
     return [Diagnostic(
         level="warning", code="PATTERN_INTENSITY_NOT_COUNTS",
-        message=(f"{name}: the pattern carries no usable σ, so each point is "
+        message=(f"{name}: the pattern carries no usable σ, so each fitted point is "
                  f"weighted by the Poisson σ = √max(y, 1). "
                  f"{n} of {y.size} points {has} an intensity no count can "
                  f"take ({' and '.join(parts)}), at {label} {shown}."),
