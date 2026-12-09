@@ -441,6 +441,15 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   resolves one small textual conflict. B1's test can read the free rows off a
   `ParameterTable`, as `tests/test_v02_core.py::test_a_loaded_profile_holds_every_calibrated_term`
   does, and should not use `_iter_parameters` as its oracle.
+  **An open question for B1, waiting on the maintainer:** are the two capillary
+  offsets (`geometry.capillary_offset_along_beam/_across_beam`) calibration
+  terms or per-mount ones? `save_instrument_profile` zeros displacement and
+  transparency as "one measurement, not the goniometer" but stores the offsets,
+  so WP-2365 holds them at the standard's value. A blind check leaned the
+  other way: zero them on save and leave them to the plan, like displacement,
+  since GSAS-II keeps both with its sample parameters (recall, not checked
+  against its docs). The other reading is a fixed in-situ holder, whose
+  offset recurs.
 
 ## Rulings
 
