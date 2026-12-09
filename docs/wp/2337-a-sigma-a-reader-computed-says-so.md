@@ -1,9 +1,8 @@
 # WP-2337 — a σ a reader computed says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: ✅ 2026-12-09 — a reader's σ that restates the fallback is gone; a derived σ is declined by the level-free checks (PR #2121)
 Track: What fires, and what stays silent
 Depends on: — (2309 soft: its question 2 is this WP's origin)
-Priority: P3 2026-12-05 — no fitted number moves (the weights match FullProf's); a label and two diagnostics name the wrong source of σ, and one suggestion steers toward a worse fit
 
 ## Goal
 
@@ -232,6 +231,114 @@ npm --prefix gui test && npm --prefix gui run check
 - WP-1952 and WP-2002 B5 (the σ ≤ 0 rule), WP-1415 (`dead_channels`).
 
 ## Handover log
+
+- **2026-12-09** — closed (ghostshift runner). A FullProf `Ins = 0` file now reads as what
+  it is, a pattern with no σ of its own. The GUI and the project record say the weights
+  are the Poisson fallback, WinPLOTR's "σ not right" warning reaches the fit, and a count
+  of zero leaves the fit with a note saying the reader did it. Before, the note said the
+  file had written σ = 0. No weight on a counted channel moved. A σ six other readers
+  derive from a counting time or an attenuator keeps its weight and its "σ from file"
+  label. The dead-channel check no longer reads it as evidence, because it falls with the
+  level as the fallback does. No stored format changed, so nothing waited on Yue. The
+  four calls are in § Decisions, each checked blind.
+
+  *Done.* Commits `e21f2ab32` (the calls), `cc87ad242` (the readers, gates, tests and
+  docs), `a3c6d7e80` (fixes from the blind reader-text check) and `94c6ecbb3` (fixes from
+  `/code-review` and the generality judge). The excluded-runs builder moved from `pdcif`
+  to `base.excluded_runs`, shared by both readers.
+
+  *Measured* (`~/.cache/ghostshift/rietx/wp-2337/measure.py`, tree `328bc2712`). On the
+  three vendored `Ins = 0` files the old σ/√max(y, 1) was exactly 1 on every y ≥ 1
+  channel. `MAB_100K` and `MAB_200K` fired `PATTERN_SIGMA_NONPOSITIVE` on their last
+  channel. The fit dropped WinPLOTR's warning: `_reader_note_settled` returned True with
+  `sigma_measured=True` and False without it. Of the real fixtures with a derived σ, only
+  `panalytical_attenuator.xrdml` (σ/√max(y, 1) from 1 to 13.7) and `bruker_absorber.brml`
+  (1 to 2.88) return one. A synthetic `_2THETACPS` read with three channels of 2-3
+  counts under 2000 fired `PATTERN_DEAD_CHANNELS` before and fires nothing now. Its
+  coverage plateau was 0.5 (that is 1/t) and is now `None`. Each new gate test failed
+  with the gate disabled. `python -m tests.reader_output` exited 0. Vale reported 0
+  errors. Fast suite: FAST_COUNTS.
+
+  *Generality* (the `generality-review` agent's report, unedited; author's answers after it):
+
+  **`PATTERN_ZERO_WEIGHT_EXCLUDED` (code row, changed: second firing site in the FullProf `Ins = 0` reader)**
+
+  **weak**: the evidence for the act is stronger than the case against it, but one realistic file makes the row's response ("info, nothing to do") wrong, and a gate elsewhere in this change stops any other code from warning about that file. (`Ins = 0` is FullProf's free-format count file: header lines, a line giving 2θ start, step and end, then bare counts. An "excluded region" is a 2θ interval the fit leaves out.)
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "each run of counts ≤ 0 becomes a reader-set excluded region" (WP § Decisions A); evidence: "FullProf 8.20 fits an Ins = 0 count of zero or below at variance 1e6" (`_audit.py:2297-2303`) | The reader takes a count of 0 or below out of the fit, keeps its value and reports it. The previous reader excluded the same points through σ = 0 (WP-2309). What is new is the route, the code, and the level: the old route fired `PATTERN_SIGMA_NONPOSITIVE` at warning, and the new one fires this code at info. The caller undoes it by removing the region. | clear |
+  | 2. Kind of ambiguity | `ambiguity=1` (`_audit.py:2297`) | Kind 1 holds for this format. Both programs that read `Ins = 0` take the act by default (row 5). | agrees |
+  | 3. Case against acting | none given | Two situations. (a) An honest zero count in a low-count scan. TOPAS weights it 1/Max(Yobs, 1) and keeps it, and rietx's fallback does the same for every other format. This table cites that as "the floor's purpose" (`PATTERN_INTENSITY_NOT_COUNTS` row, `_audit.py:2122-2125`). Whether TOPAS reads `Ins = 0` at all was not checked (WP-2309 generality item 8). (b) A background-subtracted `Ins = 0` file with many negative values. Excluding every negative point keeps only the positive noise, which pushes the background up. The `PATTERN_INTENSITY_NOT_COUNTS` row says that on such a column "√y is wrong at every point, not only at the floor". After this change no warning reaches that file. The checkout's `src/rietx/io/readers.py:225-227` (a WP-2337 comment, absent from the diff file) now skips reader-excluded points in `PATTERN_INTENSITY_NOT_COUNTS`. On a subtracted file of whole numbers, only this info code fires, with "nothing" as its response. Before the change, `PATTERN_SIGMA_NONPOSITIVE` warned. How often such files occur: none given. | (a) weak; (b) real, against the response level, not against the act |
+  | 4. Case for acting | "7 of the deposit's 9 files end in such a 0 ... σ = 1 adds about 2×10⁸ to χ² against about 900 from the rest" (`fullprof_ins0.py` docstring; WP-2309) | Strong. The final zero is padding, not a measurement, and fitted at σ = 1 that one point outweighs the rest of the pattern by about 10⁵. FullProf measured (tests/data/README.md § FullProf Ins = 0). GSAS-II 5.8.4 does the same, checked in this session: `GSASII/imports/G2pwd_FP.py:117-123` sets w = 0 (and y = 0) where f ≤ 0. The row does not cite GSAS-II. | strong |
+  | 5. Tier and source | tier 1, "the format's own convention ... excluding it is arithmetic" (`_audit.py:2298-2303`) | Once the weight is 0, excluding the point is arithmetic. The zero weight itself is not stated by the file, which states a count. It is the default of the two programs that read the format, which is tier-2 evidence (FullProf 8.20 measured black-box; GSAS-II 5.8.4 checked in source). Tier 1 is defensible for the pdCIF site. The `Ins = 0` site's evidence should name GSAS-II's line and read as practice. | slightly over-claimed |
+  | 6. Families / threshold | no threshold | No threshold. The firing data are one Mendeley deposit (one lab) plus FullProf 8.20's example files, all development data. | n/a |
+  | 7. What says it fired | the code itself, `value` = number of points excluded (`fullprof_ins0._no_weight_note`) | The message gives the count and the 2θ runs. `excluded_regions` holds the intervals. | met |
+
+  Evidence that would change the verdict: a code at warning for a mostly-negative `Ins = 0` file (or `PATTERN_INTENSITY_NOT_COUNTS` counting reader-excluded negative points again) → holds. A survey showing subtracted `Ins = 0` files do not occur in practice → holds.
+
+  **Gate on a σ the reader derived from counts: `dead_channels`, `counting_coverage` and the cutoffs' precision penalty (a heuristic the table cannot see; `PatternFormat.sigma_from_counts`)**
+
+  **weak**: for the dead-channel check, the case for declining is stronger. It rests on arithmetic and on applying the Poisson-fallback convention everywhere. For `counting_coverage`, the author's stated ground is false for three of the six formats, and a real reading is lost there. Terms: the dead-channel check (`PATTERN_DEAD_CHANNELS`) flags short runs near zero that outweigh their neighbours, as a dead detector cell does. `counting_coverage` reports where σ²/y departs from its bulk level, meaning fewer detectors or shorter counting. The "precision penalty" is `SignalCutoff.relative_error_ratio`, σ/y at a dead end of the range over σ/y in the interior. A derived σ is √(raw count) × a scale the file names, such as 1/t for a rate or an attenuator factor.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "the dead-channel gate declines [a derived σ] ... `counting_coverage` and the cutoffs' precision penalty, take the same σ" (WP § Decisions B) | Six readers (uxd, ras, rasx, bruker_raw, xrdml, brml) now get no dead-channel answer at read or at fit, `coverage_plateau = None`, and no precision penalty whenever they derived σ. Weights and labels do not move. The caller loses three report readings. A σ the caller assigns later is judged again (`_sigma_from_counts`). | clear |
+  | 2. Kind of ambiguity | none stated; the grounds read as arithmetic: "a derived σ is √(raw count) times a scale" (WP § Decisions B) | For the dead-channel check, kind 1. A derived σ is a function of y and s only, so it holds no evidence of a dead cell that y does not. That reduces the weight-ratio test to a level test, which the docstring refuses under the fallback. For coverage, kind 1 only where the scale is constant. | partly |
+  | 3. Case against acting (for keeping the gate open) | none given | (a) Dead channels: the author's own probe fires on three channels of 2-3 counts under a 2000-count background (WP § Context). An honest Poisson count cannot produce that, so a competent refiner would call it a dropout and exclude it. The refusal under the fallback rests on the docstring's "every low channel would look dead" (`diagnostics.py:1213-1216`), which is unmeasured. Its own fixture numbers (honest low channels at weight ratios 0.94-3.00, `diagnostics.py:400-401`) suggest a Poisson-shaped σ rarely crosses 100. That argues against the convention everywhere, not against applying it to a derived σ. (b) Coverage: `xrdml` takes a per-point `countingTimes` (`xrdml.py:279-284, 316`), and `xrdml`/`brml` apply a per-point attenuator or absorber. There v = σ²/max(y, 1) tracks s(2θ), the counting schedule. `counting_coverage`'s docstring counts that as information ("a variable counting-time or slit schedule", SRM 660c, `diagnostics.py:1460-1461`). The WP's "its ratio σ/√y is constant under either kind (1, or 1/√t)" (§ Context) is false for these files. | (a) real but convention-level; (b) real gap, unstated |
+  | 4. Case for acting (declining) | "under a Poisson-shaped σ 'every low channel would look dead'"; "a `_CPS` read reported a coverage plateau of 1/t, which says nothing about the detectors" (WP § Decisions B) | Rule 5 *Convention* supports it: the fallback already declines all three, and a derived σ carries the same information as the fallback on the raw counts. A constant-scale coverage plateau of 1/t would be misread, since the field says a value away from 1 means "merged detectors, a monitor normalisation" (`diagnostics.py:730-733`). Declining coverage also keeps `coverage_plateau = None` honest as the documented sign that dead channels were not checked (`diagnostics.py:749-751`). Splitting the two would need its own marker. Each new gate test failed with the gate disabled (WP Tasks). | strong for dead channels and constant scales |
+  | 5. Tier and source | none given | `PATTERN_DEAD_CHANNELS` is still unaudited, with no tier (`_audit.py:2077`, on `UNAUDITED_BASELINE` at `:9701`). The gate is an inline condition the table cannot see, so no row records this change. Practice: "Not checked whether TOPAS, GSAS-II or FullProf label where their weights came from" (WP § Practice). I did not check whether any of the seven programs has a dead-channel screen. This is not a constant row, so it goes to the maintainer whatever my verdict. | none |
+  | 6. Families | none given | No real file. The WP says "the fixtures hold no real `_CPS` or Rigaku-cps file with low channels to say how often" (§ Context). The evidence is two synthetic tests (`test_readers.py::test_a_sigma_computed_from_the_counts_is_declined_by_the_dead_channel_check`, `test_reader_notes.py::test_the_fit_declines_dead_channels_on_a_sigma_computed_from_counts`). No test covers a per-point-scale file. | none |
+  | 7. What says it fired | none given | `PatternDiagnostics.coverage_plateau = None` in `background.diagnose`. At read and at fit nothing records that the check was declined, the same as under the fallback. `_counted_sigma` is private and never serialised, so a pattern rebuilt from JSON reopens the gate. I did not find whether a default path does that. | partial |
+
+  Evidence that would change the verdict: keeping `counting_coverage` open where the derived scale varies across the scan, with its own "dead channels not checked" marker, or a measurement showing no variable-scale xrdml or brml file reaches a coverage region → holds. A measurement of the level-only test's false positives on real files, fallback included, would settle the shared convention behind the dead-channel decline.
+
+  **`fullprof_ins0` returns σ `None` (the reader change)**
+
+  **holds**: the case for acting is stronger. The file carries no σ, so `None` is the package's stated meaning (`io/CLAUDE.md` § σ). The weights on every channel of one count or more are unchanged, and the departures are reported.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "`fullprof_ins0` returns σ `None` ... `has_sigma`, the GUI and the `.rxt` comment now read the fallback" (WP § Decisions A) | The labels say "Poisson", `PATTERN_INTENSITY_NOT_COUNTS` runs, and WinPLOTR's "Sigmas will not be rigourously right" warning now reaches the fit (`test_reader_notes.py::test_an_ins0_file_s_sigma_warning_reaches_the_fit`). The `nonpositive_sigma` option is dropped (§ Decisions D). A caller who wants a count ≤ 0 back now removes its excluded region. | clear |
+  | 2. Kind of ambiguity | Rule 5 *Convention* and `io/CLAUDE.md` § σ | Kind 1: arithmetic and convention. | agrees |
+  | 3. Case against acting | "no weight on a counted channel moves" (§ Decisions A) | One unstated move. For 0 < y < 1, σ goes from √y to 1. FullProf (var = y) and GSAS-II (`G2pwd_FP.py:123`, w = 1/y) both weight such a value at √y. The new value matches TOPAS's 1/Max(Yobs, 1), so it is inside the range of practice. `PATTERN_INTENSITY_NOT_COUNTS` reports it (`test_an_ins0_file_reads_as_the_poisson_fallback_it_is`). No other case against found. | minor; disclosed by a code, not by the handover |
+  | 4. Case for acting | "√y equals √max(y, 1) on every channel that counted one or more"; WinPLOTR's warning "Until now ... dropped" (§ Decisions A) | Confirmed: √max(y, 1) = √y for y ≥ 1. A label claiming "σ from file" for a σ the file never wrote broke the root rule that `has_sigma` means a measured σ. The χ² trap that kept √y in WP-2309 (the final zero at σ = 1) is closed by the excluded region instead. | strong |
+  | 5. Tier and source | FullProf 8.20 measured (tests/data/README.md § FullProf Ins = 0) | var = y matches FullProf (measured) and GSAS-II (checked in source this session). | tier 2 |
+  | 6. Families | WP-2309's deposit and FullProf's examples | No threshold. The weights equal the previous reader's on every counted channel of the vendored files (`test_the_deposit_files_read_with_the_range_their_count_line_states`). | n/a |
+  | 7. What says it fired | `DataRef.has_sigma` false; `PATTERN_ZERO_WEIGHT_EXCLUDED`; `READER_OPTION_IGNORED` for a passed `nonpositive_sigma` | All three are present and tested. | met |
+
+  Evidence that would change the verdict: a real `Ins = 0` file whose values sit mostly between 0 and 1, where the fallback's σ = 1 departs from FullProf's weights by enough to move a refined value → weak.
+
+  *Author.* Row 1 (weak): the not-counts check counts every point again (`94c6ecbb3`),
+  so a background-subtracted `Ins = 0` file is warned, and the audit row cites
+  GSAS-II's w = 0 as practice beside FullProf's. Row 2 (weak): the dead-channel
+  decline stands. Declining coverage on a varying scale is kept and recorded in
+  § Decisions B: there σ²/max(y, 1) is the scale itself, which restates the schedule
+  the file declares. Row 3 (holds): the 0 < y < 1 move is reported by
+  `PATTERN_INTENSITY_NOT_COUNTS` and now named here.
+
+  *Review.* `/code-review high --fix` found three things. `PatternData.crop` dropped the
+  counted-σ fact: fixed and tested. The WinPLOTR warning claimed every point was
+  weighted: fixed. A project created on a dev build since 2026-12-05 over an `Ins = 0`
+  file with a zero count reopens with no region for it, so that count is fitted at
+  σ = 1. Not fixed: settled by Claude on the grounds that the reader is in no release
+  (v1.13.0 predates it). Re-adding reader regions on every open would also bring back a
+  region a person removed. The blind reader-text check judged every change as
+  belonging. Three of its wording fixes landed in `a3c6d7e80`.
+
+  *Gotchas.* `PatternFormat.sigma_from_counts` is the one declaration. A seventh reader
+  that derives σ sets it, or its σ opens the gates again. The fact is a private
+  attribute (`PatternData._counted_sigma`), so a pattern rebuilt from JSON, or built by
+  hand from another's σ, reads as measured. Two internal twins do this,
+  `Refinement`'s suggest probe (`refine.py`, the rebuild from `model.sigma`) and
+  `report` (its `grid`). Both rebuild even a fallback σ as present, which was true
+  before this WP. Not generalised: `io/recipe.py` keeps its own `_runs`, which pads by
+  the median step rather than halfway to each neighbour; `xy` with a third column equal
+  to √y has the same hole as kind B and no declaration can see it.
+
+  *Next:* none in this WP. If a real `_CPS`, Rigaku-cps or variable-scale `.xrdml` file
+  with low channels arrives, measure whether the dead-channel decline hides a real dead
+  cell.
 
 - **2026-12-05** — created (ghostshift runner, filing only). A σ that a reader works out
   for itself now has a WP. Today the GUI calls it "σ from file", and on FullProf's Ins = 0
