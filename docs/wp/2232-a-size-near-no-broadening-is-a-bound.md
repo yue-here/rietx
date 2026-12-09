@@ -1,9 +1,8 @@
 # WP-2232 — A size near no broadening is quoted as a bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — option (d) built, PR #2114 waits on the maintainer's merge
+Milestone: unscheduled · Status: ✅ 2026-12-09 — a size or strain the data cannot tell from no broadening prints as a one-sided 95 % bound, read off the esd with no refit (PR #2114)
 Track: What fires, and what stays silent
 Depends on: 2060 soft (the profile interval and its one-sided cut)
-Priority: P3 2026-11-21 — a well-crystallised sample is common; its size reads as a symmetric ± esd where the data give only a lower bound, and nothing says so
 
 ## Goal
 
@@ -98,6 +97,10 @@ coefficient interval reaches 0 prints as a lower bound.
 - WP-2060 (the profile interval's coverage table and its width caution).
 
 ## Handover log
+
+- **2026-12-09** — PR #2114 merged with main, and the WP closes. The one conflict was two
+  paragraphs added at the same place in `docs/contracts/schema.md`; both stay. Every task is
+  done. The Gaussian pair's bound has not been probed for coverage, as the entry below says.
 
 - **2026-12-08 (third)** — (PR #2114) the ruling is built. A size or strain whose width the data
   cannot tell from zero now prints as a one-sided bound in place of value ± esd. On SRM 660c with
