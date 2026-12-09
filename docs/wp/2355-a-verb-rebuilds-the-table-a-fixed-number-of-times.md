@@ -124,11 +124,11 @@ rigid-body one.
 - [x] Part 2, the literal-path lookup.
 - [x] Part 3, the derived reach as one product, with the pattern-equality
   check on a rigid-body table.
-- [ ] The ladder for free paths and rigid bodies in the bench, and the
+- [x] The ladder for free paths and rigid bodies in the bench, and the
   before and after in the handover entry.
 - [ ] Tests: the count row; the equal-free-set and equal-pattern checks; the
   cell-and-λ order case. Quote the fast selection's count move (+N).
-- [ ] Skill: none. No call an agent makes changes.
+- [x] Skill: none. No call an agent makes changes.
 
 ## Acceptance
 
