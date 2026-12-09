@@ -925,6 +925,20 @@ def test_a_table_the_holder_cannot_carry_is_refused(build, fragment):
     assert fragment in str(err.value)
 
 
+@pytest.mark.parametrize("expression, fragment", [
+    ("w*harmonc(4, 0)", "unknown function 'harmonc'; did you mean 'harmonic'?"),
+    ("w*atan2(d, 1)", "unknown function 'atan2'"),
+])
+def test_a_misspelt_function_of_two_arguments_is_not_read_as_a_table(
+        expression, fragment):
+    """A name that is no function parses as a table only at one argument;
+    at another count the message names the function it likely meant."""
+    with pytest.raises(ValidationError) as err:
+        _eq("lor_fwhm", expression, w=0.1)
+    assert fragment in str(err.value)
+    assert "the table" not in str(err.value)
+
+
 def test_assigning_the_equation_before_its_table_says_which_comes_first():
     ins = _instrument()
     with pytest.raises(ValidationError, match="before an equation that calls it"):

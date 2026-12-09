@@ -546,6 +546,16 @@ class _Parser:
                     continue
                 break
         self.expect(")")
+        if len(args) != 1 and self.tables is ANY_TABLE:
+            # a name read as a table only because it is no function: with
+            # another argument count it is far likelier a misspelt function
+            hint = did_you_mean(name.text, FUNCTIONS)
+            raise self.err("unknown_function",
+                           f"unknown function {name.text!r}" + (
+                               f"; {hint}" if hint else
+                               "; the functions are " + ", ".join(FUNCTIONS) + ".")
+                           + f" A table takes 1 argument, given {len(args)}",
+                           name.col)
         if len(args) != 1:
             raise self.err("arity", f"the table {name.text}() takes 1 argument, "
                            f"given {len(args)}", name.col)

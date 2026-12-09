@@ -126,10 +126,12 @@ _TEXTURE_PATH = re.compile(r"^phases\.(\d+)\.texture\.c\d+_(?:neg)?\d+$")
 #: Phase scale — the one parameter the intensity is *exactly linear* in, so
 #: its column needs no perturbed ``phase_peaks`` at all (``_scale_column``).
 _SCALE_PATH = re.compile(r"^phases\.(\d+)\.scale$")
-#: a phase's peak-equation coefficient (WP-2107); the instrument's ride the
-#: scalar chain, since a phase equation's ``two_theta`` reads their shift
+#: a phase's peak-equation coefficient (WP-2107)
 _PEQ_PATH = re.compile(r"^phases\.(\d+)\.peak_equations\.\d+\.\w+$")
-#: a coefficient of the instrument's shift equation (WP-2155)
+#: a coefficient of the instrument's shift equation (WP-2155); it rides the
+#: scalar chain where a phase equation's ``two_theta`` reads its shift or a
+#: phase draws its magnetic component apart
+#: (``CompiledModel.instrument_equation_partials``)
 _INST_PEQ_PATH = re.compile(r"^instrument\.peak_equations\.\d+\.\w+$")
 
 #: Residual evaluations per accepted iteration that TRF's budget must allow
