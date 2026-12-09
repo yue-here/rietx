@@ -976,6 +976,51 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
     assert d.value ** 2 < 0.3
 
 
+def _misfit_stub(red: float, *, axis: str, n: int = 1000):
+    """A compiled pattern as ``dominates_misfit`` reads it, its residual set so
+    that χ²/N is ``red`` exactly against a zero y_calc."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(axis=axis, n_points=n, y_obs=np.full(n, np.sqrt(red)),
+                           sigma=np.ones(n))
+
+
+def _dominates(reds_axes):
+    from rietx.report.tof_banks import dominates_misfit
+
+    models = [_misfit_stub(r, axis=a) for r, a in reds_axes]
+    return dominates_misfit(models, [np.zeros(m.n_points) for m in models],
+                            [0] * len(models), [1.0] * len(models))
+
+
+def test_a_scan_holding_the_excess_beside_clean_banks_is_not_ranked():
+    """Two clean banks and an X-ray scan at χ²_red 50: the scan holds nearly all
+    the excess (as the I11 scan of a published POLARIS + I11 fit does), but
+    the code ranks banks against banks, so it stays silent.  Counting the scan
+    as a bank fires on it, so the stub can tell the two designs apart."""
+    banks = [(1.1, "tof"), (1.0, "tof")]
+    assert _dominates(banks + [(50.0, "two_theta")]) == []
+    (wrong,) = _dominates(banks + [(50.0, "tof")])
+    assert wrong.where == ["pattern.2"]
+
+
+def test_a_faulted_bank_beside_a_scan_still_fires():
+    """Positive arm: a bank at χ²_red 9 beside a clean bank and a worse-fitting
+    scan.  The scan is left out, the bank holds the banks' excess, and the
+    code names it by its place in the list."""
+    (d,) = _dominates([(1.0, "tof"), (20.0, "two_theta"), (9.0, "tof")])
+    assert d.where == ["pattern.2"]
+    assert d.value == pytest.approx(1.0)
+    assert "other banks' median 1" in d.message
+
+
+def test_one_bank_beside_a_scan_is_below_the_minimum_bank_count():
+    """The two-pattern minimum applies to banks: one bank and one scan rank
+    nothing, whichever holds the excess."""
+    assert _dominates([(9.0, "tof"), (1.0, "two_theta")]) == []
+    assert _dominates([(1.0, "tof"), (9.0, "two_theta")]) == []
+
+
 def test_one_extinction_means_the_same_block_on_banks_at_any_angle():
     """TOF-X1 across banks.  Extinction is shared in a joint fit, so
     ``phases.*.extinction`` (D², µm²) must be one quantity on every bank.

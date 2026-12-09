@@ -675,10 +675,14 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
                   "with the reference bank's held and refit")),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
-        evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per pattern; fires on a "
-                  "pattern holding a majority of the summed positive excess with chi2_red "
-                  "above 2x the others' median (Toby 2006 p. 69 on why chi2_red alone condemns "
-                  "nothing); synthetic offset pair 83 vs 37 fires, clean pair 1.03/1.06 silent"),
+        evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
+                  "fires on a bank holding a majority of the banks' summed positive excess "
+                  "with chi2_red above 2x the other banks' median (Toby 2006 p. 69 on why "
+                  "chi2_red alone condemns nothing); a constant-wavelength or X-ray scan in "
+                  "the list is not ranked (the authors' TOPAS fits with five POLARIS banks "
+                  "and an I11 scan put 0.95-0.98 of the excess on the scan, "
+                  "doi:10.1021/acs.chemmater.2c00320); synthetic offset pair 83 vs 37 "
+                  "fires, clean pair 1.03/1.06 silent"),
         grounds=("A pooled chi2 hides which bank carries a systematic misfit; the code "
                  "locates it and acts on nothing."),
         response="warning",
@@ -715,9 +719,9 @@ ROWS: tuple[Row, ...] = (
                   "over propagated sigma, on channels outside every frozen reflection window; "
                   "band [0.7, 1.25]; measured 0.92-1.04 on the HRPD Si banks and 1.0-1.28 on "
                   "LaTaO4 (2026-11-06), 1.00-1.01 on the synthetic Poisson pair; "
-                  "0.77-0.87 on ordinarily reduced GEM (two banks of one pattern) and WISH "
-                  "(five bank pairs, MnNdMnSbO6, DataShare 10.7488/ds/1408) banks, 2026-11-09; "
-                  "ISIS only"),
+                  "0.78-0.87 on the five public WISH bank pairs (MnNdMnSbO6, DataShare "
+                  "10.7488/ds/1408) and inside the band on ordinarily reduced GEM "
+                  "development banks (2026-11-09); ISIS only"),
         grounds=("A joint fit's inter-bank balance is the sigma column; a sigma that is not "
                  "the scatter misweights a bank silently."),
         response="warning",
@@ -7280,17 +7284,30 @@ ROWS: tuple[Row, ...] = (
                   "PEAK_MASK_SIGMA; no source for 3 here"),
         grounds=("Two consistency codes read a difference only past three esds.")),
     Row("rietx.report.tof_banks.MISFIT_CHI2_RATIO", "constant", tier=3, value=2.0,
-        evidence=("our proposal; HRPD Si chi2_red 1.0-1.3 across banks stays under it; "
-                  "on one GEM pattern (2026-11-09) the two best-counted banks read 2.26 and "
-                  "2.42 with no single-bank cause, silent only through the MISFIT_SHARE gate "
-                  "(largest share 0.38), and WISH read 1.2-1.4; two banks are too few to "
-                  "retune on"),
+        evidence=("our proposal, set on ISIS development data (HRPD Si chi2_red 1.0-1.3 "
+                  "across banks, and GEM); public readings: WISH 1.38 (MnNdMnSbO6, DataShare "
+                  "10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 1.12 (rietx, the open data of "
+                  "doi:10.1021/acs.chemmater.2c00320), 1.24 and 1.65 (the authors' TOPAS "
+                  "fits); SuperHRPD (J-PARC) 2.65-4.02 on the 172 deg bank of three published "
+                  "GSAS-II fits (doi:10.1107/S1600576723002133), which fire: the silent domain "
+                  "is ISIS-type resolution spreads, untested on a J-PARC-class backscattering "
+                  "bank. Synthetic WISH, a 90 deg bank's DIFC offset: 3e-3 reads 2.3-4.96 and "
+                  "fires 60/60; 1e-3 reads 1.08-1.48 and fires 0/60; clean <= 1.09, 0/60 "
+                  "false alarms (2026-12-09)"),
         grounds=("Keeps the ordinary spread of reduced chi2 across banks (Toby 2006 p. 69) "
                  "out of a warning.")),
     Row("rietx.report.tof_banks.MISFIT_SHARE", "constant", tier=3, value=0.5,
-        evidence=("a majority of the summed positive excess chi2 is our chosen cut-off, "
-                  "not arithmetic; on one GEM pattern the largest share any bank held was "
-                  "0.38, below it"),
+        evidence=("a majority of the banks' summed positive excess chi2 is our chosen "
+                  "cut-off, not arithmetic. Public readings, gate silent: WISH MnNdMnSbO6 "
+                  "200 K, five banks, largest share 0.32 (rietx joint fit; DataShare "
+                  "10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 448 K, five banks, 0.37 (rietx; "
+                  "the open data of doi:10.1021/acs.chemmater.2c00320) and the authors' TOPAS fits "
+                  "of the same compound at 448 and 300 K, 0.31 and 0.36. On SuperHRPD "
+                  "(J-PARC) the authors' GSAS-II fits of three W-type hexaferrites "
+                  "(doi:10.1107/S1600576723002133) put 0.62-0.71 on the 172 deg bank and "
+                  "fire. On synthetic WISH banks the share separates nothing by itself: in "
+                  "42 of 60 clean fits a bank held more than half the positive excess, and "
+                  "the ratio set every outcome (2026-12-09)"),
         grounds=("One bank holding more than half the excess is concentrated misfit; with "
                  "several banks a smaller share is spread across them, which the code does "
                  "not call domination.")),
@@ -7298,23 +7315,31 @@ ROWS: tuple[Row, ...] = (
         evidence=("the shortest lags of a 1-20 scan on peak-free stretches after removing a "
                   "smoothed baseline; here the difference is of y - y_calc, and on the HRPD "
                   "Si banks (chi2_red 12-13) the ratio is 1.00 at lag 1 and 2.1-2.2 at lag 20, "
-                  "the model's misfit between peaks; lag 1 left out because on ordinarily "
-                  "reduced GEM and WISH banks (2026-11-09) it read 0.52-0.77 against "
-                  "0.75-0.89 at lags 2-3, the neighbour correlation rebinning leaves"),
+                  "the model's misfit between peaks; lag 1 left out on ordinarily reduced "
+                  "GEM development banks and the public WISH banks (2026-11-09), where it "
+                  "reads the neighbour correlation rebinning leaves: on WISH (DataShare "
+                  "10.7488/ds/1408) 0.66-0.71 at lag 1 against 0.78-0.89 at lags 2-3 "
+                  "(2026-12-09)"),
         grounds=("Short lags cancel a smooth misfit; lag 1 reads the correlation "
                  "rebinning puts between neighbouring channels, which is not a sigma "
                  "error.")),
     Row("rietx.report.tof_banks.SIGMA_MIN_PAIRS", "constant", tier=3, value=50,
-        evidence=("our floor, under which a lag is not read; a "
-                  "coverage gap on dense patterns: on one two-phase GEM pattern (2026-11-09) "
-                  "3 of 5 banks offer fewer peak-free pairs (39, 0, 0), so the code is silent "
-                  "there by construction"),
+        evidence=("our floor, under which a lag is not read; a coverage gap on dense "
+                  "patterns: POLARIS Li7Zn0.5SiS6 448 K with its sample can (four phases, "
+                  "rietx fit, the open data of doi:10.1021/acs.chemmater.2c00320) offers fewer "
+                  "than 10 peak-free pairs per lag in all five banks, so the code is silent "
+                  "there by construction, as on a dense GEM development pattern"),
         grounds=("Fewer pairs give a ratio whose own scatter (~1/sqrt(2n)) exceeds the band.")),
     Row("rietx.report.tof_banks.SIGMA_RATIO_BAND", "constant", tier=3, value=(0.7, 1.25),
-        evidence=("HRPD Si 0.92-1.04, LaTaO4 1.0-1.28 (2026-11-06); GEM (two "
-                  "banks of one pattern) and WISH (five bank pairs, MnNdMnSbO6, DataShare "
-                  "10.7488/ds/1408) ordinary reductions 0.77-0.87 at lags 2-3 (2026-11-09), "
-                  "which the earlier 0.8 lower edge flagged; ISIS only"),
+        evidence=("HRPD Si 0.92-1.04, LaTaO4 1.0-1.28 (2026-11-06); WISH, five public bank "
+                  "pairs (MnNdMnSbO6, DataShare 10.7488/ds/1408), 0.78-0.87 at lags 2-3, "
+                  "which the earlier 0.8 lower edge flagged; the 0.7 edge was retuned on "
+                  "those WISH banks and on ordinarily reduced GEM development banks "
+                  "(2026-11-09). Poisson synthetic banks 0.88-1.11 in 240 fits. A badly "
+                  "fitted WISH set (CaFeFeNbO6 300 K, chi2_red 26-63, DataShare "
+                  "10.7488/ds/7460) reads 1.17-2.08 and fires on three banks, the ratio "
+                  "rising from lag 1 to 20: the band reads misfit as sigma when the fit is "
+                  "poor (2026-12-09); ISIS only"),
         grounds=("Outside it a bank carries more than about 1.5x, or less than about half, "
                  "the 1/sigma^2 weight its scatter justifies.")),
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",

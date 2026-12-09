@@ -12,8 +12,8 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
 * ``BANK_WEIGHT_SHARES`` (info): per pattern, the shares of points, χ²,
   Bragg weight Σ((y_calc − y_bkg)/σ)² and, per shared column, Fisher
   information diag(J_hᵀJ_h)/diag(JᵀJ).
-* ``BANK_DOMINATES_MISFIT`` (warning): one pattern holds most of the excess
-  χ², with a reduced χ² well above the others'.
+* ``BANK_DOMINATES_MISFIT`` (warning): one bank holds most of the banks'
+  excess χ², with a reduced χ² well above the other banks'.
 * ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
   shared cell at a different d-scale from the reference bank.
 * ``BANK_SCALE_INCONSISTENT`` (info): vanadium-normalised banks whose
@@ -37,16 +37,29 @@ from ..model import rows as row_layout
 from ..optimize import lapack
 from ..schemas.common import Diagnostic
 
-#: ``BANK_DOMINATES_MISFIT``: a pattern "dominates" when it holds more than
-#: this fraction of the summed excess χ² (a majority) …
+#: ``BANK_DOMINATES_MISFIT``: a bank "dominates" when it holds more than this
+#: fraction of the banks' summed excess χ² (a majority, our chosen cut-off) …
+#: Public readings, all silent: WISH MnNdMnSbO6, five banks, largest share 0.32
+#: (rietx joint fit; DataShare 10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 448 K,
+#: five banks, 0.37 (rietx; the open data of doi:10.1021/acs.chemmater.2c00320),
+#: and the authors' TOPAS fits of the same compound at 448 and 300 K, 0.31 and
+#: 0.36.
+#: On synthetic WISH banks the share separates nothing by itself: in 42 of 60
+#: clean fits one bank held more than half the positive excess, and
+#: :data:`MISFIT_CHI2_RATIO` set every outcome (2026-12-09).
 MISFIT_SHARE = 0.5
-#: … and its reduced χ² is more than this factor above the others' median.  A
-#: sharper or better-counted bank legitimately shows a larger χ²_red (Toby 2006,
-#: *Powder Diffr.* 21, 67, p. 69), so the factor keeps the ordinary spread of
-#: reduced χ² across HRPD banks (1.0-1.3 on the 2026-11-06 Si fits) out.  On
-#: one GEM pattern (2026-11-09) the two best-counted banks read 2.26 and 2.42
-#: with no single-bank cause; the code stayed silent there only because
-#: neither held a majority of the excess χ² (:data:`MISFIT_SHARE`).
+#: … and its reduced χ² is more than this factor above the other banks' median.
+#: A sharper or better-counted bank legitimately shows a larger χ²_red (Toby
+#: 2006, *Powder Diffr.* 21, 67, p. 69), so the factor keeps the ordinary spread
+#: of reduced χ² across banks out.  Set on ISIS development data (the HRPD Si
+#: fits, 1.0-1.3 on 2026-11-06, and GEM); public ISIS readings stay under it:
+#: WISH 1.38 (MnNdMnSbO6), POLARIS Li7Zn0.5SiS6 1.12 (rietx) and 1.24 and 1.65
+#: (the authors' TOPAS fits).  Untested beyond ISIS-type resolution spreads:
+#: the authors' GSAS-II fits of three hexaferrites on SuperHRPD (J-PARC,
+#: doi:10.1107/S1600576723002133) read 2.65-4.02 on the 172° backscattering
+#: bank and would fire.  On synthetic WISH banks a 90° bank's DIFC offset by
+#: 3e-3 reads 2.3-4.96 and fires in 60 of 60 fits, 1e-3 reads 1.08-1.48 and
+#: fires in none, and clean fits read at most 1.09 (2026-12-09).
 MISFIT_CHI2_RATIO = 2.0
 #: ``BANK_CELL_INCONSISTENT`` fires above this |Δd/d| as well as above
 #: :data:`INCONSISTENT_SIGMA` esds: the HRPD era-to-era calibration scatter is
@@ -58,21 +71,28 @@ CELL_SCALE_TOLERANCE = 2e-4
 INCONSISTENT_SIGMA = 3.0
 #: ``BANK_SIGMA_SUSPECT``'s band on (lag-difference scatter)/(propagated σ).
 #: Measured 0.92-1.04 on the three HRPD Si banks and 1.0-1.28 on the LaTaO4
-#: banks (2026-11-06), and 0.77-0.87 at lags 2-3 on ordinarily
-#: reduced GEM and WISH banks (2026-11-09: two GEM banks of one pattern, five
-#: WISH bank pairs), which is why the lower edge is 0.7: ISIS only, untested
-#: beyond it.
+#: banks (2026-11-06), and 0.78-0.87 at lags 2-3 on the five public WISH bank
+#: pairs (MnNdMnSbO6, DataShare 10.7488/ds/1408), which the earlier 0.8 edge
+#: flagged.  The lower edge 0.7 was retuned on those WISH banks and on
+#: ordinarily reduced GEM development banks (2026-11-09).  Poisson synthetic
+#: banks read 0.88-1.11 in 240 fits.  A badly fitted WISH set (CaFeFeNbO6
+#: 300 K, χ²_red 26-63, DataShare 10.7488/ds/7460) reads 1.17-2.08: the band
+#: reads misfit as σ when the fit is poor.  ISIS only, untested beyond it.
 SIGMA_RATIO_BAND = (0.7, 1.25)
 #: The lags of the σ test, in channels.  Short, because the difference is of
 #: y − y_calc and a fitted model misfits between peaks: on the HRPD Si banks
 #: (χ²_red 12-13) the ratio is 1.00 at lag 1 and rises to 2.1-2.2 at lag 20,
 #: which is the misfit's structure and not σ (2026-11-06, T-5 acceptance).
-#: Not lag 1: on GEM and WISH it read 0.52-0.77 against 0.75-0.89 at lags 2-3,
-#: the neighbour correlation that rebinning leaves, not a σ error (2026-11-09).
+#: Not lag 1, the neighbour correlation that rebinning leaves, not a σ error:
+#: chosen on the GEM development banks and the public WISH banks (2026-11-09),
+#: where on WISH (DataShare 10.7488/ds/1408) lag 1 reads 0.66-0.71 against
+#: 0.78-0.89 at lags 2-3 (2026-12-09).
 SIGMA_LAGS = (2, 3)
-#: Pairs a lag needs before it is read.  A coverage gap, not only a guard: on a
-#: dense two-phase GEM pattern 3 of 5 banks offer fewer (39, 0 and 0 peak-free
-#: pairs), so the test is silent on them by construction (2026-11-09).
+#: Pairs a lag needs before it is read.  A coverage gap, not only a guard: on
+#: POLARIS Li7Zn0.5SiS6 448 K with its sample can (four phases, the open data
+#: of doi:10.1021/acs.chemmater.2c00320) every bank offers fewer than 10
+#: peak-free pairs per lag, so the test is silent there by construction, as on
+#: a dense GEM development pattern.
 SIGMA_MIN_PAIRS = 50
 #: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
 DIFC_STEP = 1e-5
@@ -180,28 +200,37 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
 
 
 def dominates_misfit(models, per_ycalc, n_free, weights) -> list[Diagnostic]:
-    """``BANK_DOMINATES_MISFIT``: excess χ² concentrated in one pattern."""
-    n = len(models)
-    if n < 2:
+    """``BANK_DOMINATES_MISFIT``: excess χ² concentrated in one bank.
+
+    Ranks the time-of-flight banks against each other only.  A constant-
+    wavelength or X-ray scan in the same list is left out of the excess, the
+    share and the median: its reduced χ² is set by another instrument's
+    resolution and counting, and a combined fit's scan can hold nearly all of
+    the excess (the authors' TOPAS fits of Li7Zn0.5SiS6 with five POLARIS banks
+    and an I11 scan put 0.95-0.98 of it on the scan,
+    doi:10.1021/acs.chemmater.2c00320), which says nothing about the banks.
+    Silent with fewer than two banks.
+    """
+    banks = [h for h, m in enumerate(models) if _is_bank(m)]
+    if len(banks) < 2:
         return []
-    chi2 = [w * float(np.sum(((m.y_obs - yc) / m.sigma) ** 2))
-            for m, yc, w in zip(models, per_ycalc, weights, strict=True)]
-    dof = [max(m.n_points - p, 1) for m, p in zip(models, n_free, strict=True)]
-    excess = [c - d for c, d in zip(chi2, dof, strict=True)]
-    red = [c / d for c, d in zip(chi2, dof, strict=True)]
-    positive = sum(e for e in excess if e > 0.0)
+    chi2 = {h: weights[h] * float(np.sum(((models[h].y_obs - per_ycalc[h])
+                                         / models[h].sigma) ** 2)) for h in banks}
+    dof = {h: max(models[h].n_points - n_free[h], 1) for h in banks}
+    excess = {h: chi2[h] - dof[h] for h in banks}
+    red = {h: chi2[h] / dof[h] for h in banks}
+    positive = sum(e for e in excess.values() if e > 0.0)
     out = []
-    for h in range(n):
-        others = [red[k] for k in range(n) if k != h]
-        med = float(np.median(others))
+    for h in banks:
+        med = float(np.median([red[k] for k in banks if k != h]))
         if (positive > 0.0 and excess[h] > MISFIT_SHARE * positive
                 and red[h] > MISFIT_CHI2_RATIO * med):
             out.append(Diagnostic(
                 level="warning", code="BANK_DOMINATES_MISFIT", where=[f"pattern.{h}"],
                 value=excess[h] / positive,
                 message=(f"Pattern {h} holds {_pct(excess[h] / positive)} % of the "
-                         f"joint fit's excess χ² (χ² − (N − p)), at χ²_red "
-                         f"{red[h]:.3g} against the others' median {med:.3g}. Its "
+                         f"banks' excess χ² (χ² − (N − p)), at χ²_red "
+                         f"{red[h]:.3g} against the other banks' median {med:.3g}. Its "
                          f"misfit is systematic and it pulls the shared parameters "
                          f"toward a compromise. A sharper or better-counted bank "
                          f"legitimately shows a larger χ²_red (Toby 2006, p. 69): "
@@ -454,7 +483,8 @@ def sigma_suspect(h: int, model, y_calc, *, measured: bool) -> list[Diagnostic]:
                  f"channels). A joint fit weights each point by 1/σ², so this bank "
                  f"carries {ratio ** 2:.2g} × the weight its counts justify "
                  f"against the others. Measured 0.92-1.28 on HRPD banks and "
-                 f"0.77-0.87 on GEM and WISH banks; untested beyond ISIS."),
+                 f"0.78-0.87 on public WISH banks, with GEM development banks inside "
+                 f"the band too; untested beyond ISIS."),
         suggestion=("check how the bank's σ was propagated through reduction "
                     "(rebinning, smoothing, a σ written as √y on normalised data) "
                     "before quoting the joint esds"))]
