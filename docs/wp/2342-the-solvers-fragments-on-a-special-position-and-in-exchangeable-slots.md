@@ -120,9 +120,10 @@ surveyed yet; the first task does it, and adds the survey to
 
 ## Tasks
 
-- [ ] Practice survey: how DASH, FOX, GALLOP, TOPAS and the literature place
+- [x] Practice survey: how DASH, FOX, GALLOP, TOPAS and the literature place
       a rigid body on a special position and exchange fragment identities;
-      into `docs/practice.md`
+      into `docs/practice.md` (§ A rigid body on a special position during a
+      structure search; § Which content sits on which site during a search)
 - [ ] Settle #2070's three questions under the funnel and record them here
 - [ ] A fragment unit bound to a site class: origin on the class's free
       coordinates, orientation moves composed inside the stabiliser's rotation
