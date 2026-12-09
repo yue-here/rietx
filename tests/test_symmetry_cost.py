@@ -105,6 +105,85 @@ def test_a_general_position_orbit_stays_under_its_runaway_ceiling() -> None:
         f"{ORBIT_CEILING_SECONDS * 1e3:.0f} ms runaway ceiling")
 
 
+def _coset_walk(all_rot, all_tran, p, coincide):
+    """``site_orbit``'s step 4 before WP-2349: each image against every one kept."""
+    images: list[np.ndarray] = []
+    keep: list[int] = []
+    for i in range(len(all_rot)):
+        q = (all_rot[i] @ p + all_tran[i]) % 1.0
+        for kept in images:
+            diff = np.abs(q - kept)
+            if np.all(np.minimum(diff, 1.0 - diff) <= coincide):
+                break
+        else:
+            images.append(q)
+            keep.append(i)
+    return np.asarray(images), keep
+
+
+_ORBIT_FIELDS = ("position", "shift", "multiplicity", "stabilizer", "rot",
+                 "tran", "images", "stabilizer_ops")
+
+
+@pytest.mark.parametrize("sample", [
+    pytest.param(True, id="sample"),
+    pytest.param(False, id="all-564", marks=pytest.mark.slow)])
+def test_the_vectorised_orbit_is_the_coset_walk_field_for_field(sample,
+                                                                monkeypatch) -> None:
+    """Every ``SiteOrbit`` field, bit for bit, on general and special positions.
+
+    The positions are ``test_symmetry_orbits``' own: on, near and off the
+    cubic ¼¼¼ and ⅛⅛⅛ sites and a hexagonal ⅓⅔ one, jittered up to and past
+    the tolerance, in every setting of the trap-chosen groups (all 564 in
+    the nightly), so each crystal system's special positions are met.
+    ``wyckoff.stabilizer_rotations``, which now reads the snap without the
+    images, is compared with the stabiliser the orbit reports.
+    """
+    from rietx.crystallography.wyckoff import stabilizer_rotations
+
+    _clear_symmetry_caches()
+    fast = symmetry._coset_images
+    rng = np.random.default_rng(0)
+    bases = [np.array(p) for p in ((0.1234, 0.5678, 0.9137), (0.0, 0.0, 0.0),
+                                   (0.25, 0.25, 0.25), (0.5, 0.0, 0.25),
+                                   (1 / 3, 2 / 3, 0.1), (0.125, 0.125, 0.125))]
+    special = 0
+    for sg in _settings(sample):
+        for base in bases:
+            for scale in (0.0, 3e-5, 1.01e-4):
+                xyz = base + scale * rng.standard_normal(3)
+                monkeypatch.setattr(symmetry, "_coset_images", _coset_walk)
+                before = symmetry.site_orbit(sg, xyz)
+                monkeypatch.setattr(symmetry, "_coset_images", fast)
+                after = symmetry.site_orbit(sg, xyz)
+                for name in _ORBIT_FIELDS:
+                    np.testing.assert_array_equal(
+                        getattr(after, name), getattr(before, name),
+                        err_msg=f"{sg.xhm()} {xyz} {name}")
+                np.testing.assert_array_equal(
+                    np.array(stabilizer_rotations(sg, xyz)).reshape(-1, 3, 3),
+                    after.stabilizer, err_msg=f"{sg.xhm()} {xyz}")
+                special += len(after.stabilizer) > 1
+    assert special > 0
+
+
+def test_a_comparison_that_is_not_transitive_partitions_as_the_walk_did() -> None:
+    """The walk's own rule, where the periodic comparison is not an equivalence.
+
+    Three images 0.8e-9 apart under a 1e-9 coincidence: the first matches the
+    second and the second the third, the first not the third.  The walk keeps
+    the first and the third, and so must the vectorised step.
+    """
+    rot = np.repeat(np.eye(3)[None], 3, axis=0)
+    tran = np.array([[0.1, 0.2, 0.3], [0.1 + 8e-10, 0.2, 0.3],
+                     [0.1 + 1.6e-9, 0.2, 0.3]])
+    p = np.zeros(3)
+    images, keep = symmetry._coset_images(rot, tran, p, 1e-9)
+    walked, walked_keep = _coset_walk(rot, tran, p, 1e-9)
+    assert keep == walked_keep == [0, 2]
+    np.testing.assert_array_equal(images, walked)
+
+
 def _every_operation_twice(sg) -> np.ndarray:
     """The rotations before WP-2349: every operation's Rᵀ, then its negative."""
     rot_t = np.rint(np.transpose(symmetry.rotation_matrices(sg),

@@ -1172,6 +1172,36 @@ def _snapped_stabilizer(all_rot: np.ndarray, all_tran: np.ndarray, x: np.ndarray
     return snapped, shift, stab_ops
 
 
+def _coset_images(all_rot: np.ndarray, all_tran: np.ndarray, p: np.ndarray,
+                  coincide: float) -> tuple[np.ndarray, list[int]]:
+    """Step 4 of :func:`site_orbit`: the distinct images of ``p``, and the first
+    operation reaching each, in operation order.
+
+    All |G| images at once and one |G|×|G| periodic comparison (WP-2349),
+    where a Python walk compared each image with every one kept so far,
+    O(|G|·m) numpy calls on three-element arrays.  The answer is the walk's:
+    when the comparison is an equivalence, as it is between images of a
+    snapped position, the walk keeps the first member of each class, which is
+    the operation whose first match is itself.  Otherwise the walk's own rule
+    runs, one class at a time, so a comparison that is not transitive still
+    partitions exactly as it did.
+    """
+    images = (all_rot @ p + all_tran) % 1.0
+    diff = np.abs(images[:, None, :] - images[None, :, :])
+    same = np.all(np.minimum(diff, 1.0 - diff) <= coincide, axis=2)
+    first = same.argmax(axis=1)
+    if np.array_equal(same, first[:, None] == first[None, :]):
+        keep = [int(i) for i in np.flatnonzero(first == np.arange(len(first)))]
+    else:
+        keep = []
+        unclaimed = np.ones(len(images), dtype=bool)
+        while unclaimed.any():
+            i = int(unclaimed.argmax())
+            keep.append(i)
+            unclaimed &= ~same[i]
+    return images[keep], keep
+
+
 def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
                tol: float = SITE_TOL) -> SiteOrbit:
     """Stabiliser, snapped position, multiplicity and orbit images of one site.
@@ -1224,18 +1254,8 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
     x = np.asarray(xyz, dtype=np.float64).reshape(3)
 
     snapped, shift, stab_ops = _snapped_stabilizer(all_rot, all_tran, x, tol)
-    coincide = min(tol, _COINCIDENCE_TOL)
-    images: list[np.ndarray] = []
-    keep: list[int] = []
-    for i in range(order):
-        p = (all_rot[i] @ snapped + all_tran[i]) % 1.0
-        for q in images:
-            diff = np.abs(p - q)
-            if np.all(np.minimum(diff, 1.0 - diff) <= coincide):
-                break
-        else:
-            images.append(p)
-            keep.append(i)
+    images, keep = _coset_images(all_rot, all_tran, snapped,
+                                 min(tol, _COINCIDENCE_TOL))
 
     multiplicity = len(images)
     if multiplicity * len(stab_ops) != order:
@@ -1255,7 +1275,7 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
         stabilizer=np.rint(all_rot[stab_ops]).astype(np.int64),
         rot=np.array(all_rot[keep]),
         tran=np.array(all_tran[keep]),
-        images=np.asarray(images),
+        images=images,
         stabilizer_ops=np.asarray(stab_ops, dtype=np.intp),
     )
 
