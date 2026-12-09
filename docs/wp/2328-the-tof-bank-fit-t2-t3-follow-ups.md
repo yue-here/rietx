@@ -293,6 +293,77 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-09** — PR #PRNUM, this WP's second PR (the first, #2107, waits on
+  Yue's answer about the bank hump's unit). After a time-of-flight bank fit, a
+  user can now list its reflections, write them to a file, and write a
+  refinement CIF. Before, all three raised after every converged bank fit
+  (#1985). Each reflection is one row in the bank's own terms: its flight
+  time, with no wavelength or 2θ. A bare `result.plot()` now draws a bank on
+  its flight-time axis instead of refusing. The bank's CIF now says neutron;
+  it would have said x-ray. Five of the calls behind this go to Yue as one
+  batch of clear calls (below).
+  *Done.* `ea2534561`: `ReflectionRow.tof` (µs), with `wavelength` and
+  `two_theta` `None` on a bank and `line` 0; `CompiledTOFModel._nuclear_f2`,
+  the one |F|² call `phase_peaks` now makes too; a bank's file is written under
+  `BANK_REFLECTION_COLUMNS`; `plot_result(x_axis=None)` reads `result.axis`.
+  The test runs every post-fit verb on the fitted synthetic bank and checks
+  |F|² against diamond's closed form (32b²T² on all-odd hkl, 64b²T² on
+  h+k+l = 4n, b = 4.1491 fm), the intensity against
+  scale·m·|F|²·d⁴·sin θ_bank, the flight times against the tick list, and the
+  CIF's `_refln` loop against the rows. The unfixed tree raised the issue's
+  `AttributeError` on all three verbs and `ValueError` on the bare plot
+  (probe, all other verbs ran). `1ee0e059e`: the review's fixes (below).
+  Manual: `reference/exports.md` gains the `tof` row and the bank paragraph,
+  `reference/figures.md` the default. Release note
+  `docs/releases/unreleased/PRNUM.changed.md`. The Status line is left as
+  #2107 writes it, so the two PRs do not both edit it.
+  *Review.* `/code-review high --fix` found five. Fixed: the CIF's probe and
+  scattering-factor source tested `neutron_cw` alone, so a bank's file said
+  x-ray; `write_recipe_tables` wrote two files on a bank before its refusal
+  (now refuses first); mixed bank and scan rows half-wrote a file (now
+  refused before opening it); `Refinement.reflection_table`'s docstring.
+  Declined: `plot(two_theta_limits=)` on a bank windows flight times in µs
+  while its name and the manual say degrees (call 5 below). The other
+  `neutron_cw`-only checks (`topas_input.py`, `fullprof.py`,
+  `topas_refined.py`, `solve/moves.py`) were checked: the TOPAS and FullProf
+  writers refuse a bank by name first, and the others are not reached on a
+  bank.
+  *For Yue: five clear calls, one batch* (`docs/rulings.md` § Triggers,
+  2026-12-04: other time-of-flight calls go to Yue even when clear). Each was
+  blind-checked, and the checker made the same pick on 1-4.
+  (1) A bank row is `ReflectionRow` with `tof` set and `wavelength`/
+  `two_theta` `None`, as `RefinementResult` carries `two_theta`/`tof`.
+  Rejected: a second row type; µs in `two_theta`.
+  (2) A bank's file has its own columns, `tof` where a scan has `line`,
+  `wavelength`, `two_theta`; every other column kept, since Pawley (#1982)
+  and the magnetic term (T-6) will fill `merged_group` and `component` on a
+  bank. Rejected: one column set, which adds an empty column to every scan's
+  file.
+  (3) A bank row's `intensity` is the per-reflection factor
+  scale·m·|F|²·L·absorption·extinction, without the incident spectrum and
+  channel width, which the model applies per channel. GSAS divides the
+  observed counts by both (I_o = I'_o/W·I_i), so its reflection intensities
+  are in this space. Rejected: both factors evaluated at the peak, an
+  approximation.
+  (4) `plot()`'s `x_axis` defaults to the result's own axis; a scan's default
+  is 2θ as before. Rejected: keep the refusal.
+  (5) `two_theta_limits` on a bank: left as it is and recorded here. `fit`,
+  `run_stage` and `suggest` already take it in µs on a bank (`refine.py`'s
+  deferred rename), so the plot matches the fit and only the manual's
+  "degrees" is wrong (`reference/figures.md`, `reference/history.md`). The
+  checker leans to documenting µs on a bank everywhere, with leaving it the
+  runner-up. Not done here: it reaches beyond #1985.
+  *Settled by Claude:* the CIF's probe on a bank is neutron (a defect; no
+  alternative a refiner would take).
+  *Measured.* `tests.reader_output` exits 0 (the standard scan fit's text is
+  unchanged). Fast suite on `1ee0e059e` (origin/main `403444d17` plus this
+  branch), `[dev]` venv, darwin/arm64, alone through the serial queue: 17410
+  passed, 497 skipped, 31 xfailed. Two tests added, 0.02 s together. Full
+  suite not run: no measured number moves.
+  *Next.* Yue's word on the batch above, and on #2107's hump unit. Then the
+  `TOFSource` refusals and `api-tof.md` placement; the `ESD` basis is Mike's
+  form; Layer 0 on a bank is Mike's to build.
+
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
   close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
   crystallite size carried from a scan to a bank was read about 88 times too wide; now a
