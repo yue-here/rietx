@@ -1,6 +1,6 @@
 # WP-2343 — disordered pore content as a model term, for the solve cost and the fit
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by @claude (ghostshift runner)
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solve cost the term would also enter)
 Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
