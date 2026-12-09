@@ -197,8 +197,8 @@ def test_summary_unknown_deliverable_raises():
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_summary_next_line_survives_the_extraction_modes(mode):
-    """The `next:` probe compiles in the fit's own mode and carries its
+def test_the_fixed_parameter_count_survives_the_extraction_modes(mode):
+    """The count's probe compiles in the fit's own mode and carries its
     extracted intensities, so Le Bail and Pawley reach `suggest` by a different
     path from Rietveld — and a termination view that raised there would raise
     only after the fit had been paid for."""

@@ -8347,8 +8347,9 @@ class Refinement:
         corundum its leader is the two occupancies of a stoichiometric
         standard.  Each listed parameter is counted on its own ΔBIC, so a tie
         whose joint charge is refused still counts the members that pay alone.
-        One the free set already spans is reported beside the count, since its
-        gain is not its own.
+        One strongly correlated with the free set is left out and reported
+        beside the count: its predicted gain is its own, and its value would be
+        poorly determined.
 
         The probe runs on the channels the last fit *ran on*, rebuilt from the
         compiled model — the same σ (a lookup, never a re-derivation), the same
@@ -8371,7 +8372,7 @@ class Refinement:
         s = self.suggest(data, top_n=sys.maxsize)
         listed = [pc for g in s.groups for pc in g.members]
         n = sum(pc.delta_bic > 0.0 for pc in listed)
-        tied = (f"; {len(s.non_separable)} cannot be told apart from the free ones"
+        tied = (f"; {len(s.non_separable)} more left out, strongly correlated with the free ones"
                 if s.non_separable else "")
         head = (f"  fixed parameters to consider: {n or 'none'} of "
                 f"{s.n_evaluated} by predicted ΔBIC, each freed alone{tied}")

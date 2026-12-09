@@ -152,7 +152,8 @@ The full script is `examples/guides/next.py`.
 
 ## The same answer elsewhere
 
-`Refinement.summary()` prints the top group on its `next:` line, with its predicted ΔBIC.
+`Refinement.summary()` counts the fixed parameters whose own predicted ΔBIC is positive.
+It names none, because whether one means anything for the specimen is yours to judge.
 Pass `report=ref.report()` to `suggest` to mark each candidate with the Layer 2 action that names the same parameters, in `ParameterCandidate.action_kind`.
 Layer 2 reads the shape of the residual, so the two agreeing is stronger evidence than either alone.
 

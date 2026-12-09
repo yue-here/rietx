@@ -405,7 +405,7 @@ It costs one Jacobian build and no solve.
 The fit in the [steering tutorial](../start/tutorials/02b_steering_a_refinement.ipynb) prints:
 
 ```text
-  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 cannot be told apart from the free ones
+  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 more left out, strongly correlated with the free ones
     free one only if it means something physically for this specimen; ref.suggest(data) ranks them
 ```
 
