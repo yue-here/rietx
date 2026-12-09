@@ -913,7 +913,7 @@ def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
     assert note.level == "info" and note.value == 2.0
     assert note.message == (
         "f.dat: 2 of 5 points have a count of zero or below, at 2θ 10.5-11°. "
-        "FullProf fits such a point at no weight, so they became 1 excluded "
+        "FullProf gives such a point no weight, so they became 1 excluded "
         "region(s); the counts stay as written.")
     assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
 
@@ -922,14 +922,18 @@ def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
     """WP-2337: the format carries no σ, so the reader returns none, and the
     checks that read a missing σ run.  A value no count can take is reported
     by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
-    silence; ``nonpositive_sigma`` has no σ to act on and is reported as
-    ignored."""
-    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 2 3 4 5\n")
+    silence.  The count below zero is already excluded, so it is not counted
+    again as a point the fallback weights.  ``nonpositive_sigma`` has no σ to
+    act on and is reported as ignored."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
     assert pattern.sigma is None
+    (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert not_counts.value == 1.0
+    assert "1 between 0 and 1" in not_counts.message
     codes = [d.code for d in found]
-    assert "PATTERN_INTENSITY_NOT_COUNTS" in codes
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
     assert "READER_OPTION_IGNORED" in codes
 
 

@@ -222,8 +222,11 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
     if data.sigma is not None:
         return []
     y = np.asarray(data.y(), dtype=np.float64)
-    frac = np.isfinite(y) & (y > 0) & (y < 1)
-    neg = np.isfinite(y) & (y < 0)
+    # a point a reader already excluded (a FullProf Ins = 0 count below zero)
+    # is weighted by nothing, so it is not counted here (WP-2337)
+    fitted = data.in_range_mask()
+    frac = fitted & np.isfinite(y) & (y > 0) & (y < 1)
+    neg = fitted & np.isfinite(y) & (y < 0)
     bad = frac | neg
     if not bad.any():
         return []

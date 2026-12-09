@@ -4362,9 +4362,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The format gives these points no weight, so the reader turned each run of "
             "them into an excluded region. The pdCIF dictionary defines a "
             "`_pd_proc_ls_weight` of zero as a data point not used for refinement, and "
-            "every other point keeps σ = 1/√w. FullProf fits an `Ins = 0` count of zero "
-            "or below at no weight. The code's value is the number of points excluded, "
-            "and the intensities stay as written. Remove a region from "
+            "in a pdCIF every other point keeps σ = 1/√w. FullProf gives an `Ins = 0` "
+            "count of zero or below no weight. The code's value is the number of points "
+            "excluded, and the intensities stay as written. Remove a region from "
             "`excluded_regions` only if you mean to fit those points."
         ),
     ),

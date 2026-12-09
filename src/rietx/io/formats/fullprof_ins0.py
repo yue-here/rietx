@@ -259,7 +259,7 @@ def _no_weight_note(p: Path, tt: np.ndarray, unweighted: np.ndarray,
     return Diagnostic(
         level="info", code="PATTERN_ZERO_WEIGHT_EXCLUDED",
         message=(f"{p.name}: {n} of {tt.size} points {has} a count of zero or "
-                 f"below, at 2θ {shown}. FullProf fits such a point at no "
+                 f"below, at 2θ {shown}. FullProf gives such a point no "
                  f"weight, so they became {n_regions} excluded region(s); the "
                  f"counts stay as written."),
         value=float(n), where=["intensity"])
@@ -283,8 +283,8 @@ def _sigma_warning(p: Path, header: list[bytes],
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name}: line {hit} of the header says {said!r}. This "
                  f"format carries no σ, so each point is weighted by the "
-                 f"Poisson σ = √max(y, 1), as FullProf weights it, and the "
-                 f"file says that σ is not right for its values.{origin}"),
+                 f"Poisson σ = √max(y, 1), and the file says that σ is not "
+                 f"right for its values.{origin}"),
         where=["sigma"],
         suggestion="Read the original file if you have it, or supply the esds."))
 
