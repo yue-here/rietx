@@ -1230,7 +1230,9 @@ def test_auto_background_shapes_to_pattern():
     assert flat.air_scatter is None, "a declined air term is absent, not zero (WP-1454)"
 
     air = auto_background(_peaky_pattern(background=_air_scatter_bkg), wavelength=WAVELENGTH).background
-    assert air.air_scatter.vary, "1/x term should switch on for air scatter"
+    # declared, and left to the plan like every term the package writes (WP-2341)
+    assert air.air_scatter is not None and air.air_scatter.vary is None, \
+        "1/x term should switch on for air scatter"
 
     cheb = auto_background(_peaky_pattern(background=_hump_bkg), kind="chebyshev").background
     assert isinstance(cheb, BackgroundChebyshev)

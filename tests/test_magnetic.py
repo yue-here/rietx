@@ -1974,6 +1974,10 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
 
     base = "phases.0.atoms.0.moment"
     start = _rhombohedral((3.0, 0.2, 0.2))
+    # the moment left to the plan (WP-2341), so the stage that names two of its
+    # angles frees those two; set to refine, every one would be free in every stage
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
     stated = rx.Refinement(rx.Structure(phases=[start.model_copy(deep=True)]),
                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
                            history=False)

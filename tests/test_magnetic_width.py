@@ -1078,6 +1078,8 @@ def test_run_stage_reports_the_order_before_it_solves():
     ref = rx.Refinement(rx.Structure(phases=[_mnf2()]),
                         ins.model_copy(deep=True))
     ref.structure.phases[0].scale.value = 0.02
+    # the moment left to the plan, so this stage is the one that first frees it
+    ref.set_vary("phases.*.atoms.*.moment.dof*", None)
     res = ref.run_stage(data, rx.Stage(
         "everything", ["phases.*.atoms.*.moment.dof*",
                        "phases.*.magnetic_lor_size", "phases.*.scale"]))
