@@ -97,7 +97,7 @@ Anywhere else, such as in a tie or a `ParametricEquation`, the expression is ref
 
 A peak equation may call a table of one variable by its name, as in `G(two_theta)`.
 The table is an `rx.Table1D`, held in the `tables` of the instrument or phase that holds the equation.
-Its nodes are strictly increasing, and it has one value per node.
+Each node is larger than the one before, and the table has one value per node.
 
 | Call | Value | Derivative used |
 |---|---|---|

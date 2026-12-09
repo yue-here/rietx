@@ -548,12 +548,12 @@ It is fixed data, and nothing in it refines.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `Table1D.nodes` | `list[float]` | the argument's values, strictly increasing |
+| `Table1D.nodes` | `list[float]` | the argument's values, each larger than the one before |
 | `Table1D.values` | `list[float]` | the table's value at each node |
 
 Between two nodes the table is the straight line through them, and outside the nodes it holds the end value, {eq}`fm-peak-equation-table`.
 The derivative of a coefficient inside the argument is exact: the slope of the segment the argument falls in.
-The units are the caller's, so a table called as `G(two_theta)` has its nodes in degrees 2θ.
+The nodes are in the unit of the argument, so a table called as `G(two_theta)` has its nodes in degrees 2θ.
 A table is saved with the instrument by `save_instrument_profile`, and it enters the key a fit uses to tell a re-fit from a new one.
 
 `Table1D` refuses a table with fewer than two nodes, a different number of nodes and values, a node or value that is not finite, and nodes that do not increase.
