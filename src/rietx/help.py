@@ -3089,6 +3089,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a term stops the read with an error."
         ),
     ),
+    "GSAS2_INSTPRM_LORENTZ_READ": HelpEntry(
+        title="The Lorentzian width terms were read by a measured law",
+        description=(
+            "GSAS-II's documentation names the time-of-flight keys Z, X and Y but gives "
+            "no law for them. Run against GSAS-II's own simulation, they are the bank "
+            "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
+            "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
+            "where the Lorentzian is 40 % of the width, and by more where it is larger. "
+            "A fit beside a GSAS-II one differs by that much for this reason alone."
+        ),
+    ),
     "GSAS2_INSTPRM_FIELD_NOT_READ": HelpEntry(
         title="The file states items the instrument cannot hold",
         description=(
@@ -4209,15 +4221,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fall back to Poisson statistics. Those suit counts and are wrong by the "
             "square root of the counting time for a rate. The fit runs, but quote no "
             "esds or χ² from it unless you re-export in counts or supply the esds."
-        ),
-    ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -6651,7 +6654,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
             "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. Empty when "
+            "constant used, and whether size and strain could be told apart. A width "
+            "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
+            "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."
         ),
     ),

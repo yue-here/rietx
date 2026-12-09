@@ -357,6 +357,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(

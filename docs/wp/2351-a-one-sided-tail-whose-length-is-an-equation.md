@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — measured; waits on the maintainer to lift or keep the FPA fence (PR #2149)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -89,7 +89,49 @@ certificates) runs on development data.
 **Licensing.** TOPAS is closed: its manual and papers only.
 
 **Practice.** TOPAS offers `exp_conv_const` and `circles_conv` with equation-valued extents
-(Technical Reference). GSAS-II and FullProf: not checked.
+(Technical Reference). GSAS-II 5.8.4 draws no tail on a monochromatic line; it models only
+the shift transparency causes, and keeps rise and decay exponentials for its pink-beam
+types (checked (source), `docs/practice.md` § A one-sided tail on a constant-wavelength
+line). FullProf: not checked.
+
+### Measured: the intensity case (2026-12-09)
+
+Scripts and tables in `docs/wp/2351-measure/` (`results.txt`, every row reproduced by the
+committed scripts); synthetic data only, `[dev]` venv, darwin/arm64. A three-phase mixture
+(corundum, zincite at 2.3 wt %, fluorite) on a Cu Kα Bragg-Brentano preset, 10-130° 2θ in
+0.02° steps, peaks near 20 000 counts. The line was convolved numerically with the truncated
+exponential above, each point spreading its intensity over its own tail so the area is kept,
+then fitted without one. Every fit starts from the drawn values, so a bias here is the offset
+of the minimum nearest the truth. Five tails: m = −0.1, −0.3 and −0.6° (constant),
+−0.5·sin 2θ (transparency-like) and −0.175/sin θ (footprint-like, about the reporter's b·F
+range). The m = −0.6° tail raises Rwp from 4.4 % to 11.7 %, the reporter's 2.5-fold ratio,
+so it is the realistic size. Three runs, each with all five tails: `mccusker_structural` at
+noise seeds 11 and 12, and `lab_bragg_brentano` at seed 11. Each number below is a fit's
+offset from the drawn truth in that fit's own esd, unless it is a percentage. The esds carry
+the Bérar-Lelann inflation, which the tail raises from 1.15 to as much as 2.8.
+
+- **Weight fractions: no bias.** Every phase within 1.1 esd of the untailed fit, in all
+  three runs; the 2.3 wt % trace phase included.
+- **Biso: no bias.** Every site within 1.4 esd in the tailed fits (`mccusker_structural`);
+  the untailed fit itself sits up to 1.7 esd off by noise alone.
+- **Scale: biased only when Biso is held.** With Biso free, within 1.5 esd (up to −4.4 %
+  under the largest tail). Under `lab_bragg_brentano`, which holds Biso, the scales rise
+  3-7 % for the m = −0.3° and larger tails and 1-2 % for the footprint-like one, up to
+  7 esd. All three phases rise within 1.6 % of each other, so the fractions do not move.
+- **Cell: biased only when the shift model lacks the tail's angle shape.** The tail moves
+  each line's centroid. Zero alone absorbs a constant tail (cells within 2.5 esd) but not
+  an angle-dependent one. Under the sin 2θ and 1/sin θ tails, corundum's and fluorite's
+  cells sit 6.4-14.5 esd off, and zincite's up to 2.8 esd. Freeing the displacement as
+  well (`lab_bragg_brentano`) brings every cell within 2.1 esd.
+- **Pawley intensities: a weak line just below a strong one moves.** 80 reflections at
+  20-130°, seed 11. Isolated ones stay within 2.4 esd, overlapped pairs (closer than 0.15°)
+  within 2.1. Of the 7 weak lines within 0.6° below a line five times stronger, 1 or 2 move
+  by 3.4-3.5 esd under the constant tails, and none under the footprint-like one.
+
+So the Rule 4 stop condition does not fire cleanly. Phase fractions and Biso are safe. An
+absolute scale, a cell under a zero-only shift model, and a weak line below a strong one
+move past their esds. Each of the first two already has a remedy in rietx (free Biso; free
+the displacement or the transparency shift). The third has none short of the tail.
 
 ## Non-goals
 
@@ -102,12 +144,13 @@ certificates) runs on development data.
 
 - [ ] Decide with the maintainer: lift WP-2107's convolution non-goal and WP-1926's
       transparency-shape fence for the exponential tail. Record as `Decided YYYY-MM-DD`.
-- [ ] Measure the intensity case (Rule 4): a synthetic pattern with overlapping
+- [x] Measure the intensity case (Rule 4): a synthetic pattern with overlapping
       reflections, drawn with a tail and fitted without one. Record the bias in
       partitioned intensities, Biso and phase fraction, each in its esd. Stop here if none
       exceeds its esd.
-- [ ] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
-      `docs/practice.md`; save it there.
+- [x] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
+      `docs/practice.md`; save it there. (2026-12-09: TOPAS and GSAS-II; FullProf's
+      manual not read, left as "not checked" in the table.)
 - [ ] Decide the spelling with the maintainer: an instrument peak-equation target for the
       extent (`INSTRUMENT_TARGETS` takes `shift` only today), or a field beside the box's
       `box_a`/`box_b`. Record it.
@@ -149,6 +192,82 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+- **2026-12-09** — Measured the intensity case and stopped before building, because the
+  fence is the maintainer's to lift. PR #2149. A one-sided tail that rietx does not draw
+  leaves phase fractions and Biso inside their esds, so the reporter's "accuracy is not
+  affected" holds for those. It does move three things past their esds: a weak line just
+  below a strong one in a Pawley fit (3.4-3.5 esd), an absolute scale when Biso is held
+  (up to 7 %), and the cells when only the zero shift is free and the tail length varies
+  with angle (up to 14.5 esd). rietx already has a remedy for the last two. Nothing short
+  of the tail fixes the first. Numbers in Context § Measured; nothing was built.
+
+  *Done.* The intensity measurement (`docs/wp/2351-measure/`, synthetic only) and the
+  practice survey (`docs/practice.md` § A one-sided tail on a constant-wavelength line).
+  *Review.* `/code-review high --fix` found six things. Three WP-text fixes were applied
+  (coverage named, the cell range corrected, C2 and circles glossed). It also found that
+  the first drawing script lost or gained area where the tail length varied with angle
+  (up to 2.3 % at 12° under the 1/sin θ tail). I fixed it (each point now spreads over its
+  own tail) and reran every fit from the committed scripts; no conclusion moved. Its
+  missing scale percentages are now in `results.txt`, and the fits' start at the truth is
+  stated in Context.
+  *Measured.* `[dev]` venv, darwin/arm64. Three Rietveld runs of six fits each and four
+  Pawley fits; each fit 10-60 s. The reporter's harness, run locally with its adapter
+  untouched: the C0 baseline passes, and every C1-C3 test is xfail, as nothing is built.
+  `tests.reader_output`: exit 0, unchanged against main. *Not run.* The fast suite: this
+  branch changes no code and no test (docs and a measurement directory). *Gotchas.*
+  PR #2025 (the box seam) is still open, so the build would wait on it anyway. PR #2147
+  (WP-2155, tables) is open too; nothing here uses either.
+
+  **For the maintainer: lift the fence for the exponential tail, or park this WP?**
+
+  1. *The decision.* Whether rietx may draw one fundamental-parameters shape, the
+     exponential tail, ahead of the rest of that approach. Trigger: it amends a locked
+     decision (`docs/DESIGN.md` § FPA fence, which WP-1926 cites), so it changes the
+     project's direction.
+  2. *Why it matters.* A flat specimen gives each line a one-sided low-angle tail. X-rays
+     penetrate the sample, and the beam's footprint spreads over it. rietx draws a
+     symmetric line (plus FCJ, the Finger-Cox-Jephcoat axial asymmetry) and only moves its
+     position for transparency and displacement. TOPAS convolves the line with a truncated
+     exponential whose length is an equation. The outside lab fits three NIST standards
+     that way and gets an Rwp 2.5 times lower. Rwp is not evidence here (Rule 4), so I drew
+     the tail onto synthetic patterns and fitted without it. A tail the size of theirs
+     leaves phase fractions and Biso inside 1.5 esd. A weak line within 0.6° below a line
+     five times stronger gains up to 3.5 esd in a Pawley fit, 1-2 of 7 such lines. Those
+     extracted intensities are what structure solution reads. The other two biases have
+     remedies a user already holds. Importance: moderate.
+  3. *Aim.* I read this as serving TOPAS users who bring a calibrated instrument model
+     (your 2026-11-03 direction for parametric work: machinery first for expert
+     builders), and the accuracy of weak extracted intensities. It does not serve phase
+     fractions or cells, which are fine without it.
+  4. *Options.* (a) Lift the fence for the exponential tail only, and build this WP as
+     filed after #2025 merges. Opt-in; off reproduces every number bit for bit; reversible.
+     Several sessions: kernel, Jacobian, Theory-tab equation, harness. The lab's C2 test (their
+     harness's fit test, which refits their standards with the tail) becomes reachable.
+     A circles kernel (TOPAS's axial convolution) waits on FCJ failing C2. (b) Park: keep the fence, keep
+     this measurement, close or leave unscheduled. Users keep the symmetric profile, which
+     the reporter accepts for cells and sizes, and the weak-line bias stays unmodelled and
+     unflagged. (c) Ship the diagnostic the fence note planned first: the transparency
+     breadth predicted from µ against the FWHM. It warns but fixes nothing, and it needs
+     µ, which a footprint tail does not have. Dropped: the full FPA stack (a milestone of
+     its own, the WP's non-goal).
+  5. *Practice.* TOPAS draws the tail (`exp_conv_const`, Technical Reference, as filed;
+     not re-read). GSAS-II 5.8.4 does not on a monochromatic line; it models the
+     transparency shift only and keeps exponentials for pink beam (checked, source).
+     FullProf: not checked. So (a) follows TOPAS, and (b) follows GSAS-II.
+  6. *Recommendation.* Lean (a). The crux is whether a 3.5-esd bias on a few weak lines,
+     plus porting a TOPAS-calibrated instrument, is worth one convolution kernel against a
+     locked fence. That is a value judgement. (b) loses on it because the weak-line bias
+     is the only one with no remedy in rietx, and the seam (#2025) makes the kernel cheap.
+     It flips to (b) if #2025 does not merge, or if you want the FPA fence opened only as
+     a whole.
+
+  The spelling question (Tasks: a peak-equation target or fields beside the box) follows
+  the fence and is not asked yet.
+
+  Next: the maintainer's ruling on the fence, recorded as `Decided YYYY-MM-DD` on the
+  first task. On (a), wait for #2025, then the spelling question, then the kernel. On (b),
+  close this WP as 🛑 with the measurement as its record.
 
 - **2026-12-08** — Filed from an outside request, at the maintainer's word ("File both").
   No open WP owns it: WP-2324 owns a centred box for constant-wavelength neutron data, and

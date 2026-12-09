@@ -121,9 +121,9 @@ passed `scan=2` believed they selected something). `DataRef` records the
 **effective** options, because those are what re-opening must replay.
 
 `fmt.scans` and `"scan" in fmt.options` are held in **biconditional** by
-meta-test: a format that lets a caller choose must be able to say what there is
-to choose between. Reading scan 0 by default is never silent —
-`base.multiscan_default()` emits `PATTERN_MULTISCAN_DEFAULTED`.
+meta-test: a format that lets a caller choose must say what there is to choose
+between. A multi-scan read with no `scan=` is refused by
+`base.require_scan()`, listing the scans (`ScanNotChosen`, WP-2006).
 
 ## σ, and how much a file's own word is worth
 
@@ -466,8 +466,8 @@ axis over.
   a file stating `Type: PNT` *by path* to `read_tof_instprm`, before
   `projects/gsas2.read_instprm` (written from GSAS-II's modules) sees it, so
   the TOF path keeps its own observed grammar — never a `_tof`-suffixed second
-  public name. Keys with no published TOF law are accepted only at exactly
-  zero; **`difB` is read because dropping it is silent**.
+  public name. Keys with no TOF law, published or measured (WP-2331), are
+  accepted only at exactly zero; **`difB` is read because dropping it is silent**.
 
 ## `legacy/` — a documented deviation, read only when asked
 

@@ -21,6 +21,7 @@ import pytest
 
 import rietx as rx
 from rietx.io.formats import zip_collection
+from rietx.io.formats.base import ScanNotChosen
 from rietx.io.readers import identify_format, list_scans
 
 
@@ -98,16 +99,31 @@ def test_scan_selects_the_kth_pattern_and_says_how_many_there_are(two):
     assert data.metadata["source_file"] == "z/second.xye"
 
 
-def test_reading_member_zero_by_default_is_loud(two):
-    found: list = []
-    data = rx.read_pattern(two, diagnostics=found)
-    assert data.tt()[0] == pytest.approx(10.0)
-    (d,) = [d for d in found if d.code == "PATTERN_MULTISCAN_DEFAULTED"]
-    assert "two.zip holds 2 scans" in d.message
+def test_several_patterns_and_no_scan_is_refused_listing_the_members(two):
+    with pytest.raises(ScanNotChosen) as exc:
+        rx.read_pattern(two)
+    message = str(exc.value)
+    assert "two.zip holds 2 scans" in message
+    assert "scan=0: 10–10.78°, first.xye" in message
+    assert "scan=1: 30–30.78°, z/second.xye" in message
+    assert exc.value.scans == list_scans(two)
     # and a choice made is silent
-    found.clear()
+    found: list = []
     rx.read_pattern(two, scan=0, diagnostics=found)
-    assert "PATTERN_MULTISCAN_DEFAULTED" not in {d.code for d in found}
+    assert found == []
+
+
+def test_a_flight_time_member_is_listed_in_microseconds(tmp_path):
+    def bank(lo: float) -> str:
+        return "".join(f"{lo + 10 * i:.1f} {500 + i % 7} 22.0\n" for i in range(40))
+
+    # bare columns, so the caller's declaration has to reach the listing too
+    path = write_zip_collection(tmp_path / "tof.zip", [("a.xye", bank(5000.0)),
+                                                       ("b.xye", bank(9000.0))])
+    with pytest.raises(ScanNotChosen) as exc:
+        rx.read_pattern(path, axis="tof")
+    assert "scan=0: 5000–5390 µs, a.xye" in str(exc.value)
+    assert "°" not in str(exc.value)
 
 
 def test_an_out_of_range_scan_is_refused_naming_the_archive_and_its_count(two):
@@ -390,8 +406,7 @@ def test_a_member_holding_several_scans_is_refused_naming_it(tmp_path):
     found: list = []
     with pytest.raises(ValueError, match="member 'two.rasx' is itself a .* holding 2"):
         rx.read_pattern(path, diagnostics=found)
-    # the member's own "pass scan=" advice would select an archive member
-    assert "PATTERN_MULTISCAN_DEFAULTED" not in {d.code for d in found}
+    assert found == []
 
 
 def test_what_the_member_reader_says_names_the_member_and_the_archive(tmp_path):
