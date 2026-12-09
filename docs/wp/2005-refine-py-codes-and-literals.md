@@ -152,7 +152,7 @@ its tier.
       (33 this session); the other 31 need a ruling (`2005-batch/batch.md`).
       *2026-12-09:* of the 75, 6 removed and 51 of the other 69 tiered; 18 left, each
       itemised in the handover entry.
-- [ ] The batch to the maintainer; rulings dated into the table. *2026-11-17:* written,
+- [x] The batch to the maintainer; rulings dated into the table. *2026-11-17:* written,
       `2005-batch/batch.md`; no ruling yet. *2026-12-09:* all 31 ruled (`2005-batch/rulings.md`,
       Mike's of 2026-11-25 added); each landed row carries its ruling's date, and the three
       magnetic rows carry Mike's while they wait for his removal PR.
@@ -160,10 +160,13 @@ its tier.
       code replaced by an `info` record with no threshold that states the number (the
       record § Demotion); the explanation's observation sentence updated where the verdict
       went; the release notes staged for every removed or renamed code.
-- [ ] Goldens re-pinned only if no further from reference (a code change moves no number;
+      *2026-12-09:* 6 removed and 4 to `info` (`2136.code-to-check.md`); the splits, the two
+      fields and the measure-first rows are itemised in the handover entry.
+- [x] Goldens re-pinned only if no further from reference (a code change moves no number;
       a lifted literal must not either, pinned by a bit-identity check before and after).
+      *2026-12-09:* no golden moved; the SRM 660c probe is bit-identical before and after.
 - [ ] Tests; the fast count moved by exactly the tests added.
-- [ ] Skill: none here. A code that keeps a verdict is explained by its
+- [x] Skill: none here. A code that keeps a verdict is explained by its
       `DIAGNOSTIC_HELP` entry (DESIGN.md § Rules, 3). List each skill row that names a
       demoted code, for 2008 (the record § Decisions, the skill's role).
 
