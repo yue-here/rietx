@@ -204,11 +204,11 @@ CLOSING_WINDOW_TOL = 1e-3
 #: with half its 1 650 intensities on their zero floor, stopped up to 1.1 esd
 #: short on its cell lengths and zero shift (WP-2317's handover of that date):
 #: its undamped step was exact, so the quadratic model saw no further walk.
-#: The esd the test reads takes χ²_red at no more than 1
+#: Its worst, 1.08 esd, is just past the one esd below; whether the test
+#: changes for it is open in WP-2317.  The esd the test reads takes χ²_red at no more than 1
 #: (``lm._max_shift_over_esd``), so a fit far from the data cannot stop on it.
-#: An ordinary
-#: series keeps the test: neither chain's departure grew from one pattern to
-#: the next, so it is not one of the compounding places below.
+#: An ordinary series keeps the test: neither chain's departure grew from one
+#: pattern to the next, so it is not one of the compounding places below.
 #: A departure of one esd sits inside the error bar the user is shown.
 #: ``None`` stops on the solver's 1e-9 alone, every fit before WP-2317 bit for
 #: bit, and is what the three places an error compounds declare: the
