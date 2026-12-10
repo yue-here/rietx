@@ -451,7 +451,8 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
                    blocked, reach, owned, origin, carried, path: str | None = None,
-                   lo: float | None = None, hi: float | None = None) -> ParameterRow:
+                   lo: float | None = None, hi: float | None = None,
+                   value: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
 
     ``Refinement.parameters`` and ``JointRefinement.parameters`` both
@@ -461,12 +462,14 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     added to ``Entry`` alone fails ``ParameterRow`` (``extra="forbid"``) in the
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
-    paths), and ``lo``/``hi`` (a shared row's intersected window).
+    paths), ``lo``/``hi`` (a shared row's intersected window) and ``value``
+    (a shared size in the column's unit, D154).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
+        value=e.value if value is None else value,
         tie=tie, esd=esd,
         mode_fixed=(mode_fixed_column(reach[e.path], mode)
                     if e.path in reach else mode_fixed_path(e.path, mode)),

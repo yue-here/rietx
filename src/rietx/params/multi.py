@@ -385,11 +385,14 @@ def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str,
     """:func:`size_value_scales` for a list holding a time-of-flight bank (T-5c).
 
     WP-1131's map with each pattern's own unit: the factor between pattern
-    h's coefficient and the shared column (pattern 0's unit) is
-    (u_h/u_0)^p with :func:`size_unit`'s u and ``SIZE_LAMBDA_POWER``'s p, so a
-    bank beside a scan at λ carries the column times (180/π)·λ or its inverse.
-    Every bank alone (all units 1) needs no factor, nor does a source without a
-    line, whose size the column cannot convert (the pre-T-5 empty answer).
+    h's coefficient and the shared column is u_h^p with :func:`size_unit`'s u
+    and ``SIZE_LAMBDA_POWER``'s p.  The column is a **bank's** unit, K/L in
+    Å⁻¹, whichever pattern is listed first (D154, #2018 round 2): a bank's copy
+    is the column and a scan's at λ carries it times (180/π)·λ.  Pattern 0's
+    unit, the scan-only rule, would make the printed number depend on the list
+    order, about 88× at λ = 1.54 Å.  Every bank alone (all units 1) needs no
+    factor, nor does a source without a line, whose size the column cannot
+    convert (the pre-T-5 empty answer).
     """
     if all(banks):
         return [{} for _ in instruments]
@@ -398,7 +401,7 @@ def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str,
         return [{} for _ in instruments]
     scales: list[dict[str, float]] = []
     for u in units:
-        ratio = u / units[0]
+        ratio = u            # over a bank's unit, which is 1 (D154)
         one: dict[str, float] = {}
         if ratio != 1.0:
             for ip, ph in enumerate(structure.phases):
@@ -421,9 +424,10 @@ def _name_size_units(start: Structure, structures: list[Structure],
     each pattern's unit by value; since #1942 the parameter also states its
     unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
     non-zero size stated in the other arm's.  So the copies a scaled path
-    reaches take their own arm's name.  The column is pattern 0's, so the
-    caller states it in pattern 0's unit: where the start says otherwise
-    (non-zero), nothing is renamed, and pattern 0's compile refuses it by
+    reaches take their own arm's name.  The column is a bank's unit whenever
+    a bank is listed (D154), and pattern 0's on a list of scans, so the
+    caller states it in that unit: where the start says otherwise (non-zero),
+    nothing is renamed, and the first pattern of the other arm refuses it by
     name with the conversion, the single fit's message.
     """
     scaled = sorted(set().union(*(set(sc) for sc in scales)))
@@ -431,12 +435,13 @@ def _name_size_units(start: Structure, structures: list[Structure],
         return
     arms = [BANK_SIZE_UNITS if getattr(ins.source, "kind", None) == "neutron_tof"
             else SCAN_SIZE_UNITS for ins in instruments]
+    column = BANK_SIZE_UNITS if BANK_SIZE_UNITS in arms else arms[0]
     for path in scaled:
         _, ip, term = path.split(".")
         if term not in BANK_SIZE_UNITS:
             continue
         stated = getattr(start.phases[int(ip)], term)
-        if stated.value != 0.0 and stated.unit != arms[0][term]:
+        if stated.value != 0.0 and stated.unit != column[term]:
             continue
         for struct, arm in zip(structures, arms, strict=True):
             getattr(struct.phases[int(ip)], term).unit = arm[term]
@@ -1770,6 +1775,15 @@ class MultiParameterTable:
         """Pattern ``h``'s unit factor on ``path`` (WP-1131), 1 elsewhere."""
         return self.value_scales[h].get(path, 1.0) if h < len(self.value_scales) else 1.0
 
+    def column_scale(self, path: str) -> float:
+        """Pattern 0's factor on a shared ``path``: its copy over the column.
+
+        1 except for a shared size beside a bank with a scan listed first
+        (D154), where the column is a bank's K/L in Å⁻¹ and pattern 0's copy
+        is (180/π)·λ times it.  A shared row read off pattern 0's table is
+        divided by it, value and esd alike, to print the column."""
+        return self._scale(0, path)
+
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by joint row name, every refusal made before any write.
 
@@ -2571,14 +2585,17 @@ class MultiParameterTable:
 
         :meth:`ParameterTable.free_values` across the stack (WP-1341).  Each
         combined path is read from the pattern that owns it, and a shared
-        one from pattern 0, whose value scale is 1 (WP-1131), which is
-        where the joint result reads a shared row's value too.
+        one from pattern 0 in the shared column's unit (:meth:`column_scale`),
+        which is where the joint result reads a shared row's value too.
         """
         decoded = self.decode(np.asarray(theta, dtype=np.float64))
         out = []
         for p in self.free_paths:
-            h = self._owner(p) or 0
-            out.append(float(decoded[h][self._unscope(h, p)]))
+            h = self._owner(p)
+            if h is None:
+                out.append(float(decoded[0][p]) / self.column_scale(p))
+            else:
+                out.append(float(decoded[h][self._unscope(h, p)]))
         return out
 
     def commit(self, theta: np.ndarray) -> np.ndarray | None:

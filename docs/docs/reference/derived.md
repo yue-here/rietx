@@ -283,5 +283,6 @@ A joint fit shares the crystallite size and not the degrees it is read in.
 In a joint fit `JointRefinement` normalises the size coefficients by wavelength.
 A Lorentzian size coefficient goes as λ and a Gaussian one as λ², while a strain coefficient does not depend on λ.
 The shared column is the coefficient at the first pattern's wavelength, and each pattern's own structure copy carries the value it needs.
+With a time-of-flight bank in the list, the column is a bank's K/L in Å⁻¹ instead, whatever the list order ([joint fits](joint.md#what-a-bank-shares)).
 So the crystallite behind them is a single number, and the [`SIZE_NORMALISED_ACROSS_WAVELENGTHS`](diagnostics-series.md#size_normalised_across_wavelengths) diagnostic says so.
-Read a shared `phases.*.lor_size` as pattern 0's coefficient, never as the number your second pattern shows.
+Read a shared `phases.*.lor_size` as pattern 0's coefficient (K/L with a bank listed), never as the number your second pattern shows.

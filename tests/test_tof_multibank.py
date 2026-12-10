@@ -17,6 +17,7 @@ The constant-wavelength joint path is pinned by ``tests/test_multi_pattern*``
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 
@@ -1048,23 +1049,25 @@ def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_f
 
 def test_the_size_column_converts_between_a_bank_and_a_scan():
     """K/L in Å⁻¹ on a bank, (180/π)·K·λ/L in degrees on a scan: the factor
-    between the two copies is (180/π)·λ for ``lor_size`` and its square for
-    ``gauss_size``, either way round."""
+    between a scan's copy and the shared column is (180/π)·λ for ``lor_size``
+    and its square for ``gauss_size``, and a bank's copy is the column itself,
+    in either list order (D154: the column is a bank's unit whenever one is
+    listed)."""
     import math
 
-    ref = rx.JointRefinement(silicon(), [bank(**BANK_90), cw_instrument()])
-    scale = ref.mtable.value_scales
-    assert scale[0] == {}
-    assert scale[1]["phases.0.lor_size"] == pytest.approx(math.degrees(CW_LAMBDA))
-    assert scale[1]["phases.0.gauss_size"] == pytest.approx(math.degrees(CW_LAMBDA) ** 2)
-    back = rx.JointRefinement(silicon(), [cw_instrument(), bank(**BANK_90)])
-    assert back.mtable.value_scales[1]["phases.0.lor_size"] == pytest.approx(
-        1.0 / math.degrees(CW_LAMBDA))
+    for instruments, cw in (([bank(**BANK_90), cw_instrument()], 1),
+                            ([cw_instrument(), bank(**BANK_90)], 0)):
+        scale = rx.JointRefinement(silicon(), instruments).mtable.value_scales
+        assert scale[1 - cw] == {}
+        assert scale[cw]["phases.0.lor_size"] == pytest.approx(math.degrees(CW_LAMBDA))
+        assert scale[cw]["phases.0.gauss_size"] == pytest.approx(
+            math.degrees(CW_LAMBDA) ** 2)
 
 
-def test_one_crystallite_size_across_a_bank_and_a_scan():
-    """Patterns of one 500 Å crystallite (K = 1), each in its own unit, refit
-    jointly with one shared ``lor_size``: the column comes back at the size."""
+@functools.lru_cache(maxsize=1)
+def _one_crystallite_pair():
+    """A bank and a scan of one 500 Å crystallite (K = 1), each in its own
+    unit: (the bank's data, the scan's data, K/L in Å⁻¹)."""
     import math
 
     from rietx.model.forward import compile_model
@@ -1093,30 +1096,79 @@ def test_one_crystallite_size_across_a_bank_and_a_scan():
     blank = PatternData(two_theta=tt.tolist(), intensity=[1.0] * len(tt))
     y = _poisson_from(compile_model(gen_cw, c, blank), gen_cw, c, 12)
     cw = PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+    return tof, cw, k_over_l
 
+
+def _one_crystallite_fit(bank_first: bool):
+    tof, cw, k_over_l = _one_crystallite_pair()
     start = silicon()
     start.phases[0].scale.value = SCALE_START
     start.phases[0].lor_size.value = 0.5 * k_over_l
-    # the shared column is pattern 0's, the bank's: K/L in Å⁻¹ (#1942)
+    # a bank is listed, so the shared column is K/L in Å⁻¹ (#1942, D154)
     start.phases[0].lor_size.unit = "1/A"
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("size", ["phases.*.lor_size"])])
-    joint = rx.JointRefinement(start, [bank(**BANK_90), cw_instrument()])
+    instruments = [bank(**BANK_90), cw_instrument()]
+    data = [tof, cw]
+    if not bank_first:
+        instruments, data = instruments[::-1], data[::-1]
+    joint = rx.JointRefinement(start, instruments)
     # each pattern's copy names its own arm's unit (#1942), so neither
     # compiler refuses the size the other arm holds
-    assert [s.phases[0].lor_size.unit for s in joint.mtable.structures] == ["1/A", "deg"]
-    result = joint.fit([tof, cw], plan=plan, telemetry=False)
+    units = [s.phases[0].lor_size.unit for s in joint.mtable.structures]
+    assert units == (["1/A", "deg"] if bank_first else ["deg", "1/A"])
+    return joint, joint.fit(data, plan=plan, telemetry=False), k_over_l
+
+
+def test_one_crystallite_size_across_a_bank_and_a_scan():
+    """Patterns of one 500 Å crystallite, refit jointly with one shared
+    ``lor_size``: the column comes back at the size, K/L in Å⁻¹."""
+    _, result, k_over_l = _one_crystallite_fit(bank_first=True)
     row = result.parameter("phases.0.lor_size")
     assert row.value == pytest.approx(k_over_l, rel=0.05)
     assert "SIZE_NORMALISED_ACROSS_WAVELENGTHS" in _codes(result)
 
 
+def test_the_shared_size_column_does_not_depend_on_the_list_order():
+    """D154 (#2018 round 2): with a bank listed the shared size column is K/L
+    in Å⁻¹ whichever pattern comes first.  On ``a8604b3`` it took pattern 0's
+    unit, so the scan-first list read the same crystallite about 88× larger
+    (the (180/π)·λ factor), or refused a start stated in Å⁻¹.  One 500 Å
+    crystallite, both orders: one column value, one esd, one size, and the
+    events stream and ``parameters()`` print the same number."""
+    import math
+
+    fits = [_one_crystallite_fit(bank_first=b) for b in (True, False)]
+    rows = [r.parameter("phases.0.lor_size") for _, r, _ in fits]
+    k_over_l = fits[0][2]
+    for row in rows:
+        assert row.value == pytest.approx(k_over_l, rel=0.05)
+    assert rows[1].value == pytest.approx(rows[0].value, rel=1e-6)
+    assert rows[1].stderr == pytest.approx(rows[0].stderr, rel=1e-3)
+    # the size the result's microstructure block reads is one too, in Å
+    sizes = [next(t for t in r.microstructure[0].terms
+                  if t.path == "phases.0.lor_size") for _, r, _ in fits]
+    assert sizes[0].kind == "size" and sizes[0].value is not None
+    assert sizes[1].value == pytest.approx(sizes[0].value, rel=1e-6)
+    for joint, result, _ in fits:
+        listed = {p.path: p.value for p in joint.parameters()}
+        assert listed["phases.0.lor_size"] == pytest.approx(
+            result.parameter("phases.0.lor_size").value, rel=1e-12)
+        # each copy holds its own unit's coefficient of the one column
+        cw = 1 if joint.mtable.instruments[1].source.kind != "neutron_tof" else 0
+        vals = [s.phases[0].lor_size.value for s in joint.mtable.structures]
+        assert vals[cw] == pytest.approx(vals[1 - cw] * math.degrees(CW_LAMBDA), rel=1e-12)
+    assert "pattern 0's" not in " ".join(
+        d.message for _, r, _ in fits for d in r.diagnostics
+        if d.code == "SIZE_NORMALISED_ACROSS_WAVELENGTHS")
+
+
 def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
-    """The shared size column is pattern 0's; a non-zero start stated in
-    degrees with a bank as pattern 0 is not renamed, and that bank's compile
-    refuses it with the conversion (#1942's message), pattern named.  The
-    same start in K/L is admitted (the arm above)."""
+    """The shared size column is a bank's K/L in Å⁻¹ (D154); a non-zero start
+    stated in degrees is not renamed, and the bank's compile refuses it with
+    the conversion (#1942's message), pattern named.  The same start in K/L
+    is admitted (the arm above)."""
     start = started_structure()
     start.phases[0].lor_size.value = 1e-3          # unit left at 'deg'
     joint = rx.JointRefinement(start, [started_bank(**BANK_90), cw_instrument()])

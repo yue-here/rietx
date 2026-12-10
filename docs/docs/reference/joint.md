@@ -286,6 +286,8 @@ A crossed pair is refused, naming its pattern.
 The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
 One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
 A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
+With a bank in the list, the shared column is K/L in Å⁻¹ whatever the list order: state the start in `1/A`, and read `phases.0.lor_size` as K/L.
+A list of scans alone keeps the first pattern's unit.
 Absorption is computed from the composition and each bank's own angle and held, never refined: on HRPD banks 1 and 2, sin θ differs only 1.4× and the displacement parameters cannot be separated from it.
 
 ### Weights

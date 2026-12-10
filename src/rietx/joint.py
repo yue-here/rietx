@@ -1983,8 +1983,9 @@ class JointRefinement:
         # a shared row's window is what the solver holds: the **intersection**
         # of every pattern's own, each in the shared column's units (a size
         # cap is divided by that pattern's value scale, ``params/multi.py``'s
-        # column build).  Pattern 0's scale is 1, so the row's value and
-        # window are in the same units.  Stored bounds only, as the single fit
+        # column build).  The row's value is divided by pattern 0's
+        # (``column_scale``, D154), so value and window are in the column's
+        # units.  Stored bounds only, as the single fit
         # lists them: a stage's solver windows are not facts about the row.
         window: dict[str, tuple[float, float]] = {}
         for h, table in enumerate(mt.tables):
@@ -2023,7 +2024,8 @@ class JointRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    carried=carried, path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi,
+                    value=e.value / mt._scale(h, e.path) if path == e.path else None))
         return rows
 
     # ------------------------------------------------------------------
@@ -3566,8 +3568,8 @@ class JointRefinement:
 
         # Pattern 0's physical esds, built once above the loop and read by
         # two consumers (WP-1131): the shared rows of ``_parameters``, and the
-        # microstructure block, which reads pattern 0 because its value scale
-        # is exactly 1.0.  With a correlation matrix this is a dense n x n, so
+        # microstructure block, which reads pattern 0's coefficients in its
+        # own unit.  With a correlation matrix this is a dense n x n, so
         # a second build here would double the cost for the same dict.
         esd_hist0 = per_esds[0] if per_esds else {}
         parameters = self._parameters(at_bounds, per_esds, answer_runaway,
@@ -3738,10 +3740,10 @@ class JointRefinement:
             # reflections (WP-2028; WP-1986 found them dropped)
             tick_hkl=per_pattern[0].tick_hkl,
             qpa=per_pattern[0].qpa,
-            # WP-1131: one block per phase, read off **pattern 0** — the
-            # reference wavelength, whose value scale is exactly 1.0, so its
-            # coefficients *are* the shared column and the size behind them is
-            # the specimen's one number.  Reading any other pattern would
+            # WP-1131: one block per phase, read off **pattern 0**, its
+            # coefficients in its own unit at its own λ (a bank's K/L, or a
+            # scan's (180/π)·K·λ/L), so the size behind them is the
+            # specimen's one number whichever unit the column is in (D154).  Reading any other pattern would
             # give the same size from a different coefficient; reading none
             # would leave every joint fit reporting an empty list, which says
             # "no microstructure" about the fits this correction exists for.
@@ -3900,10 +3902,14 @@ class JointRefinement:
         for e in mt.tables[0].entries:
             if _row_shared(mt, e) and e.path in moving[0]:
                 sd = None if e.path in withheld[0] else esd0.get(e.path)
+                # pattern 0's copy over the column: 1 but for a shared size
+                # with a scan listed before a bank (D154)
+                s0 = mt.column_scale(e.path)
+                sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
                 # the joint solve's own factor, read off its weighted residual
                 params.append(RefinedParameter(
-                    path=e.path, value=e.value, vary=e.vary, stderr=sd,
+                    path=e.path, value=e.value / s0, vary=e.vary, stderr=sd,
                     stderr_uncorrected=_uncorrected(sd, esd_inflation),
                     at_bound=(e.path in on_bound) if e.path in tested else None,
                     equations=equations.get(e.path, [])))
@@ -4690,8 +4696,9 @@ def _size_unit_diagnostics(mtable, scales) -> list[Diagnostic]:
             message=(
                 f"{path} is one specimen size held in each pattern's own unit: "
                 f"K/L in Å⁻¹ on a time-of-flight bank, (180/π)·K·λ/L on a scan. "
-                f"The shared column is pattern 0's ({units[0]}"
-                f"{', squared' if square else ''}); each pattern carries "
+                f"The shared column is a bank's (Å⁻¹"
+                f"{', squared' if square else ''}), whatever the list order; "
+                f"each pattern carries "
                 f"{', '.join(f'{f:.4g}' for f in factors)}× it: "
                 + ", ".join(f"{v:.6g} ({u})" for v, u in zip(values, units, strict=True))
                 + "."),
