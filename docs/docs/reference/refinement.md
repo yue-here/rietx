@@ -32,7 +32,7 @@ A setting about one pattern, or one run in flight, belongs to the call.
 |---|---|---|
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
-| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None` |
+| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None`. The limits are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank |
 | `plan`, `refit` | `Refinement.fit` and `refine` | `"mccusker_default"`, `"single"` (one-stage re-fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |

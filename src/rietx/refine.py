@@ -5241,6 +5241,10 @@ class Refinement:
         never give.  ``chi2_red`` and ``noise_floor`` are therefore the
         *current state's*, seeds excluded.
 
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` uses the last fit's or stage's.
+
         ``report`` takes a :class:`~rietx.report.FitReport` (or its
         ``suggested_actions``): candidates whose path matches an action's
         paths are annotated with the action's kind — two independent methods
@@ -6650,6 +6654,10 @@ class Refinement:
             refit: str = "single") -> RefinementResult:
         """Run a staged refinement, or one stage on a model it already converged.
 
+        ``two_theta_limits`` — the ``(low, high)`` fit range, in the pattern's
+        own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
+        ``None`` fits the whole pattern.
+
         ``refit`` — what a **re-fit** runs (WP-2224).  A fit is a re-fit when
         the working state is exactly where an accepted fit of this same
         pattern left it: the same pattern arrays and σ, the same ``mode``, the
@@ -7775,6 +7783,10 @@ class Refinement:
         This is the incremental verb: after ``checkout``, it continues down a
         new branch.  (``fit`` is the other verb — it resets the free set and
         runs a whole plan from wherever the working state currently is.)
+
+        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
+        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
+        ``None`` reuses the last fit's or stage's.
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
         they mean on :meth:`fit`, and are here for the same reason the GUI
@@ -15087,6 +15099,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     here for the reason below: the run directory is all that survives the call,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
+
+    ``two_theta_limits`` is :meth:`Refinement.fit`'s: degrees 2θ on a scan,
+    µs on a time-of-flight bank.
 
     ``refit`` is :meth:`Refinement.fit`'s too.  A new ``Refinement`` has no
     fit behind it, so it acts only when ``history`` is a tree whose head is

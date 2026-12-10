@@ -1378,6 +1378,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         why = (f"; {sigma_rule.n_nonpositive_excluded} of them were left out "
                "because their σ is zero or below (nonpositive_sigma='exclude'), "
                "so set nonpositive_sigma='poisson' or sigma=None to weight them")
+    if len(tof) < 10 and tof_limits is not None and x_all.size:
+        # the public keyword is ``two_theta_limits``, and a caller who wrote
+        # degrees lands here with no channel left: say the unit and where the
+        # bank's channels are, so the next call can be written (#2135's
+        # review, item 5)
+        why += (f". On a time-of-flight bank two_theta_limits are flight "
+                f"times in µs, so {tuple(tof_limits)} was read as "
+                f"{tof_limits[0]:g} to {tof_limits[1]:g} µs, and this bank's "
+                f"channels run from {float(x_all.min()):g} to "
+                f"{float(x_all.max()):g} µs. Pass two_theta_limits in µs "
+                f"inside that range")
     _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
 

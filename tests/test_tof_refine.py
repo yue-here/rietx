@@ -885,6 +885,62 @@ def test_the_result_plots_on_its_own_axis(tof_fit):
             result.plot(x_axis=x_axis, wavelength=1.5)
 
 
+#: What a bank's empty window says (#2135's review, item 5).  The keyword is
+#: ``two_theta_limits``, a caller who wrote degrees has every channel left out,
+#: and the message names the unit and the bank's own first and last channel so
+#: the next call can be written without a rerun.
+_BANK_FIT_EMPTY = (
+    "fewer than 10 points remain in the fit range. On a time-of-flight bank "
+    "two_theta_limits are flight times in µs, so (20.0, 120.0) was read as "
+    "20 to 120 µs, and this bank's channels run from 8000 to 45000 µs. Pass "
+    "two_theta_limits in µs inside that range")
+
+
+@pytest.mark.parametrize("verb", ["fit", "run_stage", "suggest"])
+def test_degree_limits_on_a_bank_name_the_unit_and_the_banks_range(verb):
+    data = _synthetic_pattern()
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    stage = rx.Stage("s", ["phases.*.scale", "instrument.background.c*"])
+    call = {"fit": lambda lim: ref.fit(data, plan=rx.RefinementPlan(stages=[stage]),
+                                       two_theta_limits=lim),
+            "run_stage": lambda lim: ref.run_stage(data, stage, two_theta_limits=lim),
+            "suggest": lambda lim: ref.suggest(data, two_theta_limits=lim)}[verb]
+    with pytest.raises(ValueError) as caught:
+        call((20.0, 120.0))
+    assert str(caught.value) == _BANK_FIT_EMPTY
+
+
+def test_degree_limits_on_a_banks_plot_name_the_unit_and_its_range(tof_fit):
+    _ref, result = tof_fit
+    with pytest.raises(ValueError) as caught:
+        result.plot(x_axis="tof", two_theta_limits=(20.0, 120.0))
+    assert str(caught.value) == (
+        "two_theta_limits (20.0, 120.0) contains no points. On a "
+        "time-of-flight bank the limits are flight times in µs, and this "
+        "result's channels run from 8000 to 45000 µs. Pass two_theta_limits "
+        "in µs inside that range")
+    # the arm that can fail the other way: limits in µs window the bank
+    ax = result.plot(x_axis="tof", two_theta_limits=(20000.0, 30000.0)).get_axes()[0]
+    assert ax.get_xlim() == pytest.approx((20000.0, 30000.0), abs=1.0)
+
+
+def test_a_scans_empty_window_messages_are_unchanged():
+    """The two refusals on a constant-wavelength scan, byte for byte as they
+    were: the bank's clause is the bank's alone."""
+    cw_data = PatternData(two_theta=np.linspace(10.0, 90.0, 400).tolist(),
+                          intensity=[10.0] * 400)
+    cw = rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)
+    with pytest.raises(ValueError) as caught:
+        rx.Refinement(silicon(), cw, history=False).fit(
+            cw_data, two_theta_limits=(100.0, 110.0))
+    assert str(caught.value) == "fewer than 10 points remain in the fit range"
+    scan = _bare_result(two_theta=[10.0, 20.0, 30.0], y_obs=[1.0, 2.0, 3.0],
+                        y_calc=[1.0, 2.0, 3.0], y_background=[0.0, 0.0, 0.0])
+    with pytest.raises(ValueError) as caught:
+        scan.plot(two_theta_limits=(100.0, 110.0))
+    assert str(caught.value) == "two_theta_limits (100.0, 110.0) contains no points"
+
+
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
     ref, result = tof_fit
     grid = np.linspace(TOF_LO, TOF_HI, 500)
