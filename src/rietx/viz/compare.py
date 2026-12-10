@@ -482,10 +482,11 @@ STANDARDS: tuple[Standard, ...] = (
         reader_options=(("block", "_meas"),), build=_build_srm660c,
         geometry="bragg_brentano"),
     Standard(
-        key="corundum", title="SRM 676a corundum — α-Al₂O₃ (lab CuKα)",
-        description=("IUCr CPD round-robin pure phase, also the SRM 676a cell "
-                     "anchor. c/a is the certificate-grade assertion (+30 ppm); "
-                     "the absolute axes carry a ≈−300 ppm lab d-scale offset."),
+        key="corundum", title="Round-robin corundum — α-Al₂O₃ (lab CuKα)",
+        description=("IUCr CPD round-robin pure phase, set beside SRM 676a's "
+                     "certified cell, which belongs to another specimen: c/a "
+                     "drifts +30 ppm from it and the absolute axes carry a "
+                     "≈−300 ppm lab d-scale offset."),
         files=("qarr/corundum.prn",), pattern="qarr/corundum.prn",
         build=_build_qarr(corundum_phase, "qarr/corundum.prn"),
         geometry="bragg_brentano"),

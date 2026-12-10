@@ -6,7 +6,7 @@ WP-2062 moved it to Pawley, so the table below is a Le Bail prefit's).  Either
 way the answer depends on how far the handed cell is from the specimen's, and the
 WP asks for that margin per pattern rather than as one number.  Each row below
 scales every axis of the suite's own fixture (``tests/test_extinction_symbol.py``)
-by a factor: SRM 676a corundum (R -3 c, IUCr CPD round robin), GSAS-II's FAP
+by a factor: the IUCr CPD round-robin corundum (R -3 c), GSAS-II's FAP
 tutorial pattern (P 6₃/m) and the synthetic P 2₁/c.
 
 Measured on ``main`` 8658fa26 with a scan of 24 factors over ×0.97-1.03 for the

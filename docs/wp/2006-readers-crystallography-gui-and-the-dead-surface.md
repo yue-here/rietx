@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-07 — part 3 in PR #2066: the multi-scan refusal, the wizard's scan picker and Rulings 16-17's rows; Rulings 7-15 and 18-22, five constants for Yue and the picker's look remain
+Milestone: generality · Status: 🔄 2026-12-09 — part 3 merged (PR #2066) and the picker's look approved; Rulings 7-15 and 18-22 and five constants for Yue remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -254,6 +254,18 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-09** — PR #2066 merged: the maintainer approved the New project dialog's look, once
+  its width was shown not to change as a file loads (660 px before and after, both GUIs, six
+  window sizes; `test_the_new_project_dialog_holds_still_and_its_labels_fit` now holds it).
+  He asked in the same message for the centre dots between facts to go, with the facts better
+  structured and Claude's judgement where space is short. *Done*: labelled pairs through
+  `gui/src/Facts.svelte` where there is room, commas or plain words elsewhere, in both GUIs,
+  the `.rxt` comments, `rietx watch` and `rietx compare`; the rule in `gui/STYLE.md`, checked by
+  `gui/src/lib/style.test.ts`. Before and after: `2006-screenshots/centre-dots/`.
+  *Settled by Claude* under that message: the second walk's gap stays in the Rwp cell (ruled
+  2026-12-01), set apart by space and colour.
+  Next: Rulings 7-15 and 18-22, and the five constants for the maintainer.
 
 - **2026-12-09 (second)** — Yue answered the picker's look, and the dialog is revised (PR #2066).
   He kept the dropdown and asked for each scan's range and step in its entry. He also found the
