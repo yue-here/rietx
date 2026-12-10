@@ -819,9 +819,16 @@ what it costs here.
       coordinates. *Answered 2026-11-27 by the review: the first probe drew its
       atoms inside a 1/15.6 sub-box, 65 % of nearest neighbours under 1 Å. On
       atoms ≥ 1.5 Å apart the stage takes 10.*
-- [ ] Watch the iteration counts on the user's case once task 1 has it. A
+- [x] Watch the iteration counts on the user's case once task 1 has it. A
       structural stage started at the answer should stop in a few iterations,
       and one that does not says something about the model, not the code.
+      *Done 2026-12-10 (measurement runner): the user fits Pawley, so no
+      structural stage starts at an answer. Per stage on main at `bf3f21d2d`
+      (iterations, background / zero / both cells / widths): fit 1 at 5-41°
+      2 / 7 / 27 / 27, fit 2 (Stephens) 2 / 7 / 32 / 24. Fit 2's width stage
+      took 85 Jacobians on 2026-11-30; the cone-crawl fix and R10 account for
+      the drop. Fit 1's last stage is the shift test's failing case (handover,
+      2026-12-10).*
 - [x] Cross-code timing: GSAS-II (whose source rietx may read; installability to
       be checked) on probe 1's pattern under the same free set (structural, Pawley,
       Le Bail), with its own wall and Rwp beside rietx's. It supplies R0 (b)'s
