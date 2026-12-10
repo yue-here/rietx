@@ -131,12 +131,13 @@ IMPURITY_SIGMA = 8.0
 def _on_drawn_flank(u: UnmatchedPeak) -> bool:
     """Whether Layer 0 measured ``u`` as unresolved from a drawn peak (WP-1977).
 
-    Such a peak has four readings the data do not choose between: a shape or
-    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a foreign
-    line (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names
-    one of them for it.  An ``ActionKind`` is one cause, and two of the four
-    have none.  The row and its evidence stay in ``FitReport.unmatched`` for
-    the reader to weigh.  A row nobody measured (``flank`` is ``None``) is
+    Such a peak has five readings the data do not choose between: a shape or
+    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a class of
+    lines drawn narrower than it is, and a foreign line
+    (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names one
+    of them for it.  An ``ActionKind`` is one cause, and three of the five have
+    none.  The row and its evidence stay in ``FitReport.unmatched`` for the
+    reader to weigh.  A row nobody measured (``flank`` is ``None``) is
     read as before.
     """
     return u.flank is not None and u.flank.on_flank

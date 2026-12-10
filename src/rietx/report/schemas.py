@@ -367,8 +367,8 @@ class FlankEvidence(Base):
     from the residual into that peak with no valley of ``min_peak_sigma`` σ.
     The data then do not resolve the residual from the peak.  A shape or
     asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry,
-    a class of lines drawn narrower than it is and a foreign line all look like that, and the evidence here is what
-    separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
+    a class of lines drawn narrower than it is and a foreign line all look like
+    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
     suggests no impurity phase for such a row.
 
     ``peak_two_theta`` and the four fields after it are ``None`` where no
