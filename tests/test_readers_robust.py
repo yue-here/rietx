@@ -183,7 +183,7 @@ CUTS = (0.0, 0.0005, 0.001, 0.002, 0.004, 0.008, 0.015, 0.03, 0.05, 0.08,
 
 #: The fixtures holding several scans, which a read must name one of (WP-2006,
 #: § Rulings 23).  Scan 0 is the one these tests have always exercised.
-_MULTISCAN = {"panalytical_mesh.xrdml"}
+_MULTISCAN = {"panalytical_mesh.xrdml", "gsas2_pbso4.gpx"}
 
 
 def _read_fixture(fixture, **kw):
