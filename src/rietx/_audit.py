@@ -6184,8 +6184,9 @@ ROWS: tuple[Row, ...] = (
                   "weights, not the answer")),
     Row("rietx.model.origin.ORIGIN_FD_STEP", "constant", tier=1, value=1e-05,
         evidence=("numerical floor: eps^(1/3) = 6e-6 is the central-difference optimum; truncation "
-                  "~1e-10 of the curvature (docstring); only the weights a_n, hence the covariance,"
-                  " depend on it")),
+                  "~1e-8 of the curvature (WP-2029: 0.7-5.5e-8 against the analytic b_m on four "
+                  "phases); only the weights a_n, hence the covariance, depend on it, and only "
+                  "where b_m is not analytic (a moment on the site)")),
     Row("rietx.model.peak_equations.ORBIT_RTOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: images of a single-valued equation agree to rounding "
                   "(order 1e-16 relative), and a branch on an index differs at the size of "
