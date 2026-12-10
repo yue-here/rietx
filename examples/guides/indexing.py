@@ -36,8 +36,9 @@ for rank, cand in enumerate(result.candidates[:2], start=1):
           f"Z {cand.formula_units:.2f}  indexed {cand.n_indexed}/{cand.n_lines}  "
           f"Pawley Rwp {cand.pawley.rwp:.3f}  {cand.confidence}")
 first = result.candidates[0]
-print(f"row 1 found by {', '.join(first.found_by)}")
-print(f"   caveats: {', '.join(first.confidence_caveats)}")
+evidence = result.evidence().candidates
+print("row 1 refuting caveats:",
+      ", ".join(c.name for c in evidence[0].caveats if c.kind == "refuting"))
 print("best_or_none:", result.best_or_none())
 # guide: search end
 
@@ -49,10 +50,10 @@ for i, member in enumerate(first.fom):
     verdict = "leads" if values[0] == max(values) else "trails"
     print(f"{member.name:<27} row 1 {values[0]:7.3f}  {verdict}")
 for name in ("m20", "indexed_fraction"):
-    cand = leaders[name]
-    print(f"{name} leads with a cell of {cand.volume / first.volume:.1f} times row 1's volume, "
-          f"found by {', '.join(cand.found_by)}")
-    print(f"   caveats: {', '.join(cand.confidence_caveats)}")
+    row = evidence[result.candidates.index(leaders[name])]
+    print(f"{name} leads with a cell of {row.volume / first.volume:.1f} times row 1's volume")
+    print("   refuting caveats:",
+          ", ".join(c.name for c in row.caveats if c.kind == "refuting"))
 # guide: panel end
 
 # guide: pawley start
@@ -86,7 +87,13 @@ print(f"{screen.candidates[0].symbol} holds", ", ".join(screen.candidates[0].spa
 assert result.fom_panel_disagrees
 assert all("fom_panel_disagrees" in cand.confidence_caveats for cand in result.candidates)
 assert result.best_or_none() is None
-assert first.found_by == ["dichotomy", "svd", "trial_error"]
+# Which engines find a cell changes between runs, with the machine's load and
+# its BLAS library (CI run 48507445801 returned another list).  So
+# nothing here reads `found_by` or `engines_disagree` beyond row 1 having been
+# found by some engine, and row 1 is pinned by its cell.
+assert first.found_by
+assert first.system in ("hexagonal", "trigonal")
+assert abs(first.cell[0] - 9.375) < 0.0005 and abs(first.cell[2] - 6.890) < 0.0005
 lead = screen.candidates[0]
 assert [list(h) for h in lead.tested_hkl] == [[0, 0, 5], [0, 0, 7]]
 assert [round(t) for t in lead.tested_two_theta] == [68, 103]
@@ -104,11 +111,12 @@ doubled = leaders["indexed_fraction"]
 assert abs(doubled.cell[2] / first.cell[2] - 2) < 0.01
 assert abs(doubled.cell[0] / first.cell[0] - 1) < 0.002
 assert "supercell_refuted" in doubled.confidence_caveats
+assert "not_validated" in doubled.confidence_caveats
+assert "not_validated" in leaders["m20"].confidence_caveats
 for name in ("m20", "f_n", "m_rev", "m_sym"):
     leader = leaders[name]
     assert leader in rivals
     assert all(abs(leader.cell[k] / first.cell[k] - 1) < 0.002 for k in range(3)), name
-    assert len(leader.found_by) < 3, name
 assert all(c.pawley.rwp > first.pawley.rwp for c in rivals if c.pawley is not None)
 assert leaders["m20"].pawley is None and doubled.pawley is None
 assert rx.indexing.SEARCH_PRESETS["quick"] == 120.0

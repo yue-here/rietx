@@ -43,8 +43,7 @@ A formula sets a volume ceiling:
 volume ceiling 1153 Å³
 1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
 2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-row 1 found by dichotomy, svd, trial_error
-   caveats: fom_panel_disagrees
+row 1 refuting caveats: fom_panel_disagrees
 best_or_none: None
 ```
 
@@ -78,9 +77,13 @@ Read the caveats instead.
 A refuting caveat is evidence against the cell, or evidence that the data cannot choose between cells.
 A capping caveat holds the grade below `high` without speaking against the cell.
 Act on the refuting ones first.
+`IndexingResult.evidence()` labels each caveat with its kind.
+The script prints only the refuting ones.
 
 `engines_disagree` caps.
-It says some search engine did not find this lattice, and the first row, which all three engines found, does not carry it.
+It says some search engine did not find this lattice.
+`CellCandidate.found_by` names the engines that did.
+Which engines find a cell can change between runs of the same script, with the machine's load and its linear-algebra library.
 
 `fom_panel_disagrees` refutes, and every candidate in the run carries it.
 It says the figures of merit, the numbers that score how well a cell matches the peak list, put different candidates first.
@@ -102,14 +105,14 @@ indexed_intensity_fraction  row 1   0.993  leads
 predicted_seen_fraction     row 1   0.651  leads
 m_rev                       row 1   8.272  trails
 m_sym                       row 1  95.577  trails
-m20 leads with a cell of 1.0 times row 1's volume, found by trial_error
-   caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated
-indexed_fraction leads with a cell of 2.0 times row 1's volume, found by dichotomy, trial_error
-   caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated, supercell_refuted
+m20 leads with a cell of 1.0 times row 1's volume
+   refuting caveats: geometric_ambiguity, fom_panel_disagrees
+indexed_fraction leads with a cell of 2.0 times row 1's volume
+   refuting caveats: geometric_ambiguity, fom_panel_disagrees, supercell_refuted
 ```
 
 Two members prefer the first lattice.
-`m20`, `f_n`, `m_rev` and `m_sym` prefer near-copies of it, cells within 0.2 % of the first that fewer engines found.
+`m20`, `f_n`, `m_rev` and `m_sym` prefer near-copies of it, cells within 0.2 % of the first.
 These four members read only the 20 lowest-angle lines.
 `indexed_fraction` prefers the first cell with c doubled.
 A cell twice the volume predicts more lines, so it can index a larger share of the observed ones.
@@ -118,7 +121,8 @@ Its `supercell_refuted` caveat says the extra lines it predicts are seen no more
 
 The validation fits hold each candidate's cell fixed, and they side with the first cell.
 Every other lattice with a validation fit reaches a higher Rwp than the first's 0.183.
-The two leaders printed above have no validation fit, and their `not_validated` caveat says so.
+The two leaders printed above have no validation fit.
+Each carries the capping caveat `not_validated`.
 
 So the caveat records rivals that are the first cell moved by under 0.2 %, or the first cell doubled with its extra lines refuted.
 Taking a cell the gate did not pass is your decision.
