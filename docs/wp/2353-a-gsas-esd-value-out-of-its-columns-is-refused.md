@@ -1,6 +1,6 @@
 # WP-2353 — A GSAS `ESD` value out of its columns is refused
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by @yue-here (ghostshift runner)
 Track: The formats a lab still has
 Depends on: 2338 soft (the HRPT reader's `_row` rule, PR #2092, is the one to match)
 Priority: P3 2026-12-08 — no real file is known to write a value across a column boundary, so no pattern is known to read wrong; the change brings one reader into line with its sibling's refusal
