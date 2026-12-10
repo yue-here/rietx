@@ -1,6 +1,6 @@
 # WP-2343 — disordered pore content as a model term, for the solve cost and the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — form A settled by Claude (a documented route, no new model term); next the skill row and manual paragraph
+Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by a ghostshift runner (MacBook-Air-9db21f): form A's skill row and manual paragraph
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solve cost the term would also enter)
 Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
