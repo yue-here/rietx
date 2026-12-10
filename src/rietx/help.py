@@ -5269,7 +5269,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
             "pattern its own coefficient. The shared value is the coefficient at the "
-            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
+            "first pattern's wavelength, or K/L in inverse angstroms when a "
+            "time-of-flight bank is listed. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),
