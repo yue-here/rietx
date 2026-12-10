@@ -864,7 +864,7 @@ need a file that exhibits the case.
 | File | Source | Licence | What only this one proves |
 |---|---|---|---|
 | `rigaku_nims.ras` | `nims-mdpf/M-DaC_XRD`, `source/XRD_RIGAKU.ras` | MIT | **Real** SmartLab export: 3501 points, 25–60° at 0.01°, Cu, `TwoThetaTheta`. Its header keys are spelled the way an instrument spells them, which no synthetic file can establish. Intensities are integers to the last point, so it is also the σ story's "these are counts" arm. |
-| `rigaku_multiscan.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/multiscan.ras` | MIT | Two scans in one file — the `scan=` option, `PATTERN_MULTISCAN_DEFAULTED`, and `list_scans` labelling each from its own `*FILE_COMMENT`. Synthetic (3 points per scan); proves structure, not data. |
+| `rigaku_multiscan.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/multiscan.ras` | MIT | Two scans in one file — the `scan=` option, the refusal of a read naming none (`ScanNotChosen`), and `list_scans` labelling each from its own `*FILE_COMMENT`. Synthetic (3 points per scan); proves structure, not data. |
 | `rigaku_three_column.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/three_column.ras` | MIT | The third (attenuator) column, and `RAS_ATTENUATOR_PRESENT` firing on a column that is not identically 1. Synthetic, and its column is `0.0000` — not a physical attenuator value, which is itself the reason the reader reports rather than applies. |
 
 **Licences were checked per *file*, and it mattered.**  `Dinghao-Wu/xrd-toolkit`
@@ -1012,7 +1012,7 @@ All three are real vendor output; two ship an independent expected-value oracle.
 |---|---|---|---|
 | `panalytical_powder.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/XRD-918-16_10.xrdml` | Apache-2.0 | **Real** Empyrean powder scan: 5027 points, 4.007–69.999°, Cu 45 kV/40 mA, `scanAxis="Gonio"`, schema 1.6, `<intensities unit="counts">`. Integral to the last point, so it is the "raw counts, σ=None is correct" arm. The `.json` is FAIRmat's own reader output for the same file — an **independent implementation's** answer, which is what makes it an oracle rather than a transcription of ours. |
 | `panalytical_attenuator.xrdml` | FAIRmat `readers-xrd`, `tests/data/m54313_om2th_10.xrdml` | Apache-2.0 | **The file that settles `beamAttenuationFactors`** (below). Real ω–2θ scan of a GaAs epilayer, 1800 points, 26.025–79.995° at 0.03°, schema 2.1, `<counts>`. Also the `2Theta-Omega` axis name and a 0.5 s counting time. |
-| `panalytical_mesh.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/m82762_rc1mm_1_16dg_src_slit_phi-101_3dg_-420_mesh_long.xrdml` | Apache-2.0 | **101 scans in one file** — a reciprocal-space map — so it is the `.xrdml` arm of `scan=`, `PATTERN_MULTISCAN_DEFAULTED` and `list_scans`. The only real evidence for the third `positions` form, `listPositions` (255 explicit 2θ values per scan). Its 101 labels are identical but for the ω each scan was fixed at, which is why `list_xrdml_scans` labels from what *varies*. |
+| `panalytical_mesh.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/m82762_rc1mm_1_16dg_src_slit_phi-101_3dg_-420_mesh_long.xrdml` | Apache-2.0 | **101 scans in one file** — a reciprocal-space map — so it is the `.xrdml` arm of `scan=`, `ScanNotChosen` and `list_scans`. The only real evidence for the third `positions` form, `listPositions` (255 explicit 2θ values per scan). Its 101 labels are identical but for the ω each scan was fixed at, which is why `list_xrdml_scans` labels from what *varies*. |
 
 **Licences were checked per *file*, and this time they conveyed.** All three
 were committed by `readers-xrd`'s own maintainers into an Apache-2.0 repository
@@ -1126,6 +1126,30 @@ length says the rows are not a profile**.
 The vendored `.brml`'s one mounted optic is a slit and an absorber. Its `AvailableOptics`
 lists optics that are not mounted, so the reader records no optics. A `.brml` with a
 diffracted-beam monochromator or a filter mounted reopens WP-1539's fenced task.
+
+### Zip collections — a plain zip of patterns, with no vendorable file (WP-1315)
+
+A `zip_collection` is a person's archive, not a vendor format: single-pattern
+files zipped for transport. **No fixture is vendored.** The one real archive
+measured is private beamtime data with no vendoring grant (issue #134), so every
+case is built inline by `write_zip_collection` in `tests/test_reader_zip.py`,
+and the synthetic arm of `test_readers_robust.py` truncates a stored one.
+
+What the real archive established, read-only and without extracting it:
+
+| Fact | Value | What it decided |
+|---|---|---|
+| Members | 3802, of which 1372 are GSAS `.fxye` | the reader enumerates *patterns*, not members: `scan=k` counts only members a reader claims |
+| Compression | DEFLATE (`compress_type` 8), 327 MB | a member is read through the container cap, never trusted at its declared size |
+| A lock file among the members | an office suite's `.~lock…#` | dotfiles are skipped, never counted |
+| `identify_format` on main | refused cleanly ("looks binary") | the patterns were unreachable without extracting to disk |
+
+**The stored-zip mis-dispatch was measured on a synthetic archive**, one stored
+`.fxye` member: its `BANK` record lands inside the 4 kB head sniff, `gsas`
+claimed the archive, and `read_gsas` failed on the `PK\x03\x04` bytes. The
+real archive is deflated and never showed it.
+`test_a_stored_zip_of_gsas_text_is_a_zip_not_a_gsas_file` fails on the parent
+commit for that reason.
 
 ### `bruker_raw4_scrambled.raw` — a real header whose intensities are not real
 
@@ -2188,3 +2212,14 @@ Matthew R. Suchomel, Daniel P. Shoemaker, Lynn Ribaud, Moureen C. Kemei and
 Ram Seshadri, "Spin-induced symmetry breaking in orbitally ordered NiCr₂O₄ and
 CuCr₂O₄", *Phys. Rev. B* **86**(5), 054406 (2012), published 6 August 2012,
 doi:10.1103/PhysRevB.86.054406; preprint arXiv:1206.5760.
+
+## `figure3d_one_ellipsoid.pov` — the ray-tracer scene's small case (WP-1537)
+
+The POV-Ray scene `render_structure` writes for one general monoclinic
+ellipsoid (`tests/test_render_structure.py`'s `_one_atom(_general_ellipsoid())`,
+`mode="ellipsoid"`, `size=64`), generated by the package itself. Its atom's
+shape is not symmetric, so the file records that the `matrix` takes the
+shape's columns. `test_the_pov_text_matches_the_committed_small_case` reads it
+with the words exact and the numbers to 1e-9; after a deliberate change to the
+writer, regenerate it with the call that test's docstring names and read the
+diff.

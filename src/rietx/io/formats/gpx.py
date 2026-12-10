@@ -75,8 +75,8 @@ from .base import (
     ascending,
     excluded_runs,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
 )
 
 #: The radiation each histogram type this entry reads states, in the words of
@@ -150,7 +150,7 @@ def read_gpx_pattern(path: str | Path, *, scan: int | None = None,
     """
     p = Path(path)
     items = _items(p)
-    multiscan_default(len(items), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(items), scan, path=p, scans=lambda: list_gpx_scans(p))
     index = 0 if scan is None else scan
     if not 0 <= index < len(items):
         raise ValueError(f"{p.name} holds {len(items)} powder histogram(s), "

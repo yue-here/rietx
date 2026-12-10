@@ -1278,10 +1278,18 @@ def test_a_gpx_is_claimed_as_a_pattern_and_lists_its_histograms():
     assert "neutron" in scans[0].label and "X-ray" in scans[1].label
 
 
-def test_each_histogram_reads_whole_and_a_default_scan_says_so():
+def test_each_histogram_reads_whole_and_an_unchosen_scan_is_refused():
+    from rietx.io.formats.base import ScanNotChosen
+
+    # two histograms and no scan=: nothing is read, and the refusal lists both
+    # (DESIGN-RULES Rule 1; ``require_scan``)
+    with pytest.raises(ScanNotChosen) as exc:
+        rx.read_pattern(PBSO4)
+    assert "holds 2 scans and none was named" in str(exc.value)
+    assert [s.n_points for s in exc.value.scans] == [2918, 6000]
     found = []
-    neutron = rx.read_pattern(PBSO4, diagnostics=found)
-    assert [d.code for d in found] == ["PATTERN_MULTISCAN_DEFAULTED"]
+    neutron = rx.read_pattern(PBSO4, scan=0, diagnostics=found)
+    assert found == []
     found = []
     xray = rx.read_pattern(PBSO4, scan=1, diagnostics=found)
     assert found == []
