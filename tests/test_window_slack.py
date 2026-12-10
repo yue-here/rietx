@@ -137,9 +137,9 @@ def test_a_stage_past_its_window_tolerance_refits_once(pattern, monkeypatch):
     real = refine_mod.window_loss
     calls = []
 
-    def first_stale(model, values):
+    def first_stale(model, values, **kw):
         calls.append(1)
-        return 0.5 if len(calls) == 1 else real(model, values)
+        return 0.5 if len(calls) == 1 else real(model, values, **kw)
 
     monkeypatch.setattr(refine_mod, "window_loss", first_stale)
     solves = []
@@ -167,7 +167,7 @@ def test_a_stage_past_its_window_tolerance_refits_once(pattern, monkeypatch):
 
 def test_a_declared_slack_is_never_refitted(pattern, monkeypatch):
     """A caller's ``window_slack_deg`` keeps the caller's windows."""
-    monkeypatch.setattr(refine_mod, "window_loss", lambda model, values: 0.5)
+    monkeypatch.setattr(refine_mod, "window_loss", lambda model, values, **kw: 0.5)
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
     res = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
@@ -258,7 +258,7 @@ def test_a_stage_no_better_on_fresh_windows_is_not_re_solved(pattern, monkeypatc
     """An answer that fits the data no better than the stage's start, each on
     windows sized there, fitted its windows' loss: the stage keeps it and its
     loss rather than polishing the walk (the Le Bail +2 % start's runaway)."""
-    monkeypatch.setattr(refine_mod, "window_loss", lambda model, values: 0.5)
+    monkeypatch.setattr(refine_mod, "window_loss", lambda model, values, **kw: 0.5)
     monkeypatch.setattr(refine_mod, "_improved_on_fresh_windows",
                         lambda model, found, answer: False)
     structure, ins = perturbed_models()
