@@ -75,7 +75,7 @@ SPECIMENS: dict[str, dict[str, str]] = {
                "cell everywhere else.",
     },
     "corundum": {
-        "title": "Corundum (Al\u2082O\u2083) — NIST SRM 676a",
+        "title": "Corundum (Al\u2082O\u2083) — IUCr CPD round robin",
         "space_group": "R -3 c (trigonal, rhombohedral centring)",
         "cell": "a = 4.759355, c = 12.99231 \u00c5",
         "tier": "certificate",

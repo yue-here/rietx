@@ -121,7 +121,7 @@ export function confidenceTone(confidence: "high" | "medium" | "low"): Tone {
 // ----------------------------------------------------------------------
 /**
  * Flags under which a row's intensity is not a measurement: the component
- * refined onto its zero bound (`no_intensity` — on certified corundum two
+ * refined onto its zero bound (`no_intensity` — on the round-robin corundum two
  * components land at 2.1e-49 and 5.5e-19, which is the bound, not an area),
  * or its group never converged (`fit_failed` — the number is the seed). Named
  * here rather than read off `unusable_flags`, because that set is about

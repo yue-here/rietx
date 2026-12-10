@@ -76,9 +76,9 @@ green and worth nothing.
 - `qarr/*.prn` — IUCr CPD QPA round-robin patterns (samples 1a-1h, 2, 4 + six
   pure phases; 2-column ASCII, Cu Kα doublet, graphite diffracted-beam mono).
   QPA truth is the **weighed composition**; tolerances referenced to the
-  published participant spread, never to σ(W). `corundum.prn` doubles as the
-  SRM 676a cell-anchor specimen (c/a is the certificate-grade assertion;
-  absolute axes carry lab d-scale systematics).
+  published participant spread, never to σ(W). `corundum.prn` is not SRM 676a,
+  so its comparison with the 676a certified cell measures drift and claims no
+  accuracy (WP-2308; absolute axes carry lab d-scale systematics).
 
 ## Shared fixtures and xdist groups
 

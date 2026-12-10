@@ -1549,7 +1549,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "parameters, exactly as it passes brucite's 8.0 % one, on "
                   "7251 channels.  At N/f^2 (issue #270, WP-1417) both tests "
                   "refuse it: Delta BIC -18.0 against brucite's +21.0.  The "
-                  "certificate-grade c/a is asserted not to move (rel=1e-4)",
+                  "corundum c/a is asserted not to move (rel=1e-4)",
         measured="Delta BIC -18.1 at N/f^2 (-18.0 on 1.9.0) and Hamilton "
                  "refuses; Hamilton at raw N says justified; c/a unmoved",
         features=("stephens_strain",),
@@ -1779,7 +1779,7 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_indexing",
-        "test_a_certified_lab_pattern_indexes_and_is_graded_honestly",
+        "test_a_lab_corundum_pattern_indexes_and_is_graded_honestly",
         "srm676a", ("characterisation", "ceiling"),
         "a raw lab corundum pattern is picked and indexed end to end, the "
         "corundum lattice is ranked first with the right centring, and the "
@@ -2190,7 +2190,7 @@ CLAIMS: tuple[Claim, ...] = (
         "srm660c", ("certificate", "characterisation"),
         "an assumed matching allowance costs the relative weighting the peak "
         "fitter measured, which is why declaring a shift template recovers "
-        "corundum's certificate and not this one's",
+        "corundum's SRM 676a c/a and not this one's certificate",
         reference="The displacement is PREDICTED, parameter-free, from NIST's "
                   "own recorded -0.07877 mm at R = 217.5 mm through "
                   "model.corrections.displacement_shift_deg: +0.0415 deg cos "
@@ -2421,7 +2421,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "The band is 500 ppm, NOT the refinement suite's +-300: an "
                   "indexed cell has no displacement parameter and absorbs the "
                   "displacement instead, worth a measured 127 ppm on SRM 660c "
-                  "and ~180 on SRM 676a.  The row asserts MEMBERSHIP and "
+                  "and ~180 on the round-robin corundum.  The row asserts MEMBERSHIP and "
                   "REFUSAL rather than rank, because writing it as 'rank 0 is "
                   "the answer' would mean tuning the panel on a dataset whose "
                   "reference is another code's fit",

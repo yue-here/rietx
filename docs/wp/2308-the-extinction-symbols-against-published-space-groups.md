@@ -69,10 +69,12 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
       in `tests/validation_matrix.py` instead of rows, with the four answers.
 - [x] `docs/VALIDATION.md` regenerated (`python -m tests.validation_matrix`).
 - [x] The four `srm676a` `certificate` rows retiered (2026-12-08, under (c)).
-- [ ] The corundum pattern's remaining "SRM 676a" labels, listed under *Done* in the first
+- [x] The corundum pattern's remaining "SRM 676a" labels, listed under *Done* in the first
       2026-12-08 entry, corrected. The landing page's wording is the maintainer's.
-- [ ] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
-      WP-2010).
+      *2026-12-10:* 68 labels in 37 source files, swept by class (handover log).
+- [x] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
+      WP-2010). *2026-12-10:* one skill row called the pattern "certified corundum";
+      relabelled, no guidance changed.
 
 ## Acceptance
 
@@ -86,6 +88,50 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-10** — the remaining labels are corrected (PR #2164, ghostshift runner).
+
+  Nothing in the package, its manual, its tests or its skill now calls the round-robin
+  corundum pattern SRM 676a or a certified specimen, except the landing page and the dated
+  records listed below. The manual's comparison table still shows corundum's c/a beside SRM
+  676a's certified cell, but now says the certificate belongs to another specimen and the row
+  claims no accuracy. No number moved, and no test changed behaviour.
+
+  *Done.* The sweep ran by class, not by wording: one case-insensitive pattern over every
+  tracked file for `676a`, `certified corundum`, `corundum … certif` and `certificate-grade`,
+  each hit adjudicated, then re-run after the fix. 68 labels in 37 source files: docstrings
+  and comments in `indexing/` (consensus, dichotomy, engines, extinction, fom) and
+  `schemas/indexing.py`; three `_audit.py` evidence strings, relabelled "CPD corundum" after
+  the table's own usage; `viz/compare.py`'s standard title and description; the manual's
+  `reference/cli.md`, `reference/indexing.md` (two) and `switching/validation.md`; the skill's
+  `diagnostics-indexing.md` row (copies re-synced); `tests/CLAUDE.md`'s dataset bullet;
+  `tests/data/README.md` (five, including "the absolute anchor" now said of SRM 660c alone);
+  the indexing gallery's title; two bench examples; ROADMAP's v0.3 one-liner; DESIGN.md; the
+  contracts changelog; the unreleased WP-2062 release fragment; two GUI comments (dist
+  rebuilt, bundle unchanged, only `build-info.json`'s digest moved); and docstrings and
+  comments in twelve test modules. `test_a_certified_lab_pattern_indexes_and_is_graded_honestly` is renamed
+  `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`, its matrix row follows, and
+  `docs/VALIDATION.md` is regenerated.
+
+  *Kept, on purpose.* "SRM 676a's certified cell" and "the certified lattice" stay wherever
+  they mean the cell NIST certifies, used as a reference value: that is the ruling's own
+  wording. The identifiers stay, as the first 2026-12-08 entry settled: the `srm676a` dataset
+  key, `test_acceptance_srm676a.py`, `test_srm676a_corundum_cell_anchor`, the `srm676a-x1.02`
+  parametrize id, the PNG names and `A_SRM676A`. Shipped release notes (1.0.2, 1.6.0, 1.7.0,
+  1.11.0, 1.13.0), the milestone records and older WP logs stay as dated history. The landing
+  page's results table stays the maintainer's. `docs/practice.md`'s calibrant lists name
+  real SRM 676a files in other programs and are right.
+
+  *Not landed.* Tutorial 03's committed output still prints the old help text ("SRM 676a
+  corundum"), whose source `help.py` was fixed on 2026-12-08. A rebuild here ran at load
+  ~77 and the indexing search's wall-clock budget ran out, turning the tutorial's confident
+  cell into an abstention, so the rebuild was discarded. `build.py --check` compares cells,
+  never outputs, so nothing fails. Rebuild it on a quiet machine:
+  `.venv/bin/python examples/tutorials/build.py 03_peaks_indexing_pawley`.
+
+  MEASURED_PLACEHOLDER
+
+  Next: the rebuild above, then close the WP. Its other tasks are done.
 
 - **2026-12-08 (second)** — the maintainer ruled the tier question, and option (c) is built
   (PR #2112, ghostshift runner). His words: "things of minor importance should definitely
