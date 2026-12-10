@@ -53,26 +53,27 @@ export function utcText(utc: string): string {
   return Number.isNaN(t.getTime()) ? "—" : `${t.toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }
 
-/** The details pane's line of facts about a node (WP-2214 inventory row 155):
- *  what it is, how its stage ended, and its numbers, each only where it has
- *  one. */
-export function nodeFacts(node: HistoryNode): string {
-  const parts: string[] = [node.kind];
-  if (node.status) parts.push(node.status);
-  if (node.n_iterations) parts.push(`${node.n_iterations} iteration${node.n_iterations === 1 ? "" : "s"}`);
-  if (node.n_free != null) parts.push(`${node.n_free} free`);
-  if (node.rwp != null) parts.push(`Rwp ${rwpText(node.rwp)}`);
-  if (node.gof != null) parts.push(`GoF ${gofText(node.gof)}`);
-  parts.push(utcText(node.created_utc));
-  return parts.join(" · ");
+/** The details pane's facts about a node (WP-2214 inventory row 155), each
+ *  with its label: what it is, how its stage ended, and its numbers, each only
+ *  where it has one. */
+export function nodeFacts(node: HistoryNode): [string, string][] {
+  const facts: [string, string][] = [["Node", node.id], ["Kind", node.kind]];
+  if (node.status) facts.push(["Status", node.status]);
+  if (node.n_iterations) facts.push(["Iterations", String(node.n_iterations)]);
+  if (node.n_free != null) facts.push(["Free", String(node.n_free)]);
+  if (node.rwp != null) facts.push(["Rwp", rwpText(node.rwp)]);
+  if (node.gof != null) facts.push(["GoF", gofText(node.gof)]);
+  facts.push(["Made", utcText(node.created_utc)]);
+  return facts;
 }
 
-/** The diff pane's line of metrics: the two Rwp and free counts, and how many
- *  values differ (`shown` past `DIFF_CAP`). */
-export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: number, cap: number): string {
-  const head = `Rwp ${rwpText(a?.rwp)} → ${rwpText(b?.rwp)} · free ${freeText(a?.n_free)} → ${freeText(b?.n_free)}`;
-  const count = `${n} value${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""}`;
-  return `${head} · ${count}${n > cap ? `, the first ${cap} shown` : ""}`;
+/** The diff pane's metrics: the two Rwp and free counts, and how many values
+ *  differ (and how many are shown, past `DIFF_CAP`). */
+export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: number,
+                            cap: number): [string, string][] {
+  return [["Rwp", `${rwpText(a?.rwp)} → ${rwpText(b?.rwp)}`],
+          ["Free", `${freeText(a?.n_free)} → ${freeText(b?.n_free)}`],
+          ["Values that differ", n > cap ? `${n}, the first ${cap} shown` : String(n)]];
 }
 
 // -- the Graph view's lanes ---------------------------------------------------
