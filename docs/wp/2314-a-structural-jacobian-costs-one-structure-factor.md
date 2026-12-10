@@ -294,6 +294,16 @@ is held, and rebuilt per evaluation where the cell is free.
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over `TORSION_STILL_TOL` (a ghostshift runner,
+  no code). The judge had sent the row to Yue to read. Settled by Claude: the row needs no
+  dated approval. It is tier 1, and CONTRIBUTING.md and `generality.md` § The rule ask a
+  dated ruling only of tier-3 rows and tier-2 actions. The clause about a constant setting a
+  warning's threshold sits in the tier-3 list, so applying it to a tier-1 row would widen it.
+  `RIGID_BODY_UNSUPPORTED` fires exactly on a zero column, and a torsion whose moved atoms all
+  lie within 1e-6 Å of its axis is already refused at build (`params/bodies.py`), so the
+  warning's reach barely moves. Reusing 1e-6 Å over a new constant near 1e-12 Å is a lean,
+  on convention: one meaning for one constant. A blind `decision-check` agreed with both.
+
 - **2026-12-09** (eighth session) — A rigid body's columns now come from
   the structure-factor cache, like every other column that moves only atom
   sites. That covers the body's origin, turns, torsion twists and Z-matrix
