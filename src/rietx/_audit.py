@@ -7715,12 +7715,14 @@ ROWS: tuple[Row, ...] = (
                  "10 % the one-step screen is read to, and large enough that rounding "
                  "(about 1e-9 at 1e-8) stays under it; the screen is confirmed by a refit.")),
     Row("rietx.report.tof_banks.CELL_REFIT_MAX_ITER", "constant", tier=3, value=10,
-        evidence=("ours, a runaway guard: the opt-in confirming refit converged in 2 "
-                  "iterations on POLARIS Li7Zn0.5SiS6 with the flagged banks' profile "
-                  "rates held and in 4 evaluations on the synthetic 90/150 deg pair "
-                  "(tests/test_tof_multibank.py); with the rates free it took 114 "
-                  "evaluations, the last 111 trading a rise rate against the DIFC "
-                  "(2026-12-09)"),
+        evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
+                  "evaluations (10 x NFEV_PER_ITERATION). The refit frees the answer's "
+                  "free set: on the synthetic 90/150 deg pair it converges in 4 "
+                  "evaluations, 13-15 with a rise rate free; on POLARIS Li7Zn0.5SiS6 that "
+                  "free set took 114, the last 111 trading a rise rate against the DIFC "
+                  "(2026-12-09), so there it ends at the cap. A test sets the cap to 1 "
+                  "iteration and reads max_iter, 4 evaluations, the screen standing "
+                  "(tests/test_tof_multibank.py)"),
         grounds=("A refit that reaches the cap reports max_iter and leaves the screen "
                  "standing, so the cap bounds the wait and decides no finding.")),
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,

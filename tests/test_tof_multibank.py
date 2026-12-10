@@ -729,14 +729,43 @@ def test_confirm_cell_offsets_runs_the_refit_visibly_and_reports_it(
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
           events=events.append, confirm_cell_offsets=True)
     assert len(calls) == 2
-    stamped = [e["kind"] for e in events if e["data"].get("refit") == "cell_offsets"]
+    refit = [e for e in events if e["data"].get("refit") == "cell_offsets"]
+    stamped = [e["kind"] for e in refit]
     assert stamped[0] == "fit_start" and stamped[-1] == "fit_end"
+    # one stage and no closing stage (#2018 round 2, finding 1): the cap is
+    # one stage's, CELL_REFIT_MAX_ITER x 4 residual evaluations
+    assert [e["data"]["stage"] for e in refit if e["kind"] == "stage_start"] == [
+        "bank_offsets"]
     (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
     assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.02)
     assert "Measured by a refit" in cell.message
     assert "the one-step screen read" in cell.message
-    assert re.search(r"refit converged, \d+ evaluations, cap \d+ iterations",
-                     cell.message)
+    # the count and the cap in one unit (finding 2)
+    m = re.search(r"refit converged, (\d+) evaluations, cap 40 evaluations",
+                  cell.message)
+    assert m and int(m.group(1)) <= 40
+
+
+def test_a_confirming_refit_that_reaches_its_cap_leaves_the_screen_standing(
+        offset_patterns, monkeypatch):
+    """The runaway guard reached (#2018 round 2, finding 1): with the cap at
+    one iteration the refit stops at 4 residual evaluations, says
+    ``max_iter`` with its count and cap in evaluations, and the screen's
+    warning stands with the refit's reading beside it, "settled nothing"."""
+    from rietx.report import tof_banks
+
+    monkeypatch.setattr(tof_banks, "CELL_REFIT_MAX_ITER", 1)
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+          confirm_cell_offsets=True)
+    codes = _codes(result)
+    assert "BANK_CELL_UNCONFIRMED" not in codes
+    (cell,) = codes["BANK_CELL_INCONSISTENT"]
+    assert cell.level == "warning"
+    assert "The confirming refit settled nothing" in cell.message
+    m = re.search(r"refit max_iter, (\d+) evaluations, cap 4 evaluations", cell.message)
+    assert m and int(m.group(1)) <= 4
 
 
 def test_a_flag_the_refit_does_not_confirm_stays_as_an_info_row(

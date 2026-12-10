@@ -2302,7 +2302,10 @@ class JointRefinement:
         is a second joint fit, 114 evaluations on POLARIS) measures each
         ``BANK_CELL_INCONSISTENT`` screen by one refit from the answer, the
         answer's free set plus each flagged bank's DIFC, capped at
-        ``tof_banks.CELL_REFIT_MAX_ITER`` iterations.  Its events reach
+        ``tof_banks.refit_cap()`` residual evaluations.  A profile
+        rate the answer freed stays free and can trade against the DIFC: on
+        POLARIS that walk reaches the cap, and the row says the refit settled
+        nothing.  Its events reach
         ``events`` and ``progress`` stamped ``refit="cell_offsets"``, and
         ``cancel`` stops it, keeping the answer.  Each row then says the
         refit's status and evaluation count; a flag the refit does not confirm
@@ -3921,8 +3924,14 @@ class JointRefinement:
 
         One refit, from the joint answer (every table holds it), of the answer's
         free set plus each flagged bank's DIFC, the reference bank's held: the
-        T-5b recipe the suggestion names, capped at
-        ``tof_banks.CELL_REFIT_MAX_ITER``.  Its events go to ``stream`` stamped
+        T-5b recipe the suggestion names.  A profile rate the answer freed
+        stays free: held at the answer's value it would keep the part of the
+        offset that value absorbed (a third to a half of a planted offset on a
+        synthetic pair).  One
+        stage, no closing stage, capped at ``tof_banks.CELL_REFIT_MAX_ITER``
+        iterations, which the driver counts as ``tof_banks.refit_cap()``
+        residual evaluations, the unit of ``StageResult.n_iterations``.  Its
+        events go to ``stream`` stamped
         ``refit="cell_offsets"``, so a recorder reads its ``fit_end`` as the
         end of a pass and not of the run; ``cancel`` abandons it and keeps the
         answer.  Each row is :func:`tof_banks.cell_refit_diagnostic`'s: no
@@ -3941,7 +3950,8 @@ class JointRefinement:
             [copy.deepcopy(i) for i in mt.instruments],
             declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
         plan = RefinementPlan(stages=[Stage("bank_offsets", turn_on,
-                                            max_iter=tof_banks.CELL_REFIT_MAX_ITER)])
+                                            max_iter=tof_banks.CELL_REFIT_MAX_ITER)],
+                              closing_window_tol=None)
         r = None
         try:
             r = sub.fit(data, plan=plan, two_theta_limits=limits, weights=weights,

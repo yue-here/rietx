@@ -38,6 +38,7 @@ import numpy as np
 
 from ..model import rows as row_layout
 from ..optimize import lapack
+from ..optimize.least_squares import NFEV_PER_ITERATION
 from ..schemas.common import Diagnostic
 
 #: ``BANK_DOMINATES_MISFIT``: a bank "dominates" when it holds more than this
@@ -100,18 +101,33 @@ SIGMA_MIN_PAIRS = 50
 #: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
 DIFC_STEP = 1e-5
 #: ``Stage.max_iter`` of the opt-in confirming refit
-#: (``fit(confirm_cell_offsets=True)``): a runaway guard, never a timer.  With
-#: the flagged banks' profile rates held the POLARIS Li7Zn0.5SiS6 refit (the
-#: open data of doi:10.1021/acs.chemmater.2c00320) converged in 2 iterations,
-#: and the two synthetic banks of ``tests/test_tof_multibank.py`` converge well
-#: inside the cap; with them free it took 114 evaluations, the last 111 trading
-#: a rise rate against the DIFC (2026-12-09).  A refit that reaches it reports
-#: ``max_iter`` and leaves the screen standing.
+#: (``fit(confirm_cell_offsets=True)``) and of each leave-one-out refit: a
+#: runaway guard, never a timer.  The driver caps residual evaluations at
+#: ``NFEV_PER_ITERATION`` times it (:func:`refit_cap`), the unit
+#: ``StageResult.n_iterations`` counts and the rows print.  The refit frees the
+#: answer's free set, profile rates included.  On POLARIS Li7Zn0.5SiS6 (the open
+#: data of doi:10.1021/acs.chemmater.2c00320) that free set ran 114
+#: evaluations, the last 111 trading a rise rate against the DIFC (2026-12-09),
+#: so the opt-in there ends at the cap, reports ``max_iter`` and leaves the
+#: screen standing ("settled nothing").  The synthetic offset pair of
+#: ``tests/test_tof_multibank.py`` converges in 4 evaluations, and in 13-15
+#: with a rise rate free (#2018 round 2); a test reaches the cap.
 CELL_REFIT_MAX_ITER = 10
+
+
+def refit_cap() -> int:
+    """:data:`CELL_REFIT_MAX_ITER` in residual evaluations, the driver's cap."""
+    return CELL_REFIT_MAX_ITER * NFEV_PER_ITERATION
 
 
 def _is_bank(model) -> bool:
     return getattr(model, "axis", "two_theta") == "tof"
+
+
+def _sci(x: float) -> str:
+    """``2e-4``, as the explanations write a tolerance."""
+    m, e = f"{x:.0e}".split("e")
+    return f"{m}e{int(e)}"
 
 
 def _pct(x: float) -> str:
@@ -419,8 +435,9 @@ def cell_refit_diagnostic(mtable, h: int, ref: int, screen: Diagnostic, *,
     readings, never deleted: a second code, since a code raises at one level.  A refit that did not converge, or gave no esd, settles nothing,
     so the screen's warning stands with the refit's reading beside it.
     """
-    ran = (f"refit {status}, {n_evals} evaluations, cap {CELL_REFIT_MAX_ITER} "
-           f"iterations" if n_evals is not None else f"refit {status}")
+    ran = (f"refit {status}, {n_evals} evaluations, cap "
+           f"{refit_cap()} evaluations"
+           if n_evals is not None else f"refit {status}")
     got = ("no Δd/d" if eps is None else
            f"Δd/d = {eps:+.3g} ± {esd:.2g}" if esd is not None else
            f"Δd/d = {eps:+.3g} with no esd")
