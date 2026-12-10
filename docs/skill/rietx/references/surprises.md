@@ -11,7 +11,9 @@ residual unchanged. Without it Biso comes back low, by the amount
 quantity it unbiases.
 
 **8.6 A Stephens block at zero cannot start**, because its slope there is
-unbounded: give the stage `strain_seed`. Widths, scales and extinction need no
+unbounded: give the stage `strain_seed`. Free it inside the sample-broadening
+stage. The block locks `lor_strain`, so later means up to fifteen coefficients at
+once. Widths, scales and extinction need no
 seed.
 
 **8.7 ADPs, Stephens strain, extinction, roughness and preferred orientation are

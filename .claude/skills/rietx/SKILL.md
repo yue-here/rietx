@@ -79,8 +79,6 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
-3. **Free anisotropic strain inside the sample-broadening stage.** A Stephens block locks `lor_strain`, so later means fifteen coefficients turned on at once.
-
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check its cell against a structure (judging.md §2).
 
 4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
@@ -131,13 +129,12 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 
 **Stop when the fit is good enough to answer the question the experiment was designed to ask**, at any Rwp. If you do not know the question, ask. The last column says what that takes.
 
-`ref.summary(deliverable=…)` prints these rows; a chain has `SeriesResult.summary(deliverable="series")`.
+`ref.summary(deliverable=…)` prints these rows. A series has its own (§9b).
 
 | Deliverable | Rows that decide it | Stop when |
 |---|---|---|
 | Phase ID | `report.unmatched` (`unmatched_obs`); `report.lebail_gap.ratio`, Rietveld Rwp over Le Bail Rwp: ≫ 1 means every line is indexed and the intensity model is what misfits | no strong unmatched observed peak. `abstained_kind="resolution_limited"` does not block it |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. |
-| Trajectory | `series.direction_gaps`, `series.code_counts`, `series.steps`, `PHASE_UNCONSTRAINED`; 2θ anchor, precision/accuracy split, QPA check at every point (§9b) | each quoted number names the one thing that would make it wrong, and that thing is checked |
 | Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |

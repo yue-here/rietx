@@ -200,14 +200,6 @@ design, which matters most for exactly the check above, since
 `SequentialRefinement` to `False`.  The path is a directory with more files than
 patterns, since retries write their own.
 
-When the deliverable *is* the trajectory, print its deciding rows:
-`series.summary(deliverable="series")` — §4b's trajectory row, and the two
-statements no diagnostic can make for you.
-
-```python
-print(series.summary(deliverable="series"))
-```
-
 `carry` (dot-path globs) restricts what crosses a pattern boundary.  Reach for
 it when a parameter must provably not be chained; do **not** reach for it
 because a parameter jumps.  That hypothesis was tested on a series whose
@@ -235,6 +227,16 @@ fit's `StageResult.rwp`.
 `stage_reports=True` on a single `fit()` costs several times the fit, outside the
 stage spans (§ 9c.11).  Sample it.
 
+## When to stop
+
+Stop when the trajectory answers the question the experiment was designed to ask
+(§4b): **each number you quote names the one thing that would make it wrong, and
+you have checked that thing.** `series.summary(deliverable="series")` prints the rows
+that decide it: `series.direction_gaps`, `series.code_counts`, `series.steps` and
+`PHASE_UNCONSTRAINED`. Check two things no row can: what anchors the 2θ scale, and
+whether a quoted esd is precision or accuracy. For fractions, read §4b's QPA row at
+every quoted point.
+
 ## Leave the sample's widths free along a chain
 
 Hold the **instrument** profile after calibrating it once, and let the per-phase
@@ -244,48 +246,17 @@ and so the fractions.  A width that grows while GoF rises may stand in for a
 missing component.  Derive any floor on a width from this instrument's own
 peaks, never from another's.
 
-## A symmetry test that has not been run against a null is not yet a test
+## A symmetry test needs a null
 
-A trajectory that ends in "the symmetry changes at T\*" needs the claim checked against a
-compound, or a sub-series, where the symmetry is reported **not** to change — and the check
-has to be able to fail.  The reason is specific and it defeated two candidate methods on one
-tranche: a lower-symmetry model carries freedom that a naive parameter count does not see —
-more resolved reflections, and more atoms once sites split — so a bare ΔBIC comparison tilts
-toward the lower symmetry regardless of the physics.  Applied to a cubic control it "found" a
-distortion below 235 K in a compound reported cubic throughout.
+A lower symmetry has more freedom, so a ΔBIC that prefers it shows flexibility
+until the same test says no on a compound, or a sub-series, known not to distort.
 
-What survived that control was a two-part criterion: a jump in Rwp(T) against its own
-baseline scatter, **confirmed by the shape of the ΔBIC curve** — a step followed by a new
-plateau, rather than a smooth decay.  Write the threshold down before running it, report the
-null arm's result next to the positive one, and if the null fires too, say that the detector
-measured flexibility rather than physics.  A shuffled-coordinate run on the same patterns is
-the cheapest null available when no second compound is to hand: on one series it gave ~12×
-the β scatter and ~3× the Rwp scatter of the true ordering.
+## Is the transition first order?
 
-## Is the transition first order? The order decides whether a phase fraction is an observable at all
-
-**Establish the order before reading any phase fraction across the transition.** A first-order transition genuinely coexists, so a
-parent-plus-distorted two-phase model is correct and its fraction *is* the
-measurement: ZnCr₂O₄ and MgCr₂O₄ hold *both* low-temperature phases in
-near-equal amounts down to base temperature, and Mn₃O₄ does the same below its
-T_N — all explicit in the papers cited below, whose figures are the ones to
-quote. A continuous transition never coexists, and a parent whose distortion
-is undetectable never has a second phase at all — in either case the child's
-metric approaches the parent's, the two become one phase, and the weight split
-is unidentifiable **by construction**, which is exactly what
-`HIGH_CORRELATION` on the two scales reports (ρ ≈ −0.98 on **87 of 182**
-patterns, all of them above T_N). Read the symptom correctly: a candidate that
-is fully in (**ΔBIC ≈ +10⁴**) at the coldest scan, out (**−9.5, weight exactly
-0**) at the next, back at a third and gone at a fourth is a profile-shaping
-device switched on wherever the peak shape is imperfect, so **ΔBIC across a
-batch is not by itself a discriminator** even at +8 700 to +41 300 — only a
-**distortion magnitude against a published value** separated them, and it
-agreed with the paper to ~1 %. The observable across a continuous transition
-is the order parameter, never the fraction. *(Measured: archive screening
-campaign, 11-BM variable-temperature series — a compound published as showing
-no detected structural transition, modelled as two phases; the first-order
-coexistence figures are Kemei et al., J. Phys.: Condens. Matter 25, 326001
-(2013) and Phys. Rev. B 90, 064418 (2014).)*
+**Establish the order before you read a phase fraction across the transition.** A
+first-order transition coexists, so its fraction is the measurement. A continuous
+one never does: the two models become one phase, `HIGH_CORRELATION` joins their
+scales, and the observable is the order parameter.
 
 ## A moment through an ordering transition
 
@@ -310,7 +281,7 @@ The two moment codes, `SEQUENTIAL_MOMENT_HOLD` and `SEQUENTIAL_MOMENT_ONSET`, ar
 | `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or a low one on the first patterns as clean (a median of one or two). No threshold reads it unless you pass `reseed_factor`. Compare GoF and Rexp with an accepted neighbour: GoF up is a model the pattern outgrew, GoF level with Rexp up is fewer counts. (Measured: #481, a blank frame fitted perfectly, GoF 1.00 against 1.06, Rexp 0.159 against 0.040.) Not quarantined (WP-1469) |
 | `series.code_counts` | Read a per-pattern code as one pattern's problem before reading its count here: each `SeriesCodeCount` gives `code`, `path`, `count` of `n_patterns` and the worst `level`, largest first. On most of the series it is the model or the plan, and refitting single patterns reproduces it. No threshold reads it. (Measured: WP-1110, 425 unread `BOUND_HIT`s were one cell edge pinned in 42 of 68 patterns.) |
 | `series.steps` | Report a large step as physics without opening that pattern's own fit; it is equally the signature of a chain failure, and no threshold says which. `fit(verify_steps=k)` opens the *k* largest pairs for you: both patterns refitted cold and independently, and `cold_ratio` is what that pair reproduces (1.0 in the data, 0 the chain's own); measured cost 5 % of a 68-pattern chain. Each `SeriesStep` carries `path`, `indices` and `size_esd`. Steps into or out of an unrecovered pattern are not listed |
-| `series.direction_gaps` | Read a top row as "the per-pattern esd is enough"; where the gap is large against its esds, quote the between-chain spread, which is the honest uncertainty |
+| `series.direction_gaps` | Read a top row as "the per-pattern esd is enough", or small gaps as clearance. **A row has a size only where both chains measured an esd for that same pattern** (`gap_esd` is `None` otherwise), so a parameter one chain held throughout has no sized row at all. A large gap says the data alone do not fix that parameter: hold it, restrain it, or quote the forward/backward spread as its uncertainty. **Small gaps are not clearance** where few rows have a size: count the rows with `gap_esd` not `None` for the path against the series length. `0` is "never examined", and `SEQUENTIAL_PATH_CHECK_INCOMPLETE` (`info`) names such a path; `SEQUENTIAL_PATH_CHECK_NOT_RUN` (`warning`) says the comparison did not run and the field is `None`. |
 | `SEQUENTIAL_CANCELLED` | Read the shortened `entries` list as the series |
 | `SEQUENTIAL_UNRECOVERED` | Read that point's values as a measurement, or its failure as evidence about its neighbours: nothing was chained through it. A converged pattern at a high Rwp with no `error` code is chained through |
 | `SERIES_PATTERN_FAILED` | Read a missing index in `SeriesResult.entries` as a pattern nobody asked to fit: it is one on which **every** rung of the ladder raised rather than returned (`SeriesResult.failures`/`.n_failed` name it, `SeriesFailure.exception` carries the last rung's `repr(exc)`), not a converged-but-rejected `"diverged"` entry. A rung that raises is a rung that lost and the ladder escalates past it. A pattern a later rung rescued has an entry whose `rungs_raised` says what the earlier rungs raised. With `direction="both"` a failure in the backward chain costs only the comparison (`SEQUENTIAL_PATH_CHECK_NOT_RUN`); the forward entry stands. The default `on_error="carry"` warm-starts the successor from the last accepted pattern; `"skip"` starts it cold; under `"raise"` the chain ends in the exception instead, so read `SequentialRefinement.results_`/`.failures_`, or the exception's own `series_results`/`series_failures` (and `series_result`, the forward `SeriesResult`, when the backward pass is what raised) for what completed. A chain that fitted **no** pattern raises under every policy, so an empty `SeriesResult` never comes back as an answer |

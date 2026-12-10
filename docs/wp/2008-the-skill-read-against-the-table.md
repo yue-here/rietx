@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-09 — two ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first and about 11 000 words of evidence cut); the eval round and the row-by-row sort still open
+Milestone: generality · Status: 🔄 2026-12-10 — ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first, the stopping rule, neutron and series work in their own files, about 14 500 words cut); the eval round and the row-by-row sort still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -256,7 +256,15 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   magnetic row of §4b and the rows of four codes. `tof.md` and `magnetic.md` keep their text.
   *Not moved*: a clause about neutrons inside a row for a general code, the `NeutronSource` entry
   in the generated `api.md`, and the project readers' rows, which load only for those files.
-  *Next*: as the entry below.
+  *Then*, the rows left for a ruling below. Yue: "I'd like the cut plus series refinement stuff to
+  be moved to the subskill. The idea is that the core refinement concepts are in the main skill, and
+  then any advanced stuff, the agent can look at the additional files." Twelve rows leave
+  `batch.md`, eight of them kept as one line each under *Comparing fits fairly*. Nine leave
+  `batch-operating.md`: timings, file handling and error handling. Two sections of `series.md` keep
+  their direction and lose the campaign's counts. The trajectory row of §4b and the
+  `series.direction_gaps` row of `abstention.md` move to `series.md`, and rule 3 (anisotropic
+  strain) to surprises 8.6.
+  *Next*: the registered round (task 1), which decides whether the cuts stand, then the inventory.
 
 - **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means
   something physically, where it was told to rely on a statistical test. The skill it reads is
@@ -273,7 +281,7 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   the branch with the lowest Rwp, against rule 15; it now says to choose on physical values. ΔBIC's
   sign was the reverse of the package's in `series.md` and `batch.md`.
   *Not done*: the eval round this WP puts before any cut. No agent has run on the trimmed text.
-  *Left for a ruling*: about 3 800 words of contributed rows in the two batch files, `series.md`
+  *Left for a ruling* (given 2026-12-10, entry above): about 3 800 words of contributed rows in the two batch files, `series.md`
   and others, whose evidence is a private screening campaign. Rule 3 cuts a rule whose only
   evidence is rietx's own test data, and does not say whether it reaches these.
   *Settled by Claude* under the same message: rule 13 still adopts a swap's clear winner, now

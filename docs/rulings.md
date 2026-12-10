@@ -139,7 +139,8 @@ Claude, and listed under **Settled for you**.
   [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 - **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
   experiment was designed to ask". Neutron guidance goes to its own skill file, because many
-  people never use neutron data. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+  people never use neutron data. So does series work: "the core refinement concepts are in the
+  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
