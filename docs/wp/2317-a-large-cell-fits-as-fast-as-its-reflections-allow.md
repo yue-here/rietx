@@ -608,6 +608,11 @@ what it costs here.
   fit that lands on it would stop that far off. Owed: whether a real fit contracts that
   slowly, and the row's failing case if one does. Script: `docs/wp/2017-batch/`'s
   `group_a_ftol_synthetic.py`.
+  *Answered 2026-12-10 (handover entry of that date): one real fit of eleven does. The
+  user's fit 1 stops 0.5-1.1 esd short on six cell lengths and the zero shift; the other
+  ten land within 0.04 esd of the 1e-9 stop. The stop is kept as on par, settled by
+  Claude under Rule 5 *Arithmetic accuracy* (the entry's Settled list); the constant's
+  comment carries the case, and its two audit rows wait on #2129 and #2131 (Tasks).*
 
 - **2026-11-27, research for the rulings (three read-only agents; file:line in
   their reports, summarised here).**
@@ -863,19 +868,32 @@ what it costs here.
       re-solve is built and measured on `wp2317-stephens-early-stop`.
       *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
       commits are reverted. Done 2026-12-03, PR #1973.*
-- [ ] R10's reach beyond what was ruled and measured (review of 2026-12-02).
+- [x] R10's reach beyond what was ruled and measured (review of 2026-12-02).
       Two cases still end under start-width groups: a Pawley phase fitted
       beside Rietveld phases (WP-2321), whose restraint is the same, and a
       stage that has later stages but whose strain a later stage switches off
       (R7's `refit_later` test would call it final). The review's fix gated
       on `model.pawley is not None` and on `refit_later`; it was not taken,
       because the ruling and its numbers cover only the last stage of a
-      Pawley-mode fit. Measure both, then settle or bring them. Beside them:
-      `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
-      and nothing reads whether the groups at the final answer match the
-      ones the re-solve ran under (generality judge, 2026-12-02). The
+      Pawley-mode fit. Measure both, then settle or bring them. The
       indexing validation's cost was measured on 2026-12-04 (handover entry):
       no wall-clock change the load noise could not explain.
+      *Done 2026-12-10 (measurement runner): both measured, the gate stays as
+      ruled, settled by Claude under Rule 5 and checked blind. A widened gate
+      moves the user's fit 2 with its main phase as a Pawley phase beside a
+      Rietveld one by 0.024 esd at most, and the trailing-stage case by no
+      more than the stock run's 0.015 esd, since the next final stage or the
+      closing stage compiles at the answer and regroups. Numbers in the
+      handover entry.*
+- [ ] R10's two loose ends (generality judge, 2026-12-02):
+      `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
+      and nothing reads whether the groups at the final answer match the
+      ones the re-solve ran under. Both edit `refine.py`, which waits on
+      #2129.
+- [ ] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
+      `run_stage` seats) still say single fits stay under 0.04 esd. Write the
+      2026-12-10 failing case into both, as the constant's comment now does,
+      once #2129 and #2131 have merged.
 - [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
@@ -899,9 +917,15 @@ what it costs here.
       the ruling's probe saw single fits only.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
-- [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
+- [x] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
       large cell; restraints and Biso ties to cut the free coordinates) is a
       measurement on rietx's own runs, so Rule 3 keeps it out of the skill.
+      *Closed 2026-12-10, settled by Claude under Rules 3 and 4 and checked
+      blind: the fixes that landed (#1902, #1903, #1944, #1973, #2031) change
+      no call an agent writes. The fields and codes they added already have
+      their places: R11's two codes in `references/abstention.md`, the shift
+      test's `None` in `references/surprises.md`, `pawley_regrouped` in
+      `help.py`. The interim advice stays out.*
 
 ## Acceptance
 

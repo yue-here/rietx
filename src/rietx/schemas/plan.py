@@ -199,9 +199,14 @@ CLOSING_WINDOW_TOL = 1e-3
 #: quantity the cell of a 1 wt% CuO phase 0.68 esd off and the main phase
 #: within 0.006 esd; the 8-pattern cpd-1 chain took 453 against 504, worst
 #: 0.13 esd (the axial term), weight fractions within 0.03 esd.  Single fits
-#: stay under 0.04 esd, saving 5-14 % of a fit's evaluations.  The esd the
-#: test reads takes χ²_red at no more than 1 (``lm._max_shift_over_esd``),
-#: so a fit far from the data cannot stop on it.  An ordinary
+#: save 5-14 % of a fit's evaluations.  Ten of eleven single fits re-measured
+#: on 2026-12-10 stay under 0.04 esd.  The eleventh, a large-cell Pawley fit
+#: with half its 1 650 intensities on their zero floor, stopped up to 1.1 esd
+#: short on its cell lengths and zero shift (WP-2317's handover of that date):
+#: its undamped step was exact, so the quadratic model saw no further walk.
+#: The esd the test reads takes χ²_red at no more than 1
+#: (``lm._max_shift_over_esd``), so a fit far from the data cannot stop on it.
+#: An ordinary
 #: series keeps the test: neither chain's departure grew from one pattern to
 #: the next, so it is not one of the compounding places below.
 #: A departure of one esd sits inside the error bar the user is shown.
