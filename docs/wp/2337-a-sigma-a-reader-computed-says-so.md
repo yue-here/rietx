@@ -232,6 +232,24 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over PR #2121 (a ghostshift runner, no code).
+  Settled by Claude under the reader-output delegation (`docs/rulings.md` § Delegations) and
+  `io/CLAUDE.md` § σ: an `Ins = 0` file returns σ `None`, and its zero counts become excluded
+  regions under the existing `PATTERN_ZERO_WEIGHT_EXCLUDED`. A blind `decision-check`
+  agreed. It corrected one premise: weights do move on this unreleased reader, from √y to 1
+  for a count between 0 and 1.
+
+  **Brought to Yue**, by the checker's routing, adopted under the 2026-12-04 rule because it
+  rests on a trigger the author missed. The derived-σ gate (dead channels, counting coverage
+  and the cutoffs' precision penalty declined on six released lab readers) is an automatic
+  action on the default path with no audit row. `generality.md` § The rule lets the judge
+  approve only constants and suggestions, and the judge rated the gate weak. The checker
+  called the dead-channel decline clear: a σ derived from the counts holds nothing the counts
+  do not. It called the coverage decline under a varying counting time a close call, a value
+  judgement. The same question carries the tier of the `Ins = 0` exclusion (practice, so
+  tier 2, which needs a dated ruling). The checker also suggests a record field saying the
+  checks were declined.
+
 - **2026-12-09** — closed (ghostshift runner). A FullProf `Ins = 0` file now reads as what
   it is, a pattern with no σ of its own. The GUI and the project record say the weights
   are the Poisson fallback, WinPLOTR's "σ not right" warning reaches the fit, and a count
