@@ -1,6 +1,6 @@
 # Joint refinement
 
-This page gives `JointRefinement` and `refine_joint`, which refine one structure against several patterns at once: their arguments, which parameters the patterns share, two radiations in one fit, a refinable wavelength, the joint result and its per-pattern half, the events and cancellation of a joint fit, and a report per pattern.
+This page gives `JointRefinement` and `refine_joint`, which refine one structure against several patterns at once: their arguments, which parameters the patterns share, how to steer a joint fit by hand, two radiations in one fit, a refinable wavelength, the joint result and its per-pattern half, the events and cancellation of a joint fit, and a report per pattern.
 
 The patterns are stacked into one residual {cite}`vondreele1997`.
 GSAS-II calls this a combined refinement, and calls each pattern a histogram, as rietx does.
@@ -41,11 +41,13 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 |---|---|
 | `JointRefinement.n_patterns` | how many patterns there are |
 | `JointRefinement.mtable` | the joint parameter table: one ordinary table per pattern, threaded by a column map that folds the shared columns onto one |
-| `JointRefinement.parameters()` | every parameter as `ParameterRow`s, held rows included, under the joint names; read-only ([Shared parameters](#shared-parameters)) |
+| `JointRefinement.parameters()` | every parameter as `ParameterRow`s, held rows included, under the joint names ([Shared parameters](#shared-parameters)) |
+| `JointRefinement.hold`, `unhold`, `tie`, `tie_equal`, `untie`, `add_variable`, `set_values`, `refit` | the steering verbs ([Steering a joint fit](#steering-a-joint-fit)) |
 | `JointRefinement.parametric` | the parametric declarations as resolved at construction ([Reference and scale](parametric.md#reference-and-scale)) |
 | `JointRefinement.fitted_structures`, `JointRefinement.fitted_instruments` | after a fit, each pattern's refined models; the shared parameters are identical across the structures |
 | `JointRefinement.result_` | after a fit, the result |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
+| `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
 
 ## Modes
 
@@ -125,13 +127,51 @@ The joint call was `refine_multi` and `MultiHistogramRefinement`, and each old n
 A shared parameter is one row and a per-pattern one is a row per pattern.
 A row tied to a per-pattern source is that pattern's own and carries its scope too: with `Declaration(per_pattern=["phases.0.cell.a"])` on a cubic phase, `b` follows each pattern's `a` and lists as `pattern.1.phases.0.cell.b`.
 After a fit, each row carries that fit's esd.
-The listing is read-only: a joint fit frees parameters through its plan's globs, and has no `set_vary` or `set_values`.
+A joint fit frees parameters through its plan's globs and has no `set_vary`; the verbs that edit a row are in [Steering a joint fit](#steering-a-joint-fit).
 
 The cell is the one entry in that rule that is a judgement.
 The structure is shared because it is one structure: space group, coordinates, ADPs and occupancies together.
 The scale, background and peak widths are per-pattern, because they belong to the instrument.
 Whether the cell is one number or several is a claim about the specimens: one number if the patterns are one material state, separate numbers if they differ.
 That choice decides whether a wavelength can refine ([Wavelength refinement](#wavelength-refinement)).
+
+## Steering a joint fit
+
+A joint fit has the single fit's steering verbs ([Held rows](parameter-table.md#held-rows), [Ties](parameter-table.md#ties), [Editing the table](parameter-table.md#editing-the-table)), and each names a row as `JointRefinement.parameters()` prints it: a shared row bare, a per-pattern row `pattern.{h}.`-scoped.
+A joint fit keeps no history, so a verb records no node; the rows of `parameters()` carry `held` and a `user` tie instead.
+
+<!-- api-doc: no-exec — it refines the reader's own patterns -->
+```python
+import rietx as rx
+
+joint = rx.JointRefinement(
+    structure, instruments,
+    declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+joint.hold("instrument.profile.*")                  # the calibrated setup, every pattern
+joint.tie_equal("phases.0.atoms.*.biso")            # one B per pattern, every site
+joint.set_values({"pattern.0.instrument.zero_shift": 0.004})
+result = joint.fit(patterns, plan="mccusker_default")
+result = joint.refit(patterns)                      # again from the answer, in one stage
+```
+
+| Verb | Does |
+|---|---|
+| `JointRefinement.hold`, `JointRefinement.unhold` | a held row stays fixed whatever a plan frees; a stage whose glob reached one lists it on `StageResult.blocked_by_hold`, and the result says so once in `HOLD_BLOCKED_PLAN`; a bare glob holds every pattern's copy, a scoped one that pattern's; an unknown literal raises, and a pattern that matches no row warns, naming `JointRefinement.parameters()`; `unhold` warns the same way and stays silent where rows match but none is held, so a repeated sweep says nothing; a held row tied onto a variable keeps the variable fixed when a glob reaches the row, and follows it when the variable is freed another way (a glob naming `vars.{name}`, or one reaching another row tied onto it that is not held) |
+| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row and stays silent where rows match but none is a user tie); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so `untie("pattern.{h}.…")` releases one pattern's copy of a tie declared bare |
+| `JointRefinement.add_variable` | `vars.{name}`, one shared column (or one per pattern, where `declare=` says so) that a tie can name; a stage frees it through a glob naming it or reaching a row tied onto it, unless declared `vary=False` |
+| `JointRefinement.set_values` | values by row name, refused before any write as `Refinement.set_values` refuses them; the next fit starts there |
+| `JointRefinement.refit` | one stage, `"restart"`, freeing what the fit refined and starting from its answer: this object's last fit, or `result=` a saved one read back with `RefinementResult.model_validate_json` |
+
+Three refusals are the joint fit's own.
+One number across patterns is `declare=`, never a tie, so a tie whose source is in another pattern, or a bare target tied to one pattern's row, raises and says so.
+A shared target cannot follow a per-pattern source, which would give it a value per pattern.
+And `untie` refuses a formula tie, because a pattern's table cannot take a formula back: build the joint fit again without it.
+
+`JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
+That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
+The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed.
+A result keeps each pattern's weight but not its limits, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until `two_theta_limits` is passed.
+It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations
 
@@ -292,6 +332,7 @@ The pooled figure describes neither.
 `PatternResult.weight` is 1.0 at unit weight, where each point's own esd governs.
 `Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight, so a non-unit weighting is never silent.
 `RefinementResult.data_support` is `None` for a joint fit ([Diagnostic placement](#diagnostic-placement)).
+`RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
 Its curves, statistics, ticks, radiation, phase quantities and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
@@ -315,6 +356,7 @@ The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` g
 
 A structural path can belong to one pattern (`Declaration(per_pattern=...)`, or a parametric target).
 So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `OCCUPANCY_ABOVE_ONE`, read every pattern's values.
+`RIGID_BODY_UNSUPPORTED`, a free body DOF whose column measured nothing, reads every pattern's table the same way.
 A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` path in each pattern that holds the value.
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
 `PHASE_HELD_IN_PATTERNS` (info) names a phase whose per-pattern structure or scale the last stage held in the patterns that cannot see it, with their count.
@@ -327,11 +369,23 @@ Each copy is the same finding about one pattern, so count it once.
 
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
-Four rows are marked absent, for diagnostics a joint fit does not compute: `HOLD_BLOCKED_PLAN` (a joint fit has no hold verb), `RESTRAINT_TENSION` (restraints are refused), and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
+Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
+Among them are `RESTRAINT_TENSION` (restraints are refused), `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused), `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
 The magnetic-width checks read the single-pattern plan, so a joint fit's width-before-moment ordering is unchecked.
 `DATA_SUPPORT_LOW` is withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
+
+## Rigid bodies
+
+A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](../theory/parameterisation.md#rigid-bodies)).
+Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
+`hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
+Two body verbs of a single fit are absent.
+`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and a joint fit refuses soft restraints.
+`geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.
+Each raises `NotImplementedError` before any work.
+For either, fit one pattern with `rx.Refinement(joint.fitted_structures[h], joint.fitted_instruments[h])` and call the verb there.
 
 ## Events and cancellation
 

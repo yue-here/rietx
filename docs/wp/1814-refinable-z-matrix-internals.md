@@ -1,8 +1,7 @@
 # WP-1814 — refinable internal geometry: Z-matrix lengths, angles and dihedrals
 
-Milestone: rigid-bodies · Status: 🔄 2026-11-18 — Z-matrix bodies refine, with every stage-start refusal; C1's restraint warning (#1510) is merged and leaves Z bodies alone; acceptance on acridine and the skill row remain
+Milestone: rigid-bodies · Status: ✅ 2026-12-08 — Z-matrix bodies refine their bond lengths, angles and dihedrals with esds; a freed C2–C3 on acridine IX lands where the free-atom control puts it (PR #2082); PointLine deferred with the TOPAS import
 Depends on: 1815 (the derived-geometry table its esds are reported through); 1805
-Priority: P3 2026-10-16 — TOPAS users expect it, and a refined bond with its esd is what a paper reports; nothing is wrong without it
 
 ## Goal
 
@@ -38,56 +37,31 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   template quantity is refused at compile; on a refined `r` it is that
   parameter's prior.
 
-### Inherited
-
-- **From [1813](1813-fragment-io.md) (2026-11-16): `fragments.to_zmatrix` writes a
-  fragment as Z-matrix lines, and its default reference choice is not a torsion
-  chain.** Without `refs=`, b is the nearest earlier atom among those declared bonded
-  (else the nearest), and c, d are the earlier pair that makes B, C, D furthest from
-  collinear, so a dihedral need not be a torsion about a bond and, with no bonds
-  declared, r need not be a bond length. Geometry round-trips either way. Once these
-  internals are refined parameters the choice decides *which* r, angle and torsion a
-  paper's esd is about: decide whether this WP consumes the caller's `refs=` only, or
-  asks 1813's chooser to keep bonded chains (c bonded to b, d to c) above a stated
-  conditioning floor (the generality judge's reading, quoted in 1813's handover entry).
-  *Answered in the 2026-12-01 handover entries below: the body never calls `to_zmatrix`,
-  and refinable references come from the caller's bond tree (decided 2026-12-01).*
-- **From [1813](1813-fragment-io.md) (2026-11-16, the PR #1610 review): an atom
-  written at 0° or 180° takes its d by distance, not by conditioning.** Its dihedral
-  is inert, so `to_zmatrix` takes the earlier atom nearest C as d, and that atom can
-  lie on the same line (the terminal H of propyne, written after its carbons, gets
-  the methyl carbon). `zmatrix_points` then gives the line's angle a zero tangent
-  column, so once the internals refine, that angle can never leave 180°. The
-  geometry is unaffected today. Decide whether the chooser should take d by the
-  best-sine rule there too, or this WP should refuse a refinable angle over a
-  collinear triple.
-- **From [2330](2330-a-torsion-that-splits-a-riding-hydrogen-is-refused.md)
-  (2026-12-04, issue #1986): a torsion that parts a riding H from its parent is
-  refused in `RigidBody._consistent`.** It reads each parent from
-  `crystallography.riding.riding_parents`, so a Z-matrix body's torsions meet
-  the check once `riding_parents` answers a Z-matrix body by the H line's `b`
-  (PR #1665 does). Add a Z-matrix case to WP-2330's test pair: a torsion moving
-  the parent line's atom and not the riding H is refused, and with the H in
-  `moves` it keeps the H line's `r` after a 120° turn.
-
 ## Non-goals
 
 - Named-bond torsions (WP-1808, shipped).
 - TLS and the TOPAS rigid import (fenced 2026-10-16).
+- `PointLine`, a Cartesian template point among the Z-matrix lines (TOPAS's
+  `point_for_site`). Its one consumer is the TOPAS rigid import fenced above, and a
+  free one duplicates the pose with no refusal designed (Mike's call 2 on #759,
+  2026-11-12). Settled by Claude 2026-12-08 under Rule 5, Direction, and that fence;
+  it reopens with the import.
 
 ## Tasks
 
-- [ ] `ZLine`/`PointLine` on `RigidBody`, the frozen c₀, and the dot-paths.
+- [x] `ZLine` on `RigidBody`, the frozen c₀, and the dot-paths (`PointLine` deferred: Non-goals).
 - [x] The tangent-propagation Jacobian; the six placement partials checked against complex step.
 - [x] The restrain-or-refine refusals and the torsion-reach refusal.
-- [ ] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872) within its published esd
-- [ ] Skill: the routing row for refining a Z-matrix body
-- [ ] Theory tab: the section for the Z(ζ) − c₀ equation, deferred from the refine chunk to the acceptance chunk (a WP that adds physics adds its equation there)
+- [x] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872), judged against the free-atom control (the 2026-11-05 bar for this pattern), the published value recorded
+- [x] WP-2330's riding-H pair on a Z body (inherited 2026-12-04): `test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused`
+- [x] Skill: the routing row for refining a Z-matrix body (a paragraph in `references/numbers.md`, the cheapest place that holds it)
+- [x] Theory tab: the section for the Z(ζ) − c₀ equation (parameterisation § Z-matrix bodies), deferred from the refine chunk to the acceptance chunk (a WP that adds physics adds its equation there)
 
 ## Acceptance
 
 ```sh
 .venv/bin/python -m pytest tests/ -k "zmatrix or rigid_bod" -q
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_acceptance_acridine_ix.py -k freed_bond
 .venv/bin/python -m ruff check src tests examples
 ```
 
@@ -98,6 +72,100 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - Issue #759.
 
 ## Handover log
+
+### 2026-12-08 — acceptance on acridine; closed (PR #2082)
+
+A rigid body built as a Z-matrix now has its acceptance on real data. On acridine form IX,
+the molecule as a Z-matrix with one bond length free reports that bond where a fit with
+every atom free puts it: C2–C3 1.4154(113) Å against 1.4206(162) Å, 0.44 esds of the
+difference. Started 0.3 Å long, the length comes back to the same value. The Theory tab now
+carries the placement equation and the map, and the skill tells an agent how to quote a bond
+inside a body. `PointLine` is deferred with the TOPAS rigid import it would serve, so the WP
+closes. This entry was written by a ghostshift runner.
+
+*Done*
+- `### Inherited` emptied. The two 1813 entries were answered in the 2026-12-01 entries. The
+  2330 entry landed as `test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused`
+  (`tests/test_zmatrix_body.py`): a torsion turning C3 and not its riding H is refused
+  naming both, and with the H in `moves` a 120° turn keeps each C3–H at the H line's `r`.
+- The acceptance, two slow rows in `tests/test_acceptance_acridine_ix.py` (group
+  `acridine-ix`), each with a matrix row in `tests/validation_matrix.py`. The body is
+  `zmatrix_body_from_atoms` over `ZTREE`, which leaves out C3–C4, C6–C7 and C5–C12, so C3 is
+  a leaf on C2 and the free length moves C3 and H3 alone. Asserted: the Hausman ratio against
+  the module's `free_control` fixture (bar `CONTROL_BOUND`, 4); the C2–C3 geometry row equals
+  the internal and its esd; the closure C3–C4 carries an esd and C5–C11 has none; the
+  stretched start lands within `START_TOL_ANG` of the deposited one. `_fit` takes `free=`.
+  Record table: `tests/output/acridine_ix_zmatrix_table.md`; plots
+  `acridine_ix_real_zmatrix_c2c3_free*.png`, looked at (the fit matches the rigid body's).
+- Theory tab: parameterisation § Z-matrix bodies, equations `par-zmatrix-place` (source
+  `fragments.zmatrix_points`) and `par-zmatrix` (source `params.bodies.ZMatrixMap`). The
+  bond angle is ϑ there, since bold θ is the body's rotation. The three Z-matrix help entries
+  anchor at the section, and the `rigid_bodies` feature claims the heading.
+- Skill: one paragraph in `references/numbers.md` ("A bond inside a rigid body has no esd
+  until the body refines it"), copies re-synced.
+- `/code-review high --fix` found five things and fixed them in one commit: a dot-path with
+  index letters on the Theory tab that `test_parameter_dot_paths_resolve` refused;
+  `RigidBody.zmatrix_origin` still in `tests/api_surface_deferred.txt`; two refusal clauses
+  that read differently from the code (a dihedral on a line whose *angle* is 0° or 180°; a
+  dihedral and a free torsion about one bond are refused whatever each moves); the acceptance
+  command did not select the acridine rows (now added).
+
+*Settled by Claude* (checked blind by the `decision-check` agent, which picked the same in all three)
+- The acridine bar is the free-atom control, not the published esd the task line named.
+  Grounds: Yue's 2026-11-05 ruling for this pattern (WP-1806) and Rule 2; the deposit is a
+  TOPAS fit under 12 restraints the CIF does not list. The alternative, asserting
+  |r − 1.41| ≤ 0.02, compares with another model's answer under an unknown protocol. The
+  deposit's row is in the record table (0.27 of its esd).
+- The skill guidance is a paragraph in `references/numbers.md`, not a routing row in
+  `SKILL.md`. Grounds: CLAUDE.md's cheapest-place rule (WP-1338); the trap is keyed on a name
+  the agent holds, a `None` esd on a geometry row, and the body is over its budget.
+- `PointLine` is deferred to Non-goals and the WP closes. Grounds: Rule 5, Direction, and
+  Yue's 2026-10-16 fence on the TOPAS rigid import, its only consumer. The alternative was to
+  keep the WP open on Mike's unanswered call 2 on #759.
+
+*Measured* (macOS arm64, Python 3.12, this worktree's `[dev]` venv)
+- Fast suite (`-m "not slow"`, `-n auto --dist loadgroup`): 17 332 passed, 497 skipped,
+  31 xfailed, 1 failed in 13:42. The one failure was `test_the_wp_index_is_the_generators_output`,
+  from this entry's Status edit made before the index was regenerated; it passes on the
+  committed tree. The fast selection gains one test (the 2330 Z case, 0.03 s); the two
+  acridine rows are `slow`.
+- The two acridine rows: 2 passed in 240 s, alone. The Z fits took 31 s and 44 s by probe;
+  the control 9 s.
+- Lint as CI runs it: ruff, the tutorials' format, Vale 0 errors (no warning in the new
+  section), `skill_caps` +602 B on `numbers.md` (20 085 B left), `audit_delta` no change,
+  `rulebook_limits` and `code_references` clean. `tests.reader_output` exits 0.
+- `test_validation_matrix.py`, `test_help.py` and `test_docs_consistency.py`: 1382 passed,
+  1 skipped. Sphinx `-W` built clean.
+- The full suite did not run: the change adds tests, docs and two help anchors, and moves no
+  measured number (`tests/CLAUDE.md` § Running).
+
+*Generality*: no `_audit.py` change and no new heuristic, so the judge was not dispatched.
+
+*Next*
+- Nothing remains in this WP. Issue #759 stays open while WP-1816, which also cites it, is
+  open; the PR carries no closing keyword. Mike's call 2 there (`PointLine`) is answered by
+  the deferral above, and the reply on #759 goes out only in a batch Yue approves.
+
+### 2026-12-07 — #1665 merged (C2b)
+
+PR #1665 merged on 2026-12-06 as `84985fe12`, after six review rounds. Z-matrix bodies
+now refine their bond lengths, angles and dihedrals on `main`, with every stage-start
+refusal. The WP stays 🔄: acceptance on acridine, the skill row, the Theory-tab section and
+task 1's `PointLine` remain. This entry was written by a ghostshift runner in the
+close-only PR #2061.
+
+*Done in rounds 5 and 6.* The joint fit's `refuse_free_internals(joint=True)` call moved
+from `params/multi.py` into `joint.py`, beside `refuse_partial_turns`, with a call-site test.
+The GUI dist was rebuilt and matched the committed one byte for byte.
+
+*Open, not blocking.* The `dihedral_paths` row in `_audit.py` says "ruled" where Claude
+settled it. The follow-up on `RIGID_BODY_INERT_INTERNAL` at the anchor line and round 1's five follow-ups stand.
+Issue #759 stays open while the WP is.
+
+*Next.* The Inherited item from WP-2330 is now unblocked, since `riding_parents` answers a
+Z-matrix body by the H line's `b` on `main`: add its Z-matrix case to WP-2330's test pair.
+Then the acceptance chunk: the acridine C–C within its published esd, the Theory-tab
+section and the skill row.
 
 ### 2026-12-03 — review round 3 (Yue on #1665)
 

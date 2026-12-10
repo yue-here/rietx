@@ -1,6 +1,6 @@
 # WP-2084 — The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — three of four tasks landed and their numbers re-measured on main; task 2, the plan choice, stays open until the maintainer reads today's cost of option (b), raising `lm._ON_FACE` across the fits it acts on (PR #1583)
+Milestone: unscheduled · Status: 🔄 2026-12-07 — three of four tasks merged (PR #1583, 2026-12-06), their numbers re-measured on main; task 2, the plan choice, stays open until the maintainer reads the 2026-12-05 cost of option (b), raising `lm._ON_FACE` across the fits it acts on
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-02 — a start-dependent answer on the absolute anchor's widths; the cell moves 0.18 esd between the two and nothing fires; a reader quotes u, v and w, which `RESOLUTION_UNCONSTRAINED` already says not to quote
@@ -206,6 +206,16 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 ```
 
 ## Handover log
+
+- **2026-12-07** — PR #1583 merged on 2026-12-06 as `100450771`. Three of the four tasks are
+  now on `main`, with the numbers the 2026-12-05 entry re-measured. Task 2, the plan choice,
+  stays open, so the WP stays 🔄. The merge review found the round's changes were numbers and
+  prose only, and it kept `AXIAL_SIZING_FLOOR`'s approval date. This entry was written by a
+  ghostshift runner in the close-only PR #2061.
+
+  *Next.* Task 2: the maintainer reads the cost of option (b) in Findings, 2026-12-05, and
+  chooses the plan. The PR body's "Not done" bullet on the cpd-1a strict-xfail clause is stale:
+  the 2026-11-17 push fixed it.
 
 - **2026-12-05** — a pro-queue session's answer to the review of PR #1583 (head
   `4e524cd98`). The review found that the quoted numbers had moved with main; they were

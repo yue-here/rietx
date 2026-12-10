@@ -10,9 +10,11 @@ from ._nearmiss import did_you_mean as _did_you_mean
 # The background estimator and the model-free pattern diagnostics were reachable
 # only as ``rietx.background.auto_background`` — this module never imported
 # ``background`` at all — so the two calls a client makes *before* its first fit
-# were the two it had to go digging for (WP-1007).  Remember the invariant: an
-# estimated background is held additively or co-refined under a penalty, never
-# subtracted.
+# were the two it had to go digging for (WP-1007).  Remember the invariant: a
+# background is held additively or co-refined, never subtracted.  What is held
+# is a measured blank; an estimate is co-refined (the default P-spline under a
+# penalty).  Holding an estimate is not recommended: a held SNIP curve takes
+# intensity from the tails of the reflections and biases Biso high (#1657).
 from .background import auto_background, diagnose
 from .capabilities import capabilities
 from .crystallography.cif import format_su
@@ -57,6 +59,7 @@ from .io.projects import (
 from .io.readers import read_pattern, read_pdcif
 from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
+from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
 from .project import Project
 
@@ -221,6 +224,7 @@ __all__ = [
     "diagnose",
     "diagnostics_summary",
     "format_su",
+    "geometry_table",
     "help_for",
     "help_key_for",
     "help_registry",
