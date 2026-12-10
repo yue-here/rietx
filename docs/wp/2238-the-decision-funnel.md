@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); the checker-disagreement rule ruled; part 5's global clause declined; parts 3-4 not built
+Milestone: unscheduled · Status: 🔄 2026-12-08 — every part built or settled (parts 3 and 4 settled unbuilt, PR #2099); the month-on acceptance figures fall due about 2026-12-22
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -94,9 +94,14 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
 3. **Rulebook cleanup → WP-2009.** No input from here: the hindcast measured no gain from
    DESIGN's purpose paragraph in the always-loaded file, so it stays out. Rule 1's "the
    data" becomes "this pattern's data" (a replacement, untested: its case had leaked).
+   *As settled, 2026-12-08:* no edit. Rule 1's last paragraph has carried the ruling since
+   WP-2307 (`docs/rulings.md` § Promoted), and the narrower word would have left joint fits
+   and series outside Rule 1's kinds.
 4. **One queue.** A structured `waits on Yue:` token in the existing Status line, read by
    `wp_index.py`, flagged when the file has a later ruling marker or its PR merged. First
    find why 5 of 12 such lines were stale on 2026-11-21. *Prose:* none.
+   *As settled, 2026-12-08:* not built. On 2026-12-08, 2 of 16 waits were stale, and neither
+   flag caught either one (handover entry of that date). The two lines were corrected by hand.
 5. **Think more before bringing.** A settled call records the options it weighed, and one
    of them is always the version that removes, demotes to a field or does nothing; the
    checker picks between them blind. The pre-bring questions (is the premise stale; does a
@@ -250,8 +255,12 @@ The same reading covers the other tier-3 rows dated by a delegation
       default option already". The `decision-check` agent still adds the option in rietx.)*
 - [x] What a checker's disagreement does: ruled 2026-12-04, "by reason". `docs/rulings.md` step 3 and `decision-check.md` carry it.
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
-- [ ] Rule 1's one-word replacement (part 3).
-- [ ] The queue token (part 4), after measuring why the five went stale.
+- [x] Rule 1's one-word replacement (part 3). *(Settled by Claude 2026-12-08, checked blind:
+      not made. The ruling it served is Rule 1's last paragraph already.)*
+- [x] The queue token (part 4), after measuring why the five went stale. *(Settled by Claude
+      2026-12-08, checked blind: not built. The 2026-11-21 list was never recorded; the
+      2026-12-08 count and causes are in that day's entry. WP-2005's and WP-2062's lines
+      corrected.)*
 - [x] The printout cap (part 6): `tests/reader_output.py --cap` in CI's lint job, a budget of lines and diagnostics read from the base.
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
@@ -260,11 +269,56 @@ The same reading covers the other tier-3 rows dated by a delegation
 ## Acceptance
 
 Measured a month after landing, against the baselines here: 47 consent lines pending,
-5 of 12 waits stale, 11 reversals in three weeks, root CLAUDE.md 995 lines. Items brought a
-week fall; the share answered without a request for background rises; the reversal rate on
-the audit sample stays under the pre-change rate; no wait is stale (a test).
+5 of 12 waits stale (2 of 16 on 2026-12-08), 11 reversals in three weeks, root CLAUDE.md
+995 lines. Items brought a week fall; the share answered without a request for background
+rises; the reversal rate on the audit sample stays under the pre-change rate. The stale-wait
+count is re-measured by hand: no signal a script can read caught a stale line (2026-12-08).
 
 ## Handover log
+
+- **2026-12-08** — The last two parts of the plan are closed without building anything.
+  Part 3 would have changed one word in Rule 1. The ruling it served already sits in Rule 1's
+  last paragraph, and another WP has since applied that paragraph to a new case. The new
+  word would also have narrowed Rule 1, since joint fits and series rank on several
+  patterns. Part 4 would have added a structured "waits on Yue" token with two automatic
+  stale flags. Today 2 of 16 such waits were stale, against 5 of 12 on 2026-11-21. Neither
+  flag would have caught either stale line, and the merged-PR flag would have fired on four
+  waits that are still real. The two stale lines are corrected by hand.
+
+  *Done.* Plan parts 3 and 4 carry *As settled* notes, and both tasks are ticked with the
+  reason. The Acceptance paragraph records today's count and drops its "a test" clause,
+  since no signal a script can read found a stale line. WP-2005's Status line now says the
+  batch was answered on 2026-11-22, with `HIGH_CORRELATION` deferred and two items with
+  Mike. WP-2062's line now says option D replaced the overlap weight, and the overlap
+  width's re-approval still waits on Yue. That row carries `approved="2026-10-28"`, and its
+  grounds send re-approval to him.
+
+  *Measured.* The 16 open WPs whose Status line names the maintainer as a pending party
+  were read by one Sonnet agent (about 140k tokens), and its two stale findings were checked
+  here. WP-2005's answer sits in `2005-batch/rulings.md`, a sibling file, and no entry in the
+  WP file records it. WP-2062's line adds clauses newest-last and kept one that option D had
+  overtaken. WP-2249's line names PR #2038 as open, though it merged; its two questions are
+  still open. The 2026-11-21 list of 12 was never recorded, so why five went stale then
+  cannot be recovered. Today's cause is a Status line not rewritten when the answer landed
+  elsewhere.
+
+  *Settled by Claude, checked blind.* The `decision-check` agent (about 105k tokens) saw
+  the evidence and the options without the picks, and chose the same on both. (A) Part 3:
+  no edit. Rejected: the one-word replacement, which narrows Rule 1 for joint fits and
+  series and so amends his rule; another wording. Crux, a fact: the case is already in the
+  rule's text. (B) Part 4: nothing built; the two lines corrected. Rejected: the token with
+  both flags; the token with a generated list and no flags, which is a new convention
+  without its check. Crux, a fact: neither flag detects the staleness measured. The checker
+  added one fact. The overlap-width row is approved, so its wait is a re-approval. The
+  one-in-ten draw (0.87) sampled neither call.
+
+  *Review.* Prose-only branch, so no `/code-review`. Generality not dispatched: `_audit.py`
+  untouched and no heuristic added. No DESIGN-RULES.md edit, so no rules review was owed.
+
+  PR #2099.
+
+  Next: the month-on acceptance figures, due about 2026-12-22. Count brought items a week,
+  the reversal rate on the audit sample, and stale waits by hand. Then close the WP.
 
 - **2026-12-04, ruling** — The maintainer declined question 2 of the PR #2009 entry,
   part 5's clause in his global instructions: "yes, let's drop it". He gave the reason

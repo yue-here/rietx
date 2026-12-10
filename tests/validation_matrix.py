@@ -45,12 +45,16 @@ TIERS: dict[str, str] = {
         "bug report, not a passing test."
     ),
     "certificate": (
-        "Referenced to a certified value **with its stated uncertainty**.  A "
-        "row in this tier must say whether it asserts at certificate grade "
-        "or is systematics-limited, because on lab data most are the latter: "
-        "SRM 676a's axial ratio is certificate-grade (+30 ppm against a k=2 "
-        "uncertainty of ~21 ppm) while its absolute axes carry a −300 ppm "
-        "d-scale systematic that no widened band should be allowed to hide."
+        "Referenced to a certified value **with its stated uncertainty**, "
+        "certified for the specimen the pattern measured.  Another "
+        "specimen's certified value is a reference value for drift and "
+        "claims no accuracy (WP-2308, 2026-12-08).  A row in this tier must "
+        "say whether it asserts at certificate grade or is "
+        "systematics-limited, because on lab data most are the latter: SRM "
+        "660c's cell lands +24 ppm from NIST's value for its own "
+        "certification measurement, outside the k=2 band of 19 ppm, a "
+        "characterised aberration that no widened band should be allowed to "
+        "hide."
     ),
     "cross_code": (
         "Referenced to another code's converged result, **with its protocol "
@@ -190,9 +194,11 @@ DATASETS: dict[str, Dataset] = {
         state="development"),
     "srm676a": Dataset(
         "qarr/corundum.prn",
-        "NIST SRM 676a corundum, lab Cu Ka; the round robin's pure-phase "
-        "pattern doubles as the cell-anchor specimen",
-        "absolute",
+        "The IUCr CPD round robin's pure corundum pattern, lab Cu Ka.  It is "
+        "not SRM 676a (tests/data/README.md), and NIST publishes no 676a "
+        "pattern, so a comparison with the 676a certified cell measures drift "
+        "against another specimen and claims no accuracy (WP-2308)",
+        "characterisation",
         state="development"),
     "lab6_cbn": Dataset(
         "11BM_LaB6_cBN_mg2044.xye",
@@ -654,26 +660,27 @@ CLAIMS: tuple[Claim, ...] = (
                  "and 6e-10 A",
         features=("primary_extinction",),
     ),
-    # ---- SRM 676a: certificate grade on the ratio only ------------------
+    # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
         "test_acceptance_srm676a", "test_srm676a_corundum_cell_anchor",
-        "srm676a", ("certificate", "characterisation", "identity", "ceiling"),
-        "c/a at certificate grade, the absolute axes only at lab-realistic "
-        "grade, and the difference between them asserted to be a uniform "
-        "d-scale systematic rather than a structural error",
+        "srm676a", ("characterisation", "identity", "ceiling"),
+        "a corundum cell's drift from SRM 676a's certified cell, c/a within "
+        "100 ppm and the axes within 600 ppm, and the difference between them "
+        "asserted to be a uniform d-scale systematic rather than a structural "
+        "error",
         reference="NIST SRM 676a certificate a = 4.759355(80), "
-                  "c = 12.99231(15) A (k = 2, 22.5 C).  c/a's relative k=2 "
-                  "uncertainty is ~21 ppm and the bar is 100 ppm — a small "
-                  "multiple of it.  The absolute bar is 600 ppm, nowhere near "
-                  "certificate grade, and the uniformity check "
-                  "|da - dc| < 1.5e-4 is what stops an esd laundering a "
-                  "many-sigma systematic",
+                  "c = 12.99231(15) A (k = 2, 22.5 C), certified for another "
+                  "specimen: this pattern is not 676a, so both bars are "
+                  "regression bars and claim no accuracy (WP-2308; until "
+                  "2026-12-08 the row was tiered `certificate`).  The "
+                  "characterisation is the uniformity check |da - dc| < "
+                  "1.5e-4, which stops an esd laundering a many-sigma "
+                  "systematic",
         measured="c/a +29 ppm; absolute axes -314 / -284 ppm with |da - dc| "
                  "within 2.9e-5; Rwp 14.4 %, GoF 1.60 against a GoF floor of "
                  "1.5-1.9 for analytical-PSF lab fits (Cline 2015); 1.9.0 read "
                  "+30, -312 / -282 ppm, Rwp 14.6 % and GoF 1.63",
         features=("lattice_metric",),
-        domain="one phase (corundum), one laboratory instrument (Cu Ka), c/a and both axes; the absolute axes are not at certificate grade",
     ),
     Claim(
         "test_acceptance_srm676a",
@@ -1788,12 +1795,15 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_indexing",
         "test_a_certified_lab_pattern_indexes_and_is_graded_honestly",
-        "srm676a", ("certificate", "characterisation"),
-        "a raw certified pattern is picked and indexed end to end, the "
-        "certified lattice is ranked first with the right centring, and the "
+        "srm676a", ("characterisation", "ceiling"),
+        "a raw lab corundum pattern is picked and indexed end to end, the "
+        "corundum lattice is ranked first with the right centring, and the "
         "gate still refuses to promote it -- naming four reasons, all real",
-        reference="NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2). "
-                  "Both axes are asserted at 150 ppm.  An earlier version of "
+        reference="NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2), "
+                  "certified for another specimen: this pattern is not 676a, "
+                  "so the 150 ppm bar on both axes is a regression bar on the "
+                  "drift and claims no accuracy (WP-2308; tiered "
+                  "`certificate` until 2026-12-08).  An earlier version of "
                   "this row asserted c as a RANGE of 1000-5000 ppm and called "
                   "it 'what an uncalibrated lab pattern costs'; it was not, it "
                   "was dichotomy's duplicate-leaf hash skipping the leaf that "
@@ -1819,17 +1829,20 @@ CLAIMS: tuple[Claim, ...] = (
                   "chi2_red 0.67; the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list",
         diagnostics=("INDEX_SHIFT_FROM_PAIRS",),
         features=("indexing",),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the top-ranked cell's two axes, to 150 ppm",
     ),
     Claim(
         "test_acceptance_indexing",
         "test_declaring_the_shift_template_is_what_recovers_the_certificate",
-        "srm676a", ("certificate", "characterisation"),
+        "srm676a", ("characterisation", "ceiling"),
         "declaring a shift template recovers a specimen displacement the "
-        "package was never told about, and moves the cell to the certificate "
-        "while it does so",
-        reference="The displacement was measured independently against the "
-                  "certificate as a -0.065 deg cos(theta) term (WP-1023).  "
+        "package was never told about, and moves c/a towards SRM 676a's "
+        "certified ratio while it does so",
+        reference="The displacement was measured against SRM 676a's "
+                  "certified cell as a -0.065 deg cos(theta) term (WP-1023).  "
+                  "That cell is certified for another specimen (this pattern "
+                  "is not 676a), so the cell bars are regression bars on the "
+                  "drift and claim no accuracy (WP-2308; tiered "
+                  "`certificate` until 2026-12-08).  "
                   "This row never supplies it: the search fits the template "
                   "after each candidate survives, from the pattern alone.  The "
                   "cell and the figures of merit are asserted TOGETHER, "
@@ -1852,7 +1865,6 @@ CLAIMS: tuple[Claim, ...] = (
                   "Rwp 0.285 -> 0.224: the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list, and WP-2002's closing stage and width twin hold (#1085, #1113) moved the Le Bail checks",
         diagnostics=("INDEX_SHIFT_FROM_PAIRS",),
         features=("indexing", "peak_shift_screen"),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the cell with the shift template declared",
     ),
     Claim(
         "test_acceptance_indexing",
@@ -1905,18 +1917,21 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_indexing",
         "test_the_svd_zero_error_is_a_third_road_to_corundums_shift",
-        "srm676a", ("certificate", "characterisation"),
+        "srm676a", ("own_result", "characterisation"),
         "the same three-way agreement on the lab specimen with the larger "
         "shift, and the line the column is NOT allowed to rescue",
-        reference="as above, against -0.0673 deg from harmonic pairs and "
-                  "-0.0650 deg measured against the SRM 676a certificate",
+        reference="this package's own two other readings of the shift: "
+                  "-0.0673 deg from harmonic pairs, and -0.0650 deg from a "
+                  "fit holding SRM 676a's certified cell, which belongs to "
+                  "another specimen (this pattern is not 676a), so neither is "
+                  "an independent measurement (WP-2308; tiered `certificate` "
+                  "until 2026-12-08)",
         measured="-0.0674 deg, within 0.003 of both.  Needs trim=1: the list "
                   "opens on a 5.17 deg edge artifact 3.9x beyond the longest d "
                   "the lattice allows, which breaks eq. (4)'s weighting "
                   "outright.  A line no lattice can index is not a shifted "
                   "line, and the column does not pretend otherwise",
         features=("peak_shift_screen",),
-        domain="one phase (corundum), one laboratory pattern (Cu Ka); the shift read by the SVD zero-error column",
     ),
     Claim(
         "test_acceptance_indexing",
@@ -3270,6 +3285,32 @@ CLAIMS: tuple[Claim, ...] = (
         measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)",
         diagnostics=("!RIGID_BODY_MISFIT",),
     ),
+    # ---- acridine form IX: a refined Z-matrix bond length (WP-1814) ----
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the molecule as a Z-matrix body over a declared bond tree, with the "
+        "one length C2-C3 free beside the pose, reports that bond where the "
+        "free-atom control puts it, within four esds of the difference; the "
+        "bond's geometry row is the internal and its esd; the ring closure "
+        "C3-C4 moves with it and a bond out of its reach has no esd",
+        reference="the free-atom control fit of the same pattern (Yue's bar "
+                  "for this dataset, 2026-11-05) with the Hausman (1978) esd "
+                  "of a nested difference; the deposit's 1.41(2) A, a "
+                  "restrained TOPAS answer, is a record that asserts nothing",
+        measured="C2-C3 1.4154(113) A in the body, 1.4206(162) A in the "
+                 "control, |delta|/esd 0.44 (bar 4); the deposit 1.41(2) A",
+    ),
+    Claim(
+        "test_acceptance_acridine_ix", "test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long",
+        "acridine_ix", ("own_result", "ceiling"),
+        "the free C2-C3 length started 0.3 A long (1.7045 A, #1008's "
+        "stretch) returns to where the deposited start puts it",
+        reference="the deposited-start fit of the same pattern under the same "
+                  "protocol",
+        measured="1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)",
+        starts=2,
+    ),
 )
 
 
@@ -3371,7 +3412,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "extinction_symbols": (
         "test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table",
-        "test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names",
+        "test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group",
     ),
     "derived_geometry": (
         "test_geometry_table.py::test_corundum_matches_the_published_geometry",
@@ -3469,7 +3510,7 @@ CLOSING_WINDOW_TOL_DEFAULT = None
 #:   the model.  Neglecting it costs RMS 2.26 → 0.69 wt % on round-robin QPA
 #:   (0.62 on 1.9.0).
 #: * *Anchors survive.*  SRM 660c's cell does not move (4.156882 Å either
-#:   way since WP-1938, 4.156895 Å before).  SRM 676a's certificate-grade c/a moves +30.2 → +30.6 ppm against a
+#:   way since WP-1938, 4.156895 Å before).  Corundum's c/a against SRM 676a's certified ratio moves +30.2 → +30.6 ppm against a
 #:   100 ppm bar — measured for this WP, since WP-0504 never checked it.
 #: * *And Rwp gets **worse*** on corundum, 14.574 → 14.725 %, while the
 #:   physics gets better.  The v0.5 method result once more, now at the level
@@ -3519,6 +3560,27 @@ GAPS: tuple[tuple[str, str], ...] = (
      "19 ppm): outside the band by about one esd.  The residual is a characterised cotTheta/sin2Theta aberration — equatorial "
      "divergence, tube tails, monochromator passband — which is the "
      "fundamental-parameters territory fenced to v2, not a tuning gap."),
+    ("No corundum pattern here is a certified specimen.",
+     "qarr/corundum.prn is the IUCr CPD round robin's corundum, not SRM 676a, "
+     "and NIST publishes no 676a pattern.  The four rows that compared it "
+     "with the 676a certified cell were tiered `certificate` until "
+     "2026-12-08; they now record drift against another specimen and claim "
+     "no accuracy (WP-2308).  SRM 660c is the absolute lab cell anchor.  "
+     "What would close it: a measured pattern of SRM 676a itself."),
+    ("The extinction screen is not yet validated.",
+     "Each real pattern its screen runs on has a space group published from "
+     "a single-crystal study of another specimen.  Corundum, R -3 c (Lewis, "
+     "Schwarzenbach & Flack 1982): the answer `R - c -` lists it beside "
+     "R 3 c.  NAC, I 21 3 (Courbion & Ferey 1988): one of the six groups of "
+     "`I - - -`.  Fluorapatite, P 63/m (Hughes, Cameron & Crowley 1989): the "
+     "screen abstains, and its leading class `P 63 - -` lists it.  PbSO4, "
+     "Pnma (Miyake et al. 1978): the screen abstains, its leading class "
+     "`P c - a` excludes the group and the runner-up `P c - n` lists it.  A "
+     "group from another specimen is not an independent measurement under "
+     "Rule 2 (ruled 2026-12-08, WP-2308), and all four patterns are "
+     "development data.  What would close it: a pattern whose own specimen's "
+     "space group was determined by another probe, such as a single crystal "
+     "from the same batch."),
     ("GoF does not reach 1 on lab data and should not be expected to.",
      "Cline et al. (2015) put the floor for analytical-PSF fits on this "
      "instrument class at 1.5-1.9; FPA reaches 1.08.  Measured 1.63 on "
@@ -3647,8 +3709,11 @@ SUITE_INTROS: dict[str, str] = {
         "measurement, refined against the cell recomputed for this dataset's "
         "temperature block.",
     "test_acceptance_srm676a":
-        "The second absolute anchor, and the sharper one — but only on the "
-        "axial ratio, where the lab d-scale systematic cancels.",
+        "A lab corundum cell set beside SRM 676a's certified cell, which was "
+        "certified for another specimen: the drift is recorded and no "
+        "accuracy is claimed (WP-2308).  What the suite characterises is the "
+        "offset's shape, the same on both axes, so a lab d-scale systematic "
+        "rather than a structural error.",
     "test_acceptance_fap":
         "The one cross-code comparison. GSAS-II's converged fluorapatite "
         "tutorial, with its protocol mirrored parameter for parameter.",
@@ -3878,7 +3943,7 @@ def render_markdown() -> str:
       "wavelength, both already in the model. Neglecting it\ncosts RMS 2.26 "
       "-> 0.69 wt % on round-robin QPA (0.62 on 1.9.0).\n")
     w("**The anchors survive.** SRM 660c's cell does not move (4.156882 A "
-      "either way since WP-1938, 4.156895 A before).\nSRM 676a's certificate-grade c/a moves +30.2 -> +30.6 "
+      "either way since WP-1938, 4.156895 A before).\nCorundum's c/a against SRM 676a's certified ratio moves +30.2 -> +30.6 "
       "ppm against a 100 ppm bar —\nmeasured for this WP, since WP-0504 never "
       "checked it. And Rwp on corundum gets\n*worse*, 14.574 -> 14.725 %, "
       "while the physics gets better: the rule at the top of\nthis document, "

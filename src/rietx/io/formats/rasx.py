@@ -58,8 +58,8 @@ from .base import (
     check_axis,
     decode,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 from .ras import RIGAKU_OTHER_AXES, RIGAKU_TWO_THETA_AXES, rigaku_attenuator
@@ -71,11 +71,14 @@ ZIP_MAGIC = b"PK\x03\x04"
 #: What reading one member can raise besides a refusal by name.  ``zipfile``
 #: raises ``NotImplementedError`` for a compression method it lacks (Deflate64,
 #: which Windows writes for large archives), ``RuntimeError`` for an encrypted
-#: member, and ``zlib.error`` or ``lzma.LZMAError`` for a corrupt stream: none
-#: of them is a ``ValueError`` or an ``OSError``, so each is converted at the
-#: member read (``io/CLAUDE.md`` § Refusals).  Shared with ``.brml``.
+#: member, and ``zlib.error`` or ``lzma.LZMAError`` for a corrupt stream, and
+#: ``OSError`` for a corrupt bzip2 one ("Invalid data stream", 8071 of 20,000
+#: fuzzed archives, #1592): none of the others is a ``ValueError``, so each is
+#: converted at the member read (``io/CLAUDE.md`` § Refusals), the ``OSError``
+#: too, so a refusal names the file.  Shared with ``.brml`` and the zip
+#: collection.
 MEMBER_READ_ERRORS = (zipfile.BadZipFile, EOFError, NotImplementedError,
-                      RuntimeError, zlib.error, lzma.LZMAError)
+                      RuntimeError, zlib.error, lzma.LZMAError, OSError)
 
 #: A profile member, which is what distinguishes this container from a ``.brml``.
 _PROFILE_MEMBER = re.compile(r"^Data\d+/Profile\d+\.txt$")
@@ -272,7 +275,8 @@ def read_rasx(path: str | Path, *, scan: int | None = None,
     p = Path(path)
     with _archive(p) as zip_archive:
         groups = _groups(zip_archive, p)
-        multiscan_default(len(groups), scan, path=p, diagnostics=diagnostics)
+        require_scan(len(groups), scan, path=p,
+                     scans=lambda: list_rasx_scans(p))
 
         index = 0 if scan is None else scan
         if not 0 <= index < len(groups):
