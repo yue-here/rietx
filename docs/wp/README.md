@@ -592,6 +592,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [2335](2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md) | A vary flag set before a fit says what the plan did with it | ⬜ | P4 | — |
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 🔄 2026-12-09 | P2 | — |
+| [2365](2365-a-loaded-calibration-holds-every-term.md) | A loaded calibration holds every term it carries | ✅ 2026-12-09 | — | — |
 
 ### <a id="unscheduled-coming-from-another-code"></a>Coming from another code
 
