@@ -526,6 +526,29 @@ def test_an_esd_field_that_is_not_a_number_is_refused_by_name(tmp_path):
     assert "17-24" in str(exc.value) and "'n/a'" in str(exc.value)
 
 
+def test_an_esd_value_out_of_its_columns_is_refused_by_name(tmp_path):
+    """``1234.5678`` written across the boundary at character 16 is ten values
+    by column (1234.56, then 78) and nine by whitespace, so the record states
+    two different banks and the reader refuses it.  The PSI HRPT reader's rule
+    (``test_a_value_across_a_column_boundary_is_refused``): a token crossing a
+    boundary must end on one, which a full-width value fused to its neighbour
+    does (``test_an_esd_intensity_that_fills_its_field_keeps_its_own_number``).
+    """
+    p = write_gsas_esd(tmp_path / "across.gsa", [100.0] * 10, [10.0] * 10)
+    lines = p.read_text(encoding="utf-8").splitlines()
+    lines[3] = "     1.5 1234.5678      " + "   100.0" * 7
+    assert len(lines[3]) == 80
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError) as exc:
+        rx.read_pattern(p)
+    msg = str(exc.value)
+    assert msg.startswith("across.gsa: ")
+    assert "data record 2 of the ESD bank" in msg
+    assert "characters 10-18" in msg and "'1234.5678'" in msg
+    assert "1234.56 and 78" in msg
+
+
 def test_a_project_keeps_the_repairs_in_memory_and_out_of_project_json(tmp_path):
     """They are a deterministic function of bytes + reader + options, and
     ``DataRef`` records all three — so a ``project.json`` field would be a

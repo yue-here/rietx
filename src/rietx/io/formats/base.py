@@ -787,6 +787,55 @@ def integral(values: Any) -> bool:
     return bool(y.size) and bool(np.all(np.abs(y - np.round(y)) < INTEGRAL_TOL))
 
 
+#: A whitespace token of a fixed-format record, for :func:`out_of_columns`.
+_TOKEN = re.compile(r"\S+")
+
+
+@dataclass(frozen=True)
+class ColumnOverrun:
+    """A value out of its columns in a fixed-format record (:func:`out_of_columns`).
+
+    ``start`` and ``end`` are the token's 0-based span, end exclusive;
+    ``boundary`` is the first field boundary it crosses, as a character
+    count; ``by_column`` is the token's characters in each field it touches,
+    which is how a column read splits it.
+    """
+
+    start: int
+    end: int
+    token: str
+    boundary: int
+    by_column: tuple[str, ...]
+
+
+def out_of_columns(text: str, width: int) -> ColumnOverrun | None:
+    """The first value in ``text`` written out of its ``width``-character
+    columns, or ``None`` where every value is in its own.
+
+    A fixed-format record (a Fortran ``nFw.d`` or ``nIw`` edit descriptor)
+    gives each value a field of ``width`` characters.  A value that fills its
+    field leaves no blank before the next one, so two values can fuse into
+    one whitespace token.  That token crosses a boundary and ends on one, and
+    read by column it is the two values the writer wrote.  A token that
+    crosses a boundary and ends inside a later field is a value out of its
+    columns.  A column read and a token read then give different numbers
+    (``1234.5678`` across a boundary is 1234.56 and 78 by column), and the
+    record states no one reading, so the caller refuses it (WP-2338, WP-2353).
+
+    What this cannot see is a value out of its columns that happens to end on
+    a boundary.  Its characters are those of two full-width values fused.
+    """
+    for token in _TOKEN.finditer(text):
+        first, last = token.span()
+        if first // width != (last - 1) // width and last % width:
+            fields = range(first // width, (last - 1) // width + 1)
+            return ColumnOverrun(
+                first, last, token.group(), (first // width + 1) * width,
+                tuple(text[max(i * width, first):min((i + 1) * width, last)]
+                      for i in fields))
+    return None
+
+
 def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,
                         declared: str, *, path: str | Path,
                         diagnostics: list[Diagnostic] | None = None,

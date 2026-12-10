@@ -137,7 +137,7 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
-from .base import PatternFormat, ascending, head, pattern_data
+from .base import PatternFormat, ascending, head, out_of_columns, pattern_data
 
 #: The bintypes read: a start angle and a step, both in centidegrees.  The
 #: manual's token is ``CONS`` and real files write both spellings; they are the
@@ -815,7 +815,7 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
             f"TIME_MAP bank's x axis is the map and nothing else, so there is "
             f"no axis to read.")
     values: list[int] = []
-    for raw in lines[i + 1:i + 1 + nrec]:
+    for k, raw in enumerate(lines[i + 1:i + 1 + nrec], start=1):
         line = raw.rstrip()
         for start in range(0, len(line), TIME_MAP_FIELD_CHARS):
             field = line[start:start + TIME_MAP_FIELD_CHARS].strip()
@@ -828,6 +828,12 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
                         f"where a clock tick was expected — the table is not "
                         f"the {TIME_MAP_FIELD_CHARS}-character integer format "
                         f"a TIME_MAP record is written in") from None
+        # the ESD record's column rule, at the ESD record's width (WP-2353);
+        # after the fields parse, so a record that is not a table keeps the
+        # message above
+        _refuse_out_of_columns(line, TIME_MAP_FIELD_CHARS, p,
+                               f"record {k} of the TIME_MAP {want} table",
+                               "A TIME_MAP table holds one integer to each")
     if len(values) != nval or nval % 3 != 1:
         raise ValueError(
             f"{p.name}: the TIME_MAP {want} record declares {nval} values in "
@@ -1071,6 +1077,13 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
     short final record and is skipped rather than read as a Fortran zero —
     there is no obtainable file in which an interior field is blank, and
     inventing a datum for a hole is the one repair a reader may not make.
+
+    A value **out of its columns** is refused (:func:`~.base.out_of_columns`,
+    the PSI HRPT reader's rule; WP-2353).  A fused token that ends on a field
+    boundary is two full-width values, as above.  One that ends inside a later
+    field is a single value written across the boundary: ``1234.5678`` there
+    is 1234.56 and 78 by column and one number by whitespace, and the record
+    states neither reading.
     """
     out: list[float] = []
     for lineno, raw in enumerate(body, start=1):
@@ -1088,7 +1101,32 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
                     f"ESD bank hold {field!r}, which is not a number — the "
                     f"record is not the {ESD_FIELD_CHARS}-character fixed "
                     "format an ESD bank is written in") from None
+        # after the fields parse, as `fullprof_ins8._row` orders it, so a
+        # record that is not numbers keeps the message above
+        _refuse_out_of_columns(line, ESD_FIELD_CHARS, p,
+                               f"data record {lineno} of the ESD bank",
+                               "An ESD bank holds one value to each")
     return out
+
+
+def _refuse_out_of_columns(line: str, width: int, p: Path, where: str,
+                           layout: str) -> None:
+    """Raise naming the file, the record and the characters where ``line``
+    holds a value out of its ``width``-character columns.
+
+    ``where`` names the record (``data record 3 of the ESD bank``) and
+    ``layout`` opens the sentence saying what the format writes, finished
+    here with the field width.
+    """
+    if (bad := out_of_columns(line, width)) is None:
+        return
+    raise ValueError(
+        f"{p.name}: characters {bad.start + 1}-{bad.end} of {where} hold "
+        f"{bad.token!r}. That value crosses the column boundary after "
+        f"character {bad.boundary} and ends inside a later field. Read by "
+        f"column it is {' and '.join(bad.by_column)}. Read by whitespace it "
+        f"is {bad.token}. {layout} {width}-character field, so the file is "
+        f"refused.")
 
 
 def _std_fields(body: list[str], p: Path) -> tuple[list[float], list[int]]:
