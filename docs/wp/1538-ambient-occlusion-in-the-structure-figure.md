@@ -172,7 +172,7 @@ bound on what sticks add. The multishadow number is the WP's to measure.
   numpy path until a kernel draws it).
 - [x] Before-and-after pairs on the 21 phases in ball and ellipsoid mode,
   committed under `docs/wp/1538-measure/`. Decide D4 from them (2026-11-17:
-  `1538-measure/pairs/`, looked at; D4 stands, the faces casting and
+  `1538-screenshots/`, looked at; D4 stands, the faces casting and
   receiving nothing, since no pair shows a face that would read better
   darkened and a cast face would darken its own centre atom).
 - [x] The GUI: the depth passes and lookup in `gl3d.ts`, the toggle, and a
@@ -304,3 +304,7 @@ picture, so the GUI needs the same depth passes. Nothing is built.
   which is a decision to make before it casts. The headline now quotes the
   no-cutoff row.
 - **Next**: ask for Tarini et al. (2006), then the numpy path.
+
+### 2026-12-10 — the 21 pairs are a review page
+
+At Yue's request, the sheets moved from `1538-measure/pairs/` to `1538-screenshots/`, `measure.py --pairs` writes there, and `1538-screenshots/README.md` opens with `## What to decide` and the four open look questions (D2's constants, D4, D5, the label), each with its options and a lean. Every sheet is embedded under the question it bears on.

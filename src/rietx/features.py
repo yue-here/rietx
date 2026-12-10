@@ -229,7 +229,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -244,6 +244,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
@@ -356,6 +357,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
@@ -514,6 +516,7 @@ FEATURES: dict[str, Feature] = {
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(
