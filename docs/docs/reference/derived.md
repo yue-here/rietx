@@ -29,11 +29,11 @@ Past the slack a pair is still listed, as a contact, out to `GeometryTable.conta
 The guidelines ask for both kinds: "interatomic distances (both bonding and nonbonding) should be reasonable" {cite}`mccusker1999`.
 The slack and the search radius are conventions rather than physical constants, and the table records the values it used.
 
-Four limits write a note.
+Four limits write a note at fit close.
 Each atom keeps its 24 nearest contacts, and a note counts the contacts the cap dropped.
 Each atom keeps 36 torsions about the bonds it starts, and a note counts the torsions that cap dropped.
 A chain with a straight bond angle has no torsion, and a note counts those chains.
-A phase with more than 200 asymmetric-unit atoms is not searched, and a note names it.
+At fit close a phase with more than 200 asymmetric-unit atoms is not searched, and a note names it; `rietx.geometry_table` lifts that cap.
 
 A row's value is `GeometryDistance.distance` in ångströms, or `GeometryAngle.angle` in degrees.
 Each row names its atoms twice.
@@ -106,6 +106,38 @@ Geometry is computed for a Rietveld fit only.
 In Le Bail and Pawley mode `RefinementResult.geometry` is `None`, because the dummy atom those modes require is not a structure to measure.
 The table is computed when the fit closes.
 The covariance it needs comes from the final Jacobian, and the Jacobian is not stored.
+
+### Without a fit
+
+`rietx.geometry_table` returns the same table for a `Structure` or a single `Phase`, with no refinement, pattern or instrument.
+Its search and its assembly are the fit's, so it equals `Refinement.geometry()` before a fit, row for row, and every esd is `None`.
+The one difference is a phase of more than `MAX_ASYM_ATOMS` asymmetric-unit atoms: the census searches it, and `Refinement.geometry()` keeps the cap and says so in a note.
+`coordinates=` replaces the stored fractional coordinates: an array of shape (atoms, 3) for a one-phase structure, or one entry per phase, `None` keeping that phase's own.
+The coordinates follow the order of `Phase.atoms`, and the structure itself is not changed.
+A search loop that moves atoms calls it in place of contact code of its own.
+Every image is first brought next to the atom it is measured from, so a contact across a cell face is found from an atom on either side of it.
+
+```python
+import rietx as rx
+from rietx.examples import examples_dir
+
+structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
+table = rx.geometry_table(structure)
+xyz = [[a.x.value, a.y.value, a.z.value] for a in structure.phases[0].atoms]
+xyz[0][2] += 0.01
+moved = rx.geometry_table(structure, coordinates=xyz)
+```
+
+The limits are the table's, and each writes a note where it applies.
+The orbit of each atom is decided at the coordinates given, so an atom moved off a special position has its whole orbit.
+Before measuring, it does to the model what a fit does first.
+A space group that fixes an angle the cell disagrees with is refused, as a fit refuses it.
+The cell takes the ties its space-group setting imposes, such as b = a, and a site within a few 10⁻⁴ of a special position is moved onto it, with a note saying so.
+Occupancy is read once, at that step.
+A site whose occupancy marks it as one half of a split pair is left where it is, and the note gives both readings.
+Its two halves are then listed at whatever distance they sit, and as a bond when that is within the radii.
+A half-occupied O atom 3·10⁻⁴ off a mirror lists its own image 0.004 Å away as bonded.
+Coordinates handed in are merged in the same way.
 
 ### Esds of distances and angles
 
@@ -180,9 +212,10 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.kind` | `"size"` or `"strain"` | which conversion produced `MicrostructureTerm.value`: a coherent domain size in ångströms, or a dimensionless Δd/d |
 | `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, so a row can be checked against `RefinementResult.parameters` without converting anything |
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
+| `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the source's longest declared line, and the Scherrer K, so a size can be rescaled to another convention |
-| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent |
+| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
 | `PhaseMicrostructure.separable`, `PhaseMicrostructure.size_strain_collinearity` | whether size and strain are distinguishable over the range measured | read [Separating size from strain](#separating-size-from-strain) before quoting either number |
 
 `FitReport.microstructure` is a copy of the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
@@ -228,6 +261,21 @@ The two are read separately and compared through `PhaseMicrostructure.size_agree
 | `"no_wavelength"` | the source declares no emission line, so no size can be read; a strain has no wavelength in it and never says this |
 | `"not_measured"` | the coefficient has no esd, so `MicrostructureTerm.value` stands and `MicrostructureTerm.esd` does not: the parameter was never freed, its column measured nothing, or the result came from `rietx.replay` |
 | `None` | nothing is missing |
+
+### A width the data cannot tell from zero
+
+A size is one over its coefficient.
+Within an esd or two of zero, a symmetric value ± esd reaches sizes the data exclude and hides that the upper end is open.
+On SRM 660c, with the sample widths freed over the instrument fit, it read LaB6's size as 1.07 mm ± 163 mm.
+So where the coefficient lies under {{ BOUND_QUANTILE }} of its own esds, the term carries a one-sided 95 % bound and prints it in place of the value and esd.
+A size reads as `MicrostructureTerm.lower` and prints as `≥` and the bound in Å.
+A strain reads as `MicrostructureTerm.upper` and prints as `≤` and the bound.
+[A width the data cannot tell from zero](../theory/microstructure.md#a-width-the-data-cannot-tell-from-zero) states the rule as equation {eq}`ms-width-bound`.
+
+`MicrostructureTerm.value` and `MicrostructureTerm.esd` keep their numbers, so code that already reads them sees no change.
+A coefficient on its floor still says `"at_zero"`, and carries the bound too where the fit gave it an esd.
+The bound is read off the esd, and no refit runs.
+`Refinement.profile_interval` gives the same kind of bound from the data's χ², at the cost of a walk of refits.
 
 ### Size in a joint fit
 
