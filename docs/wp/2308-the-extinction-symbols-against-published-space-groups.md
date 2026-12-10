@@ -1,6 +1,6 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by ghostshift runner (9db21f); ruled (c), rows retiered; this branch corrects the corundum pattern's other "SRM 676a" labels
+Milestone: unscheduled · Status: 🔄 2026-12-10 — ruled (c); rows retiered and every label corrected (PR #2164); left: tutorial 03's output rebuilt on a quiet machine, then close
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
 Priority: P4 2026-12-08 — was P3: the record is done; what remains is wording (labels that call a round-robin corundum SRM 676a), and it changes no number
@@ -144,7 +144,25 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   never outputs, so nothing fails. Rebuild it on a quiet machine:
   `.venv/bin/python examples/tutorials/build.py 03_peaks_indexing_pawley`.
 
-  MEASURED_PLACEHOLDER
+  *Settled by Claude*, checked blind by the `decision-check` agent. (1) The manual's
+  corundum row is removed rather than relabelled with a disclaimer: the checker's pick,
+  adopted, because the section's scope sentence ("compare rietx with a known answer") is a
+  fact the author had not weighed. (2) The certified test name is renamed and the `srm676a`
+  identifiers kept: both agreed, since only the former states something false. (3) The
+  unreleased fragment and ROADMAP's live table are fixed and the shipped records left: both
+  agreed, since a shipped note is the published release body. (4) Tutorial 03 left stale,
+  not hand-edited or committed under load: both agreed (root CLAUDE.md: never edit the
+  `.ipynb`). *Generality*: the judge returned `holds` on all three `_audit.py` rows, whose
+  evidence alone changed; `REFERENCE_NET_RWP_MAX` sets a warning's threshold and keeps the
+  maintainer's approval of 2026-10-21, untouched by a label.
+
+  *Measured* (`[dev]`, macOS arm64, Python 3.12, machine load 60-80 from other runners).
+  The touched tests on the final tree, 18 files including the matrix, docs-consistency,
+  skill, manual, audit, GUI-dist and compare guards, at `-n 4 --dist loadgroup -m "not
+  slow"`: 1986 passed, 1 skipped. Vitest `peaks.test.ts`: 25 passed. Ruff clean; Vale as CI
+  runs it, 0 errors (no warning on a line this branch wrote); `tests.reader_output` exit 0.
+  The branch adds no test (one rename). The fast suite did not run locally: another runner
+  held the machine's suite lock, so CI's fast matrix carries the count.
 
   Next: the rebuild above, then close the WP. Its other tasks are done.
 
