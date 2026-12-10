@@ -8,6 +8,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import time
 import tomllib
 import warnings
@@ -614,6 +615,11 @@ class _StageHold:
     movement_slack: bool = False
     #: ``StageResult.rwp`` (WP-1334), the same frozen model at the same answer
     rwp: float | None = None
+    #: the ``(y_calc, y_bkg)`` that :attr:`rwp` was read from: the stage's
+    #: frozen model evaluated once at its answer.  The history node's metrics
+    #: and the answer's ``FROZEN_COMPILE_STALE`` χ² read these rather than
+    #: evaluate the same model at the same values again (WP-2354, C2)
+    curves: tuple[np.ndarray, np.ndarray] | None = None
     #: the Pawley overlap groups and off-data columns at the stage's start
     #: (``forward.pawley_layout_at``), which ``_run_stage`` compares with
     #: the answer's.  ``None`` outside Pawley mode and on a stage a later
@@ -3401,8 +3407,12 @@ class Refinement:
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
                 table: ParameterTable, outcome, diagnostics,
                 held_scales: set[int] | None = None,
-                window_loss: float | None = None) -> str:
-        y_calc, y_bkg = model.evaluate_with_background(table.decode(outcome.theta))
+                window_loss: float | None = None,
+                curves: tuple[np.ndarray, np.ndarray] | None = None) -> str:
+        # ``curves``: the stage's own evaluation at this answer
+        # (``_StageHold.curves``), never a second one (WP-2354, C2)
+        y_calc, y_bkg = (curves if curves is not None else
+                         model.evaluate_with_background(table.decode(outcome.theta)))
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
                                    n_free=len(table.free_paths) + _pawley_n(model),
                                    y_background=y_bkg)
@@ -3876,8 +3886,17 @@ class Refinement:
             check_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
-        mode = mode or self._mode
-        table = self._working_table()
+        return self._table_rows(self._working_table(), mode or self._mode, esd)
+
+    def _table_rows(self, table: ParameterTable, mode: Mode,
+                    esd: dict[str, float]) -> list[ParameterRow]:
+        """``table`` as :meth:`parameters` lists it, every row's
+        ``held_because`` answered.  The restore in :meth:`_prepare_table`
+        reads the same rows to say why it declined a path (WP-2357), so the
+        warning and the listing cannot give two reasons for one row.  The
+        restore answers under the carried ``_mode``: a listing asked with
+        ``parameters(mode=...)`` can differ from it only where ``mode_fixed``
+        outranks a reason (a rigid body's rows)."""
         # Whether a wavelength could be freed depends on the cell's *current*
         # state, so it is read here rather than stored on the entry.
         blocked = (table._wavelength_paths()
@@ -5690,11 +5709,11 @@ class Refinement:
         self._declare_variables(table)
         table.set_vary(["*"], False)
         # before the free set, not after: a tied entry never matches set_vary,
-        # so restoring first would report every tied path as "no longer exists"
+        # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
         # and before it for the same reason: a held entry does not match
         # set_vary either, so a hold declared over a path that was free at the
-        # time would otherwise be reported as a vanished parameter
+        # time would otherwise be reported as a declined parameter
         self._apply_holds(table)
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
@@ -5708,14 +5727,31 @@ class Refinement:
                      and table.held_by(p) is None]
             hits = set(table.set_vary(asked, True)) if asked else set()
             missing = [p for p in asked if p not in hits]
-            if missing:
-                # set_vary reports no hits for a path that no longer exists
-                # (e.g. a phase was removed); dropping it silently would lose
-                # refinement state without a trace.
+            # set_vary reports no hits for two different things, and dropping
+            # either silently would lose refinement state without a trace.  A
+            # path the model no longer has (a phase was removed) has vanished.
+            # A path it still has was *declined*: tied or locked by a later
+            # edit, or λ beside a free cell (``ParameterTable._cell_is_free``).
+            # Calling the second kind vanished told a caller that λ did not
+            # exist (WP-2357), so each is said as what it is.
+            known = {e.path for e in table.entries}
+            vanished = [p for p in missing if p not in known]
+            declined = [p for p in missing if p in known]
+            if vanished:
                 warnings.warn(
-                    f"{len(missing)} restored parameter path(s) no longer exist "
-                    f"and were dropped: {missing[:5]}"
-                    f"{'…' if len(missing) > 5 else ''}",
+                    f"{len(vanished)} restored parameter path(s) no longer exist "
+                    f"and were dropped: {vanished[:5]}"
+                    f"{'…' if len(vanished) > 5 else ''}",
+                    UserWarning, stacklevel=3)
+            if declined:
+                why = {r.path: r.held_because
+                       for r in self._table_rows(table, self._mode, {})}
+                said = "; ".join(f"{p} ({why.get(p) or 'declined by the table'})"
+                                 for p in declined[:5])
+                warnings.warn(
+                    f"{len(declined)} restored parameter path(s) are in this "
+                    f"model but cannot be freed in it, and stay fixed: {said}"
+                    f"{'…' if len(declined) > 5 else ''}",
                     UserWarning, stacklevel=3)
         return table
 
@@ -6587,19 +6623,23 @@ class Refinement:
                              scan_exchangeability=stage_index == n_stages)
         # what the frozen windows drop at the answer, against windows sized
         # there (WP-2047): after the collapse and the Le Bail update, so it
-        # reads the answer the stage hands on
-        loss = window_loss(model, table.decode(outcome.theta))
+        # reads the answer the stage hands on.  The frozen Bragg curve is
+        # computed once, for the loss and the stage's Rwp below (WP-2354, C2)
+        answer = table.decode(outcome.theta)
+        y_bragg = model.bragg_component(answer)
+        loss = window_loss(model, answer, frozen=y_bragg)
         # a real number, not the raw least-squares cost, measured on the
         # stage's own frozen model at its answer: ``StageResult.rwp`` and the
         # ``stage_end`` event's ``rwp`` are this one number (WP-1334).  One
-        # forward evaluation, not a fit, the same pattern _record uses for a
-        # history node's metrics.  Paid on every stage since the field, where
+        # forward evaluation, not a fit, whose curves the history node's
+        # metrics read too (``_StageHold.curves``, WP-2354 C2).  Paid on every
+        # stage since the field, where
         # it was paid only when a caller asked for events: a recorded fit
         # always did, so the new charge falls on ``telemetry=False`` trials.
         # A declared peak is in the model the stage fitted, and
         # leaving it out made every stage Rwp that of a model with the peaks
         # deleted (#441); evaluate_with_background keeps evaluate()'s sum.
-        y_stage, y_bkg = model.evaluate_with_background(table.decode(outcome.theta))
+        y_stage, y_bkg = model.evaluate_with_background(answer, bragg=y_bragg)
         stage_rwp = compute_statistics(
             model.y_obs, y_stage, model.sigma,
             n_free=len(table.free_paths) + _pawley_n(model),
@@ -6623,7 +6663,8 @@ class Refinement:
             # Le Bail and Pawley read the screen alone, which the result
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
-            window_loss=loss, rwp=stage_rwp, lebail_run=lebail_run,
+            window_loss=loss, rwp=stage_rwp, curves=(y_stage, y_bkg),
+            lebail_run=lebail_run,
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
@@ -7184,7 +7225,8 @@ class Refinement:
 
             try:
                 (model, outcome, guard, stage_results, diagnostics,
-                 answer_runaway, answer_significance, origins) = self._run_plan(
+                 answer_runaway, answer_significance, origins,
+                 answer_curves) = self._run_plan(
                     plan, data, mode, table, two_theta_limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
                     stage_reports=stage_reports)
@@ -7202,9 +7244,10 @@ class Refinement:
             self._record_free_paths(table)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
-            model, recompiled = self._final_compile(
+            model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, two_theta_limits,
-                plan.run_stages()[-1], plan.stage_window_tols()[-1])
+                plan.run_stages()[-1], plan.stage_window_tols()[-1],
+                frozen=answer_curves)
             diagnostics.extend(recompiled)
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -7251,7 +7294,7 @@ class Refinement:
                 declared_wavelengths=declared_wavelengths,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
-                phase_support_sigma=plan.phase_support_sigma)
+                phase_support_sigma=plan.phase_support_sigma, curves=curves)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -7317,7 +7360,7 @@ class Refinement:
         """The stage loop of :meth:`fit`, split out so cancellation has one exit.
 
         Returns ``(model, outcome, guard, stage_results, diagnostics,
-        answer_runaway, answer_significance, origins)``; raises
+        answer_runaway, answer_significance, origins, answer_curves)``; raises
         :class:`RefinementCancelled` with the completed stages attached.  The guard returned is the **last** stage's,
         for the same reason :func:`_constraint_diagnostics` reads only that
         stage: earlier stages measured an intermediate state, and it is the
@@ -7330,6 +7373,9 @@ class Refinement:
         decided on, which ``PHASE_UNCONSTRAINED`` quotes.  ``origins`` is
         ``(stage name, _StageHold.origin)`` per stage, the origin restraint
         each ran with (WP-1912), which ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
+        ``answer_curves`` is that stage's ``_StageHold.curves``, its frozen
+        model at the answer, which :meth:`_final_compile` reads rather than
+        evaluates again (WP-2354, C2).
 
         ``stage_reports`` appends one :class:`~rietx.report.StageReport` per
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
@@ -7406,6 +7452,8 @@ class Refinement:
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
         answer_significance = None
+        #: the last stage's ``_StageHold.curves`` (WP-2354, C2)
+        answer_curves = None
         #: the moment's rung at the first stage that moved it with every
         #: magnetic width still at its off state (WP-1343)
         moment_off_state: dict[str, tuple[float, float | None]] = {}
@@ -7486,6 +7534,7 @@ class Refinement:
             # reset is re-measured by every later one (staging is cumulative)
             answer_runaway = [] if runaway_diag is None else [runaway_diag]
             answer_significance = hold.significance
+            answer_curves = hold.curves
             origins.append((stage.name, hold.origin))
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -7537,7 +7586,8 @@ class Refinement:
                 t_report = time.perf_counter()
                 self.stage_reports_.append(self._stage_report(
                     stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance))
+                    stage_record, significance=hold.significance,
+                    curves=hold.curves))
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
@@ -7572,7 +7622,7 @@ class Refinement:
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
                 ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
-                    window_loss=stage_results[-1].window_loss)
+                    window_loss=stage_results[-1].window_loss, curves=hold.curves)
         diagnostics.extend(restated.values())
         # the converged vector's own findings, and nothing earlier: the same
         # ``guard`` object ``_build_result`` projects ``at_bound`` from
@@ -7585,13 +7635,15 @@ class Refinement:
             diagnostics.extend(_moved_moment_diagnostics(
                 name, moment_off_state, rung, widths))
         return (model, outcome, guard, stage_results, diagnostics,
-                answer_runaway, answer_significance, origins)
+                answer_runaway, answer_significance, origins, answer_curves)
 
     def _final_compile(self, model: CompiledModel, table: ParameterTable,
                        outcome, data: PatternData, mode: Mode,
                        two_theta_limits, stage: Stage,
-                       window_area_tol: float | None = None,
-                       ) -> tuple[CompiledModel, list[Diagnostic]]:
+                       window_area_tol: float | None = None, *,
+                       frozen: tuple[np.ndarray, np.ndarray] | None = None,
+                       ) -> tuple[CompiledModel, list[Diagnostic],
+                                  tuple[np.ndarray, np.ndarray] | None]:
         """A compile at the values a result returns, for the result (#272).
 
         A stage's compile froze its windows and FCJ node counts at the values
@@ -7628,11 +7680,19 @@ class Refinement:
         coordinates a fresh compile would count at another multiplicity: this
         compile keeps the solve's orbit split, so the gap is never one of
         composition (WP-2052).
+
+        Each model is evaluated at the answer once (WP-2354, C2).  ``frozen``
+        is the last stage's own ``(y_calc, y_bkg)`` there
+        (``_StageHold.curves``), read for the frozen χ² in place of a second
+        evaluation; the third element returned is the reported model's
+        ``(y_calc, y_bkg)``, which :func:`_build_result` reads.  A Pawley model
+        is the frozen one, so its curves are ``frozen``.  ``None`` in, and
+        the model is evaluated here as before.
         """
         if model.pawley is not None:
             # the block's esds live on the solved model, and a fresh compile
             # would reseed it: a Pawley phase beside Rietveld ones too (WP-2321)
-            return model, []
+            return model, [], frozen
         fresh = _compile_for(
             self.structure, self.instrument, data, mode=mode,
             limits=two_theta_limits,
@@ -7665,19 +7725,22 @@ class Refinement:
         if mode == "lebail":
             _carry_lebail(model, fresh)
         values = table.decode(outcome.theta)
+        y_frozen = model.evaluate(values) if frozen is None else frozen[0]
+        curves = fresh.evaluate_with_background(values)
         chi2_frozen = float(np.sum(
-            ((model.y_obs - model.evaluate(values)) / model.sigma) ** 2))
+            ((model.y_obs - y_frozen) / model.sigma) ** 2))
         chi2_fresh = float(np.sum(
-            ((fresh.y_obs - fresh.evaluate(values)) / fresh.sigma) ** 2))
+            ((fresh.y_obs - curves[0]) / fresh.sigma) ** 2))
         # read off the compile the result is measured on (WP-2052)
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
-        return fresh, kept + _frozen_compile_diagnostics(chi2_frozen, chi2_fresh)
+        return (fresh, kept + _frozen_compile_diagnostics(chi2_frozen, chi2_fresh),
+                curves)
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
-                      guard, stage_diagnostics, *, significance=None
-                      ) -> StageReport:
+                      guard, stage_diagnostics, *, significance=None,
+                      curves=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -7694,6 +7757,9 @@ class Refinement:
         **The diagnostics are this stage's**, not the run's accumulated list:
         a rung describes a state, and a guard that fired two stages ago is
         already carried on the result the caller gets back.
+
+        ``curves`` is the stage's own evaluation at its answer
+        (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
         """
         from .report import build_report
 
@@ -7708,7 +7774,8 @@ class Refinement:
             mu_r_skipped=self._mu_r_skipped, guard=guard,
             max_shift_over_esd=outcome.max_shift_over_esd,
             significance=significance,
-            phase_support_sigma=plan.phase_support_sigma, with_geometry=False)
+            phase_support_sigma=plan.phase_support_sigma, with_geometry=False,
+            curves=curves)
         # the stage's own covariance, so a moment pair on a discarded
         # direction folds here as it does in ``report()`` (WP-2230)
         covariance = (result, table, outcome.theta, outcome.stderr_internal,
@@ -7957,12 +8024,13 @@ class Refinement:
                                         if _is_tof(model) else None),
                 ), model, table, outcome, diagnostics,
                     held_scales=_held_scale_phases(stage_result),
-                    window_loss=stage_result.window_loss)
+                    window_loss=stage_result.window_loss, curves=hold.curves)
 
             # after the node, which keeps its as-optimised metrics: the result
             # is measured on a compile at the values it returns (#272)
-            model, recompiled = self._final_compile(
-                model, table, outcome, data, mode, ttl, stage, window_area_tol)
+            model, recompiled, curves = self._final_compile(
+                model, table, outcome, data, mode, ttl, stage, window_area_tol,
+                frozen=hold.curves)
             diagnostics = diagnostics + recompiled
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -7979,7 +8047,7 @@ class Refinement:
                 guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                 declared_wavelengths=declared_wavelengths,
                 significance=hold.significance,
-                phase_support_sigma=phase_support_sigma)
+                phase_support_sigma=phase_support_sigma, curves=curves)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -8303,7 +8371,7 @@ class Refinement:
         lines += _stage_lines(result.stages, result.statistics.max_shift_over_esd)
         lines += _diagnostic_lines(result.diagnostics, deliverable, levels=levels)
         lines += self._report_stop_condition_lines(report)
-        lines.append(self._next_parameter_line())
+        lines += self._held_parameter_lines()
         if deliverable is not None:
             lines += self._deliverable_lines(deliverable, report)
         lines += self._protocol_lines()
@@ -8337,13 +8405,18 @@ class Refinement:
             lines.append(f"    serial correlation (DW): {stats.durbin_watson:.2f}{note}")
         return lines
 
-    def _next_parameter_line(self) -> str:
+    def _held_parameter_lines(self) -> list[str]:
         """Section 2c: the third stop condition — is anything left to free?
 
-        Answered in **ΔBIC**, not in the Δχ² that ranks: §4's rule is that a
-        powder pattern's channel count blesses improvements that are
-        physically inert, so "the leverage does not pay for the parameter" is
-        the sentence a caller stops on (WP-1305 b).
+        A **count**, never a name (ruled by Yue, 2026-12-09, WP-2350): the
+        probe is arithmetic over parameters the model already has, and whether
+        one means anything for the specimen is the caller's to judge.  On
+        corundum its leader is the two occupancies of a stoichiometric
+        standard.  Each listed parameter is counted on its own ΔBIC, so a tie
+        whose joint charge is refused still counts the members that pay alone.
+        One strongly correlated with the free set is left out and reported
+        beside the count: its predicted gain is its own, and its value would be
+        poorly determined.
 
         The probe runs on the channels the last fit *ran on*, rebuilt from the
         compiled model — the same σ (a lookup, never a re-derivation), the same
@@ -8363,32 +8436,18 @@ class Refinement:
             intensity=model.y_obs.tolist(), sigma=model.sigma.tolist(),
             intensity_basis=(model.intensity_basis if _is_tof(model)
                              else None))
-        s = self.suggest(data)
-        if not s.groups:
-            return (f"  next: nothing to free — no held parameter clears the "
-                    f"noise floor ({s.n_evaluated} evaluated)")
-        top = s.groups[0]
-        what = (top.members[0].path if top.resolved
-                else "|".join(pc.path for pc in top.members) + " (a tie)")
-        # the count the ΔBIC was charged at, said where the verdict is read
-        # (WP-1417): N/f², not the raw channel count, since #270
-        at = ("" if s.n_effective is None
-              else f" at N_eff {s.n_effective:.0f}")
-        if top.delta_bic > 0.0:
-            return (f"  next: free {what}, predicted ΔBIC {top.delta_bic:+.1f}"
-                    f"{at} (Δχ² {top.gain:.4g})")
-        # The groups are ranked by Δχ², and ΔBIC charges k·ln N — so a
-        # multi-member tie can lead the ranking and still be refused while a
-        # single-member group below it is admitted.  "The leader is refused"
-        # is what this line can say; "nothing is admitted" would be a claim
-        # about the whole list that only the leader was tested for.
-        admits = next((g for g in s.groups if g.delta_bic > 0.0), None)
-        tail = ("" if admits is None else
-                f"; {admits.members[0].path} ranks lower on Δχ² "
-                f"{admits.gain:.4g} and ΔBIC does admit it "
-                f"({admits.delta_bic:+.1f})")
-        return (f"  next: {what} leads on Δχ² {top.gain:.4g} and ΔBIC "
-                f"refuses it ({top.delta_bic:+.1f}{at}){tail}")
+        s = self.suggest(data, top_n=sys.maxsize)
+        listed = [pc for g in s.groups for pc in g.members]
+        n = sum(pc.delta_bic > 0.0 for pc in listed)
+        tied = (f"; {len(s.non_separable)} more left out, strongly correlated with the free ones"
+                if s.non_separable else "")
+        head = (f"  fixed parameters to consider: {n or 'none'} of "
+                f"{s.n_evaluated} by predicted ΔBIC, each freed alone{tied}")
+        if n == 0:
+            return [head, "    this says nothing about a phase or an effect "
+                          "missing from the model"]
+        return [head, "    free one only if it means something physically for "
+                      "this specimen; ref.suggest(data) ranks them"]
 
     def _deliverable_lines(self, deliverable: str, report) -> list[str]:
         """Section 3: §4b's deciding rows for one declared purpose only."""
@@ -9180,7 +9239,11 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                     f"the physical cone.{finding.detail}",
             suggestion="Under solver='trf', refit with the default LM "
                        "driver, which holds σ²(M) ≥ 0 at every reflection, "
-                       "in a joint fit too. That makes the coefficients "
+                       "in a joint fit too. It holds the cone only from a "
+                       "start inside it. Under LM, this finding means a stage "
+                       "started the block outside, so restart it from inside. "
+                       "Either refit "
+                       "makes the coefficients "
                        "admissible, not measured, so compare a few starts "
                        "(StephensStrain.isotropic at different "
                        "microstrains). Do not report the S_HKL as measured. "
@@ -9210,7 +9273,8 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                     "zero.",
             suggestion="Lower the order, or hold the highest-order terms. "
                        "Under solver='trf' switch to the default LM driver, "
-                       "which holds P positive at the reflections.",
+                       "which holds P positive at the reflections from a "
+                       "start where it is positive there.",
         ))
     for finding in guard.unsupported_resolution:
         msg = str(finding)
@@ -10067,7 +10131,9 @@ def _parent_strain_held_diagnostics(stage_results: list[StageResult],
     return out
 
 
-def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
+def _instrument_width_held_diagnostics(stage_results: list[StageResult],
+                                       n_patterns: int | None = None
+                                       ) -> list[Diagnostic]:
     """``INSTRUMENT_WIDTH_HELD`` — the answer's specimen widths are what a held
     instrument width leaves (WP-2225, ruled by the maintainer 2026-11-20).
 
@@ -10090,7 +10156,12 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
     finding per fit.  ``where`` is the held instrument widths, then the
     specimen widths beside them; ``value`` the count of held instrument
     widths.  The message names a width term by its letter (U, X, Y) and any
-    other column, such as a ``vars.`` one, by its path.  Each held
+    other column, such as a ``vars.`` one, by its path.  A joint fit's
+    per-pattern copies of one term are one name with their patterns, in the
+    joint fit's pattern-list wording ("X in every pattern", "X in patterns
+    0, 2", capped at ten), since a default joint fit holds one copy per
+    pattern; ``n_patterns`` is the joint fit's, for "every".  A specimen width
+    beside it is named bare, and ``where`` carries every row.  Each held
     width is named with the latest stage whose ``freed`` lists it, which is
     the stage whose value it keeps, or whose ``seeded`` lists it, since a stage
     seeds a floored width before the hold reads it; or its start where none
@@ -10119,25 +10190,56 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
                 return f"stage {sr.name!r} seeded"
         return "the fit started from"
 
-    def term(path: str) -> str:
+    def letter(bare: str) -> str:
         # instrument.profile.u reads as U; a vars. column keeps its path
-        head, _, letter = path.rpartition(".")
-        return letter.upper() if head == "instrument.profile" else path
+        head, _, tail = bare.rpartition(".")
+        return tail.upper() if head == "instrument.profile" else bare
+
+    def owner(path: str) -> int | None:
+        # a joint fit's pattern.<h>. row; a shared or single-fit row has none
+        return None if _unscoped(path) == path else int(path.split(".", 2)[1])
+
+    def in_patterns(hs: list[int]) -> str:
+        # the joint fit's pattern-list wording, capped at ten (WP-2028)
+        if not hs:
+            return ""
+        if n_patterns is not None and n_patterns > 1 and len(hs) == n_patterns:
+            return " in every pattern"
+        shown = ", ".join(str(h) for h in hs[:10])
+        more = f" and {len(hs) - 10} more" if len(hs) > 10 else ""
+        return f" in pattern{'' if len(hs) == 1 else 's'} {shown}{more}"
+
+    def grouped(paths: list[str]) -> dict[str, list[int]]:
+        # one entry per term, with the patterns whose own copy it is
+        out: dict[str, list[int]] = {}
+        for path in paths:
+            hs = out.setdefault(_unscoped(path), [])
+            if owner(path) is not None:
+                hs.append(owner(path))
+        return out
+
+    def names(paths: list[str]) -> list[str]:
+        return [letter(bare) + in_patterns(sorted(hs))
+                for bare, hs in grouped(paths).items()]
 
     by_source: dict[str, list[str]] = {}
     for path in held:
-        by_source.setdefault(source(path), []).append(term(path))
+        by_source.setdefault(source(path), []).append(path)
     n = len(held)
     if len(by_source) == 1:
         kept = (f"The held value{' is the one' if n == 1 else 's are the ones'} "
                 f"{next(iter(by_source))}")
     else:
         kept = "The held values are " + "; ".join(
-            f"the ones {phrase} for {' and '.join(names)}"
-            for phrase, names in by_source.items())
-    terms = [term(path) for path in held]
-    named = terms[0] if n == 1 else f"{', '.join(terms[:-1])} and {terms[-1]}"
-    pairs = "; ".join(f"{term(path)} with {', '.join(beside[path])}" for path in held)
+            f"the ones {phrase} for {' and '.join(names(paths))}"
+            for phrase, paths in by_source.items())
+    terms = names(held)
+    named = terms[0] if len(terms) == 1 else f"{', '.join(terms[:-1])} and {terms[-1]}"
+    pairs = "; ".join(
+        f"{name} with " + ", ".join(dict.fromkeys(
+            _unscoped(t) for path in held if _unscoped(path) == bare
+            for t in beside[path]))
+        for name, bare in zip(terms, grouped(held), strict=True))
     return [Diagnostic(
         level="warning", code="INSTRUMENT_WIDTH_HELD",
         where=held + specimen, value=float(n),
@@ -10508,20 +10610,29 @@ def _fixed_literal_diagnostics(stages, table: ParameterTable, user_ties, *,
 _SITE_GLOB = re.compile(r"^(phases\.\d+\.(?:atoms\.\d+|cell))\.")
 
 
-def _frees_for_request(entry, turn_on, user_ties) -> bool:
+def _frees_for_request(entry, turn_on, user_ties, name_of=None) -> bool:
     """Whether a request naming ``entry`` gets a parameter that can move.
 
     The other side of :func:`_fixed_literal_diagnostics`' test, asked of one
     row: a locked row never does, a free or held row does (a hold has its own
     report, ``HOLD_BLOCKED_PLAN``), and so does a row the caller tied.  A
     symmetry tie does only when the same request frees every source it follows.
+    ``name_of`` is a joint fit's second name for a row, which a glob may match
+    instead (:func:`_fixed_literal_diagnostics`' ``canonical``).
     """
     if entry.locked:
         return False
     if entry.tie is None or entry.path in user_ties:
         return True
-    return all(any(fnmatch.fnmatchcase(src, g) for g in turn_on)
+    return all(any(_glob_hits(src, g, name_of) for g in turn_on)
                for src, _ in entry.tie.terms)
+
+
+def _glob_hits(path: str, glob: str, name_of=None) -> bool:
+    """Does ``glob`` match ``path`` by either name ``set_vary`` reads?  A
+    single fit's row has one; a joint fit's has its ``name_of`` too."""
+    return (fnmatch.fnmatchcase(path, glob)
+            or (name_of is not None and fnmatch.fnmatchcase(name_of(path), glob)))
 
 
 def _reaches_displacement(glob: str, site: str) -> bool:
@@ -10531,6 +10642,7 @@ def _reaches_displacement(glob: str, site: str) -> bool:
 
 
 def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
+                           canonical=None,
                            subject: str | None = None) -> list[Diagnostic]:
     """``STAGE_PATH_NOT_FREE`` — a glob that names one site and frees nothing.
 
@@ -10567,32 +10679,65 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
     per glob naming its stages.  ``where`` is the glob, as
     ``STAGE_PATH_UNKNOWN``'s is the missing path, since no row carries it.
     ``subject`` is that function's, for :meth:`Refinement.set_vary`.
+
+    ``canonical`` is a joint fit's, as :func:`_fixed_literal_diagnostics`
+    takes it (WP-2028): a glob matches a row by either name, a
+    ``pattern.<h>.``-scoped glob names its site by the rest, and the caller
+    passes only the globs that address this table's pattern.  The message
+    spells a row the way the glob addresses it: a per-pattern row under the
+    glob's own ``pattern.<seg>.`` scope, and any other bare, which is the
+    name that matches it in every pattern.
     """
+    name_of = canonical or (lambda p: p)
+
+    def spell(path: str, glob: str) -> str:
+        if canonical is None or name_of(path) == path or bare(glob) == glob:
+            return path
+        return glob[: len(glob) - len(bare(glob))] + path
+
+    def spell_prefix(prefix: str, glob: str) -> str:
+        # a fix's glob is per pattern when the rows it frees are, whatever
+        # the site's own path reads as (per_pattern=["…dof.*"] splits them)
+        first = next((e.path for e in entries if e.path.startswith(prefix)), None)
+        if first is None:
+            return prefix
+        return spell(first, glob)[: -len(first)] + prefix
+
+    def bare(glob: str) -> str:
+        # the site a joint fit's scoped glob names, read past its scope
+        if canonical is not None and glob.startswith("pattern.") and glob.count(".") >= 2:
+            return glob.split(".", 2)[2]
+        return glob
+
+    def hits(path: str, glob: str) -> bool:
+        return _glob_hits(path, glob, canonical)
+
     entries = table.entries
     asked: dict[str, list[str]] = {}
     for stage in stages:
         for glob in stage.turn_on:
-            m = _SITE_GLOB.match(glob)
+            m = _SITE_GLOB.match(bare(glob))
             if m is None or is_literal_path(glob):
                 continue
             site = m.group(1)
             rows = [e for e in entries if e.path.startswith(f"{site}.")]
-            if not rows or any(fnmatch.fnmatchcase(e.path, glob)
-                               and _frees_for_request(e, stage.turn_on, user_ties)
+            if not rows or any(hits(e.path, glob)
+                               and _frees_for_request(e, stage.turn_on, user_ties,
+                                                      canonical)
                                for e in rows):
                 continue
-            if (_reaches_displacement(glob, site) and any(
+            if (_reaches_displacement(bare(glob), site) and any(
                     _reaches_displacement(e.path, site)
-                    and any(fnmatch.fnmatchcase(e.path, g) for g in stage.turn_on)
-                    and _frees_for_request(e, stage.turn_on, user_ties)
+                    and any(hits(e.path, g) for g in stage.turn_on)
+                    and _frees_for_request(e, stage.turn_on, user_ties, canonical)
                     for e in rows)):
                 # ``biso`` and ``adp.*`` are one displacement asked two ways:
                 # the shipped stages name both, so either answers it
                 continue
             if site.endswith(".cell") and any(
                     e.path.startswith(f"{site.removesuffix('.cell')}.parent_cell.cell.")
-                    and any(fnmatch.fnmatchcase(e.path, g) for g in stage.turn_on)
-                    and _frees_for_request(e, stage.turn_on, user_ties)
+                    and any(hits(e.path, g) for g in stage.turn_on)
+                    and _frees_for_request(e, stage.turn_on, user_ties, canonical)
                     for e in entries):
                 # a parent-cell phase's cell asked both ways: the parent's
                 # edges the stage frees are the cell the child's glob meant
@@ -10606,8 +10751,8 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
     out = []
     for glob, names in asked.items():
         which = subject or _stage_list(names)
-        site = _SITE_GLOB.match(glob).group(1)
-        matched = [e.path for e in entries if fnmatch.fnmatchcase(e.path, glob)]
+        site = _SITE_GLOB.match(bare(glob)).group(1)
+        matched = [spell(e.path, glob) for e in entries if hits(e.path, glob)]
         if site.endswith(".cell"):
             ip = int(site.split(".")[1])
             what = (f"matches only rows the model fixes or ties "
@@ -10617,8 +10762,8 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
                          for e in entries)
             why = (f" Phase {ip}'s cell is stated through its parent, so its "
                    "own cell rows are derived and never free." if parent else "")
-            fix = (f"Free phases.{ip}.parent_cell.cell.* (the parent's edges) "
-                   "instead." if parent else
+            fix = (f"Free {spell_prefix(f'phases.{ip}.parent_cell.cell.', glob)}* "
+                   "(the parent's edges) instead." if parent else
                    "Read held_because for these rows in ref.parameters().")
             out.append(Diagnostic(
                 level="warning", code="STAGE_PATH_NOT_FREE",
@@ -10626,10 +10771,12 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
                          f"which {what}, so nothing was freed for it.{why}"),
                 where=[glob], suggestion=fix))
             continue
-        dofs = [e.path for e in entries if e.path.startswith(f"{site}.dof.")]
+        dofs = [spell(e.path, glob) for e in entries
+                if e.path.startswith(f"{site}.dof.")]
         coords = [by_path.get(f"{site}.{axis}") for axis in "xyz"]
-        reaches = any(fnmatch.fnmatchcase(f"{site}.{tail}", glob)
+        reaches = any(fnmatch.fnmatchcase(f"{site}.{tail}", bare(glob))
                       for tail in ("x", "y", "z", "dof.0"))
+        spelled = spell_prefix(f"{site}.dof.", glob).removesuffix(".dof.")
         what = (f"matches only rows the model fixes or ties ({', '.join(matched)})"
                 if matched else "matches no parameter")
         why, fix = "", None
@@ -10642,7 +10789,7 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
             why = (f" Every coordinate of {site} is fixed by its site symmetry, "
                    "so the site has no dof rows.")
         elif reaches and dofs:
-            fix = f"Free {site}.dof.* ({', '.join(dofs)}) instead."
+            fix = f"Free {spelled}.dof.* ({', '.join(dofs)}) instead."
         elif matched:
             fix = "Read held_because for these rows in ref.parameters()."
         else:
@@ -11381,10 +11528,17 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                   held_scales: set[int] | None = None,
                   with_geometry: bool = True,
+                  curves: tuple[np.ndarray, np.ndarray] | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
-    y_calc = model.evaluate(values)
-    y_bkg = model.background(values)
+    # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
+    # evaluated by the caller (``Refinement._final_compile``), never a second
+    # evaluation (WP-2354, C2)
+    if curves is None:
+        y_calc = model.evaluate(values)
+        y_bkg = model.background(values)
+    else:
+        y_calc, y_bkg = curves
     stats = compute_statistics(model.y_obs, y_calc, model.sigma,
                                n_free=len(table.free_paths) + _pawley_n(model),
                                y_background=y_bkg)
@@ -14295,7 +14449,8 @@ def _rigid_body_unsupported(table: ParameterTable, esds: Mapping[str, float],
 
     The suggestion never steers into ``RIGID_BODY_PARTIAL_TURN`` (WP-1805):
     where holding just the blind DOFs would leave two free turn directions of
-    three, it names the body's whole rotation to hold with them, asking
+    three, it names the body's whole rotation to hold with them (every free
+    column reaching it, another body's too where the turn is shared), asking
     :meth:`~rietx.params.vector.ParameterTable.free_turn_directions` what the
     hold would leave.
     """
@@ -14335,11 +14490,20 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     Holding the blind DOFs alone, unless that leaves the body's turn free in
     some of its directions but neither one nor all, the shape a stage refuses
     (``ParameterTable.refuse_partial_turns``); then the whole turn with them.
+    The whole turn is every free column reaching the body's rotation rows: a
+    turn shared with another body (``RIGID_BODY_SHARED_TURN``, WP-2114) may be
+    carried by that body's DOFs, which the body's own ``rotation.*`` glob
+    would not hold.
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
     if free in (0, 1, k):
         return f"Hold them ({verb}.hold) and refit."
-    return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
+    own = f"{bbase}.rotation."
+    turn = [c for c, reach in table.column_reach().items()
+            if any(p.startswith(own) for p in reach)]
+    whole = (f"{bbase}.rotation.*" if all(c.startswith(own) for c in turn)
+             else ", ".join(turn))
+    return (f"Hold them and the body's whole turn ({whole}) with "
             f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "
             "(RIGID_BODY_PARTIAL_TURN).")

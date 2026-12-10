@@ -938,7 +938,7 @@ def test_a_typed_cell_takes_only_what_the_symmetry_leaves_free(blank, tmp_path,
     layers down by ``ParameterTable`` (WP-1206, WP-1014's coordinate-DOF rule).
     """
     session, client = blank
-    # SRM 676a corundum, from tests/data/README.md's cell anchor
+    # corundum, near SRM 676a's certified cell (tests/data/README.md)
     cell = {"a": 4.759091, "c": 12.991779}
     status, payload = client.post("/api/project/new", {
         "path": str(tmp_path / "corundum.rex"), "pattern": str(pattern_file),
@@ -1852,8 +1852,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real

@@ -154,8 +154,9 @@ a_m \sum_{n \neq m} a_n = b_m,
 {source}`rietx.model.origin.centroid_coefficients`
 
 with $b_m$ the curvature of the data rows when site $m$ moves alone along the
-floating directions, measured once per stage by central difference
-(`rietx.model.origin.site_curvatures`), and the system solved by the
+floating directions, built once per stage from the analytic coordinate
+columns (`rietx.model.origin.site_curvatures`; by central difference where a
+moment rides on the site), and the system solved by the
 paper's (A6) iteration. These weights make the restrained normal matrix as
 nearly diagonal as it can be along the floating directions (the paper's
 equation 20). Each coordinate then keeps an esd that can be quoted without its
@@ -442,6 +443,18 @@ at each commit, and two small turns about different axes compose into a third
 that the two free directions do not carry, so the re-chart after the solve
 misses the fresh solve by about 2.6 % of an esd. None, one, or all three
 directions are exact, and a turn tied to one axis counts as one.
+
+`RIGID_BODY_SHARED_TURN` refuses the same failure across bodies. A rotation DOF
+may be tied to another body's rotation DOF. Each body composes its own turn at
+the commit. After it, the tie relates turns about the two new orientations.
+Two shapes keep the same family of poses. In the first, every body turns about
+one axis, where composing is addition. In the second, every body takes one
+turn, each rotation DOF tied at scale 1. A stage refuses every other tie.
+After a 10° turn the re-charted esds missed a fresh solve by 1.5 % at a scale
+of 2, and by up to 13 % for an improper map. A tie mapping one turn onto the
+other by a proper rotation keeps the family too, and is refused with the rest:
+telling a rotation from a near-rotation would need a rounding bound on the
+tie's coefficients.
 
 A named-bond torsion turns a declared set of the body's atoms by an angle
 $\varphi$ about the line through two other body atoms, before the pose, in

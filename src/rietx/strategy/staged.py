@@ -1108,9 +1108,12 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "parameter stays fixed."),
         modes=("rietveld",),
         when_to_use=(
-            "The first fit of a known structure. Return to it whenever a "
-            "structural refinement has gone wrong, because it converges the "
-            "parameters everything else depends on."),
+            "A known structure after a Pawley fit of the same data has set "
+            "the profile. Hold that profile with `Refinement.hold`, or this "
+            "plan frees its widths and zero shift again. On a calibrated "
+            "instrument, use `lab_sample_refine` instead. Return to this plan "
+            "whenever a structural refinement has gone wrong, because it "
+            "converges the parameters everything else depends on."),
     ),
     "mccusker_structural": PlanInfo(
         title="Standard + structure",
@@ -1124,7 +1127,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
         modes=("rietveld",),
         when_to_use=(
             "A structure worth refining against data good enough to carry it. "
-            "Run the profile-only plan first if the fit is not already close."),
+            "Set and hold the profile first, as for `mccusker_default`."),
     ),
     "magnetic_structural": PlanInfo(
         title="Standard + structure + magnetic moments",

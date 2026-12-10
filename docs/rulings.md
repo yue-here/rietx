@@ -133,6 +133,14 @@ Claude, and listed under **Settled for you**.
 - **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
+  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
+  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
+  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
+  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
+  people never use neutron data. So does series work: "the core refinement concepts are in the
+  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
