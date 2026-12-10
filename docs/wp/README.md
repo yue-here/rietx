@@ -827,6 +827,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2309](2309-the-fullprof-free-format-pattern-reads.md) | FullProf's free-format pattern reads, and a misread names its cause | ✅ 2026-12-06 | — | — ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) soft) |
 | [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 🔄 2026-12-08 | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
 | [2353](2353-a-gsas-esd-value-out-of-its-columns-is-refused.md) | A GSAS `ESD` value out of its columns is refused | 🔄 2026-12-10 | P3 | — ([2338](2338-the-psi-hrpt-pattern-reads.md) soft) |
+| [2367](2367-a-value-out-of-its-sub-field-columns-is-refused.md) | A value out of its sub-field columns is refused | ⬜ | P3 | [2353](2353-a-gsas-esd-value-out-of-its-columns-is-refused.md) |
 
 ### <a id="unscheduled-render-what-the-fit-already-knows"></a>Render what the fit already knows
 
