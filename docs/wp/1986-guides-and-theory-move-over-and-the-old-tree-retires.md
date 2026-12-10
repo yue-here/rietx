@@ -350,6 +350,23 @@ the tree that day.
 
 ## Handover log
 
+### 2026-12-10 (15th session) — the indexing guide pins no engine list (PR #2172)
+
+The guide script failed once on CI (run 48507445801, fast py3.14 1/4, #2170's branch with main
+merged) at `first.found_by == ["dichotomy", "svd", "trial_error"]`, after passing on #2169's own
+CI and on main's push run. Which engines find a cell changes with machine load and the BLAS
+library. So the script no longer prints or asserts `found_by`: it prints each candidate's
+refuting caveats from `IndexingResult.evidence()`, which leaves out the capping
+`engines_disagree`, and pins row 1 by its system and cell (a and c within 0.0005 Å of
+9.375 and 6.890) and by `found_by` being non-empty. The `len(found_by) < 3` assert on the
+panel leaders went too, with the page's "that fewer engines found". `not_validated` is now
+asserted on both leaders, since the page still says it. `search_complete` stays asserted: it
+fails only when a 600 s engine budget runs out, which is a runaway guard. Gates (`[dev]` venv,
+darwin/arm64, Python 3.12): the guide case 3 of 3 serial, once under `RIETX_COMPILED=0`, and
+under `-n auto` beside the indexing test files (171 passed, 1 skipped; 214 passed, 1 skipped);
+`test_manual.py` with `test_manual_api.py` 84 passed; `test_docs_consistency.py` 64 passed,
+1 skipped; ruff and Vale as CI runs them clean.
+
 ### 2026-12-10 (14th session) — guide 18, how to index an unknown cell (PR #2169)
 
 The Guides tab now has its 25th page, the indexing procedure end to end, so every task in the
