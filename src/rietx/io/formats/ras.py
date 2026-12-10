@@ -67,8 +67,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 
@@ -242,7 +242,8 @@ def read_ras(path: str | Path, *, scan: int | None = None,
              diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
     blocks = _blocks(p)
-    multiscan_default(len(blocks), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(blocks), scan, path=p,
+                 scans=lambda: list_ras_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(blocks):

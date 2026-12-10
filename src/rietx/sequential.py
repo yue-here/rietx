@@ -186,6 +186,7 @@ from .refine import (
     Refinement,
     _check_declaration,
     _declared_wavelengths,
+    _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
@@ -861,6 +862,31 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
         ref._write_back(table)
 
 
+def _carry_findings(structure: Structure, instrument: Instrument,
+                    carry: Sequence[str]) -> list[str]:
+    """What ``fit`` warns for each ``carry`` pattern matching no parameter (WP-2303).
+
+    Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
+    glob carries nothing, and every parameter it meant restarts from the
+    initial models on every pattern.  Literals are judged too, since
+    ``carry`` never raised on an unknown one.  ``known`` is both numberings,
+    the declared one :func:`_carry_into` matches and the twin-merged one the
+    ``constrain`` hook runs in, so neither warns on a path the other carries.
+
+    A ``vars.`` pattern is left out, because a series declares a variable
+    in its hook, after this check, and :func:`~rietx.refine._check_declaration`
+    leaves the same patterns for the same reason.  A variable is carried
+    under its ``vars.`` name, so a pattern reaching one only through a
+    leading ``*`` (``*B_site``) is judged against the model and warns.
+    """
+    known = {e.path for model in (structure, merge_site_twins(structure))
+             for e in ParameterTable(model, instrument).entries}
+    return _empty_match_findings(
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
+        lists="Refinement(structure, instrument).parameters()", literals=True,
+        instrument=instrument)
+
+
 def _carry_variables(ref: Refinement, previous: dict[str, float],
                      carry: Sequence[str]) -> None:
     """Warm this pattern's named variables from the last accepted one.
@@ -980,6 +1006,38 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
+
+
+def _held_shift_over_esd(ref: Refinement, data: PatternData,
+                         moves: dict[str, str | None]
+                         ) -> dict[str, float | None] | None:
+    """Each held path's shift/esd were it freed, in the series numbering.
+
+    The writer of :attr:`SeriesEntry.held_shift_over_esd` (WP-2336): the
+    pattern's own :meth:`~rietx.refine.Refinement._held_shift_over_esd` at its
+    kept answer, renumbered as :func:`_held_values` renumbers.  The fit is
+    finished, so a probe the model refuses (a ``ValueError``, which a singular
+    solve's ``LinAlgError`` is) costs the pattern nothing: each held path in
+    the model then reads ``None``, unmeasured, and a warning names the
+    exception, as
+    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
+    catches the same class and says no interval was computed.  Anything else
+    is a defect and raises.
+    """
+    try:
+        shifts = ref._held_shift_over_esd(data)
+    except ValueError as exc:
+        holds = getattr(ref, "_user_holds", None) or set()
+        # the paths the measurement would have keyed: a held path absent
+        # from this model is left out either way
+        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        warnings.warn(
+            f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
+            f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
+        shifts = dict.fromkeys(present) if present else None
+    if shifts is None:
+        return None
+    return {renumber_path(path, moves) or path: v for path, v in shifts.items()}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -1130,7 +1188,9 @@ class SequentialRefinement:
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
-    *initial* models on every pattern.
+    *initial* models on every pattern.  A pattern matching no parameter warns
+    before the first fit, except a ``vars.`` one, which the ``constrain`` hook
+    declares later (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
@@ -1173,7 +1233,9 @@ class SequentialRefinement:
         _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
-        self.carry = list(carry)
+        # a bare string is one pattern: split into characters, its ``*``
+        # carried everything whatever the caller narrowed it to
+        self.carry = [carry] if isinstance(carry, str) else list(carry)
         self.carry_hkl_intensities = bool(carry_hkl_intensities)
         self._history = history
         self.results_: list[RefinementResult] = []
@@ -1484,6 +1546,8 @@ class SequentialRefinement:
         _check_verify_steps(verify_steps)
         if declare is not None:
             constrain = self._declared(declare, constrain)
+        for message in _carry_findings(self.structure, self.instrument, self.carry):
+            warnings.warn(f"refine_sequential: {message}", UserWarning, stacklevel=2)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -2011,6 +2075,7 @@ class SequentialRefinement:
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
             entry.held_values = _held_values(best_ref, moves)
+            entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
                 # only the *cold* rung breaks the chain — a staged refit from

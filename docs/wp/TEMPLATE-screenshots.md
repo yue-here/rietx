@@ -5,9 +5,10 @@ pinned to the commit:
 https://github.com/yue-here/rietx/blob/<sha>/docs/wp/NNNN-screenshots/README.md
 GitHub draws the page with its pictures inline. Light-theme crops at about 2x go
 in the tables; dark crops and whole windows go in the fold. Embed every PNG in
-the folder, and use only synthetic or public data. A README holding
-"## What to decide" is checked: every PNG beside it is embedded, and every
-picture it embeds exists (tests/test_docs_consistency.py).
+the folder, and use only synthetic or public data. Every README under a
+docs/wp/NNNN-screenshots/ folder is checked: it opens with "## What to decide",
+or with "## No open question" for a record, it embeds every PNG in the
+folder, and every picture it embeds exists (tests/test_docs_consistency.py).
 -->
 # WP-NNNN — <what the pictures show>
 
