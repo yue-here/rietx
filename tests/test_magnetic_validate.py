@@ -20,6 +20,8 @@ Every structure here is synthetic.
 
 from __future__ import annotations
 
+import sys
+
 import gemmi
 import numpy as np
 import pytest
@@ -347,8 +349,8 @@ def _instrument():
 
 def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
     """``Refinement.__init__`` refuses it (settled 2026-11-01, ruled by Mike
-    2026-12-08): its ``predict()`` disagrees with the same structure in P 1.
-    The refusal names one action, not to fit, and offers no fit of the P 1
+    2026-12-08): its ``predict()`` disagrees with the same structure in
+    P 1.  The refusal names one action, not to fit, and offers no fit of the P 1
     restatement, which holds every parameter (ruled by Mike, 2026-12-10)."""
     structure = rx.Structure(phases=[primitive_in_body_centred()])
     with pytest.raises(ValueError, match="Refinement refuses phase 'bct'") as caught:
@@ -365,6 +367,167 @@ def test_a_fit_of_a_consistent_phase_is_not_refused():
     rx.Refinement(structure, _instrument())
 
 
+# ------------------------------------------- the fit's reach below 1 Å
+
+
+def _below(d_fault: float):
+    """The M1 shape again, on the bct reproducer's lines below ``d_fault`` only.
+
+    The symmetric phase loses its magnetic rows with d < ``d_fault`` (a = 3,
+    c = 6 Å, so d < x where h² + k² + l²/4 > 9/x²); the P 1 list, which has no
+    centring, keeps them.  A fault every line of which lies below 1 Å, the
+    kind the construction check cannot see."""
+    real = scattering.lattice_allows_orbit
+    limit = 9.0 / d_fault ** 2
+
+    def planted(hkl, group, magnetic_group):
+        keep = real(hkl, group, magnetic_group)
+        if len(group.operations().cen_ops) == 1:
+            return keep
+        h = np.asarray(hkl, dtype=np.float64)
+        q = h[:, 0] ** 2 + h[:, 1] ** 2 + h[:, 2] ** 2 / 4.0
+        return keep & (q <= limit * (1.0 + 1e-9))
+
+    return planted
+
+
+def _pattern(tt_max: float) -> rx.PatternData:
+    tt = np.linspace(10.0, tt_max, 600)
+    return rx.PatternData(two_theta=tt.tolist(), intensity=(100.0 + tt).tolist())
+
+
+#: λ = 1 Å to 140°: d_min = 1/(2 sin 70°)
+D_MIN_140 = 1.0 / (2.0 * np.sin(np.radians(70.0)))
+
+
+class _Stop(Exception):
+    pass
+
+
+@pytest.fixture
+def no_fit(monkeypatch):
+    """``fit`` stops where the run would start, after the checks at its entry."""
+    def stop(self, *args, **kwargs):
+        raise _Stop
+
+    refine_mod = sys.modules["rietx.refine"]
+    monkeypatch.setattr(refine_mod.Refinement, "_fit_plan", stop)
+
+
+@pytest.fixture
+def spy(monkeypatch):
+    """Every ``dmin`` the validator is called at, in order (``None`` is 1 Å)."""
+    seen = []
+    real = validate.validate_magnetic_phase
+
+    def counted(phase, **kwargs):
+        seen.append(kwargs.get("dmin"))
+        return real(phase, **kwargs)
+
+    monkeypatch.setattr(validate, "validate_magnetic_phase", counted)
+    return seen
+
+
+def _bct_refinement(**kw):
+    return rx.Refinement(rx.Structure(phases=[primitive_in_body_centred()]),
+                         rx.Instrument.constant_wavelength_neutron(1.0), **kw)
+
+
+def test_the_fit_checks_the_lines_below_1_angstrom_its_data_reach(monkeypatch):
+    """Construction checks to 1 Å and passes a fault whose lines all lie below
+    it; the first fit whose data reach them refuses, naming the d it checked
+    to.  Data that stop above 1 Å leave it unchecked, as at construction."""
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.8))
+    phase = primitive_in_body_centred()
+    assert validate_magnetic_phase(phase) == []
+    assert _codes(validate_magnetic_phase(phase, dmin=0.6)) == ["MAGNETIC_P1_MISMATCH"]
+    ref = _bct_refinement()
+    with pytest.raises(ValueError, match="Refinement refuses phase 'bct'") as caught:
+        ref.fit(_pattern(140.0))
+    assert f"(to d = {D_MIN_140:g} Å)" in str(caught.value)
+
+
+def test_data_above_1_angstrom_add_no_check(spy, no_fit, monkeypatch):
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.8))
+    ref = _bct_refinement()
+    with pytest.raises(_Stop):
+        ref.fit(_pattern(50.0))          # d_min 1.18 Å
+    assert spy == [None]
+
+
+def test_the_reach_is_checked_once_per_d_range_and_never_on_refined_state(spy, no_fit):
+    """Once per object and d range: a second fit with the same data
+    checks nothing, deeper data check again, and a branch, built from refined
+    state, is never checked, as at construction."""
+    ref = _bct_refinement()
+    # a real stage on data above 1 Å: it builds the history a branch needs and
+    # adds no check
+    ref.run_stage(_pattern(50.0), rx.Stage("s", turn_on=["phases.*.scale"]),
+                  telemetry=False)
+    assert spy == [None]
+    for _ in range(2):
+        with pytest.raises(_Stop):
+            ref.fit(_pattern(140.0))
+    assert spy == [None, pytest.approx(D_MIN_140)]
+    with pytest.raises(_Stop):
+        ref.fit(_pattern(160.0))
+    assert len(spy) == 3 and spy[2] < D_MIN_140
+    with pytest.raises(_Stop):
+        ref.branch().fit(_pattern(170.0))
+    with pytest.raises(_Stop):
+        ref._trial(record=False).fit(_pattern(170.0))
+    assert len(spy) == 3
+
+
+def test_data_below_the_cap_are_checked_to_it_and_warned(spy, monkeypatch):
+    """Below ``P1_CHECK_DMIN_CAP`` the check stops at the cap, and the result
+    says so: the data's lowest d, the d checked to and the override.  The cap
+    is raised to 0.8 Å here so the fit stays small; the rule is the same."""
+    monkeypatch.setattr(validate, "P1_CHECK_DMIN_CAP", 0.8)
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.7))
+    ref = _bct_refinement()
+    result = ref.run_stage(_pattern(140.0), rx.Stage("s", turn_on=["phases.*.scale"]),
+                           telemetry=False)
+    assert spy == [None, 0.8]
+    (d,) = [d for d in result.diagnostics if d.code == "MAGNETIC_P1_CHECK_CAPPED"]
+    assert d.level == "warning" and d.value == pytest.approx(D_MIN_140)
+    assert f"d = {D_MIN_140:.4g} Å" in d.message and "d = 0.8 Å only" in d.message
+    assert "magnetic_check_to_data_dmin=True" in d.suggestion
+
+
+def test_the_override_checks_down_to_the_datas_lowest_d(spy, monkeypatch):
+    """The same data and the same fault below the cap, with the override: the
+    check reaches the data's own d_min and refuses."""
+    monkeypatch.setattr(validate, "P1_CHECK_DMIN_CAP", 0.8)
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.7))
+    ref = _bct_refinement(magnetic_check_to_data_dmin=True)
+    with pytest.raises(ValueError, match="Refinement refuses phase 'bct'"):
+        ref.run_stage(_pattern(140.0), rx.Stage("s", turn_on=["phases.*.scale"]),
+                      telemetry=False)
+    assert spy == [None, pytest.approx(D_MIN_140)]
+
+
+@pytest.mark.parametrize("value", [1, "yes", None])
+def test_the_override_takes_a_bool_only(value):
+    with pytest.raises(ValueError, match="magnetic_check_to_data_dmin must be True or False"):
+        _bct_refinement(magnetic_check_to_data_dmin=value)
+
+
+def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):
+    """The series and the joint fit judge the caller's statement once, at
+    construction, and its reach once, at the fit, before any pattern runs."""
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.8))
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    series = rx.SequentialRefinement(structure, instrument)
+    with pytest.raises(ValueError, match="SequentialRefinement refuses phase 'bct'"):
+        series.fit([_pattern(140.0), _pattern(140.0)])
+    joint = rx.JointRefinement(structure, [instrument])
+    with pytest.raises(ValueError, match="JointRefinement refuses phase 'bct'"):
+        joint.fit([_pattern(140.0)])
+    assert spy == [None, pytest.approx(D_MIN_140)] * 2
+
+
 @pytest.mark.parametrize(("name", "values"), [
     ("P1_CHECK_DMIN", (0.7, 1.5)),
     ("P1_CHECK_REL_TOL", (1e-6, 1e-11)),
@@ -372,7 +535,8 @@ def test_a_fit_of_a_consistent_phase_is_not_refused():
 def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
     """The audit rows' evidence: the reach in d and the relative tolerance move
     no verdict, on the faulty statements and on the sound ones, from 0.7 to
-    1.5 Å in d and across five decades in tolerance.  The reach is not free
+    1.5 Å in d, at the fit's reach of 0.25 Å, and across five decades in
+    tolerance.  The reach is not free
     above that: the fcc type-I phase's first dropped line is at 1.97 Å, and
     the last assertion pins that a 2.0 Å bound would miss it."""
     for value in values:
@@ -385,11 +549,50 @@ def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
             for build in (primitive_in_body_centred, fcc_type_one):
                 assert _codes(validate_magnetic_phase(build())) == ["MAGNETIC_P1_MISMATCH"]
     if name == "P1_CHECK_DMIN":
+        # the fit's reach: verdicts unchanged at the default cap, where
+        # the validator's wavelength scales below 0.5 Å
+        cap = validate.P1_CHECK_DMIN_CAP
+        for build in (primitive_in_body_centred, fcc_type_one):
+            assert validate_magnetic_phase(build(), dmin=cap) == []
+        with monkeypatch.context() as m:
+            m.setattr(scattering, "lattice_allows_orbit",
+                      _parent_centrings_on_the_representative)
+            for build in (primitive_in_body_centred, fcc_type_one):
+                found = validate_magnetic_phase(build(), dmin=cap)
+                assert _codes(found) == ["MAGNETIC_P1_MISMATCH"]
+                assert f"(to d = {cap:g} Å)" in found[0].message
         monkeypatch.setattr(validate, name, 2.0)
         with monkeypatch.context() as m:
             m.setattr(scattering, "lattice_allows_orbit",
                       _parent_centrings_on_the_representative)
             assert validate_magnetic_phase(fcc_type_one()) == []
+
+
+def test_the_shells_partition_the_rows_and_move_no_verdict(monkeypatch):
+    """The audit row's evidence for ``_SHELL_TERMS``: a budget forcing many
+    shells lists the same reflections with the same intensities as one shell,
+    each row once, and the verdicts do not move, at the fit's reach."""
+    cap = validate.P1_CHECK_DMIN_CAP
+    for build in (primitive_in_body_centred, fcc_type_one):
+        phase = validate._comparable(build())
+        one = validate._line_intensities(phase, cap)
+        monkeypatch.setattr(validate, "_SHELL_TERMS", 400)
+        edges = validate._shell_edges(phase, cap)
+        assert len(edges) > 6
+        many = validate._line_intensities(phase, cap, edges)
+        monkeypatch.undo()
+        order_one = np.lexsort(one[1].T)
+        order_many = np.lexsort(many[1].T)
+        assert np.array_equal(one[1][order_one], many[1][order_many])
+        for a, b in zip(one[::2] + one[3:], many[::2] + many[3:]):
+            np.testing.assert_allclose(b[order_many], a[order_one], rtol=1e-12, atol=0.0)
+    monkeypatch.setattr(validate, "_SHELL_TERMS", 400)
+    for build in (primitive_in_body_centred, fcc_type_one):
+        assert validate_magnetic_phase(build(), dmin=cap) == []
+    monkeypatch.setattr(scattering, "lattice_allows_orbit",
+                        _parent_centrings_on_the_representative)
+    for build in (primitive_in_body_centred, fcc_type_one):
+        assert _codes(validate_magnetic_phase(build(), dmin=cap)) == ["MAGNETIC_P1_MISMATCH"]
 
 
 # ----------------------------------------------------- MAGNETIC_SITES_OVERLAP

@@ -109,6 +109,7 @@ from .refine import (
     _column_separation,
     _constraint_diagnostics,
     _covariance_diagnostics,
+    _data_d_min,
     _data_support_diagnostics,
     _declared_wavelengths,
     _degenerate_cell_diagnostics,
@@ -131,9 +132,11 @@ from .refine import (
     _instrument_held,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
+    _judge_magnetic_reach,
     _lift_user_holds,
     _lineless_phases,
     _low_angle_diagnostics,
+    _magnetic_statement,
     _max_iter_diagnostics,
     _merge_unresolved,
     _multiplicity_kept_diagnostics,
@@ -1725,10 +1728,13 @@ class JointRefinement:
                  coordinates: CoordinateTable | None = None,
                  variables: dict[str, Parameter] | None = None,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
+                 magnetic_check_to_data_dmin: bool = False,
                  **retired):
         from .backend.api import check_backend
+        from .crystallography.magnetic.validate import check_verify
 
         _refuse_retired_keywords("JointRefinement()", retired)
+        check_verify(magnetic_check_to_data_dmin, "magnetic_check_to_data_dmin")
         declare = _joint_declaration(declare)
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -1750,6 +1756,12 @@ class JointRefinement:
         structure = starts[0] if isinstance(structure, Structure) else starts
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
+        # and below 1 Å once, at the first fit whose patterns reach there
+        # (``Refinement``'s rule)
+        self._magnetic_statement = _magnetic_statement(
+            list({id(s): s for s in starts}.values()))
+        self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
+        self._magnetic_checked_to: float | None = None
         for i, ins in enumerate(instruments):
             # Same reason as ``Refinement.__init__``: MultiParameterTable is
             # built on the next line and reaches for a wavelength a TOF bank
@@ -2279,6 +2291,15 @@ class JointRefinement:
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
             require_counts(d, f"JointRefinement.fit(), pattern "
                               f"{i} of {n}", two_theta_limits=lim)
+        reach_warning = None
+        if self._magnetic_statement:
+            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
+                self._magnetic_statement,
+                min(_data_d_min(d, ins, lim) for d, ins, lim in
+                    zip(data, self.mtable.instruments, limits, strict=True)),
+                to_data_dmin=self._magnetic_to_data_dmin,
+                checked_to=self._magnetic_checked_to, what="JointRefinement",
+                override="JointRefinement(..., magnetic_check_to_data_dmin=True)")
         weights = [1.0] * n if weights is None else list(weights)
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per pattern")
@@ -2326,6 +2347,8 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
+            if reach_warning is not None:
+                self.result_.diagnostics.append(reach_warning)
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,

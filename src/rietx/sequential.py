@@ -203,10 +203,13 @@ from .refine import (
     _VERSION,
     Refinement,
     _check_declaration,
+    _data_d_min,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
+    _judge_magnetic_reach,
+    _magnetic_statement,
     _refined_state,
     _refuse_without_phases,
     _utcnow,
@@ -1239,16 +1242,24 @@ class SequentialRefinement:
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  carry: Sequence[str] = ("*",),
                  carry_hkl_intensities: bool = True,
-                 history: bool | str | Path = False):
+                 history: bool | str | Path = False,
+                 magnetic_check_to_data_dmin: bool = False):
         from .backend.api import check_backend
+        from .crystallography.magnetic.validate import check_verify
 
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
+        check_verify(magnetic_check_to_data_dmin, "magnetic_check_to_data_dmin")
         self._backend = backend
         self._solver = solver
         # the caller's statement is judged once, here; each pattern's
         # ``Refinement`` is built from carried (refined) values and is not
         _judge_magnetic_groups(structure)
+        # and below 1 Å once, at the first fit whose patterns reach there
+        # (``Refinement``'s rule), never per pattern
+        self._magnetic_statement = _magnetic_statement([structure])
+        self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
+        self._magnetic_checked_to: float | None = None
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
         # a bare string is one pattern: split into characters, its ``*``
@@ -1557,6 +1568,15 @@ class SequentialRefinement:
         for i, pat in enumerate(patterns):
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
+        reach_warning = None
+        if self._magnetic_statement:
+            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
+                self._magnetic_statement,
+                min(_data_d_min(pat, self.instrument, two_theta_limits)
+                    for pat in patterns),
+                to_data_dmin=self._magnetic_to_data_dmin,
+                checked_to=self._magnetic_checked_to, what="SequentialRefinement",
+                override="SequentialRefinement(..., magnetic_check_to_data_dmin=True)")
         check_mode(mode)
         check_choice("refit", refit, REFIT_MODES)
         check_choice("direction", direction, DIRECTIONS)
@@ -1633,11 +1653,14 @@ class SequentialRefinement:
         # is exactly the failure this line exists to prevent.
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
         try:
-            return self._run(
+            series = self._run(
                 patterns, names, xs, order, mode, base_plan, ladder,
                 two_theta_limits, reseed, reseed_factor, prepare, constrain,
                 on_result, stream, cancel, direction, x_label,
                 first_rung_factor, verify_steps, recorder, on_error)
+            if reach_warning is not None:
+                series.diagnostics.append(reach_warning)
+            return series
         except BaseException:
             if recorder is not None:
                 recorder.close("failed")

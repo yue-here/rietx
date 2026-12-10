@@ -3951,7 +3951,23 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on. A fit of the phase is refused: do not fit it, compare restate_in_p1() "
             "of it with the phase by hand, and open an issue. Fitting the P 1 "
             "restatement is no way round it, since that holds every parameter. Writing "
-            "it to a magnetic CIF or a TOPAS file is refused unless verify=False."
+            "it to a magnetic CIF or a TOPAS file is refused unless verify=False. At "
+            "read and write the lines are compared to d = 1 Å; a fit whose data reach "
+            "lower compares them, once, down to the data's lowest d or 0.25 Å."
+        ),
+    ),
+    "MAGNETIC_P1_CHECK_CAPPED": HelpEntry(
+        title="Magnetic phase checked only down to 0.25 Å",
+        description=(
+            "The fit's data reach a d-spacing below 0.25 Å. The magnetic phase was "
+            "checked against its own P 1 list down to 0.25 Å only, so the lines below "
+            "were fitted unchecked. The cap is there for cost, which grows as the "
+            "inverse cube of d, and magnetic scattering is near zero that far out. "
+            "The message gives the data's lowest d and the d checked to. If the data "
+            "really reach that far, build the Refinement (or SequentialRefinement, "
+            "JointRefinement) with magnetic_check_to_data_dmin=True to check down to "
+            "it. A lowest d far below what the instrument measures usually means a "
+            "wrong wavelength or calibration."
         ),
     ),
     "MAGNETIC_SITES_OVERLAP": HelpEntry(

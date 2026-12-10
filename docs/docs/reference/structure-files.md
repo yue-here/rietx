@@ -325,6 +325,9 @@ A stated `magnitude_su` has no field on the structure and is reported as [`CIF_M
 
 A magCIF read with `diagnostics=` a list is checked against its own P 1 restatement, the list of every atom of the cell with its own moment that `rietx.crystallography.magnetic.p1.restate_in_p1` gives.
 The two are one structure, so the forward model's reflection intensities of the two must agree to rounding, line by line to d = 1 Å.
+A fit whose data reach below 1 Å compares them again, once, at its first `fit` or `run_stage` with those data, down to the data's lowest d or 0.25 Å, whichever is larger.
+Where the data reach below 0.25 Å, [`MAGNETIC_P1_CHECK_CAPPED`](diagnostics-refinement.md#magnetic_p1_check_capped) (warning) names the data's lowest d and the d checked to, and `magnetic_check_to_data_dmin=True` on `Refinement`, `SequentialRefinement` or `JointRefinement` checks down to the data's lowest d.
+The cap is there for cost, which grows as 1/d³.
 They are computed by different code: the symmetric phase's reflections come from the parent's Laue orbits, masked by its centring and by the magnetic lattice, and the P 1 list's from Friedel pairs with no mask.
 Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p1_mismatch) (error) names the line and both sums.
 Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.

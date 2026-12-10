@@ -169,6 +169,32 @@ def _p1_mismatch_silent() -> list:
             + validate_magnetic_phase(fcc_type_one()))
 
 
+def _p1_check_capped(d_min: float) -> list:
+    """The reach check of PR #763's I 4/m m m reproducer at a fit whose data
+    reach ``d_min``, with no override (``refine._judge_magnetic_reach``)."""
+    import importlib
+
+    from rietx.schemas.structure import Structure
+    from tests.test_magnetic_validate import primitive_in_body_centred
+
+    refine = importlib.import_module("rietx.refine")
+    _, warning = refine._judge_magnetic_reach(
+        [Structure(phases=[primitive_in_body_centred()])], d_min,
+        to_data_dmin=False, checked_to=None, what="Refinement",
+        override="Refinement(..., magnetic_check_to_data_dmin=True)")
+    return [] if warning is None else [warning]
+
+
+def _p1_check_capped_fires() -> list:
+    """Data reaching 0.2 Å, below the 0.25 Å cap."""
+    return _p1_check_capped(0.2)
+
+
+def _p1_check_capped_silent() -> list:
+    """Data reaching 0.3 Å, checked all the way down."""
+    return _p1_check_capped(0.3)
+
+
 def _sites_overlap_fires() -> list:
     """MnF₂'s F split into two positions 0.17 Å apart, each at full occupancy."""
     from rietx.crystallography.magnetic.validate import validate_magnetic_phase
@@ -1693,6 +1719,9 @@ SILENCE: dict[str, Pair] = {
         _multiplicity_fires, _multiplicity_silent, "tests/test_cif_stated_columns.py"),
     "CIF_SITE_TWINS_MERGED": Pair(
         _twins_fires, _twins_silent, "tests/test_cif_sites_coincide.py"),
+    "MAGNETIC_P1_CHECK_CAPPED": Pair(
+        _p1_check_capped_fires, _p1_check_capped_silent,
+        "tests/test_magnetic_validate.py"),
     "MAGNETIC_P1_MISMATCH": Pair(
         _p1_mismatch_fires, _p1_mismatch_silent, "tests/test_magnetic_validate.py"),
     "MAGNETIC_SITES_OVERLAP": Pair(

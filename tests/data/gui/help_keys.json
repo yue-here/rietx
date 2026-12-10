@@ -187,6 +187,7 @@
   "diagnostics:LOW_ANGLE_ASYMMETRY_UNCALIBRATED",
   "diagnostics:LOW_ANGLE_UNMODELLED",
   "diagnostics:MAGNETIC_ION_ASSUMED",
+  "diagnostics:MAGNETIC_P1_CHECK_CAPPED",
   "diagnostics:MAGNETIC_P1_MISMATCH",
   "diagnostics:MAGNETIC_SITES_OVERLAP",
   "diagnostics:MAGNETIC_SUBGROUP_PREFERRED",
