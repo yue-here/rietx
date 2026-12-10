@@ -2221,8 +2221,53 @@ _MULTI_CACHE: dict[str, tuple] = {}
 
 #: the joint modes, each its own state: Pawley's free set is the Rietveld one
 #: less the scales it force-fixes, and its θ carries each pattern's
-#: intensity block after the table's columns (WP-2104)
-MULTI_MODES = ("rietveld", "pawley")
+#: intensity block after the table's columns (WP-2104); ``centroid`` is a
+#: Rietveld state whose shared polar structure carries its origin rows once,
+#: on the first pattern (WP-2029)
+MULTI_MODES = ("rietveld", "pawley", "centroid")
+
+
+def _multi_centroid_state():
+    """Two zincite patterns of one ``"centroid"`` structure over two
+    ranges, weighted unequally: the origin rows ride on pattern 0 as
+    aₙ/√w₀, so every backend's stacked row is aₙ·Δ (WP-2029).  Both z DOFs,
+    the shared cell and Biso and each pattern's scale are free."""
+    from rietx import Refinement
+    from rietx.model.origin import compile_joint_origin
+    from rietx.params.multi import MultiParameterTable
+    from rietx.schemas.structure import Structure
+    from tests.test_floating_origin import Z_O, _zincite, _zincite_instrument
+
+    instruments, data = [], []
+    for lo, hi, step in ((20.0, 100.0, 0.03), (30.0, 110.0, 0.04)):
+        ins = _zincite_instrument()
+        grid = np.arange(lo, hi, step)
+        truth = Refinement(Structure(phases=[_zincite(Z_O)]), ins, history=False)
+        y = np.asarray(truth.predict(grid)) + 50.0
+        data.append(PatternData(two_theta=grid.tolist(), intensity=y.tolist()))
+        instruments.append(ins)
+    mtable = MultiParameterTable(Structure(phases=[_zincite(Z_O + 0.01, "centroid")]),
+                                 instruments)
+    mtable.set_vary(["*"], False)
+    assert mtable.set_vary(["phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
+                            "phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"], True)
+    mtable.apply_to_models()
+    models = [compile_model(s, ins, d, mode="rietveld",
+                            moving_paths=set(t.moving_paths),
+                            window_area_tol=WINDOW_AREA_TOL)
+              for s, ins, d, t in zip(mtable.structures, mtable.instruments,
+                                      data, mtable.tables, strict=True)]
+    origins = compile_joint_origin(models, mtable.tables, mtable._canonical,
+                                   MULTI_CENTROID_WEIGHTS)
+    assert origins[0].n_rows == 1 and origins[1] is None
+    for model, origin in zip(models, origins, strict=True):
+        model.origin = origin
+    return models, mtable, mtable.x0(), list(mtable.free_paths)
+
+
+#: the centroid state's pattern weights: unequal, so a row the stacking
+#: weighted twice, or not at all, shows
+MULTI_CENTROID_WEIGHTS = [2.0, 0.5]
 
 #: The joint states the stacked matrix is checked on.  ``restrained`` adds the
 #: soft-restraint rows a joint fit stacks below the data (WP-1995): a La–B bond
@@ -2238,6 +2283,8 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
     compiled per pattern and wired through a ``MultiParameterTable``:
     ``(models, mtable, theta, labels)``."""
     key = f"state:{mode}:{kind}"
+    if key not in _MULTI_CACHE and mode == "centroid":
+        _MULTI_CACHE[key] = _multi_centroid_state()
     if key not in _MULTI_CACHE:
         from rietx.optimize.least_squares import _joint_aux_paths
         from rietx.params.multi import MultiParameterTable
@@ -2277,11 +2324,16 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
     return _MULTI_CACHE[key]
 
 
+def _multi_weights(mode: str) -> list[float] | None:
+    return MULTI_CENTROID_WEIGHTS if mode == "centroid" else None
+
+
 def _multi_jacobian(backend: str, mode: str = "rietveld", kind: str = "plain"):
     key = f"jac:{backend}:{mode}:{kind}"
     if key not in _MULTI_CACHE:
         models, mtable, _theta, _labels = _multi_state(mode, kind)
-        _MULTI_CACHE[key] = _multi_closures(models, mtable, backend=backend)[1]
+        _MULTI_CACHE[key] = _multi_closures(models, mtable, backend=backend,
+                                            weights=_multi_weights(mode))[1]
     return _MULTI_CACHE[key]
 
 
@@ -2290,14 +2342,15 @@ def _multi_jacobian(backend: str, mode: str = "rietveld", kind: str = "plain"):
 def test_stacked_row_count_bounds_the_joint_residual(mode, kind):
     """``_stacked_rows`` sizes the joint Jacobian for ``blocked.choose_layout``,
     so it counts every block ``rows.block_sizes`` holds, Pawley's restraint rows
-    included (WP-1995).  A joint fit has no origin rows (it refuses a centroid
-    origin), so the count is every model's ``n_rows``.  It is a bound: the
+    and a centroid origin's rows included (WP-1995, WP-2029), so the count is every
+    model's ``n_rows``.  It is a bound: the
     residual holds a shared soft restraint once, and with none it is exact."""
     from rietx.model import rows as row_layout
     from rietx.optimize.least_squares import _stacked_rows
 
     models, mtable, theta, _labels = _multi_state(mode, kind)
-    n_resid = _multi_closures(models, mtable)[0](theta).size
+    n_resid = _multi_closures(models, mtable,
+                              weights=_multi_weights(mode))[0](theta).size
     n_data, n_rows = _stacked_rows(models)
     assert n_data == sum(m.tt.size for m in models)
     assert n_rows == sum(row_layout.n_rows(m) for m in models) >= n_resid
@@ -2311,7 +2364,8 @@ def test_stacked_row_count_bounds_the_joint_residual(mode, kind):
 def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode, kind):
     """The same matrix over the stacked ``run_multi_least_squares`` layout.
 
-    Rietveld and Pawley (WP-2104).  Le Bail is not a joint mode:
+    Rietveld and Pawley (WP-2104), and a centroid origin's rows on one
+    pattern (WP-2029).  Le Bail is not a joint mode:
     ``joint.py`` refuses it, its partition having no seam in the joint solve.
     """
     models, mtable, theta, labels = _multi_state(mode, kind)
@@ -2319,7 +2373,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode, kind):
     _build, rel_max, cos_min = METHODS[method]
 
     if method == "fd":
-        residual = _multi_closures(models, mtable)[0]
+        residual = _multi_closures(models, mtable, weights=_multi_weights(mode))[0]
         cols = []
         for c in range(len(theta)):
             h = FD_STEP * max(1.0, abs(theta[c]))
@@ -2381,7 +2435,7 @@ def test_multi_histogram_restraint_rows_sit_below_every_pattern():
         assert [paths[c] for c in hit] == [f"pattern.{h}.instrument.zero_shift"]
 
 
-@pytest.mark.parametrize("mode", MULTI_MODES)
+@pytest.mark.parametrize("mode", ("rietveld", "pawley"))
 def test_multi_histogram_restraint_rows_carry_the_weight_only_per_pattern(mode):
     """The rows below the data carry ``√w_h`` wherever they are a pattern's own.
     Rietveld: the last three rows are the bond (held once, from pattern 0, no

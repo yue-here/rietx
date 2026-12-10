@@ -4604,9 +4604,11 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
 
 #: The row blocks the stacked joint residual places (``rows.BLOCK_ORDER`` names).
 #: A model carrying rows in any other block is refused by name rather than
-#: stacked into the wrong place: the centroid
-#: origin is refused by ``joint._refuse_centroid_origin`` (WP-1912, its lift WP-2029's).
-_JOINT_BLOCKS = ("data", "background_penalty", "pawley_restraint", "soft_restraint")
+#: stacked into the wrong place.  A centroid origin's rows
+#: (``origin_restraint``, WP-1912, WP-2029) sit on the one pattern that carries a
+#: structure's, built there as aₙ/√w, and stack below the soft restraints.
+_JOINT_BLOCKS = ("data", "background_penalty", "pawley_restraint", "soft_restraint",
+                 "origin_restraint")
 
 
 def _joint_blocks(model: CompiledModel) -> dict[str, slice]:
@@ -4629,7 +4631,8 @@ def _joint_restraint_shared(models: list[CompiledModel],
     Each pattern compiles the one structure, so each model carries every
     restraint's rows.  Stacked as they are, a restraint on the shared
     structure would count once per pattern and weigh N times against the
-    data (WP-1995; the problem ``joint._refuse_centroid_origin`` names).  So a
+    data (WP-1995; the problem the centroid origin's compile solves with one
+    carrying pattern, ``model.origin.compile_joint_origin``).  So a
     restraint is held **once per quantity it restrains**:
 
     * one whose every path is one column of the joint fit (the default for a
@@ -4719,13 +4722,16 @@ def _joint_restraint_layout(models: list[CompiledModel],
 
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
     """``(n_data_total, n_rows)`` of the stacked joint residual, for sizing:
-    every pattern's data, background-penalty and Pawley-restraint rows,
-    and every model's soft-restraint rows, of which the residual holds a shared restraint's
-    once (:func:`_joint_restraint_rows`), so ``n_rows`` is a bound."""
+    every pattern's data, background-penalty and Pawley-restraint rows, every
+    model's soft-restraint rows, of which the residual holds a shared restraint's
+    once (:func:`_joint_restraint_rows`), so ``n_rows`` is a bound, and a
+    centroid origin's rows on the one pattern that carries a structure's
+    (``model.origin.compile_joint_origin``, WP-2029)."""
     sizes = [row_layout.block_sizes(m) for m in models]
     n_data = sum(s["data"] for s in sizes)
     return n_data, n_data + sum(s["background_penalty"] + s["pawley_restraint"]
-                                + s["soft_restraint"] for s in sizes)
+                                + s["soft_restraint"] + s["origin_restraint"]
+                                for s in sizes)
 
 
 def _joint_aux_counts(models: list[CompiledModel]) -> list[int]:
@@ -4817,11 +4823,18 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
     pen = [slice(b["background_penalty"].start, b["pawley_restraint"].stop)
            for b in blocks]
     rlayout = _joint_restraint_layout(models, mtable)
-    restr = [b["soft_restraint"].start + k
+    restr = [np.concatenate([b["soft_restraint"].start + k,
+                             np.arange(b["origin_restraint"].start,
+                                       b["origin_restraint"].stop, dtype=np.int64)])
              for b, (k, _) in zip(blocks, rlayout, strict=True)]
     # √w_h on a per-pattern restraint row (a prior on that pattern's own
-    # parameter, pulling against data scaled by w_h); 1 on a shared one
-    restr_scale = [np.where(own, sqrt_w[h], 1.0) for h, (_, own) in enumerate(rlayout)]
+    # parameter, pulling against data scaled by w_h); 1 on a shared one.  A
+    # centroid origin's rows are built a/√w on their carrying pattern, so √w_h
+    # leaves the row a·Δ (WP-2029)
+    restr_scale = [np.concatenate([np.where(own, sqrt_w[h], 1.0),
+                                   np.full(b["origin_restraint"].stop
+                                           - b["origin_restraint"].start, sqrt_w[h])])
+                   for h, ((_, own), b) in enumerate(zip(rlayout, blocks, strict=True))]
     n_data = [s.stop - s.start for s in data]
     n_pen = [s.stop - s.start for s in pen]
     n_restr = [len(r) for r in restr]

@@ -48,6 +48,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
+from .model.origin import check_joint_origin_sharing
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
@@ -1646,31 +1647,6 @@ def _restraint_rows_held(report, model, shared: list[bool], *, once: bool):
                                     for r in rows))})
 
 
-def _refuse_centroid_origin(structure: Structure) -> None:
-    """A joint fit refuses ``Phase.floating_origin = "centroid"`` (WP-1912).
-
-    The restraint is one row per direction **per structure** (Flack &
-    Schwarzenbach 1988, eq 9), weighted by the curvature of all the data along
-    it.  The joint residual is per-pattern residuals stacked, each with its
-    own row blocks, so built here it would land once per pattern, weighted
-    by one pattern's curvature each, and nothing is built to place it once.
-    ``"hold"`` works in a joint fit, every pattern holding the same atom.
-    A non-polar phase declaring it is not refused: nothing floats there, so
-    the declaration builds nothing in a single fit either.
-    """
-    from .crystallography.wyckoff import floating_origin_basis
-
-    for ip, phase in enumerate(structure.phases):
-        if (phase.floating_origin == "centroid"
-                and len(floating_origin_basis(phase.space_group))):
-            raise ValueError(
-                f"phase {ip} ({phase.name!r}) declares floating_origin="
-                "'centroid', which a joint fit does not build yet: the "
-                "restraint is one row per structure and the joint residual "
-                "would carry it once per pattern. Use floating_origin='hold' "
-                "for a joint fit")
-
-
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -1801,7 +1777,6 @@ class JointRefinement:
         structure = starts[0] if isinstance(structure, Structure) else starts
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
-            _refuse_centroid_origin(start)
         for i, ins in enumerate(instruments):
             # Same reason as ``Refinement.__init__``: MultiParameterTable is
             # built on the next line and reaches for a wavelength a TOF bank
@@ -1815,6 +1790,9 @@ class JointRefinement:
             parametric=list(declare.parametric) or None,
             coordinates=coordinates, variables=variables)
         _hold_declared(self.mtable, declare)
+        # a "centroid" phase shared in part has no one origin restraint:
+        # refused here, before any stage runs (WP-2029)
+        check_joint_origin_sharing(self.mtable.tables, self.mtable._canonical)
         # Resolve each pattern's specimen absorption (capillary µR or
         # flat-plate µt) from composition, exactly as the single-pattern path
         # does.  Without this a user who set ``capillary_radius_mm`` or
@@ -1845,6 +1823,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
+        #: (stage name, each pattern's ``model.origin``) per stage of the last
+        #: run, the centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words
+        self._origin_stages: list[tuple[str, list]] = []
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The ``SITE_TWINS_MERGED`` findings of construction, said once."""
@@ -2591,6 +2572,9 @@ class JointRefinement:
         orbit_splits = [[phase_orbit_split(p) for p in s.phases]
                         for s in self.mtable.structures]
         stage_results: list[StageResult] = []
+        # (stage name, each pattern's origin rows) per stage, for
+        # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
+        self._origin_stages = []
         # one CELL_RUNAWAY diagnostic per stage that fired, exactly as the
         # single-pattern runner builds one per _run_stage call (review of
         # #385 finding 2) — collected here and folded into the run-level
@@ -2779,6 +2763,10 @@ class JointRefinement:
                 # and the frames its moment DOFs are numbers in, which the
                 # answer can rebuild (``_reframe_at_answer_multi``)
                 start_frames = [t.moment_frames() for t in self.mtable.tables]
+                # a "centroid" phase's origin rows, once per structure (WP-2029):
+                # built here, where the holds above have decided the free set,
+                # as the single runner builds them (``_run_stage``)
+                stage_origin = self._attach_joint_origin(models, weights)
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2892,6 +2880,9 @@ class JointRefinement:
                                            released=list(released),
                                            unknown_paths=unknown_paths,
                                            unreached=unreached)
+                    # the origin rows follow the free set the release or the
+                    # collapse has just changed (the single runner's rule)
+                    stage_origin = self._attach_joint_origin(models, weights)
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -2996,6 +2987,7 @@ class JointRefinement:
                 # the pooled Rwp at the answer, on the stage's own compile: the
                 # record's and the ``stage_end`` event's one number (WP-1334)
                 rwp, rows = self._stage_end_rows(models, outcome.theta)
+                self._origin_stages.append((stage.name, stage_origin))
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
@@ -3097,6 +3089,22 @@ class JointRefinement:
                                               orbit_split_of(fresh[0]))
         return fresh, kept + _frozen_compile_diagnostics(*pairs[worst],
                                                          pattern=worst)
+
+    def _attach_joint_origin(self, models, weights) -> list:
+        """Each pattern's ``model.origin`` for the solve about to run (WP-2029).
+
+        A ``"centroid"`` phase's rows go in once per structure, weighted by
+        every pattern's curvature (``model.origin.compile_joint_origin``):
+        the first pattern that slides it carries them, and the others none.
+        Returns what it attached, one entry per pattern.
+        """
+        from .model.origin import compile_joint_origin
+
+        mt = self.mtable
+        origins = compile_joint_origin(models, mt.tables, mt._canonical, weights)
+        for model, origin in zip(models, origins, strict=True):
+            model.origin = origin
+        return origins
 
     def _emit_stage_start(self, stream, stage, index, n_stages, models, *,
                           freed, held, unknown_paths, unreached, **extra) -> None:
@@ -3461,8 +3469,8 @@ class JointRefinement:
         diagnostics = diagnostics + _window_loss_diagnostics(stage_results)
         # the floating-origin hold every pattern's table derives from its
         # copy of the one structure (WP-1912): asked of each and told once
-        diagnostics = diagnostics + _joint_origin_findings(stage_results,
-                                                              mt)
+        diagnostics = diagnostics + _joint_origin_findings(
+            stage_results, mt, self._origin_stages)
         # a glob the caller's hold outranked, said once for the fit (WP-2103)
         diagnostics = diagnostics + _hold_diagnostics(
             stage_results, origin={mt._canonical(h, p)
@@ -5077,7 +5085,7 @@ def _joint_site_globs(stages, mtable) -> list[Diagnostic]:
     return out
 
 
-def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
+def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic]:
     """``ORIGIN_FIXED_ON_POLAR_AXIS``/``ORIGIN_NOT_FIXED`` for a joint fit (WP-1912).
 
     ``refine._origin_diagnostics`` asked of each pattern's table, with each
@@ -5087,6 +5095,11 @@ def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
     keyed by code and ``where``, as :func:`_joint_fixed_literals` keys a shared
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
+
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
+    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    one pattern, the one that carried them, so that pattern's table words
+    the finding, with the weights read off every pattern's data.
     """
     found: dict[tuple[str, tuple[str, ...]], Diagnostic] = {}
     for h, table in enumerate(mtable.tables):
@@ -5100,7 +5113,8 @@ def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
                                       "blocked_by_hold": own(sr.blocked_by_hold)})
                 for sr in stage_results]
         for d in _origin_diagnostics(
-                table, view, canonical=lambda p, h=h: mtable._canonical(h, p)):
+                table, view, canonical=lambda p, h=h: mtable._canonical(h, p),
+                origins=[(name, per[h]) for name, per in origins]):
             found.setdefault((d.code, tuple(d.where)), d)
     return list(found.values())
 
