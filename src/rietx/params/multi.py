@@ -958,9 +958,10 @@ class MultiParameterTable:
             # (the maintainer's ruling on #1619, 2026-11-17): a symmetry tie or
             # lock is not news to whoever wrote the glob, and a cubic
             # ``phases.0.cell.*`` would say the same five lines on every fit.
-            # The joint table has no tie or hold verb and its mode is not known
-            # here, so the one skip left is the floating origin's hold, which
-            # the package puts on a path the caller did not name.
+            # The joint fit's tie and hold verbs act on the built table, after
+            # this expansion, and its mode is not known here, so the one skip
+            # left is the floating origin's hold, which the package puts on a
+            # path the caller did not name.
             record.skipped = [
                 (path, "is held (Phase.floating_origin fixes it)")
                 for path, _ in record.skipped if any(e.held for _, e in owner[path])]
