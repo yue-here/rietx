@@ -1168,7 +1168,9 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     ``field[n]`` the minimal-image displacement of reference atom n, child
     fractions; same element, nearest in the reference metric, at most
     ``tolerance`` Å apart.  ``margin`` is :attr:`ModeDecomposition.pairing_margin`:
-    the other images are read over the 27 cells round each minimal image.
+    the nearest other image is searched over every child cell that can hold one
+    within the 27-cell window's own nearest distance R (``_nearest_other``), so
+    a skewed child cell gives the geometry's margin.
     """
     from scipy.optimize import linear_sum_assignment
 
@@ -1182,7 +1184,6 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     disp = np.zeros_like(ref_pos)
     partner = np.empty(len(positions), dtype=np.int64)
     margin = math.inf
-    cells = np.array(list(itertools.product((-1.0, 0.0, 1.0), repeat=3)))
     for element in sorted(set(ref_species)):
         rows = [i for i, s in enumerate(ref_species) if s == element]
         cols = [i for i, s in enumerate(species) if s == element]
@@ -1199,12 +1200,38 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
         for r, c in zip(r_idx, c_idx):
             disp[rows[r]] = delta[r, c]
             partner[cols[c]] = rows[r]
-        # every image of the element round each child atom, less its partner's minimal one
-        images = np.linalg.norm((delta[:, :, None, :] + cells[None, None]) @ chol, axis=3)
-        images[r_idx, c_idx, len(cells) // 2] = math.inf
-        nearest_other = images.min(axis=(0, 2))[c_idx]
+        nearest_other = _nearest_other(delta, chol, r_idx, c_idx)[c_idx]
         margin = min(margin, float((nearest_other - cost[r_idx, c_idx]).min()))
     return disp, partner, margin
+
+
+def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
+    """Per child atom, the distance (Å) to its nearest reference image other than its partner's.
+
+    ``delta[r, c]`` is the minimal-image displacement (child fractions) of reference atom r
+    from child atom c, ``(r_idx, c_idx)`` the pairing.  The 27 cells round the minimal image
+    give a bound R, which is exact on a reduced cell only: on a skewed one the nearest image
+    can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i
+    (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs those cells, keeping a
+    running minimum so memory stays rows × columns.  R is the largest bound over the atoms,
+    which is safe for each of them.
+    """
+    inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
+    reach = (1,) * 3
+    nearest = np.full(delta.shape[1], math.inf)
+    seen: set[tuple[int, int, int]] = set()
+    for _ in range(2):
+        for n in itertools.product(*(range(-k, k + 1) for k in reach)):
+            if n in seen:
+                continue
+            seen.add(n)
+            d = np.linalg.norm((delta + np.array(n, dtype=np.float64)) @ chol, axis=2)
+            if n == (0, 0, 0):
+                d[r_idx, c_idx] = math.inf
+            nearest = np.minimum(nearest, d.min(axis=0))
+        radius = float(nearest.max())
+        reach = tuple(int(math.ceil(radius * x + 0.5)) for x in inv_len)
+    return nearest
 
 
 def _refuse_unreached(residual: float) -> None:

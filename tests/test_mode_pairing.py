@@ -140,3 +140,38 @@ def test_an_atom_paired_past_a_nearer_image_reports_a_negative_margin():
     dec = D.mode_amplitudes(*_chain(0.25 + 0.1 / (2 * A)), tolerance=3.0)
     assert dec.residual < 1e-12
     assert dec.pairing_margin == pytest.approx(-0.2, abs=1e-12)
+
+
+def _skewed(columns, shift):
+    """The one-atom cubic parent (a = 4 Å) and a P 1 two-atom child on ``columns`` (child axes as
+    parent-axis columns): Fe2, the image at parent (1, 0, 0), sits 0.3 Å from it along parent b."""
+    p = np.array(columns, dtype=float)
+    parent = rx.Phase(name="sc", space_group="P m -3 m", cell=rx.Cell.cubic(A),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    site = np.linalg.inv(p) @ np.array([1.0, 0.075, 0.0])
+    lengths = np.linalg.norm(p * A, axis=0)
+
+    def cos(i, j):
+        return float(p[:, i] @ p[:, j] * A * A / (lengths[i] * lengths[j]))
+
+    cell = rx.Cell(a=P_(value=lengths[0]), b=P_(value=lengths[1]), c=P_(value=lengths[2]),
+                   alpha=P_(value=float(np.degrees(np.arccos(cos(1, 2))))),
+                   beta=P_(value=float(np.degrees(np.arccos(cos(0, 2))))),
+                   gamma=P_(value=float(np.degrees(np.arccos(cos(0, 1))))))
+    child = rx.Phase(name="skew", space_group="P 1", cell=cell,
+                     atoms=[_atom("Fe1", "Fe", 0, 0, 0), _atom("Fe2", "Fe", *site)])
+    return parent, child, (p, np.zeros(3))
+
+
+@pytest.mark.parametrize("columns", [
+    [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 3, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 7, 0], [0, 1, 0], [0, 0, 1]]],
+    ids=["reduced", "b+3a", "b+7a"])
+def test_the_margin_is_the_geometrys_on_a_child_cell_far_from_reduced(columns):
+    """Fe2 is 0.3 Å from its image and the nearest other one is 3.7 Å from it, whatever the child
+    cell: the margin is 3.4 Å.  A window of 27 cells round the minimal image misses the other image
+    (parent b, at child (−3.5, 1, 0) on the b+7a cell) and reads 3.711 Å."""
+    dec = D.mode_amplitudes(*_skewed(columns, None), tolerance=3.0)
+    assert dec.residual < 1e-10
+    assert dec.pairing_margin == pytest.approx(3.4, abs=1e-9)
