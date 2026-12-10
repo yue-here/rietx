@@ -210,8 +210,8 @@ After the fit, rietx refits a copy with Σ occ·m held at 0 there, from two star
 
 Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9 = `MOMENT_SUPPORT_SIGMA`²
 
-(`COSITED_SUPPORT_DELTA_CHI2`; Hamilton, 1965, *Acta Cryst.* 18, 502), with f the Bérar-Lelann factor.
-It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture (Self & Liang, 1987, *J. Am. Statist. Assoc.* 82, 605).
+(`COSITED_SUPPORT_DELTA_CHI2`; {cite}`hamilton1965`), with f the Bérar-Lelann factor.
+It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture {cite}`self1987`.
 It is calibrated on synthetic positions only, and not yet validated.
 A refit a full profile cut (3.84) below the fit withholds the verdict (`None`), and the note gives the point to refit from.
 A flagged position's automatic profile interval is on |Σ occ·m|, on each co-sited modulus's `RefinedParameter.interval`, in place of a profile of either modulus.
