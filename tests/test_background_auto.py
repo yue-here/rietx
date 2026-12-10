@@ -1365,7 +1365,15 @@ def test_the_penalty_is_equally_stiff_in_any_intensity_unit():
     Measured 2026-09-24 (``[dev]``, Linux x86-64): restart spread 4.9e-3 of the
     curve's maximum, k = 1e-3 and 1e3 within 2.7e-4 and 3.1e-9 of k = 1; the
     old rows 7.4e-2 at 1e-3 and 0.56 at 1e3, a straight line at Rwp 0.36.
+
+    The plan is ``profile_only`` as it ran then, with the scale held, since
+    the restart's spread is the bar.  With the scale refined (``profile_only``
+    since WP-2320) the restart lands on the same minimum to 2e-9 of the
+    curve's maximum and k = 1e-3 to 4e-9, so both arms are rounding and the bar
+    measures nothing (measured 2026-12-07, macOS arm64, ``[dev]``).
     """
+    plan = rx.RefinementPlan.profile_only()
+    plan.stages[0] = rx.Stage(plan.stages[0].name, ["instrument.background.*"])
     base = _peaky_pattern(background=_hump_bkg, lo=20.0, hi=60.0)
     sig = base.sig()
 
@@ -1385,7 +1393,7 @@ def test_the_penalty_is_equally_stiff_in_any_intensity_unit():
         structure = make_lab6()
         structure.phases[0].scale.value = 3e-4 * k * (0.8 if restart else 1.0)
         result = rx.Refinement(structure, ins, history=False).fit(
-            data, plan="profile_only", telemetry=False)
+            data, plan=plan, telemetry=False)
         return np.asarray(result.y_background) / k
 
     reference = fitted_background(1.0)
