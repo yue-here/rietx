@@ -83,7 +83,7 @@ P1_CHECK_DMIN = 1.0
 #: 7.8 s at 0.5 Å and 197 s at 0.25 Å (darwin/arm64, 2026-12-10), and at
 #: Q = 2π/d ≈ 12.6 Å⁻¹ the magnetic form factor is under 0.015 for the 3d
 #: ions and at most 0.14 for the 4f ions in ``form_factor`` (Nd³⁺).
-#: *(Chosen: Mike, 2026-12-10 — 0.5 Å rather than 0.25 Å, which took 25 times
+#: *(Chosen: WP-1918, 2026-12-10 — 0.5 Å rather than 0.25 Å, which took 25 times
 #: as long on that file; the verdicts were unchanged from 1.5 Å down to 0.25 Å
 #: on both reproducers and four magCIFs, and every M1 gap lay at 1.61 Å or
 #: above.  Change it if a case needs it.)*

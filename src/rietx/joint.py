@@ -354,6 +354,11 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_judge_magnetic_reach": (
+        (SPECIMEN,), "the caller's magnetic statement is one structure's; the "
+                     "check below 1 A reaches the lowest d over every pattern, "
+                     "so it is asked once at the fit, before the pattern loop "
+                     "(WP-1918, Mike 2026-12-10)"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
