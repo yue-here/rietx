@@ -47,7 +47,7 @@ refusal. No `_audit` row: the rule is the format's arithmetic, with no threshold
 - [x] The refusal in `_esd_fields`, sharing the HRPT reader's rule once PR #2092 has merged.
       The rule moved to `base.out_of_columns`; the `TIME_MAP` step table, `(10I8)` at the
       same width in the same module, takes it too.
-- [ ] `src/rietx/io/CLAUDE.md`'s `gsas` row and `docs/docs/reference/pattern-files.md` say an
+- [x] `src/rietx/io/CLAUDE.md`'s `gsas` row and `docs/docs/reference/pattern-files.md` say an
       out-of-column value is refused.
 - [ ] `python -m tests.reader_output` (no reader output should move on any shipped file).
 
