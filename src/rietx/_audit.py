@@ -2498,10 +2498,13 @@ ROWS: tuple[Row, ...] = (
                   "(StageResult.held): a structure row held by phase_support_sigma on the "
                   "joint significance (StageResult.held's row, WP-1325, WP-2003 C10), and a "
                   "scale row held where the pattern "
-                  "has no reflection of the phase in range (WP-1958); counts the patterns, "
+                  "has no reflection of the phase in range (WP-1958), and a pattern's own "
+                  "peak-only instrument rows held where it sees no phase (WP-2049, "
+                  "WP-2028); counts the patterns, "
                   "inherits neither threshold, gates nothing (WP-2028)"),
         response="info",
-        responds=("read a value in a listed pattern's row, or that pattern's fraction of "
+        responds=("read a value in a listed pattern's row, a blank pattern's instrument "
+                  "row included, or that pattern's fraction of "
                   "the phase, as the value handed in rather than a measurement")),
     Row("PHASE_UNCONSTRAINED", "code"),
     Row("PLAN_FREES_NO_MOMENT", "code", tier=1, ambiguity=1,
@@ -3064,8 +3067,9 @@ ROWS: tuple[Row, ...] = (
                   "leading segments name one existing site (phases.<i>.atoms.<j>.) "
                   "or one existing phase's cell (phases.<i>.cell., #1108) "
                   "matches no row the stage can free (refine._site_glob_diagnostics, "
-                  "issue #896, WP-1951; single fits, the joint fit asking the literal "
-                  "branch alone until WP-2028); no threshold, and no shipped preset "
+                  "issue #896, WP-1951; the joint fit asks both per pattern, "
+                  "joint._joint_site_globs since WP-2028, leaving out a pattern "
+                  "STAGE_FREED_NOTHING names); no threshold, and no shipped preset "
                   "names a phase literal or a concrete site; the package builds one "
                   "only from a caller's own model or flags (report/body_misfit's "
                   "released arm, an internal trial whose findings are not surfaced; "
@@ -6243,8 +6247,9 @@ ROWS: tuple[Row, ...] = (
                   "weights, not the answer")),
     Row("rietx.model.origin.ORIGIN_FD_STEP", "constant", tier=1, value=1e-05,
         evidence=("numerical floor: eps^(1/3) = 6e-6 is the central-difference optimum; truncation "
-                  "~1e-10 of the curvature (docstring); only the weights a_n, hence the covariance,"
-                  " depend on it")),
+                  "~1e-8 of the curvature (WP-2029: 0.7-5.5e-8 against the analytic b_m on four "
+                  "phases); only the weights a_n, hence the covariance, depend on it, and only "
+                  "where b_m is not analytic (a moment on the site)")),
     Row("rietx.model.peak_equations.ORBIT_RTOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: images of a single-valued equation agree to rounding "
                   "(order 1e-16 relative), and a branch on an index differs at the size of "
@@ -7264,7 +7269,10 @@ ROWS: tuple[Row, ...] = (
                   " numpy 2.5.4 docstring)")),
     Row("rietx.params.bodies.TORSION_STILL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: guards the division by the axis length and a zero Jacobian "
-                  "column; 1e-6 A is far below any structural distance")),
+                  "column, and writes as exact zeros a body column's partials at an atom it "
+                  "moves less than this per radian or per A (RigidBodyBlock._zero_still_atoms; "
+                  "the computed residues are ~1e-16 A, tests/test_body_columns.py); 1e-6 A is "
+                  "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
     Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00010000000010000001,
@@ -9387,7 +9395,7 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the argument that overrides the fallback and the "
                   "package's other background forms, and ranks none of them, so no dissenter is "
-                  "left (a held SNIP under a broad hump is one, references/judging.md)")),
+                  "left (a held SNIP under a broad hump is one, references/abstention.md)")),
     Row("BISO_NEGATIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: lists the usual causes and holding B with a note; picks none"),
     Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),

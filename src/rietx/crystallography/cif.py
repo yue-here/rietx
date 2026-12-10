@@ -126,6 +126,12 @@ def _printed_cell_tokens(source) -> dict[str, Decimal | None]:
     return out
 
 
+def _token_of(token: Decimal | None, value: float) -> Decimal | None:
+    """The printed decimal behind ``value``, or ``None`` where the block
+    printed none or printed a number that does not read as ``value``."""
+    return token if token is not None and float(token) == value else None
+
+
 def _correct_cell_ties(sg, cell: dict[str, float],
                        printed: dict[str, Decimal | None], path: str,
                        diagnostics: list[Diagnostic] | None) -> dict[str, float]:
@@ -148,27 +154,40 @@ def _correct_cell_ties(sg, cell: dict[str, float],
     reported as ``CIF_CELL_TIE_CORRECTED``.  Past the band the value is left
     as written, so the table refuses it: the symbol and the cell then
     contradict each other, and which is wrong is the caller's call.
+
+    Every edge is compared in decimal, on the numbers as printed, so a value
+    exactly on a band's edge is inside it whichever side of its source it
+    lies (#2132).  A binary float put ``4.1575`` past a 1e-4 band from
+    ``4.1576`` and ``4.1577`` inside it.  The table's own float test is kept
+    beside the decimal one, so a value it would build is never left.
     """
-    from .symmetry import cell_constraints, cell_tie_tolerance
+    from .symmetry import cell_constraints, cell_tie_deviation, cell_tie_tolerance
 
     out = dict(cell)
     for name, source in cell_constraints(sg).ties.items():
         value, target = out[name], out[source]
         if value == target or not (math.isfinite(value) and math.isfinite(target)):
             continue
-        mine, theirs = printed.get(name), printed.get(source)
-        own = float(_printed_half(mine)) if mine is not None else 0.0
-        rounding = (own + float(_printed_half(theirs))
-                    if mine is not None and theirs is not None else 0.0)
-        table = cell_tie_tolerance(name) * (abs(target) if name in ("a", "b", "c") else 1.0)
-        delta = value - target
-        if abs(delta) > max(rounding, table):
+        mine_said, theirs_said = (_token_of(printed.get(name), value),
+                                  _token_of(printed.get(source), target))
+        mine = mine_said if mine_said is not None else Decimal(repr(value))
+        theirs = theirs_said if theirs_said is not None else Decimal(repr(target))
+        own = _printed_half(mine_said) if mine_said is not None else Decimal(0)
+        rounding = (own + _printed_half(theirs_said)
+                    if mine_said is not None and theirs_said is not None
+                    else Decimal(0))
+        table = (Decimal(repr(cell_tie_tolerance(name)))
+                 * (abs(theirs) if name in ("a", "b", "c") else 1))
+        gap = abs(mine - theirs)
+        if (gap > max(rounding, table)
+                and cell_tie_deviation(name, value, target) > cell_tie_tolerance(name)):
             continue                      # a contradiction: the table refuses it
         out[name] = target
-        if abs(delta) <= own or diagnostics is None:
+        if gap <= own or diagnostics is None:
             continue                      # the file's own rounding of the value
+        delta = value - target
         unit = " Å" if name in ("a", "b", "c") else "°"
-        why = ("within the digits the file prints" if abs(delta) <= rounding
+        why = ("within the digits the file prints" if gap <= rounding
                else "inside the tolerance the parameter table holds a tied "
                     "value to")
         diagnostics.append(Diagnostic(
