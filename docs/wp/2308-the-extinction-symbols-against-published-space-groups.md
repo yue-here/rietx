@@ -115,6 +115,19 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`, its matrix row follows, and
   `docs/VALIDATION.md` is regenerated.
 
+  *Review.* `/code-review high --fix` found seven, all labels or claims the single-line
+  sweep missed, and fixed five: the indexing gallery's corundum `tier` (`certificate` →
+  `consistency`, a structured field no prose pattern reads), a second "absolute cell anchors"
+  sentence in `tests/data/README.md` (split over two lines), ROADMAP's v0.4 row, a matrix
+  reference that still said the Rietveld row "owns this specimen's certificate claim", and
+  this branch's own rewording "corundum's SRM 676a c/a", which reintroduced the label. Of
+  its two skipped findings, the manual section's scope is settled by removing the row, and
+  the placeholder is this entry's *Measured*. A last sweep for the claim in any form
+  ("anchor", "absolute", "certif" beside "corundum") found two more: the switching
+  at-a-glance table linked "the NIST certificates of LaB6 and corundum", and the skill's
+  surprises row 8.16 called the bundled pattern's cell certified. Both fixed, copies
+  re-synced.
+
   *Kept, on purpose.* "SRM 676a's certified cell" and "the certified lattice" stay wherever
   they mean the cell NIST certifies, used as a reference value: that is the ruling's own
   wording. The identifiers stay, as the first 2026-12-08 entry settled: the `srm676a` dataset

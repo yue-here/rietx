@@ -699,8 +699,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "is a sanity check that the fit found the right lattice, "
                   "not a graded comparison — this is Le Bail with only w/u/v/"
                   "x/y and lor_size free, deliberately looser than the "
-                  "Rietveld row above, which owns this specimen's certificate "
-                  "claim.  Registered because WP-1036 made the RHOMBOHEDRAL "
+                  "Rietveld row above, which owns this specimen's comparison "
+                  "with the certified cell.  Registered because WP-1036 made the RHOMBOHEDRAL "
                   "description representable at all; before it, c refined free "
                   "of a and all three angles were locked, so this row could "
                   "not have been written",
@@ -2189,8 +2189,9 @@ CLAIMS: tuple[Claim, ...] = (
         "test_the_shift_screen_survives_the_tail_components_but_the_search_cannot",
         "srm660c", ("certificate", "characterisation"),
         "an assumed matching allowance costs the relative weighting the peak "
-        "fitter measured, which is why declaring a shift template recovers "
-        "corundum's SRM 676a c/a and not this one's certificate",
+        "fitter measured, which is why declaring a shift template brings "
+        "corundum's c/a to SRM 676a's certified ratio and does not bring "
+        "this one's cell to its certificate",
         reference="The displacement is PREDICTED, parameter-free, from NIST's "
                   "own recorded -0.07877 mm at R = 217.5 mm through "
                   "model.corrections.displacement_shift_deg: +0.0415 deg cos "

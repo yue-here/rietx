@@ -206,7 +206,7 @@ the specimen. Widen the systems before you conclude anything about the sample.**
 
 **8.16 An indexer's tolerance is not its precision, and the gap is 11σ on real
 data.** The peak list carries a *fitted* σ(2θ) per line — median 0.0056° on the
-bundled corundum pattern, whose cell is certified — and that σ is exactly right
+bundled corundum pattern, beside SRM 676a's certified cell — and that σ is exactly right
 for **weighting** and exactly wrong as a **matching window**: the same pattern's
 lines sit a median 0.060° from the certified positions, a cos θ specimen
 displacement of −0.065°. At 3σ the true cell indexes *zero* lines and both

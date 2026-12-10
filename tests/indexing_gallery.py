@@ -78,7 +78,7 @@ SPECIMENS: dict[str, dict[str, str]] = {
         "title": "Corundum (Al\u2082O\u2083) — IUCr CPD round robin",
         "space_group": "R -3 c (trigonal, rhombohedral centring)",
         "cell": "a = 4.759355, c = 12.99231 \u00c5",
-        "tier": "certificate",
+        "tier": "consistency",
         "provenance": "IUCr CPD QPA round robin, qarr/corundum.prn; Cu K\u03b1 "
                       "doublet, graphite diffracted-beam monochromator.",
         "why": "The row the indexing milestone was blocked on, twice. Its c-glide "

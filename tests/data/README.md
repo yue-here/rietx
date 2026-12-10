@@ -376,8 +376,8 @@ standard deviations of the starting value"*. The paper gives the Cu(311)
 monochromator as λ = 1.5402(2) Å with a **second-order contribution at λ/2**.
 
 **Cross-code consistency, not an absolute anchor** — the distinction this file
-draws elsewhere. `nist_srm660c_100a.cif` and `qarr/corundum.prn` are absolute
-cell anchors because a certificate says what the answer is; here the reference is
+draws elsewhere. `nist_srm660c_100a.cif` is the absolute cell anchor
+because a certificate says what the answer is; here the reference is
 another refinement of the same data, so agreement bounds a modelling difference
 rather than an error. The single-phase fit in the acceptance suite lands
 a = 10.342904(60) Å, **+57 ppm** above the published value. Three modelling
