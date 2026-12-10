@@ -322,9 +322,10 @@ the tree that day.
       ported. (2026-10-17. The old tree keeps a one-line include at each old path, so Part
       1's 79 references into Part 2 still resolve; those 14 pages take their `RETIRED` rows
       when the old tree goes.)
-- [ ] Guides: one page per task, mined chapter by chapter. The old chapter stays up until
+- [x] Guides: one page per task, mined chapter by chapter. The old chapter stays up until
       the whole old tree retires (task 4); see Context, 2026-10-17. Twenty-four of 25 written
-      (2026-10-17, map under Notes by task; 24 on 2026-11-02). Guide 18 is left.
+      (2026-10-17, map under Notes by task; 24 on 2026-11-02). Guide 18, `indexing.md`, on
+      2026-12-10.
 - [x] GUI chapters moved with `test_gui_manual.py`. (2026-10-19; the old copies stay up,
       unguarded, until the tree retires. Notes under GUI chapters.)
 - [x] Each chapter's reference and explanation re-homed (survey and retirement map under
