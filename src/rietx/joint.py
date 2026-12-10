@@ -3438,11 +3438,23 @@ class JointRefinement:
                        np.array([m.phase_support(v)
                                  for m, v in zip(models, per_values, strict=True)]))
         per_lines = np.array([m.phase_line_counts() for m in models])
+        # a hold of some patterns' own instrument rows is PHASE_HELD_IN_PATTERNS'
+        # (_blank_pattern_instrument_held, WP-2028); left in, the joint
+        # statement's "No phase was seen" clause would name it too, where
+        # another pattern saw a phase
+        support_stages = stage_results
+        inst, _ = _instrument_held(stage_results)
+        owners = {mt._owner(p) for p in inst}
+        if inst and None not in owners and len(owners) < mt.n_patterns:
+            gone = set(inst)
+            support_stages = [sr.model_copy(update={
+                "held": [p for p in sr.held if p not in gone]})
+                for sr in stage_results]
         diagnostics = diagnostics + _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
-            self.mtable.structures[0], stage_results,
+            self.mtable.structures[0], support_stages,
             basis=("against the counting noise, in the pattern that shows it "
                    "best" if decided else
                    "with everything else held, in the pattern that shows it best"),

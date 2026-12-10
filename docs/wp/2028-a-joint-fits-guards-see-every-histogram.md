@@ -1,12 +1,11 @@
 # WP-2028 — a joint fit's guards see every histogram
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — claimed by a ghostshift runner for the four folded tasks; 2026-12-08: tasks 4 and 8 recorded as decided and measured (PR #2083); four folded tasks remain (a joint site-glob finding, a blank pattern's instrument hold named, a joint `INSTRUMENT_WIDTH_HELD` test, the Stephens TRF-only texts); 2026-11-28: the joint identifiability screens merged from outside as PR #1272 (`e079df9a`); tasks 4 and 8 remain; the inherited W-esd finding fixed in the blocked covariance (PR #1668), its WP-1535 question with the maintainer; earlier: tasks 1-3, 5, 6 merged from outside as PR #1128 (`1ba6c216`), 7's census as PR #1205 (`d0d4831d`) and the joint `parameters()` as PR #1270 (`2d6e3e0b`); 4 measured, not wired; 8 measured on #1124, its two wording edits merged as PR #1277 (`e0cb41ea`)
+Milestone: unscheduled · Status: ✅ 2026-12-10 — closed by PR #2154: the four folded tasks (a joint site-glob finding, a blank pattern's instrument hold named, a joint `INSTRUMENT_WIDTH_HELD` test, the Stephens and texture LM texts); earlier: tasks 4 and 8 recorded as decided (PR #2083), the joint identifiability screens (PR #1272), the W-esd fix (PR #1668), tasks 1-3, 5, 6 (PR #1128), 7's census (PR #1205), the joint `parameters()` (PR #1270), task 8's wording (PR #1277)
 Track: What fires, and what stays silent
 Depends on: — (1341 closed: it built the joint report this WP completes; 1325
 soft: its parametric codes and per-pattern holds are what tasks 3 and 6
 render; 1421 soft: the joint fit's compile at the answer, which decides whether
 a report after a width stage can be trusted)
-Priority: P2 2026-10-23 — a joint fit with per-histogram structure has its specimen guards read histogram 0 alone and its per-pattern holds named nowhere: a wrong value nothing flags, on a path few fits run
 
 ## Goal
 
@@ -142,10 +141,6 @@ The specimen has one crystallite size (WP-1131), and a report quotes it once.
 The joint fit's curves come from the last stage's compile, not a compile at
 the answer, which is WP-1421's; a Layer 0 reading after a width stage carries
 that caveat until 1421 lands.
-
-### Inherited
-
-(Pruned 2026-12-08: four entries, now the last four tasks; the WP-2081 one was stale and became a test gap.)
 
 ## Non-goals
 
