@@ -186,6 +186,7 @@ from .refine import (
     Refinement,
     _check_declaration,
     _declared_wavelengths,
+    _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
@@ -861,6 +862,31 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
         ref._write_back(table)
 
 
+def _carry_findings(structure: Structure, instrument: Instrument,
+                    carry: Sequence[str]) -> list[str]:
+    """What ``fit`` warns for each ``carry`` pattern matching no parameter (WP-2303).
+
+    Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
+    glob carries nothing, and every parameter it meant restarts from the
+    initial models on every pattern.  Literals are judged too, since
+    ``carry`` never raised on an unknown one.  ``known`` is both numberings,
+    the declared one :func:`_carry_into` matches and the twin-merged one the
+    ``constrain`` hook runs in, so neither warns on a path the other carries.
+
+    A ``vars.`` pattern is left out, because a series declares a variable
+    in its hook, after this check, and :func:`~rietx.refine._check_declaration`
+    leaves the same patterns for the same reason.  A variable is carried
+    under its ``vars.`` name, so a pattern reaching one only through a
+    leading ``*`` (``*B_site``) is judged against the model and warns.
+    """
+    known = {e.path for model in (structure, merge_site_twins(structure))
+             for e in ParameterTable(model, instrument).entries}
+    return _empty_match_findings(
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
+        lists="Refinement(structure, instrument).parameters()", literals=True,
+        instrument=instrument)
+
+
 def _carry_variables(ref: Refinement, previous: dict[str, float],
                      carry: Sequence[str]) -> None:
     """Warm this pattern's named variables from the last accepted one.
@@ -980,6 +1006,38 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
+
+
+def _held_shift_over_esd(ref: Refinement, data: PatternData,
+                         moves: dict[str, str | None]
+                         ) -> dict[str, float | None] | None:
+    """Each held path's shift/esd were it freed, in the series numbering.
+
+    The writer of :attr:`SeriesEntry.held_shift_over_esd` (WP-2336): the
+    pattern's own :meth:`~rietx.refine.Refinement._held_shift_over_esd` at its
+    kept answer, renumbered as :func:`_held_values` renumbers.  The fit is
+    finished, so a probe the model refuses (a ``ValueError``, which a singular
+    solve's ``LinAlgError`` is) costs the pattern nothing: each held path in
+    the model then reads ``None``, unmeasured, and a warning names the
+    exception, as
+    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
+    catches the same class and says no interval was computed.  Anything else
+    is a defect and raises.
+    """
+    try:
+        shifts = ref._held_shift_over_esd(data)
+    except ValueError as exc:
+        holds = getattr(ref, "_user_holds", None) or set()
+        # the paths the measurement would have keyed: a held path absent
+        # from this model is left out either way
+        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        warnings.warn(
+            f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
+            f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
+        shifts = dict.fromkeys(present) if present else None
+    if shifts is None:
+        return None
+    return {renumber_path(path, moves) or path: v for path, v in shifts.items()}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -1130,7 +1188,9 @@ class SequentialRefinement:
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
-    *initial* models on every pattern.
+    *initial* models on every pattern.  A pattern matching no parameter warns
+    before the first fit, except a ``vars.`` one, which the ``constrain`` hook
+    declares later (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
@@ -1173,7 +1233,9 @@ class SequentialRefinement:
         _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
-        self.carry = list(carry)
+        # a bare string is one pattern: split into characters, its ``*``
+        # carried everything whatever the caller narrowed it to
+        self.carry = [carry] if isinstance(carry, str) else list(carry)
         self.carry_hkl_intensities = bool(carry_hkl_intensities)
         self._history = history
         self.results_: list[RefinementResult] = []
@@ -1484,6 +1546,8 @@ class SequentialRefinement:
         _check_verify_steps(verify_steps)
         if declare is not None:
             constrain = self._declared(declare, constrain)
+        for message in _carry_findings(self.structure, self.instrument, self.carry):
+            warnings.warn(f"refine_sequential: {message}", UserWarning, stacklevel=2)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -1620,12 +1684,14 @@ class SequentialRefinement:
                                   report_thresholds_version=THRESHOLDS_VERSION))
         relative = _relative_paths(self.structure, self.instrument)
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         # recorded, so a judgement across patterns made outside this run
         # (``SeriesResult.moved_paths``) skips and wraps what the fences do
         series.relative_paths = sorted(relative)
         series.angle_paths = sorted(angles)
+        series.dihedral_paths = sorted(dihedrals)
         # every step, largest first, and no threshold (WP-2003)
-        series.steps = _series_steps(series, relative, angles)
+        series.steps = _series_steps(series, relative, angles, dihedrals)
         # WP-1305 (c): the cold re-measurement, on the caller's k largest.  A
         # cancelled chain gets none — it starts new fits, and a chain that
         # stopped early is not the trajectory the steps were measured on.
@@ -1692,13 +1758,14 @@ class SequentialRefinement:
                                 direction="backward", failures=back_failures,
                                 n_failed=len(back_failures),
                                 relative_paths=sorted(relative),
-                                angle_paths=sorted(angles))
+                                angle_paths=sorted(angles),
+                                dihedral_paths=sorted(dihedrals))
             diagnostics += [_series_pattern_failed_diagnostic(f, pass_name="backward")
                             for f in back_failures]
             back.diagnostics = _moment_diagnostics(back)
             # the reverse chain's own steps, measured as the reported chain's
             # are; never verified, as the reverse chain is itself the check
-            back.steps = _series_steps(back, relative, angles)
+            back.steps = _series_steps(back, relative, angles, dihedrals)
             back.code_counts = _code_counts(back)
             if cancel is not None and bool(cancel):
                 diagnostics.append(
@@ -1713,7 +1780,7 @@ class SequentialRefinement:
                     f"{in_flight}"))
             else:
                 series.direction_gaps, coverage = _direction_gaps(
-                    series, back, relative, angles)
+                    series, back, relative, angles, dihedrals)
                 # and each pattern's two costs, once per pattern beside the
                 # gaps (WP-1453, option 1)
                 series.direction_costs = _direction_costs(series, back)
@@ -2008,6 +2075,7 @@ class SequentialRefinement:
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
             entry.held_values = _held_values(best_ref, moves)
+            entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
                 # only the *cold* rung breaks the chain — a staged refit from
@@ -2293,6 +2361,7 @@ class SequentialRefinement:
             return series_paths[k].get(path)
 
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         for s in steps:
             if cancel is not None and bool(cancel):
                 return
@@ -2317,6 +2386,8 @@ class SequentialRefinement:
             if path in angles:
                 # measured as the chain's step was measured (#604)
                 cold_step = float(_angle_difference(cold_step))
+            elif path in dihedrals:
+                cold_step = float(_angle_difference(cold_step, 360.0))
             s.cold_ratio = cold_step / s.step
 
     def _declared(self, declare: Declaration, constrain):
@@ -2945,20 +3016,34 @@ def _angle_paths(structure: Structure, instrument: Instrument) -> frozenset[str]
     return ParameterTable(structure, instrument).angle_dof_paths
 
 
-def _angle_difference(delta: np.ndarray) -> np.ndarray:
-    """A difference of two angles, in radians, moved by whole turns into (−π, π].
+def _dihedral_paths(structure: Structure, instrument: Instrument) -> frozenset[str]:
+    """The Z-matrix dihedrals (:attr:`ParameterTable.dihedral_paths`, WP-1814).
 
-    Issue #604: a moment along −a refined to φ = 3.13 in one pattern and
-    −3.14 in the next, and both fences read the 2π between the two numbers as
-    a jump in the specimen.  The direction moved by 0.01 rad.
+    The sibling of :func:`_angle_paths` in degrees: wrapped into (−180, 180]
+    at every commit, so a chain crossing ±180° steps by a turn in value while
+    the dihedral barely moves, and its differences are taken modulo 360°.
+    """
+    return ParameterTable(structure, instrument).dihedral_paths
+
+
+def _angle_difference(delta: np.ndarray, turn: float = 2.0 * np.pi) -> np.ndarray:
+    """A difference of two angles moved by whole turns into (−turn/2, turn/2].
+
+    In radians by default (a moment's angles); ``turn=360.0`` for degrees (a
+    Z-matrix dihedral, WP-1814).  Issue #604: a moment along −a refined to
+    φ = 3.13 in one pattern and −3.14 in the next, and both fences read the
+    2π between the two numbers as a jump in the specimen.  The direction
+    moved by 0.01 rad.
     """
     d = np.asarray(delta, dtype=np.float64)
-    return np.pi - np.mod(np.pi - d, 2.0 * np.pi)
+    half = turn / 2.0
+    return half - np.mod(half - d, turn)
 
 
 def _series_steps(series: SeriesResult,
                   relative: frozenset[str] = frozenset(),
-                  angles: frozenset[str] = frozenset()) -> list[SeriesStep]:
+                  angles: frozenset[str] = frozenset(),
+                  dihedrals: frozenset[str] = frozenset()) -> list[SeriesStep]:
     """Every refined path's step between consecutive patterns, largest first.
 
     The one writer of ``SeriesResult.steps`` (WP-2003), and the arithmetic of
@@ -3021,6 +3106,8 @@ def _series_steps(series: SeriesResult,
         signed = np.diff(value)
         if path in angles:
             signed = _angle_difference(signed)
+        elif path in dihedrals:
+            signed = _angle_difference(signed, 360.0)
         floor = _noise_floor(value[kept]) if kept.any() else 0.0
         # consecutive *entries* only: a pattern the path is absent from (a
         # held cell) is not in the trajectory at all, and the two points
@@ -3465,7 +3552,8 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
 def _direction_gaps(forward: SeriesResult,
                     backward: SeriesResult,
                     relative: frozenset[str] = frozenset(),
-                    angles: frozenset[str] = frozenset()
+                    angles: frozenset[str] = frozenset(),
+                    dihedrals: frozenset[str] = frozenset()
                     ) -> tuple[list[DirectionGap], list[Diagnostic]]:
     """Every path's gap between the forward and backward chains, largest first.
 
@@ -3503,7 +3591,7 @@ def _direction_gaps(forward: SeriesResult,
     neighbours, so a coordinate DOF's value has opposite signs in the two by
     construction (WP-1333).  The coordinate rows are compared instead.
     ``angles`` paths are compared modulo a turn (:func:`_angle_difference`,
-    #604).
+    #604), and ``dihedrals`` modulo 360° (WP-1814).
 
     The second return is ``SEQUENTIAL_PATH_CHECK_INCOMPLETE`` at ``info``
     (:func:`_path_check_coverage`): the patterns one chain has no entry for,
@@ -3546,7 +3634,9 @@ def _direction_gaps(forward: SeriesResult,
         vb, sb = vb_all[bj], sb_all[bj]
         comparable = np.isfinite(sf) & np.isfinite(sb)
         combined = np.sqrt(np.nan_to_num(sf) ** 2 + np.nan_to_num(sb) ** 2)
-        signed = _angle_difference(vf - vb) if path in angles else vf - vb
+        signed = (_angle_difference(vf - vb) if path in angles
+                  else _angle_difference(vf - vb, 360.0) if path in dihedrals
+                  else vf - vb)
         floor = _noise_floor(vf, vb)
         if measured and not np.any(comparable & (combined > 0.0)) \
                 and np.any(np.abs(signed) > floor):

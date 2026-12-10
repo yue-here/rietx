@@ -142,9 +142,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "None nests inside another. An `rx.IndexingResult` "
         "carries no `cell` key by design: `best_or_none()` is the only way to "
         "one cell, and it returns `None` more often than not (§6). "
-        "`RefinedParameter.at_bound` is three-valued — test `is True`.",
+        "`RefinedParameter.at_bound` is three-valued — test `is True`. "
+        "`rx.geometry_table` is `result.geometry`'s table for any "
+        "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
-         "rx.RefinedParameter", "rx.Diagnostic", "rx.SeriesResult",
+         "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
+         "rx.SeriesResult",
          "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
          "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
          "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
@@ -256,9 +259,13 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
-                "in `.image`, a PNG when `path=` is given, and with `path=\"x.svg\"` "
+                "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
                 "the same picture as vector shapes classed by site (Hypothesis: "
-                "WP-1536, its parity with the PNG not yet measured). Look at the picture "
+                "WP-1536, its parity with the PNG not yet measured), and with "
+                "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
+                "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
+                "checked by projecting the written camera onto the PNG; not yet "
+                "rendered in either program). Look at the picture "
                 "you drew. `view=` takes `\"a\"`, `\"b\"`, `\"c\"`, `[u, v, "
                 "w]`, `{\"hkl\": (h, k, l)}`, `\"auto\"` or a rotation; `.rotation` is the "
                 "view drawn, and passing it back redraws the same picture. "
@@ -518,9 +525,14 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "distorted child `Phase` (r_parent = P·r_child + p) into its "
                 "parent's irreps, in Å: AMPLIMODES's unit, Σ mult·|ε|² = 1 over "
                 "the child's primitive cell, in the unstrained reference metric "
-                "Pᵀ·G_parent·P (`reference=\"average\"` takes the "
-                "parent-symmetric part of the child's cell, `\"parent\"` the "
-                "parent's own). Every irrep the child admits is returned, "
+                "Pᵀ·G_parent·P: by default (`reference=\"parent\"`) the parent "
+                "phase's stated cell, AMPLIMODES's reference; `\"average\"` "
+                "takes the parent-symmetric part of the child's cell, for a "
+                "parent with no measured cell. Trap: A_τ matches AMPLIMODES only "
+                "under the stated parent cell; a guessed parent cell rescales "
+                "every A_τ, and the printed strain "
+                "(`ModeDecomposition.reference_strain`, per parent axis) shows "
+                "by how much. Every irrep the child admits is returned, "
                 "secondary and Γ-point ones included, with the uniform "
                 "translation removed, so Σ A_τ² is the field's squared norm and "
                 "Σ `n_modes` its free coordinates. `irrep` is this package's "
@@ -554,7 +566,10 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "irrep block (every mode of one irrep, k and isotropy group), "
                 "with A_τ in Å, its esd from the block's covariance (linearised; "
                 "undefined at A_τ = 0, Rice-biased below about 2 esd) and "
-                "Hotelling's T² with m and no p. "
+                "Hotelling's T² with m and no p, beside the Γ1 strain between "
+                "the refined parent cell and the record's fixed reference "
+                "(`reference_strain`, per parent axis, with esds): A_τ is never "
+                "re-decomposed against the refined cell. "
                 "`ref.distortion_block_tests(data, hold=None, "
                 "detectability_bar=None, detectability_probe=None)` refits with each named block, or set of "
                 "blocks, held at 0 and returns ΔBIC at N/f², Λ and its p, both χ² "

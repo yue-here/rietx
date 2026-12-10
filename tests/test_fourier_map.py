@@ -28,7 +28,9 @@ from rietx.crystallography.structure_factor import structure_factors_ab
 from rietx.crystallography.symmetry import expand_positions, get_spacegroup
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
+    _extrema,
     _fft_size,
     _min_distance,
     fourier_maps,
@@ -44,8 +46,10 @@ NAC_SITES = {"Ca1", "Al1", "Na1", "F1", "F2", "F3"}
 def _nac_model(structure, pattern=None, *, mode="rietveld", wavelength=WAVELENGTH,
                dispersion=False, tt_max=24.0):
     instrument = rx.Instrument.debye_scherrer(wavelength=wavelength)
-    if not dispersion:
-        instrument.source.dispersion = None
+    # declared either way, not inherited: the f'' arm pins phases that move
+    # with f' and f'', so it names the table they come from
+    instrument.source.dispersion = (Dispersion(table="cromer_liberman")
+                                    if dispersion else None)
     if pattern is None:
         tt = np.linspace(2.0, tt_max, 6000)
         pattern = PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
@@ -63,7 +67,11 @@ def _nac_structure():
 
 @pytest.fixture(scope="module")
 def nac_noiseless():
-    """The complete NAC model's own pattern, evaluated exactly."""
+    """The complete NAC model's own pattern, evaluated exactly.
+
+    **Consumers must carry** ``@pytest.mark.xdist_group("nac-noiseless")``, so
+    one worker builds it rather than each worker that draws a consumer.
+    """
     structure = _nac_structure()
     model, values = _nac_model(structure)
     y = model.evaluate(values)
@@ -87,6 +95,26 @@ def test_fft_size_has_no_prime_factor_above_five():
         1, 8, 32, 32, 36, 50, 125]
 
 
+@pytest.mark.parametrize("sigma, expected", [(0.0, None), (2.0, 1.5)])
+def test_a_peak_on_a_map_with_no_spread_has_no_significance(sigma, expected):
+    """σ ≤ 0 leaves no unit for the height, so ``significance`` is ``None``,
+    the package's unmeasured state, not NaN (PR #1613's round-2 review).
+
+    A map built by ``fourier_maps`` reaches σ = 0 only when it is zero
+    everywhere, and then it has no peak, so the case is driven through
+    ``_extrema`` directly; σ = 2 is the positive arm, height / σ.
+    """
+    grid = np.zeros((8, 8, 8))
+    grid[3, 4, 5] = 3.0
+    peaks, n_merged = _extrema(grid, sigma, get_spacegroup("P 1"),
+                               direct_metric_tensor(5.0, 5.0, 5.0, 90.0, 90.0, 90.0),
+                               [], 5.0 / 8, sign=1.0)
+    assert n_merged == 0 and len(peaks) == 1
+    assert peaks[0].height == 3.0
+    assert peaks[0].significance == expected
+
+
+@pytest.mark.xdist_group("nac-noiseless")
 def test_a_model_partitioning_its_own_pattern_leaves_no_difference_density(
         nac_noiseless):
     """Negative arm, exact: I_obs = I_calc, so every ΔF coefficient is zero.
@@ -105,6 +133,7 @@ def test_a_model_partitioning_its_own_pattern_leaves_no_difference_density(
     assert max(p.nearest_distance for p in top) < 0.10
 
 
+@pytest.mark.xdist_group("nac-noiseless")
 def test_the_atom_a_model_lacks_is_the_top_difference_peak(nac_noiseless):
     """Positive arm, no refit: the complete pattern read by NAC minus Na1."""
     full = _nac_structure()
@@ -164,7 +193,7 @@ def test_a_dispersive_source_states_its_phase_convention():
     assert np.abs(maps.difference.grid).max() < 1e-9 * maps.observed.sigma
 
     cp = model.phases[0]
-    hkl = np.asarray(cp.reflections.hkl, dtype=np.int64)
+    hkl = np.asarray(cp.reflections.hkl, dtype=np.intp)
     hkl = np.concatenate([hkl, -hkl])  # I2₁3 has no inversion: both hands
     d = np.asarray(d_spacings(hkl, *maps.cell))
     site_args = model._site_values(0, values, maps.cell)
@@ -180,6 +209,7 @@ def test_a_dispersive_source_states_its_phase_convention():
     assert np.abs(np.angle(coeff[strong] * np.conj(a_pos[strong]))).max() < 1e-9
 
 
+@pytest.mark.xdist_group("nac-noiseless")
 def test_a_le_bail_model_is_refused(nac_noiseless):
     structure = _nac_structure()
     model, values = _nac_model(structure, nac_noiseless, mode="lebail")

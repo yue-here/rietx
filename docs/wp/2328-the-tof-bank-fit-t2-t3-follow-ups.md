@@ -1,9 +1,9 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-07 — the size unit (PR #1942) and the hump-width guard on a bank (PR #2016) merged from outside; the bank hump's stored unit and nine other follow-ups remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P2 2026-12-01 — a crystallite size carried from a scan to a bank is read about 88 times too wide and nothing flags it (a wrong number nothing flags, on a path few fits run); the size unit is owed before the 1.14.0 cut
+Priority: P2 2026-12-08 — was P3: #2073, every two-phase Rietveld fit of a bank raises building its result and no structure-free route exists on a bank; that item goes first, the rest (a stored label, text, views a bank fit lacks) each has a workaround
 
 ## Goal
 
@@ -59,6 +59,22 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
+  refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
+  output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
+  either. Whether and how to add them is Mike's call. Yue, 2026-12-09: "Send future time of flight
+  calls to Mike." The diff of any new stored field goes to Yue (`docs/rulings.md` § Triggers). The
+  issue says the real POWGEN and NOMAD files seen set at least one of the five keys, without saying
+  which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  blind: a clear call. The alternative was to close the issue with WP-2331.
+- **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
+  difference per column.** WP-2347's scaling audit (inventory row B9, read off
+  the code and not timed) notes that `model/forward_tof.py` sets
+  `analytic_jacobian = False` and that `phase_peaks` keeps no memo, so one
+  Jacobian costs p structure-factor and window evaluations. The
+  constant-wavelength arm's `_memo` is the first step. Nothing is filed for
+  it.
+- **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
@@ -118,6 +134,89 @@ pull `alpha1` down.
   (the 2026-12-03 triage batch). Not a task here: the answer names the rung
   that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
   ROADMAP § v2+ records the amended order.
+- **2026-12-08, from the issue triage: #2073, every two-phase Rietveld fit of a
+  bank raises while its result is built.** `refine._qpa_intensity_factor_diagnostics`
+  (WP-2107, ✅) reads the fitted range as `np.min(model.tt)` as soon as two phases
+  are measured, before it asks whether any phase carries an `intensity_factor`
+  equation, and `CompiledTOFModel.tt` refuses on a bank. A one-phase bank returns
+  early (`len(measured) < 2`), which is why every bank test, all silicon alone,
+  missed it. Reproduced at `be05e4760` (macOS arm64, `[dev]`) with the issue's own
+  two-silicon synthetic script: `ValueError: CompiledTOFModel.tt is a 2θ-only
+  accessor …` from `_build_result` → `_quantify_phases`. It is #1985's class (a
+  constant-wavelength read meeting a `CompiledTOFModel` after a converged bank
+  fit), and the post-fit-verb test below catches it on the same fixture if it
+  fits two phases. No workaround exists on a bank, since Le Bail and Pawley are
+  refused there, so this fold re-rates the WP to P2 and the item goes first. The
+  issue's acceptance: a two-phase bank fit returns with `qpa` filled, and the
+  constant-wavelength path is unchanged. Its first fix (return `[]` before
+  reading the range when no measured phase has the equation) is mechanical. Its
+  second branch, a bank phase that does carry `intensity_factor` (refuse in
+  words, or read the range in the bank's own d), is a time-of-flight design call
+  and goes to Yue (`docs/rulings.md`, 2026-12-04: "Other time-of-flight calls
+  still go to Yue").
+- **2026-12-08, from the issue triage: #2074, a free TOF rise rate walks to a
+  switched-off exponential with no code.** The reporter's case: a five-bank GEM
+  joint fit (private data) in which bank 6's `alpha1` reached 129 770 ± 1.1e11
+  with every stage `converged`. His follow-ups of 2026-12-07 correct the case
+  (bank 2 walked in the base fit too), give a reproducer on `main`, explain the
+  mechanism (the back-to-back pair's centroid sits 1/β − 1/α after the flight
+  time, so a held, wrong TZERO pushes 1/α to its floor at zero, which in α is
+  infinity), and **withdraw both proposals**: a `CELL_RUNAWAY`-style reset (a
+  competent refiner fixes the calibration instead, and the hold raised χ² from
+  2.19 to 3.35), and a general "moved by orders of magnitude and esd ≫ value"
+  flag (it fired on 18 ordinary rows across 7 of the 8 comparison standards).
+  His question 2 he answered himself: `COVARIANCE_DIRECTION_DISCARDED` drops
+  only numerically singular directions (`PINV_RCOND`), so not firing was right.
+  Reproduced at `be05e4760`: `alpha1` 1.2e6 ± 1.7e11, χ² 2.2, no code. The one
+  action he left is a help sentence on `profile_tof.alpha*`/`beta*` (the rates
+  also move the peak, so refine them against a held calibration), open as his
+  PR #2080, which he says does not close the issue. It stays open: the
+  2026-10-20 ruling (`docs/rulings.md`, "loudly report degeneracies") leaves a
+  report of this degeneracy owed. Any thresholded flag for it meets the
+  2026-11-16 trigger (thresholded verdicts over fit metrics go to Yue), and its
+  design is a time-of-flight call, also Yue's. His last datum bears on the
+  unmeasured note in Context above: in that fit's `profile` stage the first
+  trial step put `alpha1` below zero on three banks (−2.3, −1.2, −0.24); the
+  step was rejected on cost, so nothing is built on it alone.
+- **2026-12-08, from the second issue triage of the day: #2091, Stephens
+  anisotropic strain on a bank.** A proposal with no code. Not a task here:
+  this WP's non-goals put strain anisotropy on a bank out, and the work is a
+  rung of #193 like #1982, so ROADMAP § v2+ names it beside the rung order.
+  Recorded here because this is the open bank-fit WP a rung's session reads.
+  **Checked against the tree at `9b9880b64`:** `compile_tof_model` refuses a
+  phase whose `microstrain` is set (`model/forward_tof.py`), and the refusal
+  names #193. `sample_broadening_terms` reads `lor_strain` on a bank through the
+  constant-wavelength arm's own `microstrain_width`, so the two arms share one
+  strain column with one meaning; `strain_width_deg` returns Λ(hkl) in the
+  units of `lor_strain`. The S_HKL coefficients name neither λ nor 2θ, so one
+  block could be shared between a scan and a bank without the size unit's
+  conversion. **The proposal:** feed `microstrain_width(Λ(hkl))` to
+  `tof_sample_gamma` per reflection, where `strain_l` goes per phase today; the
+  Laue-allowed basis, the positivity cone, `STEPHENS_STRAIN_NOT_POSITIVE`,
+  `Stage.strain_seed` and the lock on `lor_strain` carry over unchanged.
+  Verification: one block gives the same Δd/d(hkl) on a scan and a bank at a
+  few hkl (an exact identity); a block on the isotropic ray reproduces the
+  isotropic bank fit; a public bank whose widths depend on hkl as the
+  real-data arm (the reporter offers to find one). The motivating case is a
+  joint fit of one specimen on both probes after T-5 (#2018), on private data.
+  **The reporter's two questions, neither ruled here.** (1) Where the width
+  enters on a bank: the per-reflection Lorentzian, or the Gaussian σ² (the
+  `sig` coefficients) that the refusal's own text names. The constant-wavelength
+  arm adds Λ(hkl)·tanθ to the Lorentzian FWHM, and the joint case shares one
+  block across both arms. Rule 5 *Convention* and the root CLAUDE.md's
+  Stephens invariant (a block locks `lor_strain` and replaces it, and on a
+  bank `lor_strain` feeds the Lorentzian γ) both point to the Lorentzian; a
+  Gaussian form would give one column two meanings. Practice is not surveyed
+  (GSAS-II carries a Gaussian-Lorentzian mixing coefficient on its
+  microstrain, by recall). The session that cuts the rung settles it under
+  the funnel, and the refusal's `sig` wording goes with the rung. (2) The order: the reporter
+  suggests after T-5 and T-6, one time-of-flight PR at a time, and is not
+  asking to schedule it now. Placing it amends the rung order Yue ruled on
+  2026-11-11 (and amended for #1982 on 2026-12-04), so it goes to him when the
+  rung is asked for. **A sibling on the same seam:** WP-2061's AS-4 (size
+  anisotropy on a bank, from #1065) also needs a per-reflection width on a
+  bank where `tof_sample_gamma` takes one per phase today. The session that
+  cuts either rung reads the other.
 
 ## Non-goals
 
@@ -128,13 +227,30 @@ pull `alpha1` down.
 
 ## Tasks
 
-- [ ] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
+- [x] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
       a bank, by name, before any work. The stored-format change goes to the
       maintainer with its own diff. Help entry, audit row and the skill's
       `references/tof.md` row move with it.
-- [ ] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
+      *(PR #1942, merged 2026-12-04 as `b84ce8c6c`: a bank stores `1/A` and
+      `1/A^2`, and each arm refuses a non-zero size in the other's unit,
+      naming the conversion. The refusal is a raise, so no code or audit row.)*
+- [x] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
       γ(d) at the hump's position, with a warning when a bank's hump keeps the
-      5.0 default (review round 5 item 4, round 6 item 2).
+      5.0 default (review round 5 item 4, round 6 item 2). *Ruled 2026-12-05
+      (Yue), on PR #2016*, verbatim: "post any drafts, accept any clear
+      calls". The bar `HUMP_MIN_WIDTH_MULT` (a hump under 4 instrument FWHMs
+      is a peak) was measured on one constant-wavelength pattern (NIST BT-1,
+      WP-1102). It applies on a bank as built. The `HUMP_TOO_NARROW` help
+      entry says the bar is unmeasured on a bank. The shift lead brought it
+      as a clear call, because time-of-flight design calls stay Yue's
+      (`docs/rulings.md` § Triggers, 2026-12-04).
+      *(PR #2016, merged 2026-12-07 as `71a3bcbb7`.)*
+- [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
+      `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
+      both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
+      unit back for a phase's `lor_size` and `gauss_size` and left the hump.
+      Write `µs` back on a bank hump the same way. The round-1 review of
+      #2016 (follow-up 4) promised this item an owner here.
 - [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
 - [ ] Three text trims (round 4 item 3, round 5 item 3):
@@ -183,6 +299,37 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
+  close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
+  crystallite size carried from a scan to a bank was read about 88 times too wide; now a
+  bank stores its size as K/L in Å⁻¹, and a size stored in the other geometry's unit is
+  refused with the conversion named. The 1.14.0 cut no longer waits on this WP. A
+  background hump on a bank is now checked for width in µs against the bank's own
+  instrument peak, so a hump left at the 5.0 default width (5 µs) is reported as
+  `HUMP_TOO_NARROW`, and `BACKGROUND_PEAK_WIDTH_UNAVAILABLE` is retired.
+  *Done.* #1942 merged on 2026-12-04 as `b84ce8c6c`. Its commits: `dfeb68314` (the guard),
+  `96dfd10ab` and `f78a74e0e` (2026-12-01, the skill row and the release fragment), and
+  `8cdbcedff` with `ca38f125b` (2026-12-03, review round 1: each arm registers its own
+  unit, and `compile_model` reads the shared longest-wavelength helper). #2016 merged on 2026-12-07
+  as `71a3bcbb7`. Its commits: `07741e9f1` (2026-12-02, the guard), `3d33f60a8`
+  (2026-12-05, a narrowed bank hump is not sent to a Layer 0 that abstains on a bank),
+  `74be28665` and `aec341a60` (2026-12-06, `GuardFinding.bank` documented, and `None`
+  where no writer asked). Tasks 1 and 2 ticked; Status set to 🔄; Priority P2 → P3,
+  since its P2 reason was the size unit. Checked on the tree:
+  `model.forward.size_unit_refusal`, `CompiledTOFModel.instrument_fwhm_us`, the
+  `references/tof.md` row naming `1/A`, and no `BACKGROUND_PEAK_WIDTH_UNAVAILABLE` in
+  `src/`. The session-start hook flagged this WP because neither merge had an entry. Not
+  run here.
+  *Next.* The bank hump's stored unit (`µs` written back as #1942 writes the size unit),
+  then the smaller items in task order. Layer 0 on a bank is Mike's to build.
+
+- **2026-12-05** — One ruling and one new task. Yue accepted the shift
+  lead's clear calls ("post any drafts, accept any clear calls"). On PR
+  #2016 that keeps the 4× hump-width bar on a bank as built, with the help
+  entry saying it is unmeasured there (the hump-width task). The task list
+  gains the bank hump's stored unit, which Mike flagged on #2016. No task was
+  started here.
 
 - **2026-12-04** — Three rulings from the 2026-12-03 triage batch. Yue
   answered "go" on #1978's option (a): the census on a bank is built now, as

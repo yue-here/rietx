@@ -677,12 +677,9 @@ def _intensity_basis(header: list[str], bintype: str,
 
     * a ``SaveGSS`` header stating the bin-width multiplication
       (:data:`_MANTID_BIN_WIDTH_RE`) — Mantid's own words for what it did;
-    * an ``STD`` or ``ESD`` record layout.  Both are raw-histogram layouts: an
-      ``STD`` record is a repeat count and an integer count in six characters
-      (``(10(I2,F6.0))``), which cannot express a density, and every
-      obtainable ``ESD`` file is a data-acquisition histogram whose esd column
-      is √y channel by channel.  Neither layout has a writer that divides by a
-      width;
+    * an ``STD`` record layout, a raw-histogram layout: a repeat count and an
+      integer count in six characters (``(10(I2,F6.0))``), which cannot
+      express a density;
     * a ``TIME_MAP`` bintype, which is a *tabulated channel map* — the form a
       data-acquisition clock writes and the one Mantid does not write at all.
 
@@ -690,10 +687,19 @@ def _intensity_basis(header: list[str], bintype: str,
     Mantid header states neither, and the two answers differ by a factor of
     W(T), which on a logarithmic bank grows in proportion to T across the
     whole range, so guessing is the one thing this cannot do.
+
+    **An** ``ESD`` **record layout is not a declaration** (issue #1980, ruled
+    2026-12-07).  Its (intensity, esd) pairs are eight-character reals, which
+    hold a density as readily as a count; that every obtainable ``ESD`` file
+    is a data-acquisition histogram is a statement about the files held, and
+    DESIGN-RULES.md Rule 1 never settles an open input by which reading most
+    files mean.  So an ``ESD`` bank is read like an ``FXYE`` one: its basis
+    comes from a header or a ``TIME_MAP`` bintype when it has one, and is
+    ``None`` otherwise, for the caller to declare.
     """
     if any(_MANTID_BIN_WIDTH_RE.match(line) for line in header):
         return "counts"
-    if type_flag in ("STD", "ESD") or bintype in _TABULATED_TOF_BINTYPES:
+    if type_flag == "STD" or bintype in _TABULATED_TOF_BINTYPES:
         return "counts"
     return None
 
@@ -718,7 +724,7 @@ def _no_basis_diagnostic(p: Path, bintype: str, type_flag: str,
                  f"divided by the channel width ('density'). Mantid's SaveGSS "
                  f"multiplies Y by the bin widths by default and writes a "
                  f"header line saying so; this file has no such line and no "
-                 f"raw-histogram layout either. The two differ by W(T), which "
+                 f"STD raw-histogram layout either. The two differ by W(T), which "
                  f"on a logarithmic bank grows in proportion to T, so it is "
                  f"not a scale a refinement absorbs — it is a slope in flight "
                  f"time, and a displacement parameter is what pays for it. "

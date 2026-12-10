@@ -720,18 +720,23 @@ def test_a_stage_spec_reaches_the_scale_by_name():
 def test_the_absorption_remedies_hold_a_measured_blank_never_an_estimate():
     """A held curve has no free columns, so holding an estimate silences the
     BACKGROUND_ABSORPTION screen without testing for the bias (#1657 round 3).
-    The three texts that hand the remedy to a reader name a measured blank."""
-    import importlib
-
-    refine_module = importlib.import_module("rietx.refine")
+    The three texts that hand the remedy to a reader name a measured blank;
+    the diagnostic's is read off the Diagnostic a fit builds from the guard's
+    finding, the string the reader gets."""
     from rietx.help import DIAGNOSTIC_HELP
+    from rietx.refine import _guard_diagnostics
     from rietx.report.apply import RECIPES
+    from rietx.strategy.staged import GuardFinding, GuardReport
 
+    guard = GuardReport(background_correlations=[
+        GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.97)])
+    (diagnostic,) = _guard_diagnostics(guard)
+    assert diagnostic.code == "BACKGROUND_ABSORPTION"
+    suggestion = diagnostic.suggestion
     help_text = DIAGNOSTIC_HELP["BACKGROUND_ABSORPTION"].description
     note = RECIPES["decrease_background_flexibility"].note
-    source = " ".join(Path(refine_module.__file__).read_text(encoding="utf-8").split())
     assert "hold a measured blank fixed" in help_text
     assert "hold a measured blank additively" in " ".join(note.split())
-    assert "hold a measured blank additively" in source.replace('" "', "")
-    for text in (help_text, note, source.replace('" "', "")):
+    assert suggestion.endswith("or hold a measured blank additively.")
+    for text in (help_text, note, suggestion):
         assert "hold an estimated" not in " ".join(text.split())
