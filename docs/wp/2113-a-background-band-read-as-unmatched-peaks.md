@@ -64,6 +64,19 @@ the reference. It answers by kind 3: report the number with its meaning.
   venv `[dev]`, macOS; probe in WP-2041's handover entry. The tutorial now quotes this warning
   and says the region is the tail, so a fix here changes notebook 03's output: rebuild it with
   `examples/tutorials/build.py` and reread the paragraph after "The row also raises".
+- **2026-12-10, from WP-1986 (guide 18): a real-data case, the shipped fluorapatite pattern.**
+  `FAP.XRA`, `pick_peaks` over the whole scan (130 usable lines), `index_pattern` with
+  `SearchSpec.from_formula("Ca5(PO4)3F", z=2, systems=("hexagonal", "trigonal"))` and `data=`.
+  The true cell ranks first (a 9.375, c 6.890 Å, all three engines). Its validation fit reports
+  Rwp 0.183 and **35 `unmatched_observed`**: 18 rows 0.1-0.6° apart over 15.04-18.78° (the scan
+  starts at 15°), 6 near strong lines at 25.6-32.9° and 49.3°, and 11 over 115.7-130.0°. A
+  user Pawley fit of the same cell (`pawley_default`, six Chebyshev terms, cell free) reaches
+  Rwp 0.090 and leaves 12, ten of them on a drawn peak's flank and two at 129.1-129.2°. So the
+  low-angle run looks like this WP's band, at the scan's start. The validation holds the cell,
+  which also raises its Rwp; `validation_plan`'s docstring quotes 5 unmatched with widths free
+  (WP-2011), so the count has moved since. Measured on `9b4230466`, arm64 venv `[dev]`, macOS.
+  `docs/docs/guides/indexing.md` prints the validation Rwp but not the count, so a fix moves its
+  quoted "Pawley Rwp" only if the Rwp moves.
 
 ## Non-goals
 

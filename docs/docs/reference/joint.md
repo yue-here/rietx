@@ -47,6 +47,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.fitted_structures`, `JointRefinement.fitted_instruments` | after a fit, each pattern's refined models; the shared parameters are identical across the structures |
 | `JointRefinement.result_` | after a fit, the result |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
+| `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
 
 ## Modes
 
@@ -331,6 +332,7 @@ The pooled figure describes neither.
 `PatternResult.weight` is 1.0 at unit weight, where each point's own esd governs.
 `Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight, so a non-unit weighting is never silent.
 `RefinementResult.data_support` is `None` for a joint fit ([Diagnostic placement](#diagnostic-placement)).
+`RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
 Its curves, statistics, ticks, radiation, phase quantities and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
@@ -354,10 +356,12 @@ The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` g
 
 A structural path can belong to one pattern (`Declaration(per_pattern=...)`, or a parametric target).
 So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `OCCUPANCY_ABOVE_ONE`, read every pattern's values.
+`RIGID_BODY_UNSUPPORTED`, a free body DOF whose column measured nothing, reads every pattern's table the same way.
 A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` path in each pattern that holds the value.
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
 `PHASE_HELD_IN_PATTERNS` (info) names a phase whose per-pattern structure or scale the last stage held in the patterns that cannot see it, with their count.
 A scale held in one pattern is named here and nowhere else while another pattern sees the phase, because `PHASE_UNCONSTRAINED` is a joint statement that stays silent then.
+A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
 `BACKGROUND_ABSORPTION` is the one finding on both lists.
@@ -366,11 +370,24 @@ Each copy is the same finding about one pattern, so count it once.
 
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
-Three rows are marked absent, for diagnostics a joint fit does not compute: `RESTRAINT_TENSION` (restraints are refused) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
+Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
+Among them are `RESTRAINT_TENSION` (restraints are refused), `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused), `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
 The magnetic-width checks read the single-pattern plan, so a joint fit's width-before-moment ordering is unchecked.
 `DATA_SUPPORT_LOW` is withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
+
+## Rigid bodies
+
+A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](../theory/parameterisation.md#rigid-bodies)).
+Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
+`hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
+`RIGID_BODY_SHARED_TURN` refuses a turn shared across bodies in a form a commit cannot carry.
+Two body verbs of a single fit are absent.
+`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and a joint fit refuses soft restraints.
+`geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.
+Each raises `NotImplementedError` before any work.
+For either, fit one pattern with `rx.Refinement(joint.fitted_structures[h], joint.fitted_instruments[h])` and call the verb there.
 
 ## Events and cancellation
 

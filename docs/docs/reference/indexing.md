@@ -111,7 +111,7 @@ After a run, every crystal system is in one of three states:
 A system counts as complete only when every engine that ran both entered it and exhausted its domain.
 [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says which engine stopped where and why, and [`INDEX_SYSTEMS_NOT_COVERED`](diagnostics-indexing.md#index_systems_not_covered) names the systems never searched.
 
-Measured on the SRM 676a corundum scan with every default (2026-10-22, Linux, `[dev]`), the run ran to its 120 s ceiling and entered four of the seven systems: cubic, hexagonal and trigonal completed, tetragonal was truncated, and the three lowest were never reached.
+Measured on the round-robin corundum scan with every default (2026-10-22, Linux, `[dev]`), the run ran to its 120 s ceiling and entered four of the seven systems: cubic, hexagonal and trigonal completed, tetragonal was truncated, and the three lowest were never reached.
 
 ### The search specification
 
@@ -446,7 +446,7 @@ That reaches a sublattice pair, and it reaches pairs that are not: a cubic I cel
 | `SupercellCheck.verdict` | `"refuted"`, `"supported"` or `"undecided"` |
 | `SupercellCheck.absent_two_theta` | where the extras nothing was seen at would be, on the pattern's own 2θ axis, lowest first and at most six |
 
-On the SRM 676a corundum scan all three engines find the certified cell's c/2 subcell, which leaves 10 of the usable lines unexplained, and corroboration ranks it above the certified cell, which fewer engines find.
+On the round-robin corundum scan all three engines find the c/2 subcell of SRM 676a's certified cell, which leaves 10 of the usable lines unexplained, and corroboration ranks it above the certified cell, which fewer engines find.
 The certified cell's 18 extras over the subcell are seen 8 times, all on lines the subcell cannot index, where chance gives 2.7, so the check is `supported` and the certified cell moves to first.
 
 A real superstructure whose extra lines are too weak to pick is what this check cannot see.

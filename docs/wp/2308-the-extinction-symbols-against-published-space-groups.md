@@ -1,9 +1,9 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — sources recorded; whether another specimen's space group validates waits on the maintainer (PR #2088)
+Milestone: unscheduled · Status: 🔄 2026-12-10 — ruled (c); rows retiered and every label corrected (PR #2164); left: tutorial 03's output rebuilt on a quiet machine, then close
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
-Priority: P3 2026-11-29 — a validation-matrix row over data already in the tree; changes no number a user gets; nothing blocks it since PR #1738 merged (WP-2076)
+Priority: P4 2026-12-08 — was P3: the record is done; what remains is wording (labels that call a round-robin corundum SRM 676a), and it changes no number
 
 ## Goal
 
@@ -11,7 +11,8 @@ The `extinction_symbols` feature carries a validation-matrix claim for each real
 the tree whose screen runs in a test. Each claim states the compound's published space group,
 the class the screen names, and whether that class lists the group. It is tiered by
 DESIGN-RULES.md § Rules, 2. Today the feature is verified by two unit tests and validated by
-nothing (`docs/VALIDATION.md` § `extinction_symbols`).
+nothing (`docs/VALIDATION.md` § `extinction_symbols`). *Ruled 2026-12-08, option (c): a space
+group from another specimen does not validate, so the claims became a `GAPS` note and no row.*
 
 ## Context
 
@@ -54,19 +55,26 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 
 ## Tasks
 
-- [ ] Settle the tier of a published space group from another specimen, with WP-1327's
+- [x] Settle the tier of a published space group from another specimen, with WP-1327's
       Moussa question. Bring it to the maintainer only if Rule 2's text does not settle it.
-      *2026-12-08:* brought (handover log); Moussa differs and is noted in WP-1327.
+      *2026-12-08:* brought (handover log); Moussa differs and is noted in WP-1327. Ruled
+      the same day: option (c), no new tier (second 2026-12-08 entry).
 - [x] Per pattern above, the published space group with its source (author, year, journal),
       read through the paper-reader skill. Confirm the corundum file's provenance.
       *2026-12-08:* in § Context, read from the COD depositions because no paper is held.
       The corundum file is a round-robin specimen, not 676a.
-- [ ] The validation-matrix claims, `features=("extinction_symbols",)`, after PR #1738 lands,
+- [x] The validation-matrix claims, `features=("extinction_symbols",)`, after PR #1738 lands,
       each stating whether the named class lists the published group. A screen that abstains
-      is recorded as abstaining, never as agreement.
-- [ ] `docs/VALIDATION.md` regenerated (`python -m tests.validation_matrix`).
-- [ ] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
-      WP-2010).
+      is recorded as abstaining, never as agreement. *2026-12-08, under (c):* a `GAPS` entry
+      in `tests/validation_matrix.py` instead of rows, with the four answers.
+- [x] `docs/VALIDATION.md` regenerated (`python -m tests.validation_matrix`).
+- [x] The four `srm676a` `certificate` rows retiered (2026-12-08, under (c)).
+- [x] The corundum pattern's remaining "SRM 676a" labels, listed under *Done* in the first
+      2026-12-08 entry, corrected. The landing page's wording is the maintainer's.
+      *2026-12-10:* 68 labels in 37 source files, swept by class (handover log).
+- [x] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
+      WP-2010). *2026-12-10:* one skill row called the pattern "certified corundum";
+      relabelled, no guidance changed.
 
 ## Acceptance
 
@@ -80,6 +88,122 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-10** — the remaining labels are corrected (PR #2164, ghostshift runner).
+
+  Nothing in the package, its manual, its tests or its skill now calls the round-robin
+  corundum pattern SRM 676a or a certified specimen, except the landing page and the dated
+  records listed below. The manual's table of comparisons against a certificate no longer
+  lists corundum: its certificate belongs to another specimen, so the row claimed an accuracy
+  it does not have, and its drift figure stays in `docs/VALIDATION.md`. No number moved, and
+  no test changed behaviour.
+
+  *Done.* The sweep ran by class, not by wording: one case-insensitive pattern over every
+  tracked file for `676a`, `certified corundum`, `corundum … certif` and `certificate-grade`,
+  each hit adjudicated, then re-run after the fix. 68 labels in 37 source files: docstrings
+  and comments in `indexing/` (consensus, dichotomy, engines, extinction, fom) and
+  `schemas/indexing.py`; three `_audit.py` evidence strings, relabelled "CPD corundum" after
+  the table's own usage; `viz/compare.py`'s standard title and description; the manual's
+  `reference/cli.md` and `reference/indexing.md` (two); the corundum row and its three
+  sentences in `switching/validation.md` § Against a certificate, removed; the skill's
+  `diagnostics-indexing.md` row (copies re-synced); `tests/CLAUDE.md`'s dataset bullet;
+  `tests/data/README.md` (five, including "the absolute anchor" now said of SRM 660c alone);
+  the indexing gallery's title; two bench examples; ROADMAP's v0.3 one-liner; DESIGN.md; the
+  contracts changelog; the unreleased WP-2062 release fragment; two GUI comments (dist
+  rebuilt, bundle unchanged, only `build-info.json`'s digest moved); and docstrings and
+  comments in twelve test modules. `test_a_certified_lab_pattern_indexes_and_is_graded_honestly` is renamed
+  `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`, its matrix row follows, and
+  `docs/VALIDATION.md` is regenerated.
+
+  *Review.* `/code-review high --fix` found seven, all labels or claims the single-line
+  sweep missed, and fixed five: the indexing gallery's corundum `tier` (`certificate` →
+  `consistency`, a structured field no prose pattern reads), a second "absolute cell anchors"
+  sentence in `tests/data/README.md` (split over two lines), ROADMAP's v0.4 row, a matrix
+  reference that still said the Rietveld row "owns this specimen's certificate claim", and
+  this branch's own rewording "corundum's SRM 676a c/a", which reintroduced the label. Of
+  its two skipped findings, the manual section's scope is settled by removing the row, and
+  the placeholder is this entry's *Measured*. A last sweep for the claim in any form
+  ("anchor", "absolute", "certif" beside "corundum") found two more: the switching
+  at-a-glance table linked "the NIST certificates of LaB6 and corundum", and the skill's
+  surprises row 8.16 called the bundled pattern's cell certified. Both fixed, copies
+  re-synced.
+
+  *Kept, on purpose.* "SRM 676a's certified cell" and "the certified lattice" stay wherever
+  they mean the cell NIST certifies, used as a reference value: that is the ruling's own
+  wording. The identifiers stay, as the first 2026-12-08 entry settled: the `srm676a` dataset
+  key, `test_acceptance_srm676a.py`, `test_srm676a_corundum_cell_anchor`, the `srm676a-x1.02`
+  parametrize id, the PNG names and `A_SRM676A`. Shipped release notes (1.0.2, 1.6.0, 1.7.0,
+  1.11.0, 1.13.0), the milestone records and older WP logs stay as dated history. The landing
+  page's results table stays the maintainer's. `docs/practice.md`'s calibrant lists name
+  real SRM 676a files in other programs and are right.
+
+  *Not landed.* Tutorial 03's committed output still prints the old help text ("SRM 676a
+  corundum"), whose source `help.py` was fixed on 2026-12-08. A rebuild here ran at load
+  ~77 and the indexing search's wall-clock budget ran out, turning the tutorial's confident
+  cell into an abstention, so the rebuild was discarded. `build.py --check` compares cells,
+  never outputs, so nothing fails. Rebuild it on a quiet machine:
+  `.venv/bin/python examples/tutorials/build.py 03_peaks_indexing_pawley`.
+
+  *Settled by Claude*, checked blind by the `decision-check` agent. (1) The manual's
+  corundum row is removed rather than relabelled with a disclaimer: the checker's pick,
+  adopted, because the section's scope sentence ("compare rietx with a known answer") is a
+  fact the author had not weighed. (2) The certified test name is renamed and the `srm676a`
+  identifiers kept: both agreed, since only the former states something false. (3) The
+  unreleased fragment and ROADMAP's live table are fixed and the shipped records left: both
+  agreed, since a shipped note is the published release body. (4) Tutorial 03 left stale,
+  not hand-edited or committed under load: both agreed (root CLAUDE.md: never edit the
+  `.ipynb`). *Generality*: the judge returned `holds` on all three `_audit.py` rows, whose
+  evidence alone changed; `REFERENCE_NET_RWP_MAX` sets a warning's threshold and keeps the
+  maintainer's approval of 2026-10-21, untouched by a label.
+
+  *Measured* (`[dev]`, macOS arm64, Python 3.12, machine load 60-80 from other runners).
+  The touched tests on the final tree, 18 files including the matrix, docs-consistency,
+  skill, manual, audit, GUI-dist and compare guards, at `-n 4 --dist loadgroup -m "not
+  slow"`: 1986 passed, 1 skipped. Vitest `peaks.test.ts`: 25 passed. Ruff clean; Vale as CI
+  runs it, 0 errors (no warning on a line this branch wrote); `tests.reader_output` exit 0.
+  The branch adds no test (one rename). The fast suite did not run locally: another runner
+  held the machine's suite lock, so CI's fast matrix carries the count.
+
+  Next: the rebuild above, then close the WP. Its other tasks are done.
+
+- **2026-12-08 (second)** — the maintainer ruled the tier question, and option (c) is built
+  (PR #2112, ghostshift runner). His words: "things of minor importance should definitely
+  not change our core design rules." So Rule 2 gains no tier, and a space group from another
+  specimen does not validate. The principle is a standing ruling in `docs/rulings.md`
+  § Process.
+
+  *Done.* `tests/validation_matrix.py` `GAPS` gains two entries, and `docs/VALIDATION.md` is
+  regenerated. "The extinction screen is not yet validated" gives the four published groups
+  and what the screen answered for each (§ Context's table). "No corundum pattern here is a
+  certified specimen" says why the `srm676a` rows changed. The four rows that compared this
+  pattern with SRM 676a's certified cell no longer carry `certificate`, and so no `domain`:
+
+  | Row | Tiers before | Tiers now |
+  |---|---|---|
+  | `test_srm676a_corundum_cell_anchor` | certificate, characterisation, identity, ceiling | characterisation, identity, ceiling |
+  | `test_a_certified_lab_pattern_indexes_and_is_graded_honestly` | certificate, characterisation | characterisation, ceiling |
+  | `test_declaring_the_shift_template_is_what_recovers_the_certificate` | certificate, characterisation | characterisation, ceiling |
+  | `test_the_svd_zero_error_is_a_third_road_to_corundums_shift` | certificate, characterisation | own_result, characterisation |
+
+  The cell bars on another specimen's certified cell are regression bars (`ceiling`): they
+  measure drift and claim no accuracy. The SVD row's two references, harmonic pairs and a fit
+  holding 676a's cell, are both this package's own results, so it is `own_result`. The
+  `srm676a` dataset's role moves from `absolute` to `characterisation`, and its suite intro
+  says what it now is. Siblings fixed: the `certificate` tier's own example was this ratio
+  and is now SRM 660c's +24 ppm; the tier says the certificate must be the measured
+  specimen's; the dispersion record's "certificate-grade c/a"; the guard docstring that named
+  676a an absolute anchor; `test_acceptance_srm676a.py`'s module docstring and one comment.
+  The features keep their validations: `lattice_metric`, `indexing` and `peak_shift_screen`
+  are each validated by an SRM 660c row.
+
+  *Not generalised.* The corundum pattern's other "SRM 676a" labels in the first 2026-12-08
+  entry's list, now the last task. The landing page's results table is public copy and the
+  maintainer's to word, so it is listed for him.
+
+  *Measured.* `.venv/bin/python -m pytest tests/test_validation_matrix.py -n 4 --dist
+  loadgroup` (`[dev]`, macOS arm64, Python 3.12): 1280 passed.
+
+  Next: the label task, then close.
 
 - **2026-12-08** — sources found, a mislabel fixed, the tier question brought (PR #2088;
   ghostshift runner).

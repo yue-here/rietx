@@ -1,6 +1,6 @@
 # WP-2342 — the solver's fragments: a body on a special position, and which body sits on which site
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — the survey and the six questions of #2070 and #2071 settled (PR #2120); the code waits on #2108 (WP-1997)
 Track: Data and metadata in, a structure out
 Depends on: 1997 (the solver on main; its engine holds `FragmentUnit`) (1807 soft: the site form a refined body already has)
 Priority: P3 2026-12-08 — a workaround covers both halves (search in a subgroup or P1 and lift the answer by hand; search each guessed arrangement as its own run), and the solver is not yet exported
@@ -45,24 +45,95 @@ DOFs. A mixed-linker framework, where each node-to-node edge carries one of
 two linkers, a capping ligand or nothing, can only be searched one guessed
 arrangement per run.
 
-**Open questions from the issues**, to settle under the decision funnel when
-the work starts (`docs/rulings.md`; none is delegated to the reporter, since
-solver decisions are not among Mike's paths):
+**Prior art.** Surveyed 2026-12-09 into `docs/practice.md`, § A rigid body on
+a special position during a structure search and § Which content sits on which
+site during a search. In short: no powder search program builds the site
+constraint from the group. DASH and GSAS-II let the user fix the origin and cut
+the rotation to one axis by hand. FOX, EXPO and TOPAS let the body roam and
+merge coincident atoms by a dynamic occupancy. The CSP generators PyXtal and
+Genarris derive the allowed orientations per Wyckoff position, as rietx
+refinement does. Every search program but TOPAS hands free atoms to
+refinement. FOX alone exchanges contents (it swaps two scatterers' positions
+in 2 % of moves). Outside diffraction, contents are a per-site list, a vacancy
+is a content, and a swap conserves the composition exactly.
 
-- #2070 Q1: a body not invariant under the site stabiliser is refused by name,
-  as refinement does, or placed as a disordered body at occupancy 1/|G_s|
-  (WP-1807's stored form). Q2: which classes a body may occupy, every class or
-  only those whose stabiliser the body's point symmetry contains. Q3: the form
-  of a site body in `Solution`, so the hand-over to refinement is exact.
-- #2071 Q1: where the template list and composition are declared (`SolveSpec`?),
-  and whether "empty" is a template or a slot state. Q2: whether slots must
-  share a site class. Q3: how a slot keeps its pose across a swap between
-  templates of different length.
+### Settled 2026-12-09
 
-**Prior art.** DASH, FOX, GALLOP and TOPAS search bodies on special positions
-in some form; FOX and GALLOP are GPL (concepts only), TOPAS by paper. Not
-surveyed yet; the first task does it, and adds the survey to
-`docs/practice.md`.
+The issues' six open questions, settled by Claude under the decision funnel
+(`docs/rulings.md`). None is delegated to the reporter, since solver decisions
+are not among Mike's paths, and no trigger sends one to the maintainer: the
+solver is unexported, so no default changes for any user. A blind
+`decision-check` agent saw the evidence and options without the picks. It
+agreed on four. On two it found a fact the author had missed, so its pick is
+taken (funnel step 3) and both picks are recorded.
+
+1. **#2070 Q1, a body the site does not map onto itself: refused at any
+   occupancy**, naming the body, the atom and the order of the site's
+   stabiliser, with the fixes (orient the body, move the origin, or search a
+   subgroup). Settled by Claude under Rule 5 *Convention*: refinement's
+   template verb `add_body` refuses such a body whatever its occupancy
+   (`crystallography/bodies.py:287-291, 418-428`). Automatic disorder at
+   1/|G_s| fails Rule 1's unanimity gate, since a refiner who meant a subgroup
+   or another site would dissent; no check at all is #876's doubled count.
+   The author's pick was to accept a declared 1/|G_s| occupancy as a
+   disordered body with all three turns free, "as refinement does". The
+   checker found that premise wrong: the parameter table gives a site body its
+   origin stabiliser's turns at every occupancy (`params/vector.py:2297-2306`),
+   one on a mirror or a 2-fold, so a disordered body searched with three turns
+   could not hand over exactly (call 3). A disordered branch waits for a case,
+   and changes refinement's turn rule in the same change when it comes. The
+   Zr₆ node of the motivating case is invariant.
+2. **#2070 Q2, which classes: the caller names the class per unit**, as a
+   `FreeSite` does, and the solver checks the body against it (call 1). It
+   generates the starting orientations itself: every discrete alignment of the
+   body to the site, so the search can reach each one (one sense of a polar
+   body along a 2-fold axis cannot turn into the other). Settled by Claude
+   under Rule 5 *Convention* and *Direction*: `units=` is "used as given"
+   (`solve/workflow.py:663-665`), and enumerating classes belongs with
+   fragments in the space-group race (S9, #677, a non-goal here). Checker
+   agreed (lean); it noted the alignments can be generated from one aligned
+   orientation and the site stabiliser's normaliser, without detecting the
+   body's point group.
+3. **#2070 Q3, the hand-over: a candidate's `structure` carries each fragment
+   as a `RigidBody`** in refinement's stored form, for general-position
+   fragments as well as site-bound ones (today `_candidate_structure` drops
+   every body, `solve/workflow.py:489-503`). A site body lists one atom per
+   image set, or the table refuses it at full occupancy. A test builds the
+   parameter table from the candidate and reproduces the search's coordinates
+   to rounding. Settled by Claude under the WP's Goal and Rule 4 *A new
+   output* (the next call needs no re-chart); a body inside a `Structure` is
+   model, not a companion. The reader-output delegation of 2026-11-22 covers
+   the changed result. Checker agreed (clear call).
+4. **#2071 Q1, declaration: on the units.** A slot unit lists its candidate
+   contents, and the inventory (a whole count per content over the slots) is
+   declared with them. A vacancy is a content, as the reporter proposed. The
+   inventory is exact and the swap is the only move; transpositions reach
+   every arrangement of a fixed inventory. An uncertain composition is a list
+   of inventories raced, #2084's form, never a tolerance window, which would
+   be a new tier-3 number and needs a Δμ a solve has no source for. The
+   issue's one-slot change move is dropped. Settled by Claude under Rule 5
+   *Convention* (exact counts; the model on the units, `SolveSpec` holding
+   search settings only, `solve/engines.py:8-21`) and *Practice* (every code
+   read makes a vacancy a content). Checker agreed (clear call).
+5. **#2071 Q2, which slots exchange: any declared slots whose classes share a
+   multiplicity**, so a swap keeps every content's count per cell. The
+   author's pick was one site class only, the site exchange's rule
+   (`solve/moves.py:271-277`). The checker found that a class with no free
+   coordinate is one orbit. The motivating case puts linker centres on fixed
+   sites such as edge midpoints, so each edge orbit is its own class and the
+   one-class rule offers no partner. Equal multiplicity is the physical bound.
+   Settled by Claude under Rule 5 *Direction* (the WP's own case needs it) and
+   *Practice* (no code read requires a shared orbit).
+6. **#2071 Q3, pose across a change of template: the slot keeps its origin and
+   orientation.** The caller declares a slot's templates in one frame; each
+   template keeps its own torsions, and the slot's slice of u is sized for the
+   template with the most. Settled by Claude under Rule 5 *Convention* (the
+   site exchange trades the parameters themselves, and it exists because the
+   search stalls with every position right and the species permuted,
+   `solve/moves.py:41-49`) and *Practice* (FOX and Towhee keep the pose).
+   Re-seeding at random would make almost every swap a rejection at low
+   temperature. Aligning declared connection points by Kabsch, as MOF assembly
+   codes do, can be a declaration-time helper later. Checker agreed (lean).
 
 ### Inherited
 
@@ -95,13 +166,9 @@ surveyed yet; the first task does it, and adds the survey to
   occupancy half can land as its own first PR, since it needs no fragment.
   (2) Ranking the raced compositions needs the comparison statistic of #677's
   open question 2, one of the six questions put to the maintainer on
-  2026-10-05 and still unruled; the reporter's answer from his side is in his
+  2026-10-05 and never ruled by him; the reporter's answer from his side is in his
   2026-12-08 comment on #677 (ΔBIC at the winner's N/f² with a tie of 6, the
-  convention `SOLVE_TIE_DELTA_BIC` already uses). It stays the maintainer's:
-  the question was put to him, the constant is a tier-3 audit row approved for
-  the magnetic solve, so a new seat in the nuclear solve meets the 2026-11-22
-  trigger, and the nuclear solve reaches non-magnetic fits, which he keeps
-  (`docs/rulings.md` § Triggers). (3) The race needs #2077's fix first (a composition whose
+  convention `SOLVE_TIE_DELTA_BIC` already uses). **Settled by Claude on 2026-12-08** under the maintainer's 2026-11-07 rule that a measured draw is decided by rietx convention (Rule 5 *Convention*): the ranking is ΔBIC at the winner's own N/f² with a tie of 6 (`SOLVE_TIE_DELTA_BIC`, Kass & Raftery 1995's "strong" band). Checked blind by the `decision-check` agent, which agreed (a clear call). The alternatives were N_clump with a tie of 10, or bringing it to him. The tier-3 approval of the constant at its new seat comes with the WP that builds it, so the 2026-10-19 approval for the magnetic solve is not widened. (3) The race needs #2077's fix first (a composition whose
   assignment has no free parameter stops the run), which is folded into
   WP-1997. The issue's options: status quo; (a) occupancy then identity, as
   above; (b) both at once; (c) FOX's merge of close atoms followed by an
@@ -124,23 +191,32 @@ surveyed yet; the first task does it, and adds the survey to
 
 ## Tasks
 
-- [ ] Practice survey: how DASH, FOX, GALLOP, TOPAS and the literature place
+- [x] Practice survey: how DASH, FOX, GALLOP, TOPAS and the literature place
       a rigid body on a special position and exchange fragment identities;
-      into `docs/practice.md`
-- [ ] Settle #2070's three questions under the funnel and record them here
+      into `docs/practice.md` (§ A rigid body on a special position during a
+      structure search; § Which content sits on which site during a search)
+- [x] Settle #2070's three questions under the funnel and record them here
+      (§ Settled 2026-12-09, items 1-3)
 - [ ] A fragment unit bound to a site class: origin on the class's free
       coordinates, orientation moves composed inside the stabiliser's rotation
       subspace, torsions only where the stabiliser keeps them, orbit frozen from
-      the class; maps onto `RigidBody` without a re-chart
+      the class; the class named by the caller, the starting orientations
+      generated over every discrete alignment (§ Settled, item 2); a
+      candidate's `structure` carries every fragment, general-position ones
+      included, as a `RigidBody` (item 3)
 - [ ] #2070's tests: a body on a 2-fold axis and one on a mirror found from
       random starts; the positive arm (the same body on the general position of
       the matching subgroup reaches the same structure); the negative arm (a
-      non-invariant body gets the settled outcome, naming body, atom and the
-      stabiliser's order); `special_position_seed` unchanged for free atoms
-- [ ] Settle #2071's three questions under the funnel
-- [ ] Fragment slots: a declared template list, swap and change moves under
-      the existing tempering rule, a declared composition bounding the
-      arrangements
+      non-invariant body is refused at any occupancy, naming body, atom and
+      the stabiliser's order, item 1); `special_position_seed` unchanged for
+      free atoms; a candidate's body builds a table that reproduces the
+      search's coordinates to rounding
+- [x] Settle #2071's three questions under the funnel (§ Settled 2026-12-09,
+      items 4-6)
+- [ ] Fragment slots: a declared content list per slot (a vacancy is a
+      content) and an exact inventory, a swap move under the existing
+      tempering rule between slots whose classes share a multiplicity, each
+      slot keeping its pose across a swap (§ Settled, items 4-6)
 - [ ] #2071's tests: a simulated two-linker framework's arrangement recovered
       from random arrangements; identities fixed to the truth reach the same χ²;
       a wrong fixed arrangement ends measurably worse
@@ -164,6 +240,47 @@ Both issues' "what would show it works" arms pass as tests.
 - WP-1807 (a body on a special position), WP-1997 (the solver on main).
 
 ## Handover log
+
+- **2026-12-09** (ghostshift runner, PR #2120) — The two halves of this WP now
+  have a design, and no code yet. How other programs place a rigid body on a
+  special position, and how they change which content sits on a site, is in
+  `docs/practice.md`. The six open questions of #2070 and #2071 are settled in
+  § Settled 2026-12-09, so the session that writes the code has no call left to
+  make before it starts. The code waits for #2108 (WP-1997), which rewrites the
+  same solver files.
+  *Done*: two survey sections in `docs/practice.md`, one agent each, with
+  every row marked and the load-bearing citations checked here (FOX's 2 %
+  scatterer swap at `Crystal.cpp:1199-1227`; GSAS-II MC/SA's multiplicity
+  computed once at `GSASIImath.py:5688-5692, 5890`). Six calls settled, checked
+  blind by the `decision-check` agent: it agreed on items 2, 3, 4 and 6, and
+  on items 1 and 5 it found a fact the author had missed, so its pick stands
+  and both are recorded there. Item 3 is the one call in ten shown to the
+  maintainer. Tasks 2 and 5 ticked; tasks 3, 4 and 6 rewritten to the
+  settlements.
+  *Inherited*: the #2084 entry stays. It is still true, and item 4 takes its
+  form for an uncertain composition (a raced list of inventories).
+  *Not done*: no code. Every code task touches `solve/moves.py`,
+  `solution.py` or `workflow.py`, which #2108 changes, and nothing in the
+  settlements is independent of those files. Nothing was built ahead of its
+  consumer.
+  *Gotchas*: the survey's papers were not in the Zotero library and
+  journals.iucr.org refused every fetch. The two sections list the papers to
+  ask for (FOX 2002, DASH 2006, GALLOP 2021, Endeavour 1999, Kofke & Glandt
+  1988 and others); none would change a settlement, since each settles a
+  "recall" or "secondary" row about a program's history, not a behaviour read
+  in source. Item 1's refusal leaves a disordered body unsearchable on a site;
+  a case for one changes refinement's turn rule in the same change.
+  *Measured* (macOS arm64, `.venv` `[dev]`, Python 3.12): a docs-only
+  branch, so no suite ran and no number can move. `test_docs_consistency.py`
+  62 passed, 1 skipped; ruff clean; CI's Vale steps 0 errors (306 warnings,
+  none on this branch's lines, since `docs/practice.md` is outside the
+  checked trees). `session_start.py` raises no flag for this WP. Step 6's
+  `/code-review` skipped: the branch touches no code.
+  Next: once #2108 merges, task 3 (the site-bound fragment unit, with the
+  candidate's `RigidBody` hand-over for every fragment), then task 4's tests;
+  then task 6 (slots) and task 7's tests. Task 6 can start without task 3 for
+  slots on general positions, but the motivating case puts slots on special
+  positions.
 
 - **2026-12-08** — created, from the 2026-12-08 issue triage (issues #2070
   and #2071). Checked against the tree at `be05e4760`: `FragmentUnit` is
