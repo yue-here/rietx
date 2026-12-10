@@ -24,8 +24,10 @@ print(f"{len(peaks.peaks)} peaks, {len(peaks.usable())} usable")
 # guide: end
 
 # guide: search start
-spec = SearchSpec.from_formula("Ca5(PO4)3F", z=2, systems=("hexagonal", "trigonal"))
-result = rx.index_pattern(peaks, data=data, instrument=lab, spec=spec, formula="Ca5(PO4)3F")
+spec = SearchSpec.from_formula("Ca5(PO4)3F", z=2, systems=("hexagonal", "trigonal"),
+                               budget_seconds=600)
+result = rx.index_pattern(peaks, data=data, instrument=lab, spec=spec,
+                          formula="Ca5(PO4)3F", preset="full")
 
 print(f"volume ceiling {spec.max_volume:.0f} Å³")
 for rank, cand in enumerate(result.candidates[:3], start=1):
@@ -38,13 +40,20 @@ print("best_or_none:", result.best_or_none())
 # guide: search end
 
 # guide: panel start
-first, third = result.candidates[0], result.candidates[2]
-print(f"{'member':<27}{'first':>8}{'third':>8}")
-for mine, other in zip(first.fom, third.fom):
-    print(f"{mine.name:<27}{mine.value:8.3f}{other.value:8.3f}")
+for i, member in enumerate(result.candidates[0].fom):
+    values = [cand.fom[i].value for cand in result.candidates]
+    leaders = [rank for rank, value in enumerate(values, start=1) if value == max(values)]
+    print(f"{member.name:<27} row 1 {values[0]:7.3f}  best {max(values):7.3f}  at rows {leaders}")
+for rank in (9, 11):
+    cand = result.candidates[rank - 1]
+    a, _, c = cand.cell[:3]
+    print(f"{rank}. {cand.system} a {a:.3f}  c {c:.3f}  V {cand.volume:.0f} Å³  "
+          f"found by {', '.join(cand.found_by)}")
+    print(f"   caveats: {', '.join(cand.confidence_caveats)}")
 # guide: panel end
 
 # guide: pawley start
+first = result.candidates[0]
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(6)
 fit = rx.Refinement(structure_from_candidate(first), instrument).fit(
@@ -67,7 +76,7 @@ for klass in screen.candidates:
     verdict = "refuted" if klass.refuted else "kept"
     print(f"{klass.symbol:<8} ΔBIC {klass.delta_bic:+8.1f}  {verdict:<8} {len(klass.space_groups):>2} space groups")
 print("best_or_none:", screen.best_or_none())
-print("P 63 - - holds", ", ".join(screen.candidates[0].space_groups))
+print(f"{screen.candidates[0].symbol} holds", ", ".join(screen.candidates[0].space_groups))
 # guide: screen end
 
 # The page quotes every line printed above; these pin the numbers its prose
@@ -82,8 +91,16 @@ assert [round(t) for t in lead.tested_two_theta] == [68, 103]
 ambiguous = next(d for d in screen.diagnostics if d.code == "EXTINCTION_SYMBOL_AMBIGUOUS")
 assert "decisive is 19.3" in ambiguous.message
 assert f"{first.formula_units / 2:.2f}" == "0.57"
+third, ninth, eleventh = (result.candidates[r - 1] for r in (3, 9, 11))
 assert f"{(third.cell[2] / first.cell[2] - 1) * 100:.1f}" == "0.2"
+assert third.cell[2] / first.cell[2] - 1 < 0.002
+assert len(result.candidates) == 12
+assert all(abs(ninth.cell[k] / first.cell[k] - 1) < 1e-3 for k in range(3))
+assert round(eleventh.volume / first.volume, 1) == 2.0
+assert first.pawley is not None and third.pawley is not None
+assert ninth.pawley is None and eleventh.pawley is None
 assert rx.indexing.SEARCH_PRESETS["quick"] == 120.0
+assert all(result.search_complete.values())
 assert lead.conditions == ["00l: l = 2n"]
 assert f"{lead.delta_bic:.1f}" == "-17.3"
 refuted = [k for k in screen.candidates if k.refuted]

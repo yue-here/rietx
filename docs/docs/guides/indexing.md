@@ -29,7 +29,7 @@ Print `peaks` to see the table and the diagnostics that explain it.
 ## Search for cells
 
 Give the search the pattern as well as the peaks.
-With the pattern, `index_pattern` runs a Pawley fit of the leading candidates, which catches a cell too large for any figure of merit to see.
+With the pattern, `index_pattern` runs a Pawley fit of the leading candidates with each cell held, which sees the lines past the twentieth and any observed peak the cell leaves unexplained.
 A formula sets a volume ceiling:
 
 ```{literalinclude} ../../../examples/guides/indexing.py
@@ -54,6 +54,9 @@ best_or_none: None
 `z=2` and the two crystal systems come from knowing the answer, and they keep this search short.
 With a real unknown, leave `systems` out and allow a larger `z`.
 The default `quick` preset stops the whole run at 120 s, and [`INDEX_BUDGET_EXHAUSTED`](../reference/diagnostics-indexing.md#index_budget_exhausted) names any crystal system it cut short.
+A search stopped short cannot rule a cell out, and on a busy machine it adds `search_incomplete` to the caveats.
+So this search runs to the end: `preset="full"` removes the whole-run ceiling, and `budget_seconds=600` raises the limit on each engine's search of each crystal system from 30 s.
+[Presets, budgets and the three states of a system](../reference/indexing.md#presets-budgets-and-the-three-states-of-a-system) gives both.
 
 The first two rows are one lattice.
 A hexagonal and a trigonal P lattice have the same shape, so the search reports it once for each system.
@@ -81,7 +84,7 @@ It says some search engine did not find this lattice, and the first row, which a
 
 `fom_panel_disagrees` refutes, and every candidate in the run carries it.
 It says the figures of merit, the numbers that score how well a cell matches the peak list, put different candidates first.
-Compare the first and third candidates member by member:
+For each member, print its value for the first row, its best value over all twelve rows, and the rows that hold that best:
 
 ```{literalinclude} ../../../examples/guides/indexing.py
 :language: python
@@ -91,23 +94,34 @@ Compare the first and third candidates member by member:
 
 <!-- output of examples/guides/indexing.py -->
 ```text
-member                        first   third
-m20                          18.646  29.849
-f_n                          23.514  36.613
-indexed_fraction              0.969   0.923
-indexed_intensity_fraction    0.993   0.985
-predicted_seen_fraction       0.651   0.548
-m_rev                         8.272  10.093
-m_sym                        95.577 186.739
+m20                         row 1  18.646  best  32.507  at rows [9, 10]
+f_n                         row 1  23.514  best  38.746  at rows [9, 10]
+indexed_fraction            row 1   0.969  best   0.977  at rows [11, 12]
+indexed_intensity_fraction  row 1   0.993  best   0.993  at rows [1, 2]
+predicted_seen_fraction     row 1   0.651  best   0.651  at rows [1, 2]
+m_rev                       row 1   8.272  best  10.093  at rows [3]
+m_sym                       row 1  95.577  best 240.751  at rows [10]
+9. trigonal a 9.381  c 6.888  V 525 Å³  found by trial_error
+   caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated
+11. trigonal a 9.383  c 13.777  V 1050 Å³  found by dichotomy, trial_error
+   caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated, supercell_refuted
 ```
 
-`m20`, `f_n`, `m_rev` and `m_sym` read only the 20 lowest-angle lines, and all four prefer the third cell.
-The three fraction members read all 130 usable lines, and all three prefer the first.
-The longer c matches the first 20 lines slightly better and indexes 8 fewer lines in all.
-The validation fits side with the whole list: they hold each candidate's cell fixed, and the third cell's fit reaches Rwp 0.323 against the first's 0.183.
+The members put four different lattices first.
+Two members prefer the first lattice.
+`m20`, `f_n` and `m_sym` prefer the lattice of rows 9 and 10, a cell within 0.1 % of the first that one engine found.
+`m_rev` prefers row 3, the first cell with c 0.2 % longer.
+These four members read only the 20 lowest-angle lines.
+`indexed_fraction` prefers rows 11 and 12, the first cell with c doubled.
+A cell twice the volume predicts more lines, so it can index a larger share of the observed ones.
+Its `supercell_refuted` caveat says the extra lines it predicts are seen no more often than chance.
 [The figure-of-merit panel](../reference/indexing.md#the-figure-of-merit-panel) gives what each member asks and what it cannot see.
 
-So the caveat records a split between two near-identical cells, and the line list settles it for the first.
+The validation fits hold each candidate's cell fixed, and they side with the first cell.
+The third row's fit reaches Rwp 0.323 against the first's 0.183.
+Rows 9 and 11 have no validation fit, and their `not_validated` caveat says so.
+
+So the caveat records rivals that are the first cell moved by under 0.2 %, or the first cell doubled with its extra lines refuted.
 Taking a cell the gate did not pass is your decision.
 The Pawley fit in the next step tests it.
 
@@ -131,7 +145,8 @@ unmatched observed peaks 12, on a drawn peak's flank 10
 the others at [129.1, 129.2]
 ```
 
-This fit refines the cell, so it reaches a lower Rwp than the validation fit, which held it.
+This fit refines the cell, which the validation fit held.
+Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.183.
 
 `FitReport.unmatched` lists each observed peak that no calculated reflection explains.
 Ten of the twelve sit on the flank of a peak the fit draws, where a misfit of peak shape leaves its residual.
