@@ -1272,9 +1272,10 @@
         onnew={() => (newOpen = true)} onopen={open} onproject={relocated}
         onclosed={closed} />
       {#if project}
-        <span class="muted">· {project.data.filename} · {project.data.n_points} pts</span>
-        <span class="muted">· {project.doc.mode}</span>
-        <span class="muted">· σ {project.data.has_sigma ? "from file" : "Poisson"}</span>
+        <span class="muted fact">{project.data.filename}</span>
+        <span class="muted fact">{project.data.n_points} points</span>
+        <span class="muted fact">{project.doc.mode}</span>
+        <span class="muted fact">σ {project.data.has_sigma ? "from file" : "Poisson"}</span>
       {/if}
     </div>
 
@@ -1299,8 +1300,7 @@
       <span class="pill" data-state={run?.state ?? "idle"}>
         {#if busy}
           {run?.run.stage ?? "starting"}
-          {#if run?.run.stage_index}({run.run.stage_index}/{run.run.n_stages}){/if}
-          {#if run?.run.lebail?.pass}· pass {run.run.lebail.pass}{#if run.run.lebail.of} of {run.run.lebail.of}{/if}{/if}
+          {#if run?.run.stage_index}({run.run.stage_index}/{run.run.n_stages}){/if}{#if run?.run.lebail?.pass}, pass {run.run.lebail.pass}{#if run.run.lebail.of} of {run.run.lebail.of}{/if}{/if}
         {:else}
           {run?.run.status ?? "idle"}
         {/if}
@@ -1615,6 +1615,10 @@
     text-overflow: ellipsis;
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  .project .fact {
+    margin-left: 12px;
   }
 
   /* The graph's title line (WP-2123): what the view shows, then the fit's

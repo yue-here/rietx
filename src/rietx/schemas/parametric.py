@@ -205,10 +205,16 @@ class ParametricEquation(Base):
         elif not t:
             raise ValueError("target must be a dot-path, or None for an intermediate")
         elif _GLOB_CHARS & set(t) and self.basis == "expression":
+            # both readings are named, since the old "one expression per path"
+            # gave a caller who copied it one value everywhere (WP-2327)
             raise ValueError(
                 f"target {t!r} is a glob, which an expression equation cannot take: "
                 "its variables are shared, so every matched path would take one "
-                "value. Declare one expression per path")
+                "value, where a glob gives each path its own. For one value over "
+                "the group, declare the same expression on each path, one equation "
+                "each. For a curve per path, give each path's expression its own "
+                "variable names, or use a linear basis, whose glob gives each path "
+                "its own coefficients")
         elif not t.startswith(("phases.", "instrument.")):
             raise ValueError(
                 f"target {t!r} must be a model parameter, a dot-path under "
@@ -555,12 +561,22 @@ class RefinedParametricEquation(Base):
       :class:`ParametricCoefficient` ``esd`` squared, bit for bit.  ``None``
       when a coefficient has no esd, or the solve kept no correlation for a
       equation of several coefficients.
+    * ``patterns`` — the indices of the patterns the equation applies to, in
+      the order passed, as its ``patterns=`` or ``where=`` resolved (WP-2327).
+      A condition is re-evaluated at every resolution and the coordinate table
+      is not stored, so this is the one record of which patterns it took;
+      passed back as ``patterns=``, with ``where=None``, it freezes the
+      subset.  ``model_copy`` does not validate, and a ``where`` left beside
+      it still decides membership.  ``None`` for an
+      intermediate, which has no subset of its own, and in a result written
+      before the field.
     """
 
     equation: ParametricEquation
     unit: str | None
     span: dict[str, tuple[float, float]]
     covariance: list[list[float]] | None
+    patterns: list[int] | None = None
 
     def evaluate(self, coefficients: list[ParametricCoefficient],
                  form: ParametricFormTest | None = None,
