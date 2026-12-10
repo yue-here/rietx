@@ -66,6 +66,46 @@ committed). Every comparison at a band edge in the reader's correction paths:
 
 ## Handover log
 
-- **2026-12-10** — filed and worked by a ghostshift runner. No open WP owns the reader's
-  cell-tie repair: WP-2150 is closed, WP-1918 holds the magCIF print box, and WP-2006's open
-  rulings do not touch it.
+- **2026-12-10** — A CIF whose symmetry-tied cell value sits exactly on the edge of the band
+  the reader repairs within is now read the same way whichever side of its source it lies.
+  Before, a cell edge printed one unit below its source was left as written and the fit could
+  not start, while one unit above was repaired with a warning. The cause was a comparison in
+  binary floats, and it had three siblings in the same function, all now compared in decimal
+  on the printed numbers. The fixed-angle repair and the U^ij print box were measured and need
+  no change.
+
+  *Done.* `_correct_cell_ties` compares the printed band, the table's relative band, the
+  own-rounding edge (reported or quiet) and the message's wording choice in `Decimal`, on the
+  numbers as printed (`_token_of` keeps a printed number only where it parses to the value
+  gemmi read). The table's own float test (`cell_tie_deviation`) stays beside the decimal
+  one, so a value the table would build is never left unsaid. Tests in
+  `tests/test_cell_ties.py`: 7 fail on `main` and pass here (the issue's case, a hexagonal b,
+  a rhombohedral β, the table band, two own-rounding cases, the float-parity pair); 8
+  fixed-angle cases pin both edges of that repair, passing on both trees.
+
+  *Measured* on `main` `643cc59fe` (§ Context's table; probes in ghostshift scratch). After
+  the fix: 0 of 20 000 printed-band pairs, 0 of 20 000 table-band pairs and 0 of 5 000
+  own-rounding pairs split by side. The code review (`/code-review high --fix`) found
+  nothing; it compared old and new decisions on 200 000 random printed pairs and they differ
+  on 68, every one exactly on a band edge, and gemmi's parse never disagreed with `float()`
+  on 200 000 cell strings.
+
+  *Reader output.* `tests.reader_output` exits 0: the standard fit's text is unchanged. The
+  same `CIF_CELL_TIE_CORRECTED` text now fires on a file at a band edge where it did not,
+  and stops firing on a file exactly its own rounding away. Settled under the 2026-11-22
+  delegation with one blind `decision-check`: it picked as the author did on all four calls
+  (read the edge as the source and report it; read the own-rounding edge quietly; keep the
+  table's float test beside the decimal one; leave the fixed-angle comparison in floats and
+  pin it), called nothing junk and found no trigger. Its C4 pick added the inner 1e-3° edge
+  to the pin, since a decimal test there would leave 90.001 for the table to refuse.
+
+  *Generality.* Not dispatched: the branch does not touch `_audit.py`, and the only new
+  condition is the table's existing tolerance, read through its own function. The
+  `CIF_CELL_TIE_CORRECTED` row's evidence still describes the behaviour.
+
+  *Gates* ([dev], darwin/arm64, this worktree's venv): the fast selection, 17 611 passed, 497 skipped, 31 xfailed in one run (this branch adds 17 cases, 0.15 s); `tests/test_cell_ties.py` 51 passed; ruff clean. The full suite was not run: the change moves no measured number of a standard fit.
+
+  Filed by this runner: no open WP owns the reader's cell-tie repair. WP-2150 is closed,
+  WP-1918 holds the magCIF print box, and WP-2006's open rulings do not touch it.
+
+  Next: review and merge the PR; this WP closes on merge.
