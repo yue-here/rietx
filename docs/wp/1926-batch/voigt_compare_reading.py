@@ -30,8 +30,8 @@ from rietx.viz import compare
 from rietx.viz.plots import plot_result
 
 OUT = Path(__file__).resolve().parents[3] / "tests" / "output"
-#: The WP's four: SRM 660c, SRM 676a (the ``corundum`` standard), the 11-BM
-#: LaB6 capillary and NAC.
+#: The WP's four: SRM 660c, the IUCr CPD round-robin corundum (the
+#: ``corundum`` standard), the 11-BM LaB6 capillary and NAC.
 STANDARDS = ("srm660c", "corundum", "lab6_capillary", "nac")
 
 

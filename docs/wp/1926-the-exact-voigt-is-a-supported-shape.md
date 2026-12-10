@@ -119,8 +119,9 @@ guard comparing the two paths.
       refinement; `test_tch_pattern_bias_on_a_voigt_pattern_is_the_size_the_manual_quotes`)
 - [x] Read the `voigt` compare variant on srm660c, srm676a, lab6_cbn and nac,
       and record the cumulative Δχ² panel in the handover (2026-12-10, on
-      `srm660c`, `corundum` (SRM 676a), `lab6_capillary` and `nac`; no
-      `lab6_cbn` standard exists in `viz/compare.py`)
+      `srm660c`, `corundum` (the IUCr CPD round-robin corundum),
+      `lab6_capillary` and `nac`; no `lab6_cbn` standard exists in
+      `viz/compare.py`)
 - [x] `peak_fwhm` under `voigt` by Olivero & Longbothum (1977); window sizing
       and `fcj_node_count` keep the quintic. A test against a bisected
       Faddeeva FWHM — `profiles.voigt.voigt_fwhm`, 0.024 % worst
@@ -225,7 +226,7 @@ states the shape or refuses it by name.
   | standard | Δχ² (voigt - TCH) | core / flank / between | largest moves | fit time TCH / Voigt |
   |---|---|---|---|---|
   | srm660c | +926 (+4.9 %) | 0.05 / 0.91 / 0.04 | X +7.0 % (0.95), Y -15 % (0.78), W -30 % (0.54) | 0.7-3.1 / 3.8-20 s |
-  | corundum (SRM 676a) | -490 (-2.6 %) | 0.28 / 0.71 / 0.01 | none over 0.6 esd | 0.7-2.3 / 15-48 s |
+  | corundum (round robin) | -490 (-2.6 %) | 0.28 / 0.71 / 0.01 | none over 0.6 esd | 0.7-2.3 / 15-48 s |
   | lab6_capillary | -31 578 (-13 %) | 0.50 / 0.43 / 0.07 | X +7.6 % (5.2), W -5.6 % (2.6), Y -19 % (1.4), Biso La +0.005 Å² (1.1) | 1.6-8.3 / 3.0-14.6 s |
   | nac | -14 682 (-5.4 %) | 0.30 / 0.72 / -0.01 | X +7.1 % (0.97), W -5.4 % (0.52) | 0.6-2.3 / 1.2-6.4 s |
 
@@ -266,9 +267,9 @@ states the shape or refuses it by name.
     checker picked the same (lean). Alternative: `@pytest.mark.slow`, seen
     only in the nightly.
   - **The four standards are `srm660c`, `corundum`, `lab6_capillary` and
-    `nac`**, settled by Claude under the registry's contents. `corundum` is the
-    SRM 676a specimen. `lab6_cbn` is an acceptance suite with no compare
-    standard, and `lab6_capillary` is the same beamline and compound. The
+    `nac`**, settled by Claude under the registry's contents. `corundum` is the IUCr CPD
+    round-robin corundum, which the WP called `srm676a`. `lab6_cbn` is an
+    acceptance suite with no compare standard, and `lab6_capillary` is the same beamline and compound. The
     checker picked the same. Alternative: build a `lab6_cbn` standard first.
   - **The compare reading lives in `docs/wp/1926-batch/`**, the checker's pick
     adopted: the author had put it under `tests/`, and the checker found the
