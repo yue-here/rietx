@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — measured on six fits; one default change waits on the maintainer (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-10 — C2 landed (each model evaluated at an answer once); C1b is Mike's to decide, on #1075 (handover entry)
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
@@ -154,7 +154,7 @@ The (C) items, each with what a user would lose if it went off by default.
         conditional esd, and `MOMENT_ANGLE_STATIONARY` quotes no interval and
         names `profile_interval` instead (the pointer form WP-2060 built before
         Mike's ruling).
-- [ ] **C2. The duplicate evaluations at the answer.** Per stage, the stage's
+- [x] **C2. The duplicate evaluations at the answer.** Per stage, the stage's
       Rwp (`StageResult.rwp`, `_solve_stage`) and the history node's metrics
       (`_record`) evaluate the same frozen model at the same values. After the
       plan, `_final_compile` evaluates the frozen model there a third time for
@@ -162,7 +162,9 @@ The (C) items, each with what a user would lose if it went off by default.
       `_build_result` then evaluates again for `y_calc`. Five evaluations where
       two give every number. Measured: 0.1-2.8 % of a fit together. Compute each once and hand
       it on. A user loses nothing (the numbers are bit-identical by
-      construction). Claude's call.
+      construction). Claude's call. *Landed 2026-12-10* with its siblings: the
+      window loss's frozen Bragg sum, the joint fit, the opt-in stage report
+      and the live-view snapshot's second background pass (handover entry).
 - [ ] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
       `result.y_calc`, Rwp and χ² describe the model a reader rebuilds from
       `result.parameters` (#272: 1.38 % of χ² on Si SRM 640c). Off, a user
@@ -174,6 +176,14 @@ The (C) items, each with what a user would lose if it went off by default.
       fitted ones could imitate. Off by default, that evidence would come only
       from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
       otherwise; it is the cheapest (C) item.
+- [ ] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
+      by C2's code review, older than it). `viz.snapshot` counts free
+      parameters as `len(table.free_paths)`. The stage's record and its node
+      add the Pawley intensity block (`refine._pawley_n`). So on a Pawley fit
+      `rietx watch` shows a GoF and χ² that disagree with `StageResult` and the
+      history node. Rwp agrees. The fix passes the count in without `viz`
+      importing `refine`. It changes what the live view shows, so it is a
+      change of its own.
 - [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
       change no output.
 
@@ -196,6 +206,89 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-10 — C2 landed: each model is evaluated at an answer once
+
+A fit used to compute the same curve several times over at the end of each
+stage and after its last stage. Each of those curves is now computed once and
+handed to every reader that needs it. Every number a fit returns is unchanged
+to the last bit. This was checked on the six fits of the inventory and on every
+history node they recorded. The saving is small, 0.3-2.1 % of a fit by the base
+tree's own timers, plus part of the window-loss check. It costs no accuracy and
+needs no ruling.
+
+*Done.* PR #2170. Each stage evaluates its frozen model at its answer once. The
+stage's Rwp, the history node's metrics, the window loss's frozen Bragg sum and
+the opt-in stage report read that one evaluation. After the plan, the frozen
+χ² behind `FROZEN_COMPILE_STALE` reads the last stage's curve, and the fresh
+compile is evaluated once for both its χ² and the result's `y_calc`. The joint
+fit does the same per pattern. The live-view snapshot now takes its curve and
+its background from one call, where it ran the background twice. The curves
+ride on `_StageHold.curves`; `evaluate_with_background` (both geometries) takes
+an optional `bragg=`, and `window_loss` an optional `frozen=`. New test file
+`tests/test_answer_evaluated_once.py` (9 tests): it counts each reader's
+evaluations, and it checks that every handed-on array equals a fresh
+evaluation with `np.array_equal`. Broken on purpose once (the node's curves not
+passed): it failed with `assert 2 == 0` on the node's evaluations.
+`test_telemetry.py`'s snapshot count now reads one background pass a stage,
+not two.
+
+*Measured* (macOS arm64, `.venv` `[dev]`, numpy backend, compiled tier on,
+base `9b4230466` against this branch; load average 60-70 from other sessions,
+so seconds are ranges). The probe of 2026-12-08 ran the six fits three times
+on each tree, telemetry off, interleaved. Bit-identity: every field of all 18
+pairs of results, and every history node's metrics, compared as JSON; only
+`provenance.created_utc` differed. Outer evaluations at the answer's readers
+per fit, base → branch: `srm660c` 19 → 9, `nac` 17 → 8, `magwidth` 10 → 5,
+`joint` 30 → 26, a series of four frames 19 → 11, `stationary` (88 interval
+refits) 2470 → 2290. Seconds the base spent on the removed evaluations, read
+off its own timers: 0.04-0.06 s (1.2-2.1 %) on `srm660c`, 0.01-0.03 s
+(0.3-0.9 %) on `nac`, 0.002 s (0.3-0.7 %) on `magwidth`, 0.03-0.05 s
+(0.3-0.4 %) on the joint fit, 0.19-0.20 s (0.9-1.1 %) on the series and
+0.17-0.24 s (0.4-0.6 %) on `stationary`. The removed frozen Bragg sum inside
+the window loss is not timed on its own. The window loss per call moved from
+27.6-54.1 ms to 8.2-30.1 ms on `srm660c` and from 32.5-65.1 ms to 22.1-28.3 ms
+on the series, within the load's noise elsewhere.
+
+*Settled by Claude.* (1) Scope: the siblings of the same mechanism were fixed
+with C2, not filed. Grounds: a defect's siblings are found and fixed
+(`docs/rulings.md`, 2026-11-22), and a bit-identical speed change is Claude's
+call (Rule 5, *Arithmetic accuracy*). The alternative was C2's literal
+single-fit text. (2) The live-view snapshot keeps its own evaluation. Handing
+it the stage's curves would change the `write_snapshot` call every sink
+receives, and a caller's own object can be a sink, so its old signature would
+raise mid-fit. Passing the curves to the package's own recorder by type would
+miss every series fit, whose stream wraps the recorder. Only its duplicate
+background pass was removed. The blind `decision-check` agreed on (1) as a
+clear call. On (2) it added the one-call option, which was adopted, as a lean.
+
+*Gates* (macOS arm64, `.venv` `[dev]`, on this branch merged with
+`origin/main` at `c946c489c`): the fast selection ran 17619 passed, 497
+skipped, 31 xfailed and 3 failed, in 19.5 min under a load average of 60-70.
+The three failures were `test_window_slack.py` stand-ins for `window_loss`
+that took no keyword. They now take one, and the file runs 14 passed. The
+nine new tests cost 10.0 s together in that run. `tests.reader_output`: exit
+0, unchanged. Vale as CI runs it: 0 errors, 306 warnings, none on a file this
+branch touched. Ruff clean. No full suite, since no measured number can move.
+No generality review: the audit table is untouched and nothing here is a
+heuristic.
+
+*Code review* (`/code-review high --fix`): no correctness finding. It made
+the new test declare the compiled tier and draw its fits to `tests/output/`.
+It found one older defect, the live view's degrees of freedom on a Pawley fit,
+now a task above; no open WP owns the live view's statistics.
+
+*Next.* C1a (the interval refits' whole results), then C1b on Mike's answer.
+C3 and C4 stay as the inventory left them.
+
+### 2026-12-09 — the interval question is Mike's
+
+C1b is Mike's to decide. *Settled by Claude* under `docs/rulings.md`
+§ Triggers (2026-11-04: magnetic-path defaults are Mike's, and a question goes to him
+on #1075), since the intervals run only on a magnetic fit; the blind `decision-check` agreed (a
+clear call). The maintainer's 2026-12-08 words on time spent in a fit were given on WP-2232,
+and applying them here would widen them. The alternative was to bring it to him. The
+question for #1075 is drafted and waits for his approval to post. C1a and C2 need no answer.
 
 ### 2026-12-08 — the inventory, and one question
 

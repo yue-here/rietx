@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the three suggestion gates wait on Yue, the two width floors and the microabsorption advice on their open items
+Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the summary counts and names none, as ruled; the suggestion cut-offs wait on #1383, the two width floors and the microabsorption advice on their open items
 Track: The audits
 Depends on: 2002
 
@@ -108,9 +108,64 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - Mike's open PR #1383 changes `gain` to the gain the bounds allow, so these numbers are
   today's statistic.
 
+## Measured: the "next:" line on a temperature ramp (2026-12-09)
+
+Yue asked whether the ΔBIC suggestion works on GSAS-II's sequential tutorial, where he recalled
+trouble with anisotropic strain. `2350-measure/probe_ramp.py` ran all 17 11-BM patterns of
+CuCr₂O₄ with CuO, 7 to 289 K (darwin arm64, `[dev]`, `a8988d7b0`; development data). Each fit
+starts with scale, background, cell, zero shift and CuCr₂O₄'s Biso and coordinates free, and
+every width held.
+
+- **The first line is right on 17 of 17.** It names the Lorentzian strain width, as a tie with the
+  instrument's Y. On the three frames where it was followed, χ² fell by 1.03 to 1.15 times the
+  prediction.
+- **It never names anisotropic strain**, because `suggest` scores only parameters the model
+  already has, and a phase with no `microstrain` block has none. With isotropic strain free,
+  swapping in the six Stephens coefficients lowers χ² by 1807 to 3782 (5 to 10 %) and Rwp by 0.6
+  to 1.2 points. On the nine frames up to 145 K, the line at that point says ΔBIC refuses the
+  leader, whose gain is 493 to 1288.
+- **With an empty block declared, it names one coefficient at a time, and the advice does not
+  work.** Predicted gains of 3281, 1960 and 2075 (7, 134, 289 K) became 4, 110 and 0 when the
+  coefficient was freed from zero. Seeded at 1000 ppm they became 1396, −1182 and −4703, and at
+  200 ppm 527, 1931 and −17. The coefficients share one square root, so a gain predicted for
+  one alone does not hold.
+- **ΔBIC would refuse the whole block too**: −8 to −16 on all 17, worked out by hand from the two
+  χ² values, five extra parameters and the N_eff (144 to 217) of the isotropic fit. The residuals
+  are strongly correlated at Rwp near 22 %, which is what makes N_eff small.
+
+So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
+described.
+
+## Ruled: the summary counts and names none (2026-12-09)
+
+Yue, on the choice between keeping the line, removing it and printing a count: "I think that it's
+good for the summary to say how many parameters look worth freeing." The line now counts the listed
+parameters whose own ΔBIC is positive, each freed alone, and says beside it how many are left out
+as strongly correlated with the free ones.
+
+| | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| counted, of those evaluated | 1 of 11 | 2 of 7 | 9 of 31 | 9 of 29 |
+| left out as strongly correlated | 8 | 2 | 5 | 8 |
+
+- *Counted alone, settled by Claude.* A tied group is charged for every member, so one can be
+  refused together while each member pays alone. The alternative, counting groups, needs the tie
+  cut-off to mean anything.
+- *Why no name.* On corundum, pure Al₂O₃, the leaders are the Al and O occupancies.
+- **The three cut-offs stay `unaudited`** (the `generality-review` judge, 2026-12-09). The tie
+  cut-off no longer reaches the summary. It could take tier 2 on GSAS-II's correlation listing once
+  a group stores its ρ². The floor drops a candidate with no record, and could hide one ΔBIC
+  admits on a short pattern with white residuals; on these four fits it hides none. Listing
+  what falls below it would take it out of the summary. For the 0.95 overlap cut, no fit yet shows which side is right:
+  free the ten candidates between 0.93 and 0.99 one at a time and compare the realised Δχ² with
+  the predicted. Do all three after Mike's #1383, which changes `gain`.
+- A count of none prints that it says nothing about a missing phase or effect, which is the ramp's
+  case above.
+
 ## Non-goals
 
-- Changing any value or default, or the width floors' design (the per-stage freeze below).
+- Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
+  it is now the open task below, so the two rows keep an owner.
 - Rows owned by WPs 2003-2007, anything under `indexing/`, `report/`, `refine.py` or
   `crystallography/`, and `SUGGEST_SEED_ROUGHNESS`.
 
@@ -126,6 +181,12 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
+- [ ] Choose what bounds an extra peak's and a hump's width (`EXTRA_PEAK_FWHM_MIN`,
+      `HUMP_FWHM_MIN`). Two designs to weigh: a floor that follows the scan's step, or both
+      floors lowered to the value that only avoids the pole, with a dead column reported. The
+      maintainer's rulings of 2026-10-20 and 2026-10-21 on default bounds favour the second.
+      Either changes a default, so the choice goes to him.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
       `result.diagnostics`; both committed copies re-synced.
 
@@ -138,6 +199,27 @@ esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II 
 ```
 
 ## Handover log
+
+- **2026-12-09 (fourth)** — Yue ruled that the summary counts and names none (§ Ruled), and it is
+  built: `ParameterCandidate.delta_bic`, `Refinement._held_parameter_lines`, the manual and the
+  steering tutorial. The judge found that two texts called an overlapping candidate's gain "not
+  its own"; the gain has the free block projected out, so both are corrected.
+  *Next*: the two open tasks.
+
+- **2026-12-09 (third)** — measured the "next:" line on the CuCr₂O₄ ramp at Yue's request
+  (§ Measured: the "next:" line on a temperature ramp). The choice between keeping the line,
+  removing it and printing a count is still his. If it is a count, its zero case reads "no single
+  parameter passes ΔBIC" in place of "nothing to free".
+
+- **2026-12-09 (second)** — the two width floors stay here as an open task, and no new WP is
+  filed. *Settled by Claude* under `docs/wp/TEMPLATE.md`'s fold-first rule, since this WP owns
+  the rows; the blind `decision-check` agreed (a lean) and added the second design. The
+  alternative was a WP of its own. On the suggestion gates, the checker picked a fourth
+  option, that the summary's "next:" line goes and the ranking stays in `suggest()`'s result.
+  It also found that option (3) does not fix the NAC case: the absorption cut drops phase 0's
+  `lor_strain` before any grouping (`strategy/suggest.py`), so a printed ranking omits it too.
+  The question still goes to the maintainer, because removing the line amends his rule of
+  2026-08-28 that the view alone says "done or not, and why" (WP-1302).
 
 - **2026-12-09** — handed over in PR #2109 (the audit-residue ghostshift runner). Nine of the
   fifteen orphan rows are tiered and leave `UNAUDITED_BASELINE`; six stay there with the

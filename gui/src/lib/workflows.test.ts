@@ -25,7 +25,7 @@ describe("the workflows", () => {
     expect(menuLabel(workflow("series"))).toBe("Series");
     expect(menuLabel(workflow("index"))).toBe("Peaks and indexing");
     expect(menuLabel(workflow("refine"))).toBe("Refinement");
-    expect(menuLabel(workflow("solve"))).toBe("Structure solution · not built yet");
+    expect(menuLabel(workflow("solve"))).toBe("Structure solution (not built yet)");
   });
 
   it("open each peaks-and-indexing step on its graph", () => {

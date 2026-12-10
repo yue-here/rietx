@@ -23,6 +23,13 @@ Three rules, all of them borrowed rather than invented:
   reported separately and compared rather than combined into one number: a
   combined size is a function of two correlated columns, and this module would
   then be quoting a covariance it is not given.
+* **A width the data cannot tell from zero is read as a one-sided bound**
+  (WP-2232).  Near zero the linear propagation still covers, but its
+  symmetric ± reaches sizes the data exclude and hides that the upper end is
+  open.  So where c < z·σ_c, with z the one-sided normal quantile
+  :data:`BOUND_QUANTILE`, a size is read as L ≥ Kλ/(c + z·σ_c) and a strain
+  as Δd/d ≤ (π/360)·(c + z·σ_c).  The bound is read off the esd alone and no
+  refit runs.
 
 **What the size is a size of.**  The phase's *own* coefficient, not
 ``instrument.profile.x + phases.N.lor_size``: under the instrument ⊕ sample
@@ -37,7 +44,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable
+from statistics import NormalDist
 
+from ..schemas.interval import PARAMETER_INTERVAL_LEVEL
 from ..schemas.results import MicrostructureTerm, PhaseMicrostructure
 from ..schemas.structure import Structure
 from .profiles.caglioti import (
@@ -57,12 +66,67 @@ _TERMS = {
     "gauss_strain": ("strain", True),
 }
 
+#: The one-sided normal quantile z = Φ⁻¹(0.95) = 1.645 at the package's 95 %
+#: level, :data:`~rietx.schemas.interval.PARAMETER_INTERVAL_LEVEL`.  A width
+#: coefficient c with esd σ_c reads as a bound where c < z·σ_c, which is the
+#: Wald form of the one-sided test of c = 0 on its boundary: z² = 2.71 is the
+#: 95 % point of the ½χ²₀ + ½χ²₁ mixture a parameter on the boundary of its
+#: space follows (Self & Liang, 1987, J. Am. Statist. Assoc. 82, 605).  The
+#: bound is the Wald one-sided upper limit c + z·σ_c on the coefficient,
+#: mapped through the monotone conversion.  Coverage measured on WP-2232's
+#: probe (200 Poisson replicates a cell, truth two esds above zero): 95.0 %
+#: for a strain and 91.0 % for a size.
+BOUND_QUANTILE = NormalDist().inv_cdf(PARAMETER_INTERVAL_LEVEL)
+
+
+def _width_reading(kind: str, fwhm_coefficient: float,
+                   wavelength: float | None, k: float, tof: bool) -> float | None:
+    """The size or strain one FWHM coefficient reads as, or ``None`` for a
+    size with no wavelength to read it by."""
+    if kind == "strain":
+        return microstrain_from_strain_coefficient(fwhm_coefficient)
+    if tof:
+        return apparent_size_from_d_size_coefficient(fwhm_coefficient, k)
+    if wavelength is None or not wavelength > 0.0:
+        return None
+    return apparent_size_from_size_coefficient(fwhm_coefficient, wavelength, k)
+
+
+def _bound(kind: str, coefficient: float, variance: bool,
+           sigma: float | None, wavelength: float | None, k: float,
+           tof: bool, on_floor: bool = False) -> tuple[float | None, float | None]:
+    """(lower, upper): the one-sided bound a width the data cannot tell from
+    zero reads as, or ``(None, None)`` where the reading stands as value ± esd.
+
+    The test and the bound are both on the stored coefficient, since that is
+    the refined column and its esd is the one the fit measured: c < z·σ_c,
+    and c + z·σ_c (:data:`BOUND_QUANTILE`).  For the Gaussian pair the stored
+    number is the variance v, so the bound is √(v + z·σ_v) in FWHM, mapped
+    through the same monotone conversion.  A size has no upper end and a
+    strain's lower end is no broadening, so a size fills ``lower`` and a
+    strain ``upper``.  A coefficient on its floor is tested the same way,
+    from its marginal esd, at c = 0 (WP-1929 keeps that esd), whatever it
+    stores: ``solver="trf"`` leaves such a row a hair above its floor.
+    """
+    if sigma is None or not sigma > 0.0 or not math.isfinite(sigma):
+        return None, None
+    c = 0.0 if on_floor else max(coefficient, 0.0)
+    if not c < BOUND_QUANTILE * sigma:
+        return None, None
+    top = c + BOUND_QUANTILE * sigma
+    end = _width_reading(kind, math.sqrt(top) if variance else top,
+                         wavelength, k, tof)
+    if end is None:
+        return None, None
+    return (end, None) if kind == "size" else (None, end)
+
 
 def _reading(kind: str, coefficient: float, variance: bool,
              sigma: float | None, wavelength: float | None,
              k: float, tof: bool = False, *, on_floor: bool = False
-             ) -> tuple[float | None, float | None, str | None]:
-    """(value, esd, unavailable) for one coefficient.
+             ) -> tuple[float | None, float | None, str | None,
+                        float | None, float | None]:
+    """(value, esd, unavailable, lower, upper) for one coefficient.
 
     ``on_floor`` is the bound test's verdict that this coefficient's floor of
     zero carried load (``FLOOR_HIT``), and it reads as ``at_zero`` whatever
@@ -87,25 +151,23 @@ def _reading(kind: str, coefficient: float, variance: bool,
     wavelength at all — the relative esd, and therefore this function's whole
     second half, is unchanged, because L = K/c is inversely proportional to c
     exactly as L = (180/π)·K·λ/c is.
+
+    ``lower``/``upper`` are :func:`_bound`'s, set beside the value and esd,
+    which stay as they are: a coefficient on its floor keeps ``at_zero``
+    and gains a bound where it has an esd.
     """
+    lower, upper = _bound(kind, coefficient, variance, sigma, wavelength, k,
+                          tof, on_floor)
     if on_floor or not coefficient > 0.0:
-        return None, None, "at_zero"
-    if kind == "size":
-        fwhm_coefficient = math.sqrt(coefficient) if variance else coefficient
-        if tof:
-            value = apparent_size_from_d_size_coefficient(fwhm_coefficient, k)
-        elif wavelength is None or not wavelength > 0.0:
-            return None, None, "no_wavelength"
-        else:
-            value = apparent_size_from_size_coefficient(fwhm_coefficient,
-                                                        wavelength, k)
-    else:
-        fwhm_coefficient = math.sqrt(coefficient) if variance else coefficient
-        value = microstrain_from_strain_coefficient(fwhm_coefficient)
+        return None, None, "at_zero", lower, upper
+    fwhm_coefficient = math.sqrt(coefficient) if variance else coefficient
+    value = _width_reading(kind, fwhm_coefficient, wavelength, k, tof)
+    if value is None:
+        return None, None, "no_wavelength", None, None
     if sigma is None or not sigma >= 0.0:
-        return value, None, "not_measured"
+        return value, None, "not_measured", None, None
     relative = sigma / (2.0 * coefficient) if variance else sigma / coefficient
-    return value, value * relative, None
+    return value, value * relative, None, lower, upper
 
 
 def floored_paths(table, named: Iterable[str]) -> set[str]:
@@ -194,12 +256,13 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
             coefficient = values.get(path)
             if coefficient is None:
                 continue
-            value, esd, why = _reading(kind, float(coefficient), variance,
-                                       esds.get(path), wavelength, k, tof,
-                                       on_floor=path in floors)
+            value, esd, why, lower, upper = _reading(
+                kind, float(coefficient), variance, esds.get(path),
+                wavelength, k, tof, on_floor=path in floors)
             terms.append(MicrostructureTerm(
                 path=path, kind=kind, coefficient=float(coefficient),
-                value=value, esd=esd, unavailable=why))
+                value=value, esd=esd, unavailable=why,
+                lower=lower, upper=upper))
         block = PhaseMicrostructure(
             phase_index=ip, phase_name=phase.name,
             wavelength=wavelength, scherrer_k=k, terms=terms)
@@ -220,9 +283,14 @@ def _agreement(block: PhaseMicrostructure, numerator: str,
     measures the consistency the constrained model would have imposed, which
     was previously unmeasured.  Far from 1 means the two describe different
     specimens and neither is quotable alone.
+    ``None`` too where either term reads as a one-sided bound (WP-2232): its
+    value is no point reading, and a ratio of it would read as a verdict.
     """
     top, bottom = block.term(numerator), block.term(denominator)
     if top is None or bottom is None:
+        return None
+    # a term read as a bound has no point reading to compare (WP-2232)
+    if any(t.lower is not None or t.upper is not None for t in (top, bottom)):
         return None
     if top.value is None or bottom.value is None or not bottom.value > 0.0:
         return None
