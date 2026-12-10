@@ -33,7 +33,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §5 quoting or comparing a number; Layer 0/1/2 | [numbers](references/numbers.md) |
 | §7b-7f unknown phase: peaks, indexing, extinction | [indexing](references/diagnostics-indexing.md) |
 | §7j a magnetic code, a satellite, a moment | [magnetic](references/magnetic.md), [api-magnetic](references/api-magnetic.md) |
-| §7k TOF | [tof](references/tof.md), [api](references/api-tof.md) |
+| §7l neutron data | [neutron](references/neutron.md); TOF: [tof](references/tof.md), [api](references/api-tof.md) |
 | §4/4b how to read the fields a judging rule names | [judging](references/judging.md) |
 | §6 something declined to answer | [abstention](references/abstention.md) |
 | §8 a result that makes no sense | [surprises](references/surprises.md) |
@@ -111,7 +111,7 @@ To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replace
 
 ## 4. Judging a fit
 
-Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; act on each warning it prints in full, then grep its code. The fields: [judging](references/judging.md).
+Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then grep its code. The fields: [judging](references/judging.md).
 
 8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
 9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`.
@@ -119,7 +119,7 @@ Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; a
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
 13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat, unless its value is unphysical (§2). Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
-14. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `worst_absorption_path` say how much of a structural parameter the background can mimic. `off_region_chi2_reduced` and `off_region_durbin_watson` catch systematic misfit between the peaks, which rule 9 misses.
+14. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `worst_absorption_path` say how much of a structural parameter the background can mimic. `off_region_chi2_reduced` and `off_region_durbin_watson` catch systematic misfit between the peaks.
 15. **Then Rwp and GoF**, beside `background.rwp_background_subtracted`, which separates two fits of the same data.
 16. **Read R factors last.** `result.phase_agreement` (`r_bragg`, `r_f`) flatters any model, because I(obs) is partitioned by I(calc). Never cite R_B as evidence a correction helped, nor compare a trace phase's with the major's. Le Bail and Pawley have none.
 
@@ -129,18 +129,19 @@ Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; a
 
 ## 4b. Declare the deliverable
 
+**Stop when the fit is good enough to answer the question the experiment was designed to ask**, at any Rwp. If you do not know the question, ask. The last column says what that takes.
+
 `ref.summary(deliverable=…)` prints these rows; a chain has `SeriesResult.summary(deliverable="series")`.
 
 | Deliverable | Rows that decide it | Stop when |
 |---|---|---|
-| Phase ID | `report.unmatched` (`unmatched_obs`); `report.lebail_gap.ratio`, Rietveld Rwp over Le Bail Rwp: ≫ 1 means every line is indexed and the intensity model is what misfits | no strong unmatched observed peak, at any Rwp. `abstained_kind="resolution_limited"` does not block it |
-| QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. Never "Rwp stopped falling" |
+| Phase ID | `report.unmatched` (`unmatched_obs`); `report.lebail_gap.ratio`, Rietveld Rwp over Le Bail Rwp: ≫ 1 means every line is indexed and the intensity model is what misfits | no strong unmatched observed peak. `abstained_kind="resolution_limited"` does not block it |
+| QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. |
 | Trajectory | `series.direction_gaps`, `series.code_counts`, `series.steps`, `PHASE_UNCONSTRAINED`; 2θ anchor, precision/accuracy split, QPA check at every point (§9b) | each quoted number names the one thing that would make it wrong, and that thing is checked |
 | Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`lab_calibrate`, rule 5) |
-| Magnetic | modulus `moment.dof0`; `StageResult.held`, `moment_turned` | no direction quoted that a stage held or turned |
 
 Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat a capped confidence as an open question, and never run a vetoed action.
 
@@ -190,13 +191,11 @@ print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 
 print(ref.summary(deliverable="structure", report=report))               # §4b
 ```
 
-**The three stop conditions.** Stop refining when
+**Stop when the question is answered (§4b).** For a structure, check three stop conditions; go on only if what is left could change the answer:
 
-22. every diagnostic is understood, and resolved or reported as a caveat;
+22. every diagnostic is resolved, or understood and reported;
 23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
 24. the next parameter group has no physical reason to be free (§2), is not measured by the data (§4), or trips a guard.
-
-§4b's last column gives the other deliverables' stops.
 
 **Report** the refined values with their esds, the unresolved diagnostics as systematics, the protocol you ran (plan, held parameters, excluded ranges, channel count) and `result.provenance`. Write files with `rx.write_refinement_cif` and `rx.write_qpa_table`.
 

@@ -245,6 +245,19 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+- **2026-12-10** — the skill now tells an agent to stop when the fit answers the experiment's
+  question, and a person without neutron data no longer reads neutron advice.
+  Yue: "the key stopping rule here is once the fit is good enough to answer the question the
+  experiment was designed to ask", and "Neutron data should primarily be directed to a subskill
+  because a large number of people will not use any Neutron data."
+  *Done*: the rule opens §4b, whose table gives each kind of answer its test, and §10 repeats it.
+  The three stop conditions stay as a structure's checks, because `ref.summary` prints their
+  numbers. `references/neutron.md` (§7l) is new. It takes 8.26, the neutron half of 8.30, the
+  magnetic row of §4b and the rows of four codes. `tof.md` and `magnetic.md` keep their text.
+  *Not moved*: a clause about neutrons inside a row for a general code, the `NeutronSource` entry
+  in the generated `api.md`, and the project readers' rows, which load only for those files.
+  *Next*: as the entry below.
+
 - **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means
   something physically, where it was told to rely on a statistical test. The skill it reads is
   about 11 000 words shorter. What went is mostly evidence, and the advice stays. Nobody has yet

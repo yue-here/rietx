@@ -100,10 +100,6 @@ included, and nothing warns.** Re-declare the component after
 flags, and the model still reads `False` while a stage refines it. Use
 `Refinement.hold(globs)`. Otherwise a plan that frees the cell silently refines a certified one.
 
-**8.26 A GoF of 5 to 10 can be correct on monitor-normalised neutron data, where
-the difference curve is already good.** Such a file's σ is smaller than √y. Keep
-the file's σ.
-
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over
 all the supporting lines.
@@ -126,16 +122,11 @@ so `hold` it to keep 1.0 (Measured: WP-1986). A DIFFaX faulted-minus-ideal curve
 for phase 0 goes here as c*·D, with
 `tie("instrument.background.scale", "phases.0.scale")` (Measured: WP-1512).
 
-**8.30 A joint X-ray + neutron fit keys every correction, and each pattern's
-findings, to its own pattern.** f₀ with f′/f″ on the X-ray one; b, a locked
-polarisation and the magnetic term on the neutron one. Read every
-`result.patterns[h].diagnostics`: `DISPERSION_NEGLECTED` and
-`SPECIES_FALLBACK_NEUTRAL` are X-ray findings, `NEUTRON_RESONANT_ABSORBER` a
-neutron one. `result.diagnostics` holds the shared structure, solve and plan,
+**8.30 A joint fit puts each pattern's findings on its own pattern.** Read every
+`result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan,
 plus each pattern's `BACKGROUND_ABSORPTION`, on both lists: count it once.
-`DATA_SUPPORT_LOW` never fires on a joint fit. Pattern h's radiation is
-`JointRefinement.fitted_instruments[h].source.kind`.
-`ref.report(h)` is pattern h's report, `for_pattern(h).diagnostics` its
-findings. If the last stage broadened peaks, its
-curves cut their tails and Layer 0 lists the cuts as unmatched.
+`DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
+report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
+peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
+With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
