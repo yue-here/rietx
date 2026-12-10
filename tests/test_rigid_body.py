@@ -1363,6 +1363,27 @@ def test_unsupported_advice_never_names_the_refused_hold():
         table.refuse_partial_turns()
 
 
+def test_unsupported_advice_holds_a_shared_turn_by_its_columns():
+    """A turn shared with another body (WP-2114's accepted equal shape) whose
+    columns the other body owns: A's rotation.1 and .2 follow B's, so holding
+    ``A.rotation.*`` leaves B's two columns free and A two directions of
+    three.  The advice names every column reaching A's turn, and holding
+    those passes the stage-start check."""
+    from rietx.refine import _unsupported_body_advice
+
+    table = ParameterTable(two_body_structure(Q_TRUE, QB_TRUE), INS)
+    table.set_vary([f"{ROT}.0", f"{ROT_B}.*"], True)
+    for k in (1, 2):
+        table.set_tie(f"{ROT}.{k}", AffineTie.identity(f"{ROT_B}.{k}"))
+    table.set_tie(f"{ROT_B}.0", AffineTie.identity(f"{ROT}.0"))
+    table.refuse_partial_turns()
+    advice = _unsupported_body_advice(table, "phases.0.rigid_bodies.0", [f"{ROT}.0"])
+    columns = [f"{ROT}.0", f"{ROT_B}.1", f"{ROT_B}.2"]
+    assert f"({', '.join(columns)})" in advice, advice
+    table.set_vary(columns, False)
+    table.refuse_partial_turns()
+
+
 # ----------------------------------------- a torsion and a riding H (WP-2330)
 #: an ether, C1–O1–C2, whose methyl H on C2 ride at their X-ray CH3 length
 ETHER = ["C1", "O1", "C2", "H21", "H22", "H23"]

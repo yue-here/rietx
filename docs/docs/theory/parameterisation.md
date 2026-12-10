@@ -448,9 +448,12 @@ may be tied to another body's rotation DOF. Each body composes its own turn at
 the commit. After it, the tie relates turns about the two new orientations.
 Two shapes keep the same family of poses. In the first, every body turns about
 one axis, where composing is addition. In the second, every body takes one
-turn, each rotation DOF tied at scale 1. Any other tie changes the family.
+turn, each rotation DOF tied at scale 1. A stage refuses every other tie.
 After a 10° turn the re-charted esds missed a fresh solve by 1.5 % at a scale
-of 2, and by up to 13 % for an improper map.
+of 2, and by up to 13 % for an improper map. A tie mapping one turn onto the
+other by a proper rotation keeps the family too, and is refused with the rest:
+telling a rotation from a near-rotation would need a rounding bound on the
+tie's coefficients.
 
 A named-bond torsion turns a declared set of the body's atoms by an angle
 $\varphi$ about the line through two other body atoms, before the pose, in
