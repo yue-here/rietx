@@ -365,6 +365,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
@@ -523,6 +524,7 @@ FEATURES: dict[str, Feature] = {
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(

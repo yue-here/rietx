@@ -3126,6 +3126,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a term stops the read with an error."
         ),
     ),
+    "GSAS2_INSTPRM_LORENTZ_READ": HelpEntry(
+        title="The Lorentzian width terms were read by a measured law",
+        description=(
+            "GSAS-II's documentation names the time-of-flight keys Z, X and Y but gives "
+            "no law for them. Run against GSAS-II's own simulation, they are the bank "
+            "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
+            "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
+            "where the Lorentzian is 40 % of the width, and by more where it is larger. "
+            "A fit beside a GSAS-II one differs by that much for this reason alone."
+        ),
+    ),
     "GSAS2_INSTPRM_FIELD_NOT_READ": HelpEntry(
         title="The file states items the instrument cannot hold",
         description=(
@@ -4246,15 +4258,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fall back to Poisson statistics. Those suit counts and are wrong by the "
             "square root of the counting time for a rate. The fit runs, but quote no "
             "esds or χ² from it unless you re-export in counts or supply the esds."
-        ),
-    ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -6688,7 +6691,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
             "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. Empty when "
+            "constant used, and whether size and strain could be told apart. A width "
+            "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
+            "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."
         ),
     ),
@@ -7313,6 +7318,26 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "differs from its neighbours' was set for this pattern by a hook, or the "
             "path was free on the pattern before. `None` where nothing was held, and "
             "in a series saved before the field."
+        ),
+    ),
+    "SeriesEntry.held_shift_over_esd": HelpEntry(
+        title="Held shift/esd",
+        description=(
+            "How many esds this pattern's data would move each path you held, if you "
+            "freed it alone with the fit's free parameters, keyed by held path as "
+            "`held_values` is, site coordinate DOFs included. It "
+            "is the shift/esd of that refit's first cycle, signed, with the esd read as "
+            "the convergence test reads it. Every esd on the pattern assumes the held "
+            "values are right, and this says whether the data agree. Where they do it "
+            "scatters about zero by about √χ²_red from pattern to pattern, more where "
+            "the residuals are serially correlated. A value far beyond that scatter, "
+            "with one sign on every pattern, says the data want the held value moved. "
+            "Either the calibration no longer fits, or another misfit (peak asymmetry, "
+            "displacement) projects onto the held column, so check the fit before "
+            "freeing it. A trend along the series can be a drifting calibration. No "
+            "threshold is applied. `None` where nothing was held; a path reads `None` "
+            "where no fit could free it, the data cannot see it, or the measurement "
+            "itself failed."
         ),
     ),
     "SeriesEntry.pattern_paths": HelpEntry(
