@@ -14367,7 +14367,8 @@ def _rigid_body_unsupported(table: ParameterTable, esds: Mapping[str, float],
 
     The suggestion never steers into ``RIGID_BODY_PARTIAL_TURN`` (WP-1805):
     where holding just the blind DOFs would leave two free turn directions of
-    three, it names the body's whole rotation to hold with them, asking
+    three, it names the body's whole rotation to hold with them (every free
+    column reaching it, another body's too where the turn is shared), asking
     :meth:`~rietx.params.vector.ParameterTable.free_turn_directions` what the
     hold would leave.
     """
@@ -14407,11 +14408,20 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     Holding the blind DOFs alone, unless that leaves the body's turn free in
     some of its directions but neither one nor all, the shape a stage refuses
     (``ParameterTable.refuse_partial_turns``); then the whole turn with them.
+    The whole turn is every free column reaching the body's rotation rows: a
+    turn shared with another body (``RIGID_BODY_SHARED_TURN``, WP-2114) may be
+    carried by that body's DOFs, which the body's own ``rotation.*`` glob
+    would not hold.
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
     if free in (0, 1, k):
         return f"Hold them ({verb}.hold) and refit."
-    return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
+    own = f"{bbase}.rotation."
+    turn = [c for c, reach in table.column_reach().items()
+            if any(p.startswith(own) for p in reach)]
+    whole = (f"{bbase}.rotation.*" if all(c.startswith(own) for c in turn)
+             else ", ".join(turn))
+    return (f"Hold them and the body's whole turn ({whole}) with "
             f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "
             "(RIGID_BODY_PARTIAL_TURN).")
