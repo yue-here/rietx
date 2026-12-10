@@ -68,7 +68,7 @@ export function symmetryLine(facts: PhaseSymmetry | null | undefined): string {
   parts.push(`Laue ${facts.laue_class}`);
   if (facts.centring) parts.push(`${facts.centring} lattice`);
   parts.push(facts.centrosymmetric ? "centrosymmetric" : "non-centrosymmetric");
-  return parts.filter(Boolean).join(" · ");
+  return parts.filter(Boolean).join(", ");
 }
 
 /** How loudly a preview note reads.  The kinds are the server's vocabulary. */
@@ -131,12 +131,12 @@ export function siteLines(sites: any[] | undefined): string[] {
   });
 }
 
-/** `"8a · .3."` for the atom table, or `""` when the letters are not loaded. */
+/** `"8a, .3."` for the atom table, or `""` when the letters are not loaded. */
 export function wyckoffLabel(letters: readonly SiteLetter[] | undefined,
                             base: string): string {
   const row = (letters ?? []).find((l) => l.path === base);
   if (!row || row.error || !row.wyckoff) return "";
-  return `${row.wyckoff} · ${row.site_symmetry ?? "?"}`;
+  return `${row.wyckoff}, ${row.site_symmetry ?? "?"}`;
 }
 
 /** A dot-path with its `phases.N.` prefix dropped — the panel is already in one. */

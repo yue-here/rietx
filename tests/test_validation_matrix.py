@@ -143,8 +143,8 @@ def test_a_circular_dataset_never_carries_a_certificate_row() -> None:
     That file's wavelength was calibrated at the beamline against LaB6
     itself, so a refined LaB6 cell reproduces the certificate by
     construction.  It lands 16 ppm away, which is worth recording as
-    consistency and is *not* evidence of accuracy.  The absolute anchors are
-    SRM 660c and SRM 676a; this guard is what stops a future session from
+    consistency and is *not* evidence of accuracy.  The absolute lab anchor
+    is SRM 660c; this guard is what stops a future session from
     quietly promoting a circular number to an anchor.
     """
     for claim in CLAIMS:
