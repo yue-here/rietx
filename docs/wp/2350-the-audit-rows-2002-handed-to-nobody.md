@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the three suggestion gates wait on Yue, the two width floors and the microabsorption advice on their open items
+Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the summary counts and names none, as ruled; the suggestion cut-offs wait on #1383, the two width floors and the microabsorption advice on their open items
 Track: The audits
 Depends on: 2002
 
@@ -136,6 +136,32 @@ every width held.
 So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
 described.
 
+## Ruled: the summary counts and names none (2026-12-09)
+
+Yue, on the choice between keeping the line, removing it and printing a count: "I think that it's
+good for the summary to say how many parameters look worth freeing." The line now counts the listed
+parameters whose own ΔBIC is positive, each freed alone, and says beside it how many are left out
+as strongly correlated with the free ones.
+
+| | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| counted, of those evaluated | 1 of 11 | 2 of 7 | 9 of 31 | 9 of 29 |
+| left out as strongly correlated | 8 | 2 | 5 | 8 |
+
+- *Counted alone, settled by Claude.* A tied group is charged for every member, so one can be
+  refused together while each member pays alone. The alternative, counting groups, needs the tie
+  cut-off to mean anything.
+- *Why no name.* On corundum, pure Al₂O₃, the leaders are the Al and O occupancies.
+- **The three cut-offs stay `unaudited`** (the `generality-review` judge, 2026-12-09). The tie
+  cut-off no longer reaches the summary. It could take tier 2 on GSAS-II's correlation listing once
+  a group stores its ρ². The floor drops a candidate with no record, and could hide one ΔBIC
+  admits on a short pattern with white residuals; on these four fits it hides none. Listing
+  what falls below it would take it out of the summary. For the 0.95 overlap cut, no fit yet shows which side is right:
+  free the ten candidates between 0.93 and 0.99 one at a time and compare the realised Δχ² with
+  the predicted. Do all three after Mike's #1383, which changes `gain`.
+- A count of none prints that it says nothing about a missing phase or effect, which is the ramp's
+  case above.
+
 ## Non-goals
 
 - Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
@@ -155,6 +181,7 @@ described.
 - [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
 - [ ] Choose what bounds an extra peak's and a hump's width (`EXTRA_PEAK_FWHM_MIN`,
       `HUMP_FWHM_MIN`). Two designs to weigh: a floor that follows the scan's step, or both
       floors lowered to the value that only avoids the pole, with a dead column reported. The
@@ -172,6 +199,12 @@ described.
 ```
 
 ## Handover log
+
+- **2026-12-09 (fourth)** — Yue ruled that the summary counts and names none (§ Ruled), and it is
+  built: `ParameterCandidate.delta_bic`, `Refinement._held_parameter_lines`, the manual and the
+  steering tutorial. The judge found that two texts called an overlapping candidate's gain "not
+  its own"; the gain has the free block projected out, so both are corrected.
+  *Next*: the two open tasks.
 
 - **2026-12-09 (third)** — measured the "next:" line on the CuCr₂O₄ ramp at Yue's request
   (§ Measured: the "next:" line on a temperature ramp). The choice between keeping the line,
