@@ -781,9 +781,11 @@ ruling.
 - [x] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
       *(2026-12-04, 10th session: no exact way found. GSAS-II's 1e-4 tie is fast but changes
       the model and reports β 2.2 esd from 90°. Nothing landed.)*
-- [ ] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
+- [x] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
       2026-12-08): the skill's §2 `mccusker_default` row, `PLAN_INFO`'s two
       `when_to_use` texts, and the manual's front card. Re-sync the skill's copies.
+      *(2026-12-10, 13th session: all three moved; the loaded-profile case goes to
+      `lab_sample_refine`, as the blind check found.)*
 
 ## Acceptance
 
