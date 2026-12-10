@@ -272,11 +272,25 @@ def test_the_reader_is_silent_on_the_same_file_with_the_fix(tmp_path):
     assert not [c for c in _codes(found) if c.startswith("MAGNETIC_")]
 
 
-def test_the_reader_runs_no_check_without_a_list(tmp_path, m1_planted):
+def test_the_reader_runs_no_check_without_a_list(tmp_path, monkeypatch, m1_planted):
     """No ``diagnostics=``, no check: the read is the read it was, so the
     phase can still be restated in P 1, and ``Refinement`` and the writers are
-    where such a phase is stopped."""
+    where such a phase is stopped.  A counter on the validator pins the "no
+    check": the moment surviving held whether or not the check ran and its
+    result was dropped (review of #2103, item 1)."""
+    calls = []
+    real = validate.validate_magnetic_phase
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(validate, "validate_magnetic_phase", counted)
     assert _read(BCT, tmp_path).phases[0].atoms[0].moment is not None
+    assert calls == []
+    found: list = []
+    _read(BCT, tmp_path, found)
+    assert calls == [1]
 
 
 def test_the_writers_refuse_a_phase_in_error(tmp_path, m1_planted):
