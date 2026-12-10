@@ -15,7 +15,7 @@ names hard dependencies, and *soft* marks a preferred order.
 |---|---|---|---|---|
 | [1317](1317-series-scrubber.md) | Scrub the series along its own trace | 2026-11-04 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1327](1327-magnetic-structure.md) | A magnetic structure: state it, refine it, report what the powder cannot see | 2026-12-07 | P2 | [magnetic](#magnetic) |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P3 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [1343](1343-the-moment-pays-for-the-width.md) | The magnetic peaks are broader, and the moment pays for it | 2026-11-29 | P2 | [magnetic](#magnetic) |
 | [1418](1418-the-magnetic-structure-is-determined.md) | The magnetic structure is determined, not only stated | 2026-12-07 | P2 | [magnetic](#magnetic) |
 | [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) | A child structure refined on its mode amplitudes | 2026-12-07 | P2 | [magnetic](#magnetic) |
@@ -23,12 +23,13 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1447](1447-a-threshold-each-pattern-sets-for-itself.md) | A threshold each pattern sets for itself | 2026-11-16 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [1453](1453-both-directions-name-the-lower-cost.md) | Both directions name the lower cost | 2026-12-06 | P3 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [1460](1460-one-degeneracy-one-finding.md) | One degeneracy, one finding | 2026-11-28 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [1513](1513-the-contacts-a-chemist-checks-by-eye.md) | The contacts a chemist checks by eye | 2026-12-09 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [1522](1522-the-gui-says-what-the-read-repaired.md) | The GUI says what reading the project repaired | 2026-11-16 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1536](1536-the-structure-figure-as-an-svg.md) | The structure figure as an SVG | 2026-11-28 | P3 | [rietview](#rietview) |
+| [1537](1537-the-structure-scene-for-a-ray-tracer.md) | The structure scene for a ray tracer: POV-Ray and glTF | 2026-11-24 | P3 | [rietview](#rietview) |
 | [1538](1538-ambient-occlusion-in-the-structure-figure.md) | Ambient occlusion in the structure figure | 2026-11-17 | P3 | [rietview](#rietview) |
 | [1812](1812-gui-textdoc-skill-and-manual-for-bodies.md) | GUI, textdoc, skill and manual for bodies | 2026-11-17 | P4 | [rigid-bodies](#rigid-bodies) |
 | [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 2026-12-02 | P4 | [rigid-bodies](#rigid-bodies) |
-| [1814](1814-refinable-z-matrix-internals.md) | Refinable internal geometry: Z-matrix lengths, angles and dihedrals | 2026-12-07 | P3 | [rigid-bodies](#rigid-bodies) |
 | [1816](1816-a-body-keeps-its-declared-bonds.md) | A rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds | 2026-12-07 | P3 | [rigid-bodies](#rigid-bodies) |
 | [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 2026-12-07 | P3 | [structure-solution](#structure-solution) |
 | [1910](1910-the-extinction-screen-at-a-small-cell-error.md) | The extinction screen at a small cell error, and the other centring | 2026-11-01 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -48,18 +49,18 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1993](1993-nw3-satellites-at-a-real-q.md) | N-W3: satellites at a real q, to order m, with (h k l m) rows | 2026-12-07 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [1997](1997-the-direct-space-solver-on-main.md) | The direct-space solver on main: site classes, kernels, chemistry, engine and entry point | 2026-12-07 | P2 | [structure-solution](#structure-solution) |
 | [2003](2003-the-chain-actions.md) | The chain actions: what a series decides between patterns | 2026-11-30 | P2 | [generality](#generality-the-audits) |
-| [2005](2005-refine-py-codes-and-literals.md) | `refine.py`'s codes and its inline literals | 2026-11-21 | P3 | [generality](#generality-the-audits) |
-| [2006](2006-readers-crystallography-gui-and-the-dead-surface.md) | Readers, crystallography and GUI codes, and the dead surface | 2026-11-24 | P3 | [generality](#generality-the-audits) |
+| [2005](2005-refine-py-codes-and-literals.md) | `refine.py`'s codes and its inline literals | 2026-12-08 | P3 | [generality](#generality-the-audits) |
+| [2006](2006-readers-crystallography-gui-and-the-dead-surface.md) | Readers, crystallography and GUI codes, and the dead surface | 2026-12-07 | P3 | [generality](#generality-the-audits) |
 | [2007](2007-indexing-codes-constants-and-gates.md) | Indexing: its codes, constants and gates | 2026-12-07 | P3 | [generality](#generality-the-audits) |
 | [2008](2008-the-skill-read-against-the-table.md) | The skill slimmed to the API, the feedback surface and sourced traps | 2026-12-07 | P3 | [generality](#generality-the-prose) |
 | [2012](2012-the-axial-ratios-are-interchangeable.md) | The two axial-divergence ratios are interchangeable, and a fit reports one branch | 2026-11-03 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md) | The second pass: every surviving tier-3 threshold measured on three families | 2026-11-09 | P2 | [generality](#generality-the-audits) |
 | [2018](2018-the-clash-table-measured.md) | The clash table: actions that read or move the same parameter, measured both ways | 2026-11-09 | P3 | [generality](#generality-the-audits) |
 | [2020](2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md) | Opt-in sets of bounds and defaults for a scenario, tested on the datasets they name | 2026-11-22 | P2 | [generality](#generality-the-registry-and-the-guard) |
-| [2028](2028-a-joint-fits-guards-see-every-histogram.md) | A joint fit's guards see every histogram | 2026-11-28 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2028](2028-a-joint-fits-guards-see-every-histogram.md) | A joint fit's guards see every histogram | 2026-12-08 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2058](2058-the-pcr-reader-takes-npatt-and-jbt-10.md) | The FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT` | 2026-12-07 | P3 | [Unscheduled](#unscheduled-coming-from-another-code) |
 | [2061](2061-a-crystallite-has-a-shape.md) | A crystallite has a shape: hkl-dependent size broadening on the analytical profile | 2026-11-28 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 2026-12-05 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 2026-12-08 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2072](2072-the-le-bail-and-pawley-cell-against-the-srm-660c-certificate.md) | The Le Bail and Pawley cell, validated against the SRM 660c certificate | 2026-11-16 | P3 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
 | [2080](2080-a-warm-fit-in-a-wrong-basin.md) | A warm fit that stopped in a wrong basin is kept, and nothing escalates it | 2026-11-16 | P2 | [series](#series) |
 | [2084](2084-lab6-has-two-minima-in-the-widths.md) | The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower | 2026-12-07 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
@@ -68,16 +69,27 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 2026-12-04 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 2026-11-21 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 2026-11-23 | P3 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 2026-12-04 | P2 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2243](2243-the-series-workflow.md) | The series workflow at `/next`: patterns, first fit, run, results, with Trends and Map | 2026-12-04 | P2 | [gui-overhaul](#gui-overhaul) |
+| [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 2026-12-08 | P2 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
+| [2243](2243-the-series-workflow.md) | The series workflow at `/next`: patterns, first fit, run, results, with Trends and Map | 2026-12-09 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2249](2249-the-judge-step-prints-caveats-and-engines-in-words.md) | The Judge step prints caveats and engines in words, from `rietx.help` | 2026-12-05 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2303](2303-a-glob-that-matches-nothing-says-so.md) | A glob a caller passes that matches nothing says so | 2026-12-07 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 2026-12-08 | P4 | [Unscheduled](#unscheduled-the-fit-has-no-reference) |
 | [2314](2314-a-structural-jacobian-costs-one-structure-factor.md) | A structural Jacobian costs one structure factor, not one per column | 2026-12-05 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
-| [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-04 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
+| [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-09 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2316](2316-a-le-bail-partition-costs-what-its-overlaps-need.md) | A Le Bail partition costs what its overlaps need, not thousands of cycles | 2026-12-06 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 2026-12-03 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
+| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 2026-12-08 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2321](2321-a-structure-free-phase-beside-a-structural-one.md) | A structure-free phase beside a structural one, and its weight fraction | 2026-12-04 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
-| [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 2026-12-07 | P3 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
+| [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 2026-12-07 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
+| [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 2026-12-09 | P2 | [Unscheduled](#unscheduled) |
+| [2342](2342-the-solvers-fragments-on-a-special-position-and-in-exchangeable-slots.md) | The solver's fragments: a body on a special position, and which body sits on which site | 2026-12-09 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
+| [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | 2026-12-09 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
+| [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 2026-12-09 | — | [generality](#generality-the-audits) |
+| [2351](2351-a-one-sided-tail-whose-length-is-an-equation.md) | A one-sided tail convolved onto the line, its length an equation | 2026-12-09 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
+| [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | 2026-12-09 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-08 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
+| [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 2026-12-09 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 
 ## Next, by priority
 
@@ -91,10 +103,10 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2015](2015-the-declared-geometry-picks-the-plan.md) | The declared geometry picks the plan, and a geometry can be unstated | P2 | — | [generality](#generality-the-audits) |
 | [2106](2106-an-equation-fitted-to-a-series-trajectory.md) | An equation fitted to a series trajectory | P2 | [1964](1964-a-parametric-equation-the-user-writes.md) | [parametric](#parametric) |
 | [2148](2148-a-held-standard-cell-pins-the-wavelength.md) | A held standard's cell pins the wavelength, and a skipped λ is said | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2155](2155-a-peak-equation-reads-a-table.md) | A peak equation reads a table the user supplied | P2 | — | [parametric](#parametric) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2253](2253-the-last-four-panes-at-one-type-size.md) | The last four panes at one type size, and the Console's calls in every code colour | P2 | — | [gui-overhaul](#gui-overhaul) |
-| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | P2 | #1548 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2320](2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md) | Broadened peaks standing in for a flat background read as a seen phase | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -425,7 +437,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1505](1505-rietview-the-figure-leaves-the-package.md) | rietview: the figure leaves the package | ⬜ | P3 | [1504](1504-the-figure-surface-measured-with-real-agents.md) |
 | [1529](1529-what-round-b-found-in-the-figure-surface.md) | What round B found in the figure surface: the skill names figures, a cell draws no bare centre, the report counts every stub | ✅ 2026-10-01 | — | — |
 | [1536](1536-the-structure-figure-as-an-svg.md) | The structure figure as an SVG | 🔄 2026-11-28 | P3 | — |
-| [1537](1537-the-structure-scene-for-a-ray-tracer.md) | The structure scene for a ray tracer: POV-Ray and glTF | ⬜ | P3 | — ([1536](1536-the-structure-figure-as-an-svg.md) soft) |
+| [1537](1537-the-structure-scene-for-a-ray-tracer.md) | The structure scene for a ray tracer: POV-Ray and glTF | 🔄 2026-11-24 | P3 | — ([1536](1536-the-structure-figure-as-an-svg.md) soft) |
 | [1538](1538-ambient-occlusion-in-the-structure-figure.md) | Ambient occlusion in the structure figure | 🔄 2026-11-17 | P3 | — |
 | [1548](1548-depth-cueing-and-filled-faces.md) | Depth cueing, and filled rings and faces, in the structure figure | ✅ 2026-11-13 | — | — ([2111](2111-what-the-structure-figure-still-misleads.md) soft) |
 
@@ -446,7 +458,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1811](1811-bodies-in-a-series.md) | Bodies in a series | ⬜ | P3 | [1805](1805-the-rigid-body.md), [1333](1333-a-series-survives-one-pattern.md) |
 | [1812](1812-gui-textdoc-skill-and-manual-for-bodies.md) | GUI, textdoc, skill and manual for bodies | 🔄 2026-11-17 | P4 | [1805](1805-the-rigid-body.md) |
 | [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 🔄 2026-12-02 | P4 | [1802](1802-the-fragment-type.md) |
-| [1814](1814-refinable-z-matrix-internals.md) | Refinable internal geometry: Z-matrix lengths, angles and dihedrals | 🔄 2026-12-07 | P3 | [1815](1815-derived-geometry-torsions-and-a-request-form.md), [1805](1805-the-rigid-body.md) |
+| [1814](1814-refinable-z-matrix-internals.md) | Refinable internal geometry: Z-matrix lengths, angles and dihedrals | ✅ 2026-12-08 | — | [1815](1815-derived-geometry-torsions-and-a-request-form.md), [1805](1805-the-rigid-body.md) |
 | [1815](1815-derived-geometry-torsions-and-a-request-form.md) | Derived geometry: torsions, a request form, one table every writer reads | ✅ 2026-11-02 | — | [1804](1804-the-derived-block.md) |
 | [1816](1816-a-body-keeps-its-declared-bonds.md) | A rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds | 🔄 2026-12-07 | P3 | [2144](2144-the-anti-bump-same-body-skip-under-a-torsion.md) ([1814](1814-refinable-z-matrix-internals.md) soft) |
 
@@ -478,8 +490,8 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2002](2002-the-single-fit-actions.md) | The single-fit actions: what one stage decides for the caller | ✅ 2026-10-23 | — | [2001](2001-the-rule-the-table-and-the-guard.md) |
 | [2003](2003-the-chain-actions.md) | The chain actions: what a series decides between patterns | 🔄 2026-11-30 | P2 | [2002](2002-the-single-fit-actions.md), [2037](2037-attention-is-a-cost.md) |
 | [2004](2004-the-fitreport-reasons-for-the-caller.md) | The FitReport reasons for the caller: its gates, actions and thresholds | ⬜ | P2 | [2002](2002-the-single-fit-actions.md), [2003](2003-the-chain-actions.md) |
-| [2005](2005-refine-py-codes-and-literals.md) | `refine.py`'s codes and its inline literals | 🔄 2026-11-21 | P3 | [2002](2002-the-single-fit-actions.md) |
-| [2006](2006-readers-crystallography-gui-and-the-dead-surface.md) | Readers, crystallography and GUI codes, and the dead surface | 🔄 2026-11-24 | P3 | [2001](2001-the-rule-the-table-and-the-guard.md) |
+| [2005](2005-refine-py-codes-and-literals.md) | `refine.py`'s codes and its inline literals | 🔄 2026-12-08 | P3 | [2002](2002-the-single-fit-actions.md) |
+| [2006](2006-readers-crystallography-gui-and-the-dead-surface.md) | Readers, crystallography and GUI codes, and the dead surface | 🔄 2026-12-07 | P3 | [2001](2001-the-rule-the-table-and-the-guard.md) |
 | [2007](2007-indexing-codes-constants-and-gates.md) | Indexing: its codes, constants and gates | 🔄 2026-12-07 | P3 | [2001](2001-the-rule-the-table-and-the-guard.md) |
 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) | Every feature names what verifies it and what validates it | ✅ 2026-11-25 | — | — |
 | [2015](2015-the-declared-geometry-picks-the-plan.md) | The declared geometry picks the plan, and a geometry can be unstated | ⬜ | P2 | — |
@@ -488,6 +500,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2018](2018-the-clash-table-measured.md) | The clash table: actions that read or move the same parameter, measured both ways | 🔄 2026-11-09 | P3 | — |
 | [2089](2089-every-tier-3-row-names-where-its-ruling-is.md) | Every tier-3 audit row names where its ruling is recorded | ✅ 2026-12-02 | — | [2002](2002-the-single-fit-actions.md) |
 | [2225](2225-a-held-instrument-width-stops-a-staged-fit-short.md) | A held instrument width stops a staged fit short of its own plan's point | ✅ 2026-11-20 | — | [2002](2002-the-single-fit-actions.md) ([2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md), [2224](2224-a-refit-of-a-converged-model-runs-one-stage.md) soft) |
+| [2350](2350-the-audit-rows-2002-handed-to-nobody.md) | The audit rows WP-2002 handed to nobody | 🔄 2026-12-09 | — | [2002](2002-the-single-fit-actions.md) |
 
 ### <a id="generality-the-prose"></a>The prose
 
@@ -516,6 +529,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2152](2152-a-peak-equation-reads-the-wavelength.md) | A peak equation reads the wavelength | ✅ 2026-11-22 | — | — |
 | [2153](2153-a-peak-equations-width-held-inside-the-step.md) | A peak equation's width held inside the step | ✅ 2026-11-22 | — | — |
 | [2154](2154-a-holder-offset-shared-across-a-joint-fit.md) | A holder offset shared across a joint fit | ✅ 2026-11-22 | — | — ([2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) soft) |
+| [2155](2155-a-peak-equation-reads-a-table.md) | A peak equation reads a table the user supplied | ⬜ | P2 | — |
 
 ## <a id="gui-overhaul"></a>gui-overhaul — the GUI redesigned around the pattern and the model
 
@@ -548,7 +562,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2237](2237-events-after-another-project-opens.md) | A project opened in the same window streams its events from the first | ✅ 2026-11-22 | — | — |
 | [2240](2240-the-peaks-and-indexing-workflow.md) | The peaks-and-indexing workflow at `/next`: pick peaks, fit peaks, index, judge | ✅ 2026-11-23 | — | [2218](2218-hand-fitting-and-the-other-graphs.md) |
 | [2242](2242-a-panel-forgets-the-last-project-on-an-open.md) | A panel forgets the last project when another opens in the same window | ✅ 2026-11-23 | — | — |
-| [2243](2243-the-series-workflow.md) | The series workflow at `/next`: patterns, first fit, run, results, with Trends and Map | 🔄 2026-12-04 | P2 | — ([2240](2240-the-peaks-and-indexing-workflow.md), [2300](2300-a-series-declares-each-parameter.md) soft) |
+| [2243](2243-the-series-workflow.md) | The series workflow at `/next`: patterns, first fit, run, results, with Trends and Map | 🔄 2026-12-09 | P2 | — ([2240](2240-the-peaks-and-indexing-workflow.md), [2300](2300-a-series-declares-each-parameter.md) soft) |
 | [2244](2244-the-help-popover-at-next.md) | The help popover at `/next`: a help term there opens its explanation | ✅ 2026-11-23 | — | — |
 | [2245](2245-the-pattern-graph-s-axis-and-gutter.md) | The Pattern graph's empty difference axis and its blank right margin | ✅ 2026-12-03 | — | — |
 | [2246](2246-the-register-guard-reads-the-rebuilt-page.md) | The register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/` | ✅ 2026-12-03 | — | — |
@@ -570,13 +584,14 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2300](2300-a-series-declares-each-parameter.md) | A series declares each parameter, and refuses what it cannot honour | ✅ 2026-12-05 | — | [2305](2305-the-joint-call-speaks-of-patterns.md) |
 | [2301](2301-the-typical-temperature-series.md) | The typical temperature series: one route, a preset, and a Switching page | ✅ 2026-12-05 | — | [2300](2300-a-series-declares-each-parameter.md) |
 | [2305](2305-the-joint-call-speaks-of-patterns.md) | The joint call speaks of patterns and is named a joint refinement | ✅ 2026-11-25 | — | — |
-| [2336](2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | A held parameter says how far each pattern would move it | ⬜ | P3 | [2300](2300-a-series-declares-each-parameter.md) ([2301](2301-the-typical-temperature-series.md) soft) |
+| [2336](2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | A held parameter says how far each pattern would move it | ✅ 2026-12-08 | — | [2300](2300-a-series-declares-each-parameter.md) ([2301](2301-the-typical-temperature-series.md) soft) |
 
 ## <a id="unscheduled"></a>Unscheduled
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [2335](2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md) | A vary flag set before a fit says what the plan did with it | ⬜ | P3 | — |
+| [2335](2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md) | A vary flag set before a fit says what the plan did with it | ⬜ | P4 | — |
+| [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 🔄 2026-12-09 | P2 | — |
 
 ### <a id="unscheduled-coming-from-another-code"></a>Coming from another code
 
@@ -609,7 +624,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1130](1130-background-reference.md) | The fit has no reference: a background level it cannot argue with | 🛑 2026-09-04 | — | — |
 | [2072](2072-the-le-bail-and-pawley-cell-against-the-srm-660c-certificate.md) | The Le Bail and Pawley cell, validated against the SRM 660c certificate | 🔄 2026-11-16 | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2015](2015-the-declared-geometry-picks-the-plan.md) soft) |
 | [2306](2306-crystallite-size-against-the-ceria-round-robin.md) | Crystallite size, validated against the IUCr ceria size-strain round robin | ⬜ | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) |
-| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | ⬜ | P3 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md) soft) |
+| [2308](2308-the-extinction-symbols-against-published-space-groups.md) | The extinction symbols, checked against the published space groups | 🔄 2026-12-08 | P4 | [2010](2010-every-feature-names-what-verifies-and-validates-it.md) ([2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md) soft) |
 
 ### <a id="unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through"></a>The specimen is not an angle, and the neutron follow-through
 
@@ -625,10 +640,11 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2061](2061-a-crystallite-has-a-shape.md) | A crystallite has a shape: hkl-dependent size broadening on the analytical profile | 🔄 2026-11-28 | P3 | — ([1343](1343-the-moment-pays-for-the-width.md) soft) |
 | [2070](2070-a-second-cw-neutron-line-that-is-not-a-harmonic.md) | A second CW neutron line that is not a harmonic, with its own weight and offset | ⬜ | P3 | — |
 | [2146](2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) | The ISIS iparm files read, with each repair recorded | 🔄 2026-12-04 | P3 | — ([2032](2032-the-tof-readers-t1-follow-ups.md), [1927](1927-tof-t1-the-axis-and-its-readers.md) soft) |
-| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | ⬜ | P2 | #1548 |
+| [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 🔄 2026-12-08 | P2 | #1548 |
 | [2324](2324-a-cw-line-the-pseudo-voigt-cannot-draw.md) | A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard | ⬜ | P3 | — ([2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) soft) |
-| [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 🔄 2026-12-07 | P3 | — |
-| [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ⬜ | P3 | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
+| [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 🔄 2026-12-07 | P2 | — |
+| [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ✅ 2026-12-09 | — | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
+| [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 🔄 2026-12-09 | P2 | — ([2148](2148-a-held-standard-cell-pins-the-wavelength.md) soft) |
 
 ### <a id="unscheduled-what-fires-and-what-stays-silent"></a>What fires, and what stays silent
 
@@ -702,7 +718,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1998](1998-a-suggestion-past-its-bound.md) | A suggestion whose gain lies past its bound | ⬜ | P2 | — |
 | [2011](2011-a-candidate-is-judged-on-a-fit-that-converged.md) | A candidate is judged on a fit that converged | ✅ 2026-10-29 | — | [1956](1956-a-cell-pays-for-the-lines-it-predicts-and-the-pattern-lacks.md) |
 | [2012](2012-the-axial-ratios-are-interchangeable.md) | The two axial-divergence ratios are interchangeable, and a fit reports one branch | 🔄 2026-11-03 | P2 | — |
-| [2028](2028-a-joint-fits-guards-see-every-histogram.md) | A joint fit's guards see every histogram | 🔄 2026-11-28 | P2 | — ([1325](1325-parametric-series.md), [1421](1421-the-result-reproduces-its-own-number.md) soft) |
+| [2028](2028-a-joint-fits-guards-see-every-histogram.md) | A joint fit's guards see every histogram | 🔄 2026-12-08 | P2 | — ([1325](1325-parametric-series.md), [1421](1421-the-result-reproduces-its-own-number.md) soft) |
 | [2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md) | Whether the centroid fixes a polar origin by default | ⬜ | P3 | — ([1912](1912-a-polar-axis-has-no-origin.md) soft) |
 | [2035](2035-a-reduced-cell-is-its-inputs-exact-image.md) | A reduced cell is its input's exact image, near a right angle too | ✅ 2026-11-01 | — | — |
 | [2044](2044-the-sabine-laue-factor-is-continuous.md) | The Sabine Laue factor is continuous at x = 1 | ✅ 2026-10-24 | — | — |
@@ -716,7 +732,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2054](2054-the-report-names-asymmetry-with-fcj-off.md) | The report names an asymmetric residual the model cannot draw | ✅ 2026-11-05 | — | — ([1977](1977-a-flank-lobe-read-as-an-unindexed-peak.md), [2004](2004-the-fitreport-reasons-for-the-caller.md) soft) |
 | [2055](2055-a-picked-line-held-at-its-position-bound.md) | The picker holds a line shape the lab pattern does not have | ✅ 2026-11-06 | — | — |
 | [2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) | The likelihood interval where an esd cannot be read as one | ✅ 2026-11-07 | — | — |
-| [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 🔄 2026-12-05 | P2 | [2011](2011-a-candidate-is-judged-on-a-fit-that-converged.md), [2311](2311-a-pawley-fit-does-not-depend-on-the-intensity-units.md) ([1910](1910-the-extinction-screen-at-a-small-cell-error.md) soft) |
+| [2062](2062-pawley-is-the-structure-free-default.md) | Pawley is the structure-free default | 🔄 2026-12-08 | P2 | [2011](2011-a-candidate-is-judged-on-a-fit-that-converged.md), [2311](2311-a-pawley-fit-does-not-depend-on-the-intensity-units.md) ([1910](1910-the-extinction-screen-at-a-small-cell-error.md) soft) |
 | [2063](2063-the-panel-scored-after-the-clock-spends-the-validation-reserve.md) | The FoM panel scored after the clock spends the validation reserve | ✅ 2026-11-02 | — | — |
 | [2066](2066-a-complete-dichotomy-search-holds-every-centred-lattice.md) | A complete dichotomy search holds every centred lattice and polishes its truth leaf | ✅ 2026-11-03 | — | — ([1924](1924-a-monoclinic-search-inside-its-ceiling.md) soft) |
 | [2067](2067-the-data-support-count-reads-what-drives-an-atom.md) | The data-support count reads what drives an atom, not its name | ✅ 2026-11-01 | — | — ([1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md), [1805](1805-the-rigid-body.md) soft) |
@@ -731,7 +747,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2086](2086-a-zero-scale-holds-the-instrument-only-where-the-residual-is-noise.md) | A zero scale holds the instrument only where the residual is noise | ✅ 2026-11-04 | — | — |
 | [2087](2087-an-opt-in-correction-the-residual-asks-for-names-its-declaration.md) | An opt-in correction the residual asks for names its declaration in the docs | ✅ 2026-11-12 | — | [1944](1944-the-structural-plan-frees-extinction-only-where-declared.md) |
 | [2088](2088-an-assigned-parameter-inherits-its-declared-range.md) | An assigned Parameter inherits its declared range | ✅ 2026-11-07 | — | — |
-| [2112](2112-an-engines-first-cell-stays-in-the-reported-list.md) | An engine's first cell stays in the reported list | ⬜ | P3 | — |
+| [2112](2112-an-engines-first-cell-stays-in-the-reported-list.md) | An engine's first cell stays in the reported list | ⬜ 2026-12-08 | P3 | — |
 | [2113](2113-a-background-band-read-as-unmatched-peaks.md) | A background band read as unmatched peaks | ⬜ | P3 | — |
 | [2114](2114-turn-families-composition-does-not-keep.md) | Turn families composition does not keep: cross-body ties, a late hold, a profile | ⬜ | P3 | [1805](1805-the-rigid-body.md) |
 | [2115](2115-what-the-bounded-suggestion-gain-still-leaves-open.md) | What the bounded suggestion gain still leaves open | ⬜ | P3 | [1998](1998-a-suggestion-past-its-bound.md) |
@@ -750,18 +766,20 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2221](2221-a-group-with-no-tabulated-type-reaches-the-report.md) | A phase whose group has no tabulated type still gets its report and its CIF | 🔄 2026-11-21 | P2 | — ([1918](1918-a-magcif-read-in-its-own-cell-and-validated.md) soft) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | ⬜ | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) |
 | [2230](2230-an-estimable-combination-keeps-its-esd.md) | An estimable combination keeps its esd | 🔄 2026-11-23 | P3 | [2219](2219-a-direction-the-data-does-not-determine-has-no-esd.md) ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
-| [2232](2232-a-size-near-no-broadening-is-a-bound.md) | A size near no broadening is quoted as a bound | ⬜ | P3 | — ([2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) soft) |
+| [2232](2232-a-size-near-no-broadening-is-a-bound.md) | A size near no broadening is quoted as a bound | ✅ 2026-12-09 | — | — ([2060](2060-the-likelihood-interval-where-an-esd-cannot-be-read.md) soft) |
 | [2239](2239-a-joint-stage-seeds-and-holds-a-stephens-block.md) | A joint stage seeds and holds a Stephens block as a single fit does | ✅ 2026-11-22 | — | — |
 | [2302](2302-a-wrong-choice-is-refused-at-the-call.md) | A wrong choice is refused at the call, and a requested window has one name | ✅ 2026-11-25 | — | — |
 | [2303](2303-a-glob-that-matches-nothing-says-so.md) | A glob a caller passes that matches nothing says so | 🔄 2026-12-07 | P2 | — ([2300](2300-a-series-declares-each-parameter.md) soft) |
 | [2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) | A reader's repairs reach the fit's diagnostics | ✅ 2026-11-25 | — | — |
 | [2311](2311-a-pawley-fit-does-not-depend-on-the-intensity-units.md) | A Pawley fit does not depend on the intensity units | ✅ 2026-11-26 | — | — |
-| [2320](2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md) | Broadened peaks standing in for a flat background read as a seen phase | ⬜ | P2 | — |
+| [2320](2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md) | Broadened peaks standing in for a flat background read as a seen phase | ✅ 2026-12-09 | — | — |
 | [2330](2330-a-torsion-that-splits-a-riding-hydrogen-is-refused.md) | A torsion that splits a riding hydrogen from its parent is refused | ✅ 2026-12-04 | — | — ([1814](1814-refinable-z-matrix-internals.md) soft) |
-| [2332](2332-rigid-bodies-in-a-joint-fit.md) | Rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused | ⬜ | P3 | — ([2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md), [1995](1995-soft-restraints-in-a-joint-fit.md) soft) |
+| [2332](2332-rigid-bodies-in-a-joint-fit.md) | Rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused | ✅ 2026-12-08 | — | — ([2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md), [1995](1995-soft-restraints-in-a-joint-fit.md) soft) |
 | [2334](2334-a-pattern-with-no-counts-is-refused-by-name.md) | A pattern with no counts in its fitted channels is refused by name | ✅ 2026-12-04 | — | — |
 | [2337](2337-a-sigma-a-reader-computed-says-so.md) | A σ a reader computed says so | ⬜ | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
 | [2339](2339-the-p-spline-stiffness-is-chosen-from-the-data.md) | The P-spline background's stiffness is chosen from the data | ⬜ | P4 | — ([1542](1542-a-le-bail-background-left-at-its-seed.md) soft) |
+| [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | ⬜ | P2 | — |
+| [2352](2352-a-le-bail-fit-stalled-in-a-false-minimum-says-so.md) | A Le Bail fit stalled in a false minimum reaches the right one or says so | 🔄 2026-12-09 | P2 | — ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
@@ -769,7 +787,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1333](1333-a-series-survives-one-pattern.md) | A series survives one pattern, and says which one it lost | ✅ 2026-09-26 | — | — ([1317](1317-series-scrubber.md) soft) |
 | [1334](1334-the-stage-that-ran-out-of-budget.md) | The stage that ran out of budget | ✅ 2026-11-05 | — | — |
-| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P3 | — |
+| [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 🔄 2026-11-02 | P2 | — |
 | [1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) | A held phase re-enters, or the chain says it cannot | 🔄 2026-12-07 | P2 | — ([1333](1333-a-series-survives-one-pattern.md), [1342](1342-a-freeze-that-reads-names.md), [1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md) soft) |
 | [1453](1453-both-directions-name-the-lower-cost.md) | Both directions name the lower cost | 🔄 2026-12-06 | P3 | — ([1420](1420-a-held-phase-re-enters-or-says-it-cannot.md) soft) |
 | [1459](1459-a-pawley-intensity-past-the-data.md) | A Pawley intensity past the end of the data | ✅ 2026-09-25 | — | — ([1336](1336-the-fit-does-not-say-it-is-unusable.md) soft) |
@@ -790,12 +808,13 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2224](2224-a-refit-of-a-converged-model-runs-one-stage.md) | A re-fit of a converged model runs one stage | ✅ 2026-11-19 | — | — ([2222](2222-the-closing-stage-off-by-default.md) soft) |
 | [2226](2226-the-preview-on-the-declared-windows.md) | The preview on the declared windows | ✅ 2026-11-21 | — | [2222](2222-the-closing-stage-off-by-default.md) |
 | [2235](2235-predict-on-a-grid-says-which-peak-cut-it-draws.md) | Predict on a grid says which peak cut it draws | ✅ 2026-11-22 | — | — |
+| [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 🔄 2026-12-08 | P2 | — |
 
 ### <a id="unscheduled-one-file-many-patterns"></a>One file, many patterns
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [1315](1315-zip-collection-reader.md) | A zip of patterns is N scans | ⬜ | P3 | — |
+| [1315](1315-zip-collection-reader.md) | A zip of patterns is N scans | ✅ 2026-12-09 | — | — |
 | [1316](1316-hdf5-multiscan-reader.md) | A NeXus/HDF5 multi-scan reader, behind an extra | ⬜ | P3 | — |
 
 ### <a id="unscheduled-the-formats-a-lab-still-has"></a>The formats a lab still has
@@ -806,7 +825,8 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1416](1416-read-xy-reads-the-files-shape.md) | `read_xy` reads the file's shape | 🛑 2026-09-24 | — | — |
 | [2059](2059-a-bruker-raw-v2-file-reads.md) | A Bruker RAW v2 file reads, checked against two descriptions and one real file | ✅ 2026-11-02 | — | — |
 | [2309](2309-the-fullprof-free-format-pattern-reads.md) | FullProf's free-format pattern reads, and a misread names its cause | ✅ 2026-12-06 | — | — ([2304](2304-a-readers-repairs-reach-the-fits-diagnostics.md) soft) |
-| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | ⬜ | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
+| [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 🔄 2026-12-08 | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
+| [2353](2353-a-gsas-esd-value-out-of-its-columns-is-refused.md) | A GSAS `ESD` value out of its columns is refused | ⬜ | P3 | — ([2338](2338-the-psi-hrpt-pattern-reads.md) soft) |
 
 ### <a id="unscheduled-render-what-the-fit-already-knows"></a>Render what the fit already knows
 
@@ -848,8 +868,9 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2124](2124-the-gui-port-server-defects.md) | The indexing routes the GUI port needs: an ungated screen, any cell adopted, the pick's options | ✅ 2026-11-09 | — | — |
 | [2234](2234-the-strain-surface-in-the-gui.md) | The strain surface in the GUI | ⬜ | P4 | [1318](1318-strain-surface.md) |
 | [2310](2310-the-tutorials-outputs-are-a-releases.md) | The tutorials' committed outputs are a release's, and main's code has moved under their prose | ✅ 2026-12-06 | — | — |
-| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ⬜ | P4 | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
+| [2327](2327-what-a-parametric-subset-leaves-unrecorded.md) | What a parametric equation over a subset leaves unrecorded: the patterns it took, an events line, and the detectors inside it | ✅ 2026-12-08 | — | [1965](1965-a-parametric-equation-declared-by-condition-and-glob.md) |
 | [2340](2340-the-strain-surface-figure-depth-reads.md) | The strain-surface figure's depth reads, drawn without a browser | ⬜ | P4 | [1318](1318-strain-surface.md) |
+| [2344](2344-the-d-below-which-reflections-stop-being-separable.md) | The d below which reflections stop being separable, reported beside an extraction | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 
 ### <a id="unscheduled-data-and-metadata-in-a-structure-out"></a>Data and metadata in, a structure out
 
@@ -858,7 +879,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1510](1510-what-the-chemist-knows-reaches-the-search.md) | What the chemist knows reaches the indexing search | ✅ 2026-10-23 | — | — ([1449](1449-rank-on-what-the-screen-determined.md), [1508](1508-compiled-dichotomy-spike.md) soft) |
 | [1511](1511-which-cell-does-this-powder-support.md) | Which of these cells does this powder support? | ⬜ | P3 | [2062](2062-pawley-is-the-structure-free-default.md) ([1323](1323-lebail-stop-rule.md), [1510](1510-what-the-chemist-knows-reaches-the-search.md) soft) |
 | [1512](1512-a-simulated-diffuse-curve-is-a-component.md) | A simulated diffuse curve rides on the phase scale, through the fixed-background slot and a tie | ✅ 2026-11-18 | — | — |
-| [1513](1513-the-contacts-a-chemist-checks-by-eye.md) | The contacts a chemist checks by eye | ⬜ | P3 | — |
+| [1513](1513-the-contacts-a-chemist-checks-by-eye.md) | The contacts a chemist checks by eye | 🔄 2026-12-09 | P3 | — |
 | [1514](1514-scoping-rigid-bodies.md) | Scoping rigid bodies: the milestone that makes the parameter map nonlinear | ✅ 2026-12-06 | — | — ([1319](1319-structure-interchange.md), [1515](1515-scoping-structure-solution.md), [1516](1516-scoping-stacking-faults.md) soft) |
 | [1515](1515-scoping-structure-solution.md) | Scoping structure solution: which routes, which corpus, how many milestones | ✅ 2026-12-06 | — | — ([1514](1514-scoping-rigid-bodies.md), [1511](1511-which-cell-does-this-powder-support.md), [1513](1513-the-contacts-a-chemist-checks-by-eye.md) soft) |
 | [1516](1516-scoping-stacking-faults.md) | Scoping stacking faults: DIFFaX files first, a native model when it earns one | ⬜ | P3 | [1512](1512-a-simulated-diffuse-curve-is-a-component.md) ([1514](1514-scoping-rigid-bodies.md), [1515](1515-scoping-structure-solution.md) soft) |
@@ -873,15 +894,23 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2033](2033-a-declared-z-filters-the-extinction-class.md) | A declared Z or density filters an extinction class's members | ✅ 2026-11-02 | — | — ([1967](1967-what-the-chemist-declares-reaches-the-extinction-screen.md), [2030](2030-a-formulas-volume-window-fits-inorganic-cells.md) soft) |
 | [2069](2069-every-displacive-child-of-a-parent-in-a-stated-cell.md) | Every displacive child of a parent in a stated cell, several irreps included | ⬜ | P3 | — ([1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md), [1919](1919-maximal-subgroups-generated-from-the-operators.md) soft) |
 | [2085](2085-a-phase-in-its-standardized-description.md) | A phase in its standardized description: the Parthé–Gelato Γ rule and the standardized CIF | ⬜ | P3 | #1332, [1452](1452-spglib-to-moyo.md) |
+| [2342](2342-the-solvers-fragments-on-a-special-position-and-in-exchangeable-slots.md) | The solver's fragments: a body on a special position, and which body sits on which site | 🔄 2026-12-09 | P3 | [1997](1997-the-direct-space-solver-on-main.md) ([1807](1807-a-body-on-a-special-position.md) soft) |
+| [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | 🔄 2026-12-09 | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
+| [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ⬜ | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
+| [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
 
 ### <a id="unscheduled-a-large-cell"></a>A large cell
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
 | [2314](2314-a-structural-jacobian-costs-one-structure-factor.md) | A structural Jacobian costs one structure factor, not one per column | 🔄 2026-12-05 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md), [1945](1945-the-peak-chain-columns-built-in-one-pass-per-phase.md) soft) |
-| [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 🔄 2026-12-04 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) soft) |
+| [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 🔄 2026-12-09 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) soft) |
 | [2316](2316-a-le-bail-partition-costs-what-its-overlaps-need.md) | A Le Bail partition costs what its overlaps need, not thousands of cycles | 🔄 2026-12-06 | P2 | — ([2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md), [2017](2017-the-second-pass-every-tier-3-threshold-on-three-families.md), [2062](2062-pawley-is-the-structure-free-default.md) soft) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 🔄 2026-12-03 | P2 | — |
+| [2347](2347-a-cost-grows-no-faster-than-its-problem.md) | A cost grows no faster than its problem: the audit, the fixes it hands off, and a bench that shows a session at size | ✅ 2026-12-08 | — | — |
+| [2349](2349-an-orbit-and-a-reflection-list-cost-what-the-group-needs.md) | A site orbit and a reflection list cost what the group needs | ✅ 2026-12-09 | — | — |
+| [2355](2355-a-verb-rebuilds-the-table-a-fixed-number-of-times.md) | A verb rebuilds the table a fixed number of times, whatever is free | ✅ 2026-12-09 | — | — |
+| [2356](2356-the-identifiability-screens-cost-one-factorisation.md) | The identifiability screens cost one factorisation and one pass over the pairs | ✅ 2026-12-09 | — | — |
 
 ### <a id="unscheduled-the-repo-s-own-process"></a>The repo's own process
 
@@ -956,7 +985,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2217](2217-source-read-records.md) | Records of what was read in another program's source | ✅ 2026-11-13 | — | — |
 | [2233](2233-comments-and-rulebooks-checked-against-the-tree.md) | Comments and rulebooks checked against the tree, and their size limits held from main | ✅ 2026-11-21 | — | — |
 | [2236](2236-narration-trend-decides-gate-or-drop.md) | The narration trend, measured over six weeks, decides a gate or a drop | ⬜ | P4 | [2233](2233-comments-and-rulebooks-checked-against-the-tree.md) |
-| [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 🔄 2026-12-04 | P2 | — ([2009](2009-the-rulebooks-findings-out-generators-rewritten.md) soft) |
+| [2238](2238-the-decision-funnel.md) | The decision funnel: fewer calls reach the maintainer, and each ruling is reused | 🔄 2026-12-08 | P2 | — ([2009](2009-the-rulebooks-findings-out-generators-rewritten.md) soft) |
 | [2241](2241-the-nightly-red-of-2026-11-20-to-22.md) | The nightly red of 2026-11-20 to 11-22: Windows path checks, the width triple's esd, and a lost runner | ✅ 2026-11-23 | — | — |
 | [2307](2307-the-design-rules-load-into-every-session.md) | The design rules load into every session | ✅ 2026-11-23 | — | — |
 | [2312](2312-the-review-commands-see-the-whole-backlog.md) | The review commands see the whole backlog | ✅ 2026-11-27 | — | — |
@@ -982,3 +1011,4 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [1963](1963-a-kernel-over-the-pattern-coordinates.md) | A kernel over the pattern coordinates: honest intervals where no pattern sees the parameter | ⬜ | P3 | [1325](1325-parametric-series.md) |
 | [1974](1974-the-texture-screen-says-which-order-the-misfit-needs.md) | The texture screen says which order the misfit needs | 🔄 2026-11-24 | P3 | [1960](1960-spherical-harmonics-texture.md) |
 | [2321](2321-a-structure-free-phase-beside-a-structural-one.md) | A structure-free phase beside a structural one, and its weight fraction | 🔄 2026-12-04 | P3 | [2108](2108-a-pawley-phase-beside-a-rietveld-phase.md) ([2062](2062-pawley-is-the-structure-free-default.md) soft) |
+| [2351](2351-a-one-sided-tail-whose-length-is-an-equation.md) | A one-sided tail convolved onto the line, its length an equation | 🔄 2026-12-09 | P3 | — ([2324](2324-a-cw-line-the-pseudo-voigt-cannot-draw.md), [2155](2155-a-peak-equation-reads-a-table.md) soft) |

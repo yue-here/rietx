@@ -1,0 +1,244 @@
+# WP-2350 — The audit rows WP-2002 handed to nobody
+
+Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the three suggestion gates wait on Yue, the two width floors and the microabsorption advice on their open items
+Track: The audits
+Depends on: 2002
+
+## Goal
+
+The fifteen rows of `rietx._audit` that WP-2002's walk reached and its hand-off table passed
+to no other WP are tiered, each with its evidence, and leave `UNAUDITED_BASELINE`, or are
+left there with the reason recorded. No value and no default moves. A suggestion whose text
+is false is corrected before it is tiered.
+
+## Context
+
+**Why these rows have no owner.** Every row on `UNAUDITED_BASELINE` (552 on 2026-12-08)
+belongs to a seam WP through `_audit.WALKED`, except these. Their files are walked under
+2002 (`schemas/`, `optimize/`, `strategy/`, `joint.py` via its codes), 2002 is closed, and
+its B13 hand-off table (`docs/wp/2002-batch/batch.md` § The B13 hand-off table) sends none of
+them on. `WALKED`'s comment names WP-2004 for `schemas/results.py` and `schemas/suggest.py`,
+but WP-2004's file covers `report/` and `optimize/statistics.py` and names none of these
+rows. Two rows wait on a design question WP-2002 recorded
+(`docs/wp/2002-batch/waiting.md` § B8 and B9).
+
+**The rows.**
+
+1. The correlation display cap: `rietx.schemas.results.HIGH_CORRELATION_MAX` (10), the codes
+   `HIGH_CORRELATION_OMITTED` and `FLAT_DIRECTION_OMITTED`, and the suggestion
+   `rietx.schemas.results._cap_one_code.suggestion`.
+2. Two suggestions under codes already tiered 1: `DECLARED_RANGE_RESTORED.suggestion`
+   (`schemas/migrate.py`) and `MICROABSORPTION_SKIPPED.suggestion` (`optimize/qpa.py`).
+3. The parametric codes `PARAMETRIC_FORM_REJECTED` and `PARAMETRIC_TARGET_UNSEEN` and their
+   suggestions (`joint.py`). Open PR #2090 (WP-2327) touches neither, checked 2026-12-08.
+4. The suggestion probe's three gates in `schemas/suggest.py`: `SUGGEST_MIN_GAIN` (9.0),
+   `SUGGEST_ABSORPTION_MAX` (0.95), `SUGGEST_GROUP_R2` (0.95). Mike's open PR #1383
+   (WP-1998) changes the statistic two of them gate: `gain` becomes the gain the bounds let
+   a parameter reach, and a `bound_limited` list reads the same two constants. It changes
+   neither value nor `_audit.py`. `strategy.suggest.SUGGEST_SEED_ROUGHNESS` stays WP-2004's.
+5. The extra-component width floors `rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN` (0.005°)
+   and `HUMP_FWHM_MIN` (0.1°).
+
+**Open: a width floor that follows the step.** Each floor does two jobs. It keeps the width
+off the pole at zero, and it keeps the width's column from underflowing: a Gaussian narrower
+than about 0.03 of the grid step evaluates to an exactly zero column, the W failure root
+CLAUDE.md describes (`docs/wp/2002-batch/waiting.md` § B8 and B9). The second job depends on
+the step, so a fixed number either sits above real widths on a fine scan or below the
+underflow on a coarse one. Today 0.005° sits at 11-BM's low-angle Bragg widths, and a caller
+who states a lower `fwhm.min` gets no check that the column stays live. The fix derives the
+floor from the step at stage compile and freezes it there, as `strain_cap` is frozen. It
+changes a default bound, so it is a design change for its own WP and the maintainer, not
+built here. Until it lands, `EXTRA_PEAK_FWHM_MIN` stays at `unaudited`: B9 widens a chosen
+limit with a named dissenter (`docs/wp/2002-batch/batch.md` ~546), and the dissenter here
+is a sharp impurity line on 11-BM or ID22 data. `HUMP_FWHM_MIN` stays there too. The
+generality review found its 0.1° is a chosen width, not the pole-and-underflow minimum: it
+is 100 channels on an 11-BM step of 0.001°, so it binds before `HUMP_TOO_NARROW` (4 × the
+instrument width, about 0.02°) can fire. On a time-of-flight bank the same 0.1 is read as
+µs, below the underflow on channels tens of µs wide. B9's precedent moved `MARCH_R_MIN` to
+the pole-only value, and the standing ruling of 2026-10-21 asks callers to set bounds
+themselves (`docs/rulings.md`). So both floors wait on the step-derived design.
+
+**Open: the microabsorption fallback advice.** `MICROABSORPTION_SKIPPED.suggestion`'s
+per-cause branches read the record, but its fallback sentence ("supply particle_radius_um on
+every phase, and use a wavelength inside the attenuation tables") covers four skip reasons in
+`qpa._apply_microabsorption` without reading which one fired. On a time-of-flight bank,
+`compute_qpa` gets no wavelength, and the advice names an act a bank cannot take (read, not
+run). The fix keys the fallback on the recorded reason, which today is only a message
+string. It needs a reason field or a decision about TOF advice, so the row stays at
+`unaudited`.
+
+**The tier of each rule this WP adds.** None: it tiers existing rows and changes no value.
+A tier-3 constant or suggestion row is approved by the `generality-review` judge's
+agreement (`approved_by="checked"`, ruled 2026-11-22). A tier-3 row a competent reviewer
+could tier otherwise goes through `docs/rulings.md`'s blind `decision-check`.
+
+## Measured: the suggestion gates at four protocol answers (2026-12-08)
+
+`Refinement.summary` calls `suggest` on every fit and prints one "next:" line from it
+(`refine.py` `_next_parameter_line`): the leader by predicted ΔBIC, "(a tie)" for an
+unresolved group, or "nothing to free" when no held parameter clears the floor. The probe
+(`2350-measure/probe_suggest.py`) fits each `viz.compare` baseline protocol, runs `suggest` at
+the answer, runs it again with the three gates opened, and then holds a free parameter k plain
+esds off its answer. Families: NIST SRM 660c (lab), CPD corundum (lab), GSAS-II FAP (lab),
+11-BM NAC (synchrotron). All are development data.
+
+| | SRM 660c | corundum | FAP | NAC |
+|---|---|---|---|---|
+| χ²_red, Bérar-Lelann f | 3.56, 2.81 | 2.57, 3.11 | 2.75, 2.16 | 12.4, 7.96 |
+| held candidates over the floor | 4 of 11 | 4 of 7 | 18 of 31 | 27 of 29 |
+| listed groups ΔBIC admits | 1 | 1 | 8 | 9 |
+| candidates with absorption 0.93-0.99 | 2 | 0 | 2 | 6 |
+| candidate pairs with ρ² 0.90-0.99 | 0 | 0 | 4 | 4 |
+
+- **The floor (`SUGGEST_MIN_GAIN`, 9).** A parameter held and moved k plain esds clears it
+  from k = 3 on NAC and FAP (gain/floor 1.0-1.3 at k = 3, about (k/3)² above), from k = 2 on
+  SRM 660c's Biso and scale, from k = 3-4 on corundum's, and from about k = 4.2 on SRM 660c's
+  cell. Corundum's zero shift and cell are non-separable at every k. Every
+  candidate whose membership a cut anywhere from the 95 % point (3.84) to 5σ (25) would change
+  is one ΔBIC refuses, so on these four fits the floor moves no "next:" line. The floor scales
+  with χ²_red but not with f, so on serially correlated residuals it is not a 3σ test.
+- **The absorption cut (`SUGGEST_ABSORPTION_MAX`, 0.95)** moves a printed line on NAC. Phase 0's
+  and phase 1's `lor_strain` have the same gain (286 × the floor), because the instrument's
+  Lorentzian term is free and the two columns sum to it. Phase 0's absorption is 0.991, so it
+  goes to `non_separable` and the summary names `phases.1.lor_strain` alone; at a cut above
+  0.991 it would print the two as a tie. NAC's axial ratios (0.957, 166 × the floor) and FAP's
+  polarisation (0.938, listed, ΔBIC +9.7) also sit within 0.02 of the cut.
+- **The tie cut (`SUGGEST_GROUP_R2`, 0.95)** decides grouping only on FAP and NAC, four pairs
+  each between 0.90 and 0.99.
+- Mike's open PR #1383 changes `gain` to the gain the bounds allow, so these numbers are
+  today's statistic.
+
+## Measured: the "next:" line on a temperature ramp (2026-12-09)
+
+Yue asked whether the ΔBIC suggestion works on GSAS-II's sequential tutorial, where he recalled
+trouble with anisotropic strain. `2350-measure/probe_ramp.py` ran all 17 11-BM patterns of
+CuCr₂O₄ with CuO, 7 to 289 K (darwin arm64, `[dev]`, `a8988d7b0`; development data). Each fit
+starts with scale, background, cell, zero shift and CuCr₂O₄'s Biso and coordinates free, and
+every width held.
+
+- **The first line is right on 17 of 17.** It names the Lorentzian strain width, as a tie with the
+  instrument's Y. On the three frames where it was followed, χ² fell by 1.03 to 1.15 times the
+  prediction.
+- **It never names anisotropic strain**, because `suggest` scores only parameters the model
+  already has, and a phase with no `microstrain` block has none. With isotropic strain free,
+  swapping in the six Stephens coefficients lowers χ² by 1807 to 3782 (5 to 10 %) and Rwp by 0.6
+  to 1.2 points. On the nine frames up to 145 K, the line at that point says ΔBIC refuses the
+  leader, whose gain is 493 to 1288.
+- **With an empty block declared, it names one coefficient at a time, and the advice does not
+  work.** Predicted gains of 3281, 1960 and 2075 (7, 134, 289 K) became 4, 110 and 0 when the
+  coefficient was freed from zero. Seeded at 1000 ppm they became 1396, −1182 and −4703, and at
+  200 ppm 527, 1931 and −17. The coefficients share one square root, so a gain predicted for
+  one alone does not hold.
+- **ΔBIC would refuse the whole block too**: −8 to −16 on all 17, worked out by hand from the two
+  χ² values, five extra parameters and the N_eff (144 to 217) of the isotropic fit. The residuals
+  are strongly correlated at Rwp near 22 %, which is what makes N_eff small.
+
+So a count of 0 means that no *single* parameter passes. It does not mean that the widths are
+described.
+
+## Non-goals
+
+- Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
+  it is now the open task below, so the two rows keep an owner.
+- Rows owned by WPs 2003-2007, anything under `indexing/`, `report/`, `refine.py` or
+  `crystallography/`, and `SUGGEST_SEED_ROUGHNESS`.
+
+## Tasks
+
+- [x] Group 1: the correlation display cap and its two codes and suggestion; the suggestion
+      and two help entries now name `result.diagnostics`, which holds every row.
+- [x] Group 2: the migration suggestion (its stale biso example dropped); the
+      microabsorption suggestion left at `unaudited` (§ Open).
+- [x] Group 3: the parametric codes and suggestions; the form rejection no longer tells a
+      caller to free a coefficient they hold, and the unseen warning says to quote no
+      coefficient where every pattern is blind.
+- [x] Group 4: the suggestion gates, measured on four families at their protocols' answers;
+      their tier waits on the maintainer (§ Measured, and the handover's question).
+- [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
+- [ ] Choose what bounds an extra peak's and a hump's width (`EXTRA_PEAK_FWHM_MIN`,
+      `HUMP_FWHM_MIN`). Two designs to weigh: a floor that follows the scan's step, or both
+      floors lowered to the value that only avoids the pole, with a dead column reported. The
+      maintainer's rulings of 2026-10-20 and 2026-10-21 on default bounds favour the second.
+      Either changes a default, so the choice goes to him.
+- [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
+      `result.diagnostics`; both committed copies re-synced.
+
+## Acceptance
+
+```sh
+.venv/bin/python -m pytest tests/test_audit_table.py -q
+.venv/bin/python tests/audit_delta.py
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+```
+
+## Handover log
+
+- **2026-12-09 (third)** — measured the "next:" line on the CuCr₂O₄ ramp at Yue's request
+  (§ Measured: the "next:" line on a temperature ramp). The choice between keeping the line,
+  removing it and printing a count is still his. If it is a count, its zero case reads "no single
+  parameter passes ΔBIC" in place of "nothing to free".
+
+- **2026-12-09 (second)** — the two width floors stay here as an open task, and no new WP is
+  filed. *Settled by Claude* under `docs/wp/TEMPLATE.md`'s fold-first rule, since this WP owns
+  the rows; the blind `decision-check` agreed (a lean) and added the second design. The
+  alternative was a WP of its own. On the suggestion gates, the checker picked a fourth
+  option, that the summary's "next:" line goes and the ranking stays in `suggest()`'s result.
+  It also found that option (3) does not fix the NAC case: the absorption cut drops phase 0's
+  `lor_strain` before any grouping (`strategy/suggest.py`), so a printed ranking omits it too.
+  The question still goes to the maintainer, because removing the line amends his rule of
+  2026-08-28 that the view alone says "done or not, and why" (WP-1302).
+
+- **2026-12-09** — handed over in PR #2109 (the audit-residue ghostshift runner). Nine of the
+  fifteen orphan rows are tiered and leave `UNAUDITED_BASELINE`; six stay there with the
+  reason recorded. No value and no default moved. Four suggestion texts were false or stale
+  and are corrected first.
+  *Done.* Tier 1: `HIGH_CORRELATION_MAX` (the cap clause), `HIGH_CORRELATION_OMITTED`,
+  `FLAT_DIRECTION_OMITTED`, `_cap_one_code.suggestion`, `DECLARED_RANGE_RESTORED.suggestion`,
+  `PARAMETRIC_TARGET_UNSEEN` and both parametric suggestions. Tier 2:
+  `PARAMETRIC_FORM_REJECTED` (Rao 1948). Text corrections: the cap's suggestion, two help
+  entries, the manual and the skill named `result.identifiability`, which holds at most five
+  pairs; they now name `result.diagnostics`, which keeps every row. The unseen-target
+  suggestion says to quote no coefficient where every pattern is blind. The form rejection no
+  longer tells a caller to free a coefficient they hold (new arm in
+  `test_a_held_slope_is_named_and_the_rejection_names_it_first`). The migration note drops a
+  biso example that no longer applies (B_iso has no declared range since WP-1534). Left at
+  `unaudited`: `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` (§ Open: a width floor that follows
+  the step), `MICROABSORPTION_SKIPPED.suggestion` (§ Open: the microabsorption fallback
+  advice), and the three `SUGGEST_*` gates (the question below).
+  *Measured.* § Measured: the suggestion gates on four development families. Fast suite
+  (`-m "not slow"`, `.venv` cpython 3.12, macOS arm64): 17335 passed, 497 skipped, 31 xfailed. `tests.audit_delta`: 0 added,
+  9 changed, 0 new at `unaudited`. Vale: 0 errors. `tests.reader_output`: unchanged against the merge-base.
+  *Generality.* The `generality-review` judge held the cap, both `_OMITTED` codes,
+  `PARAMETRIC_FORM_REJECTED` and `PARAMETRIC_TARGET_UNSEEN`. It failed
+  `_cap_one_code.suggestion` (a false pointer) and `PARAMETRIC_TARGET_UNSEEN.suggestion` (it
+  told the reader to quote starting values), both fixed. It found the migration,
+  form-rejection and microabsorption suggestions weak: the first two fixed, the
+  microabsorption one returned to `unaudited`. It found `HUMP_FWHM_MIN` weak at tier 3 (a
+  chosen width that binds before `HUMP_TOO_NARROW` on a fine scan, and reads as µs on a
+  time-of-flight bank); returned to `unaudited`. It agreed with leaving `EXTRA_PEAK_FWHM_MIN`
+  and the three gates at `unaudited`, and warned that the step-derived floor has no owner
+  once this WP closes.
+  *Settled by Claude* under `docs/rulings.md`'s blind `decision-check` (calls A-D), each
+  listed with its alternative. (A) `EXTRA_PEAK_FWHM_MIN` stays `unaudited` under B9 (a chosen
+  limit with a named dissenter widens); the checker's pick, adopted over tier 3. (B)
+  `HUMP_FWHM_MIN` stays `unaudited`; the checker agreed with tier 3, and the generality
+  review then found the value a chosen width (above), so the pick moved to option 3. (C)
+  `PARAMETRIC_FORM_REJECTED` at tier 2 on Rao (1948), over tier 3 or `caller`. (D)
+  `HIGH_CORRELATION_MAX` at tier 1 under the cap clause, over tier 3. Settled by Claude under
+  `test_a_response_is_the_level_every_raise_site_passes`: the two `_OMITTED` codes carry no
+  response and stay on `RESPONSE_BASELINE`, since the walk cannot read a level raised through
+  `_CAPPED_PAIR_CODES`.
+  *Question for Yue* (trigger 2026-11-16, a summary line firing on a tuned threshold): what
+  tier the three suggestion gates take. They decide `Refinement.summary`'s "next:" line. On
+  NAC the absorption cut 0.95 prints `phases.1.lor_strain` alone where the data cannot
+  separate it from phase 0's (absorption 0.991). Options: (1) tier 3 with the judge's
+  approval as they stand; (2) keep them `unaudited` until a ruling on the "next:" line; (3)
+  demote the verdict to fields, so the summary prints the ranked groups and picks none.
+  Claude leans to (3): it matches Rule 1's ranking kind. The checker agreed the call is
+  Yue's.
+  *Next.* Yue answers the question above. File a WP for the step-derived width floor, or the
+  two floors lose their owner when this WP closes. The microabsorption fallback needs a
+  recorded skip reason before its suggestion can be tiered.
+
+- **2026-12-08** — filed by the audit-residue ghostshift runner. No open WP owns these rows
+  (the hand-off table above sends them nowhere, and WP-2004's file names none of them).
