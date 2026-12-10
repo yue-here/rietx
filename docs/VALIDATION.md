@@ -821,7 +821,7 @@ A lab corundum cell set beside SRM 676a's certified cell, which was certified fo
 
 **Claims:** that the two axis descriptions of corundum's R lattice are one lattice: the cell ties hold bitwise through a fit on rhombohedral axes, and the hexagonal image of that answer equals the independently-fitted hexagonal answer
 
-**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's certificate claim.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
+**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's comparison with the certified cell.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
 
 **Measured:** a = b = c and alpha = beta = gamma bitwise after the fit; alpha walks 54.987 -> 55.287 from a 0.3 deg displacement (certificate 55.287); the two descriptions agree to 1.9e-9 (a) and 9.1e-9 (c) relative with Rwp equal to five decimals; V_H = 3 V_R to 1e-9; against the certificate a -326 / c -332 ppm, the same uniform d-scale systematic the Rietveld row measures at -314 / -284; Rwp 0.144, GoF 1.61.  1.9.0 read alpha 55.288, agreement 4.8e-10 and 4.9e-9, -328 / -336 ppm, Rwp 0.147 and GoF 1.64
 
@@ -1375,7 +1375,7 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Claims:** freeing the block on an isotropic specimen is inert, and both statistics say so at N/f^2 while Hamilton at the raw channel count blesses it
 
-**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The certificate-grade c/a is asserted not to move (rel=1e-4)
+**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The corundum c/a is asserted not to move (rel=1e-4)
 
 **Measured:** Delta BIC -18.1 at N/f^2 (-18.0 on 1.9.0) and Hamilton refuses; Hamilton at raw N says justified; c/a unmoved
 
@@ -1515,7 +1515,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** max_collinearity 1.0000 and separable=False on all ten sets over their 6-31 deg span.  Magnitude: PDF 43-1748 carries +0.080 deg and 46-1964 +0.058, not the quoted 0.10 -- so subtracting 0.100 overshoots to -0.020 and -0.043, which is why Table 5 does not show C as uniformly easier than A
 
-#### `test_a_certified_lab_pattern_indexes_and_is_graded_honestly`
+#### `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`
 
 `characterisation` `ceiling` · dataset `srm676a`
 
@@ -1673,7 +1673,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 `certificate` `characterisation` · dataset `srm660c`
 
-**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template recovers corundum's certificate and not this one's
+**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template brings corundum's c/a to SRM 676a's certified ratio and does not bring this one's cell to its certificate
 
 **Referenced to:** The displacement is PREDICTED, parameter-free, from NIST's own recorded -0.07877 mm at R = 217.5 mm through model.corrections.displacement_shift_deg: +0.0415 deg cos theta.  fit_shift_model weights by each line's own sigma; the search adds DEFAULT_UNKNOWN_SHIFT_DEG = 0.05 deg in quadrature to every sigma, which is flat
 
@@ -1771,7 +1771,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Claims:** the cross-code cell is reachable, every engine agrees on it, it leads the ranking because of that agreement and not because the panel prefers it, and the gate declines it anyway
 
-**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on SRM 676a.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
+**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on the round-robin corundum.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
 
 **Measured:** a +131 ppm, c +410 ppm, found by EVERY engine, 130 of 135 lines (1.9.0: +123 and +414 ppm, 131 of 136, before the peak picker's changes ahead of #1050 took one line from the usable list).  Ranked FOURTH until WP-1046, below three cells 966-1396 ppm out that index 152 and score a higher M20 (today's single-engine cells scoring a higher M20 are 607-1028 ppm out and index 110-119); it leads since, because those three are one engine's and corroboration is the ranking's first key.  The panel was NOT touched and still prefers a wrong cell -- the row now pins that directly.  best_or_none() None and nothing reaches high, which is the half that did not move
 
