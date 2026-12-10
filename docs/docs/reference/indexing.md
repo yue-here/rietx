@@ -476,12 +476,12 @@ The middle one is the classic doubled-cell false positive, so validation is part
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
 | `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
-| `PawleyValidation.background_terms` | the Chebyshev terms the fit carried, sized from the data; else `None` |
+| `PawleyValidation.background_terms` | the Chebyshev terms fitted; else `None` |
 
 The fit holds the cell: the candidate is the hypothesis under test, and letting it walk would validate a different cell.
 It frees the background, then exactly one peak-position parameter chosen from the candidate's own shift template (the zero shift by default, and always on a geometry other than Bragg-Brentano), then `W`, then `U`, `V`, `X` and `Y` together.
 When the declared instrument's widths disagree with the picked lines', `W` starts from the lines' median FWHM.
-A Chebyshev background gets the terms the data ask for (the order scan of `auto_background(kind="chebyshev")`, never fewer than declared), so a band of misfit is not read as unmatched lines; `validate_by_pawley(size_background=False)` fits it as declared.
+A Chebyshev background gets the terms the data ask for (`auto_background(kind="chebyshev")`'s order, never fewer than declared), so a misfit band is not read as unmatched lines; `validate_by_pawley(size_background=False)` fits it as declared.
 `freeze_profile=True` drops the two width stages and keeps the profile at the peak list's measured width, shared by every candidate, so a wrong cell cannot broaden a neighbour to cover a line it does not explain.
 The fit is single-phase, since a candidate is one lattice.
 The fit is Pawley unless `mode="lebail"` asks for Le Bail.
