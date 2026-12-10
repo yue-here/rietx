@@ -171,7 +171,7 @@ group, from a seeded background when the instrument's is all zero) and
 abstains when its reference fit fails the ``REFERENCE_NET_RWP_MAX`` gate
 (``status="unreliable"``, ``EXTINCTION_SCREEN_UNRELIABLE``);
 ``ExtinctionScreen`` gains ``prefit_rwp`` and ``reference_rwp_net``.
-Every pinned class held (synthetic P 2₁/c, FAP, NAC, certified corundum),
+Every pinned class held (synthetic P 2₁/c, FAP, NAC, round-robin corundum),
 with their ΔBIC moved (corundum −3434 → −1301, FAP −16 → −83); the PbSO₄
 X-ray histogram at a 0.1-0.2 % cell went from an abstention to ``P c - n``.
 
