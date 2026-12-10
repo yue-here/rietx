@@ -290,6 +290,17 @@ cancelled run returns what it has.
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over PR #2108 (a ghostshift runner, no code).
+  The three reader-visible additions stand as written: `ExtractionRefused("empty_column")`,
+  the `SolveRefused` for a group the cost's list cannot hold, and `UnitKind` "score" with
+  its `None` fields. Settled by Claude under the reader-output delegation
+  (`docs/rulings.md` § Delegations, 2026-11-22) and Rule 4, since each refusal names its fix
+  before any work. A blind `decision-check` agreed (clear call), and found "score" has its
+  writer. It routed two calls away, as the batch already had. The checkpoint string (/1 or
+  /2) waits on Yue as a stored-format change; the checker's lean is (b), the rule
+  `solve/workflow.py` states. The time-of-flight CIF's radiation label is Mike's, under the
+  2026-12-09 trigger; it corrects a wrong `x-ray`, so no choice is open there.
+
 - **2026-12-08** — PR #2108, by a ghostshift runner. The four solver defects filed on
   2026-12-07 and 12-08 are fixed (#2081, #2077, #2075, #2076). A cost built from a
   structure that leaves a reflection with no intensity is now refused by name. Before,
