@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-07 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn; #1657 and #1925 carried it into the code's prose); every task still open
+Milestone: generality · Status: 🔄 2026-12-10 — ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first, the stopping rule, neutron and series work in their own files, about 17 600 words cut); the eval round and the row-by-row sort still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -244,6 +244,84 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-10** — the skill now tells an agent to stop when the fit answers the experiment's
+  question, and a person without neutron data no longer reads neutron advice.
+  Yue: "the key stopping rule here is once the fit is good enough to answer the question the
+  experiment was designed to ask", and "Neutron data should primarily be directed to a subskill
+  because a large number of people will not use any Neutron data."
+  *Done*: the rule opens §4b, whose table gives each kind of answer its test, and §10 repeats it.
+  The three stop conditions stay as a structure's checks, because `ref.summary` prints their
+  numbers. `references/neutron.md` (§7l) is new. It takes 8.26, the neutron half of 8.30, the
+  magnetic row of §4b and the rows of four codes. `tof.md` and `magnetic.md` keep their text.
+  *Not moved*: a clause about neutrons inside a row for a general code, the `NeutronSource` entry
+  in the generated `api.md`, and the project readers' rows, which load only for those files.
+  *Then*, the rows left for a ruling below. Yue: "I'd like the cut plus series refinement stuff to
+  be moved to the subskill. The idea is that the core refinement concepts are in the main skill, and
+  then any advanced stuff, the agent can look at the additional files." Twelve rows leave
+  `batch.md`, eight of them kept as one line each under *Comparing fits fairly*. Nine leave
+  `batch-operating.md`: timings, file handling and error handling. Two sections of `series.md` keep
+  their direction and lose the campaign's counts. The trajectory row of §4b and the
+  `series.direction_gaps` row of `abstention.md` move to `series.md`, and rule 3 (anisotropic
+  strain) to surprises 8.6.
+  *Clean review*, asked for by Yue: a fresh Opus agent read both versions in full and called the cut
+  safe to merge, with nothing it must fix. It ran no fit. Eight one-line fixes are applied. Four
+  came from the cut: no route to the stage reports, "Anisotropic" lost from 8.7, a tray of
+  specimens still sent to a chain, and a negative Biso blamed on the background alone. Four were
+  older: the QPA row says an esd is not accuracy, 9c.14 and `SPECIES_FALLBACK_NEUTRAL` disagreed
+  with the source, and a citation pointed at nothing.
+  *Second cut*, on Yue's "cut the 3,200 words": the reviewer's list, about 3 200 words out of five
+  files. The rows of the two batch files keep their rule and one number. The action table of
+  `numbers.md` becomes three lists of names, since each action carries its `rationale`,
+  `parameter_paths` and `execution`. The code table of `series.md` stops repeating the bullets above
+  it. `judging.md` loses how `profile_fraction` builds its grid. The second 9c.34, in
+  `batch-operating.md`, is now 9c.36. A second fresh reviewer read both versions and found nothing
+  it must fix. Its seven wording fixes are applied. Left: `diagnostics.md` and `magnetic.md`, about 5 300 words
+  each; the second is Mike's to rule on.
+  *Next*: the registered round (task 1), which decides whether the cuts stand, then the inventory.
+
+- **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means
+  something physically, where it was told to rely on a statistical test. The skill it reads is
+  about 11 000 words shorter. What went is mostly evidence, and the advice stays. Nobody has yet
+  checked that agents do as well on the shorter text.
+  This is a second slice, asked for by Yue: "the agent should most importantly consider
+  whether the parameters are physically meaningful", and "I'm more interested in removing stuff
+  than adding it As the idea is that as agentic reasoning becomes stronger, we won't have to hold
+  its hand as much."
+  *Done*: an Opus review of the whole skill, then its sure cuts. §2 of the body opens with the
+  physical question, in place of the `ref.suggest` sentence, the t-ratio and ΔBIC test and rules
+  1-2. The eight evidence-heavy references lose about 11 000 words: campaign counts, timings, fixed
+  defects and advice to package authors. Their directions stay. `history.md`'s example loop chose
+  the branch with the lowest Rwp, against rule 15; it now says to choose on physical values. ΔBIC's
+  sign was the reverse of the package's in `series.md` and `batch.md`.
+  *Not done*: the eval round this WP puts before any cut. No agent has run on the trimmed text.
+  *Left for a ruling* (given 2026-12-10, entry above): about 3 800 words of contributed rows in the two batch files, `series.md`
+  and others, whose evidence is a private screening campaign. Rule 3 cuts a rule whose only
+  evidence is rietx's own test data, and does not say whether it reaches these.
+  *Settled by Claude* under the same message: rule 13 still adopts a swap's clear winner, now
+  "unless its value is unphysical".
+  *Review*: `/code-review` found five things, all fixed: 8.11 had lost its limit to a laboratory
+  tube, and four citations or headings were stale. One is an audit row's evidence text, whose
+  citation alone moved (judging.md to abstention.md).
+  *Generality* (the `generality-review` judge, verdicts and reasons; it read the text and ran
+  nothing):
+  1. §2's opening holds, its last sentence weak: an implausible value may be unmeasured or
+     degenerate. *Answer*: reworded to "usually", with "or that the data do not measure it".
+  2. "Adding a parameter" holds. Stop condition 24 weak: it covered every held parameter, so §10's
+     own example never stopped. *Answer*: back to "the next parameter group", guard included.
+  3. Rule 13 holds. *Answer*: `history.md` carries the same exception.
+  4. The sentence above `predict_then_verify` holds. The loop's last line weak: it gave no choice
+     between two physical branches. *Answer*: drop the unphysical ones, then `compare_freed`.
+  5. The condensed entries weak: seven claimed more than their originals (surprises 8.19, 8.23,
+     8.26; judging step 12 and the short range; series chaining and widths), with three smaller
+     losses (8.12, 8.25, the cold refits). *Answer*: each limit is restored.
+  6. Deleting rules 1 and 2 holds: every preset that frees the instrument widths runs `profile_w`
+     first, and the intensity corrections follow Biso. A hand-written plan loses the advice.
+  *Measured* (macOS arm64, `[dev]`): 348 passed and 1 skipped over the skill, record, audit-table
+  and manual-API tests. No fast or full suite ran locally, since no code path moved, so CI is the
+  fast suite. Two cases go with the deleted ΔBIC claim, which two tests were parametrised over.
+  *Next*: Yue's ruling on the contributed rows, then the registered round (task 1), which decides
+  whether the cuts stand, then the inventory.
 
 - **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
   into the code's own prose, and this entry records both. The package now says in its

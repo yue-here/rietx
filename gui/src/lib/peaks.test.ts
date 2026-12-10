@@ -242,14 +242,14 @@ describe("the candidate table's shape", () => {
     const screened = { ...fitted, predicted_but_absent: 6, n_reflections: 87,
       absent_source: "line_screen" as const, n_lines_screened: 23,
       predicted_but_absent_uncancellable_in_window: 0 };
-    expect(absentText(screened)).toBe("6/23 lines · 0 in window");
+    expect(absentText(screened)).toBe("6/23 lines, 0 in window");
     // a failed check counted nothing, so the cell names the failure (WP-2329)
     expect(absentText({ ...fitted, predicted_but_absent: null, n_reflections: 0,
       status: "failed" })).toBe("failed");
   });
 
   it("summarises a cell as lengths and angles", () => {
-    expect(cellText(CANDIDATE.cell)).toBe("4.7594 4.7594 12.9920 Å · 90.00 90.00 120.00°");
+    expect(cellText(CANDIDATE.cell)).toBe("4.7594 4.7594 12.9920 Å, 90.00 90.00 120.00°");
   });
 
   it("finds the furthest discriminating 2θ — the collect-to-here annotation", () => {
