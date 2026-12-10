@@ -17,13 +17,13 @@ const CUBIC: PhaseSymmetry = {
   centring: "P", ext: "", unique_axis: "", centrosymmetric: true,
   reference_setting: true, setting: "P m -3 m is cubic",
   ties: { b: "a", c: "a" }, fixed_angles: { alpha: 90, beta: 90, gamma: 90 },
-  constraints: "b = a, c = a · α = β = γ = 90°",
+  constraints: "b = a, c = a, α = β = γ = 90°",
 };
 
 describe("symmetryLine", () => {
   it("reads out what the symbol is, in the order a narrow column needs", () => {
     expect(symmetryLine(CUBIC)).toBe(
-      "No. 221 · cubic · Laue m-3m · P lattice · centrosymmetric");
+      "No. 221, cubic, Laue m-3m, P lattice, centrosymmetric");
   });
 
   it("names the setting wherever the crystal system is not enough", () => {
@@ -125,7 +125,7 @@ describe("wyckoffLabel", () => {
   ];
 
   it("is empty until the letters are fetched, and stays empty on a failure", () => {
-    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a · m-3m");
+    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a, m-3m");
     expect(wyckoffLabel(letters, "phases.0.atoms.1")).toBe("");
     expect(wyckoffLabel(letters, "phases.0.atoms.9")).toBe("");
     expect(wyckoffLabel(undefined, "phases.0.atoms.0")).toBe("");
