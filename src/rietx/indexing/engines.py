@@ -1613,7 +1613,7 @@ def scored_positions(peaks: PeakList, fit) -> tuple[np.ndarray, np.ndarray]:
     A candidate that carries a fitted shift template claims that the lines
     *corrected* by s·t(θ) are the ones its lattice explains, so scoring it against
     the raw positions marks it down for the very correction it declared.  Measured
-    on the certified corundum pattern: with the shift applied to every candidate
+    on the round-robin corundum pattern: with the shift applied to every candidate
     and the panel left on raw positions, the certified lattice — fitted shift
     −0.0606°, the largest in the list — fell out of the top six while candidates
     whose fitted shift was under 0.03° were untouched, i.e. the panel was ranking

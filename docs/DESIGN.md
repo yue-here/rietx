@@ -37,7 +37,7 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
   - *Measured (2026-07-27, WP-0408 landed).* Both halves of that amendment
     came in, and only one of them came in the way it was expected to. The
     **fp32-column policy is confirmed on real hardware**: an MPS refinement of
-    SRM 676a corundum, with the whole peak chain and every Jacobian column
+    the round-robin corundum, with the whole peak chain and every Jacobian column
     computed in fp32 on the GPU, lands 3.5×10⁻⁸ Å from the numpy fp64 cell and
     5×10⁻¹¹ in Rwp — the trust region re-measures each step against an fp64
     cost, so reduced columns perturb the path and not the answer, exactly as
