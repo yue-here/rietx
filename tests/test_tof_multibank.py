@@ -884,6 +884,42 @@ def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):
         f"Without pattern {h} the refit was cancelled: no shift read." for h in (0, 1)]
 
 
+def test_the_refits_take_a_shared_size_beside_a_scan(patterns):
+    """A bank + scan list with a non-zero shared size: each pattern's copy
+    holds it in its own unit, so a refit built from the copies as they stand
+    scaled it twice and was refused as starts that disagree.  Built from the
+    copies put back into the column, every leave-one-out row reads a shift
+    (on ``a8604b3`` and on the merge before this fix, "did not run")."""
+    start = started_structure()
+    start.phases[0].lor_size.value = 1e-3
+    start.phases[0].lor_size.unit = "1/A"
+    result = rx.JointRefinement(
+        start, [started_bank(**BANK_90), started_bank(**BANK_150), cw_instrument()]
+    ).fit(patterns, plan=joint_plan(cw=True), telemetry=False, leave_one_out=True)
+    rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
+    assert len(rows) == 3
+    assert not [d.message for d in rows if "did not run" in d.message]
+    assert all(d.value is not None and np.isfinite(d.value) for d in rows)
+
+
+def test_column_starts_rebuild_the_joint_table_it_came_from():
+    """``joint._column_starts`` over every pattern, in either list order,
+    gives starts whose joint table holds the copies it was read from: what
+    the confirming refit is built from."""
+    from rietx.joint import JointRefinement, _column_starts
+
+    for order in ((0, 1), (1, 0)):
+        start = silicon()
+        start.phases[0].lor_size.value = 1e-3
+        start.phases[0].lor_size.unit = "1/A"
+        ins = [bank(**BANK_90), cw_instrument()]
+        ins = [ins[i] for i in order]
+        mt = JointRefinement(start, ins).mtable
+        again = JointRefinement(_column_starts(mt, [0, 1]), ins).mtable
+        assert [s.phases[0].lor_size.value for s in again.structures] == pytest.approx(
+            [s.phases[0].lor_size.value for s in mt.structures], rel=1e-12)
+
+
 def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(
         offset_patterns):
     """A joint Jacobian that keeps a P-spline background's penalty rows is

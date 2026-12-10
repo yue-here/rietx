@@ -94,6 +94,7 @@ from .params.multi import (
     _longest_wavelength,
     _unscoped,
     row_shared,
+    size_value_scales,
 )
 from .params.parametric import (
     FORM_TEST_LEVEL,
@@ -236,7 +237,7 @@ from .schemas.results import (
     RefinementResult,
     StageResult,
 )
-from .schemas.structure import Structure
+from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
@@ -1780,6 +1781,41 @@ def _declaration_of(sharing) -> Declaration:
 
 def _globs(paths: "list[str] | str") -> list[str]:
     return [paths] if isinstance(paths, str) else list(paths)
+
+
+def _column_starts(mt, keep: list[int]) -> list[Structure]:
+    """Copies of the kept patterns' structures that a :class:`JointRefinement`
+    over those patterns reads as the joint answer.
+
+    Each copy holds a shared size in its own pattern's unit (WP-1131, T-5c),
+    but a constructor reads every start's shared size in the **column's**
+    unit and multiplies it by its pattern's factor.  Handed the copies as they
+    stand, it would scale them twice, then refuse them as starts that
+    disagree.  So each shared size is put back into the unit of the column
+    the new list will have: a bank's K/L whenever a bank is kept (D154), else
+    the first kept scan's.  Every copy gets the one value, its window and the
+    column's unit name, which the constructor renames per arm.
+    """
+    starts = [copy.deepcopy(mt.structures[h]) for h in keep]
+    paths = sorted(set().union(*(set(sc) for sc in mt.value_scales)))
+    if not paths:
+        return starts
+    ins = [mt.instruments[h] for h in keep]
+    factors = size_value_scales(starts[0], ins, mt.sharing)[0]
+    bank = any(getattr(i.source, "kind", None) == "neutron_tof" for i in ins)
+    for path in paths:
+        _, ip, term = path.split(".")
+        first = getattr(starts[0].phases[int(ip)], term)
+        f = factors.get(path, 1.0)
+        value, lo, hi = first.value / f, first.min / f, first.max / f
+        unit = BANK_SIZE_UNITS[term] if bank else first.unit
+        for start in starts:
+            param = getattr(start.phases[int(ip)], term)
+            param.min, param.max = -math.inf, math.inf
+            param.value = value
+            param.min, param.max = lo, hi
+            param.unit = unit
+    return starts
 
 
 class JointRefinement:
@@ -3955,7 +3991,7 @@ class JointRefinement:
         turn_on = list(mt.free_paths) + [f"pattern.{h}.instrument.source.difc"
                                          for h in sorted(flagged)]
         sub = JointRefinement(
-            [copy.deepcopy(s) for s in mt.structures],
+            _column_starts(mt, list(range(mt.n_patterns))),
             [copy.deepcopy(i) for i in mt.instruments],
             declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
         plan = RefinementPlan(stages=[Stage("bank_offsets", turn_on,
@@ -4022,7 +4058,7 @@ class JointRefinement:
                 if int(h) != drop:
                     turn_on.append(f"pattern.{index[int(h)]}.{rest}")
             sub = JointRefinement(
-                [copy.deepcopy(mt.structures[h]) for h in keep],
+                _column_starts(mt, keep),
                 [copy.deepcopy(mt.instruments[h]) for h in keep],
                 declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
             plan = RefinementPlan(stages=[Stage(
@@ -4054,7 +4090,11 @@ class JointRefinement:
                 e = esd.get(p)
                 if not e:
                     continue
-                shifts.append(((r.parameter(p).value - value[p]) / e, p))
+                # the refit's column may be in another unit (a list without
+                # its bank, or a scan list with a new first λ): read both at
+                # the first kept pattern's coefficient, then in this column
+                to_ours = sub.mtable.column_scale(p) / mt._scale(keep[0], p)
+                shifts.append(((r.parameter(p).value * to_ours - value[p]) / e, p))
             shifts.sort(key=lambda t: -abs(t[0]))
             worst = abs(shifts[0][0]) if shifts else None
             out.append(Diagnostic(
