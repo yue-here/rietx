@@ -1060,6 +1060,13 @@ coordinate table is not stored.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
 the field.  An older build refuses a result carrying the key.
 
+Also in 0.63 (WP-2232, the maintainer's ruling of 2026-12-08):
+``MicrostructureTerm.lower`` and ``MicrostructureTerm.upper``, a one-sided 95 %
+bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
+``BOUND_QUANTILE`` esds of zero.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
+refuses a result carrying either key.
+
 Also in 0.63 (WP-2341, Yue's rulings of 2026-12-07, D3): ``Parameter.vary``
 is the caller's refine setting and takes three values.  ``True`` refines the
 parameter in every fit, ``False`` fixes it, and ``None``, the new default,

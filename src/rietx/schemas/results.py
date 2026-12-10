@@ -1165,6 +1165,17 @@ class MicrostructureTerm(Base):
       here: the parameter was never freed, its column measured nothing
       (``ParameterTable.unmeasured_rows``), or the result came from ``replay``.
 
+    ``lower`` and ``upper`` are a **one-sided 95 % bound** on the reading,
+    set where the data cannot tell the width from zero: the coefficient c
+    lies under 1.645 esds σ_c of it (WP-2232).  A size then reads as
+    ``lower``, L ≥ Kλ/(c + 1.645·σ_c), with no upper end; a strain as
+    ``upper``, Δd/d ≤ (π/360)·(c + 1.645·σ_c).  ``value`` and ``esd`` stay
+    as they are and the display prints the bound in their place, since a
+    symmetric ± there reaches sizes the data exclude.  A coefficient on its
+    floor (``at_zero``) carries the bound too where it has an esd.  Both are
+    ``None`` where no bound applies: the width is measured, or there is no
+    esd to read one from.  Read off the esd alone, so no refit runs.
+
     The propagation is exact and needs no covariance beyond one variance,
     because each reading is a function of exactly **one** parameter:
     ``L = (180/π)·K·λ/x`` gives ``σ_L = L·σ_x/x``, and ``Δd/d = (π/360)·y``
@@ -1181,6 +1192,11 @@ class MicrostructureTerm(Base):
     value: float | None = None
     esd: float | None = None
     unavailable: str | None = None
+    #: the one-sided bound on a size the data cannot tell from no broadening,
+    #: in Å; ``None`` where none applies
+    lower: float | None = None
+    #: the one-sided bound on such a strain, Δd/d; ``None`` where none applies
+    upper: float | None = None
 
 
 class PhaseMicrostructure(Base):
@@ -1215,7 +1231,8 @@ class PhaseMicrostructure(Base):
     #: K nobody chose
     scherrer_k: float
     terms: list[MicrostructureTerm] = Field(default_factory=list)
-    #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable.
+    #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable
+    #: (neither at zero nor read as a one-sided bound).
     #: 1 means the two independent columns describe one specimen; far from 1
     #: means they do not, and neither is quotable alone
     size_agreement: float | None = None
