@@ -127,6 +127,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _instrument_held,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
     _lift_user_holds,
@@ -164,6 +165,7 @@ from .refine import (
     _scales_read_at_the_data,
     _significance_columns,
     _site,
+    _site_glob_diagnostics,
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
@@ -395,6 +397,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_joint_fixed_literals": (
         (FIT,), "joint-only (#803, WP-1341): _fixed_literal_diagnostics under "
                 "the joint matching rule, below"),
+    "_joint_site_globs": (
+        (FIT,), "joint-only (WP-2028): _site_glob_diagnostics under the joint "
+                "matching rule, below"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
     "_strain_face_diagnostics": (
@@ -416,6 +421,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "phase's pattern.h structure in the patterns that cannot see "
                 "it; one finding per phase, naming every such pattern, read "
                 "off StageResult.held"),
+    "_blank_pattern_instrument_held": (
+        (FIT,), "joint-only (WP-2028): the instrument rows a pattern that sees "
+                "no phase held, one finding over every such pattern, read off "
+                "the answer's stage by refine._instrument_held"),
     "_scale_b_ridge_diagnostics": (
         (FIT,), "the probe stacks every pattern, since a phase's scales are "
                 "per pattern and its displacement parameters shared (WP-1534)"),
@@ -464,12 +473,13 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "the instrument width hold is one test over every pattern's sums "
                 "(_hold_width_twins_multi), so the held widths are the fit's, "
                 "read off the answer's stage (WP-2225)"),
-    # -- deliberately not computed ---------------------------------------------
     "_site_glob_diagnostics": (
-        (ABSENT,), "not called from joint.py yet: a single fit reports a glob "
-                   "naming one site that frees nothing (WP-1951); wiring it "
-                   "beside _joint_fixed_literals is a WP-2028 task, unblocked "
-                   "since PR #1270 merged"),
+        (FIT,), "a plan read (WP-1951, WP-2028), through _joint_site_globs "
+                "beside _joint_fixed_literals and under its matching rule: a "
+                "glob naming one site reports on a pattern where it freed "
+                "nothing, and not where STAGE_FREED_NOTHING already names the "
+                "pattern, and one glob is one finding"),
+    # -- deliberately not computed ---------------------------------------------
     "_hold_diagnostics": (
         (FIT,), "the caller's holds (JointRefinement.hold, WP-2103) "
                 "are the fit's declarations, read off every stage's "
@@ -2518,7 +2528,8 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _joint_fixed_literals(plan.stages, self.mtable))
+            + _joint_fixed_literals(plan.stages, self.mtable)
+            + _joint_site_globs(plan.stages, self.mtable))
         self.mtable.set_vary(["*"], False)
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
@@ -3435,11 +3446,23 @@ class JointRefinement:
                        np.array([m.phase_support(v)
                                  for m, v in zip(models, per_values, strict=True)]))
         per_lines = np.array([m.phase_line_counts() for m in models])
+        # a hold of some patterns' own instrument rows is PHASE_HELD_IN_PATTERNS'
+        # (_blank_pattern_instrument_held, WP-2028); left in, the joint
+        # statement's "No phase was seen" clause would name it too, where
+        # another pattern saw a phase
+        support_stages = stage_results
+        inst, _ = _instrument_held(stage_results)
+        owners = {mt._owner(p) for p in inst}
+        if inst and None not in owners and len(owners) < mt.n_patterns:
+            gone = set(inst)
+            support_stages = [sr.model_copy(update={
+                "held": [p for p in sr.held if p not in gone]})
+                for sr in stage_results]
         diagnostics = diagnostics + _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
-            self.mtable.structures[0], stage_results,
+            self.mtable.structures[0], support_stages,
             basis=("against the counting noise, in the pattern that shows it "
                    "best" if decided else
                    "with everything else held, in the pattern that shows it best"),
@@ -3457,7 +3480,8 @@ class JointRefinement:
             self.mtable.structures[0])
         # the held instrument widths of the answer's stage, which hold one
         # sum across every pattern (WP-2225)
-        diagnostics = diagnostics + _instrument_width_held_diagnostics(stage_results)
+        diagnostics = diagnostics + _instrument_width_held_diagnostics(
+            stage_results, n_patterns=mt.n_patterns)
         # a phase whose scales and B no pattern's range can separate, and
         # what its fraction is conditional on (WP-1534)
         diagnostics = diagnostics + _scale_b_ridge_diagnostics(
@@ -4545,7 +4569,49 @@ def _per_pattern_hold_diagnostics(stage_results: list[StageResult], mtable,
                      f"{shown}{more}) by stage {last.name!r}: those patterns "
                      f"cannot see it, so "
                      + "; ".join(clauses) + ".")))
-    return out
+    return out + _blank_pattern_instrument_held(stage_results, mtable)
+
+
+def _blank_pattern_instrument_held(stage_results: list[StageResult],
+                                   mtable) -> list[Diagnostic]:
+    """``PHASE_HELD_IN_PATTERNS`` for the instrument a blank pattern holds
+    (WP-2028, from WP-2049).
+
+    A pattern that sees no phase holds its own instrument rows that reach it
+    only through phase peaks (``refine._peak_only_instrument_path``): zero
+    shift, the profile terms.  ``refine._instrument_held`` reads them off the
+    answer's stage, the single fit's reading.  The single fit says it in
+    ``PHASE_UNCONSTRAINED``'s first finding; a joint fit whose other patterns
+    see the phases says nothing there, and with the structure shared no phase
+    row is held, so the phases' own findings above are silent too.  This is
+    one finding for every blank pattern, under the code that records the
+    holds a joint fit made in some patterns, its rows in ``where`` so each
+    pattern's view carries it.  A shared instrument row, and a fit whose
+    every pattern is blank, are ``PHASE_UNCONSTRAINED``'s, as above.
+    Settled by Claude, checked blind (WP-2028 handover, 2026-12-10).
+    """
+    paths, _ = _instrument_held(stage_results)
+    rows = [p for p in paths if mtable._owner(p) is not None]
+    patterns = sorted({mtable._owner(p) for p in rows})
+    n = mtable.n_patterns
+    if not rows or len(patterns) == n:
+        return []
+    terms = list(dict.fromkeys(_unscoped(p) for p in rows))
+    shown = ", ".join(str(h) for h in patterns[:10])
+    more = f" and {len(patterns) - 10} more" if len(patterns) > 10 else ""
+    k = len(terms)
+    return [Diagnostic(
+        level="info", code="PHASE_HELD_IN_PATTERNS",
+        where=rows, value=float(len(patterns)),
+        message=(f"No phase was seen in {len(patterns)} of {n} patterns "
+                 f"({'pattern' if len(patterns) == 1 else 'patterns'} "
+                 f"{shown}{more}), so stage {stage_results[-1].name!r} held "
+                 f"{'its' if len(patterns) == 1 else 'their'} own instrument "
+                 f"parameter{'' if k == 1 else 's'} reaching a pattern only "
+                 f"through phase peaks: {', '.join(terms)}.  "
+                 f"{'It keeps the value' if k == 1 else 'They keep the values'} "
+                 "the stage started from and carr"
+                 f"{'ies' if k == 1 else 'y'} no esd there."))]
 
 
 def _parametric_form_tests(models, mtable, at_bounds, weights,
@@ -4849,6 +4915,15 @@ def _row_name(mtable, h: int, table, path: str) -> str:
             else mtable.row_path(h, table.entries[i]))
 
 
+def _caller_constraints(mtable, h: int) -> set[str]:
+    """Pattern ``h``'s bare paths a caller's constraint sets: a parametric
+    equation's target (WP-1325) or a tie's (WP-2103).  The plan reads spare
+    them as a single fit spares ``Refinement._ties``, since a stage naming
+    one frees what it follows (``MultiParameterTable._parametric_reached``)."""
+    ties = {mtable._unscope(h, t) for t in mtable.user_ties}
+    return mtable.parametric_targets(h) | (ties - {None})
+
+
 def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
     """``STAGE_PATH_NOT_FREE`` for a joint plan (#803, WP-1341).
 
@@ -4872,7 +4947,7 @@ def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
     found: dict[str, tuple[Diagnostic, list[int]]] = {}
     for h, table in enumerate(mtable.tables):
         for d in _fixed_literal_diagnostics(
-                stages, table, mtable.parametric_targets(h),
+                stages, table, _caller_constraints(mtable, h),
                 canonical=lambda p, h=h, t=table: _row_name(mtable, h, t, p)):
             key = d.where[0]
             if key in found:
@@ -4887,6 +4962,56 @@ def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
                  f"{', '.join(str(h) for h in hs)}")
         out.append(d.model_copy(
             update={"message": f"{d.message.rstrip('.')} in {scope}."}))
+    return out
+
+
+def _joint_site_globs(stages, mtable) -> list[Diagnostic]:
+    """``STAGE_PATH_NOT_FREE`` for a joint plan's glob naming one site (WP-2028).
+
+    ``refine._site_glob_diagnostics`` asked of each pattern's table, with the
+    names :func:`_joint_fixed_literals` passes, so a glob matches a row as
+    :meth:`~rietx.params.multi.MultiParameterTable.set_vary` would match it.
+    Each table is handed only the globs that address its pattern: a bare one,
+    or a ``pattern.<seg>.`` one whose ``<seg>`` admits the index.  A glob that
+    matched nothing on a pattern while matching a row of another is
+    ``STAGE_FREED_NOTHING``'s (``unreached_patterns``), so it is left out
+    here: one finding per glob and pattern, never both.
+
+    One glob is one finding, keyed by its ``where``, the message saying which
+    patterns, as :func:`_joint_fixed_literals` says it.  The text is the first
+    pattern's: the patterns share one structure unless a sharing map splits it.
+    """
+    n = mtable.n_patterns
+
+    def addresses(glob: str, h: int) -> bool:
+        if not glob.startswith("pattern.") or glob.count(".") < 2:
+            return True
+        return fnmatch.fnmatchcase(str(h), glob.split(".", 2)[1])
+
+    unreached = [mtable.unreached_patterns(stage.turn_on) for stage in stages]
+    found: dict[str, tuple[Diagnostic, list[int]]] = {}
+    for h, table in enumerate(mtable.tables):
+        own = [dataclasses.replace(stage, turn_on=[
+                   g for g in stage.turn_on
+                   if addresses(g, h) and g not in missed.get(h, [])])
+               for stage, missed in zip(stages, unreached, strict=True)]
+        for d in _site_glob_diagnostics(
+                own, table, _caller_constraints(mtable, h),
+                canonical=lambda p, h=h, t=table: _row_name(mtable, h, t, p)):
+            key = d.where[0]
+            if key in found:
+                found[key][1].append(h)
+            else:
+                found[key] = (d, [h])
+    out = []
+    for d, hs in found.values():
+        scope = ("every pattern" if n > 1 and len(hs) == n else
+                 f"pattern{'' if len(hs) == 1 else 's'} "
+                 f"{', '.join(str(h) for h in hs)}")
+        head, dot, why = d.message.partition(", so nothing was freed for it.")
+        out.append(d.model_copy(update={
+            "message": f"{head}, so nothing was freed for it in {scope}.{why}"
+            if dot else f"{d.message.rstrip('.')} in {scope}."}))
     return out
 
 

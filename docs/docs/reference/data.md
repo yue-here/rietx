@@ -583,8 +583,8 @@ Declaring the block locks `Phase.lor_strain`, whose column is the block's isotro
 The block replaces it: the width reads zero for `lor_strain` while a block is declared, whatever value the path stores.
 
 σ²(M) ≥ 0 couples all fifteen coefficients, so it cannot be a bound.
-The default solver holds it as a linear inequality.
-Under `solver="trf"`, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
+The default solver holds it as a linear inequality, from a start inside the cone.
+Under `solver="trf"`, or for a block that starts a stage outside the cone, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
 
 ### March-Dollase preferred orientation
 
