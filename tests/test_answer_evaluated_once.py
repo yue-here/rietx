@@ -72,6 +72,19 @@ def _plot(result, stem: str) -> None:
     plt.close("all")
 
 
+#: frames a comprehension or generator runs in: Python 3.11 gives a list
+#: comprehension its own ``<listcomp>`` frame, which 3.12 inlines (PEP 709),
+#: and a generator expression keeps its frame on every version
+_COMPREHENSIONS = {"<listcomp>", "<dictcomp>", "<setcomp>", "<genexpr>"}
+
+
+def _reader(frame) -> str:
+    """The function an evaluation was asked from, past any comprehension."""
+    while frame.f_code.co_name in _COMPREHENSIONS and frame.f_back is not None:
+        frame = frame.f_back
+    return frame.f_code.co_name
+
+
 def _count_evaluations(monkeypatch) -> Counter:
     """Count each forward evaluation by the reader that asked for it."""
     calls: Counter = Counter()
@@ -79,7 +92,7 @@ def _count_evaluations(monkeypatch) -> Counter:
         inner = getattr(CompiledModel, name)
 
         def counted(self, *a, _inner=inner, _name=name, **k):
-            caller = sys._getframe(1).f_code.co_name
+            caller = _reader(sys._getframe(1))
             if caller in READERS:
                 calls[(caller, _name)] += 1
             return _inner(self, *a, **k)
