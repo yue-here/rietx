@@ -1384,26 +1384,69 @@ def test_a_decimal_k_in_the_parent_cell_is_refused_with_its_own_sentence(tmp_pat
 
 def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
     """#1833, item 1 (WP-1918 I-a): a k written as decimals in a file whose
-    child transform is a supercell is commensurate, since the determinant
-    settles it, and is never called incommensurate.  Shaped on MnO's file
-    (k [0.5 0.5 0.5], '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  The same
-    wording holds for a k whose decimals do not match the cell: that
-    inconsistency is a check of its own, not this refusal's."""
-    for child, k, size in (("2a,2b,2c;0,0,0", "0.5 0.5 0.5", 8),
-                           ("a,b,7c;0,0,0", "0 0 0.128", 7)):
+    child transform is a supercell is never called incommensurate.  Whether it
+    repeats in that cell is computed exactly, Pᵀk with no tolerance (D140,
+    ruled by Mike 2026-12-10).  Where it does, the refusal says k is
+    commensurate with that cell: MnO's shape (k [0.5 0.5 0.5],
+    '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  Where it does not, the
+    decimals may round a k that does (``0.3333`` in ``3c``), so the refusal
+    claims only what the file states: Yue's ``0.128`` in ``7c`` from the
+    review of #2101, item 1, which the determinant alone had called
+    commensurate."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="2a,2b,2c;0,0,0", k="0.5 0.5 0.5")
+    msg = str(err.value)
+    assert "[0.5 0.5 0.5]" in msg
+    assert ("commensurate k ≠ 0 structure stated in its magnetic supercell "
+            "of 8 parent cells; k is commensurate with that cell: in the child "
+            "cell's basis it is Pᵀk = [1 1 1], integral") in msg
+    assert "incommensurate" not in msg
+    for child, k, size in (("a,b,7c;0,0,0", "0 0 0.128", 7),
+                           ("a,b,3c;0,0,0", "0 0 0.3333", 3)):
         with pytest.raises(magcif.MagCifError) as err:
             _read(tmp_path, "LaMnO3", child=child, k=k)
         msg = str(err.value)
         assert f"[{k}]" in msg
-        assert f"commensurate k ≠ 0 structure stated in its magnetic supercell " \
-               f"of {size} parent cells" in msg
+        assert (f"magnetic supercell of {size} parent cells; the file states "
+                f"this k with a supercell of {size} parent cells, so it is "
+                f"treated as commensurate with that cell") in msg
+        assert "determinant settles" not in msg
+        assert "contradict" not in msg and "Pᵀk" not in msg
         assert "incommensurate" not in msg
+        assert "WP-1918 plans" in msg
+
+
+def test_a_rational_k_in_a_supercell_is_checked_exactly(tmp_path):
+    """D140 (ruled by Mike 2026-12-10): a k written as rationals is the value
+    it states, so Pᵀk decides exactly whether it repeats in the child cell.
+    1/7 in ``a,b,7c`` does (Pᵀk = [0 0 1]).  1/3 in ``a,b,2c`` does not
+    (Pᵀk = [0 0 2/3]), and the refusal names the contradiction, k, the
+    transform and Pᵀk, and points at no reading in the file's own cell,
+    which could not repair a file that contradicts itself (3 of 881
+    MAGNDATA supercell files with k ≠ 0 have this shape; the review of
+    #2101, item 1)."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,7c;0,0,0", k="0 0 1/7")
+    msg = str(err.value)
+    assert ("magnetic supercell of 7 parent cells; k is commensurate with "
+            "that cell: in the child cell's basis it is Pᵀk = [0 0 1]") in msg
+    assert "contradict" not in msg
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,2c;0,0,0", k="0 0 1/3")
+    msg = str(err.value)
+    assert "'a,b,2c;0,0,0', |det| = 2" in msg
+    assert "[0 0 1/3]" in msg
+    assert "the two contradict each other" in msg
+    assert "Pᵀk = [0 0 2/3], which is not integral" in msg
+    assert "WP-1918 plans" not in msg
+    assert "treated as commensurate" not in msg
+    assert "incommensurate" not in msg
 
 
 def test_a_k_zero_superstructure_is_named_as_one(tmp_path):
     """WP-1918 I-a: an enlarged child cell with k = 0 is the nuclear
     structure's own superstructure, not a magnetic supercell, and a child cell
-    smaller than the parent's is named as that."""
+    smaller than the parent's is named as that, with k = 0 or k ≠ 0."""
     with pytest.raises(magcif.MagCifError) as err:
         _read(tmp_path, "LaMnO3", child="2a,b,c;0,0,0", k="0 0 0")
     msg = str(err.value)
@@ -1416,6 +1459,14 @@ def test_a_k_zero_superstructure_is_named_as_one(tmp_path):
     assert "a cell smaller than the parent cell" in msg
     assert "|det| = 1/2" in msg
     assert "superstructure" not in msg
+    # the review of #2101, item 2: with k ≠ 0 too, a smaller cell is named as
+    # that, with the k the file states, and never as a supercell of 1/2 cells
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a/2,b,c;0,0,0", k="1/2 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "a cell smaller than the parent cell" in msg
+    assert "|det| = 1/2, and it states _parent_propagation_vector.kxkykz [1/2 0 0]" in msg
+    assert "magnetic supercell" not in msg and "superstructure" not in msg
 
 
 def test_a_child_transform_that_does_not_parse_is_named(tmp_path):

@@ -520,12 +520,19 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   and from a k written as decimals in the parent cell, and knows what each would need. No file
   reads differently; the reads themselves are I-c's.
   *Done:* `magcif.refuse_a_magnetic_supercell` raises one of six wordings: a commensurate
-  k ≠ 0 supercell (the determinant settles commensurability, so `[0.5 0.5 0.5]` in
-  `2a,2b,2c` is quoted, never called incommensurate: #1833 item 1); a k = 0 nuclear
-  superstructure; a child cell smaller than the parent's; a decimal k in the parent cell,
+  k ≠ 0 supercell (`[0.5 0.5 0.5]` in `2a,2b,2c` is quoted, never called incommensurate:
+  #1833 item 1); a k = 0 nuclear superstructure; a child cell smaller than the parent's,
+  whatever its k (review of #2101, item 2); a decimal k in the parent cell,
   with its own lead-in and "what would be needed" (a modulated-moment model, #678: #1833
   item 2); a rational k with no child transform; a child transform that does not parse.
   Manual (`reference/structure-files.md`) and a release fragment.
+  **Ruled by Mike, 2026-12-10 (D140), on the review of #2101, item 1:** whether k repeats
+  in the stated supercell is computed exactly, k in the child basis Pᵀk with no tolerance.
+  Integral: "commensurate with that cell". Not integral with k written as rationals: the
+  refusal names the contradiction (k, transform, Pᵀk) and points at no reading in the
+  file's own cell. Not integral with k written as decimals: "the file states this k with a
+  supercell of N parent cells, so it is treated as commensurate with that cell", since a
+  decimal may round a k that repeats (`0.3333` in `3c`).
   *Departs from this WP:* the task said the refusal names "one moment per orbit" or
   "several". **Ruled by Mike, 2026-12-08:** drop that split. No tolerance-free test tells
   the two apart (the 2026-10-06 count used spglib at 0.01 Å), the read in the file's own cell
