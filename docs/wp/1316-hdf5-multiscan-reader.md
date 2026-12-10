@@ -45,7 +45,8 @@ diagnostic, never a refusal**.
 present (structural, trusted); Poisson √max(y,1) for a counts block;
 **withheld with `PATTERN_INTENSITY_SCALED`** where the block is a rate or
 the scale cannot be verified. Plus `ScanInfo` per row, `scan=` selection,
-`PATTERN_MULTISCAN_DEFAULTED` on scan 0, refusals naming the `.nxs` rather
+a read naming no scan refused with the scans listed (`require_scan`; was
+`PATTERN_MULTISCAN_DEFAULTED` on scan 0 until main's 2026-11-21 ruling), refusals naming the `.nxs` rather
 than an h5py exception, and the WP-1110 item-17 rule: a series coordinate is
 surfaced on `ScanInfo` only where the format names it, never invented off an
 unnamed axis.
@@ -124,7 +125,7 @@ through axis discovery and `nexus` would describe less than it reads. The
       formats arm gated on the import; the format token spelled in
       `_about.py`.
 - [x] The reader: magic dispatch, tiered axis authority, block orientation,
-      `scan=`/`ScanInfo`/`PATTERN_MULTISCAN_DEFAULTED`, refusals naming the
+      `scan=`/`ScanInfo`/`require_scan`, refusals naming the
       file.
 - [x] σ tiers.
 - [ ] The Poisson self-check as a diagnostic.
