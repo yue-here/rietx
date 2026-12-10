@@ -63,8 +63,7 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import (HEAD_BYTES, PatternFormat, ascending, head, out_of_columns,
-                   pattern_data)
+from .base import HEAD_BYTES, PatternFormat, ascending, head, out_of_columns, pattern_data
 
 #: One field of the ``(10F8.0)`` record: eight characters.
 FIELD_CHARS = 8
