@@ -1,6 +1,6 @@
 # WP-1926 — the exact Voigt is a supported shape: its cost, its width, its exports and its bound
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by ghostshift runner (9db21f)
+Milestone: unscheduled · Status: 🔄 2026-12-10 — manual bias, TOPAS test and compare readings landed; the kernel waits on Yue
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: — (PR #815 soft: the TOPAS whole-input writer the TOPAS task extends)
 Priority: P3 2026-10-08 — opt-in and correct today; what it lacks is speed, an exact reported width and one writer's statement, and the default stays TCH either way
@@ -117,8 +117,10 @@ guard comparing the two paths.
       bias, measured here on a committed synthetic case, with test constants
       beside the three it has (2026-12-10: § What the approximation costs a
       refinement; `test_tch_pattern_bias_on_a_voigt_pattern_is_the_size_the_manual_quotes`)
-- [ ] Read the `voigt` compare variant on srm660c, srm676a, lab6_cbn and nac,
-      and record the cumulative Δχ² panel in the handover
+- [x] Read the `voigt` compare variant on srm660c, srm676a, lab6_cbn and nac,
+      and record the cumulative Δχ² panel in the handover (2026-12-10, on
+      `srm660c`, `corundum` (SRM 676a), `lab6_capillary` and `nac`; no
+      `lab6_cbn` standard exists in `viz/compare.py`)
 - [x] `peak_fwhm` under `voigt` by Olivero & Longbothum (1977); window sizing
       and `fcj_node_count` keep the quintic. A test against a bisected
       Faddeeva FWHM — `profiles.voigt.voigt_fwhm`, 0.024 % worst
@@ -131,9 +133,11 @@ guard comparing the two paths.
       #815 — in code; what is left is the test (2026-12-10:
       `test_an_exact_voigt_is_refused_by_name`, checked to fail with the
       refusal removed)
-- [ ] Tests + obs/calc/diff PNGs to `tests/output/` for the compare readings
-- [ ] Skill: none expected; a `references/` row only if the default moves or
-      a writer gains a diagnostic code
+- [x] Tests + obs/calc/diff PNGs to `tests/output/` for the compare readings
+      (2026-12-10: `docs/wp/1926-batch/voigt_compare_reading.py`, a reading that
+      asserts nothing, so not a collected test)
+- [x] Skill: none expected; a `references/` row only if the default moves or
+      a writer gains a diagnostic code (2026-12-10: neither happened, no row)
 
 ## Acceptance
 
@@ -157,6 +161,128 @@ states the shape or refuses it by name.
   peaks buffer and the FPA fence).
 
 ## Handover log
+
+- **2026-12-10** — ghostshift runner (team shift 9db21f), PR #2167. The manual
+  now says what the default peak shape costs a whole refinement, not only a
+  single peak. On a synthetic LaB6 pattern drawn with the exact Voigt, the
+  default pseudo-Voigt puts the Lorentzian size width 1.4 % low with the
+  instrument held, and a calibrated X 5.8 % low. Both are 2-2.5 esd at 10⁴
+  counts in the strongest line and still 2.5 esd at 10⁶, while the cell and
+  the Biso stay inside one esd. On three of four real standards the exact Voigt lowers
+  χ² by 2.6-13 %, and the gain sits on the peaks (between peaks 1-7 % of it).
+  On SRM 660c it raises χ² by 4.9 %. On all three standards that refine X it
+  moves X by +7 %, the sign and size the synthetic case predicts. The TOPAS
+  writer's refusal of a Voigt model is now held by a test. The kernel stays
+  deferred: whether these readings meet the 2026-10-08 condition is a question
+  for Yue (below).
+
+  *Done.* § What the approximation costs a refinement in
+  `docs/docs/theory/profiles.md`, held both ways by
+  `test_tch_pattern_bias_on_a_voigt_pattern_is_the_size_the_manual_quotes`
+  (four cases, table `MANUAL_PATTERN_BIAS` beside the three shape bounds).
+  `test_an_exact_voigt_is_refused_by_name` in
+  `tests/test_topas_whole_input.py`, checked to fail with the refusal removed.
+  `docs/wp/1926-batch/voigt_compare_reading.py` refits each standard under
+  `rietx compare`'s protocol with and without the Voigt, prints the Δχ²
+  localisation and parameter moves as JSON, and writes obs/calc/diff PNGs to
+  `tests/output/`.
+
+  *Measured: the pattern-level bias* (macOS arm64, `[dev]`). Pseudo-Voigt
+  answer minus Voigt answer, both under one plan at the default peak cut, on
+  one Poisson draw (seed 1926) weighted by σ = √max(y, 1); esd from the TCH
+  fit:
+
+  | case | quantity | 10⁴ counts | 10⁶ counts |
+  |---|---|---|---|
+  | instrument held | `lor_size` | -1.38 % (-2.07 esd) | -2.84 % (-2.64 esd) |
+  | | scale | +0.54 % (+1.61) | +0.07 % (+0.11) |
+  | | cell a, Biso La, Biso B | +0.17, +0.06, +0.01 esd | +0.06, -0.18, -0.00 esd |
+  | U, V, W, X, Y free, cell held | X | -5.77 % (-2.52) | -7.86 % (-2.52) |
+  | | W | +5.77 % (+0.92) | +10.3 % (+0.94) |
+  | | Y | 0 → +0.0032° (+1.66) | 0 → +0.0024° (+1.07) |
+  | | Biso La | -0.0090 Å² (-0.62) | -0.0054 Å² (-0.25) |
+  | | scale | +0.35 % (+1.02) | +0.03 % (+0.05) |
+
+  Reduced χ² of the TCH fit: 1.00 at 10⁴ counts, 14-15 at 10⁶. The test holds
+  each quoted bias to 5 % of its printed value, each esd count to 15 %, and
+  each "unmoved" row under its bound. The four cases cost 0.8-2.1 s each
+  locally; they stay in the fast tier beside the sibling tests that hold the
+  manual's other three TCH numbers, so a peak-chain change that moves these
+  fails in its own PR.
+
+  *Review fix.* The first draft measured on a noise-free pattern, where the
+  fit's reduced χ² was 0.015 and every esd came out about eight times too
+  small. It quoted 9-14 esd and said an esd shrinks as one over the square
+  root of the counts. `/code-review` found both wrong by refitting at 10⁶
+  counts. The test now draws Poisson noise and quotes both count levels.
+
+  *Measured: the compare readings* (`baseline` against `voigt`; shares of Δχ²
+  by channel class, from the baseline's Bragg signal over σ: core over half
+  the local peak, flank the rest of the peak, between under 3σ; shifts in the
+  baseline's esd; same macOS arm64 `[dev]` venv, two runs, the machine loaded
+  by other runners, load average 60-90):
+
+  | standard | Δχ² (voigt - TCH) | core / flank / between | largest moves | fit time TCH / Voigt |
+  |---|---|---|---|---|
+  | srm660c | +926 (+4.9 %) | 0.05 / 0.91 / 0.04 | X +7.0 % (0.95), Y -15 % (0.78), W -30 % (0.54) | 0.7-3.1 / 3.8-20 s |
+  | corundum (SRM 676a) | -490 (-2.6 %) | 0.28 / 0.71 / 0.01 | none over 0.6 esd | 0.7-2.3 / 15-48 s |
+  | lab6_capillary | -31 578 (-13 %) | 0.50 / 0.43 / 0.07 | X +7.6 % (5.2), W -5.6 % (2.6), Y -19 % (1.4), Biso La +0.005 Å² (1.1) | 1.6-8.3 / 3.0-14.6 s |
+  | nac | -14 682 (-5.4 %) | 0.30 / 0.72 / -0.01 | X +7.1 % (0.97), W -5.4 % (0.52) | 0.6-2.3 / 1.2-6.4 s |
+
+  The cumulative Δχ² rises or falls on the peaks and stays flat between them
+  on every standard. On lab6_capillary 56 % of it falls in 7.8-13.6° 2θ, the
+  strongest low-angle lines. The Voigt fit costs 1.8-22× the TCH fit.
+  Mechanism not measured: why SRM 660c alone fits worse under the Voigt.
+
+  *Gotchas.* A synthetic pattern drawn at `compile_model`'s default cut is
+  not what a fit at the plan's cut reproduces, so draw it at a tight window
+  (1e-6 here). Drawn that way, the Voigt refit itself misses the truth at the
+  default 2 % cut, noise-free: `lor_size` -0.40 %, Biso B -2.0 %,
+  scale -0.11 %. That is the cut WP-2222 ruled sufficient on TOPAS's practice,
+  and it cancels in the pseudo-Voigt-minus-Voigt difference the manual
+  quotes. The WP names `srm676a` and `lab6_cbn`; the registry's keys are
+  `corundum` and `lab6_capillary`.
+
+  *Settled by Claude* (checked blind by one `decision-check` agent, given the
+  evidence and options without the author's picks):
+
+  - **The bias is the pseudo-Voigt answer minus the Voigt answer under one
+    plan**, settled by Claude under the measurement above: it cancels the
+    default cut's own bias, which TCH-minus-truth would fold in. The checker
+    picked the same. Alternative: TCH minus truth, or both fits at a 1e-3
+    closing window.
+  - **The test runs in the fast tier**, settled by Claude under
+    `tests/CLAUDE.md` § Budgets in tests and the sibling tests' tier. The
+    checker picked the same (lean). Alternative: `@pytest.mark.slow`, seen
+    only in the nightly.
+  - **The four standards are `srm660c`, `corundum`, `lab6_capillary` and
+    `nac`**, settled by Claude under the registry's contents. `corundum` is the
+    SRM 676a specimen. `lab6_cbn` is an acceptance suite with no compare
+    standard, and `lab6_capillary` is the same beamline and compound. The
+    checker picked the same. Alternative: build a `lab6_cbn` standard first.
+  - **The compare reading lives in `docs/wp/1926-batch/`**, the checker's pick
+    adopted: the author had put it under `tests/`, and the checker found the
+    convention the author missed (one-off WP measurements sit in
+    `docs/wp/NNNN-batch/`, about 55 of them). Alternative: a slow pytest.
+  - **The compare page's `voigt` description now says cores and flanks**,
+    settled by Claude under the measurement (lab6_capillary's cores carry 50 %
+    of the Δχ²) and the 2026-11-22 delegation for text a reader receives. The
+    checker raised it. Alternative: leave "concentrated in the peak flanks".
+
+  *For Yue* (the checker's route too: it reads a meaning into his ruling).
+  The 2026-10-08 decision defers the Voigt kernel "until the compare readings
+  show the shape in use". The readings above show the shape matters on real
+  data on one standard in four by more than one esd (the 11-BM LaB6
+  capillary's X, 5.2 esd), and nothing measures whether anyone uses
+  `shape="voigt"`. Does "in use" mean "matters on real data", "people use it",
+  or neither? Under either reading the evidence points to keeping the kernel
+  deferred. The alternative the acceptance allows is to record the decision
+  not to build one and close the WP.
+
+  Next: Yue's answer on the kernel condition. If the readings meet it, the
+  kernel pair is the WP's last task (a `kernels/src/` module, rule 3's bar);
+  if not, the WP records the decision not to build one and closes on its
+  acceptance's second branch.
 
 - **2026-11-24** — maintainer's post-merge entry, PR #1818. Mike's PR #1605
   merged on 2026-11-24 as `7b4ed1d45`. A peak drawn with the exact Voigt now
