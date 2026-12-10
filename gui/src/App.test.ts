@@ -2757,7 +2757,9 @@ describe("the start screen and the New project dialog", () => {
     await stagePattern();
     // the reader that claimed it, in its own words — not the extension
     expect(dialog()!.textContent).toContain("GSAS raw powder data");
-    expect(dialog()!.textContent).toContain("esd from the file");
+    expect([...dialog()!.querySelectorAll(".facts dt")].map((d) => d.textContent))
+      .toEqual(["2θ range", "Step", "Points", "Esds"]);
+    expect(dialog()!.querySelector(".facts dd:last-of-type")!.textContent).toBe("from the file");
     const sniff = [...dialog()!.querySelectorAll<HTMLElement>(".help")]
       .find((el) => el.textContent?.trim() === "gsas")!;
     sniff.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

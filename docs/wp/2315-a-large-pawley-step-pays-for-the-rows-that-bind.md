@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step, Angle 3 and the flipped-sign guesses done (a user's 41° Stephens Pawley fit 788-835 s on 2026-11-30, 16.4-18.4 s now, with WP-2317's cone fixes); Angles 0-2 superseded; the 3× target on the bench open, since that case crosses no row
+Milestone: unscheduled · Status: 🔄 2026-12-09 — the box step reuses its factor across faces (the 120° bench 14.7-15.4 s → 7.7-8.0 s); handed over (PR #2139); the 3× target open at about 1.9×, its remainder outside the step
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
@@ -313,6 +313,15 @@ free swap under LM.
       signs as the next guess. On the user's 41° Stephens fit the
       constrained step went from 7.0 s to 2.7-3.3 s and the fit from
       20.6-21.0 s to 16.4-18.4 s, bit-identical.*
+- [x] The box-only step on `bigcell-pawley-120` (the 6th session's Next 1):
+      Angle 4's superset half, for the complete factor. *Done 2026-12-09
+      (7th session): `bccg.projected_cg` solves a face inside the last
+      factored one through that factor and the held variables' Schur
+      complement (`bccg._FaceFactors`), refactoring where the CG through it
+      stalls. 1 072 sparse factorisations in 50 solves became 152, the same
+      active set in every solve, steps to 4e-11. The projected search reads
+      its trials off one H product, bit-identical, a quarter off the walk.
+      The handover log has the fit's numbers.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
@@ -357,6 +366,97 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-09 (7th session) — the box step reuses its factor across faces (ghostshift runner; PR #2139; handover finished by a second runner)
+
+On the large-cell bench, which never crosses a width row, half the fit was
+the ordinary bounded step. That step finds which intensities sit on their
+zero floor by walking from face to face, and it refactored the whole free
+intensity block at every face, though each face fixes only one or two
+intensities. A face inside the last factored one is now solved through
+that factor plus a small correction for the intensities it holds. The
+step's line search also stopped paying a full matrix product per trial.
+The walk visits the same faces and returns the same steps to rounding. The
+120° bench fit went from 14.7-15.4 s to 7.7-8.0 s, with its answer unchanged
+to 2.5e-7 esd. The 3× target is still missed. What remains lies mostly
+outside the step: the covariance eigensolve, the Jacobian and the normal
+equations.
+
+*Done* (commits 8d862f7b3, add39aabd, 884e8093f).
+- `bccg._FaceFactors` / `bccg._Restricted`: a face whose free set the last
+  factorisation covered is solved through it and the held variables' Schur
+  complement (Gill, Murray, Saunders & Wright 1990). A shifted factor is
+  never reused. A reused factor whose CG misses its floor within
+  `_RESTRICTED_PRODUCTS` (10, tier 1, audit row), or meets a flat
+  direction, is dropped and the face refactored in place.
+- `bccg._projected_search`: each Armijo trial's sᵀHs comes from one H·w and
+  H's block on the variables clipped at β = 1.
+- Tests in `tests/test_bccg.py` (6 added, 8 cases): the restricted solve
+  against the face's own factor, reuse against refactoring every face,
+  a cap of 0, caps 5 and 40 at λ = 1e-6 and 0, a shifted factor, and the
+  search against a per-trial product.
+
+*Measured* (macOS arm64, `[dev]`, compiled tier on; machine shared with
+other runners, load 8-20, so wall clock is loose).
+- The 50 captured box-step solves of `bigcell-pawley-120`: 1 072 sparse
+  factorisations → 152, the same active set in every solve, steps to 4e-11
+  of their largest component. Caps 3, 5, 10, 20, 40: 174, 157, 152, 151,
+  148 factorisations. The search change was bit-identical there, and the
+  walk took 6.20 s against 8.22 s (two interleaved passes).
+- Whole fits, main (archive of 96cd174eb) and branch interleaved, three
+  rounds: 90° 3.72-4.86 s → 2.67-2.93 s; 120° 14.67-31.13 s → 7.65-17.73 s
+  (the two unloaded rounds: 14.67, 15.44 → 7.65, 8.02). Same iterations
+  per stage, Rwp equal to 10 digits, the 15 refined parameters within
+  2.5e-7 esd, esds within 8e-8 relative.
+- Remainder of the 120° fit (one profiled run): box step ~3 s, covariance
+  `eigh` ~1.1 s (12 dense calls at 1 583 columns), Jacobian ~1 s, normal
+  equations ~0.9 s, residual evaluations the rest.
+
+*Tried and dropped.* The 6th session's flipped-sign guesses on the box step
+settled 28 of 50 solves; 22 oscillated to the cap (an overlapping-peak
+block is not an M-matrix), 1 284 factorisations. Bertsekas's projected
+Newton: 1 266, 12 unsettled at 60 iterations.
+
+*Review.* `/code-review high --fix`: five findings, all fixed (a budget stop
+no longer discards its face's direction; a failed reuse refactors in place;
+CSR slicing; two docstrings now say what is exact and what is to rounding).
+Generality judge: the cap row and the fallback chain **weak** (the row
+claimed both solves exact to rounding; a stall through a reused factor was
+accepted). Fixed: the row reworded, a stall refactors,
+`test_the_reuse_cap_moves_cost_alone` added. The search **holds**; its open
+gap is a hypothesis: cancellation when a trial is clipped to |w|/|s| ≥ 1e5,
+untested. The judge's other evidence ask is the FAP.XRA and NAC Pawley
+acceptance runs, which the full suite covers.
+
+*Settled by Claude* (blind check agreed on A-D, refined E): A, verified
+under R0 as the same problem regrouped (alternative: a change of method);
+B, the cap at 10, tier 1 (alternative: 20, or tier 3); C, keep the search
+change (alternative: drop); D, drop both active-set alternatives;
+E, angles 5-7 are not brought now. Angles 5-6 act only on crossings, which
+the bench has none of. Angle 7 (profiling out the intensities) is the
+remaining change-of-method angle and would cut the step and the normal
+equations. Brief it only after the R0 moves on the covariance and the
+Jacobian, and check it against "changes what a default does for every user".
+
+*Gates* (a second runner, same day; worktree `.venv` `[dev]`, macOS
+arm64).
+- Fast selection on 884e8093f: 17 419 passed, 497 skipped, 31 xfailed.
+  The six added tests cost 0.27 s together (`tests.added_test_times`).
+- Full suite on origin/main (a8988d7b0) merged in, through `serial.py`:
+  18 566 passed, 509 skipped, 49 xfailed, 1 xpassed, 46 min. The NAC
+  Pawley acceptance (both tiers) and FAP's Pawley-past-the-BVLS-cut test
+  passed. An earlier run is not quoted: it overlapped a broken shared
+  matplotlib font cache, and its 23 errors were the manual build's 300 s
+  runaway guard.
+- `tests.reader_output`: exit 0, printout unchanged. CI's lint steps,
+  Vale included: clean, Vale 0 errors (its warnings are on pages this
+  branch does not touch). Audit delta: one row added, tier 1.
+
+*Next.*
+1. The covariance `eigh` on a Pawley block (1.1 s of the 120° fit), then
+   the Jacobian and the normal equations, each under R0.
+2. Brief Angle 7 (profiling out the intensities) to the maintainer only
+   after those, as a change of method.
 
 ### 2026-12-04 (6th session) — a failed block pass takes its flipped signs as the next guess (ghostshift runner; PR #2001)
 
