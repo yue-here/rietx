@@ -3321,7 +3321,8 @@ class CompiledModel:
         return (self.background(values) + self.extra_peak_curve(values)
                 + self.bragg_component(values, intensities))
 
-    def evaluate_with_background(self, values: dict[str, float]
+    def evaluate_with_background(self, values: dict[str, float], *,
+                                 bragg: np.ndarray | None = None
                                  ) -> tuple[np.ndarray, np.ndarray]:
         """``(evaluate(values), background(values))`` for one background pass.
 
@@ -3329,12 +3330,18 @@ class CompiledModel:
         background-subtracted twin.  The sum is :meth:`evaluate`'s in its own
         association order, so the curve is bit-identical to it, declared
         peaks included (#441).
+
+        ``bragg`` is :meth:`bragg_component` at ``values``, where the caller
+        already holds it (a stage's :func:`window_loss`, WP-2354 C2), so the
+        Bragg sum is not computed twice.  It enters the sum where
+        :meth:`bragg_component` would, so the curve is the same bits.
         """
         y_bkg = self.background(values)
+        if bragg is None:
+            bragg = self.bragg_component(values)
         if not self.peak_components:
-            return y_bkg + self.bragg_component(values), y_bkg
-        return (y_bkg + self.extra_peak_curve(values)
-                + self.bragg_component(values)), y_bkg
+            return y_bkg + bragg, y_bkg
+        return (y_bkg + self.extra_peak_curve(values) + bragg), y_bkg
 
     def evaluate_parts(self, values: dict[str, float]
                        ) -> tuple[np.ndarray, np.ndarray, list[np.ndarray]]:
@@ -6609,9 +6616,14 @@ def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
     return replace(model, phases=phases)
 
 
-def window_loss(model: CompiledModel, values: dict[str, float]) -> float | None:
+def window_loss(model: CompiledModel, values: dict[str, float], *,
+                frozen: np.ndarray | None = None) -> float | None:
     """The share of the Bragg intensity ``model``'s frozen windows drop at
     ``values``, against windows sized there (``rewindow``).
+
+    ``frozen`` is ``model.bragg_component(values)`` where the caller already
+    holds it (WP-2354 C2: a stage evaluates its answer once, and its Rwp
+    reads the same Bragg curve).
 
     Negative where the peaks narrowed, and ``None`` with no Bragg intensity
     to compare.  A stage whose loss passes its own ``window_area_tol`` ends
@@ -6629,8 +6641,10 @@ def window_loss(model: CompiledModel, values: dict[str, float]) -> float | None:
                        dtype=np.float64).sum()
     if not fresh > 0.0:
         return None
-    frozen = np.asarray(model.bragg_component(values), dtype=np.float64).sum()
-    return float(1.0 - frozen / fresh)
+    if frozen is None:
+        frozen = model.bragg_component(values)
+    total = np.asarray(frozen, dtype=np.float64).sum()
+    return float(1.0 - total / fresh)
 
 
 def _overlap_groups(tt: np.ndarray, fwhm: np.ndarray) -> list[list[int]]:
