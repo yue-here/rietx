@@ -477,7 +477,7 @@ export function stepCells(s: SeriesStep): { between: string; step: string;
  */
 export function pointText(traj: Trajectory, i: number,
                           chain: "forward" | "backward"): string {
-  const where = `${traj.labels[i] ?? i} · ${sig(traj.x[i], 6)}`;
+  const where = `${traj.labels[i] ?? i} at ${sig(traj.x[i], 6)}`;
   if (chain === "backward") return `${where}: ${sig(traj.backward![i], 6)} (backward)`;
   const e = traj.stderr[i];
   const esd = typeof e === "number" && Number.isFinite(e) ? ` ± ${sig(e, 2)}` : "";
@@ -601,7 +601,7 @@ export function traceText(trace: Trace, i: number): string {
   if (!p) return "";
   const at = p.x === null ? `#${p.index}` : `${trace.x_label} ${sig(p.x, 6)}`;
   const label = (c: string) => trace.vocabulary.find((r) => r.key === c)?.label ?? c;
-  const parts = [`${p.label} · ${at}`];
+  const parts = [p.label, at];
   if (p.status === "failed") parts.push("no fit");
   else if (p.rwp !== null) parts.push(`Rwp ${(p.rwp * 100).toFixed(2)}%`);
   if (p.marks.length) parts.push(p.marks.map(label).join(", "));
@@ -609,7 +609,7 @@ export function traceText(trace: Trace, i: number): string {
     parts.push(`${p.findings.length} finding${p.findings.length === 1 ? "" : "s"}: `
                + p.findings.map((f) => f.code).join(", "));
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /** The trace position `delta` patterns on from `at` (a position in

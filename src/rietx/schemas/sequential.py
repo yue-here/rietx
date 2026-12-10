@@ -1634,7 +1634,7 @@ class SeriesResult(Base):
         not a ``RefinementResult`` and carries no ``__str__`` of its own for
         exactly that reason: it is the row, not the fit).
 
-        ``deliverable="series"`` adds §4b's fourth deliverable — a parameter
+        ``deliverable="series"`` adds the skill's §9b deliverable — a parameter
         as a function of the series variable — as its deciding rows, printed
         **after** the trajectory: the table is the answer, and these are what
         would have to be wrong for it to be wrong (WP-1305).  Every other
@@ -1736,7 +1736,7 @@ class SeriesResult(Base):
 
     def _deliverable_lines(self, deliverable: str,
                            parametric: RefinementResult | None = None) -> list[str]:
-        """§4b's fourth deliverable: the rows that decide a trajectory.
+        """the skill's §9b deliverable: the rows that decide a trajectory.
 
         Four of them are diagnostics this class already carries, read as
         stopping criteria rather than as messages; the last two are the ones
