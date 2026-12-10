@@ -24,7 +24,6 @@ Avrami
 [bB]ackend
 [bB]ackends
 [bB]ackscattering
-[bB]anks'
 [bB]cc
 [bB]eamline
 [bB]eamstop
