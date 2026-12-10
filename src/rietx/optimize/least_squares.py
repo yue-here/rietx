@@ -108,13 +108,17 @@ _STRUCTURAL_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(dof|adp)\.\d+$")
 #: ``_atom_key``): ``_site_df2`` has a cached ∂|F_N|² for each
 _SITE_ROW_PATH = re.compile(
     r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
-#: a parameter of phase N the data rows never read: a site-symmetry DOF or a
-#: distortion-mode amplitude.  It moves the pattern only through the site
-#: rows its column of C lists beside it (WP-2314 angle 4).  A rigid body's
-#: parameters are not here: ``_site_reach_ok`` says why.
+#: a parameter of phase N the data rows never read: a site-symmetry DOF, a
+#: distortion-mode amplitude, or a rigid body's origin, turn, twist or
+#: Z-matrix internal.  It moves the pattern only through the site rows its
+#: column's reach lists beside it (WP-2314 angle 4): C's rows, and a body's
+#: atoms through its derived block.  A body's cell inputs are the phase's
+#: cell, which the data rows read, so those columns stay declined.
 _SITE_PARENT_PATH = re.compile(
     r"^phases\.(\d+)\.(?:atoms\.\d+\.(?:dof|adp)\.\d+"
-    r"|distortion_modes\.modes\.\d+\.amplitude)$")
+    r"|distortion_modes\.modes\.\d+\.amplitude"
+    r"|rigid_bodies\.\d+\.(?:origin\.(?:[xyz]|dof\.\d+)|rotation\.\d+"
+    r"|torsions\.\d+\.twist|zmatrix\.\d+\.(?:r|angle|dihedral)))$")
 #: a moment DOF, with its phase, atom and DOF index (WP-1327's analytic branch)
 _MOMENT_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.moment\.dof(\d+)$")
 #: March-Dollase coefficient — an analytic intensity-multiplier column
@@ -1879,28 +1883,25 @@ def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
 
     Its reach is phase ``ip``'s site rows, any atom (``_SITE_ROW_PATH``), and
     the parameters of that phase the data rows never read
-    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode amplitude)
-    or a named variable.  Such a parameter moves the pattern only through the
-    site rows the column's reach lists beside it, so it adds nothing the
-    branch misses.  A column reaching anything else (a cell, a moment,
-    another phase) is declined and takes the peak chain, which decodes
-    through every row and is exact for it.  At least one site row must be
-    reached, or the column has nothing to sum.
+    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode
+    amplitude, a rigid body's own inputs) or a named variable.  Such a
+    parameter moves the pattern only through the site rows the column's
+    reach lists beside it, so it adds nothing the branch misses.  A column
+    reaching anything else (a cell, a moment, another phase) is declined and
+    takes the peak chain, which decodes through every row and is exact for
+    it.  At least one site row must be reached, or the column has nothing to
+    sum.
 
-    **A rigid body's columns are declined too, and the reason is measured.**
-    The body's derived block returns partials of rounding size, ~1e-17,
-    where the true partial is zero: an atom at the turn's centre, whose
-    template position is a difference that came out at 1e-17 rather than 0.
-    Summed analytically that is a column of ~1e-13 against 1e3-1e5 for its
-    neighbours.  The covariance reads a column that is not exactly zero as
-    live (``statistics.normal_covariance``).  On a turn that moves only
-    zero-occupancy atoms (``test_rigid_body``'s ``RIGID_BODY_UNSUPPORTED``
-    case) the noise column is a multiple of the origin's, so the origin's x
-    esd went missing too and the finding named it among the DOFs that
-    measured nothing.  The peak chain's difference cannot see
-    a 1e-17 partial, since the step moves the atom by less than half its
-    coordinate's ulp, so it returns that column exactly zero.  A body column
-    waits for a block whose partials are exact at a zero.
+    **A rigid body's columns rest on its block writing exact zeros.**  An
+    atom at a turn's centre has a zero partial in truth, and the block
+    computed it at rounding size, ~1e-17.  Summed analytically that was a
+    column of ~1e-13 where the truth is zero, which the covariance reads as
+    live (``statistics.normal_covariance``): on ``test_rigid_body``'s
+    ``RIGID_BODY_UNSUPPORTED`` case it took the origin's esd with it.  The
+    block now writes such partials as zeros
+    (``RigidBodyBlock._zero_still_atoms``), and that test now checks the
+    origin's esd survives on this branch; ``tests/test_body_columns.py``
+    holds the residues the block computes without the zeros.
     """
     site = False
     for q in (path, *extra):
