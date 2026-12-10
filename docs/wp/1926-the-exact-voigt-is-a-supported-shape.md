@@ -127,8 +127,10 @@ guard comparing the two paths.
 - [ ] Deferred until the compare readings show the shape in use: the kernel pair (symmetric and FCJ, forward and bases) in
       a `kernels/src/` module of its own, dispatched in `compiled.py`, held
       to rule 3's bar by `tests/test_compiled_kernels.py`'s pattern
-- [ ] The TOPAS whole-input writer refuses a `voigt` model by name, after
-      #815 — in code; what is left is the test
+- [x] The TOPAS whole-input writer refuses a `voigt` model by name, after
+      #815 — in code; what is left is the test (2026-12-10:
+      `test_an_exact_voigt_is_refused_by_name`, checked to fail with the
+      refusal removed)
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/` for the compare readings
 - [ ] Skill: none expected; a `references/` row only if the default moves or
       a writer gains a diagnostic code
