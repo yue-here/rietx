@@ -1,9 +1,8 @@
 # WP-2356 — the identifiability screens cost one factorisation and one pass over the pairs
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-09 — one lstsq per exchangeability scan, both correlation listings in array time, every output unchanged; PR #2124
 Track: A large cell
 Depends on: —
-Priority: P3 2026-12-08 — a cost-only item with no user at the wall: measured on synthetic sizes, and under 3 % of a staged fit on the bench's large cell at 117 free paths
 
 ## Goal
 
@@ -97,10 +96,6 @@ that sat within rounding of `EXCHANGE_MIN_LOADING` could gain or lose a
 partner, so the equality check compares the partner sets on the acceptance
 fits and reports any that moved. A6 moves no number and no order.
 
-### Inherited
-
-(none)
-
 ## Non-goals
 
 - What the listings report. WP-1460 groups a degeneracy's pairs into one
@@ -113,15 +108,15 @@ fits and reports any that moved. A6 moves no number and no order.
 
 ## Tasks
 
-- [ ] The A5 count row, failing, then the one multi-right-hand-side solve.
+- [x] The A5 count row, failing, then the one multi-right-hand-side solve.
   Partner sets compared on the acceptance fits.
-- [ ] The A6 ceiling row, failing, then `top_correlations` with the tie
+- [x] The A6 ceiling row, failing, then `top_correlations` with the tie
   order kept. A test with several |ρ| = 1 pairs at the cut.
-- [ ] `_correlation_findings` as masks, with the finding lists equal in
+- [x] `_correlation_findings` as masks, with the finding lists equal in
   content and order on the fast suite's fits.
-- [ ] Tests: the two guard rows, the tie test, the equality checks. Quote
+- [x] Tests: the two guard rows, the tie test, the equality checks. Quote
   the fast selection's count move (+N) and the ceiling row's serial seconds.
-- [ ] Skill: none. No call an agent makes changes.
+- [x] Skill: none. No call an agent makes changes.
 
 ## Acceptance
 
@@ -145,6 +140,96 @@ fits and reports any that moved. A6 moves no number and no order.
 - `tests/test_report_cost.py::_counting_lstsq` (the pattern for a count row).
 
 ## Handover log
+
+### 2026-12-09 — closed: one solve per scan, the pair listings in array time, every output unchanged
+
+The held-parameter scan at the end of each fit now solves for all its
+candidates against one factorisation of the fitted columns, where it used to
+factorise the same matrix once per candidate. The two correlation listings
+that run at every stage now read the pairs with array operations. On a
+synthetic joint-fit size the listings fall from seconds to tens of
+milliseconds, and the scan's solve from k factorisations to one. Every
+finding, row and order a reader receives is as it was, checked call by call
+over the whole suite. Each fix has a guard that failed on the unfixed tree.
+
+*Done.*
+
+- A5 (`optimize/identifiability.py::exchangeability_scan`): one
+  `lapack.lstsq(Jf, C)` with every kept candidate's column as a right-hand
+  side. Columns `block_projection_r2` skipped (zero-norm or non-finite) are
+  kept out of the solve, so one `nan` cannot reach LAPACK's scaling of the
+  others. The QR reuse (β = R⁻¹Qᵀc) was not taken: `_span_basis` drops
+  zero columns and returns only Q, and a rank-deficient `Jf` needs
+  `lstsq`'s minimum-norm answer to keep today's loadings. The bound is
+  already met by the one call.
+- A6: `top_correlations` takes the finite upper triangle with
+  `flatnonzero`, keeps every pair tied with the k-th largest |ρ| after a
+  `partition`, and orders the survivors by a stable sort on −|ρ| over the
+  row-major flat index, which is the (i, j) order the old stable `sorted`
+  gave ties. `strategy/staged.py::_correlation_findings` thresholds one
+  upper-triangle mask and walks `np.nonzero`'s row-major pairs.
+- `/code-review high --fix`: no correctness bug. Three nits taken (a matrix
+  narrower than its path list now lists nothing rather than misnaming pairs;
+  the count row asserts exactly one solve on a fixture that does solve; the
+  test module's docstring and the ceiling's comment say what was measured).
+  One declined: `_correlation_findings` slices `corr[:n, :n]` and so drops
+  pairs silently on a narrower matrix, where the loop raised. No caller
+  passes one, and either remedy (silence the guard, or a new raise) is a
+  behaviour change outside this WP.
+- Rows in `tests/test_report_cost.py` (+11): the count row; the per-column
+  oracle (a matrix right-hand side split back into the old per-candidate
+  calls); the tie order at k = 1, 3, 4, 5, 6, 8 and 100 over five |ρ| = 1
+  pairs; the findings' content and order against the old loop; the p = 3 000
+  ceiling at 1.0 s.
+- WP-1460's `### Inherited` line now says the mask landed, names the ceiling
+  row, and says its grouping rewrites the equality row.
+
+*Measured* (repo `.venv` `[dev]`, Python 3.12, darwin/arm64 with Accelerate,
+other runners' suites on the machine throughout).
+
+- Unfixed tree: the count row failed with 8 `lstsq` calls on the 8-candidate
+  fixture (now 1), and the ceiling row failed at 3.86 s against the 3.0 s
+  ceiling then drafted.
+- A6 at p = 3 000: 0.05-0.07 s for both listings over five runs fixed, 3.67
+  and 3.86 s unfixed (two runs). At p = 1 000: 0.008-0.009 s against 0.39 s.
+  The 1.0 s ceiling is 14-20× the fixed time and under a third of the
+  unfixed one here (WP-2347 measured 14.4 s unfixed on Linux).
+- A5, synthetic N = 50 000, p = 300, ten candidates, single-threaded BLAS:
+  2.47 s as ten calls, 0.28 s as one, largest relative difference in β 3e-14.
+- Old against new over the full suite (a pytest plugin wrapping each
+  function to run the old arithmetic beside the new one; 38.6 min):
+  `top_correlations` 16 846 calls and `_correlation_findings` 16 840 calls
+  (79 619 findings, p up to 3 000), none different in content or order.
+  `exchangeability_scan` 9 116 scans, 50 400 rows: held lists, R² and
+  partner sets identical in every one, which covers the acceptance fits.
+  Loadings agree to a median relative 2.2e-16. 237 scans differ past 1e-12,
+  28 past 1e-10, 3 past 1e-8, the worst 4.7e-7: an ill-conditioned fitted
+  span, where both answers are rounding of the same solve. A loading is read
+  against `EXCHANGE_MIN_LOADING` = 0.05, and no partner moved. The run
+  counted 18 376 passed, 509 skipped, 49 xfailed, 1 xpassed and 2 failed;
+  the two failures are this WP's cost rows, which fail by construction while
+  the plugin runs the old arithmetic inside the wrappers.
+- Fast selection on main merged in (`e9c5c25ee`): 17 382 passed, 497
+  skipped, 31 xfailed in 8 min 32 s. The 11 added cases are the whole move:
+  `test_report_cost.py` went from 17 cases to 28 and no other test file
+  changed. Main moved again under the PR (WP-2355's table rebuilds, with a
+  conflict in the v1.14 record), and on that merge (`3da1ddea0`) it counted
+  17 403 passed, 497 skipped, 31 xfailed in 9 min 12 s. The full selection
+  ran once, with the comparison plugin, on `210ec7e65`, before both merges
+  and the review's nits. Their cost under `-n auto` (`tests.added_test_times`, local
+  junit): 0.29 s for the five functions, the ceiling row 0.23 s of it, so
+  it ran at under a quarter of its ceiling under full load.
+- `python -m tests.reader_output`: exit 0, unchanged.
+
+*Not done, on purpose.*
+
+- The third item (D·JᵀJ·D built and `eigh`'d three times a stage) was left:
+  no profile of a large joint fit was run, so nothing shows the three calls.
+- No `--sweep` ladder for A5 and A6 (WP-2347 § The bench). This WP's
+  checklist names none, and the synthetic before and after above stands in.
+
+Next: none here. WP-1460's grouping keeps the listings to array operations
+and rewrites the equality row when it changes what the findings say.
 
 - **2026-12-08** — created from WP-2347 task 1. No open WP owns the cost:
   WP-1460 and WP-1990 own what the listings say, and WP-1460 carries a line

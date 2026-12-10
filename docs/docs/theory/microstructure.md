@@ -148,6 +148,50 @@ $10^{-6}$, and FullProf's apparent strain is $\tfrac{1}{2}\beta^{*}d$, read off
 the integral breadth rather than the FWHM. A microstrain is comparable between
 codes only with its convention attached.
 
+(sec-width-bound)=
+## A width the data cannot tell from zero
+
+A size is one over its coefficient, so a coefficient within an esd or two of
+zero reads as a size that swings by orders of magnitude between replicates.
+Its esd then exceeds the value. A symmetric $L \pm \sigma_L$ reaches sizes the
+data exclude, and it hides that the upper end is open. A coefficient $c$ with
+esd $\sigma_c$ therefore reads as a one-sided bound where
+
+```{math}
+:label: ms-width-bound
+
+c \;<\; z\,\sigma_c,
+\qquad
+L \;\ge\; \frac{180}{\pi}\cdot\frac{K\lambda}{c + z\,\sigma_c},
+\qquad
+\frac{\Delta d}{d} \;\le\; \frac{\pi}{360}\,\bigl(c + z\,\sigma_c\bigr),
+```
+
+{source}`rietx.model.microstructure.BOUND_QUANTILE`
+
+with $z = \Phi^{-1}(0.95)$ = {{ BOUND_QUANTILE }}, the one-sided normal quantile. The test is
+the Wald form of the one-sided test of $c = 0$. A parameter on the boundary of
+its space follows the mixture $\tfrac12\chi^2_0 + \tfrac12\chi^2_1$
+{cite}`self1987`, and $z^2$ = {{ BOUND_QUANTILE_SQ }} is its 95 % point. The bound is the upper
+limit $c + z\sigma_c$ on the coefficient, mapped through the monotone
+conversions {eq}`ms-size-coefficient` and {eq}`ms-strain-coefficient`. For the
+Gaussian pair the test and the limit are on the stored variance, and the
+limit's square root is the FWHM read. A coefficient on its floor of zero is
+read the same way at $c = 0$, from its marginal esd.
+
+The bound is read off the esd, so it needs no refit. The
+[profile interval](esds.md#an-interval-for-a-parameter-on-its-bound) gives the
+same kind of statement from the data's χ², at the cost of a walk of refits.
+The value and its esd stay in `MicrostructureTerm.value` and
+`MicrostructureTerm.esd`, and the bound rides beside them. Like every size read
+from a width, the bound is conditional on the instrument calibration. An
+instrument width set too large leaves the sample term on its floor, and the
+bound then excludes the true size. The clearest case is a standard measured
+against its own calibration. NIST's certificate for SRM 660c gives a domain size
+of about 0.8 µm. Calibrate the instrument on that LaB₆ with no size term, and the
+instrument's $X$ takes the LaB₆'s own broadening. A size freed afterwards on the same
+pattern then reads ≥ 4.2 µm, which says only that nothing is left over.
+
 (sec-sample-broadening-tof)=
 ## The same two quantities on a time-of-flight bank
 
