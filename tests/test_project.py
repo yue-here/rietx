@@ -978,41 +978,28 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
     assert rx.Project.open(project.path).doc.plan == want
 
 
-@pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width", "lab_calibrate"])
-def test_a_presets_null_closing_from_1_13_reads_auto_and_others_keep_it(
-        tmp_path, pattern_file, name):
-    """#1854: from 1.13.0 to ``"auto"`` (1.14.0) the preset button,
-    ``Project.create(plan=name)`` and the text document stored ``null`` for a
-    preset nobody edited, so ``Project.open`` reads that ``null`` as ``"auto"``
-    when every other field equals a preset, in a project created by 1.13.x or a
-    1.14 development build.  The negative arms keep ``null``: an edited plan, a
-    project created before 1.13.0 (``null`` a choice against 1e-3), and one
-    created by 1.14.0 or later (``null`` a choice against ``"auto"``)."""
-    from rietx.schemas.plan import CLOSING_WINDOW_TOL
-
+@pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width"])
+def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_file, name):
+    """#1854, Yue's ruling of 2026-12-08 ("Accept both"): a project may store
+    ``"auto"``, and one 1.13 wrote keeps the ``null`` it stored.  Opening it
+    rewrites nothing and does not read the ``null`` as ``"auto"``, whatever
+    the preset or the stamp, so a ``magnetic_width`` project of 1.13 opens
+    with the ``None`` it was saved with."""
     project = _create(tmp_path / "p.rex", pattern_file, plan=name)
-    stored = project.doc.plan.closing_window_tol
-    assert stored == (CLOSING_WINDOW_TOL if name == "lab_calibrate" else "auto")
+    assert project.doc.plan.closing_window_tol == "auto"
     doc_path = project.path / PROJECT_JSON
-
-    def reopened(version: str, **plan_edit) -> rx.Project:
+    for version in ("1.13.0", "1.13.2", "1.14.0.dev0+g51699b58e0da", "1.14.0"):
         doc = json.loads(doc_path.read_text(encoding="utf-8"))
         doc["package_version"] = version
-        doc["plan"].update({"closing_window_tol": None, **plan_edit})
+        doc["plan"]["closing_window_tol"] = None
         doc_path.write_text(json.dumps(doc), encoding="utf-8")
-        return rx.Project.open(project.path)
-
-    # lab_calibrate's own value is 1e-3, so its null was always a choice
-    restores = name != "lab_calibrate"
-    for version in ("1.13.0", "1.13.2", "1.14.0.dev0+g51699b58e0da", "1.14.0rc1"):
-        plan = reopened(version).doc.plan
-        assert plan.closing_window_tol == ("auto" if restores else None)
-        assert plan.preset_name() == (name if restores else None)
-    # before 1.13, null was a choice against 1e-3; from 1.14.0, which ships
-    # "auto", an unedited preset stores "auto", so null is a choice against it;
-    # a source tree with no installed distribution stamps 0.0.0+dev
-    for version in ("1.12.0", "", "0.0.0+dev", "1.14.0", "1.14.1", "1.15.0.dev3", "2.0.0"):
-        plan = reopened(version).doc.plan
-        assert plan.closing_window_tol is None and plan.preset_name() is None
-    edited = reopened("1.13.0", correlation_guard=0.9)
-    assert edited.doc.plan.closing_window_tol is None
+        before = doc_path.read_text(encoding="utf-8")
+        plan = rx.Project.open(project.path).doc.plan
+        assert plan.closing_window_tol is None, version
+        assert json.loads(doc_path.read_text(encoding="utf-8"))["plan"][
+            "closing_window_tol"] is None and doc_path.read_text(encoding="utf-8") == before
+    # and a stored "auto" opens as itself
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["plan"]["closing_window_tol"] = "auto"
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+    assert rx.Project.open(project.path).doc.plan.closing_window_tol == "auto"

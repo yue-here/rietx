@@ -1575,8 +1575,10 @@ class SequentialRefinement:
             # window that reaches no channel, so its tail in the data goes
             # unmodelled.  Cut the data at 72 deg and the carried chain
             # without the closing stage lands within 0.05 esd.  WP-2228's
-            # fix replaces this rule.  A plan's None cannot be told from the
-            # default, so the way out is carry_hkl_intensities=False.  The
+            # fix replaces this rule.  The test reads ``_settled_closing_tol``,
+            # which gives an explicit None and an unsettled ``"auto"`` alike
+            # as None (a Pawley table has no magnetic width to settle it), so
+            # the way out is carry_hkl_intensities=False.  The
             # same chain keeps the solver's 1e-9 stop rather than the shift
             # test, for the same reason (WP-2317 R6): what one pattern leaves
             # in its intensities, the next one inherits.

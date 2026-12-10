@@ -1239,6 +1239,47 @@ def test_every_dbic_of_a_solve_charges_its_restricted_fits_n_over_f_squared(monk
                for c in solution.caveats), solution.caveats
 
 
+@pytest.mark.xdist_group("magnetic-k-trials-true-k")
+def test_the_nuclear_reference_closes_at_the_number_the_trials_settle_to(monkeypatch):
+    """#1854 round 5: a caller's plan whose stages free a magnetic width leaves
+    ``closing_window_tol`` at ``"auto"``, which a trial's table settles to
+    ``CLOSING_WINDOW_TOL``.  The bare nuclear reference has no width row, so
+    left ``"auto"`` it settled to ``None`` and ΔBIC compared a χ² without the
+    closing stage with one measured with it.  The reference is fitted at the
+    trials' number; a plan that frees no width gives both ``None``."""
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+    from rietx.strategy.magnetic import _reference_closing
+    from tests.test_magnetic_k_trials import true_k_and_data
+
+    ref, data, _truth = true_k_and_data.__wrapped__()
+    base = [rx.Stage("moment", ["phases.*.scale", "phases.*.atoms.*.moment.*"])]
+    with_width = rx.RefinementPlan(stages=[
+        *base, rx.Stage("width", ["phases.*.magnetic_lor_size"])])
+    assert with_width.closing_window_tol == "auto"
+    seen = []
+    real_fit = _magnetic_module._fit
+
+    def fit(structure, instrument, data_, plan, *args, **kw):
+        seen.append((all(a.moment is None for a in structure.phases[0].atoms),
+                     plan.closing_window_tol))
+        return real_fit(structure, instrument, data_, plan, *args, **kw)
+
+    monkeypatch.setattr(_magnetic_module, "_fit", fit)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                 k=(0, 0, "1/2"), plan=with_width)
+    refs = [tol for nuclear, tol in seen if nuclear]
+    assert len(refs) == 1 and refs[0] == CLOSING_WINDOW_TOL, (refs, solution.reason)
+    # the negative arm: no width freed, so the trials and the reference both settle to None
+    no_width = rx.RefinementPlan(stages=base)
+    child = ref.structure
+    assert _reference_closing(no_width, no_width, child, ref.instrument
+                              ).closing_window_tol is None
+    # a value the caller set is never overridden
+    off = rx.RefinementPlan(stages=base, closing_window_tol=None)
+    assert _reference_closing(off, with_width, child, ref.instrument
+                              ).closing_window_tol is None
+
+
 def test_the_reported_nuclear_numbers_are_the_leading_trials_reference():
     """Review of #592, item 5: ``next(iter(references.values()))`` was the
     first child cell built, which is the losing k's when the second k wins."""

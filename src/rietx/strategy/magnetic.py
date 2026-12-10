@@ -1592,6 +1592,30 @@ def _parent_site_ties(statement) -> tuple[tuple[str, str, float, float], ...]:
     return parent_site_ties([parent_atom for parent_atom, _coset in statement.site_map])
 
 
+def _reference_closing(reference_plan: RefinementPlan, caller_plan: RefinementPlan,
+                       child_structure, instrument) -> RefinementPlan:
+    """``reference_plan`` with an ``"auto"`` closing window settled as the trials settle it.
+
+    A trial's table carries the child's magnetic widths, so a caller's plan
+    that frees one settles to ``CLOSING_WINDOW_TOL`` there; the nuclear
+    reference's table has none, so left ``"auto"`` it would settle to ``None``
+    and ΔBIC would compare a χ² measured without the closing stage against
+    one measured with it (Yue's review of #1854, round 5).  The number is read
+    off the *trial's* table, built without a fit, from the caller's own
+    stages.  A value the caller set is returned unchanged.
+    """
+    from ..refine import Refinement
+    from .staged import _is_auto
+
+    if not _is_auto(reference_plan.closing_window_tol):
+        return reference_plan
+    table = Refinement(child_structure,
+                       instrument.model_copy(deep=True))._table_for(child_structure)
+    tol = caller_plan._settled_for(
+        table.would_free(caller_plan._stage_globs())).closing_window_tol
+    return replace(reference_plan, closing_window_tol=tol)
+
+
 def _without_cell(plan: RefinementPlan) -> RefinementPlan:
     """``plan`` with every ``phases.*.cell.*`` entry left out of every stage.
 
@@ -2585,9 +2609,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 "atoms": [a.model_copy(update={"moment": None})
                           for a in child.atoms],
                 "magnetic_symmetry": None})])
+            ref_plan = _reference_closing(nuclear_plan, plan, child_structure,
+                                          instrument)
             _r, res = _fit(bare, instrument, data,
-                           _without_cell(nuclear_plan) if extra_ties
-                           else nuclear_plan,
+                           _without_cell(ref_plan) if extra_ties
+                           else ref_plan,
                            list(extra_ties) or None, limits=limits,
                            hold=_CELL_HOLD if extra_ties else ())
             if res.status != "converged":

@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -267,7 +266,7 @@ class Project:
         # plan's globs, which would load clean and then free nothing
         # (schemas/migrate.py)
         doc_text, _ = migrate_document_text(doc_path.read_text(encoding="utf-8"))
-        doc = _preset_closing_reads_auto(ProjectDoc.model_validate_json(doc_text))
+        doc = ProjectDoc.model_validate_json(doc_text)
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:
@@ -525,78 +524,6 @@ def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
     from .strategy.staged import resolve_plan
 
     return PlanSpec.from_plan(resolve_plan(plan, mode))
-
-
-#: The release that made ``null`` ``PlanSpec.closing_window_tol``'s default
-#: (WP-2222, ``docs/releases/1.13.0.md``), so the first whose project files
-#: store ``null`` for a preset nobody edited.
-_NULL_CLOSING_DEFAULT_SINCE = (1, 13, 0)
-
-#: The release that ships ``"auto"`` as that default (#1854), so the first
-#: whose project files store ``"auto"`` for a preset nobody edited: a ``null``
-#: in a project it or a later release created is a deliberate ``closing none``.
-#: Its development builds (``1.14.0.devN``) come before it, as PEP 440 orders
-#: them, and fall inside the rule.
-_AUTO_CLOSING_DEFAULT_FROM = (1, 14, 0)
-
-
-def _version_key(version: str) -> tuple[int, int, int, int] | None:
-    """A ``package_version`` as a sortable key, in PEP 440's order for the cases here.
-
-    The release's three numbers, then 0 for a pre-release or development
-    build of it (``a``, ``b``, ``rc``, ``.devN``), which comes before the
-    release, and 1 for the release itself or a post-release.  A local label
-    (``+g51699b58e0da``, ``+dev``) is ignored.  So ``"1.14.0.dev0+g51699b5"``
-    is ``(1, 14, 0, 0)``, below ``1.14.0``'s ``(1, 14, 0, 1)``; ``"0.0.0+dev"``,
-    the stamp of a source tree with no installed distribution, is
-    ``(0, 0, 0, 1)``; an empty or unreadable string is ``None``.
-    ``packaging`` is not a dependency, so this is not ``packaging.version``.
-    """
-    m = re.match(r"\s*v?(\d+)\.(\d+)(?:\.(\d+))?([^+]*)", version or "")
-    if m is None:
-        return None
-    pre = re.search(r"(a|b|c|rc|alpha|beta|pre|preview|dev)\d*", m[4].lower()) is not None
-    return (int(m[1]), int(m[2]), int(m[3] or 0), 0 if pre else 1)
-
-
-def _preset_closing_reads_auto(doc: ProjectDoc) -> ProjectDoc:
-    """A preset's ``closing_window_tol`` stored as ``null`` by 1.13 reads ``"auto"`` (#1854).
-
-    From 1.13.0 (WP-2222) ``null`` was ``PlanSpec``'s default, and the GUI's
-    preset button, ``Project.create(plan=name)`` and the text document's
-    ``plan <name>`` line stored it for a preset nobody edited.  ``"auto"`` is
-    the default from 1.14.0, and a preset stores it, so such a file is read as
-    the preset it was: its ``null`` becomes ``"auto"`` when every other field
-    equals a registered preset's spec as this version builds it.  The file
-    then keeps its preset label, and a ``magnetic_width`` project takes the
-    closing stage its table asks for.  An edited plan keeps ``null``; so does
-    a project created before 1.13.0, where ``null`` was a choice against a
-    1e-3 default, and one created by 1.14.0 or later, where an unedited
-    preset stores ``"auto"`` and ``null`` is a choice against it.
-    ``package_version`` says which (the version that created the project:
-    ``save`` does not restamp it).  Measured on the ten presets' files as 1.13
-    wrote them: nine lost their label to ``"auto"``, and all nine read as a
-    preset again (#1854); ``tests/test_project.py`` holds three of them,
-    ``lab_calibrate``'s 1e-3 among them, to the rule.
-
-    Inside the range the rule cannot tell a deliberate ``closing none`` on an
-    unedited preset from the old default: it reads it as ``"auto"``, which
-    costs a fit whose table frees a magnetic width the closing stage's time
-    (1.2-1.9x the fit) and changes nothing on any other table.  A 1.14
-    development build's project is inside the range too.  Ruled on #1854
-    (2026-12-07, bounded 2026-12-08).
-    """
-    spec = doc.plan
-    key = _version_key(doc.package_version)
-    if (spec is None or spec.closing_window_tol is not None or key is None
-            or not (*_NULL_CLOSING_DEFAULT_SINCE, 1) <= key < (*_AUTO_CLOSING_DEFAULT_FROM, 1)):
-        return doc
-    from .strategy.staged import PLAN_PRESETS
-
-    auto = spec.model_copy(update={"closing_window_tol": "auto"})
-    if any(PlanSpec.from_plan(build()) == auto for build in PLAN_PRESETS.values()):
-        doc.plan = auto
-    return doc
 
 
 def _data_ref(path: Path, data: PatternData, reader: str,

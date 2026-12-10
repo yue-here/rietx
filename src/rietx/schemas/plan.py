@@ -125,9 +125,10 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: The area each peak's window may drop in a plan's closing stage when a caller
 #: asks for one (WP-2002, the sixth round's Q1 and Q2, ruled 2026-10-21).
 #: :attr:`PlanSpec.closing_window_tol` and
-#: ``strategy.staged.RefinementPlan.closing_window_tol`` default to ``None``,
-#: no closing stage, since WP-2222 (ruled 2026-11-19: TOPAS-level accuracy is
-#: sufficient, and users found the closing stage's time too high).  This is
+#: ``strategy.staged.RefinementPlan.closing_window_tol`` default to ``"auto"``
+#: (#1854): no closing stage, the ``None`` WP-2222 ruled on 2026-11-19
+#: (TOPAS-level accuracy is sufficient, and users found the closing stage's
+#: time too high), unless the fit's table frees a magnetic width.  This is
 #: the value to opt in at, for an answer to publish.
 #:
 #: **What the opt-in costs, measured 2026-11-19** (WP-2222; macOS arm64,
