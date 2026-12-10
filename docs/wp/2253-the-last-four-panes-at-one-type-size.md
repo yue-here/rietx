@@ -129,7 +129,9 @@ npm --prefix gui test && npm --prefix gui run check
   - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1, `fap` at
     1440 × 900). Type combinations per region, before → after: the phase band 18 → 14, the
     atom table 6 → 4, the graph 6 → 4, the space-group dialog 8 → 6, Index 10 → 9, Judge
-    17 → 15. No page errors in any view. Gates: see the PR body.
+    17 → 15. No page errors in any view. Gates: vitest 1186 of 1186 in 77 files;
+    svelte-check 519 files, 0 errors; the GUI and docs pytest selection 140 passed, 1
+    skipped; all 13 browser files 213 passed; ruff clean; `tests.reader_output` exit 0.
   - *Gotchas.* The probe applies an edit for the Console picture, so a later view in the
     same session sees 34 free parameters; run the Console view in its own process. The
     pattern's canvas numbers depend on whether the chart has redrawn (§ Follow-ups).
