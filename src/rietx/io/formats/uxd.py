@@ -61,8 +61,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_from_cps,
 )
 
@@ -239,7 +239,8 @@ def read_uxd(path: str | Path, *, scan: int | None = None,
              diagnostics: list[Diagnostic] | None = None) -> PatternData:
     p = Path(path)
     ranges = _ranges(p)
-    multiscan_default(len(ranges), scan, path=p, diagnostics=diagnostics)
+    require_scan(len(ranges), scan, path=p,
+                 scans=lambda: list_uxd_scans(p))
 
     index = 0 if scan is None else scan
     if not 0 <= index < len(ranges):

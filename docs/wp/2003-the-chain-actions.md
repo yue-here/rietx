@@ -197,6 +197,30 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
 Two entries became tasks below: the Le Bail chain measurement (from WP-2222) and issue #1590,
 which Yue decided on 2026-11-29.
 
+### Inherited
+
+- **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
+  from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
+  reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
+  0.1 % point). Fourteen blank frames with structure read under Q (d 0.34-1.49), strong phases
+  whose peaks missed 0.02-0.12, and a weak misplaced phase 0.14-1.85, across the whole blank
+  range. So a threshold between the two would be tuned to one fixture set; this needs a design
+  and more than that set. The series already stores d (`SeriesEntry.statistics.durbin_watson`);
+  the owed part is the blank-frame reading. WP-2017's task 5 has the numbers and the raw rows'
+  location. The task was folded into WP-2081, which closed without it, so it lands here as the
+  open WP on what a series decides between patterns (settled by Claude, 2026-12-09, under the
+  rule that a homeless task folds into an open WP first). The threshold and what the reader
+  sees are the maintainer's calls.
+
+- **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
+  the combined esd √(σ₁²+σ₂²)" is the change #1556 § 3 measured. Checked against the tree at
+  `cbd3f05d1`: `_series_steps` still divides by the later pattern's esd alone
+  (`sequential.py`, its docstring). The reporter's synthetic LaB₆ ramp, 7 patterns × 150
+  noise replicates, gives `size_esd` a standard deviation of 1.30 for `zero_shift` and 1.20
+  for `profile.w`, whose truth is constant (a normal reading is 1.0), with 12.2 % and 10.9 %
+  of steps past 2 against the normal 4.6 %; the combined esd brings it to about 0.9-1.0.
+  Cite #1556 in the commit that lands it.
+
 ## Non-goals
 
 - The holds inside one stage: 2002, already landed when this starts.
