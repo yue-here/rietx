@@ -2,7 +2,7 @@
 
 Where magnetic atoms share one position the powder measures only their moment
 per position, |M| = |Σ occ_j·c_j| (``report.magnetic.cosited_moments``), and
-the c4rem review of #1725 (2026-12-09, provisional until ruled) found its
+the review of #1725 (2026-12-09, ruled 2026-12-10) found its
 linearised esd the wrong instrument for the support verdict: at a true moment
 of zero the ratio |M|/esd passed 3 on 2.5-7 % of synthetic fits, and on 197 of
 200 fits that stopped in a flat valley.  So the verdict is read on a

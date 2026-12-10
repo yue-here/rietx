@@ -176,7 +176,7 @@ class PositionNull:
     """One co-sited position's moment held at zero, everything else refitted.
 
     Written by :func:`~rietx.strategy.cosited_support.attach_position_support`
-    after the fit, on copies of the fitted model (the c4rem review's card 1,
+    after the fit, on copies of the fitted model (the #1725 review's card 1,
     issue #1692).  ``chi2_fit`` is the fit's data χ² and ``scale`` its
     χ²_red·f², the scale every esd and every profile cut is read in;
     ``chi2_zero`` the lowest data χ² the zero-moment refits reached and
@@ -220,8 +220,9 @@ class PositionNull:
 def position_supported(magnitude: float, null: PositionNull | None) -> bool | None:
     """Whether the data support a moment on a mixed-occupancy position.
 
-    The verdict for every co-sited position (issue #1692; the c4rem review's
-    cards 1 and 4, provisional until ruled): ``True`` where holding the
+    The verdict for every co-sited position (issue #1692; the #1725 review's
+    cards 1 and 4, ruled 2026-12-10; a single site keeps the esd ratio
+    for now, a follow-up): ``True`` where holding the
     position's moment at zero and refitting everything else raises the data
     χ² by more than :data:`~rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2`
     times the fit's χ²_red·f², measured from the fit's own χ²
@@ -235,7 +236,7 @@ def position_supported(magnitude: float, null: PositionNull | None) -> bool | No
     Not the esd ratio :func:`moment_supported` reads on a single site: on a
     co-sited position the linearised esd read a position with no moment as
     supported on 2.5-7 % of synthetic fits, and up to 197 of 200 where the
-    fit stopped in a flat valley (C4R and its review, 2026-12-09).  Both
+    fit stopped in a flat valley (a synthetic study and its review, 2026-12-09).  Both
     numbers travel on the row (``MomentEvidence.cosited_magnitude_esd`` and
     ``cosited_delta_chi2_zero``).
     """

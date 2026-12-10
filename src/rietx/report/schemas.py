@@ -1590,8 +1590,8 @@ class StageReport(Base):
 MOMENT_SUPPORT_SIGMA = 3.0
 
 #: The rise of the data χ², in units of the fit's own χ²_red·f², above which a
-#: mixed-occupancy position's moment is supported (issue #1692, the c4rem
-#: review's card 3, provisional): holding the position's moment at zero and
+#: mixed-occupancy position's moment is supported (issue #1692, the #1725
+#: review's card 3, ruled 2026-12-10): holding the position's moment at zero and
 #: refitting everything else must raise χ² by more than this
 #: (:func:`rietx.report.magnetic.position_supported`).  ``MOMENT_SUPPORT_SIGMA``
 #: squared, the likelihood-ratio statistic at the 3σ the esd ratio stands for.

@@ -531,7 +531,7 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     never :func:`profile_interval`'s, which every fit shares.
 
     **A modulus on a mixed-occupancy position gets no profile of its own**
-    (issue #1692, the c4rem build, card 2): it is not separately determined,
+    (issue #1692, the #1725 build, card 2): it is not separately determined,
     so the position's profile interval on |Σ occ·m| goes on its row instead
     (:func:`~rietx.strategy.cosited_support.attach_position_intervals`, run
     first, on every position D2 flags, a stationary angle or an unsupported

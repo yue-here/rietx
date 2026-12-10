@@ -1973,7 +1973,7 @@ ROWS: tuple[Row, ...] = (
                   "past COSITED_SUPPORT_DELTA_CHI2 (its own row). That reading is kind 2, "
                   "not 1: the covariance school (ITC C 8.4, p. 703) would keep the esd "
                   "ratio, and Self & Liang's section 4 a chi-squared cut on the position's "
-                  "DOFs (the c4rem review of #1725, 2026-12-09, provisional)")),
+                  "DOFs (the review of #1725, ruled 2026-12-10)")),
     Row("NEUTRON_RESONANT_ABSORBER", "code"),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
@@ -7144,14 +7144,15 @@ ROWS: tuple[Row, ...] = (
                   "Domain: synthetic development data only, two co-sited atoms on one position "
                   "(Fe3+/Cr3+ on P 1, and four MAGNDATA k = 0 entries read by rietx, 0.508, "
                   "0.884, 0.293, 0.272); truth 0 above 9 on 0 of 1585 and 1 of 600 fits "
-                  "(C4R, 2026-12-09, outside rietx). Not measured on a position whose moment "
-                  "interferes with held non-collinear moments, nor on a single site"),
+                  "(2026-12-09, a synthetic study outside rietx); beside held non-collinear "
+                  "moments 3 of 400. Not applied to a single site, where the esd ratio read "
+                  "truth 0 as supported on 21 of 2000 fits (2026-12-10): a follow-up"),
         grounds=("Ours: the cut issue #1692's co-sited support verdict is read at "
                  "(report.magnetic.position_supported). Dissent named: Self & Liang's "
                  "section 4 reads a mixed null by its largest component, chi-squared with "
-                 "the position's DOFs. PROVISIONAL: the c4rem review's card 3, built on "
-                 "Michael's go-ahead to build and measure (2026-12-09) and not yet ruled."),
-        approved="2026-12-09", approved_by="maintainer"),
+                 "the position's DOFs. Ruled 2026-12-10 (card 3 of the review of #1725), "
+                 "on the measurements above."),
+        approved="2026-12-10", approved_by="maintainer"),
     Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
     Row("rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY", "constant", value=0.25),

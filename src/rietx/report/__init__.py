@@ -511,7 +511,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # the pair fold (WP-2230) and a mixed-occupancy position's moment
         # (#1692) both take their esd from the answer's own covariance
         covariance=covariance,
-        # the c4rem build (#1725): a co-sited verdict reads its zero-moment refit
+        # the #1725 build (#1725): a co-sited verdict reads its zero-moment refit
         nulls=position_nulls)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the

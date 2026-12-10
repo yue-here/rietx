@@ -2993,7 +2993,7 @@ class Refinement:
         self._auto_intervals = True
         #: whether ``fit`` and ``run_stage`` refit each mixed-occupancy
         #: position with its moment held at zero, the statistic its support
-        #: verdict is read on (issue #1692, the c4rem build;
+        #: verdict is read on (issue #1692, the #1725 build;
         #: ``strategy.cosited_support.attach_position_support``).  Two refits a
         #: position, so unlike ``_auto_intervals`` it stays on in the solve's
         #: and a series' own fits, whose eligibility reads that verdict;
@@ -7051,7 +7051,7 @@ class Refinement:
             self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
             if self._auto_support:
-                # #1692 (the c4rem build): each co-sited position's support is
+                # #1692 (the #1725 build): each co-sited position's support is
                 # read on a refit with its moment held at zero, on copies
                 from .strategy.cosited_support import attach_position_support
 

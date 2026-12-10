@@ -394,7 +394,7 @@ def test_the_diagnostic_names_the_group_and_its_numbers():
     assert moment_unsupported_diagnostics([], [good, untested]) == []
 
 
-# ============================= the verdict on the zero-moment refit (c4rem)
+# ============================= the verdict on the zero-moment refit (#1692)
 
 @pytest.mark.parametrize("magnitude, delta, verdict", [
     (0.5, 9.5, True),            # past the cut
@@ -407,7 +407,7 @@ def test_the_diagnostic_names_the_group_and_its_numbers():
 ])
 def test_the_position_verdict_is_read_on_the_zero_moment_refit(magnitude, delta,
                                                                verdict):
-    """Card 1 of the c4rem review: Δχ²(0) > 9 in the fit's own scale,
+    """Card 1 of the #1725 review: Δχ²(0) > 9 in the fit's own scale,
     withheld only where the zero-moment refit beats the fit by a full cut
     (card 5), and the esd plays no part."""
     null = _null(delta)
@@ -536,12 +536,12 @@ def test_a_position_never_tested_is_said_untested_not_below_the_floor():
     assert "not tested" in reason
 
 
-# =================== the zero-moment refit and the position's interval (c4rem)
+# =================== the zero-moment refit and the position's interval (#1692)
 
 def _axis_null_fit(seed: int, *, max_iter: int | None = None):
     """axis_fe_cr's geometry at a true moment of zero (Fe +0.2, Cr −0.2 μ_B
     along a), ×1 counts, from 2.0 and 1.0 μ_B, moduli and angles free: the
-    C4R cell B0.  The D2 intervals are off, so only the refit runs."""
+    the synthetic cell B0.  The D2 intervals are off, so only the refit runs."""
     truth, start = _ortho_mixed(0.2, -0.2), _ortho_mixed(2.0, 1.0)
     ref = rx.Refinement(rx.Structure(phases=[truth]), neutron())
     y = np.asarray(ref.predict(GRID)) + 40.0
@@ -560,7 +560,7 @@ def _axis_null_fit(seed: int, *, max_iter: int | None = None):
 
 
 def test_a_position_with_no_moment_the_esd_ratio_supports_is_not_supported():
-    """The positive arm of card 1: a seed of C4R's B0 cell on which the
+    """The positive arm of card 1: a seed of the synthetic B0 cell on which the
     as-built test read a moment of zero as supported (|M|/esd 5.7 on the
     workstation) and the zero-moment refit raises χ² by under 9 (2.7).  Red if
     the verdict goes back to the esd ratio."""

@@ -811,8 +811,8 @@ the moment per position of a mixed-occupancy magnetic site and its esd.
 ``MomentEvidence`` rides in ``FitReport`` and in ``SeriesEntry.magnetic``, so
 both carry the fields.  Additive and defaulted (empty, or ``None``), the 0.25 → 0.26
 rule; an older build refuses a record carrying the keys.
-``MomentEvidence.cosited_delta_chi2_zero`` (the c4rem build of #1725, not
-yet ruled) joins them: the rise of the data χ² when the position's moment is
+``MomentEvidence.cosited_delta_chi2_zero`` (the build on #1725, ruled
+2026-12-10) joins them: the rise of the data χ² when the position's moment is
 held at zero, which a co-sited ``supported`` is read on.  Same rule.  On a
 co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
 profile interval on |Σ occ·m| (its ``value``), a widening of that field's
