@@ -189,7 +189,7 @@ export function clock(t, now) {
 // project's (`RunRecorder._default_label`), and `legacy` means there was no
 // `meta.json` to read one from.
 export function runLabel(run) {
-  return run.label + (run.legacy ? ' · legacy' : '');
+  return run.label + (run.legacy ? ' (legacy)' : '');
 }
 
 // What a run is called in a *list*, where it is one of many. Two sources, and
@@ -253,7 +253,7 @@ export function hklLabel(hkl) {
 export function runTitle(run) {
   const meta = run.meta || {};
   const stamp = String(run.path).split('/').pop();
-  const lines = [`${runLabel(run)} · ${stamp}`];
+  const lines = [runLabel(run), stamp];
   if (meta.command) lines.push(meta.command);
   if (meta.cwd) lines.push('in ' + meta.cwd);
   lines.push(run.path);

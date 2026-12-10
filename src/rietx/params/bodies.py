@@ -47,6 +47,11 @@ Its Jacobian is closed-form, block by block (the design report's § 2.2):
   propagated forward through the torsions in order
   (:meth:`RigidBodyBlock.body_tangents`).
 
+An atom the body's own inputs do not move, one at a turn's centre or on a
+torsion's axis line, gets exact zeros in their columns rather than rounding
+residues (:meth:`RigidBodyBlock._zero_still_atoms`, WP-2314), so a column
+summed over the cached site gradients is zero where the truth is.
+
 **The increment composes at commit** (:meth:`RigidBodyBlock.commit_rotation`,
 the record in ``docs/DESIGN.md``): R₀ ← Exp(δω)·R₀ and θ ← 0, so every stage
 starts at the identity of the exponential map, where its Jacobian is never
@@ -74,11 +79,13 @@ from ..backend import get_backend
 from ..crystallography import rotation
 from ..crystallography.fragments import Fragment
 from ..crystallography.symmetry import _SITE_TOL_SLACK, SITE_TOL
-from .derived import DerivedBlock, d_cartesian_frame_d_cell, fractional_frame
+from .derived import DerivedBlock, cartesian_frame, d_cartesian_frame_d_cell, fractional_frame
 
 CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
 _DEG = np.pi / 180.0
-#: a moved atom nearer its torsion's axis line than this (Å) does not move
+#: a moved atom nearer its torsion's axis line than this (Å) does not move;
+#: nor, in the block's partials, does an atom that one of the body's own
+#: inputs moves by less than this per radian or per Å (``_zero_still_atoms``)
 TORSION_STILL_TOL = 1e-6
 #: How far ``site_orbit``'s snap can move a typed site, per fractional
 #: coordinate: the snapped position is the mean of images each within
@@ -590,7 +597,48 @@ class RigidBodyBlock(DerivedBlock):
         tangents = self.body_tangents(x)
         for t in range(len(tangents)):
             jac[:, 9 + k + t] = (tangents[t] @ (minv @ rot).T).ravel()
+        self._zero_still_atoms(jac, cell)
         return jac
+
+    def _zero_still_atoms(self, jac: np.ndarray, cell) -> None:
+        """Write as exact zeros the body's own columns at an atom they do not move.
+
+        An atom at a turn's centre, or on a torsion's axis line, does not
+        move under it, and its partials are zero in truth.  Computed, they
+        come out at rounding size: a template point at the centroid is a
+        difference that lands near 1e-16 Å rather than 0, and a turn of it
+        gives ~1e-17 per radian.  The peak chain's difference never saw
+        such a partial, since its step moves the atom by less than half an
+        ulp.  Summed analytically over the cached site gradients (WP-2314),
+        it is a column of ~1e-13 where the truth is zero, and the covariance
+        reads any column that is not exactly zero as live
+        (``statistics.normal_covariance``).
+
+        So an atom that moves less than :data:`TORSION_STILL_TOL` Å per unit
+        of one of the body's own inputs gets exact zeros in that column: per
+        radian for a turn, per degree carried to per radian for a twist or a
+        Z-matrix angle, per Å for a bond length.  That is the constant's own
+        reading, an atom nearer the axis line than it does not move, made
+        true of the partials.  The displacement is measured in Å through the
+        cell (|M·∂x/∂θ|), so the test is the same in every frame.  The
+        origin's and the cell's columns are left as computed: the origin
+        moves every atom by one, and the cell's columns are not summed over
+        the site gradients, since the data rows read the cell.
+        """
+        m = np.asarray(cartesian_frame(cell), dtype=np.float64)
+        n = len(self.outputs) // 3
+        per_rad = np.ones(len(self.inputs) - 9)
+        per_rad[self.n_rot:self.n_rot + self._n_twist] = 1.0 / _DEG
+        if self.zmatrix is not None:
+            for t, (_line, name) in enumerate(self.zmatrix.columns):
+                if name != "r":
+                    per_rad[self.n_rot + self._n_twist + t] = 1.0 / _DEG
+        own = jac[:, 9:].reshape(n, 3, -1)
+        moved = np.linalg.norm(np.einsum("ij,njc->nic", m, own), axis=1) * per_rad
+        still = moved < TORSION_STILL_TOL
+        if still.any():
+            own[np.broadcast_to(still[:, None, :], own.shape)] = 0.0
+            jac[:, 9:] = own.reshape(len(self.outputs), -1)
 
     def evaluate_traced(self, x):
         xp = get_backend()
