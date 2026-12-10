@@ -150,7 +150,7 @@ function fillRow(tr, run) {
   setAttr(when, 'datetime', run.created
     ? new Date(run.created * 1000).toISOString() : null);
   setAttr(when, 'title', run.created
-    ? new Date(run.created * 1000).toLocaleString() + ' · ' + ago(run.created)
+    ? new Date(run.created * 1000).toLocaleString() + ' (' + ago(run.created) + ')'
     : null);
 }
 
