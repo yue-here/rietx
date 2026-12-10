@@ -5732,7 +5732,7 @@ class Refinement:
             # either silently would lose refinement state without a trace.  A
             # path the model no longer has (a phase was removed) has vanished.
             # A path it still has was *declined*: tied or locked by a later
-            # edit, or λ beside a free cell (``ParameterTable._cell_is_free``).
+            # edit, or λ with no held cell to pin it (``ParameterTable.wavelength_pin``).
             # Calling the second kind vanished told a caller that λ did not
             # exist (WP-2357), so each is said as what it is.
             known = {e.path for e in table.entries}
