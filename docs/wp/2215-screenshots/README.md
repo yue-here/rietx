@@ -21,3 +21,24 @@ was opened by a real click or key press. Retaken the same day after the review, 
 page's own fonts loaded before each shot: Instrument Sans for words, IBM Plex Mono for keys
 and code, and IBM Plex Sans for the Greek in New project's `Cu Kα1/Kα2`. The panes are empty because their contents are
 the later pieces' work (WP-2214, R2 to R4).
+
+## No open question
+
+This page asks nothing. [WP-2215](../2215-the-frame.md) is closed, and its handover log says what the pictures were for.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `next-console`<br><img src="next-console-light.png" width="420"> | <img src="next-console-dark.png" width="420"> |
+| `next-filemenu`<br><img src="next-filemenu-light.png" width="420"> | <img src="next-filemenu-dark.png" width="420"> |
+| `next-keys`<br><img src="next-keys-light.png" width="420"> | <img src="next-keys-dark.png" width="420"> |
+| `next-main`<br><img src="next-main-light.png" width="420"> | <img src="next-main-dark.png" width="420"> |
+| `next-newproject`<br><img src="next-newproject-light.png" width="420"> | <img src="next-newproject-dark.png" width="420"> |
+| `next-palette`<br><img src="next-palette-light.png" width="420"> | <img src="next-palette-dark.png" width="420"> |
+| `next-settings`<br><img src="next-settings-light.png" width="420"> | <img src="next-settings-dark.png" width="420"> |
+| `next-start`<br><img src="next-start-light.png" width="420"> | <img src="next-start-dark.png" width="420"> |
+| `next-wfmenu`<br><img src="next-wfmenu-light.png" width="420"> | <img src="next-wfmenu-dark.png" width="420"> |
+
+</details>

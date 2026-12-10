@@ -912,9 +912,16 @@ class RefinementPlan:
 
     @classmethod
     def profile_only(cls) -> "RefinementPlan":
-        """Le Bail-style plan: no structural parameters exist to free."""
+        """Cell and profile with no structural parameter: the Le Bail plan.
+
+        The first stage frees each phase's scale beside the background.
+        In Rietveld mode the scale carries every peak's height, so the
+        profile cannot be refined without it (ruled by the maintainer,
+        2026-12-07, WP-2320).  Le Bail and Pawley force-fix the scale
+        (``refine.mode_fixed_path``), so the runner drops it there and those
+        fits are unchanged.  The stage keeps its name for that reason."""
         return cls(stages=[
-            Stage("bkg", ["instrument.background.*"]),
+            Stage("bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
             Stage("cell", ["phases.*.cell.*"]),
             Stage("profile_w", ["instrument.profile.w"]),
@@ -1212,8 +1219,10 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
-            "Background, zero shift, lattice parameters and widths only. In "
-            "Le Bail mode, the plan extracts the per-hkl intensities by "
+            "Background, zero shift, lattice parameters and widths. Every "
+            "structural parameter stays fixed. In Rietveld mode the first "
+            "stage also refines each phase's scale. In Le Bail mode, the "
+            "plan extracts the per-hkl intensities by "
             "iterated partitioning instead of computing them from a "
             "structure."),
         modes=("lebail", "rietveld"),
@@ -2786,23 +2795,32 @@ def _correlation_findings(corr, free: list[str], threshold: float
     ``_top_diagnostics`` (WP-2028 task 7): every pair above ``threshold`` is a
     correlation, and one at or above ``FLAT_DIRECTION_RHO`` is a flat
     direction as well.
+
+    The pairs are thresholded as one mask over the upper triangle (WP-2356);
+    ``np.nonzero`` returns them row-major, the (i, j) order a double loop
+    appends in, and a ``nan`` pair fails both comparisons.
     """
+    import numpy as np
+
+    n = len(free)
+    corr = np.asarray(corr)
     high: list[GuardFinding] = []
     flat: list[GuardFinding] = []
-    for i in range(len(free)):
-        for j in range(i + 1, len(free)):
-            if abs(corr[i, j]) > threshold:
-                high.append(GuardFinding.correlation(free[i], free[j], corr[i, j]))
-                # |ρ| = 1.000 is a rank statement, not a strong
-                # correlation, and saying so in the same vocabulary as
-                # ρ = 0.96 undersells it.  Reported *beside* the
-                # correlation rather than instead of it: the
-                # series code-count precedent (WP-1110), where the
-                # sharper finding rides alongside the ones it sharpens,
-                # so no existing consumer loses a row it counts on.
-                if abs(corr[i, j]) >= FLAT_DIRECTION_RHO:
-                    flat.append(GuardFinding.flat_direction(
-                        free[i], free[j], corr[i, j]))
+    if n < 2:
+        return high, flat
+    with np.errstate(invalid="ignore"):
+        over = np.triu(np.abs(corr[:n, :n]) > threshold, 1)
+    for i, j in zip(*(idx.tolist() for idx in np.nonzero(over)), strict=True):
+        rho = corr[i, j]
+        high.append(GuardFinding.correlation(free[i], free[j], rho))
+        # |ρ| = 1.000 is a rank statement, not a strong correlation, and
+        # saying so in the same vocabulary as ρ = 0.96 undersells it.
+        # Reported *beside* the correlation rather than instead of it: the
+        # series code-count precedent (WP-1110), where the sharper finding
+        # rides alongside the ones it sharpens, so no existing consumer loses
+        # a row it counts on.
+        if abs(rho) >= FLAT_DIRECTION_RHO:
+            flat.append(GuardFinding.flat_direction(free[i], free[j], rho))
     return high, flat
 
 

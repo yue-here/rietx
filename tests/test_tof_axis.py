@@ -35,6 +35,7 @@ import rietx as rx
 from rietx import read_gsas2_instprm
 from rietx.io.formats.gsas import gsas_banks
 from rietx.io.instrument_tof import read_gsas_tof_iparm
+from rietx.model.profiles.tof import tof_gamma
 from rietx.schemas.instrument import ProfileTOF, TOFSource
 from rietx.schemas.pattern import PatternData, require_two_theta
 
@@ -1149,12 +1150,72 @@ def test_a_nonzero_difb_round_trips(tmp_path):
         "drop it with nothing said")
 
 
-def test_a_gsas_ii_width_term_this_package_has_no_slot_for_is_refused_at_drift(tmp_path):
-    """Dropped at 0, refused away from it — the ``read_gsas_prm`` rule."""
-    p = tmp_path / "betaq.instprm"
-    p.write_text(INSTPRM.replace("beta-q:0.0", "beta-q:0.31"), encoding="utf-8")
-    with pytest.raises(ValueError, match="beta-q is 0.31"):
+@pytest.mark.parametrize("key, law", [
+    ("beta-q", r"beta-q/d² to β.*no 1/d² term"),
+    ("sig-q", r"sig-q·d to σ².*no term in d"),
+])
+def test_a_gsas_ii_width_term_this_package_has_no_slot_for_is_refused_at_drift(
+        tmp_path, key, law):
+    """Dropped at 0, refused away from it — the ``read_gsas_prm`` rule.
+
+    The refusal names the law measured against GSAS-II's simulation (WP-2331,
+    ``docs/wp/2331-measure/``) and the bank-profile term it would need.
+    """
+    p = tmp_path / "q.instprm"
+    p.write_text(INSTPRM.replace(f"{key}:0.0", f"{key}:0.31"), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{key} is 0.31: GSAS-II adds {law}"):
         read_gsas2_instprm(str(p))
+
+
+#: GSAS-II 5.8.4's own reflection list for one key alone at 10, on the WP-2331
+#: harness bank (``docs/wp/2331-measure/``, ``g2sim.py``): (d in Å, γ in µs) at
+#: the shortest, a middle and the longest d.  GSAS-II's γ also carries its
+#: phase's size term at 10⁶ µm, under 8.7e-6 µs, which no key sets.
+GSAS2_GAMMA_AT_10 = {
+    "Z": [(0.9070837618, 10.00000082), (1.253316327, 10.00000157),
+          (2.939287326, 10.00000864)],
+    "X": [(0.9070837618, 9.070838441), (1.253316327, 12.53316484),
+          (2.939287326, 29.3928819)],
+    "Y": [(0.9070837618, 8.228010332), (1.253316327, 15.70801972),
+          (2.939287326, 86.39410848)],
+}
+
+
+@pytest.mark.parametrize("key, field", [("Z", "gam0"), ("X", "gam1"), ("Y", "gam2")])
+def test_a_lorentzian_instprm_term_reads_as_the_width_gsas_ii_computes(
+        tmp_path, key, field):
+    """``Z``, ``X``, ``Y`` are read as ``gam0``, ``gam1``, ``gam2``, and the
+    width the bank profile computes from them is GSAS-II's own (WP-2331).
+
+    The reference is GSAS-II's reflection list, never its documentation,
+    which gives these keys no law.  The tolerance is GSAS-II's own size term.
+    """
+    p = tmp_path / "xyz.instprm"
+    p.write_text(INSTPRM.replace(f"\n{key}:0.0", f"\n{key}:10.0"), encoding="utf-8")
+    notes = []
+    profile = read_gsas2_instprm(str(p), diagnostics=notes).source.profile_tof
+    assert getattr(profile, field).value == 10.0
+    assert not getattr(profile, field).vary
+    d, gsas2 = np.array(GSAS2_GAMMA_AT_10[key]).T
+    ours = tof_gamma(d, profile.gam0.value, profile.gam1.value, profile.gam2.value)
+    assert np.max(np.abs(ours - gsas2)) < 1e-5
+    (read,) = [n for n in notes if n.code == "GSAS2_INSTPRM_LORENTZ_READ"]
+    assert read.where == [key]
+    assert f"{key} = 10.0 read as ProfileTOF.{field}" in read.message
+    assert "0.33 % of peak height" in read.message
+    (dropped,) = [n for n in notes if n.code == "GSAS2_INSTPRM_FIELD_DROPPED"]
+    assert key not in dropped.where
+
+
+def test_lorentzian_keys_at_zero_are_read_without_a_note(tmp_path):
+    """A file at ``Z = X = Y = 0`` reads the profile it read before, and says
+    nothing about the keys: a zero γ is the default."""
+    p = tmp_path / "zero.instprm"
+    p.write_text(INSTPRM, encoding="utf-8")
+    notes = []
+    profile = read_gsas2_instprm(str(p), diagnostics=notes).source.profile_tof
+    assert (profile.gam0.value, profile.gam1.value, profile.gam2.value) == (0.0, 0.0, 0.0)
+    assert not [n for n in notes if n.code == "GSAS2_INSTPRM_LORENTZ_READ"]
 
 
 def test_the_type_line_decides_the_arm(tmp_path):

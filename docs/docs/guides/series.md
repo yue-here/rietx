@@ -109,6 +109,26 @@ They count the noise in each pattern and leave out the calibration's own error, 
 Here the standard pins the zero shift and the profile well, so the lattice parameters still land within 2 esd.
 A calibration error moves every pattern's lattice parameter by the same fraction, so a trend along the series is better measured than its absolute level.
 
+Declare the held parameters and each pattern says whether its data agree with them.
+The declaration changes no value.
+
+```{literalinclude} ../../../examples/guides/series.py
+:language: python
+:start-after: "# guide: held start"
+:end-before: "# guide: held end"
+```
+
+```text
+[-1.2, -1.28, 1.1, 1.35, -0.18, -2.03, -1.74]
+```
+
+`SeriesEntry.held_shift_over_esd` is how many esds each pattern's data would move the held zero shift if it were freed.
+The scatter about zero grows as the square root of χ²_red, which is near 1 here.
+Each value is within about one unit of zero, so the data agree with the calibration on every pattern.
+Far beyond that scatter, with one sign on every pattern, the data want the held value moved.
+That is a calibration that no longer fits, or another misfit the held parameter can imitate, so check the fit before freeing it.
+The theory is in [Estimation § A held parameter along a series](../theory/estimation.md#a-held-parameter-along-a-series).
+
 A pattern that did not refine the parameter has no point in the trajectory, so `len(a)` can be shorter than the series.
 `series.plot("phases.0.cell.a")` draws the trajectory with its esds, and `series.write_csv("ramp.csv")` writes every parameter, one row per pattern.
 

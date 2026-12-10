@@ -438,6 +438,9 @@ accuracy on the absolute.
 `result.microstructure` reads each of a phase's four sample-broadening
 coefficients as the quantity behind it (a **coherent domain size** in Å from the two 1/cosθ terms, a dimensionless Δd/d from the two tanθ terms), with an esd, or a named reason there is none (`MicrostructureTerm.unavailable`:
 `at_zero`, `no_wavelength`, `not_measured`).
+A width within 1.645 esds of zero carries a one-sided 95 % bound,
+`MicrostructureTerm.lower` (size) or `.upper` (strain): quote that, never
+its `value ± esd`.
 
 **A domain size is not a particle size.** `Phase.particle_radius_um` is a
 different quantity for a different correction, the absorption path through a

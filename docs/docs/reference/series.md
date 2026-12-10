@@ -1,6 +1,6 @@
 # Sequential refinement
 
-This page gives the calls that fit a series of patterns one after another, their arguments, what crosses between patterns, the `SeriesResult` and its trajectories, the checks against a trend the chain made, and events and cancellation.
+This page gives the calls that fit patterns one after another, their arguments, what crosses between patterns, the `SeriesResult` and its trajectories, the checks against a trend the chain made, and events and cancellation.
 
 A series is N separate refinements in order, each starting from the answer of the one before.
 A joint fit is one refinement whose residual stacks several patterns, and the patterns share the parameters that describe the specimen ([Joint refinement](joint.md)).
@@ -51,7 +51,7 @@ The runner keeps more after a fit:
 | `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
 | `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, in series order; a pattern that failed has none, so these can be shorter than the patterns |
-| `SequentialRefinement.structure`, `SequentialRefinement.instrument` | the package's own deep copies of the models you passed, so a fit does not move your originals |
+| `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
 
 `SequentialRefinement.forward_` lets an `events=` callback judge the forward trajectory when the first event stamped `series_pass="backward"` arrives.
 It carries every diagnostic of the forward chain and none from the comparison of the two chains, and it is not rewritten when the run finishes.
@@ -177,7 +177,7 @@ result = series.fit(patterns, constrain=constrain)
 ```
 
 Each pattern has its own parameter table, and `tie_equal` resolves its globs against the live one.
-Declaring the constraint again on each pattern makes it mean the same thing on all of them.
+Declared again on each pattern, the constraint means the same thing on all of them.
 So the function runs once per fit, and a pattern can be fitted several times: every attempt of the restart ladder calls it, and so does each cold refit `verify_steps` runs.
 A raise inside it ends the series, as a raise in `prepare` does.
 
@@ -250,10 +250,11 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
+| `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 
-`SeriesEntry.value` and `SeriesEntry.stderr` look a path up in the entry's parameters and return `None` when it is absent.
+`SeriesEntry.value` and `SeriesEntry.stderr` look a path up in the entry's parameters, `None` when it is absent.
 
 `SeriesEntry.rung` and `SeriesEntry.reseeded` answer different questions.
 `rung` says where the numbers came from, and the first pattern of a chain is always `"cold"` because it has no predecessor.
@@ -305,7 +306,7 @@ The gap is a real thing, such as a phase not yet in the model or a stage that di
 
 `SeriesResult.qpa_trajectory` gives a phase's weight fraction as a percentage, as a `QPATrajectory`.
 Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajectory.value`, `QPATrajectory.stderr`, `QPATrajectory.labels` and `QPATrajectory.positions` read as a `Trajectory`'s.
-`QPATrajectory.unmeasured` lists, per point, the phases that pattern quoted no fraction for, and `QPATrajectory.basis_changes` says whether the points are fractions of different sets of phases, as when a reflection crosses the range edge part-way through the series (WP-1958).
+`QPATrajectory.unmeasured` lists, per point, the phases that pattern quoted no fraction for, and `QPATrajectory.basis_changes` says whether the points are fractions of different sets of phases, as when a reflection crosses the range edge part-way through the series.
 `SeriesResult.agreement_trajectory` gives a phase's structure agreement index, with `metric="r_bragg"` (the default) or `"r_f"`.
 `SeriesResult.agreement_phases` lists the phases that carry one.
 A phase can carry an agreement index without a weight fraction, because a weight fraction needs Z and a molar mass and an R index does not.
@@ -375,7 +376,7 @@ A series with no coordinate has the `x_label` `"index"`, which is such a name.
 
 A neutron ramp through T<sub>N</sub> grows a moment from nothing.
 The magnetic model is stated once (`Atom.moment` and `Phase.magnetic_symmetry`, [Moments](magnetic.md#moments)), and the chain refines it on every pattern.
-The magnetic intensity |F<sub>m</sub>|² is proportional to m², so a moment the data cannot see is a flat direction of the least-squares problem and the fit leaves it near zero.
+The magnetic intensity |F<sub>m</sub>|² is proportional to m², so a moment the data cannot see is a flat direction and the fit leaves it near zero.
 The report of that is "the data does not support a moment here", and never a small measured moment such as 0.02(1) μ<sub>B</sub>.
 
 Each entry carries the evidence beside the value.
@@ -520,7 +521,7 @@ The refits are separate `Refinement` runs writing their own `<label>.verify` his
 `verify_steps` takes a count; `True` is refused, and so is a negative number.
 
 It is off by default.
-A cold fit runs the full staged plan from the starting models, and k pairs run up to 2k of them, once per pattern, since two pairs sharing a pattern share its refit.
+A cold fit runs the full staged plan from the starting models, and k pairs run up to 2k of them, since two pairs sharing a pattern share its refit.
 On a 68-pattern thermal ramp with four steps over four patterns, the chain took 11.6-12.0 s and the chain with the check 12.1-12.2 s, 5 % more.
 The time scales with the patterns refitted, not with the series length.
 
@@ -558,7 +559,7 @@ It is the only check that separates a measured trajectory from an ordering artef
 On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
 A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
 
-`SeriesResult.backward` is the reverse chain's own `SeriesResult`, and `SequentialRefinement.backward_` is the same object.
+`SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
 Its `backward`, `direction_gaps` and `provenance` are `None`, its `steps` are never re-measured cold, and its `diagnostics` hold only the moment diagnostics.
 
 `direction_gaps` is `None` when the comparison did not run.
@@ -567,8 +568,7 @@ When it ran on less than the series, [`SEQUENTIAL_PATH_CHECK_INCOMPLETE`](diagno
 A backward chain's own failures are on `result.backward.failures`.
 Its raise under `on_error="raise"` keeps the forward chain, on `SequentialRefinement.result_` and on the exception as `series_result`.
 
-`SeriesResult.n_iterations` counts the chain the result reports, the forward one under `direction="both"`.
-The backward chain is a second complete set of fits, and `result.backward.n_iterations` counts it.
+Under `direction="both"`, `SeriesResult.n_iterations` counts the forward chain and `result.backward.n_iterations` the backward one.
 
 ## Events, history and cancellation
 
