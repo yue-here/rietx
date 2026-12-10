@@ -817,10 +817,6 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
     values: list[int] = []
     for k, raw in enumerate(lines[i + 1:i + 1 + nrec], start=1):
         line = raw.rstrip()
-        # the ESD record's column rule, at the ESD record's width (WP-2353)
-        _refuse_out_of_columns(line, TIME_MAP_FIELD_CHARS, p,
-                               f"record {k} of the TIME_MAP {want} table",
-                               "A TIME_MAP table holds one integer to each")
         for start in range(0, len(line), TIME_MAP_FIELD_CHARS):
             field = line[start:start + TIME_MAP_FIELD_CHARS].strip()
             if field:
@@ -832,6 +828,12 @@ def _time_map_axis(lines: list[str], bank_line: str, n: int,
                         f"where a clock tick was expected — the table is not "
                         f"the {TIME_MAP_FIELD_CHARS}-character integer format "
                         f"a TIME_MAP record is written in") from None
+        # the ESD record's column rule, at the ESD record's width (WP-2353);
+        # after the fields parse, so a record that is not a table keeps the
+        # message above
+        _refuse_out_of_columns(line, TIME_MAP_FIELD_CHARS, p,
+                               f"record {k} of the TIME_MAP {want} table",
+                               "A TIME_MAP table holds one integer to each")
     if len(values) != nval or nval % 3 != 1:
         raise ValueError(
             f"{p.name}: the TIME_MAP {want} record declares {nval} values in "
@@ -1086,9 +1088,6 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
     out: list[float] = []
     for lineno, raw in enumerate(body, start=1):
         line = raw.rstrip()
-        _refuse_out_of_columns(line, ESD_FIELD_CHARS, p,
-                               f"data record {lineno} of the ESD bank",
-                               "An ESD bank holds one value to each")
         for start in range(0, len(line), ESD_FIELD_CHARS):
             field = line[start:start + ESD_FIELD_CHARS].strip()
             if not field:
@@ -1102,6 +1101,11 @@ def _esd_fields(body: list[str], p: Path) -> list[float]:
                     f"ESD bank hold {field!r}, which is not a number — the "
                     f"record is not the {ESD_FIELD_CHARS}-character fixed "
                     "format an ESD bank is written in") from None
+        # after the fields parse, as `fullprof_ins8._row` orders it, so a
+        # record that is not numbers keeps the message above
+        _refuse_out_of_columns(line, ESD_FIELD_CHARS, p,
+                               f"data record {lineno} of the ESD bank",
+                               "An ESD bank holds one value to each")
     return out
 
 
@@ -1119,7 +1123,7 @@ def _refuse_out_of_columns(line: str, width: int, p: Path, where: str,
     raise ValueError(
         f"{p.name}: characters {bad.start + 1}-{bad.end} of {where} hold "
         f"{bad.token!r}. That value crosses the column boundary after "
-        f"character {bad.boundary} and ends inside the next field. Read by "
+        f"character {bad.boundary} and ends inside a later field. Read by "
         f"column it is {' and '.join(bad.by_column)}. Read by whitespace it "
         f"is {bad.token}. {layout} {width}-character field, so the file is "
         f"refused.")

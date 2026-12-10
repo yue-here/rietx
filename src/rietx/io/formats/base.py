@@ -797,8 +797,8 @@ class ColumnOverrun:
 
     ``start`` and ``end`` are the token's 0-based span, end exclusive;
     ``boundary`` is the first field boundary it crosses, as a character
-    count; ``by_column`` is what each field the token touches reads as, read
-    by column and stripped.
+    count; ``by_column`` is the token's characters in each field it touches,
+    which is how a column read splits it.
     """
 
     start: int
@@ -831,7 +831,8 @@ def out_of_columns(text: str, width: int) -> ColumnOverrun | None:
             fields = range(first // width, (last - 1) // width + 1)
             return ColumnOverrun(
                 first, last, token.group(), (first // width + 1) * width,
-                tuple(text[i * width:(i + 1) * width].strip() for i in fields))
+                tuple(text[max(i * width, first):min((i + 1) * width, last)]
+                      for i in fields))
     return None
 
 
