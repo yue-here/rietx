@@ -42,11 +42,9 @@ A formula sets a volume ceiling:
 ```text
 volume ceiling 1153 Å³
 1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-   caveats: fom_panel_disagrees
 2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-   caveats: engines_disagree, fom_panel_disagrees
-3. trigonal  a 9.375  c 6.902  V 525 Å³  Z 1.14  indexed 118/130  Pawley Rwp 0.323  low
-   caveats: engines_disagree, fom_panel_disagrees
+row 1 found by dichotomy, svd, trial_error
+   caveats: fom_panel_disagrees
 best_or_none: None
 ```
 
@@ -60,7 +58,9 @@ So this search runs to the end: `preset="full"` removes the whole-run ceiling, a
 
 The first two rows are one lattice.
 A hexagonal and a trigonal P lattice have the same shape, so the search reports it once for each system.
-The third row is the same cell with c 0.2 % longer.
+The rows below them hold near-copies of this cell, each moved by under 0.2 %, and larger cells.
+Which near-copies the engines return, and in what order, changes with the linear-algebra library numpy uses, so the rows past the second differ between macOS and Linux.
+Refer to a candidate by its cell and caveats, never by its row number.
 
 `Z` is `CellCandidate.formula_units`, the number of formula units the formula's volume estimate fits into the cell.
 The true cell holds two and reads 1.14.
@@ -84,7 +84,8 @@ It says some search engine did not find this lattice, and the first row, which a
 
 `fom_panel_disagrees` refutes, and every candidate in the run carries it.
 It says the figures of merit, the numbers that score how well a cell matches the peak list, put different candidates first.
-For each member, print its value for the first row, its best value over all twelve rows, and the rows that hold that best:
+For each member, print its value for the first row and whether any other candidate scores higher.
+Then print the candidates that lead two of the members:
 
 ```{literalinclude} ../../../examples/guides/indexing.py
 :language: python
@@ -94,32 +95,30 @@ For each member, print its value for the first row, its best value over all twel
 
 <!-- output of examples/guides/indexing.py -->
 ```text
-m20                         row 1  18.646  best  32.507  at rows [9, 10]
-f_n                         row 1  23.514  best  38.746  at rows [9, 10]
-indexed_fraction            row 1   0.969  best   0.977  at rows [11, 12]
-indexed_intensity_fraction  row 1   0.993  best   0.993  at rows [1, 2]
-predicted_seen_fraction     row 1   0.651  best   0.651  at rows [1, 2]
-m_rev                       row 1   8.272  best  10.093  at rows [3]
-m_sym                       row 1  95.577  best 240.751  at rows [10]
-9. trigonal a 9.381  c 6.888  V 525 Å³  found by trial_error
+m20                         row 1  18.646  trails
+f_n                         row 1  23.514  trails
+indexed_fraction            row 1   0.969  trails
+indexed_intensity_fraction  row 1   0.993  leads
+predicted_seen_fraction     row 1   0.651  leads
+m_rev                       row 1   8.272  trails
+m_sym                       row 1  95.577  trails
+m20 leads with a cell of 1.0 times row 1's volume, found by trial_error
    caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated
-11. trigonal a 9.383  c 13.777  V 1050 Å³  found by dichotomy, trial_error
+indexed_fraction leads with a cell of 2.0 times row 1's volume, found by dichotomy, trial_error
    caveats: engines_disagree, geometric_ambiguity, fom_panel_disagrees, not_validated, supercell_refuted
 ```
 
-The members put four different lattices first.
 Two members prefer the first lattice.
-`m20`, `f_n` and `m_sym` prefer the lattice of rows 9 and 10, a cell within 0.1 % of the first that one engine found.
-`m_rev` prefers row 3, the first cell with c 0.2 % longer.
+`m20`, `f_n`, `m_rev` and `m_sym` prefer near-copies of it, cells within 0.2 % of the first that fewer engines found.
 These four members read only the 20 lowest-angle lines.
-`indexed_fraction` prefers rows 11 and 12, the first cell with c doubled.
+`indexed_fraction` prefers the first cell with c doubled.
 A cell twice the volume predicts more lines, so it can index a larger share of the observed ones.
 Its `supercell_refuted` caveat says the extra lines it predicts are seen no more often than chance.
 [The figure-of-merit panel](../reference/indexing.md#the-figure-of-merit-panel) gives what each member asks and what it cannot see.
 
 The validation fits hold each candidate's cell fixed, and they side with the first cell.
-The third row's fit reaches Rwp 0.323 against the first's 0.183.
-Rows 9 and 11 have no validation fit, and their `not_validated` caveat says so.
+Every other lattice with a validation fit reaches a higher Rwp than the first's 0.183.
+The two leaders printed above have no validation fit, and their `not_validated` caveat says so.
 
 So the caveat records rivals that are the first cell moved by under 0.2 %, or the first cell doubled with its extra lines refuted.
 Taking a cell the gate did not pass is your decision.

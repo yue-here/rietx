@@ -30,30 +30,32 @@ result = rx.index_pattern(peaks, data=data, instrument=lab, spec=spec,
                           formula="Ca5(PO4)3F", preset="full")
 
 print(f"volume ceiling {spec.max_volume:.0f} Å³")
-for rank, cand in enumerate(result.candidates[:3], start=1):
+for rank, cand in enumerate(result.candidates[:2], start=1):
     a, _, c = cand.cell[:3]
     print(f"{rank}. {cand.system:<9} a {a:.3f}  c {c:.3f}  V {cand.volume:.0f} Å³  "
           f"Z {cand.formula_units:.2f}  indexed {cand.n_indexed}/{cand.n_lines}  "
           f"Pawley Rwp {cand.pawley.rwp:.3f}  {cand.confidence}")
-    print(f"   caveats: {', '.join(cand.confidence_caveats)}")
+first = result.candidates[0]
+print(f"row 1 found by {', '.join(first.found_by)}")
+print(f"   caveats: {', '.join(first.confidence_caveats)}")
 print("best_or_none:", result.best_or_none())
 # guide: search end
 
 # guide: panel start
-for i, member in enumerate(result.candidates[0].fom):
+leaders = {}
+for i, member in enumerate(first.fom):
     values = [cand.fom[i].value for cand in result.candidates]
-    leaders = [rank for rank, value in enumerate(values, start=1) if value == max(values)]
-    print(f"{member.name:<27} row 1 {values[0]:7.3f}  best {max(values):7.3f}  at rows {leaders}")
-for rank in (9, 11):
-    cand = result.candidates[rank - 1]
-    a, _, c = cand.cell[:3]
-    print(f"{rank}. {cand.system} a {a:.3f}  c {c:.3f}  V {cand.volume:.0f} Å³  "
+    leaders[member.name] = result.candidates[values.index(max(values))]
+    verdict = "leads" if values[0] == max(values) else "trails"
+    print(f"{member.name:<27} row 1 {values[0]:7.3f}  {verdict}")
+for name in ("m20", "indexed_fraction"):
+    cand = leaders[name]
+    print(f"{name} leads with a cell of {cand.volume / first.volume:.1f} times row 1's volume, "
           f"found by {', '.join(cand.found_by)}")
     print(f"   caveats: {', '.join(cand.confidence_caveats)}")
 # guide: panel end
 
 # guide: pawley start
-first = result.candidates[0]
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 instrument.background = rx.BackgroundChebyshev.with_terms(6)
 fit = rx.Refinement(structure_from_candidate(first), instrument).fit(
@@ -91,14 +93,24 @@ assert [round(t) for t in lead.tested_two_theta] == [68, 103]
 ambiguous = next(d for d in screen.diagnostics if d.code == "EXTINCTION_SYMBOL_AMBIGUOUS")
 assert "decisive is 19.3" in ambiguous.message
 assert f"{first.formula_units / 2:.2f}" == "0.57"
-third, ninth, eleventh = (result.candidates[r - 1] for r in (3, 9, 11))
-assert f"{(third.cell[2] / first.cell[2] - 1) * 100:.1f}" == "0.2"
-assert third.cell[2] / first.cell[2] - 1 < 0.002
-assert len(result.candidates) == 12
-assert all(abs(ninth.cell[k] / first.cell[k] - 1) < 1e-3 for k in range(3))
-assert round(eleventh.volume / first.volume, 1) == 2.0
-assert first.pawley is not None and third.pawley is not None
-assert ninth.pawley is None and eleventh.pawley is None
+# Past row 2 the list is not the same on every machine: which near-copies of
+# the first cell the engines return, and their order, move with the BLAS
+# library's rounding (Accelerate on macOS, OpenBLAS on Linux).  So the page
+# names candidates by what they are, and these pin only what holds on both.
+same_lattice = [c for c in result.candidates
+                if all(abs(c.cell[k] / first.cell[k] - 1) < 1e-6 for k in range(3))]
+rivals = [c for c in result.candidates if c not in same_lattice]
+doubled = leaders["indexed_fraction"]
+assert abs(doubled.cell[2] / first.cell[2] - 2) < 0.01
+assert abs(doubled.cell[0] / first.cell[0] - 1) < 0.002
+assert "supercell_refuted" in doubled.confidence_caveats
+for name in ("m20", "f_n", "m_rev", "m_sym"):
+    leader = leaders[name]
+    assert leader in rivals
+    assert all(abs(leader.cell[k] / first.cell[k] - 1) < 0.002 for k in range(3)), name
+    assert len(leader.found_by) < 3, name
+assert all(c.pawley.rwp > first.pawley.rwp for c in rivals if c.pawley is not None)
+assert leaders["m20"].pawley is None and doubled.pawley is None
 assert rx.indexing.SEARCH_PRESETS["quick"] == 120.0
 assert all(result.search_complete.values())
 assert lead.conditions == ["00l: l = 2n"]

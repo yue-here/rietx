@@ -406,6 +406,18 @@ to the held cell alone, where plan and background differ too; a literal class sy
 The fifth, the search's output moving under parallel load, was left to the author and is fixed
 here by `preset="full"` and `budget_seconds=600` (above).
 
+*CI fix, same day.* The `[indexing]` case failed on CI's Linux py3.14 leg: rows 1-2, the
+Pawley fit and the screen matched, but from row 3 on the list held other near-copies of the
+cell in another order (row 3 a 16.239 × 3.962 Å cell). The tail moves with the BLAS library,
+not with Python: the page's output came back byte for byte on darwin/arm64 under 3.12 and 3.14
+with Accelerate, and an OpenBLAS numpy/scipy build on the same Mac (the `macosx_12_0` wheels)
+reproduced CI's m20 leader (39.948) and lost the c-long trigonal row. So the page now prints
+rows 1-2, row 1's engines, each panel member's row-1 value with whether it leads, and the m20
+and `indexed_fraction` leaders by volume ratio, engines and caveats; the asserts pin what holds
+under both libraries (each trailing member led by a cell within 0.2 % that fewer engines found,
+or the c-doubled cell; every other validated lattice above Rwp 0.183). Both builds print the
+same output.
+
 Next: (1) the three findings the 9th session declined stay open for the maintainer (Notes by
 task, Retirement). (2) Whether the 240 unlinked old headings deserve rows is open, as the 13th
 session's entry says. Nothing else is left in this WP's checklist, so it can close once the
