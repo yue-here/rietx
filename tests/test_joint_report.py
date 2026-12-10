@@ -15,6 +15,7 @@ import pytest
 
 from rietx import Declaration, JointRefinement, Refinement, Stage, runs
 from rietx.history.events import as_event_stream, read_events
+from rietx.joint import _joint_fixed_literals, _joint_site_globs
 from rietx.model.forward import WINDOW_MIN_DEG
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
@@ -537,6 +538,32 @@ def test_a_scoped_site_glob_is_answered_as_the_glob_addresses_it(two_patterns):
     assert "matches no parameter" in found.message
     assert found.suggestion == ("Free phases.0.atoms.1.dof.* "
                                 "(phases.0.atoms.1.dof.0) instead.")
+
+
+def test_a_scoped_fix_follows_the_rows_it_frees(two_patterns):
+    """The site's own path is shared, its ``dof`` rows per pattern: the fix
+    keeps the glob's scope, since a bare one would free every pattern's."""
+    structure, instruments = perturbed_inputs()
+    ref = JointRefinement(structure, instruments, declare=Declaration(
+        per_pattern=["phases.*.atoms.*.dof.*"]))
+    (found,) = _joint_site_globs(
+        [Stage("only", ["pattern.1.phases.0.atoms.1.?"])], ref.mtable)
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
+                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+
+
+def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
+    """A row the caller tied onto a variable moves when a stage names it
+    (``set_vary`` frees the variable), so neither plan read reports it, as a
+    single fit spares ``Refinement._ties``."""
+    structure, instruments = perturbed_inputs()
+    ref = JointRefinement(structure, instruments)
+    ref.add_variable("b", 0.5)
+    ref.tie("phases.0.atoms.1.biso", "vars.b")
+    for glob in ("phases.0.atoms.1.bis?", "phases.0.atoms.1.biso"):
+        stages = [Stage("only", [glob])]
+        assert not (_joint_site_globs(stages, ref.mtable)
+                    + _joint_fixed_literals(stages, ref.mtable))
 
 
 def test_a_joint_site_glob_that_frees_its_site_stays_silent(two_patterns):

@@ -4847,6 +4847,15 @@ def _row_name(mtable, h: int, table, path: str) -> str:
             else mtable.row_path(h, table.entries[i]))
 
 
+def _caller_constraints(mtable, h: int) -> set[str]:
+    """Pattern ``h``'s bare paths a caller's constraint sets: a parametric
+    equation's target (WP-1325) or a tie's (WP-2103).  The plan reads spare
+    them as a single fit spares ``Refinement._ties``, since a stage naming
+    one frees what it follows (``MultiParameterTable._parametric_reached``)."""
+    ties = {mtable._unscope(h, t) for t in mtable.user_ties}
+    return mtable.parametric_targets(h) | (ties - {None})
+
+
 def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
     """``STAGE_PATH_NOT_FREE`` for a joint plan (#803, WP-1341).
 
@@ -4870,7 +4879,7 @@ def _joint_fixed_literals(stages, mtable) -> list[Diagnostic]:
     found: dict[str, tuple[Diagnostic, list[int]]] = {}
     for h, table in enumerate(mtable.tables):
         for d in _fixed_literal_diagnostics(
-                stages, table, mtable.parametric_targets(h),
+                stages, table, _caller_constraints(mtable, h),
                 canonical=lambda p, h=h, t=table: _row_name(mtable, h, t, p)):
             key = d.where[0]
             if key in found:
@@ -4919,7 +4928,7 @@ def _joint_site_globs(stages, mtable) -> list[Diagnostic]:
                    if addresses(g, h) and g not in missed.get(h, [])])
                for stage, missed in zip(stages, unreached, strict=True)]
         for d in _site_glob_diagnostics(
-                own, table, mtable.parametric_targets(h),
+                own, table, _caller_constraints(mtable, h),
                 canonical=lambda p, h=h, t=table: _row_name(mtable, h, t, p)):
             key = d.where[0]
             if key in found:

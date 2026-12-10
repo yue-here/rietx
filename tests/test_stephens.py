@@ -736,10 +736,11 @@ def test_a_pawley_fit_holds_the_cone_under_lm():
 
 
 def test_a_block_that_starts_outside_the_cone_fires_the_guard_under_lm():
-    """The LM driver keeps a feasible start feasible and never restores an
-    infeasible one (``least_squares.strain_cone_inequalities``), so a block
-    the caller starts outside the cone reaches the answer outside it, and the
-    guard fires under the default driver too (WP-2028).  The texts say so."""
+    """The LM driver holds no cone for a block that starts a stage outside it
+    (``least_squares.strain_cone_inequalities`` skips it), so the guard can
+    fire under the default driver too (WP-2028), and the texts say so.  The
+    block is held here, so the test pins the finding and its words, not where
+    a freed block would land."""
     truth, inst = _injection_state(_brucite_coef(600.0))
     data = _synthetic(truth, inst)
     bad = _brucite_coef(600.0)

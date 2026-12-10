@@ -10605,6 +10605,14 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
             return path
         return glob[: len(glob) - len(bare(glob))] + path
 
+    def spell_prefix(prefix: str, glob: str) -> str:
+        # a fix's glob is per pattern when the rows it frees are, whatever
+        # the site's own path reads as (per_pattern=["…dof.*"] splits them)
+        first = next((e.path for e in entries if e.path.startswith(prefix)), None)
+        if first is None:
+            return prefix
+        return spell(first, glob)[: -len(first)] + prefix
+
     def bare(glob: str) -> str:
         # the site a joint fit's scoped glob names, read past its scope
         if canonical is not None and glob.startswith("pattern.") and glob.count(".") >= 2:
@@ -10664,8 +10672,8 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
                          for e in entries)
             why = (f" Phase {ip}'s cell is stated through its parent, so its "
                    "own cell rows are derived and never free." if parent else "")
-            fix = (f"Free {spell(f'phases.{ip}.parent_cell', glob)}.cell.* (the "
-                   "parent's edges) instead." if parent else
+            fix = (f"Free {spell_prefix(f'phases.{ip}.parent_cell.cell.', glob)}* "
+                   "(the parent's edges) instead." if parent else
                    "Read held_because for these rows in ref.parameters().")
             out.append(Diagnostic(
                 level="warning", code="STAGE_PATH_NOT_FREE",
@@ -10678,7 +10686,7 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
         coords = [by_path.get(f"{site}.{axis}") for axis in "xyz"]
         reaches = any(fnmatch.fnmatchcase(f"{site}.{tail}", bare(glob))
                       for tail in ("x", "y", "z", "dof.0"))
-        spelled = spell(site, glob)
+        spelled = spell_prefix(f"{site}.dof.", glob).removesuffix(".dof.")
         what = (f"matches only rows the model fixes or ties ({', '.join(matched)})"
                 if matched else "matches no parameter")
         why, fix = "", None
