@@ -27,7 +27,6 @@ import pytest
 import rietx as rx
 from rietx.crystallography.magnetic import scattering, validate
 from rietx.crystallography.magnetic.operators import MagneticOperator
-from rietx.crystallography.magnetic.p1 import restate_in_p1
 from rietx.crystallography.magnetic.validate import validate_magnetic_phase
 from rietx.io.projects.topas import write_topas_inp
 from rietx.schemas.common import Parameter
@@ -347,14 +346,18 @@ def _instrument():
 
 
 def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
-    """``Refinement.__init__`` refuses it (WP-1918's 2026-11-01 decision): its
-    ``predict()`` disagrees with the same structure in P 1.  The refusal says
-    what to fit instead, and that fits: the P 1 statement has no mask."""
+    """``Refinement.__init__`` refuses it (settled 2026-11-01, ruled by Mike
+    2026-12-08): its ``predict()`` disagrees with the same structure in P 1.
+    The refusal names one action, not to fit, and offers no fit of the P 1
+    restatement, which holds every parameter (ruled by Mike, 2026-12-10)."""
     structure = rx.Structure(phases=[primitive_in_body_centred()])
     with pytest.raises(ValueError, match="Refinement refuses phase 'bct'") as caught:
         rx.Refinement(structure, _instrument())
-    assert "restate_in_p1(), instead" in str(caught.value)
-    rx.Refinement(restate_in_p1(structure), _instrument())
+    message = str(caught.value)
+    assert "Do not fit or export this phase until the cause is found" in message
+    assert "restate_in_p1() gives the every-atom list to compare by hand" in message
+    assert "instead" not in message
+    assert message.rstrip().endswith("https://github.com/yue-here/rietx/issues.")
 
 
 def test_a_fit_of_a_consistent_phase_is_not_refused():

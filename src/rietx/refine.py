@@ -3031,18 +3031,20 @@ def _judge_magnetic_groups(structure: Structure) -> None:
     (:func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`),
     and one in error (``MAGNETIC_P1_MISMATCH``) refuses the fit: its
     ``predict()`` disagrees with the same structure stated in P 1, so the fit
-    would return a confident wrong answer (#758; WP-1918, decided 2026-11-01).
-    There is no opt-out here, unlike the writers': a written file is the
-    phase's own numbers, but a fit is the forward model's, and the P 1
-    restatement fits the same structure without the disagreement.
+    would return a confident wrong answer (#758; WP-1918, settled 2026-11-01,
+    ruled by Mike 2026-12-08).  The refusal names one action, the
+    suggestion's: do not fit, compare ``restate_in_p1()`` with the phase by
+    hand, and open an issue (ruled by Mike, 2026-12-10).  Fitting the P 1
+    restatement is no way on: it holds every parameter, so a moment freed on
+    the phase is free nowhere on its restatement.  There is no opt-out here,
+    unlike the writers': a written file is the phase's own numbers, but a fit
+    is the forward model's.
     """
     from .crystallography.magnetic.validate import refuse_if_invalid
 
     for phase in structure.phases:
         check_group_is_structure_symmetry(phase)
-        refuse_if_invalid(
-            phase, "Refinement",
-            "Fit its P 1 restatement, restate_in_p1(), instead.")
+        refuse_if_invalid(phase, "Refinement")
 
 
 class Refinement:

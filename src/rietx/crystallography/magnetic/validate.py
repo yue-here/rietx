@@ -134,11 +134,12 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0") -> list[Diagnost
     return out
 
 
-def refuse_if_invalid(phase, what: str, opt_out: str) -> None:
+def refuse_if_invalid(phase, what: str, opt_out: str = "") -> None:
     """Raise ``ValueError`` when :func:`validate_magnetic_phase` finds ``phase`` in error.
 
     The writers' gate and the fit's: ``what`` names the caller in the message
-    and ``opt_out`` the sentence saying what to do instead.  A warning does
+    and ``opt_out`` the writers' sentence naming their opt-out (the fit has
+    none, so its refusal ends on the suggestion's one action).  A warning does
     not stop a write or a fit.  Nor does a phase the forward model cannot compile
     (a group that leaves an image without a moment): there is no model to
     compare, and what the writer does with such a phase, its own refusal or a
@@ -155,7 +156,7 @@ def refuse_if_invalid(phase, what: str, opt_out: str) -> None:
     if errors:
         raise ValueError(
             f"{what} refuses phase {phase.name!r}: {errors[0].message} "
-            f"{errors[0].suggestion} {opt_out}")
+            f"{errors[0].suggestion}" + (f" {opt_out}" if opt_out else ""))
 
 
 def check_verify(verify) -> None:
