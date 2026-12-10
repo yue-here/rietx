@@ -262,6 +262,17 @@ miss every series fit, whose stream wraps the recorder. Only its duplicate
 background pass was removed. The blind `decision-check` agreed on (1) as a
 clear call. On (2) it added the one-call option, which was adopted, as a lean.
 
+*Gates* (macOS arm64, `.venv` `[dev]`, on this branch merged with
+`origin/main` at `c946c489c`): the fast selection ran 17619 passed, 497
+skipped, 31 xfailed and 3 failed, in 19.5 min under a load average of 60-70.
+The three failures were `test_window_slack.py` stand-ins for `window_loss`
+that took no keyword. They now take one, and the file runs 14 passed. The
+nine new tests cost 10.0 s together in that run. `tests.reader_output`: exit
+0, unchanged. Vale as CI runs it: 0 errors, 306 warnings, none on a file this
+branch touched. Ruff clean. No full suite, since no measured number can move.
+No generality review: the audit table is untouched and nothing here is a
+heuristic.
+
 *Code review* (`/code-review high --fix`): no correctness finding. It made
 the new test declare the compiled tier and draw its fits to `tests/output/`.
 It found one older defect, the live view's degrees of freedom on a Pawley fit,
