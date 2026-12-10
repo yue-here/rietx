@@ -2487,7 +2487,9 @@ ROWS: tuple[Row, ...] = (
                   "(StageResult.held): a structure row held by phase_support_sigma on the "
                   "joint significance (StageResult.held's row, WP-1325, WP-2003 C10), and a "
                   "scale row held where the pattern "
-                  "has no reflection of the phase in range (WP-1958); counts the patterns, "
+                  "has no reflection of the phase in range (WP-1958), and a pattern's own "
+                  "peak-only instrument rows held where it sees no phase (WP-2049, "
+                  "WP-2028); counts the patterns, "
                   "inherits neither threshold, gates nothing (WP-2028)"),
         response="info",
         responds=("read a value in a listed pattern's row, or that pattern's fraction of "

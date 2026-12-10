@@ -229,7 +229,7 @@ that caveat until 1421 lands.
       `tests/test_joint_report.py`. A glob matching nothing anywhere draws no
       `STAGE_FREED_NOTHING` (`unreached_patterns` is silent on it); a
       pattern that check names is left out here. Text not yet blind-checked.*
-- [ ] A blank pattern's instrument hold, named (from WP-2049, PR #1305). A
+- [x] A blank pattern's instrument hold, named (from WP-2049, PR #1305). A
       joint fit holds a pattern's own peak-only instrument rows
       (`pattern.k.instrument.zero_shift`, the profile terms) when that pattern
       sees no phase. `StageResult.held` records it and the rows leave
@@ -238,6 +238,10 @@ that caveat until 1421 lands.
       `PHASE_HELD_IN_PATTERNS` skips every path that names no phase. Whether
       that code lists the instrument rows is reader output, settled in its PR
       with a blind check (ruled 2026-11-22).
+      *Done 2026-12-10: one more `PHASE_HELD_IN_PATTERNS` finding names the
+      blank patterns and their held instrument rows
+      (`joint._blank_pattern_instrument_held`); settled by Claude, checked
+      blind (handover 2026-12-10).*
 - [x] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
       CuCr2O4 ramp, 2026-11-17). That entry said a held declared-common width
       term was named by no code. Stale since WP-2225 (PR #1722): the joint

@@ -412,8 +412,8 @@ def test_a_joint_fit_names_the_instrument_widths_it_held(size_patterns):
 
     The last stage frees the shared ``lor_size`` beside each pattern's X, so
     ``_hold_width_twins_multi`` holds both X and the fit's one finding names
-    each with its pattern.  It is a fit-level finding, so every pattern's view
-    carries it once.
+    them as one term with its patterns, as the joint fit lists patterns.  It
+    is a fit-level finding, so every pattern's view carries it once.
     """
     structure, _ = _width_start(LAMS[0])
     instruments = [_width_start(lam)[1] for lam in LAMS]
@@ -429,12 +429,33 @@ def test_a_joint_fit_names_the_instrument_widths_it_held(size_patterns):
     assert result.stages[-1].width_twins_held == {x: ["phases.0.lor_size"] for x in xs}
     (found,) = _codes(result, "INSTRUMENT_WIDTH_HELD")
     assert found.where == [*xs, "phases.0.lor_size"] and found.value == 2.0
-    assert ("held the instrument width terms X in pattern 0 and X in pattern 1 "
-            "fixed") in found.message
+    assert ("held the instrument width terms X in every pattern fixed because a "
+            "specimen width with the same angular shape was free beside each: "
+            "X in every pattern with phases.0.lor_size.") in found.message
     assert "The held values are the ones the fit started from" in found.message
     assert "pattern.0.instrument" not in found.message
     for h in (0, 1):
         assert _codes(result.for_pattern(h), "INSTRUMENT_WIDTH_HELD") == [found]
+
+
+def test_a_width_held_in_many_patterns_is_one_name_with_a_capped_list():
+    """The blind check of WP-2028: a default joint fit holds one copy of a
+    width per pattern, so the message grows with the series unless it groups
+    them.  Twelve of 33 patterns read as one name, ten listed."""
+    from rietx.refine import _instrument_width_held_diagnostics
+    from rietx.schemas.results import StageResult
+
+    held = {f"pattern.{h}.instrument.profile.y":
+            [f"pattern.{h}.phases.0.lor_strain"] for h in range(12)}
+    last = StageResult(name="sample", freed=[], status="converged",
+                       n_iterations=1, cost_initial=1.0, cost_final=1.0,
+                       width_twins_held=held)
+    (found,) = _instrument_width_held_diagnostics([last], n_patterns=33)
+    assert ("held the instrument width terms Y in patterns 0, 1, 2, 3, 4, 5, 6, "
+            "7, 8, 9 and 2 more fixed") in found.message
+    assert (": Y in patterns 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 and 2 more with "
+            "phases.0.lor_strain.") in found.message
+    assert len(found.where) == 24 and found.value == 12.0
 
 
 # ------------------------------------------- STAGE_PATH_NOT_FREE, jointly --
@@ -867,7 +888,8 @@ def test_a_phase_held_in_every_pattern_is_unconstrained_not_held_in_patterns():
 
 def _hold_stub(held, ridge, n):
     from types import SimpleNamespace as NS
-    last = NS(held=held, scale_b_held=ridge, name="cell")
+    last = NS(held=held, scale_b_held=ridge, name="cell", held_reach={},
+              width_twins_held={})
     table = NS(parametric=[], n_patterns=n,
                _owner=lambda p: int(p.split(".")[1]) if p.startswith("pattern.")
                else None)
@@ -997,6 +1019,37 @@ def test_a_scale_and_its_structure_held_together_are_one_finding_per_phase():
     for d in found:
         assert "structure (1 row)" in d.message
         assert "own scale keeps the value handed in" in d.message
+
+
+def test_a_blank_patterns_instrument_hold_is_named(two_patterns):
+    """WP-2049's hold, named (WP-2028).  Pattern 1 holds no LaB6 at all, so its
+    own zero shift and Caglioti terms are held; the structure is shared and
+    pattern 0 sees it, so neither PHASE_UNCONSTRAINED nor a phase's own
+    PHASE_HELD_IN_PATTERNS fires, and before this nothing named the rows."""
+    blank = synthesize(0.71070, 6.0, 46.0, scale=1e-12, zero=-0.010,
+                       bkg=[70.0, 5.0, -2.0], seed=2)
+    structure, instruments = perturbed_inputs()
+    result = JointRefinement(structure, instruments).fit(
+        [two_patterns[0], blank], plan=RefinementPlan(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("cell", ["phases.*.cell.*", "instrument.zero_shift"]),
+            Stage("widths", ["instrument.profile.u", "instrument.profile.v",
+                             "instrument.profile.w"])]), telemetry=False)
+    _plot(result, "joint_report_blank_pattern")
+    rows = ["pattern.1.instrument.zero_shift", "pattern.1.instrument.profile.u",
+            "pattern.1.instrument.profile.v", "pattern.1.instrument.profile.w"]
+    assert result.stages[-1].held == rows
+    assert not _codes(result, "PHASE_UNCONSTRAINED")
+    (found,) = _codes(result, "PHASE_HELD_IN_PATTERNS")
+    assert found.where == rows and found.value == 1.0 and found.level == "info"
+    assert found.message == (
+        "No phase was seen in 1 of 2 patterns (pattern 1), so stage 'widths' "
+        "held its own instrument parameters reaching a pattern only through "
+        "phase peaks: instrument.zero_shift, instrument.profile.u, "
+        "instrument.profile.v, instrument.profile.w.  They keep the values the "
+        "stage started from and carry no esd there.")
+    assert _codes(result.for_pattern(1), "PHASE_HELD_IN_PATTERNS") == [found]
+    assert not _codes(result.for_pattern(0), "PHASE_HELD_IN_PATTERNS")
 
 
 @pytest.mark.parametrize("held, n, fires", [

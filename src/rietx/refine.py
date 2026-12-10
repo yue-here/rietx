@@ -10072,7 +10072,9 @@ def _parent_strain_held_diagnostics(stage_results: list[StageResult],
     return out
 
 
-def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
+def _instrument_width_held_diagnostics(stage_results: list[StageResult],
+                                       n_patterns: int | None = None
+                                       ) -> list[Diagnostic]:
     """``INSTRUMENT_WIDTH_HELD`` — the answer's specimen widths are what a held
     instrument width leaves (WP-2225, ruled by the maintainer 2026-11-20).
 
@@ -10094,9 +10096,13 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
     because the answer is that stage's, and exact, with no threshold.  One
     finding per fit.  ``where`` is the held instrument widths, then the
     specimen widths beside them; ``value`` the count of held instrument
-    widths.  The message names a width term by its letter (U, X, Y), a joint
-    fit's per-pattern one with its pattern ("X in pattern 1"), and any
-    other column, such as a ``vars.`` one, by its path.  Each held
+    widths.  The message names a width term by its letter (U, X, Y) and any
+    other column, such as a ``vars.`` one, by its path.  A joint fit's
+    per-pattern copies of one term are one name with their patterns, in the
+    joint fit's pattern-list wording ("X in every pattern", "X in patterns
+    0, 2", capped at ten), since a default joint fit holds one copy per
+    pattern; ``n_patterns`` is the joint fit's, for "every".  A specimen width
+    beside it is named bare, and ``where`` carries every row.  Each held
     width is named with the latest stage whose ``freed`` lists it, which is
     the stage whose value it keeps, or whose ``seeded`` lists it, since a stage
     seeds a floored width before the hold reads it; or its start where none
@@ -10125,31 +10131,56 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
                 return f"stage {sr.name!r} seeded"
         return "the fit started from"
 
-    def term(path: str) -> str:
-        # instrument.profile.u reads as U, a joint fit's
-        # pattern.1.instrument.profile.u as U in pattern 1 (WP-2028); a vars.
-        # column keeps its path
-        bare = _unscoped(path)
-        head, _, letter = bare.rpartition(".")
-        if head != "instrument.profile":
-            return path
-        return letter.upper() + ("" if bare == path else
-                                 f" in pattern {path.split('.', 2)[1]}")
+    def letter(bare: str) -> str:
+        # instrument.profile.u reads as U; a vars. column keeps its path
+        head, _, tail = bare.rpartition(".")
+        return tail.upper() if head == "instrument.profile" else bare
+
+    def owner(path: str) -> int | None:
+        # a joint fit's pattern.<h>. row; a shared or single-fit row has none
+        return None if _unscoped(path) == path else int(path.split(".", 2)[1])
+
+    def in_patterns(hs: list[int]) -> str:
+        # the joint fit's pattern-list wording, capped at ten (WP-2028)
+        if not hs:
+            return ""
+        if n_patterns is not None and n_patterns > 1 and len(hs) == n_patterns:
+            return " in every pattern"
+        shown = ", ".join(str(h) for h in hs[:10])
+        more = f" and {len(hs) - 10} more" if len(hs) > 10 else ""
+        return f" in pattern{'' if len(hs) == 1 else 's'} {shown}{more}"
+
+    def grouped(paths: list[str]) -> dict[str, list[int]]:
+        # one entry per term, with the patterns whose own copy it is
+        out: dict[str, list[int]] = {}
+        for path in paths:
+            hs = out.setdefault(_unscoped(path), [])
+            if owner(path) is not None:
+                hs.append(owner(path))
+        return out
+
+    def names(paths: list[str]) -> list[str]:
+        return [letter(bare) + in_patterns(sorted(hs))
+                for bare, hs in grouped(paths).items()]
 
     by_source: dict[str, list[str]] = {}
     for path in held:
-        by_source.setdefault(source(path), []).append(term(path))
+        by_source.setdefault(source(path), []).append(path)
     n = len(held)
     if len(by_source) == 1:
         kept = (f"The held value{' is the one' if n == 1 else 's are the ones'} "
                 f"{next(iter(by_source))}")
     else:
         kept = "The held values are " + "; ".join(
-            f"the ones {phrase} for {' and '.join(names)}"
-            for phrase, names in by_source.items())
-    terms = [term(path) for path in held]
-    named = terms[0] if n == 1 else f"{', '.join(terms[:-1])} and {terms[-1]}"
-    pairs = "; ".join(f"{term(path)} with {', '.join(beside[path])}" for path in held)
+            f"the ones {phrase} for {' and '.join(names(paths))}"
+            for phrase, paths in by_source.items())
+    terms = names(held)
+    named = terms[0] if len(terms) == 1 else f"{', '.join(terms[:-1])} and {terms[-1]}"
+    pairs = "; ".join(
+        f"{name} with " + ", ".join(dict.fromkeys(
+            _unscoped(t) for path in held if _unscoped(path) == bare
+            for t in beside[path]))
+        for name, bare in zip(terms, grouped(held), strict=True))
     return [Diagnostic(
         level="warning", code="INSTRUMENT_WIDTH_HELD",
         where=held + specimen, value=float(n),

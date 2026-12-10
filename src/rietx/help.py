@@ -4598,7 +4598,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "those patterns the structure rows keep the values the stage started from "
             "and carry no esd, and a held scale keeps the value handed in, so the "
             "pattern measures no fraction of the phase. The patterns that see the "
-            "phase refine their own. This "
+            "phase refine their own. A pattern that sees no phase at all also holds "
+            "its own instrument parameters that reach it only through phase peaks, "
+            "such as its zero shift and profile widths, and one finding names them "
+            "with those patterns. This "
             "records what the fit did and asks for nothing. PHASE_UNCONSTRAINED "
             "covers a phase that no pattern sees."
         ),

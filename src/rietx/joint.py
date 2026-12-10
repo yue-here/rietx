@@ -126,6 +126,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _instrument_held,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
     _lift_user_holds,
@@ -419,6 +420,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "phase's pattern.h structure in the patterns that cannot see "
                 "it; one finding per phase, naming every such pattern, read "
                 "off StageResult.held"),
+    "_blank_pattern_instrument_held": (
+        (FIT,), "joint-only (WP-2028): the instrument rows a pattern that sees "
+                "no phase held, one finding over every such pattern, read off "
+                "the answer's stage by refine._instrument_held"),
     "_scale_b_ridge_diagnostics": (
         (FIT,), "the probe stacks every pattern, since a phase's scales are "
                 "per pattern and its displacement parameters shared (WP-1534)"),
@@ -3455,7 +3460,8 @@ class JointRefinement:
             self.mtable.structures[0])
         # the held instrument widths of the answer's stage, which hold one
         # sum across every pattern (WP-2225)
-        diagnostics = diagnostics + _instrument_width_held_diagnostics(stage_results)
+        diagnostics = diagnostics + _instrument_width_held_diagnostics(
+            stage_results, n_patterns=mt.n_patterns)
         # a phase whose scales and B no pattern's range can separate, and
         # what its fraction is conditional on (WP-1534)
         diagnostics = diagnostics + _scale_b_ridge_diagnostics(
@@ -4543,7 +4549,49 @@ def _per_pattern_hold_diagnostics(stage_results: list[StageResult], mtable,
                      f"{shown}{more}) by stage {last.name!r}: those patterns "
                      f"cannot see it, so "
                      + "; ".join(clauses) + ".")))
-    return out
+    return out + _blank_pattern_instrument_held(stage_results, mtable)
+
+
+def _blank_pattern_instrument_held(stage_results: list[StageResult],
+                                   mtable) -> list[Diagnostic]:
+    """``PHASE_HELD_IN_PATTERNS`` for the instrument a blank pattern holds
+    (WP-2028, from WP-2049).
+
+    A pattern that sees no phase holds its own instrument rows that reach it
+    only through phase peaks (``refine._peak_only_instrument_path``): zero
+    shift, the profile terms.  ``refine._instrument_held`` reads them off the
+    answer's stage, the single fit's reading.  The single fit says it in
+    ``PHASE_UNCONSTRAINED``'s first finding; a joint fit whose other patterns
+    see the phases says nothing there, and with the structure shared no phase
+    row is held, so the phases' own findings above are silent too.  This is
+    one finding for every blank pattern, under the code that records the
+    holds a joint fit made in some patterns, its rows in ``where`` so each
+    pattern's view carries it.  A shared instrument row, and a fit whose
+    every pattern is blank, are ``PHASE_UNCONSTRAINED``'s, as above.
+    Settled by Claude, checked blind (WP-2028 handover, 2026-12-10).
+    """
+    paths, _ = _instrument_held(stage_results)
+    rows = [p for p in paths if mtable._owner(p) is not None]
+    patterns = sorted({mtable._owner(p) for p in rows})
+    n = mtable.n_patterns
+    if not rows or len(patterns) == n:
+        return []
+    terms = list(dict.fromkeys(_unscoped(p) for p in rows))
+    shown = ", ".join(str(h) for h in patterns[:10])
+    more = f" and {len(patterns) - 10} more" if len(patterns) > 10 else ""
+    k = len(terms)
+    return [Diagnostic(
+        level="info", code="PHASE_HELD_IN_PATTERNS",
+        where=rows, value=float(len(patterns)),
+        message=(f"No phase was seen in {len(patterns)} of {n} patterns "
+                 f"({'pattern' if len(patterns) == 1 else 'patterns'} "
+                 f"{shown}{more}), so stage {stage_results[-1].name!r} held "
+                 f"{'its' if len(patterns) == 1 else 'their'} own instrument "
+                 f"parameter{'' if k == 1 else 's'} reaching a pattern only "
+                 f"through phase peaks: {', '.join(terms)}.  "
+                 f"{'It keeps the value' if k == 1 else 'They keep the values'} "
+                 "the stage started from and carr"
+                 f"{'ies' if k == 1 else 'y'} no esd there."))]
 
 
 def _parametric_form_tests(models, mtable, at_bounds, weights,
