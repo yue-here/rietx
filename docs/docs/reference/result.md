@@ -396,7 +396,7 @@ It stays under 80 lines on a five-stage fit.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
 It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
-Then come the next parameter to free, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
+Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
@@ -404,18 +404,19 @@ The agreement indices come last, with a named visual check:
 print(ref.summary())
 ```
 
-The `next:` line is a `Refinement.suggest` probe on the channels the fit ran on.
-It is read as ΔBIC rather than as the Δχ² that ranks the candidates.
+The count comes from a `Refinement.suggest` probe on the channels the fit ran on.
 It costs one Jacobian build and no solve.
-The fluorapatite tutorial fit under `mccusker_structural` prints:
+The fit in the [steering tutorial](../start/tutorials/02b_steering_a_refinement.ipynb) prints:
 
 ```text
-  next: free phases.0.atoms.2.occ, predicted ΔBIC +33.0 at N_eff 1242 (Δχ² 464)
+  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 more left out, strongly correlated with the free ones
+    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
 ```
 
-`N_eff` is the count the ΔBIC was charged at, the channel count over the squared Bérar-Lelann factor, and not the raw channel count.
-When ΔBIC refuses the leading candidate, the line says so, as `next: <path> leads on Δχ² … and ΔBIC refuses it`, and names a lower-ranked candidate ΔBIC does admit if there is one.
-When no held parameter clears the noise floor, it reads `next: nothing to free`.
+A parameter counts when its own `ParameterCandidate.delta_bic` is positive, so its predicted gain pays for one more parameter.
+The ΔBIC is charged at the channel count over the squared Bérar-Lelann factor, and not at the raw channel count.
+The summary names no parameter, because the probe cannot judge what one means for the specimen.
+A count of none does not say the model is complete: the probe scores only parameters the model already has.
 [How to choose the next parameter to free](../guides/next.md) works with the full ranking.
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.

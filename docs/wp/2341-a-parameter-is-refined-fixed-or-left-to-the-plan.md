@@ -432,6 +432,12 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   to `ParameterTable._rebuild` per `parameters()`, with no term in the number
   of free paths) stays green.
 
+- **From WP-2062 (2026-12-10, #2100): a `PLAN_INFO` text now names `Refinement.hold`.**
+  `PLAN_INFO["mccusker_default"].when_to_use` (`strategy/staged.py`) says to hold a
+  Pawley-set profile with `Refinement.hold`, or the plan frees its widths and zero shift
+  again. When `hold` retires (C3), C4 rewrites that sentence to the verb that replaces it;
+  `mccusker_structural`'s text refers to it.
+
 ## Rulings
 
 - **2026-12-07, Yue**, on D1, D3 and D4, verbatim: "Confirm D1. Advice only. D3, stamp the
