@@ -2311,7 +2311,8 @@ class JointRefinement:
                                         for h, d in enumerate(data)])
             try:
                 (models, outcome, stage_results, cell_runaway_diags,
-                 answer_runaway, opening_diags, significance) = self._run_plan(
+                 answer_runaway, opening_diags, significance,
+                 curves) = self._run_plan(
                     plan, mode, data, limits, weights, stream, cancel)
             except RefinementCancelled as exc:
                 if stream is not None:
@@ -2328,7 +2329,8 @@ class JointRefinement:
                                                stage_results, cell_runaway_diags,
                                                answer_runaway, opening_diags,
                                                plan.phase_support_sigma,
-                                               significance=significance)
+                                               significance=significance,
+                                               curves=curves)
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -2498,8 +2500,11 @@ class JointRefinement:
                                         for h in range(self.n_patterns)])
             raise
 
-    def _stage_end_rows(self, models, theta) -> tuple[float, list[dict]]:
-        """The pooled Rwp and each pattern's, at the values a stage ended on.
+    def _stage_end_rows(self, models, theta, *, braggs=None
+                        ) -> tuple[float, list[dict],
+                                   list[tuple[np.ndarray, np.ndarray]]]:
+        """The pooled Rwp and each pattern's, at the values a stage ended on,
+        and each pattern's ``(y_calc, y_bkg)`` they were read from.
 
         Computed the way :meth:`_build_result` computes the answer's, from the
         outcome's θ, but on the stage's own compile: the answer is measured on
@@ -2509,12 +2514,19 @@ class JointRefinement:
         ``mtable.x0()``: the combined vector is
         cached, and a commit that re-charts nothing leaves it at the stage's
         start.
+
+        ``braggs`` is each pattern's frozen Bragg curve at ``theta`` where the
+        caller already holds it (the stage's ``window_loss``), and the curves
+        returned are what :meth:`_final_compiles` reads for the frozen χ²
+        (WP-2354, C2): each compile is evaluated at an answer once.
         """
         per = self.mtable.decode(theta)
+        braggs = [None] * len(models) if braggs is None else braggs
         # one background pass a pattern: paid on every stage since
         # ``StageResult.rwp`` (WP-1334), not only when a stream listens
-        y_calc, y_bkg = (list(c) for c in zip(*(
-            m.evaluate_with_background(v) for m, v in zip(models, per, strict=True))))
+        curves = [m.evaluate_with_background(v, bragg=b)
+                  for m, v, b in zip(models, per, braggs, strict=True)]
+        y_calc, y_bkg = (list(c) for c in zip(*curves))
         rows = [{"pattern_index": h,
                  "rwp": compute_statistics(m.y_obs, yc, m.sigma, n_free=0,
                                            y_background=yb).rwp}
@@ -2523,7 +2535,7 @@ class JointRefinement:
             np.concatenate([m.y_obs for m in models]), np.concatenate(y_calc),
             np.concatenate([m.sigma for m in models]), n_free=0,
             y_background=np.concatenate(y_bkg)).rwp
-        return pooled, rows
+        return pooled, rows, curves
 
     def _run_plan(self, plan, mode, data, limits, weights, stream, cancel):
         """The stage loop, cumulative like the single-pattern runner's."""
@@ -2569,6 +2581,10 @@ class JointRefinement:
         # the next stage's support hold reads it beside the screen (WP-1523's
         # prior, the single runner's ``prior_significance``; WP-2003 C10)
         answer_significance: list[np.ndarray] | None = None
+        #: each pattern's ``(y_calc, y_bkg)`` at the last stage's answer, on
+        #: its own compile (:meth:`_stage_end_rows`), which
+        #: :meth:`_final_compiles` reads rather than evaluates again (WP-2354)
+        answer_curves: list[tuple[np.ndarray, np.ndarray]] | None = None
         # what PHASE_UNCONSTRAINED and that significance are read against
         report_sigma = _reported_support_sigma(phase_support_sigma)
         # the declared stages and the closing one, the single runner's
@@ -2957,13 +2973,19 @@ class JointRefinement:
                 # joint result spells a row)
                 still = set(held)
                 # what each pattern's frozen windows drop at the answer
-                # (WP-2047); the record keeps the worst
-                losses = [x for x in (window_loss(m, v) for m, v in zip(
-                    models, self.mtable.decode(outcome.theta), strict=True))
+                # (WP-2047); the record keeps the worst.  Each frozen Bragg
+                # curve is computed once, for the loss and the Rwp below
+                # (WP-2354, C2)
+                answer = self.mtable.decode(outcome.theta)
+                braggs = [m.bragg_component(v) for m, v in zip(models, answer,
+                                                               strict=True)]
+                losses = [x for x in (window_loss(m, v, frozen=b) for m, v, b in zip(
+                    models, answer, braggs, strict=True))
                     if x is not None]
                 # the pooled Rwp at the answer, on the stage's own compile: the
                 # record's and the ``stage_end`` event's one number (WP-1334)
-                rwp, rows = self._stage_end_rows(models, outcome.theta)
+                rwp, rows, answer_curves = self._stage_end_rows(
+                    models, outcome.theta, braggs=braggs)
                 self._origin_stages.append((stage.name, stage_origin))
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
@@ -3000,17 +3022,18 @@ class JointRefinement:
         assert models is not None and outcome is not None
         # the result's curves and statistics from a compile at the values it
         # returns, never the last stage's start-of-stage one (#272, WP-1421)
-        models, recompiled = self._final_compiles(models, outcome, data, limits,
-                                                  window_tol)
+        models, recompiled, curves = self._final_compiles(
+            models, outcome, data, limits, window_tol, frozen=answer_curves)
         opening_diags = [*opening_diags, *recompiled]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)
         return (models, outcome, stage_results, cell_runaway_diags,
                 answer_runaway, opening_diags,
-                answer_significance if mode == "rietveld" else None)
+                answer_significance if mode == "rietveld" else None, curves)
 
-    def _final_compiles(self, models, outcome, data, limits, window_tol):
+    def _final_compiles(self, models, outcome, data, limits, window_tol, *,
+                        frozen=None):
         """One compile per pattern at the values the result returns.
 
         ``Refinement._final_compile``'s rule, one runner over (WP-1421): each
@@ -3027,9 +3050,15 @@ class JointRefinement:
         A Pawley fit returns its models as the solve left them, the single
         fit's rule (``Refinement._final_compile``): the intensity blocks and
         their esds belong to the solve, and a compile does not carry them.
+
+        Each compile is evaluated at the answer once (WP-2354, C2):
+        ``frozen`` is the last stage's per-pattern ``(y_calc, y_bkg)``
+        (:meth:`_stage_end_rows`), and the third element returned is the
+        reported models' own, which :meth:`_build_result` reads.  ``None``
+        where a curve is not held, and the model is evaluated as before.
         """
         if any(m.mode == "pawley" for m in models):
-            return models, []
+            return models, [], frozen
         values = [t.decode(th) for t, th in zip(
             self.mtable.tables, self.mtable.split(outcome.theta), strict=True)]
         # each at the solve's orbit split, as the single runner's (WP-2052)
@@ -3044,12 +3073,15 @@ class JointRefinement:
         # the solve's moment frames, never the fresh compiles' (#598)
         self.mtable.push_moment_frames(fresh)
         pairs = []
-        for old, new, v in zip(models, fresh, values, strict=True):
+        curves = []
+        for h, (old, new, v) in enumerate(zip(models, fresh, values, strict=True)):
             new.sigma = old.sigma
             new.origin = old.origin
+            y_old = old.evaluate(v) if frozen is None else frozen[h][0]
+            curves.append(new.evaluate_with_background(v))
             pairs.append((
-                float(np.sum(((old.y_obs - old.evaluate(v)) / old.sigma) ** 2)),
-                float(np.sum(((new.y_obs - new.evaluate(v)) / new.sigma) ** 2))))
+                float(np.sum(((old.y_obs - y_old) / old.sigma) ** 2)),
+                float(np.sum(((new.y_obs - curves[-1][0]) / new.sigma) ** 2))))
         # each pattern's own gap, never the sum: a pooled χ² hides one pattern
         # (MODEL_FAR_FROM_DATA's reason), and a pattern's private parameters
         # are fitted by its χ² alone; one finding, naming the worst
@@ -3060,7 +3092,7 @@ class JointRefinement:
         kept = _multiplicity_kept_diagnostics(self.mtable.structures[0],
                                               orbit_split_of(fresh[0]))
         return fresh, kept + _frozen_compile_diagnostics(*pairs[worst],
-                                                         pattern=worst)
+                                                         pattern=worst), curves
 
     def _attach_joint_origin(self, models, weights) -> list:
         """Each pattern's ``model.origin`` for the solve about to run (WP-2029).
@@ -3099,7 +3131,8 @@ class JointRefinement:
                       stage_results, cell_runaway_diags=(),
                       answer_runaway=(), opening_diags=(),
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
-                      significance: list[np.ndarray] | None = None
+                      significance: list[np.ndarray] | None = None,
+                      curves: list[tuple[np.ndarray, np.ndarray]] | None = None
                       ) -> RefinementResult:
         mt = self.mtable
         # the threshold PHASE_UNCONSTRAINED and the parametric screen report
@@ -3174,8 +3207,13 @@ class JointRefinement:
             model = models[h]
             struct = mt.structures[h]
             values = table.decode(thetas[h])
-            y_calc = model.evaluate(values)
-            y_bkg = model.background(values)
+            # each model's own curves at the answer, evaluated once by
+            # ``_final_compiles`` (WP-2354, C2)
+            if curves is None:
+                y_calc = model.evaluate(values)
+                y_bkg = model.background(values)
+            else:
+                y_calc, y_bkg = curves[h]
             per_values.append(values)
             per_ycalc.append(y_calc)
             per_ybkg.append(y_bkg)
