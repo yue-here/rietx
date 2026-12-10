@@ -28,15 +28,16 @@ import {
   instrumentArgument,
   instrumentSummary,
   modeFor,
-  patternSummary,
+  patternFacts,
   presetHelp,
   presetSpec,
   projectPath,
   scanCount,
+  scanRequired,
+  scanText,
   sourceTag,
   sparkline,
   structureArgument,
-  structureSummary,
   type CellDraft,
 } from "./wizard";
 
@@ -64,6 +65,15 @@ const PATTERN = {
   upload: "p1", filename: "lab6.xy", n_points: 4200, two_theta_range: [10, 90],
   step: 0.02, has_sigma: true, suggested_project: "/data/lab6.rex",
   format: { name: "xy", title: "Two/three-column ASCII (.xy / .xye)" },
+};
+
+/** A two-scan file staged with no scan named: listed, not read (WP-2006). */
+const UNCHOSEN = {
+  upload: "p2", filename: "two.ras", suggested_project: "/data/two.rex",
+  format: { name: "ras", title: "Rigaku RAS" }, reader_options: {},
+  scan_required: true,
+  scans: [{ index: 0, label: "Low angle scan", n_points: 3, two_theta_range: [10, 11] },
+          { index: 1, label: "High angle scan", n_points: 3, two_theta_range: [20, 21] }],
 };
 
 const CIF = {
@@ -134,7 +144,7 @@ describe("the instrument is assumed and says so (round 9)", () => {
     const state = emptyWizard();
     expect(state.preset).toBe("bragg_brentano");
     expect(state.values.radiation).toBe("CuKa");
-    expect(instrumentSummary(state)).toBe("Bragg-Brentano · Cu Kα1/Kα2");
+    expect(instrumentSummary(state)).toBe("Bragg-Brentano, Cu Kα1/Kα2");
     expect(sourceTag(state)).toBe("assumed");
   });
 
@@ -143,7 +153,7 @@ describe("the instrument is assumed and says so (round 9)", () => {
     const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
     expect(state.preset).toBe("debye_scherrer");
     expect(sourceTag(state)).toBe("from the file's header");
-    expect(instrumentSummary(state)).toBe("Debye-Scherrer · λ 0.4139 Å");
+    expect(instrumentSummary(state)).toBe("Debye-Scherrer, λ 0.4139 Å");
   });
 
   it("re-seeds a header-seeded form from the replacement file's own header", () => {
@@ -175,7 +185,7 @@ describe("the instrument is assumed and says so (round 9)", () => {
     state.instrument = { upload: "i1", filename: "d8.json",
                          summary: { geometry: "bragg_brentano", wavelengths: [1.5406] } };
     expect(sourceTag(state)).toBe("from d8.json");
-    expect(instrumentSummary(state)).toBe("bragg_brentano · λ 1.54060 Å");
+    expect(instrumentSummary(state)).toBe("bragg_brentano, λ 1.54060 Å");
   });
 
   it("spells an anode as its lines", () => {
@@ -311,16 +321,25 @@ describe("blocked", () => {
 
 describe("the summaries quote the reader rather than the extension", () => {
   it("says where the esds come from", () => {
-    expect(patternSummary(PATTERN)).toBe(
-      "Two/three-column ASCII (.xy / .xye) · 4200 points · 2θ 10.00–90.00°, "
-      + "step 0.02° · esd from the file");
-    expect(patternSummary({ ...PATTERN, has_sigma: false })).toContain("esd from counts");
-    expect(patternSummary(null)).toBe("");
+    const value = (p: any, label: string) =>
+      patternFacts(p).find((f) => f.label === label)?.value;
+    expect(patternFacts(PATTERN)).toEqual([
+      { label: "2θ range", value: "10.00–90.00°" },
+      { label: "Step", value: "0.02°" },
+      { label: "Points", value: "4200" },
+      { label: "Esds", value: "from the file" },
+    ]);
+    expect(value({ ...PATTERN, has_sigma: false }, "Esds")).toBe("from counts");
+    expect(value({ ...PATTERN, step: null }, "Step")).toBeUndefined();
+    expect(patternFacts(null)).toEqual([]);
   });
 
-  it("summarises a phase without inventing anything", () => {
-    expect(structureSummary(CIF)).toBe(
-      "LaB6 · P m -3 m · 4.1566 4.1566 4.1566 Å · 2 atoms (B, La)");
+  it("gives each scan its range and step, and a flight time its unit", () => {
+    expect(scanText(UNCHOSEN.scans[0], 0)).toBe("Low angle scan (10–11°, step 0.5°)");
+    expect(scanText({ index: 0, label: "a.xye", n_points: 40, axis: "tof",
+                      two_theta_range: [5000, 5390] }, 0)).toBe("a.xye (5000–5390 µs)");
+    // the listing has not arrived, or failed: a numbered entry still picks
+    expect(scanText(undefined, 1)).toBe("Scan 2");
   });
 
   it("draws the preview on a square-root axis", () => {
@@ -447,5 +466,20 @@ describe("scanCount", () => {
     expect(scanCount({ metadata: { scan_count: "3" } })).toBe(3);
     expect(scanCount({ metadata: {} })).toBe(1);
     expect(scanCount(null)).toBe(1);
+  });
+
+  it("counts the listed scans of a file not yet read", () => {
+    expect(scanCount(UNCHOSEN)).toBe(2);
+  });
+});
+
+describe("a file of several scans", () => {
+  it("is a choice still to make, and blocks the project until it is made", () => {
+    expect(scanRequired(UNCHOSEN)).toBe(true);
+    expect(scanRequired(PATTERN)).toBe(false);
+    const state = absorbPattern(emptyWizard(), UNCHOSEN);
+    expect(blocked(state)).toBe("Choose which scan to read.");
+    expect(patternFacts(UNCHOSEN)).toEqual([]);
+    expect(blocked(absorbPattern(state, PATTERN, false))).toBe("");
   });
 });

@@ -868,6 +868,47 @@ def test_the_new_project_dialog_holds_still_and_its_labels_fit(browser, start):
         assert r["ink"] <= r["room"] + 0.5 and r["gap"] > 0, r
 
 
+#: How far each label's baseline sits from the first line of what it labels.
+#: A zero-size inline-block sits on its line's baseline, so it reads one.
+BASELINE_GAPS = """() => {
+  const at = (el, where) => {
+    const mark = document.createElement("span");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    el.insertAdjacentElement(where, mark);
+    const y = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    return y;
+  };
+  return [...document.querySelectorAll(".nrow")].map((row) => {
+    const first = row.querySelector(
+      ".nbody .fname, .nbody .file span, .nbody p, .nbody .line > span, .nbody .fld > span");
+    return {row: row.getAttribute("aria-label"),
+            gap: at(row.querySelector(".nlabel"), "afterbegin") - at(first, "afterbegin")};
+  });
+}"""
+
+
+def test_the_new_project_rows_share_a_baseline(browser, start):
+    """Each row's label and the first line of its body sit on one baseline,
+    whether that line holds a file name in mono, plain text or an input
+    (WP-2006): centred, the four rows sat at three different heights."""
+    url, data = start
+    page = _open_start(browser, url, WIDTHS["wide"])
+    page.get_by_role("button", name="New project…").click()
+    page.wait_for_selector('[role="dialog"]')
+    _frames(page)
+    empty = page.evaluate(BASELINE_GAPS)
+    page.locator('.slot input[type="file"]').set_input_files(str(data))
+    page.wait_for_selector(".spark path")
+    _frames(page)
+    staged = page.evaluate(BASELINE_GAPS)
+    assert not page.errors, page.errors
+    page.close()
+    assert [r["row"] for r in staged] == ["Pattern", "Phases", "Instrument", "Project"]
+    for r in empty + staged:
+        assert abs(r["gap"]) <= 1, r
+
+
 def test_the_start_screen_and_dialog_never_scroll_sideways(browser, start):
     """At phone width the start screen stacks its columns and the dialog takes
     the window less its gutter, so neither needs a wider window."""
