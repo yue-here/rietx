@@ -350,7 +350,7 @@ the tree that day.
 
 ## Handover log
 
-### 2026-12-10 (15th session) — the indexing guide pins no engine list (PR #NNNN)
+### 2026-12-10 (15th session) — the indexing guide pins no engine list (PR #2172)
 
 The guide script failed once on CI (run 48507445801, fast py3.14 1/4, #2170's branch with main
 merged) at `first.found_by == ["dichotomy", "svd", "trial_error"]`, after passing on #2169's own
