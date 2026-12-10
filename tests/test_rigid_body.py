@@ -1305,13 +1305,27 @@ def test_a_fit_refuses_a_shared_turn_before_writing_anything():
     before = ref.structure.model_dump()
     with pytest.raises(ValueError, match="RIGID_BODY_SHARED_TURN") as err:
         ref.fit(pattern, plan=plan)
-    assert "Refinement.tie_equal" in str(err.value)
-    assert "Refinement.untie" in str(err.value)
+    message = str(err.value)
+    tied = [f"{ROT_B}.{k}" for k in range(3)]
+    for remedy in (f"Refinement.tie_equal(['{ROT}.0', '{ROT_B}.0'])",
+                   f"Refinement.tie_equal('{ROT}.*') and "
+                   f"Refinement.tie_equal('{ROT_B}.*')",
+                   f"Refinement.untie({tied!r})"):
+        assert remedy in message
     assert ref.structure.model_dump() == before
-    ref = Refinement(build(None), INS, history=False)
-    for k in range(3):
-        ref.tie_equal([f"{ROT}.{k}", f"{ROT_B}.{k}"])
-    assert ref.fit(pattern, plan=plan).status == "converged"
+    # each remedy the message names, in its order, is a shape a stage accepts
+    for remedy in ("untie", "equal", "one-axis"):
+        ref = Refinement(build(None), INS, history=False)
+        for k in range(3):
+            ref.tie(f"{ROT_B}.{k}", {f"{ROT}.{k}": 2.0})
+        ref.untie(tied)
+        if remedy == "equal":
+            for k in range(3):
+                ref.tie_equal([f"{ROT}.{k}", f"{ROT_B}.{k}"])
+        elif remedy == "one-axis":
+            ref.tie_equal(f"{ROT}.*")
+            ref.tie_equal(f"{ROT_B}.*")
+        assert ref.fit(pattern, plan=plan).status == "converged", remedy
 
 
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():

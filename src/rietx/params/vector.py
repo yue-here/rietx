@@ -5470,20 +5470,27 @@ class ParameterTable:
             if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
                    and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
                 continue
-            names = ", ".join(repr(rows[b][0]) for b in sorted(group))
+            group = sorted(group)
+            names = ", ".join(repr(rows[b][0]) for b in group)
             shared = sorted(set.intersection(*(rows[b][3] for b in group))
                             or set.union(*(rows[b][3] for b in group)))
+            tied = [q for b in group for q in rows[b][1].rotation_paths(b)
+                    if self.entries[self._paths[q]].tie is not None]
+            each = [f"{b}.rotation.0" for b in group]
             raise ValueError(
                 f"RIGID_BODY_SHARED_TURN: rigid bodies {names} share free turn "
                 f"columns ({', '.join(self.free_paths[c] for c in shared)}) in a "
                 "form a commit cannot carry. A commit composes each body's turn "
-                "into its own orientation and restarts it at zero, so the next "
-                "stage's tie would relate turns this stage's did not, and the "
-                "turn's esds could not be restated. A stage accepts a shared "
-                "turn that is equal on every body (each of rotation.0, .1 and .2 "
-                f"tied at scale 1 across the bodies, by {who}.tie_equal, all three "
-                "free) or about one axis per body (one free direction each); "
-                f"otherwise {who}.untie the bodies' rotations")
+                "into its own orientation, so after it the tie no longer holds "
+                "about the orientations it was declared on, and the turn's esds "
+                f"cannot be restated. Release the ties with {who}.untie({tied!r}) "
+                "to refine the turns apart. Or, after that, tie them in one of "
+                "the two shared turns a stage accepts. One turn on every body, "
+                "for bodies off a special position with all three directions "
+                f"free: {who}.tie_equal({each!r}), and the same for rotation.1 "
+                "and rotation.2. Or one axis per body: "
+                + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
+                + ".")
 
     def refuse_free_internals(self, *, joint: bool = False) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).
