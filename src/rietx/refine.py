@@ -615,6 +615,11 @@ class _StageHold:
     movement_slack: bool = False
     #: ``StageResult.rwp`` (WP-1334), the same frozen model at the same answer
     rwp: float | None = None
+    #: the ``(y_calc, y_bkg)`` that :attr:`rwp` was read from: the stage's
+    #: frozen model evaluated once at its answer.  The history node's metrics
+    #: and the answer's ``FROZEN_COMPILE_STALE`` χ² read these rather than
+    #: evaluate the same model at the same values again (WP-2354, C2)
+    curves: tuple[np.ndarray, np.ndarray] | None = None
     #: the Pawley overlap groups and off-data columns at the stage's start
     #: (``forward.pawley_layout_at``), which ``_run_stage`` compares with
     #: the answer's.  ``None`` outside Pawley mode and on a stage a later
@@ -3402,8 +3407,12 @@ class Refinement:
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
                 table: ParameterTable, outcome, diagnostics,
                 held_scales: set[int] | None = None,
-                window_loss: float | None = None) -> str:
-        y_calc, y_bkg = model.evaluate_with_background(table.decode(outcome.theta))
+                window_loss: float | None = None,
+                curves: tuple[np.ndarray, np.ndarray] | None = None) -> str:
+        # ``curves``: the stage's own evaluation at this answer
+        # (``_StageHold.curves``), never a second one (WP-2354, C2)
+        y_calc, y_bkg = (curves if curves is not None else
+                         model.evaluate_with_background(table.decode(outcome.theta)))
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
                                    n_free=len(table.free_paths) + _pawley_n(model),
                                    y_background=y_bkg)
@@ -6588,19 +6597,23 @@ class Refinement:
                              scan_exchangeability=stage_index == n_stages)
         # what the frozen windows drop at the answer, against windows sized
         # there (WP-2047): after the collapse and the Le Bail update, so it
-        # reads the answer the stage hands on
-        loss = window_loss(model, table.decode(outcome.theta))
+        # reads the answer the stage hands on.  The frozen Bragg curve is
+        # computed once, for the loss and the stage's Rwp below (WP-2354, C2)
+        answer = table.decode(outcome.theta)
+        y_bragg = model.bragg_component(answer)
+        loss = window_loss(model, answer, frozen=y_bragg)
         # a real number, not the raw least-squares cost, measured on the
         # stage's own frozen model at its answer: ``StageResult.rwp`` and the
         # ``stage_end`` event's ``rwp`` are this one number (WP-1334).  One
-        # forward evaluation, not a fit, the same pattern _record uses for a
-        # history node's metrics.  Paid on every stage since the field, where
+        # forward evaluation, not a fit, whose curves the history node's
+        # metrics read too (``_StageHold.curves``, WP-2354 C2).  Paid on every
+        # stage since the field, where
         # it was paid only when a caller asked for events: a recorded fit
         # always did, so the new charge falls on ``telemetry=False`` trials.
         # A declared peak is in the model the stage fitted, and
         # leaving it out made every stage Rwp that of a model with the peaks
         # deleted (#441); evaluate_with_background keeps evaluate()'s sum.
-        y_stage, y_bkg = model.evaluate_with_background(table.decode(outcome.theta))
+        y_stage, y_bkg = model.evaluate_with_background(answer, bragg=y_bragg)
         stage_rwp = compute_statistics(
             model.y_obs, y_stage, model.sigma,
             n_free=len(table.free_paths) + _pawley_n(model),
@@ -6624,7 +6637,8 @@ class Refinement:
             # Le Bail and Pawley read the screen alone, which the result
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
-            window_loss=loss, rwp=stage_rwp, lebail_run=lebail_run,
+            window_loss=loss, rwp=stage_rwp, curves=(y_stage, y_bkg),
+            lebail_run=lebail_run,
             lebail_settled=lebail_settled, movement_slack=movement_slack,
             pawley_layout=layout_start)
 
@@ -7185,7 +7199,8 @@ class Refinement:
 
             try:
                 (model, outcome, guard, stage_results, diagnostics,
-                 answer_runaway, answer_significance, origins) = self._run_plan(
+                 answer_runaway, answer_significance, origins,
+                 answer_curves) = self._run_plan(
                     plan, data, mode, table, two_theta_limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
                     stage_reports=stage_reports)
@@ -7203,9 +7218,10 @@ class Refinement:
             self._record_free_paths(table)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
-            model, recompiled = self._final_compile(
+            model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, two_theta_limits,
-                plan.run_stages()[-1], plan.stage_window_tols()[-1])
+                plan.run_stages()[-1], plan.stage_window_tols()[-1],
+                frozen=answer_curves)
             diagnostics.extend(recompiled)
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -7252,7 +7268,7 @@ class Refinement:
                 declared_wavelengths=declared_wavelengths,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
-                phase_support_sigma=plan.phase_support_sigma)
+                phase_support_sigma=plan.phase_support_sigma, curves=curves)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -7318,7 +7334,7 @@ class Refinement:
         """The stage loop of :meth:`fit`, split out so cancellation has one exit.
 
         Returns ``(model, outcome, guard, stage_results, diagnostics,
-        answer_runaway, answer_significance, origins)``; raises
+        answer_runaway, answer_significance, origins, answer_curves)``; raises
         :class:`RefinementCancelled` with the completed stages attached.  The guard returned is the **last** stage's,
         for the same reason :func:`_constraint_diagnostics` reads only that
         stage: earlier stages measured an intermediate state, and it is the
@@ -7331,6 +7347,9 @@ class Refinement:
         decided on, which ``PHASE_UNCONSTRAINED`` quotes.  ``origins`` is
         ``(stage name, _StageHold.origin)`` per stage, the origin restraint
         each ran with (WP-1912), which ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
+        ``answer_curves`` is that stage's ``_StageHold.curves``, its frozen
+        model at the answer, which :meth:`_final_compile` reads rather than
+        evaluates again (WP-2354, C2).
 
         ``stage_reports`` appends one :class:`~rietx.report.StageReport` per
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
@@ -7407,6 +7426,8 @@ class Refinement:
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
         answer_significance = None
+        #: the last stage's ``_StageHold.curves`` (WP-2354, C2)
+        answer_curves = None
         #: the moment's rung at the first stage that moved it with every
         #: magnetic width still at its off state (WP-1343)
         moment_off_state: dict[str, tuple[float, float | None]] = {}
@@ -7487,6 +7508,7 @@ class Refinement:
             # reset is re-measured by every later one (staging is cumulative)
             answer_runaway = [] if runaway_diag is None else [runaway_diag]
             answer_significance = hold.significance
+            answer_curves = hold.curves
             origins.append((stage.name, hold.origin))
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -7538,7 +7560,8 @@ class Refinement:
                 t_report = time.perf_counter()
                 self.stage_reports_.append(self._stage_report(
                     stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_record, significance=hold.significance))
+                    stage_record, significance=hold.significance,
+                    curves=hold.curves))
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
@@ -7573,7 +7596,7 @@ class Refinement:
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
                 ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
-                    window_loss=stage_results[-1].window_loss)
+                    window_loss=stage_results[-1].window_loss, curves=hold.curves)
         diagnostics.extend(restated.values())
         # the converged vector's own findings, and nothing earlier: the same
         # ``guard`` object ``_build_result`` projects ``at_bound`` from
@@ -7586,13 +7609,15 @@ class Refinement:
             diagnostics.extend(_moved_moment_diagnostics(
                 name, moment_off_state, rung, widths))
         return (model, outcome, guard, stage_results, diagnostics,
-                answer_runaway, answer_significance, origins)
+                answer_runaway, answer_significance, origins, answer_curves)
 
     def _final_compile(self, model: CompiledModel, table: ParameterTable,
                        outcome, data: PatternData, mode: Mode,
                        two_theta_limits, stage: Stage,
-                       window_area_tol: float | None = None,
-                       ) -> tuple[CompiledModel, list[Diagnostic]]:
+                       window_area_tol: float | None = None, *,
+                       frozen: tuple[np.ndarray, np.ndarray] | None = None,
+                       ) -> tuple[CompiledModel, list[Diagnostic],
+                                  tuple[np.ndarray, np.ndarray] | None]:
         """A compile at the values a result returns, for the result (#272).
 
         A stage's compile froze its windows and FCJ node counts at the values
@@ -7629,11 +7654,19 @@ class Refinement:
         coordinates a fresh compile would count at another multiplicity: this
         compile keeps the solve's orbit split, so the gap is never one of
         composition (WP-2052).
+
+        Each model is evaluated at the answer once (WP-2354, C2).  ``frozen``
+        is the last stage's own ``(y_calc, y_bkg)`` there
+        (``_StageHold.curves``), read for the frozen χ² in place of a second
+        evaluation; the third element returned is the reported model's
+        ``(y_calc, y_bkg)``, which :func:`_build_result` reads.  A Pawley model
+        is the frozen one, so its curves are ``frozen``.  ``None`` in, and
+        the model is evaluated here as before.
         """
         if model.pawley is not None:
             # the block's esds live on the solved model, and a fresh compile
             # would reseed it: a Pawley phase beside Rietveld ones too (WP-2321)
-            return model, []
+            return model, [], frozen
         fresh = _compile_for(
             self.structure, self.instrument, data, mode=mode,
             limits=two_theta_limits,
@@ -7666,19 +7699,22 @@ class Refinement:
         if mode == "lebail":
             _carry_lebail(model, fresh)
         values = table.decode(outcome.theta)
+        y_frozen = model.evaluate(values) if frozen is None else frozen[0]
+        curves = fresh.evaluate_with_background(values)
         chi2_frozen = float(np.sum(
-            ((model.y_obs - model.evaluate(values)) / model.sigma) ** 2))
+            ((model.y_obs - y_frozen) / model.sigma) ** 2))
         chi2_fresh = float(np.sum(
-            ((fresh.y_obs - fresh.evaluate(values)) / fresh.sigma) ** 2))
+            ((fresh.y_obs - curves[0]) / fresh.sigma) ** 2))
         # read off the compile the result is measured on (WP-2052)
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
-        return fresh, kept + _frozen_compile_diagnostics(chi2_frozen, chi2_fresh)
+        return (fresh, kept + _frozen_compile_diagnostics(chi2_frozen, chi2_fresh),
+                curves)
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
-                      guard, stage_diagnostics, *, significance=None
-                      ) -> StageReport:
+                      guard, stage_diagnostics, *, significance=None,
+                      curves=None) -> StageReport:
         """One trajectory rung: the report at this stage's end (WP-1058).
 
         The result it reads is transient — built here from the state the stage
@@ -7695,6 +7731,9 @@ class Refinement:
         **The diagnostics are this stage's**, not the run's accumulated list:
         a rung describes a state, and a guard that fired two stages ago is
         already carried on the result the caller gets back.
+
+        ``curves`` is the stage's own evaluation at its answer
+        (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
         """
         from .report import build_report
 
@@ -7709,7 +7748,8 @@ class Refinement:
             mu_r_skipped=self._mu_r_skipped, guard=guard,
             max_shift_over_esd=outcome.max_shift_over_esd,
             significance=significance,
-            phase_support_sigma=plan.phase_support_sigma, with_geometry=False)
+            phase_support_sigma=plan.phase_support_sigma, with_geometry=False,
+            curves=curves)
         # the stage's own covariance, so a moment pair on a discarded
         # direction folds here as it does in ``report()`` (WP-2230)
         covariance = (result, table, outcome.theta, outcome.stderr_internal,
@@ -7958,12 +7998,13 @@ class Refinement:
                                         if _is_tof(model) else None),
                 ), model, table, outcome, diagnostics,
                     held_scales=_held_scale_phases(stage_result),
-                    window_loss=stage_result.window_loss)
+                    window_loss=stage_result.window_loss, curves=hold.curves)
 
             # after the node, which keeps its as-optimised metrics: the result
             # is measured on a compile at the values it returns (#272)
-            model, recompiled = self._final_compile(
-                model, table, outcome, data, mode, ttl, stage, window_area_tol)
+            model, recompiled, curves = self._final_compile(
+                model, table, outcome, data, mode, ttl, stage, window_area_tol,
+                frozen=hold.curves)
             diagnostics = diagnostics + recompiled
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -7980,7 +8021,7 @@ class Refinement:
                 guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
                 declared_wavelengths=declared_wavelengths,
                 significance=hold.significance,
-                phase_support_sigma=phase_support_sigma)
+                phase_support_sigma=phase_support_sigma, curves=curves)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -11461,10 +11502,17 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                   held_scales: set[int] | None = None,
                   with_geometry: bool = True,
+                  curves: tuple[np.ndarray, np.ndarray] | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
-    y_calc = model.evaluate(values)
-    y_bkg = model.background(values)
+    # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
+    # evaluated by the caller (``Refinement._final_compile``), never a second
+    # evaluation (WP-2354, C2)
+    if curves is None:
+        y_calc = model.evaluate(values)
+        y_bkg = model.background(values)
+    else:
+        y_calc, y_bkg = curves
     stats = compute_statistics(model.y_obs, y_calc, model.sigma,
                                n_free=len(table.free_paths) + _pawley_n(model),
                                y_background=y_bkg)
