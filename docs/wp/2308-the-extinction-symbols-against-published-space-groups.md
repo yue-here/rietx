@@ -93,9 +93,10 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 
   Nothing in the package, its manual, its tests or its skill now calls the round-robin
   corundum pattern SRM 676a or a certified specimen, except the landing page and the dated
-  records listed below. The manual's comparison table still shows corundum's c/a beside SRM
-  676a's certified cell, but now says the certificate belongs to another specimen and the row
-  claims no accuracy. No number moved, and no test changed behaviour.
+  records listed below. The manual's table of comparisons against a certificate no longer
+  lists corundum: its certificate belongs to another specimen, so the row claimed an accuracy
+  it does not have, and its drift figure stays in `docs/VALIDATION.md`. No number moved, and
+  no test changed behaviour.
 
   *Done.* The sweep ran by class, not by wording: one case-insensitive pattern over every
   tracked file for `676a`, `certified corundum`, `corundum … certif` and `certificate-grade`,
@@ -103,7 +104,8 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   and comments in `indexing/` (consensus, dichotomy, engines, extinction, fom) and
   `schemas/indexing.py`; three `_audit.py` evidence strings, relabelled "CPD corundum" after
   the table's own usage; `viz/compare.py`'s standard title and description; the manual's
-  `reference/cli.md`, `reference/indexing.md` (two) and `switching/validation.md`; the skill's
+  `reference/cli.md` and `reference/indexing.md` (two); the corundum row and its three
+  sentences in `switching/validation.md` § Against a certificate, removed; the skill's
   `diagnostics-indexing.md` row (copies re-synced); `tests/CLAUDE.md`'s dataset bullet;
   `tests/data/README.md` (five, including "the absolute anchor" now said of SRM 660c alone);
   the indexing gallery's title; two bench examples; ROADMAP's v0.3 one-liner; DESIGN.md; the
