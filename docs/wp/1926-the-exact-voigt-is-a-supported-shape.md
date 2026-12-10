@@ -113,9 +113,10 @@ guard comparing the two paths.
       `voigt` model by name until a TOPAS run measures `more_accurate_Voigt`.
       (3) The kernel pair is deferred until the compare readings show the
       shape in use.
-- [ ] Manual: § Thompson-Cox-Hastings pseudo-Voigt gains the pattern-level
+- [x] Manual: § Thompson-Cox-Hastings pseudo-Voigt gains the pattern-level
       bias, measured here on a committed synthetic case, with test constants
-      beside the three it has
+      beside the three it has (2026-12-10: § What the approximation costs a
+      refinement; `test_tch_pattern_bias_on_a_voigt_pattern_is_the_size_the_manual_quotes`)
 - [ ] Read the `voigt` compare variant on srm660c, srm676a, lab6_cbn and nac,
       and record the cumulative Δχ² panel in the handover
 - [x] `peak_fwhm` under `voigt` by Olivero & Longbothum (1977); window sizing

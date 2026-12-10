@@ -403,6 +403,34 @@ derivatives live. The choice between `"tchz_pv"` and `"voigt"` is therefore not
 a choice about peak heights. The exact shape has something to offer on a pattern
 whose lines are neither nearly Gaussian nor nearly Lorentzian.
 
+### What the approximation costs a refinement
+
+The flank error moves the refined parameters that read peak shape. It was
+measured on a synthetic pattern (`tests/test_voigt.py`). LaB6 under Cu Kα at
+18-140° 2θ was drawn noise-free with the exact Voigt, with 10⁴ counts in the
+strongest line. Its $\Gamma_L/\Gamma_G$ runs from 0.7 to 0.9 across the range,
+near the worst case for the shape error. The pattern was refined twice under
+one plan, once with each shape. Each bias below is the pseudo-Voigt answer
+minus the Voigt answer, with the pseudo-Voigt fit's esd beside it.
+
+With the instrument profile held, as in a sample refinement:
+
+* the Lorentzian size width `lor_size` comes out 1.4 % low (9 esd);
+* the phase scale comes out 0.53 % high (7 esd);
+* the cell and both Biso move by less than one esd.
+
+With U, V, W, X and Y refined and the cell held, as in a calibration on a
+standard:
+
+* X comes out 5.8 % low (14 esd) and W 6.7 % high (6 esd);
+* Y rises from zero to 0.0033° (9 esd);
+* the La Biso falls by 0.0097 Å² (4 esd).
+
+The bias does not depend on the counts. An esd shrinks as one over their square
+root, so at 10⁶ counts each esd figure above is ten times larger. A width, a
+scale or a calibrated profile is the quantity to check against `"voigt"` once
+its esd is small. The cell is not.
+
 Both component shapes are unit-area normalised, so $\int \mathrm{pV}\,dx =
 1$ and the reflection intensity of {eq}`fm-rietveld` enters purely through
 the prefactor:
