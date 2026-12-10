@@ -832,8 +832,10 @@ VARIANTS: tuple[Variant, ...] = (
             _with_dispersion),
     Variant("voigt", "+ true Voigt peak shape",
             "Exact Gaussian⊗Lorentzian instead of the TCHZ pseudo-Voigt "
-            "approximation, on identical U,V,W,X,Y. Differences should be "
-            "concentrated in the peak flanks.",
+            "approximation, from the same U,V,W,X,Y. Differences sit on the "
+            "peaks, in their cores as well as their flanks, and the refined "
+            "widths move most: measured on SRM 660c, the 11-BM LaB₆ "
+            "capillary and NAC, X rose about 7 %.",
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "

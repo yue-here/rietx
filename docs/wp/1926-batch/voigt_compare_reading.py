@@ -1,7 +1,7 @@
 """WP-1926: read `rietx compare`'s ``voigt`` variant against ``baseline``.
 
-``python -m tests.voigt_compare_reading [standard ...]`` refines each standard
-twice under :mod:`rietx.viz.compare`'s own protocol (``build``, the variant's
+``.venv/bin/python docs/wp/1926-batch/voigt_compare_reading.py [standard ...]``,
+from the repository root, refines each standard twice under :mod:`rietx.viz.compare`'s own protocol (``build``, the variant's
 ``apply``, ``fit``), once per variant, and prints where the Δχ² between the two
 lands. It keeps both whole results, which :func:`rietx.viz.compare.run` reduces
 away, so the localisation is :func:`rietx.report.cumulative_delta_chi2` itself.
@@ -11,8 +11,8 @@ peaks (under 3), a peak's *core* (over half the largest signal within 15
 channels) and its *flank* (the rest). A shape change should act on the cores
 and flanks and leave the channels between peaks alone. Parameters are compared
 in the baseline fit's esd. Each fit's obs/calc/diff PNG goes to
-``tests/output/``. Not collected by pytest: a reading for the WP's record,
-asserting nothing.
+``tests/output/``. A reading for the WP's record, asserting nothing; the
+numbers it printed on 2026-12-10 are in the WP's handover entry of that date.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from rietx.report.localisation import cumulative_delta_chi2
 from rietx.viz import compare
 from rietx.viz.plots import plot_result
 
-OUT = Path(__file__).parent / "output"
+OUT = Path(__file__).resolve().parents[3] / "tests" / "output"
 #: The WP's four: SRM 660c, SRM 676a (the ``corundum`` standard), the 11-BM
 #: LaB6 capillary and NAC.
 STANDARDS = ("srm660c", "corundum", "lab6_capillary", "nac")
