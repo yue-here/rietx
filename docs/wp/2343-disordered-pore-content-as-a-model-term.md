@@ -94,7 +94,6 @@ tests pass.
 ```sh
 .venv/bin/python -m sphinx -W -q -b html docs/docs docs/docs/_build/html
 .venv/bin/python -m pytest tests/test_manual.py tests/test_manual_api.py tests/test_skill.py tests/test_docs_consistency.py
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
 ```
 
