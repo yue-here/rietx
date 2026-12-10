@@ -2389,14 +2389,15 @@ class JointRefinement:
         <rietx.refine.Refinement.check_rigid_bodies>` has no joint form.
 
         Its released arm holds each body's atoms near the template with bond
-        and angle restraints, and a joint fit refuses soft restraints.  Raises
+        and angle restraints.  Soft restraints reach a joint fit (WP-1995) but
+        this refit is not built on the joint solve.  Raises
         ``NotImplementedError`` before any work, naming the single-pattern
         route.
         """
         raise NotImplementedError(
             "JointRefinement has no check_rigid_bodies: the check refits each "
             "body against a released arm that bond and angle restraints hold "
-            "near its template, and a joint fit refuses soft restraints. Check "
+            "near its template, and that refit is not built on the joint solve. Check "
             "a body on one pattern: fit rx.Refinement(joint.fitted_structures[h], "
             "joint.fitted_instruments[h]) to data[h], then call its "
             "check_rigid_bodies(data[h]).")

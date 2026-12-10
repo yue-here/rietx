@@ -403,7 +403,7 @@ A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](.
 Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
 `hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
 Two body verbs of a single fit are absent.
-`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and a joint fit refuses soft restraints.
+`check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and that refit is not built on the joint solve, though soft restraints do reach a joint fit.
 `geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.
 Each raises `NotImplementedError` before any work.
 For either, fit one pattern with `rx.Refinement(joint.fitted_structures[h], joint.fitted_instruments[h])` and call the verb there.
