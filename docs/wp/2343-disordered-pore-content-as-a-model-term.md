@@ -1,6 +1,6 @@
 # WP-2343 — disordered pore content as a model term, for the solve cost and the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — survey and measurement done; the form waits on Yue (brief in the handover log)
+Milestone: unscheduled · Status: 🔄 2026-12-10 — form A settled by Claude (a documented route, no new model term); next the skill row and manual paragraph
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solve cost the term would also enter)
 Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
@@ -94,6 +94,21 @@ state in `tests/validation_matrix.py`.
 - `report/layer1.py` (the pore-proxy scenario), WP-1997 (the solve cost).
 
 ## Handover log
+
+- **2026-12-10** — the form is settled: option A (a ghostshift runner's decision-funnel pass,
+  no code). Settled by Claude under Rule 5 *Direction* ("nothing is built before a case
+  needs it") and *Practice*: every program offers a partly occupied large-B atom (McCusker
+  et al. 1999, § 6), and no real pattern yet separates A from the smeared sphere. A puts
+  nothing new on the model surface, so the routing to Yue in the 2026-12-09 entry was
+  Claude's and not a ruling. A blind `decision-check` agreed (clear call). It added two facts
+  the next session must carry. First, A's map step uses `fourier_maps`, reachable only as
+  `rietx.solve.fourier` until WP-1901 (PR #2134) makes it public, so the manual paragraph
+  waits on that PR or names the module. Second, the standing ruling of 2026-11-04 removes a
+  warning read off the residual that suggests an opt-in correction. So the Layer 1 pointer
+  in the plan above is dropped, and the route lives in a concise skill row and the manual.
+  The smeared sphere comes back to Yue when a real guest-loaded pattern with an independent
+  loading shows the atom's count missing and the sphere's landing. Next: the skill row and
+  the manual paragraph.
 
 - **2026-12-09** — survey and measurement done; the form waits on Yue (brief below). PR #2127.
 
