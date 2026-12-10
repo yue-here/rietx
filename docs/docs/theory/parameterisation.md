@@ -154,8 +154,9 @@ a_m \sum_{n \neq m} a_n = b_m,
 {source}`rietx.model.origin.centroid_coefficients`
 
 with $b_m$ the curvature of the data rows when site $m$ moves alone along the
-floating directions, measured once per stage by central difference
-(`rietx.model.origin.site_curvatures`), and the system solved by the
+floating directions, built once per stage from the analytic coordinate
+columns (`rietx.model.origin.site_curvatures`; by central difference where a
+moment rides on the site), and the system solved by the
 paper's (A6) iteration. These weights make the restrained normal matrix as
 nearly diagonal as it can be along the floating directions (the paper's
 equation 20). Each coordinate then keeps an esd that can be quoted without its
