@@ -31,9 +31,15 @@ from rietx.io.formats import (
     PATTERN_FORMATS,
     head,
     metadata,
-    multiscan_default,
+    require_scan,
 )
-from rietx.io.formats.base import PatternFormat, ascending, reader_options_for
+from rietx.io.formats.base import (
+    PatternFormat,
+    ScanInfo,
+    ScanNotChosen,
+    ascending,
+    reader_options_for,
+)
 from rietx.io.readers import identify_format, list_scans
 
 
@@ -208,19 +214,33 @@ def test_an_int_option_arrives_as_an_int_however_it_was_stored():
         ReaderOption(name="scan", kind="int", help="").coerce("first")
 
 
-def test_the_default_scan_is_never_a_silent_one(tmp_path):
-    """Reading one of a file's scans is a choice, and a default only the GUI
-    preview reveals leaves the API and the CLI blind — ``INDEX_SHIFT_ALLOWANCE``
-    one seam over: an assumed selection must not look like a deliberate one."""
-    notes: list = []
-    multiscan_default(3, None, path=tmp_path / "m.ras", diagnostics=notes)
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
-    assert "scan 0 of 3" in notes[0].message
+def test_no_scan_named_in_a_file_of_several_is_refused_listing_them(tmp_path):
+    """Which scan is the pattern is a choice the file cannot make, so a read
+    with no ``scan=`` stops and lists each scan's range and step (WP-2006,
+    § Rulings 23).  The listing is asked for only on the refusal."""
+    listing = [ScanInfo(index=0, label="survey", n_points=3501,
+                        two_theta_range=(10.0, 80.0)),
+               ScanInfo(index=1, label="slow rescan", n_points=201,
+                        two_theta_range=(28.0, 30.0))]
+    asked: list = []
 
-    quiet: list = []
-    multiscan_default(3, 1, path=tmp_path / "m.ras", diagnostics=quiet)   # chosen
-    multiscan_default(1, None, path=tmp_path / "m.ras", diagnostics=quiet)  # only one
-    assert quiet == []
+    def scans():
+        asked.append(1)
+        return listing
+
+    with pytest.raises(ScanNotChosen) as refused:
+        require_scan(2, None, path=tmp_path / "m.ras", scans=scans)
+    assert isinstance(refused.value, ValueError)   # every reader catch still holds
+    assert refused.value.scans == listing
+    message = str(refused.value)
+    assert "m.ras holds 2 scans and none was named" in message
+    assert "scan=0: 10–80°, step 0.02°, 3501 points, survey" in message
+    assert "scan=1: 28–30°, step 0.01°, 201 points, slow rescan" in message
+
+    asked.clear()
+    require_scan(2, 1, path=tmp_path / "m.ras", scans=scans)      # chosen
+    require_scan(1, None, path=tmp_path / "m.ras", scans=scans)   # only one
+    assert asked == []
 
 
 # ---------------------------------------------------------------------- chi
@@ -953,6 +973,213 @@ def test_counts_that_repeat_or_are_not_finite_are_not_an_abscissa(tmp_path):
         assert len(rx.read_pattern(p).two_theta) == 9    # the row dropped
     huge = _ins0(tmp_path, "! t\n 0 1e-310 1e10\n1 2 3 4 5\n", "huge.dat")
     assert identify_format(huge).name != "fullprof_ins0"
+
+
+# ---------------------------------------------------------- FullProf Ins = 8
+# PSI's HRPT file (WP-2338, issue #2019).  The NAC8 standard is not vendorable
+# (tests/data/README.md § PSI HRPT pattern files), so every file here is
+# written at the format's own widths: ten values to a line in fields of 8.
+
+def write_ins8(path: Path, y, sigma, *, start: float = 3.55,
+               step: float = 0.05, end: float | None = None,
+               footer: bool = True, line2: str | None = None,
+               field: str = "{:8.1f}") -> Path:
+    """A PSI ``Ins = 8`` file: title, ``lambda=`` line, count line, the counts
+    and then the σ, each block ten to a line, then ``key=value`` lines."""
+    if end is None:
+        end = start + step * (len(y) - 1)
+
+    def block(values):
+        return "".join("".join(field.format(v) for v in values[i:i + 10]) + "\n"
+                       for i in range(0, len(values), 10))
+
+    if line2 is None:
+        line2 = "lambda=  1.88600, T= 298.998, dT=  0.121, Date='2022-05-03 11:32:46'"
+    path.write_text(
+        "HRPT, NAC, a synthetic file, a4=3.550{2}_corr_last5deg\n"
+        f"{line2}\n"
+        f"{start:8.3f}{step:8.3f}{end:8.3f} 12000000., sample=\"NAC, synthetic\"\n"
+        + block(list(y)) + block(list(sigma))
+        + ("Filelist='hrpt2022n001234.hdf'\nNumor=1234\na4=3.550\n"
+           "radcol='rc1'\ncalibration='synthetic'\n" if footer else ""),
+        encoding="utf-8")
+    return path
+
+
+_NAC_N = 3220
+_NAC_Y = [1000.0 + 400.0 * np.sin(i / 7.0) ** 8 for i in range(_NAC_N)]
+_NAC_S = [round(float(np.sqrt(v)) / 3.0, 1) for v in _NAC_Y]
+
+
+@pytest.mark.parametrize("footer", [True, False])
+def test_an_hrpt_file_reads_3220_points_with_its_own_sigma(footer, tmp_path):
+    """WP-2338's acceptance on the NAC8 standard's layout: 3220 points from
+    3.55° to 164.5°, the counts block then the σ block, with and without the
+    ``key=value`` lines after it.  σ is the file's, never √y, and λ, T, the
+    title and the sample are recorded."""
+    p = write_ins8(tmp_path / "hrpt.dat", _NAC_Y, _NAC_S, footer=footer)
+    assert identify_format(p).name == "fullprof_ins8"
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    tt = np.asarray(pattern.two_theta)
+    assert len(tt) == _NAC_N
+    assert tt[0] == pytest.approx(3.55, abs=1e-9)
+    assert tt[-1] == pytest.approx(164.5, abs=1e-9)
+    assert pattern.intensity == pytest.approx([round(v, 1) for v in _NAC_Y])
+    assert pattern.sigma == pytest.approx(_NAC_S)
+    assert found == []
+    meta = pattern.metadata
+    assert meta["format"] == "fullprof_ins8"
+    assert float(meta["wavelength"]) == 1.886
+    assert float(meta["temperature_k"]) == 298.998
+    assert meta["sample"] == "NAC, synthetic"
+    assert meta["title"].startswith("HRPT, NAC")
+
+
+@pytest.mark.parametrize("change, held", [(-1, 6439), (+1, 6441)])
+def test_a_file_one_value_off_is_refused_naming_both_counts(change, held,
+                                                            tmp_path):
+    sigma = _NAC_S[:change] if change < 0 else _NAC_S + [5.0]
+    p = write_ins8(tmp_path / "off.dat", _NAC_Y, sigma)
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert message.startswith("off.dat: the count line on line 3 gives 3220 "
+                              "points (3.55° to 164.5° at 0.05°)")
+    assert "should hold 6440 values" in message
+    assert f"It holds {held}" in message
+
+
+def test_a_value_filling_its_field_is_read_by_column(tmp_path):
+    """Eight characters a field, as the manual's (10F8.0) reads: two values
+    that fill their fields fuse into one token in a whitespace split."""
+    y = [12345678.0, 23456789.0] + [100.0] * 10
+    p = write_ins8(tmp_path / "full.dat", y, [9.5] * 12, start=10.0, step=0.1,
+                   field="{:8.0f}")
+    assert "1234567823456789" in p.read_text(encoding="utf-8")
+    pattern = rx.read_pattern(p)
+    assert pattern.intensity[:3] == [12345678.0, 23456789.0, 100.0]
+    assert len(pattern.two_theta) == 12
+
+
+def test_a_row_out_of_its_columns_is_refused_naming_the_line(tmp_path):
+    """A row in free format is read one way by token and another by column,
+    and the file does not say which it means."""
+    p = write_ins8(tmp_path / "free.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[4] = " ".join(["100.0"] * 10) + "\n"
+    p.write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"free\.dat: line 5 .* fields of 8 "):
+        rx.read_pattern(p)
+
+
+def test_a_sigma_block_that_does_not_start_a_new_line_is_refused(tmp_path):
+    """FullProf reads each block with its own (10F8.0), so the σ block starts
+    a new line.  Run on from a short last line of counts, it is refused."""
+    n = 15
+    p = tmp_path / "run.dat"
+    values = [100.0] * n + [10.0] * n
+    body = "".join("".join(f"{v:8.1f}" for v in values[i:i + 10]) + "\n"
+                   for i in range(0, 2 * n, 10))
+    p.write_text("t\nlambda= 1.494, T= 300\n  10.000   0.100  11.400\n" + body,
+                 encoding="utf-8")
+    assert identify_format(p).name == "fullprof_ins8"
+    with pytest.raises(ValueError,
+                       match=r"run\.dat: line 5 holds 10 values where the "
+                             r"layout puts 5"):
+        rx.read_pattern(p)
+
+
+def test_lines_after_the_data_are_not_read(tmp_path):
+    """FullProf reads nothing after the σ block, and neither does the reader:
+    a row of numbers below the footer is not a lost point.  A blank line
+    splitting the two blocks still fails the count, which names it."""
+    p = write_ins8(tmp_path / "more.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1)
+    p.write_text(p.read_text(encoding="utf-8") + "   1.0   2.0\n",
+                 encoding="utf-8")
+    assert len(rx.read_pattern(p).two_theta) == 20
+
+    split = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    split.insert(5, "\n")
+    p.write_text("".join(split), encoding="utf-8")
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert "It holds 20" in message
+    assert "Line 6 ('') ended the data" in message
+    assert "Ins = 0 layout" not in message
+
+
+def test_a_sigma_of_zero_leaves_the_fit_and_keeps_its_value(tmp_path):
+    p = write_ins8(tmp_path / "zero.dat", [100.0] * 12, [10.0] * 11 + [0.0],
+                   start=10.0, step=0.1)
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert pattern.sigma[-1] == 0.0
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == [11]
+    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+
+
+def test_without_its_lambda_line_the_file_is_refused_naming_this_reader(
+        tmp_path):
+    """Line 2 is PSI's writer, not the format, and it is what the claim reads.
+    Without it the file falls to the Ins = 0 reader, whose refusal names the
+    value count and the reader that would read it."""
+    p = write_ins8(tmp_path / "bare.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1, line2="a second title line",
+                   footer=False)
+    assert identify_format(p).name == "fullprof_ins0"
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    assert "holds 40 values" in str(refusal.value)
+    assert "fullprof_ins8 reader when its line 2 opens with lambda=" in str(
+        refusal.value)
+
+
+def test_a_column_file_with_a_lambda_line_still_reads_as_xy(tmp_path):
+    """A three-column file in 8-character columns under a ``lambda=`` line:
+    its first row reads as a count line of one point, so the first data row
+    holding three values is what keeps the Ins = 8 claim off it."""
+    p = tmp_path / "xye.dat"
+    rows = "".join(f"{10 + 0.02 * i:8.3f}{1000 + i:8.1f}{31.6:8.1f}\n"
+                   for i in range(50))
+    p.write_text("a sample\nlambda= 1.5406\n" + rows, encoding="utf-8")
+    assert identify_format(p).name == "xy"
+    assert len(rx.read_pattern(p).two_theta) == 50
+
+
+def test_a_value_across_a_column_boundary_is_refused(tmp_path):
+    """Nine values by whitespace, ten by column: ``1234.5678`` crosses the
+    boundary at character 16 and would read as 1234.56 and 78."""
+    p = write_ins8(tmp_path / "across.dat", [100.0] * 10, [10.0] * 10,
+                   start=10.0, step=0.1)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[4] = "     1.5 1234.5678      " + "   100.0" * 7 + "\n"
+    p.write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"across\.dat: line 5 "):
+        rx.read_pattern(p)
+
+
+def test_a_line_2_without_commas_still_gives_lambda_and_t(tmp_path):
+    p = write_ins8(tmp_path / "bare2.dat", [100.0] * 12, [10.0] * 12,
+                   start=10.0, step=0.1, line2="lambda= 2.4586 T=  1.502 dT= 0.006")
+    meta = rx.read_pattern(p).metadata
+    assert float(meta["wavelength"]) == 2.4586
+    assert float(meta["temperature_k"]) == 1.502
+
+
+def test_one_block_of_counts_under_a_lambda_line_names_the_ins0_reading(
+        tmp_path):
+    p = tmp_path / "ins0.dat"
+    body = "".join("".join(f"{100.0 + i + j:8.1f}" for j in range(10)) + "\n"
+                   for i in range(0, 20, 10))
+    p.write_text("t\nlambda= 1.5406\n  10.000   0.100  11.900\n" + body,
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match=r"It holds 20, .* the shape of "
+                                         r"FullProf's Ins = 0 layout"):
+        rx.read_pattern(p)
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
@@ -1749,14 +1976,40 @@ def test_a_scan_is_selected_never_concatenated(tmp_path):
     assert second.metadata["scan_count"] == "2"
 
 
-def test_the_defaulted_scan_says_so_on_a_real_multi_scan_file():
-    notes: list = []
-    rx.read_pattern(DATA / "rigaku_multiscan.ras", diagnostics=notes)
+def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
+    with pytest.raises(ScanNotChosen, match=r"(?s)holds 2 scans.*Shared by every scan: "
+                       r"step 0\.5°, 3 points\..*list_scans\(path\).*"
+                       r"scan=0: 10–11°, Low angle scan\n  scan=1: 20–21°, High"):
+        rx.read_pattern(DATA / "rigaku_multiscan.ras")
     chosen: list = []
     rx.read_pattern(DATA / "rigaku_multiscan.ras", scan=1, diagnostics=chosen)
+    assert chosen == [] or all(d.where != ["scan"] for d in chosen)
 
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
-    assert "PATTERN_MULTISCAN_DEFAULTED" not in [d.code for d in chosen]
+
+def test_what_every_scan_shares_is_said_once():
+    """A reel of 101 scans differing only in ω: the range, step and point count
+    tell none of them apart, so they are said once and each line carries what
+    does."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    head, *lines = str(refused.value).split("\n")
+    assert "Shared by every scan: 67.45–69.95°, step 0.009846°, 255 points." in head
+    assert len(lines) == 101
+    assert lines[0] == "  scan=0: 2Theta 67.45–69.95°, Omega 60.97°"
+    assert not any("points" in line for line in lines)
+
+
+def test_the_index_command_refuses_in_its_own_spelling_and_takes_scan(capsys):
+    """The command line has no ``scan=``, so its refusal says ``--scan`` and a
+    usage error replaces the traceback."""
+    from rietx.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(["index", str(DATA / "rigaku_multiscan.ras"), "--wavelength", "1.54"])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert "Pass --scan <n>" in err and "--scan 1: 20–21°" in err
+    assert "list_scans" not in err                     # no python call on a shell
 
 
 def test_a_scan_the_file_does_not_have_is_refused_by_number():
@@ -2179,7 +2432,8 @@ def test_a_udf_seeds_the_instrument_hint_without_the_three_candidate_guess(tmp_p
     hint = suggest_instrument(rx.read_pattern(p).metadata)
 
     assert hint["radiation"] == "CuKa"
-    assert "anode and wavelength agreeing" in hint["why"]
+    assert hint["why"].startswith("The header gives the anode")
+    assert "the wavelength" in hint["why"]
 
 
 # ---------------------------------------------------------------------- uxd
@@ -2283,14 +2537,14 @@ def test_ranges_of_different_counting_time_are_selected_never_joined(tmp_path):
              rows=[(20.0 + 0.1 * i, 400 + i) for i in range(4)]),
     ])
 
-    notes: list = []
-    first = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="COUPLED 20–20.3°"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 20.0
     assert first.metadata["count_time_s"] == "2.0"
     assert second.metadata["count_time_s"] == "20.0"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
     assert [s.label for s in list_scans(p)] == ["COUPLED 10–10.3°", "COUPLED 20–20.3°"]
 
 
@@ -2382,14 +2636,16 @@ def test_the_beam_attenuator_is_applied_and_sigma_goes_through_it():
     assert "66.1" in notes[0].message and "188" in notes[0].message
 
 
-def test_a_reciprocal_space_map_is_scans_and_says_which_one_it_read():
-    """101 scans in one file, so the default is a choice and is never silent."""
-    notes: list = []
-    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", diagnostics=notes)
+def test_a_reciprocal_space_map_is_scans_and_one_must_be_named():
+    """101 scans in one file, so reading one is a choice the call makes."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    assert len(refused.value.scans) == 101
+    assert "scan=100:" in str(refused.value)
 
+    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", scan=0)
     assert data.metadata["scan_count"] == "101"
     assert data.metadata["scan"] == "0"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert rx.read_pattern(DATA / "panalytical_mesh.xrdml",
                            scan=100).metadata["scan"] == "100"
 
@@ -2667,15 +2923,14 @@ def test_the_manifest_is_the_authority_not_the_name_list(tmp_path):
     assert rx.read_pattern(p, scan=1).two_theta == [20.0, 20.02, 20.04]
 
 
-def test_the_default_scan_of_a_rasx_is_never_silent(tmp_path):
+def test_a_rasx_of_two_scans_read_with_no_scan_is_refused(tmp_path):
     p = write_rasx(tmp_path / "two.rasx",
                    [dict(rows=[(10.0, 5.0), (10.02, 6.0)]),
                     dict(rows=[(20.0, 1.0), (20.02, 2.0)])])
-    notes: list = []
-    data = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    assert data.metadata["scan_count"] == "2"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
+    assert rx.read_pattern(p, scan=0).metadata["scan_count"] == "2"
 
 
 def test_a_manifest_naming_a_member_the_archive_lacks_is_refused_by_name(tmp_path):
@@ -2720,10 +2975,12 @@ def test_a_zip_that_is_not_a_rasx_is_not_claimed(tmp_path):
     with zipfile.ZipFile(p, "w") as archive:
         archive.writestr("notes.txt", "not a diffraction file at all")
 
-    with pytest.raises(ValueError) as refusal:
+    # not a rasx (no manifest member), and no vendor manifest at all, so the zip
+    # collection claims it on opening; the read finds no member a reader claims
+    # and refuses, naming the file (WP-1315, round 2: the sniff reads no member)
+    assert identify_format(p).name == "zip_collection"
+    with pytest.raises(ValueError, match=r"other\.rasx holds no member .* 0 patterns"):
         rx.read_pattern(p)
-    assert "other.rasx" in str(refusal.value)
-    assert "Supported" in str(refusal.value)
 
 
 def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
@@ -2916,13 +3173,13 @@ def test_the_manifest_orders_the_scans_because_the_name_list_does_not(tmp_path):
                                for i in range(4)]),
                     dict(rows=[(1, 1, 30.0 + 0.01 * i, 5.0, 200 + i)
                                for i in range(4)])])
-    notes: list = []
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    first = rx.read_pattern(p, diagnostics=notes)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 30.0
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert [s.index for s in list_scans(p)] == [0, 1]
 
 
@@ -3234,12 +3491,12 @@ def test_a_second_range_is_a_scan_to_choose_between_never_a_continuation(tmp_pat
         dict(start=40.0, step=0.05, intensity=[50.0 + i % 5 for i in range(150)]),
     ])
 
-    diagnostics = []
-    first = rx.read_pattern(p, diagnostics=diagnostics)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     assert len(first.two_theta) == 200
     assert first.two_theta[0] == pytest.approx(10.0)
     assert first.metadata["scan_count"] == "2"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
 
     second = rx.read_pattern(p, scan=1, diagnostics=[])
     assert len(second.two_theta) == 150
@@ -3666,7 +3923,7 @@ def test_a_v3_record_length_disagreeing_with_its_varying_bits_is_refused(tmp_pat
         rx.read_pattern(p)
 
 
-def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
+def test_v3_ranges_are_scans_and_one_must_be_named(tmp_path):
     from tests.writers_xrd import write_raw3
 
     p = write_raw3(tmp_path / "two.raw", [
@@ -3674,9 +3931,9 @@ def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
         dict(start=40.0, step=0.01, intensity=[50.0] * 300, extras=[(150, 24)]),
     ])
 
-    diagnostics = []
-    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 200
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    assert len(rx.read_pattern(p, scan=0).two_theta) == 200
     assert len(rx.read_pattern(p, scan=1).two_theta) == 300
     assert [s.n_points for s in list_scans(p)] == [200, 300]
 
