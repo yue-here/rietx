@@ -362,6 +362,12 @@ are bit-identical across repeats.
   | 1e-3 | 5.02 s, 325, 0.519 esd (zero shift) | 2.95 s, 254, 1.279 esd (cell c) |
 
 - `tests.reader_output`: exit 0, reader output unchanged against `229a13556`.
+- Counts (macOS arm64, worktree `[dev]` venv, through `serial.py`, on `0d0cc1ff8`):
+  fast selection 17 586 passed, 497 skipped, 31 xfailed, none failed (17 min 30 s,
+  machine shared). The added test is `slow`, so the fast selection does not move.
+  Run alone it passes, compiled kernels on and off (9.7-28.7 s). The full suite was
+  not run: the branch changes a test and the record, and no measured number.
+  Vale as CI runs it: 0 errors. `test_docs_consistency.py` 64 passed, 1 skipped.
 
 *Settled by Claude* under Rule 5 *Arithmetic accuracy* and the maintainer's
 2026-11-27 delegation of speed trades. A fresh blind checker (the
