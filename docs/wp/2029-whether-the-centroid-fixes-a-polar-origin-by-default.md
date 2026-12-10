@@ -246,6 +246,22 @@ bit-identically. The fast suite is green, with each moved number named.
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel checked the four calls PR #2128 settled without a blind
+  check (a ghostshift runner, no code). A blind `decision-check` agreed with each.
+  (1) One centroid restraint per structure, its curvature summed with each pattern's weight:
+  clear, since the Goal and Acceptance ask for it and Σ w_h·bₘ is eq 21's arithmetic.
+  (2) The rows ride in the owner pattern's `origin_restraint` block, scaled by 1/√w_h: a
+  lean, on the convention that `model/rows.py` holds the one row layout. This departs from
+  the task text, whose wording was Claude's, not a ruling. (3) A phase shared by only some
+  patterns is refused before any work: clear, under Rule 4. (4) A phase with a magnetic
+  moment keeps the central-difference curvature: clear, since nothing on the magnetic path
+  moves. An analytic magnetic term would be Mike's, on #1075.
+  The Acceptance's "costs no forward evaluation beyond the stage's own Jacobian" is narrowed
+  here: it holds except for a phase with a magnetic moment on a site.
+  Follow-ups the checker asks for: a test with a pattern weight other than 1, if none exists;
+  and the partial-sharing refusal naming `floating_origin="hold"` beside
+  `Declaration(per_pattern=...)`.
+
 - **2026-12-09** — tasks 1 and 2 landed, and task 4 fell out of task 2's
   test (PR #2128). A joint fit now takes `floating_origin="centroid"`. It
   builds one restraint per shared structure, with weights from every
