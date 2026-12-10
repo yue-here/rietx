@@ -10,7 +10,7 @@ chosen for opposite shapes:
 
 * **11-BM NAC** — 129 symmetric windows (no FCJ), mean 865 points: the pure
   window-padding case, 1.09× waste.
-* **SRM 676a corundum + FCJ** — 128 windows all carrying FCJ quadrature
+* **Round-robin corundum + FCJ** — 128 windows all carrying FCJ quadrature
   (8-29 nodes, skewed low): the node-axis case, where WP-0408 measured the
   padding waste at ~4× — the plane here is (rows, max_nodes, max_width).
 
@@ -380,7 +380,7 @@ def main() -> None:
     backends = available_backends()
     print(f"backends: {', '.join(backends)}")
     bench_state("11-BM NAC (symmetric windows)", nac_state(), backends)
-    bench_state("SRM 676a corundum (all-FCJ windows)", corundum_state(), backends)
+    bench_state("round-robin corundum (all-FCJ windows)", corundum_state(), backends)
     big = 2000 * 2 * 64 * 300 * 8 / 1e6
     print(f"\nextrapolation: 2000 refl x 2 lines x 64 nodes x 300 pts pad plane "
           f"= {big:.0f} MB fp64; chunk=256 rows bounds it at "

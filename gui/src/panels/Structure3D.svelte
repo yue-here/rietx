@@ -29,6 +29,7 @@
    * object first; a `View` this component holds survives every redraw by
    * construction, and a test says so.
    */
+  import Facts from "../Facts.svelte";
   import { untrack } from "svelte";
 
   import { ApiError, api } from "../api";
@@ -734,13 +735,19 @@
       </div>
     {/if}
 
-    <p class="muted">{caption(geo, mode, exaggeration, shown)}</p>
+    <ul class="muted caption">{#each caption(geo, mode, exaggeration, shown) as line (line)}<li>{line}</li>{/each}</ul>
     {#if geo.note}<p class="warn">{geo.note}</p>{/if}
-    <p class="muted mono">{geo.space_group} · V = {geo.volume.toFixed(2)} Å³</p>
+    <Facts inline facts={[["Space group", geo.space_group], ["Volume", `${geo.volume.toFixed(2)} Å³`]]} />
   {/if}
 </section>
 
 <style>
+  .caption {
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+
   section.viewer {
     display: flex;
     flex-direction: column;

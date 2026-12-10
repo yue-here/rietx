@@ -852,7 +852,7 @@ in one row. Only a second parent is dashed, so a dashed line means "this rival
 strategy was folded in" and never "this is a merge". With more lanes than the
 palette has hues a colour repeats, and that repeat is a collision you can see.
 
-Select two nodes and the compare table reads `path · a · b · Δ · Δ %`, each side
+Select two nodes and the compare table reads `path`, `a`, `b`, `Δ` and `Δ %`, each side
 at its own family's number of decimal places and the percentage taken against
 `|a|`. Only the Rwp badge is coloured for direction: a parameter difference has
 no good direction, and colouring one would be a claim.

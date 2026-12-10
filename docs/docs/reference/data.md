@@ -378,7 +378,7 @@ In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structu
 `floating_origin` says what fixes the origin along each such direction.
 
 - `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
-- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd.
+- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data.
 - `None` is off, and builds the table every earlier version built.
 
 ## Cell
@@ -583,8 +583,8 @@ Declaring the block locks `Phase.lor_strain`, whose column is the block's isotro
 The block replaces it: the width reads zero for `lor_strain` while a block is declared, whatever value the path stores.
 
 σ²(M) ≥ 0 couples all fifteen coefficients, so it cannot be a bound.
-The default solver holds it as a linear inequality.
-Under `solver="trf"`, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
+The default solver holds it as a linear inequality, from a start inside the cone.
+Under `solver="trf"`, or for a block that starts a stage outside the cone, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
 
 ### March-Dollase preferred orientation
 
