@@ -388,6 +388,14 @@ above, which come from lab and synchrotron single-phase patterns
   change, settled by Claude under Yue's delegation of 2026-11-05. The grounds: the
   change moves every Le Bail fit for a method leaving the default.
 
+- **From WP-2316, 2026-12-10: a staged Le Bail fit's passes do not reach a fixed
+  point.** On tutorial 03's aragonite pattern the Lorentzian width Y still creeps at
+  pass 6, in the true group Pmcn as in Pmmm (WP-2316's handover entry of 2026-11-29,
+  2nd session, has the table). So how many solve-partition passes a Le Bail fit runs
+  changes its answer. WP-1323 owned the pass count and closed on 2026-10-03 without
+  this finding. Decide it with the re-partition question above, or retire it with
+  this move.
+
 - **From WP-1542, 2026-11-05: under TRF a Pawley fit reads its seed on FAP.** With
   `solver="trf"` a 3-cycle seed stops at Rwp 8.17 % and a 300-cycle seed reaches 7.87 %
   (LM 7.86 % from either), 8.8 esd apart. LM reads nothing of the seed on the four
