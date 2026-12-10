@@ -132,39 +132,21 @@ What an operator must know:
   basin at equal Rwp.
 - **The `SEQUENTIAL_*` codes are on `SeriesResult.diagnostics`, never on
   `entry.diagnostics`.**
-- **One pattern that cannot be fitted costs that pattern, not the chain.**  A
-  rung whose fit raises escalates like a diverged one, so a neighbour that
-  converged into a runaway cell (every warm rung inherits it and the
-  enumerator refuses it) is rescued by the cold rung and comes back
-  `reseeded` with `rungs_raised` saying what the warm rungs hit.  Only a
-  pattern on which every rung raised is a `SeriesFailure` — absent from
-  `entries`, named by `SERIES_PATTERN_FAILED` — and the default
-  `on_error="carry"` continues from the last accepted pattern.  Read a
-  failed pattern as a gap, never as a datum, and check `result.n_failed`
-  before quoting a trajectory as complete.  What a *restarted* chain is not:
-  a new `fit` over the remaining patterns warm-starts from the **initial**
-  models, since a `RefinementResult` does not carry the warm state, so a
-  resumed chain has a cold seam an uninterrupted one does not.  *(Measured:
-  issue #224, 20 of 24 patterns lost to one raise before WP-1333; the ladder
-  rescue is WP-1333's fixture test, not a re-run of that series.)*
-- **A step can check itself.**  `verify_steps=k` refits the two patterns of
-  each of the *k* pattern pairs with the largest `series.steps` **cold and
-  independently** and writes the cold step over the chain's to each row's
-  `cold_ratio`, signed:
-  near 1.0 the step is in the data, near 0 the chain made it, negative a cold
-  pair that moved the other way.  Off by default because
-  a cold fit is the full staged plan from the initial models; measured on a
-  68-pattern ramp flagging four steps over four patterns it costs 5 % of the
-  chain, and the cost scales with the patterns flagged rather than with the
-  series length.  Nothing else moves: the refits are separate `Refinement` runs
-  writing to their own `<label>.verify` histories.  **An abstaining
-  verification is a finding, not a pass:** on a polymorph-swap exhibit the refit
-  fired and then reported *"an independent cold refit of both patterns does not
-  determine this parameter, so the step could not be re-measured"* — the check
-  needs the parameter determined and the pathology is that it is not.  Read that
-  message as `PHASE_UNCONSTRAINED` about the step, and go to a cold refit sample
-  rather than concluding the step was real.
-
+- **One pattern that cannot be fitted costs that pattern, not the chain.**  A rung
+  that raises escalates like a diverged one, and `entry.rungs_raised` says what it
+  raised.  A pattern on which every rung raised is a `SeriesFailure`, absent from
+  `entries` (`SERIES_PATTERN_FAILED`).  The default `on_error="carry"` continues from
+  the last accepted pattern; `"skip"` starts the next one cold.  Check
+  `result.n_failed` before you quote a trajectory as complete.  A new `fit` over the
+  remaining patterns starts from the **initial** models, so a resumed chain has a cold
+  seam.
+- **A step can check itself.**  `verify_steps=k` refits both patterns of each of the
+  *k* pairs with the largest `series.steps`, **cold and independently**.  Each row's
+  `cold_ratio` is the cold step over the chain's: near 1 the step is in the data, near
+  0 the chain made it, negative the cold pair moved the other way.  Each refit is the
+  full staged plan.  **`cold_ratio` `None` on
+  a checked pair is a finding, not a pass:** usually a refit raised or did not
+  determine the parameter.  Refit a sample of patterns cold.
 - **Pass `events=EventStream(path)` when you need a run record**: one log for
   the chain, its `stage_end` events carrying Rwp and `termination`.
   `rietx events <path>` reads it per run, re-runs into one path included
@@ -271,21 +253,18 @@ gives no verdict (`MagneticTrajectory.measured` False), outside the bracket.
 
 ## The series codes: what each one means you must not do
 
-These nine arrive on a `SeriesResult` — the series' own `diagnostics`, or a
-pattern's entry — and a single `fit()` never emits one, so their rows live
-here rather than in §7's table, which carries what a fit is likely to say.
-Branch on the code, as §7 says; the manual's *Refining many patterns* chapter explains each.
-The two moment codes, `SEQUENTIAL_MOMENT_HOLD` and `SEQUENTIAL_MOMENT_ONSET`, are the magnetic family's, so their rows are in §7j, [magnetic](magnetic.md) (maintainer ruling, issue #286: one order-parameter question, one file).
+These arrive only on a `SeriesResult` or its entries.  `SEQUENTIAL_MOMENT_HOLD` and
+`SEQUENTIAL_MOMENT_ONSET` are in §7j, [magnetic](magnetic.md).
 
 | Code | What it means you must not do |
 |---|---|
 | `SEQUENTIAL_RESEED` | Read this point of a series as evidence that the trajectory is continuous. With `SEQUENTIAL_UNRECOVERED` on the same pattern the cold rung was only the least bad attempt, not a good fit |
-| `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or a low one on the first patterns as clean (a median of one or two). No threshold reads it unless you pass `reseed_factor`. Compare GoF and Rexp with an accepted neighbour: GoF up is a model the pattern outgrew, GoF level with Rexp up is fewer counts. (Measured: #481, a blank frame fitted perfectly, GoF 1.00 against 1.06, Rexp 0.159 against 0.040.) Not quarantined (WP-1469) |
-| `series.code_counts` | Read a per-pattern code as one pattern's problem before reading its count here: each `SeriesCodeCount` gives `code`, `path`, `count` of `n_patterns` and the worst `level`, largest first. On most of the series it is the model or the plan, and refitting single patterns reproduces it. No threshold reads it. (Measured: WP-1110, 425 unread `BOUND_HIT`s were one cell edge pinned in 42 of 68 patterns.) |
-| `series.steps` | Report a large step as physics without opening that pattern's own fit; it is equally the signature of a chain failure, and no threshold says which. `fit(verify_steps=k)` opens the *k* largest pairs for you: both patterns refitted cold and independently, and `cold_ratio` is what that pair reproduces (1.0 in the data, 0 the chain's own); measured cost 5 % of a 68-pattern chain. Each `SeriesStep` carries `path`, `indices` and `size_esd`. Steps into or out of an unrecovered pattern are not listed |
-| `series.direction_gaps` | Read a top row as "the per-pattern esd is enough", or small gaps as clearance. **A row has a size only where both chains measured an esd for that same pattern** (`gap_esd` is `None` otherwise), so a parameter one chain held throughout has no sized row at all. A large gap says the data alone do not fix that parameter: hold it, restrain it, or quote the forward/backward spread as its uncertainty. **Small gaps are not clearance** where few rows have a size: count the rows with `gap_esd` not `None` for the path against the series length. `0` is "never examined", and `SEQUENTIAL_PATH_CHECK_INCOMPLETE` (`info`) names such a path; `SEQUENTIAL_PATH_CHECK_NOT_RUN` (`warning`) says the comparison did not run and the field is `None`. |
+| `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or a low one on the first patterns as clean (a median of one or two). Compare GoF and Rexp with an accepted neighbour: GoF up is a model the pattern outgrew, GoF level with Rexp up is fewer counts. No threshold reads it unless you pass `reseed_factor` |
+| `series.code_counts` | Read a per-pattern code as one pattern's problem before reading its count here (`count` of `n_patterns`, per `code` and `path`). On most of the series it is the model or the plan, and refitting single patterns reproduces it |
+| `series.steps` | Report a large step as physics without opening that pattern's own fit: a chain failure looks the same, and no threshold says which. `verify_steps=k` checks the largest (above). Steps into or out of an unrecovered pattern are not listed |
+| `series.direction_gaps` | Read a top row as "the per-pattern esd is enough", or small gaps as clearance. A large gap says the data alone do not fix that parameter: hold it, restrain it, or quote the forward/backward spread as its uncertainty. A row has a size only where both chains measured an esd for that pattern (`gap_esd` is `None` otherwise), so count the sized rows for the path against the series length. No sized row means never examined |
 | `SEQUENTIAL_CANCELLED` | Read the shortened `entries` list as the series |
 | `SEQUENTIAL_UNRECOVERED` | Read that point's values as a measurement, or its failure as evidence about its neighbours: nothing was chained through it. A converged pattern at a high Rwp with no `error` code is chained through |
-| `SERIES_PATTERN_FAILED` | Read a missing index in `SeriesResult.entries` as a pattern nobody asked to fit: it is one on which **every** rung of the ladder raised rather than returned (`SeriesResult.failures`/`.n_failed` name it, `SeriesFailure.exception` carries the last rung's `repr(exc)`), not a converged-but-rejected `"diverged"` entry. A rung that raises is a rung that lost and the ladder escalates past it. A pattern a later rung rescued has an entry whose `rungs_raised` says what the earlier rungs raised. With `direction="both"` a failure in the backward chain costs only the comparison (`SEQUENTIAL_PATH_CHECK_NOT_RUN`); the forward entry stands. The default `on_error="carry"` warm-starts the successor from the last accepted pattern; `"skip"` starts it cold; under `"raise"` the chain ends in the exception instead, so read `SequentialRefinement.results_`/`.failures_`, or the exception's own `series_results`/`series_failures` (and `series_result`, the forward `SeriesResult`, when the backward pass is what raised) for what completed. A chain that fitted **no** pattern raises under every policy, so an empty `SeriesResult` never comes back as an answer |
-| `SEQUENTIAL_PATH_CHECK_NOT_RUN` | Read an empty or missing gap list as agreement. The comparison **did not run** (the forward chain was cancelled, so the backward one never started; the backward chain was cancelled; or it raised under `on_error="raise"`), the message names the chain and the pattern it stopped on, and `direction_gaps` is `None` |
-| `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | Read the gap list as covering the whole series. At `info` it ran on less: `where` lists **patterns** one chain has no entry for (every rung raised there; `value` is the number compared), or **paths** some chain measured that no pattern could judge because no pattern has an esd for them in both chains (issue #269, a path held throughout one direction). Those rows carry `gap_esd=None`; read `result.trajectory(path)` against `result.backward.trajectory(path)` yourself |
+| `SERIES_PATTERN_FAILED` | Read a missing index in `SeriesResult.entries` as a pattern nobody asked to fit: every rung raised on it (`SeriesResult.failures`, `SeriesFailure.exception`). In the backward chain it costs only the comparison. Under `on_error="raise"` the chain ends in the exception: read what completed on its `series_results`/`series_failures` |
+| `SEQUENTIAL_PATH_CHECK_NOT_RUN` | Read an empty or missing gap list as agreement. The comparison **did not run**, and `direction_gaps` is `None` |
+| `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | Read the gap list as covering the whole series. `where` names the patterns or paths left out. For a path, read `result.trajectory(path)` against `result.backward.trajectory(path)` yourself |

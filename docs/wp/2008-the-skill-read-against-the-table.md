@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-10 — ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first, the stopping rule, neutron and series work in their own files, about 14 500 words cut); the eval round and the row-by-row sort still open
+Milestone: generality · Status: 🔄 2026-12-10 — ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first, the stopping rule, neutron and series work in their own files, about 17 600 words cut); the eval round and the row-by-row sort still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -269,10 +269,15 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   came from the cut: no route to the stage reports, "Anisotropic" lost from 8.7, a tray of
   specimens still sent to a chain, and a negative Biso blamed on the background alone. Four were
   older: the QPA row says an esd is not accuracy, 9c.14 and `SPECIES_FALLBACK_NEUTRAL` disagreed
-  with the source, and a citation pointed at nothing. Its further candidates, unapplied: the
-  evidence in batch 9c.18-9c.35 and operating 9c.5, 9c.14, 9c.33 (about 1 300 words), the action
-  table of `numbers.md` (790), the code table of `series.md` (750), 340 words of `judging.md`, and
-  a pass over `diagnostics.md` and `magnetic.md` (5 300 each).
+  with the source, and a citation pointed at nothing.
+  *Second cut*, on Yue's "cut the 3,200 words": the reviewer's list, about 3 200 words out of five
+  files. The rows of the two batch files keep their rule and one number. The action table of
+  `numbers.md` becomes three lists of names, since each action carries its `rationale`,
+  `parameter_paths` and `execution`. The code table of `series.md` stops repeating the bullets above
+  it. `judging.md` loses how `profile_fraction` builds its grid. The second 9c.34, in
+  `batch-operating.md`, is now 9c.36. A second fresh reviewer read both versions and found nothing
+  it must fix. Its seven wording fixes are applied. Left: `diagnostics.md` and `magnetic.md`, about 5 300 words
+  each; the second is Mike's to rule on.
   *Next*: the registered round (task 1), which decides whether the cuts stand, then the inventory.
 
 - **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means

@@ -20,11 +20,7 @@ closest phase. A phase below `PHASE_SUPPORT_SIGMA` is left out, so a runaway
 width on a phase at its scale floor cannot silence it. Above 3 the data is broader than the model can make it: free the
 phase's `lor_size`/`lor_strain`, or calibrate the instrument, before quoting
 intensities. Below 1/3 a width term ran away. A phase with a Stephens
-`microstrain` block is not judged (Measured: synthetic LaB6, `lor_size` 0.1°
-against √W ≈ 0.016°, fired at 6.3 with no size term and silent with it freed;
-silent at 1.01–1.32 on the NAC, SRM 660c and FAP examples, WP-1336; fired at
-4.0 beside a 7e-6σ phase whose width came within 3×, silent when that phase
-was visible at 7σ).
+`microstrain` block is not judged.
 
 ## Step 11 — the geometry table's esds
 
@@ -157,10 +153,8 @@ for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
 and fires `FLOOR_HIT`, even when `PHASE_UNCONSTRAINED` is silent because the
 scale is the phase's only free parameter. It usually means the phase is absent.
 
-`profile_fraction` runs a width profile. It pins each of the phase's free width terms (`lor_strain`, `lor_size`,
-`gauss_strain`, `gauss_size`; `axes=` to name one) at 12 FWHMs, 0 and then
-log-spaced to half the fitted range, refits the rest warm on a branch, and
-reads the fraction and the data's χ² at each:
+`profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
+names one), refits the rest, and reads the fraction and χ² at each:
 
 ```python
 profile = ref.profile_fraction(data, "CaF2")   # 12 refits per free width term
@@ -168,27 +162,21 @@ profile.range_low, profile.range_high, profile.excess, profile.fit_admissible
 [(p.fwhm, p.weight_fraction, p.delta_chi2, p.admissible) for p in profile.points]
 ```
 
-The cut, `profile.delta_chi2_cut`, is the 95 % Δχ² for one parameter (3.84)
-scaled by the same χ²_red and Bérar-Lelann factor every esd already carries,
-so on a single quadratic basin it reproduces W ± 1.96 esd. `excess` is the
-farthest admissible fraction from the fit's in units of that half-width, and
-`QPA_FRACTION_RANGE` (info) states it. The axis is the width, never the
-scale: at a pinned scale the refit reaches the hump basin only by broadening
-the phase below `PHASE_SUPPORT_SIGMA`, where WP-1301 holds its structure, so the scan stops short.
-The grid stops at half the range because on the full range the frozen peak
-windows no longer cover the profile and `FROZEN_COMPILE_STALE` fires.
-`fit_admissible=False` means a pinned refit beat the fit by more than the cut,
-so the fit is not in the lowest basin along the ridge.
+`range_low` to `range_high` spans the fractions the data accept at 95 %, on the scale
+of the quoted esds; the full range can be wider. `excess` is the farthest accepted fraction from the fit's, in units of
+1.96 esd, and `QPA_FRACTION_RANGE` (info) states it. `fit_admissible=False` means a
+pinned refit beat the fit, so the fit is not in the lowest basin. Do not scan the scale
+by hand instead: the phase is held once it is too weak to see, so the scan stops short.
 
 A width profile cannot see the ZMV family. A wrong multiplicity or setting (`SITE_SNAPPED_TO_SPECIAL_POSITION`, `SPACE_GROUP_SETTING_ASSUMED`) is a fixed multiplicative offset on one phase at an unchanged Rwp.
 
-## §4b — the worked example that stops at GoF 2.97
+## §4b — one fit, two answers
 
-LaB₆ pore proxy: a guest scatterer at the 1b site in the data only, host model
-refined to convergence. Rietveld Rwp 0.0405, GoF 2.97 — a "bad fit" by GoF. The report suggests no action. Intensity carries 81 % of the misfit, in per-region errors of 9–18 % with **alternating sign**: (100) low, (110) high, (111) low. That is structure-factor interference, which scale, ADP and texture cannot produce; the summary names it un-modelled scattering contents. `lebail_gap.rwp_lebail` reads 0.0140 against 0.0405, a ratio of ×2.9.
-
-Read by deliverable: phase ID is **done** — stop, at GoF 2.97. A structure
-determination is **not**, and its next move is chemistry (what occupies the pores). Finer profile corrections cannot help.
+A LaB₆ pattern with an unmodelled guest atom converges at GoF 2.97, and the report
+suggests no action. Its intensity errors alternate in sign from line to line, which
+scale, ADPs and texture cannot produce, and the Le Bail gap ratio is 2.9. Phase ID is
+**done**. A structure determination is **not**: its next move is chemistry, since
+finer profile corrections cannot help.
 
 ## Microstructure: what a domain size is, and what it is not
 

@@ -1,29 +1,16 @@
 # 9c. Many fits as one job: deciding an answer across fits
 
-Load it before you launch a screen of candidate models, a candidates ×
-patterns grid or a pool of separate fits, because 9c.1, 9c.2 and 9c.35 decide
-how the fits are set up. Load it again when the fits are in hand and the task
-is to decide what they show together: ranking candidate models, differencing
-two populations, auditing an aggregate, or judging whether an answer is
-trustworthy at all.
-One refinement is a unit of a larger job here: candidate models screened
-against one pattern, or many patterns fitted independently rather than
-chained (§9b is the chain, whose fits share an order and a path).
-[`references/batch-operating.md`](batch-operating.md) is the companion file
-for running the batch itself — budgeting, cost, logging, inventory — rather
-than reading its answer.
+Load it before you launch a screen of candidate models, a candidates × patterns
+grid or a pool of separate fits, because 9c.1, 9c.2 and 9c.35 decide how the fits
+are set up. Load it again to decide what the fits show together.
+§9b is the chain, whose fits share an order.
+[`references/batch-operating.md`](batch-operating.md) is about running the batch.
 
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. Every
-row carries its evidence: `(Measured: …)` names the run and its number,
-`(Hypothesis: …)` names what would decide it. Where that run belongs to the
-**archive screening campaign**, the tag names that corpus instead of a run a
-reader can open — a screening campaign over a private diffraction archive of
-laboratory, synchrotron and reactor-neutron patterns, refined against the
-existing TOPAS, GSAS and XND answers for the same data wherever those survive.
-The archive is unpublished and ships in no wheel, so those rows cannot be
-reproduced from this repository; every number in them still comes from the log,
-and no scientific magnitude of any specimen in it appears in any row.*
+row carries its evidence: `(Measured: …)` names the run, `(Hypothesis: …)` what
+is undecided. The **archive screening campaign** is a private, unpublished archive
+of diffraction patterns, so its rows cannot be reproduced from this repository.*
 
 ## Comparing fits fairly
 
@@ -78,83 +65,42 @@ gap ratio and ΔBIC for nested models, each on an identical protocol. *(Hypothes
 §4's same-channels rule and WP-1055's single-fit measurement; no batch has
 measured the ranking itself.)*
 
-**9c.18 Read a code that fires on every fit as a statement about the model,
-and reduce the volume before reading it at all.** Per-pattern diagnostics do
-not scale and are not meant to: on 275 patterns `BOUND_HIT` fired **1289
-times, 4.7 per pattern**, and `BACKGROUND_ABSORPTION` **841**.
-`rx.diagnostics_summary(results)` is that rollup in one call: each code's count
-of fits fired on, and the codes ranked by their share of the warnings
-(signatures: [`api-batch.md`](api-batch.md)). A code with no
-per-pattern variation carries no per-pattern information —
-`PHASE_UNCONSTRAINED` on a fifth phase fired **275/275** and a
-species-fallback code **36/36** — and the finding is one level up: a single
-`BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most of them
-is **a bound that is wrong**, including one you imposed yourself (a
-`lor_strain` floor the operator had set, flagged in **178 of 215** patterns).
-Change the model or the plan; refitting reproduces it. Read *which* parameter
-`where` names rather than merely that the code fired — two draft conclusions
-in this campaign were wrong because a `BOUND_HIT` was attributed to the wrong
-parameter. *(Measured: archive screening campaign — the 275-pattern CuO/Cu₂O
-reduction series for the volume and the rollup, and the 11-BM GeNi₂O₄ series
-for the operator-set `lor_strain` floor at 178 of 215 patterns, 83 % of that
-series.)*
+**9c.18 Read a code that fires on most fits as a statement about the model or the
+plan.** Roll the batch up first: `rx.diagnostics_summary(results)` counts the fits
+each code fired on and ranks the codes by their share of the warnings (signatures:
+[`api-batch.md`](api-batch.md)). One `BOUND_HIT` is a pattern that hit a bound. A
+`BOUND_HIT` in most of them is a wrong bound, one you imposed included. Change the
+model or the plan, since refitting reproduces it. Read which parameter `where`
+names. *(Measured: archive screening campaign, a bound the operator had set, hit in
+178 of 215 patterns.)*
 
-**9c.19 Gate every summary statistic on determinacy, state the gate beside the
-number, and report the screened n.** Reference and fitted rows alike carry
-undetermined parameters, and differencing them silently is how a batch
-publishes noise: real rows read a cell edge whose **esd was an order of
-magnitude larger than the edge itself**, a microstrain esd of **78011**, and a
-phase present at **6e-5 wt %**. Screen by a minimum weight fraction and by the
-untrustworthy-value codes (`PHASE_UNCONSTRAINED`, `BOUND_HIT`, `FLOOR_HIT`) before
-differencing anything, then say so with the result — a median screened to
-patterns above 1 wt % that did not declare its screen could not be reproduced
-from the saved rows by a later audit, which is a defect in the record even
-where the value is right. The screen is not cosmetic: one unscreened draft
-median read **0.329 pp where the screened one was 0.931 pp over 142 rows**.
-*(Measured: archive screening campaign, the CuO/Cu₂O tranche's cross-code
-agreement medians and their re-audit.)*
+**9c.19 Drop undetermined values before you compute a summary statistic, and state
+the screen and the number left beside it.** Reference rows carry them too. Screen by
+a minimum weight fraction and by `PHASE_UNCONSTRAINED`, `BOUND_HIT` and `FLOOR_HIT`.
+*(Measured: archive screening campaign, a median disagreement of 0.329 pp unscreened
+and 0.931 pp screened.)*
 
-**9c.20 Sum each side's weight percents over the phases the comparison shares
-before differencing them.** `weight_percent` normalises over the phases *in
-the model*, so a model missing a real phase pushes every remaining fraction
-toward 100 % — one five-against-six-phase comparison inflated four phases'
-apparent disagreement **12–14×** through exactly that, and it was first
-written up as a separate "normalisation basis" defect before review reduced it
-to the omitted phase itself: one mechanism, not two. The tell sits on the
-*reference* side, since a rietx model's own fractions always sum to 100:
-exported columns summing **well short of 100 %** say the generating model
-carried a phase the export does not. Difference like-for-like sums and print
-the assertion rather than claiming it in prose. *(Measured: archive screening
-campaign — the CuO/Cu₂O five-against-six-phase comparison, and the audit that
-reclassified my first account of it.)*
+**9c.20 Put both sides' weight fractions on the phases they share before
+differencing them.** Fractions are normalised over the phases in the model, so a
+model missing a real phase pushes every other fraction up. A reference whose exported
+columns sum well short of 100 % had a phase the export does not show.
+*(Measured: archive screening campaign, one missing phase inflated four phases'
+disagreement 12-14×.)*
 
-**9c.34 Keep the best stage by reading the stage records, never the event log.**
-Each `StageResult` carries its own `rwp` and `termination`, so a batch driver
-keeping the best stage of a fit picks from `result.stages` alone. Compare `rwp`
-only between stages that fit the same range and mode, and read a stage whose
-`status` is `max_iter` as unfinished whatever its `rwp` says. A `converged`
-stage whose `termination` is `slow_descent` stopped while still falling
-slowly (`STAGE_SLOW_DESCENT`). *(Hypothesis: the fields are new in WP-1334,
-and no batch has used them yet.)*
+**9c.34 Keep the best stage by reading `result.stages`, never the event log.**
+Compare `rwp` only between stages that fit the same range and mode. A stage whose
+`status` is `max_iter` is unfinished whatever its `rwp`. One whose `termination` is
+`slow_descent` stopped while still falling (`STAGE_SLOW_DESCENT`). *(Hypothesis: no
+batch has used these fields yet.)*
 
 **9c.35 Read each candidate's cell against its template before ranking it:
 a candidate that lowers Rwp from a walked cell, or from one resting on its
-bound, is not identified.** 9c.2 is the candidate the data cannot see. This is
-the other half: a candidate the data sees only through a moved cell. The moved
-cell lets it take a present phase's peaks. On the CPD round-robin zincite pattern, absent
-fluorite with its cell free shrank that cell by 10.8 %, under `CELL_RUNAWAY`'s
-15 %, so no code named it. It lowered Rwp from 10.60 % to 10.23 % and took
-14 ± 12 wt %. Bounded at ±1 %, the cell sat on its bound (`BOUND_HIT`), Rwp
-fell to 10.07 % and fluorite took 66 ± 24 wt %, so a bound alone does not end
-the imitation. In one in-situ screen of 204 cold fits, an absent candidate's
-cell more than doubled along one axis in the first Le Bail stage and kept a
-nonzero scale to the end. In the same session a minority candidate lowered χ²
-while its cell left its template, and the chain's two directions disagreed on
-that cell by 18σ. The protocol that ended the disagreement: each candidate's cell
-bounded near its template, and each candidate tested as a fit with its cell held at the template against
-a fit without it. *(Measured: WP-1464, 12 CPD round-robin candidate pairs
-fitted free and at ±1 %, and in-situ series 1's second agent session with this
-WP's replay of its 204 jobs. Hypothesis: the bound's width. That session used
-±1 % and then ±0.3 % for candidates whose cells differ by little, and a bound
-tighter than the smallest metric difference between candidates is the general
-form, undecided.)*
+bound, is not identified.** 9c.2 is the candidate the data cannot see. This one
+moves its cell to take a present phase's peaks, and a move under `CELL_RUNAWAY`'s
+15 % raises no code. A bound alone does not end the imitation: the cell rests on it
+(`BOUND_HIT`) and Rwp still falls. Bound each cell near its template. Then compare a
+fit with the candidate's cell held at the template against a fit without the
+candidate. *(Measured: WP-1464, absent fluorite on a zincite pattern. Free, its cell
+shrank 10.8 % and it took 14 ± 12 wt %. Bounded at ±1 %, it took 66 ± 24 wt %.
+Hypothesis: the bound's width; tighter than the smallest difference between the
+candidates' cells is the general form.)*

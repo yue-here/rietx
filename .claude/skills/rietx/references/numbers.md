@@ -16,30 +16,26 @@ report = ref.report(plan="mccusker_structural")  # the plan supplies the Layer-2
 - **Layer 2** — typed suggested actions from a closed enum, each with a
   confidence, a rationale, `alternatives`, and `vetoed_by`.
 
-The action vocabulary is closed (`ActionKind`). Each action's `execution` says how
-it is carried out: **stage** (one `run_stage` over its globs), **index** (a search
-over cells) or **advice** (`parameter_paths` is empty by design).
+The action vocabulary is closed (`ActionKind`). Each action's `rationale` gives its
+evidence, `parameter_paths` what it frees, and `execution` how it is carried out:
 
-| Kind | How | Emitted when | `parameter_paths` |
-|---|---|---|---|
-| `refine_zero_shift` | stage | the `constant` position template is significant (any geometry) | `instrument.zero_shift` |
-| `refine_sample_displacement` | stage | the `cos_theta` position template is significant — Bragg-Brentano only (a capillary has no such aberration, WP-1073) | `instrument.geometry.sample_displacement` |
-| `refine_sample_transparency` | stage | the `sin_2theta` position template is significant — Bragg-Brentano only | `instrument.geometry.sample_transparency` |
-| `refine_capillary_offset_along_beam` | stage | the `sin_2theta` position template is significant — Debye-Scherrer only | `instrument.geometry.capillary_offset_along_beam` |
-| `refine_capillary_offset_across_beam` | stage | the `cos_2theta` position template is significant — Debye-Scherrer only | `instrument.geometry.capillary_offset_across_beam` |
-| `refine_cell` | stage | the `tan_theta` position template is significant (every geometry) | `phases.*.cell.*` |
-| `refine_profile_widths` | stage | a width template is significant — always as the instrument-side peer of the sample action, at half its confidence, because a width trend alone cannot separate the two sides (the instrument's Gaussian polynomial spans the same shapes; Toby 2024 §4's U/V/W example). Try the sample terms first; reach for this when they leave the trend standing (measured: the sample proxy stalls at χ²_red 4.3 on a planted Gaussian deficit, this action takes the same state to the 1.01 noise floor — WP-1106) | `instrument.profile.u`, `…v`, `…w` — the Gaussian half only: a *Lorentzian* instrument width error is column-degenerate with `phases.*.lor_size`/`…lor_strain`, so the sample actions absorb it exactly |
-| `refine_sample_size_broadening` | stage | the `inv_cos_theta` width template is significant | `phases.*.lor_size` |
-| `refine_sample_strain_broadening` | stage | the `tan_theta` width template is significant | `phases.*.lor_strain` |
-| `refine_axial_asymmetry` | stage | a significant asymmetry coefficient in gated regions below 2θ = 40°. With both apertures 0 the column is read at a nominal 0.02, only a positive coefficient counts, and the rationale says the apertures are 0: take S/L from a standard's calibration, or re-run the plan with a stage freeing S/L. | `instrument.geometry.axial_sl` alone: swapping it with `…axial_hl` gives the same pattern (WP-2012) |
-| `refine_biso` | stage | the relative intensity error trends with sin²θ/λ² — the ADP signature | `phases.*.atoms.*.biso` |
-| `refine_preferred_orientation` | stage | `TextureAnalysis.detected` with a best axis (both sides of the maturity gate); capped below a coexisting impurity call (§6's caveat row) | `phases.N.preferred_orientation.r` — named even when the phase declares no such block, on purpose: the rationale says which axis to declare first, and freeing nothing rolls back. A phase with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data), freeing `phases.N.texture.*`, and is judged by `result.texture` and the composition (Measured: CPD-2 brucite, worst weighed fraction 3.41 wt % at order 4 and 2.71 at 6 against March-Dollase's 2.80). On a phase that declares `texture`, the rationale says to raise the order instead |
-| `refine_scale` | stage | the `constant` intensity template is significant — an angle-independent scale error | `phases.*.scale` |
-| `add_impurity_phase` | advice | strong unmatched observed peaks (> 8σ) not explained by the position-error evidence nor on a drawn flank; when *every* one matches that evidence it is still emitted, capped at 0.3 with `reindex_or_recheck_cell` first among alternatives (§6) | empty **by design** — no phase is named yet, so there is nothing to free; the note says what to do instead |
-| `increase_background_flexibility` | advice | between-peak misfit is systematic (high off-region χ²_red at low Durbin-Watson) — the too-stiff detector; capped at 0.6 however strong the evidence (§7's code block has why) | empty by design — the edit is to the background's *shape*, not to the free set; `instrument.background.*` would read as "free the background", which every plan already does |
-| `decrease_background_flexibility` | advice | the background column span reproduces a notable share of a structural parameter (`report.background.worst_absorption`) — the too-flexible detector | empty by design, same reason |
-| `reindex_or_recheck_cell` | index | validity-radius failures are widespread among the misfitting regions — and it survives abstention, where it matters most (§6) | `phases.*.cell.*`, but the verb is a search over cells, not a stage over parameters |
-| `collect_better_data` | advice | the abstention classifier read the fit as `resolution_limited` (§6) — the one state whose remedy is the beamline, emitted at 0.5 so the data-quality reading outranks a phantom-impurity call. Its rationale carries the fork the evidence cannot resolve: instrumental breadth means better data exists; specimen breadth (nanocrystallites) means no re-measurement helps and the remedy is fewer free parameters and restraints. A `PATTERN_UNDERSAMPLED`-conditioned emission was measured and rejected — every bundled synthetic fixture trips that diagnostic beside converged GoF ≈ 1.01 fits (WP-1106) | empty by design — no parameter can be freed when the pattern itself is the limit |
+- **stage**, one `run_stage` over its globs: `refine_zero_shift`,
+  `refine_sample_displacement`, `refine_sample_transparency`,
+  `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`,
+  `refine_cell`, `refine_scale`, `refine_biso`, `refine_profile_widths`,
+  `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
+  `refine_axial_asymmetry`, `refine_preferred_orientation`.
+- **index**, a search over cells, not a stage over its `parameter_paths`:
+  `reindex_or_recheck_cell`.
+- **advice**, an edit that is yours, with `parameter_paths` empty by design:
+  `add_impurity_phase`, `increase_background_flexibility`,
+  `decrease_background_flexibility`, `collect_better_data`.
+
+`refine_preferred_orientation` names its path even when the phase declares no such
+block: first declare the block on the
+axis the rationale names, or the stage frees nothing. A phase
+with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
+Judge that by `result.texture` and the composition.
 
 Use `plot_for_vlm()` to check a conclusion you already reached from numbers,
 never to reach one.
