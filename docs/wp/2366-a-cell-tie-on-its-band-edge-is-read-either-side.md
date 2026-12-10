@@ -1,6 +1,6 @@
 # WP-2366 — A tied cell value on its band's edge is read alike on either side of its source
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — the decimal comparison and its tests landed; PR open
+Milestone: unscheduled · Status: 🔄 2026-12-10 — the decimal comparison and its tests landed; PR #2166
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -108,4 +108,4 @@ committed). Every comparison at a band edge in the reader's correction paths:
   Filed by this runner: no open WP owns the reader's cell-tie repair. WP-2150 is closed,
   WP-1918 holds the magCIF print box, and WP-2006's open rulings do not touch it.
 
-  Next: review and merge the PR; this WP closes on merge.
+  Next: review and merge PR #2166; this WP closes on merge.
