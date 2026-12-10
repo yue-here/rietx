@@ -1087,6 +1087,75 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     return out
 
 
+def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
+                     noise2: float) -> tuple[float, float] | None:
+    """``(j̃ᵀr̃, j̃ᵀj̃)`` for one column with span(F) projected out.
+
+    The single-column half of :func:`one_parameter_gains`, shared with
+    :func:`one_parameter_shifts` so the gain and the shift cannot disagree
+    about the projection.  ``r`` arrives already projected.  ``None`` for a
+    column with no gradient; ``(0.0, 0.0)`` for one span(F) absorbs to within
+    projection rounding (that function's docstring has the floor).
+    """
+    # scale-free, and a column of 1e-170 squares to zero
+    j = _column_in_range(col)
+    raw = float(j @ j)
+    if raw <= 0.0:
+        return None
+    jt = _off_span(q, j) if q is not None else j
+    denom = float(jt @ jt)
+    if denom <= noise2 * raw:
+        return 0.0, 0.0
+    return float(jt @ r), denom
+
+
+def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
+                         targets: list[tuple[int, str]],
+                         ) -> dict[str, float | None]:
+    """Each held target's shift over its esd, were it freed alone, keyed.
+
+    One Gauss-Newton step from the current point on ``[F | j]`` moves the
+    target by δ = −j̃ᵀr̃ / j̃ᵀj̃ (``r`` = w(y_obs − y_calc), ``J`` = ∂r/∂θ),
+    and [(JᵀJ)⁻¹]_jj = 1/j̃ᵀj̃ by the Frisch-Waugh-Lovell theorem, so
+
+        δ/σ = −j̃ᵀr̃ / √(χ̄² · j̃ᵀj̃),   χ̄² = min(χ²_red, 1),
+
+    the signed square root of :func:`one_parameter_gains`' Rao score
+    statistic (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) over χ̄².  Units
+    cancel.
+
+    σ is the esd the package's own shift test reads
+    (``lm._max_shift_over_esd``, McCusker et al., 1999, J. Appl. Cryst. 32,
+    36, §7): χ²_red over every row with the target counted free, read at no
+    more than 1, and no Bérar-Lelann factor.  So this is the shift/esd the
+    first cycle of a fit freeing the target would read, on the scale of
+    ``Statistics.max_shift_over_esd``.  The cap matters where the held value
+    is wrong: its misfit raises χ²_red, which would widen σ and shrink the
+    number just where it grows.
+
+    ``None`` where it cannot be measured: a column with no gradient, or one
+    span(F) absorbs, since a freed fit would have no esd for either.
+    """
+    from .lm import _SHIFT_CHI2_CAP
+
+    jac = np.asarray(jac)
+    r = np.asarray(resid, dtype=np.float64)
+    chi2 = min(float(r @ r) / max(len(r) - len(block) - 1, 1), _SHIFT_CHI2_CAP)
+    q = _span_basis(jac, block) if block else None
+    if q is not None:
+        r = _off_span(q, r)
+    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    out: dict[str, float | None] = {}
+    for col, key in targets:
+        pair = _column_products(jac[:, col], q, r, noise2)
+        if pair is None or pair[1] <= 0.0 or chi2 <= 0.0:
+            out[key] = None
+            continue
+        num, denom = pair
+        out[key] = -num / float(np.sqrt(chi2 * denom))
+    return out
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]],
                         ) -> dict[str, float]:
@@ -1139,18 +1208,11 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     out: dict[str, float] = {}
     for cols, key in targets:
         if isinstance(cols, (int, np.integer)):
-            # the gain is scale-free, and a column of 1e-170 squares to zero
-            j = _column_in_range(jac[:, cols])
-            raw = float(j @ j)
-            if raw <= 0.0:
+            pair = _column_products(jac[:, cols], q, r, noise2)
+            if pair is None:
                 continue
-            jt = _off_span(q, j) if q is not None else j
-            denom = float(jt @ jt)
-            if denom <= noise2 * raw:
-                out[key] = 0.0
-                continue
-            num = float(jt @ r)
-            out[key] = num * num / denom
+            num, denom = pair
+            out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
             jg = jac[:, list(cols)]
             # scale-free too: a tiny member squares to zero and would be
