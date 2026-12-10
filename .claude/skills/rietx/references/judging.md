@@ -178,6 +178,8 @@ scale, ADPs and texture cannot produce, and the Le Bail gap ratio is 2.9. Phase 
 **done**. A structure determination is **not**: its next move is chemistry, since
 finer profile corrections cannot help.
 
+Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
+
 ## Microstructure: what a domain size is, and what it is not
 
 `result.microstructure` reads each of a phase's four sample-broadening
