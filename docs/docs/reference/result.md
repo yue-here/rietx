@@ -244,7 +244,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
 `CorrelationMatrix.matrix` unpacks the triangle into the symmetric P × P array, with NaN where a pair is not determined.
-`CorrelationMatrix.rho` returns one pair by dot-path; `from_square` packs a square array.
+`CorrelationMatrix.rho` returns one pair by dot-path; `CorrelationMatrix.from_square` packs a square array.
 `top_correlations` is cut from this matrix, so a pair quoted there has the same value here (joint-fit views: see below).
 It is on the result, never a history node: at 300 free parameters the triangle is 45 150 numbers.
 `Refinement.write_correlation_table` writes it to a file ([Exports and derived tables](exports.md)).
