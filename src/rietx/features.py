@@ -154,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
