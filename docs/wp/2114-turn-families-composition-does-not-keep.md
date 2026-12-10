@@ -1,6 +1,6 @@
 # WP-2114 — turn families composition does not keep: cross-body ties, a late hold, a profile
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: 1805 (PR #1388 lands the refusal these items extend)
 Priority: P3 2026-12-06 — a re-charted esd is approximate on shapes few fits reach, nothing here moves a value, and two of the three items left are read and not measured (item 1 folded into 1811)
