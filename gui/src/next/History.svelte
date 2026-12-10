@@ -24,6 +24,7 @@
    *   by default, 640 px wide; × returns to the details (row 158). Neither
    *   writes anything, so neither echoes.
    */
+  import Facts from "../Facts.svelte";
   import { tick } from "svelte";
   import { api } from "../api";
   import type { LineKind } from "./console";
@@ -382,8 +383,8 @@
 
 {#snippet details(n: HistoryNode)}
   <div class="dt">
-    <h3 class="dth">{stepName(n)}</h3>
-    <p class="muted facts">{n.id}{n.id === current ? " · current" : ""} · {nodeFacts(n)}</p>
+    <h3 class="dth">{stepName(n)}{#if n.id === current}<span class="cur-mark muted">current</span>{/if}</h3>
+    <div class="facts"><Facts facts={nodeFacts(n)} /></div>
     <p class="mono call">{n.api_call}</p>
     {#if passVerdict(n)}<p class="muted">{passVerdict(n)}.</p>{/if}
     {#if n.label}<p>Note: {n.label}</p>{/if}
@@ -416,8 +417,8 @@
     {#if diffError}
       <p class="muted dvm">{diffError}</p>
     {:else if diff}
-      <p class="muted dvm">{diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null, drows.length,
-        DIFF_CAP)}</p>
+      <div class="dvm"><Facts inline facts={diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null,
+        drows.length, DIFF_CAP)} /></div>
       <div class="dscroll">
         <table class="dtab">
           <thead><tr><th>Parameter</th><th class="num">{pair[0]}</th><th class="num">{pair[1]}</th>
@@ -741,6 +742,10 @@
 
   .dt {
     padding: 8px 12px;
+  }
+
+  .dt .facts {
+    margin: 0 0 6px;
   }
 
   .dt p,
