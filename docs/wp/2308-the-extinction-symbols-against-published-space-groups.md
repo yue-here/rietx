@@ -1,6 +1,6 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — ruled (c): the evidence is a `GAPS` note, the screen stays not yet validated, the four `srm676a` certificate rows are retiered; left: the corundum pattern's other "SRM 676a" labels
+Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by ghostshift runner (9db21f); ruled (c), rows retiered; this branch corrects the corundum pattern's other "SRM 676a" labels
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
 Priority: P4 2026-12-08 — was P3: the record is done; what remains is wording (labels that call a round-robin corundum SRM 676a), and it changes no number
