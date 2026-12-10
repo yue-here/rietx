@@ -680,14 +680,19 @@ ROWS: tuple[Row, ...] = (
                   "with the reference bank's held and refit")),
     Row("BANK_CELL_UNCONFIRMED", "code", tier="caller", ambiguity=1,
         evidence=("opt-in: fit(confirm_cell_offsets=False) by default; a converged "
-                  "refit from the joint answer with the flagged bank's DIFC free reads it "
-                  "inside BANK_CELL_INCONSISTENT's own firing test, on the screen's esd "
-                  "basis (stderr_uncorrected); reports both readings, applies no "
-                  "threshold of its own"),
+                  "refit from the joint answer of its free set plus the flagged bank's "
+                  "DIFC, capped at 40 evaluations, reads it below BANK_CELL_INCONSISTENT's "
+                  "own firing test, on the screen's esd basis (stderr_uncorrected); "
+                  "reports both readings, applies no threshold of its own. A free profile "
+                  "rate can trade against the DIFC (POLARIS Li7Zn0.5SiS6, 114 "
+                  "evaluations); held, the reading follows the values held (POLARIS bank "
+                  "1: +1.7e-5 at the joint answer, +4.0e-3 at the instrument file's; a "
+                  "synthetic pair's joint answer keeps a third to a half of a planted "
+                  "offset; #2018 round 2)"),
         response="info",
         responds=("read the screen and the refit side by side before quoting the "
-                  "shared cell; free the bank's DIFC with its profile rates held to "
-                  "measure it"),
+                  "shared cell; refit with the bank's profile rates held at two sets of "
+                  "values, and read a DIFC that moves with them as the rate-DIFC trade"),
         scope=("all",)),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
@@ -9513,8 +9518,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
                   "T-5b's measurable recipe; moves nothing")),
     Row("BANK_CELL_UNCONFIRMED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
-        evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
-                  "BANK_CELL_INCONSISTENT's recipe; moves nothing")),
+        evidence=("names the rate-DIFC trade and the refit with this bank's profile rates "
+                  "held (at the joint answer and at the calibration values, compared) "
+                  "beside the plain recipe (the bank's DIFC or TZERO free, the "
+                  "reference's held); picks neither; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background or drop, and says a smaller weight still "
                   "biases; ranks none, moves nothing")),

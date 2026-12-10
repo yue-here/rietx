@@ -2174,10 +2174,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "You asked for `confirm_cell_offsets=True`. The screen flagged this "
             "bank, and a refit from the joint answer with its DIFC free reads its "
-            "d-scale within the firing test. The message gives both readings. Not "
+            "d-scale below the bar. The message gives both readings. Not "
             "confirmed means this refit's free parameters could not measure the "
             "offset, not that the banks agree: a free peak-shape rate can trade "
-            "against the DIFC."
+            "against the DIFC. Refit with the bank's rates held at two sets of "
+            "values: a DIFC that moves with them is that trade."
         ),
     ),
     "BANK_DOMINATES_MISFIT": HelpEntry(

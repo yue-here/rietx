@@ -421,6 +421,23 @@ def _cell_fix(h: int, ref: int) -> str:
             f"pattern.{ref}.instrument.source.difc held, then refit")
 
 
+def _unconfirmed_fix(h: int, ref: int) -> str:
+    """``BANK_CELL_UNCONFIRMED``'s suggestion: the refit that just ran, and
+    the one with this bank's profile rates held, neither picked.  A rate the
+    answer freed stays free in the confirming refit and can trade against the
+    DIFC (POLARIS, 114 evaluations).  Held, the reading follows the values
+    held: on POLARIS Li7Zn0.5SiS6 bank 1 reads Δd/d +1.7e-5 with its rates
+    at the joint answer and +4.0e-3 at the instrument file's; on a synthetic
+    pair the joint answer's rates keep a third to a half of a planted offset
+    (#2018 round 2).  So the suggestion asks for the comparison, not one
+    hold."""
+    return (f"{_cell_fix(h, ref)}; or, since a profile rate freed beside the DIFC "
+            f"can trade against it, refit with pattern {h}'s rates "
+            f"(profile_tof.alpha*, beta*) held, once at the joint answer and once "
+            f"at the bank's calibration values: a DIFC that moves with the rates "
+            f"is that trade, not a cell offset")
+
+
 def cell_refit_diagnostic(mtable, h: int, ref: int, screen: Diagnostic, *,
                           eps: float | None, esd: float | None, status: str,
                           n_evals: int | None) -> Diagnostic:
@@ -454,7 +471,7 @@ def cell_refit_diagnostic(mtable, h: int, ref: int, screen: Diagnostic, *,
                      f"inside the firing test (> {INCONSISTENT_SIGMA:g} esd and > "
                      f"{CELL_SCALE_TOLERANCE:g}). Not confirmed means not measurable "
                      f"with this refit's free set, not that the banks agree."),
-            suggestion=_cell_fix(h, ref))
+            suggestion=_unconfirmed_fix(h, ref))
     return screen.model_copy(update={"message": (
         f"{screen.message} The confirming refit settled nothing: it read {got} "
         f"({ran})."), "suggestion": _cell_fix(h, ref)})

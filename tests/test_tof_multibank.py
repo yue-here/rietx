@@ -795,6 +795,10 @@ def test_a_flag_the_refit_does_not_confirm_stays_as_an_info_row(
     assert row.value == pytest.approx(POSITION_OFFSET, rel=0.02)
     assert "the one-step screen read Δd/d = -0.00145" in row.message
     assert "refit converged" in row.message
+    # the refit that just ran, and the one that could measure it (finding 3)
+    assert "pattern.1.instrument.source.difc held, then refit" in row.suggestion
+    assert ("refit with pattern 0's rates (profile_tof.alpha*, beta*) held, once at "
+            "the joint answer and once at the bank's calibration values") in row.suggestion
 
 
 def test_a_cancelled_confirming_refit_keeps_the_answer_and_the_screen(
