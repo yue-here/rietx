@@ -1093,7 +1093,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; fires when the absence-free reference fit leaves more than "
                   "REFERENCE_NET_RWP_MAX of the net weighted power unexplained; the silent side "
                   "holds on four real families; the firing side is shown on synthetic Si and on "
-                  "SRM 676a at x1.02 (0.87) and the GSAS-II FAP at x0.99 (0.85), and on "
+                  "CPD corundum at x1.02 (0.87) and the GSAS-II FAP at x0.99 (0.85), and on "
                   "synthetic Si at x1.015 (0.78), all under the Pawley prefit (WP-2062, "
                   "2026-12-02; about 1.00 under the Le Bail one). Its one measured miss, "
                   "PbSO4 X-ray at x0.99, is gone: that cell now prefits into the basin and "
@@ -5171,7 +5171,7 @@ ROWS: tuple[Row, ...] = (
                   "ours: PbSO4 X-ray (Hill 1992) names P c - a over P c - n on two silent positions "
                   "(17.0 at N 5800). Rebuilt WP-2076 sweep, 974 rows within 600 ppm: right/none/"
                   "wrong 858/105/11 at 10, 634/339/1 here. Real: PbSO4 X-ray (Hill 1992) and CuCr2O4 289 K "
-                  "(11-BM) wrong -> None; Si 640c (11-BM, N 40 001) right -> None; corundum (SRM 676a), "
+                  "(11-BM) wrong -> None; Si 640c (11-BM, N 40 001) right -> None; CPD corundum, "
                   "NAC keep; the other real patterns unchanged at every margin. Fails: synthetic "
                   "P 2_1/c x0.995 stays wrong (three silent positions, lead 23.6 over 18.8). All "
                   "development data. Measured on one synthetic family (rietx forward model, Cu "
@@ -5181,19 +5181,19 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.extinction.REFERENCE_NET_RWP_MAX", "constant", tier=3, value=0.7071,
         evidence=("Statistic: Toby (2006)'s background-subtracted Rwp over the picker's "
                   "envelope (the envelope is rietx's own). Right or nearly right cells read "
-                  "0.12-0.19 on the default path (cell refined) on 11-BM NAC, GSAS-II FAP, GSAS-II PbSO4 X-ray and SRM 676a (<= 0.36 with the cell held); cells "
-                  "outside the basin read 1.0-2.3 on synthetic Si, SRM 676a (x1.02), FAP "
+                  "0.12-0.19 on the default path (cell refined) on 11-BM NAC, GSAS-II FAP, GSAS-II PbSO4 X-ray and CPD corundum (<= 0.36 with the cell held); cells "
+                  "outside the basin read 1.0-2.3 on synthetic Si, CPD corundum (x1.02), FAP "
                   "(x0.99), NAC (x0.99, x1.02) and PbSO4 (x1.02), but PbSO4 at x0.99 reads 0.45 "
                   "and passes. Fails on an unmodelled second phase carrying half the net power, "
                   "by arithmetic on weak data (S < N), and where the envelope rides into a "
                   "continuum of lines. Those readings are of the Le Bail reference; re-measured "
                   "on WP-2076's Pawley reference (2026-11-07, default path) right cells read "
-                  "0.11-0.16 (NAC, FAP, PbSO4, SRM 676a), SRM 676a x1.02 and FAP x0.99 read 1.00, "
+                  "0.11-0.16 (NAC, FAP, PbSO4, CPD corundum), corundum x1.02 and FAP x0.99 read 1.00, "
                   "PbSO4 x1.02 0.80 and PbSO4 x0.99 0.30; Si, NAC's wrong cells and the held "
                   "arm were not re-run. Re-measured on WP-2062's Pawley prefit (2026-12-02, "
                   "default path): right cells read 0.02 (Si), 0.11-0.16 (NAC, FAP, PbSO4, "
-                  "SRM 676a); cells outside the basin read 0.78 (Si x1.015, x1.02), 0.82-0.87 "
-                  "(SRM 676a x1.02, FAP x0.98, x0.99, PbSO4 x1.02) and 0.99-1.00 (NAC x0.99, "
+                  "CPD corundum); cells outside the basin read 0.78 (Si x1.015, x1.02), 0.82-0.87 "
+                  "(corundum x1.02, FAP x0.98, x0.99, PbSO4 x1.02) and 0.99-1.00 (NAC x0.99, "
                   "x1.02); held Si x1.004 reads 0.79. PbSO4 x0.99 is now inside the basin "
                   "(0.12). The narrowest gap above the bound is 0.07 (synthetic Si, 0.29 under "
                   "the Le Bail prefit); on the cases the 2026-11-07 run shared, 0.11 against "
@@ -6184,8 +6184,9 @@ ROWS: tuple[Row, ...] = (
                   "weights, not the answer")),
     Row("rietx.model.origin.ORIGIN_FD_STEP", "constant", tier=1, value=1e-05,
         evidence=("numerical floor: eps^(1/3) = 6e-6 is the central-difference optimum; truncation "
-                  "~1e-10 of the curvature (docstring); only the weights a_n, hence the covariance,"
-                  " depend on it")),
+                  "~1e-8 of the curvature (WP-2029: 0.7-5.5e-8 against the analytic b_m on four "
+                  "phases); only the weights a_n, hence the covariance, depend on it, and only "
+                  "where b_m is not analytic (a moment on the site)")),
     Row("rietx.model.peak_equations.ORBIT_RTOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: images of a single-valued equation agree to rounding "
                   "(order 1e-16 relative), and a branch on an index differs at the size of "
@@ -7205,7 +7206,10 @@ ROWS: tuple[Row, ...] = (
                   " numpy 2.5.4 docstring)")),
     Row("rietx.params.bodies.TORSION_STILL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: guards the division by the axis length and a zero Jacobian "
-                  "column; 1e-6 A is far below any structural distance")),
+                  "column, and writes as exact zeros a body column's partials at an atom it "
+                  "moves less than this per radian or per A (RigidBodyBlock._zero_still_atoms; "
+                  "the computed residues are ~1e-16 A, tests/test_body_columns.py); 1e-6 A is "
+                  "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
     Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00010000000010000001,
