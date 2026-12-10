@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
 import pytest
@@ -207,6 +208,75 @@ def test_a_cif_tie_inside_the_table_tolerance_is_reported_past_its_print(tmp_pat
                                    c="5.64100", alpha="90", beta="90", gamma="90")
     assert structure.phases[0].cell.b.value == 5.641
     assert [d.code for d in diagnostics if "CELL" in d.code] == ["CIF_CELL_TIE_CORRECTED"]
+
+
+# A tied entry exactly on a band's edge, one printed step either side of its
+# source (issue #2132).  Each pair reads alike in decimal; a binary float put
+# one side of each past its band, so main left it for the table to refuse.
+ON_THE_EDGE = [
+    # the printed-digit band: half a last digit of each number
+    ("P m -3 m", dict(a="4.1576", b="4.1576", alpha="90", beta="90", gamma="90"),
+     "c", ("4.1575", "4.1577")),
+    ("P 6/m m m", dict(a="2.901", c="5.000", alpha="90", beta="90", gamma="120"),
+     "b", ("2.900", "2.902")),
+    ("R -3 m:R", dict(a="5.000", b="5.000", c="5.000", alpha="55.01", gamma="55.01"),
+     "beta", ("55.00", "55.02")),
+    # the table's band, wider here than the print: 1e-5 of a, 5.00001e-5
+    ("F m -3 m", dict(a="5.00001", c="5.00001", alpha="90", beta="90", gamma="90"),
+     "b", ("4.9999599999", "5.0000600001")),
+]
+
+
+@pytest.mark.parametrize(("symbol", "printed", "entry", "sides"), ON_THE_EDGE)
+def test_a_cif_tie_on_its_band_edge_is_read_as_its_source_either_side(
+        tmp_path, symbol, printed, entry, sides):
+    source = "alpha" if entry == "beta" else "a"
+    for side in sides:
+        structure, diagnostics = _read(tmp_path, symbol, **{entry: side}, **printed)
+        cell = structure.phases[0].cell
+        assert getattr(cell, entry).value == getattr(cell, source).value, side
+        assert [d.code for d in diagnostics if "CELL" in d.code] == [
+            "CIF_CELL_TIE_CORRECTED"], side
+        ParameterTable(structure, INSTRUMENT)
+
+
+@pytest.mark.parametrize("a", ["5.64105", "5.64115", "4.15755", "4.15765"])
+def test_a_cif_tie_exactly_its_own_rounding_away_is_read_quietly(tmp_path, a):
+    """``b`` printed to four decimals stands for every value within 5e-5 of
+    it, ends included, so ``a`` printed exactly 5e-5 away is the file's own
+    rounding on either side and is read without a word."""
+    b = str(Decimal(a).quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN))
+    structure, diagnostics = _read(tmp_path, "F m -3 m", a=a, b=b, c=a,
+                                   alpha="90", beta="90", gamma="90")
+    assert structure.phases[0].cell.b.value == float(a)
+    assert not [d for d in diagnostics if d.code == "CIF_CELL_TIE_CORRECTED"]
+
+
+def test_a_cif_tie_the_table_would_build_is_never_left_unsaid(tmp_path):
+    """Two lengths whose decimal gap is past 1e-5 of ``a`` by 1e-15 but which
+    the table's float test reads inside it: the reader repairs and says so,
+    since left as written the table would drop ``b`` without a word."""
+    a, b = "22.299441416251394", "22.29921842183723"
+    structure, diagnostics = _read(tmp_path, "F m -3 m", a=a, b=b, c=a,
+                                   alpha="90", beta="90", gamma="90")
+    assert structure.phases[0].cell.b.value == float(a)
+    assert [d.code for d in diagnostics if "CELL" in d.code] == ["CIF_CELL_TIE_CORRECTED"]
+
+
+@pytest.mark.parametrize(("symbol", "name", "printed"), [
+    ("P 4/m m m", "alpha", "90.1"), ("P 4/m m m", "alpha", "89.9"),
+    ("P 6/m m m", "gamma", "120.1"), ("P 6/m m m", "gamma", "119.9")])
+def test_a_fixed_angle_on_the_correction_limit_is_corrected_either_side(
+        tmp_path, symbol, name, printed):
+    """``CIF_ANGLE_CORRECT_MAX_DEG`` is inclusive on both sides of both fixed
+    values.  This held on main by the direction of each float's rounding; the
+    case pins it, since the comparison is in floats."""
+    cell = dict(a="4.0", b="4.0", c="5.0", alpha="90", beta="90",
+                gamma="120" if name != "gamma" and "6" in symbol else "90")
+    cell[name] = printed
+    structure, diagnostics = _read(tmp_path, symbol, **cell)
+    assert getattr(structure.phases[0].cell, name).value == float(round(float(printed)))
+    assert "CIF_CELL_ANGLE_CORRECTED" in [d.code for d in diagnostics]
 
 
 # --- the project readers ---------------------------------------------------
