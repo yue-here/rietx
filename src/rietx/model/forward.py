@@ -75,6 +75,7 @@ from ..crystallography.magnetic.scattering import (
     MAGNETIC_SOURCE_KINDS,
     NON_MAGNETIC_SOURCE_KINDS,
     MagneticSites,
+    anti_centring_absences,
     compile_magnetic_sites,
     d_magnetic_f2_d_dofs,
     magnetic_f2,
@@ -1340,6 +1341,16 @@ class CompiledPhase:
     # identically zero by the absence condition — so the mask is exact
     # arithmetic rather than a tolerance.
     magnetic: MagneticSites | None = None
+    # ``nuclear_absent`` is (N,) bool for a magnetic phase, ``None`` otherwise:
+    # the rows on which the stated magnetic group leaves **no** nuclear
+    # structure factor, whatever the moments — the ``nuclear_mask`` zeros, and
+    # the rows an anti-centring forbids (``anti_centring_absences``; a k ≠ 0
+    # supercell's magnetic reflections, which the mask leaves at 1.0).  Read
+    # by ``report.magnetic._magnetic_fraction`` only, so that a magnetic-only
+    # line stays magnetic-only at zero moments, where a Le Bail or Pawley fit
+    # still extracts its intensity (#1493).  Nothing in the forward model
+    # reads it.
+    nuclear_absent: np.ndarray | None = None
     mag_members: np.ndarray | None = None   # (M_total, 3) int
     mag_seg: np.ndarray | None = None       # (M_total,) int → reflection index
     mag_counts: np.ndarray | None = None    # (N,) int orbit sizes
@@ -3212,7 +3223,8 @@ class CompiledModel:
         return (self.background(values) + self.extra_peak_curve(values)
                 + self.bragg_component(values, intensities))
 
-    def evaluate_with_background(self, values: dict[str, float]
+    def evaluate_with_background(self, values: dict[str, float], *,
+                                 bragg: np.ndarray | None = None
                                  ) -> tuple[np.ndarray, np.ndarray]:
         """``(evaluate(values), background(values))`` for one background pass.
 
@@ -3220,12 +3232,18 @@ class CompiledModel:
         background-subtracted twin.  The sum is :meth:`evaluate`'s in its own
         association order, so the curve is bit-identical to it, declared
         peaks included (#441).
+
+        ``bragg`` is :meth:`bragg_component` at ``values``, where the caller
+        already holds it (a stage's :func:`window_loss`, WP-2354 C2), so the
+        Bragg sum is not computed twice.  It enters the sum where
+        :meth:`bragg_component` would, so the curve is the same bits.
         """
         y_bkg = self.background(values)
+        if bragg is None:
+            bragg = self.bragg_component(values)
         if not self.peak_components:
-            return y_bkg + self.bragg_component(values), y_bkg
-        return (y_bkg + self.extra_peak_curve(values)
-                + self.bragg_component(values)), y_bkg
+            return y_bkg + bragg, y_bkg
+        return (y_bkg + self.extra_peak_curve(values) + bragg), y_bkg
 
     def evaluate_parts(self, values: dict[str, float]
                        ) -> tuple[np.ndarray, np.ndarray, list[np.ndarray]]:
@@ -6070,6 +6088,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             # same ``reflection_orbits``.
             cp.mag_members, cp.mag_seg, cp.mag_counts = orbit_layout(
                 reflection_orbits(group, refl.hkl))
+            # a row is a whole orbit and F_N is one magnitude on all of it, so
+            # the anti-centring is tested on every member (PR #1493 round 3)
+            cp.nuclear_absent = (magnetic_mask == 0.0) | anti_centring_absences(
+                phase.magnetic_symmetry.group(), refl.hkl,
+                cp.mag_members, cp.mag_seg)
         cp.batch = _batch_layout(win, fcj_n, tt)
         if mag_split:
             # The second family covers only the rows the magnetic group lets
@@ -6382,9 +6405,14 @@ def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
     return replace(model, phases=phases)
 
 
-def window_loss(model: CompiledModel, values: dict[str, float]) -> float | None:
+def window_loss(model: CompiledModel, values: dict[str, float], *,
+                frozen: np.ndarray | None = None) -> float | None:
     """The share of the Bragg intensity ``model``'s frozen windows drop at
     ``values``, against windows sized there (``rewindow``).
+
+    ``frozen`` is ``model.bragg_component(values)`` where the caller already
+    holds it (WP-2354 C2: a stage evaluates its answer once, and its Rwp
+    reads the same Bragg curve).
 
     Negative where the peaks narrowed, and ``None`` with no Bragg intensity
     to compare.  A stage whose loss passes its own ``window_area_tol`` ends
@@ -6402,8 +6430,10 @@ def window_loss(model: CompiledModel, values: dict[str, float]) -> float | None:
                        dtype=np.float64).sum()
     if not fresh > 0.0:
         return None
-    frozen = np.asarray(model.bragg_component(values), dtype=np.float64).sum()
-    return float(1.0 - frozen / fresh)
+    if frozen is None:
+        frozen = model.bragg_component(values)
+    total = np.asarray(frozen, dtype=np.float64).sum()
+    return float(1.0 - total / fresh)
 
 
 def _overlap_groups(tt: np.ndarray, fwhm: np.ndarray) -> list[list[int]]:

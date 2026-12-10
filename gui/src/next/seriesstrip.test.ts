@@ -162,7 +162,7 @@ describe("the pointer and the keys", () => {
     const pts = stripPoints(answer);
     const r = stripReadout(pts[2], 4, "Temperature (K)", trace);
     expect(r.items.map((i) => [i.label, i.value])).toEqual([
-      ["Pattern", "T2 · 3 of 4"], ["Temperature", "880"], ["Rwp", "—"], ["Warnings", "0"], ["Flagged", "failed"],
+      ["Pattern", "T2 (3 of 4)"], ["Temperature", "880"], ["Rwp", "—"], ["Warnings", "0"], ["Flagged", "failed"],
     ]);
     expect(valueText(pts[3], 4, "Temperature (K)", trace)).toBe("T3, 4 of 4, Temperature 870, reseeded");
   });

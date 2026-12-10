@@ -9,7 +9,8 @@ module computes, and decides nothing:
 
 * at fit close, one :class:`~rietx.schemas.results.DistortionTotal` per block:
   A_τ, its esd from the block's own covariance, Hotelling's T² with m and no p,
-  whether the block alone has the child's group, and the largest displacement
+  whether the block alone has the child's group, the largest displacement, and
+  the Γ1 strain between the refined parent cell and the record's reference
   (:func:`distortion_totals`);
 * on call, for any blocks or sets of blocks the caller names, a refit with them
   held at 0 and the nested comparison through
@@ -140,6 +141,36 @@ def _largest_displacement(record, modes, amplitudes) -> float:
     return float(np.sqrt(np.max(np.einsum("ni,ij,nj->n", d, metric, d)))) if len(d) else 0.0
 
 
+def _reference_strain(table, theta, phase, ip, values, stderr_internal, correlation):
+    """(ε per parent axis, its esds) between the refined parent cell and the reference.
+
+    ε_i = a_i/a_ref,i − 1 (``distortion.reference_strain``, read at the fit's
+    values), σ(ε_i) = σ(a_i)/a_ref,i through the covariance every reported esd
+    comes from; an esd is ``None`` where the edge was held or its column is one
+    the data cannot see.  ``(None, None)`` for a phase with no ``parent_cell``.
+    """
+    if phase.parent_cell is None:
+        return None, None
+    paths = [f"phases.{ip}.parent_cell.cell.{n}" for n in ("a", "b", "c")]
+    if not all(p in table._paths for p in paths):
+        return None, None
+    cell = phase.parent_cell.cell.model_copy(update={
+        n: getattr(phase.parent_cell.cell, n).model_copy(update={"value": float(values[p])})
+        for n, p in zip(("a", "b", "c"), paths, strict=True)})
+    strain = _dist.reference_strain(phase.model_copy(update={
+        "parent_cell": phase.parent_cell.model_copy(update={"cell": cell})}))
+    esd: list[float | None] = [None, None, None]
+    if stderr_internal is not None:
+        rows = [table._paths[p] for p in paths]
+        blind = table.unmeasured_rows(theta, stderr_internal, rows)
+        cov = table.physical_covariance(theta, stderr_internal, correlation, paths)
+        for i, p in enumerate(paths):
+            if not blind[i] and cov[i, i] > 0.0:
+                a_ref = float(values[p]) / (1.0 + strain[i])
+                esd[i] = math.sqrt(float(cov[i, i])) / a_ref
+    return strain, tuple(esd)
+
+
 def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
                       correlation=None, discarded=None) -> list[DistortionTotal] | None:
     """One :class:`~rietx.schemas.results.DistortionTotal` per irrep block, at fit close.
@@ -159,6 +190,11 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     :meth:`~rietx.params.vector.ParameterTable.unmeasured_functions`); its
     T² stays ``None``, since Cov⁻¹ of a block the data do not fully
     determine does not exist.
+
+    Each block carries its phase's Γ1 strain between the refined parent cell
+    and the record's reference, with esds (:func:`_reference_strain`): A_τ is
+    read in that fixed reference, never re-decomposed against the refined
+    cell, so the strain is what says how far the two have come apart.
     """
     out: list[DistortionTotal] = []
     any_modes = False
@@ -167,6 +203,8 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
         if record is None:
             continue
         any_modes = True
+        strain, strain_esd = _reference_strain(table, theta, phase, ip, values,
+                                               stderr_internal, correlation)
         action, tried = None, False
         for (irrep, k, group), modes in distortion_blocks(phase).items():
             paths = [_AMP.format(ip, i) for i in modes]
@@ -209,7 +247,8 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
                 n_modes=len(modes), a_tau=a_tau, esd=esd, esd_label=ESD_LABEL, t2=t2,
                 driving=driving,
                 sign_convention=SIGN_CONVENTION,
-                largest_displacement=_largest_displacement(record, modes, a)))
+                largest_displacement=_largest_displacement(record, modes, a),
+                reference_strain=strain, reference_strain_esd=strain_esd))
     return out if any_modes else None
 
 

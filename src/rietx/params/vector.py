@@ -27,6 +27,7 @@ matrix — no pydantic objects are touched per iteration.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,7 @@ from pydantic import ValidationError
 from scipy import sparse
 
 from ..crystallography.adp import U_NAMES
+from ..crystallography.fragments import ZMATRIX_ANGLE_EDGE, ZMATRIX_R_FLOOR
 from ..crystallography.magnetic.moments import (
     canonical_dofs,
     dofs_from_moment,
@@ -83,6 +85,7 @@ from ..schemas.structure import (
     SCAN_SIZE_UNITS,
     Structure,
     _parent_records_disagree,
+    zmatrix_template,
 )
 from .derived import DerivedBlock
 
@@ -472,6 +475,34 @@ def is_variable_path(path: str) -> bool:
 #: none of them is a *literal* path, and a literal is the one spelling that can
 #: be wrong in a way a pattern cannot (WP-1414).
 _GLOB_CHARS = frozenset("*?[")
+
+
+#: :func:`_split_globs`' answer: the literal paths, and the patterns
+_Globs = tuple[frozenset[str], tuple[str, ...]]
+
+
+def _split_globs(path_globs: Iterable[str]) -> _Globs:
+    """Literals apart from patterns, by :func:`is_literal_path` (WP-2355).
+
+    A literal holds none of ``*``, ``?``, ``[``, so ``fnmatchcase`` matches
+    it to its own string alone, and a set lookup gives the same answer.
+    """
+    literal: set[str] = set()
+    patterns: list[str] = []
+    for g in path_globs:
+        if is_literal_path(g):
+            literal.add(g)
+        else:
+            patterns.append(g)
+    return frozenset(literal), tuple(patterns)
+
+
+def _matches(path: str, globs: _Globs) -> bool:
+    """Does ``path`` match any of the split globs?  The one test both halves
+    of ``ParameterTable``'s matching rule read.  Called once a row, so its
+    import is the module's."""
+    literal, patterns = globs
+    return path in literal or any(fnmatch.fnmatchcase(path, g) for g in patterns)
 
 
 def is_literal_path(glob: str) -> bool:
@@ -1366,6 +1397,79 @@ def _refuse_fixed_but_free(bases: list[str]) -> None:
         f"allows no positional freedom — {fix}")
 
 
+def parent_cell_basis(base: str, sg, declared, parent_sg):
+    """``(P, Γ strain basis)`` of a phase that states its cell through
+    ``declared`` (a ``ParentCell``) under the phase's group ``sg``: the
+    transform's matrix, and the strains the child's group allows that the
+    parent's does not.  Refused by name: a group that is no subgroup of the
+    parent's under the transform, and a strain list of the wrong length.  The
+    one reading of ``ParameterTable._collect_parent_cell`` and of
+    :func:`~rietx.geometry_table` (WP-1513), so the census refuses what the
+    table refuses."""
+    from ..crystallography import metric
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _origin = parse_transform(declared.transform)
+    try:
+        basis = metric.strain_basis(
+            metric.rotations_of(parent_sg),
+            metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
+            cell_constraints(parent_sg).fixed_angles)
+    except ValueError as exc:
+        raise ValueError(
+            f"{base}.parent_cell: the phase's group under the transform "
+            f"{declared.transform!r} against the parent "
+            f"{declared.space_group!r}: {exc}") from exc
+    if len(declared.strain) != len(basis):
+        raise ValueError(
+            f"{base}.parent_cell.strain has {len(declared.strain)} "
+            f"amplitude(s); the phase's group allows {len(basis)} Γ "
+            f"strain(s) that the parent {declared.space_group!r} does not, "
+            f"so it needs exactly {len(basis)} (zero and held is the "
+            f"parent's metric carried through the transform)")
+    return p_matrix, basis
+
+
+def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
+                     strains: list[str]):
+    """The ``ParentCellBlock`` of ``phase``, refused when its stored child cell
+    is not the one the parent's cell and strains give, beyond
+    :data:`PARENT_CELL_DRIFT_TOL` (``ParameterTable._collect_parent_cell``'s
+    drift test, which says why)."""
+    from .parent_cell import ParentCellBlock
+
+    declared = phase.parent_cell
+    block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
+                            strains, [[float(v) for v in row] for row in p_matrix],
+                            basis)
+    # the parent's tied entries hold their source's value only after the
+    # rebuild, so the drift test reads the sources through the constraints
+    cons = cell_constraints(parent_sg)
+    parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
+    for name, src in cons.ties.items():
+        parent_values[name] = parent_values[src]
+    x = np.array([parent_values[n] for n in _CELL_NAMES]
+                 + [p.value for p in declared.strain], dtype=np.float64)
+    derived = block.evaluate(x)
+    stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
+    drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
+    if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
+        worst = int(np.argmax(drift))
+        raise ValueError(
+            f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
+            f"{float(stored[worst])!r}, but the parent's cell and strains "
+            f"give {float(derived[worst])!r}: the child's cell is derived "
+            f"(Phase.parent_cell), so the two sides disagree and the table "
+            f"cannot tell which was edited.  An edit of the child's cell "
+            f"would be overwritten; an edit of the parent's cell or a "
+            f"strain in the model leaves the child's stored cell behind.  "
+            f"Move the parent through a verb that re-derives it "
+            f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
+            f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
+            f"the six parameters directly")
+    return block
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1467,6 +1571,17 @@ class ParameterTable:
         #: same anchored-rotation kind about one named axis each, composed
         #: into the torsion's ``angle`` and zeroed at every :meth:`commit`
         self._anchored_torsions: dict[str, tuple[str, ...]] = {}
+        #: body base path → its Z-matrix internals' paths (WP-1814): absolute
+        #: entries, in the block's column order; empty for a constant template
+        self._zmatrix_paths: dict[str, tuple[str, ...]] = {}
+        #: body base path → (the schema body, its member atoms on a special
+        #: position): what the stage-start refusals of a free internal read
+        #: (:meth:`refuse_free_internals`)
+        self._zmatrix_bodies: dict[str, tuple[object, frozenset[str]]] = {}
+        # per Z body on a special position, the dummy lines standing in for a
+        # site image that a member is placed from
+        # (``crystallography.bodies.zmatrix_image_standins``)
+        self._zmatrix_standins: dict[str, list] = {}
         #: a body origin's displacement DOFs (they are in ``_anchored_dofs``
         #: too, being an atom-like site): with the rotations, the increments
         #: that restart at every build while the record moves, which is what
@@ -1653,7 +1768,8 @@ class ParameterTable:
                 self._add(f"{base}.magnetic_lor_strain",
                           phase.magnetic_lor_strain, force_fixed=off)
             self._collect_microstrain(base, sg, phase, tof=tof)
-            owner = {label: (body.name, f"{base}.rigid_bodies.{b}")
+            owner = {label: (body.name, f"{base}.rigid_bodies.{b}",
+                             f", {base}.rigid_bodies.{b}.zmatrix.*" if body.zmatrix else "")
                      for b, body in enumerate(phase.rigid_bodies)
                      for label in body.atoms}
             moved = self._collect_distortion_modes(base, phase)
@@ -1714,9 +1830,6 @@ class ParameterTable:
         edit of the child's cell would otherwise be overwritten silently, as a
         body atom's would (``_check_body_drift``).
         """
-        from ..crystallography import metric
-        from ..crystallography.magnetic.operators import parse_transform
-        from .parent_cell import ParentCellBlock
 
         declared = phase.parent_cell
         try:
@@ -1726,24 +1839,7 @@ class ParameterTable:
                 f"{base}.parent_cell.space_group {declared.space_group!r} is not "
                 f"a space group this package resolves ({exc})") from exc
         self._collect_cell(f"{base}.parent_cell.cell", parent_sg, declared.cell)
-        p_matrix, _origin = parse_transform(declared.transform)
-        try:
-            basis = metric.strain_basis(
-                metric.rotations_of(parent_sg),
-                metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
-                cell_constraints(parent_sg).fixed_angles)
-        except ValueError as exc:
-            raise ValueError(
-                f"{base}.parent_cell: the phase's group under the transform "
-                f"{declared.transform!r} against the parent "
-                f"{declared.space_group!r}: {exc}") from exc
-        if len(declared.strain) != len(basis):
-            raise ValueError(
-                f"{base}.parent_cell.strain has {len(declared.strain)} "
-                f"amplitude(s); the phase's group allows {len(basis)} Γ "
-                f"strain(s) that the parent {declared.space_group!r} does not, "
-                f"so it needs exactly {len(basis)} (zero and held is the "
-                f"parent's metric carried through the transform)")
+        p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
         strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
         for path, p in zip(strains, declared.strain, strict=True):
             self._add(path, p)
@@ -1751,34 +1847,7 @@ class ParameterTable:
             self._add(f"{base}.cell.{name}", getattr(phase.cell, name),
                       force_fixed=True)
         self._guard_strain_domain(base, declared, parent_sg, strains, basis)
-        block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
-                                strains, [[float(v) for v in row] for row in p_matrix],
-                                basis)
-        # the parent's tied entries hold their source's value only after the
-        # rebuild, so the drift test reads the sources through the constraints
-        cons = cell_constraints(parent_sg)
-        parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
-        for name, src in cons.ties.items():
-            parent_values[name] = parent_values[src]
-        x = np.array([parent_values[n] for n in _CELL_NAMES]
-                     + [p.value for p in declared.strain], dtype=np.float64)
-        derived = block.evaluate(x)
-        stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
-        drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
-        if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
-            worst = int(np.argmax(drift))
-            raise ValueError(
-                f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
-                f"{float(stored[worst])!r}, but the parent's cell and strains "
-                f"give {float(derived[worst])!r}: the child's cell is derived "
-                f"(Phase.parent_cell), so the two sides disagree and the table "
-                f"cannot tell which was edited.  An edit of the child's cell "
-                f"would be overwritten; an edit of the parent's cell or a "
-                f"strain in the model leaves the child's stored cell behind.  "
-                f"Move the parent through a verb that re-derives it "
-                f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
-                f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
-                f"the six parameters directly")
+        block = child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
         self._cell_blocks.append(block)
 
     def _guard_strain_domain(self, base: str, declared, parent_sg, strains: list[str],
@@ -2231,7 +2300,7 @@ class ParameterTable:
             mode=phase.floating_origin, sites=site_info)
 
     def _collect_body_atom_coords(self, base: str, atom, body: str,
-                                  bbase: str) -> None:
+                                  bbase: str, zmatrix: str = "") -> None:
         """A body atom's x, y, z: locked rows its body's block writes (WP-1805).
 
         No displacement DOF, no affine row: the coordinates are outputs of a
@@ -2245,7 +2314,7 @@ class ParameterTable:
                 f"{base} ({atom.label!r}) is placed by rigid body {body!r}; its "
                 "coordinates are the body's — refine the body's origin, "
                 f"rotation and torsions ({bbase}.origin.dof.*, {bbase}.rotation.*, "
-                f"{bbase}.torsions.*.twist) and set vary=False here")
+                f"{bbase}.torsions.*.twist{zmatrix}) and set vary=False here")
         for c in ("x", "y", "z"):
             self._add(f"{base}.{c}", getattr(atom, c), force_fixed=True)
 
@@ -2278,7 +2347,7 @@ class ParameterTable:
         xyz = np.array(body.origin.values(), dtype=np.float64)
         origin = site_orbit(sg, xyz)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        on_site = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
@@ -2291,6 +2360,14 @@ class ParameterTable:
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
             reach = site_reach(m)
         member = {label: i for i, label in enumerate(body.atoms)}
+        zmap = None
+        if body.zmatrix:
+            from .bodies import ZMatrixMap
+            zmap = ZMatrixMap(
+                [z.refs() for z in body.zmatrix],
+                [i for i, z in enumerate(body.zmatrix) if z.atom is not None],
+                body.zmatrix_origin, [z.atom or "dummy" for z in body.zmatrix],
+                [tuple(p.value for _, p in z.internals()) for z in body.zmatrix])
         try:
             block = RigidBodyBlock(
                 phase_base=base, body_base=bbase,
@@ -2301,7 +2378,7 @@ class ParameterTable:
                            [member[m] for m in t.moves]) for t in body.torsions],
                 angles=[t.angle for t in body.torsions],
                 names=[t.name for t in body.torsions], site_axes=site_axes,
-                site_reach=reach, labels=list(body.atoms))
+                site_reach=reach, labels=list(body.atoms), zmatrix=zmap)
         except ValueError as exc:
             code, sep, rest = str(exc).partition(": ")
             if sep and code.startswith("RIGID_BODY_"):
@@ -2326,9 +2403,35 @@ class ParameterTable:
             self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary,
                                       lo=-np.inf, hi=np.inf))
         self._anchored_torsions[bbase] = twists
+        # the Z-matrix internals (WP-1814): absolute entries, each in its own
+        # units (Å, degrees), boxed to the coordinate's domain as
+        # ``fragments.zmatrix_points`` defines it, so no step lands on a value
+        # it or the schema refuses: r above 0, the angle inside (0, 180); the
+        # dihedral keeps the box its parameter declares (unboxed, it wraps at
+        # commit)
+        zpaths = block.zmatrix_paths(bbase)
+        for path, (i, name) in zip(zpaths, () if zmap is None else zmap.columns,
+                                   strict=True):
+            p = getattr(body.zmatrix[i], name)
+            lo, hi = p.min, p.max
+            # the box stops short of the values zmatrix_points refuses
+            # mid-solve: r ≤ 0 and, for a bend, an angle at the edge, where a
+            # later line over this one's triple is collinear.  An anchor
+            # already on the floor or the edge keeps its own value in the box.
+            if name == "r":
+                lo = max(lo, min(ZMATRIX_R_FLOOR, p.value))
+            elif name == "angle":
+                lo = max(lo, min(ZMATRIX_ANGLE_EDGE, p.value))
+                hi = min(hi, max(180.0 - ZMATRIX_ANGLE_EDGE, p.value))
+            self._add(path, p.model_copy(update={"min": lo, "max": hi}))
+        self._zmatrix_paths[bbase] = zpaths
+        if zpaths:
+            self._zmatrix_bodies[bbase] = (body, on_site)
+            from ..crystallography.bodies import zmatrix_image_standins
+            self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> None:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> frozenset[str]:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2411,6 +2514,9 @@ class ParameterTable:
                 "rhombohedral axes, where the site's symmetry directions turn "
                 "with the refined α and the body would leave its site inside a "
                 "stage — state the phase in hexagonal axes (:H)")
+        # the members on a special position, which a free Z-matrix internal
+        # may not move either (``refuse_free_internals``, WP-1814)
+        return frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
 
     def _refuse_body_image_overlap(self, sg, phase, body, index) -> None:
         """``RIGID_BODY_IMAGE_OVERLAP``: a body that straddles a symmetry element.
@@ -2614,11 +2720,15 @@ class ParameterTable:
         body's name is unique only in its phase, read off the same data."""
         return {p: bbase for p, bbase, _ in self._body_dof_owners()}
 
+    def body_has_zmatrix(self, bbase: str) -> bool:
+        """Whether the body at ``bbase`` refines a Z-matrix's internals (WP-1814)."""
+        return bool(self._zmatrix_paths.get(bbase))
+
     def _body_dof_owners(self) -> Iterator[tuple[str, str, str]]:
         """(DOF path, body base path, body name) for every body's own DOF."""
         for bbase, name, block in self._bodies:
             for p in (*block.rotation_paths(bbase), *self._anchored_torsions[bbase],
-                      *self._body_origin_dofs[bbase]):
+                      *self._body_origin_dofs[bbase], *self._zmatrix_paths[bbase]):
                 yield p, bbase, name
 
     def body_bond_errors(self) -> dict[str, float]:
@@ -2848,6 +2958,77 @@ class ParameterTable:
                 phase.magnetic_symmetry.group().allowed_moment_basis(xyz),
                 phase.cell.lengths_angles())
         return self._reseed_moments(frames)
+
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`reframe_moments` at the cell this table's own values hold.
+
+        A stage's answer.  The frame is frozen at the cell the stage started
+        from, and a stage that moved a cell angle leaves it orthonormal in a
+        metric the forward model no longer uses: the structure factor reads
+        the components through the cell it is handed, which is the live one.
+        A turn on the frame's coefficient sphere is then not a rigid rotation
+        of the moment, so a rotation the powder cannot see reads as one it
+        can, and the modulus DOF is no longer |m|.  Here each frame is rebuilt
+        at the cell the decoded values give the phase, and the DOFs re-seeded
+        to the same components, as at a stage start.
+
+        Gram-Schmidt of the held frame's rows rather than of the allowed
+        basis: the rows span the basis's nested subspaces in the same order
+        and sense, so the result is the frame :meth:`reframe_moments` builds
+        at the same cell, to rounding, and no structure is needed.  Returns
+        the atom base paths whose frame was rebuilt, ``[]`` wherever no angle
+        moved.
+        """
+        if not self._moment_frames:
+            return []
+        values = self.decode(self.x0())
+        frames: dict[str, np.ndarray] = {}
+        for base, held in self._moment_frames.items():
+            phase = base.split(".")[1]
+            keys = [f"phases.{phase}.cell.{k}"
+                    for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+            if all(k in values for k in keys):
+                frames[base] = moment_frame(held, [values[k] for k in keys])
+        return self._reseed_moments(frames)
+
+    def restore_stage_start(self, values: Mapping[str, float], paths: Iterable[str],
+                            frames: Mapping[str, np.ndarray]) -> list[str]:
+        """Put ``paths`` back at ``values``, a stage's start, read in ``frames``.
+
+        ``values`` and ``frames`` are what the stage started from
+        (``decode(x0())`` and :meth:`moment_frames`, kept together).  A moment
+        DOF is a number in its frame, so once :meth:`reframe_moments_at_values`
+        has rebuilt a frame at the answer, a start value written into it
+        states another moment.  So each site with a DOF in ``paths`` is first
+        restated in its start frame (the moment it holds now, in the frame its
+        start values were taken in), the values are written, and then every
+        frame is rebuilt at the cell the values now hold: a site whose DOFs
+        and cell all went back keeps its start frame, one whose cell alone
+        went back gets a frame at the restored cell, the same moment.
+
+        Where every frame is still the start's, nothing but the write runs, so
+        a stage that rebuilt no frame restores exactly as before.  The body
+        anchors and the ties are put back with the values, as every restore
+        at a stage's answer does.  Returns the atom base paths whose frame
+        changed, for the caller to push to the model.
+        """
+        paths = list(paths)
+        changed = {b: f for b, f in frames.items()
+                   if b in self._moment_frames
+                   and not np.array_equal(f, self._moment_frames[b])}
+        touched = [b for b in changed
+                   if any(p.startswith(f"{b}.moment.") for p in paths)]
+        restated = self._reseed_moments({b: changed[b] for b in touched})
+        by_path = {e.path: e for e in self.entries}
+        for path in paths:
+            by_path[path].value = values[path]
+        self.restore_body_anchors(paths)
+        self.refresh_ties()
+        if not changed:
+            return []
+        moved = self.reframe_moments_at_values()
+        self._refresh_moment_components()
+        return list(dict.fromkeys([*restated, *moved]))
 
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
@@ -3204,15 +3385,25 @@ class ParameterTable:
             ins = np.array([self._paths[q] for q in block.inputs], dtype=np.intp)
             outs = np.array([self._paths[q] for q in block.outputs], dtype=np.intp)
             self._derived_idx.append((ins, outs))
-        reach = (abs(self._C) > 0.0).astype(np.float64).tolil()
+        # One sparse product a block (WP-2355): the outputs' rows are the
+        # pattern times the inputs' rows, nonzero where any input reaches.
+        # Every factor is 0 or 1, so a sum is positive exactly where the
+        # union of the row-by-row additions was.  In declaration order, since
+        # a later block may read an earlier one's output.
+        n = self._C.shape[0]
+        reach = (abs(self._C) > 0.0).astype(np.float64).tocsr()
         for block, (ins, outs) in zip(blocks, self._derived_idx, strict=True):
-            pattern = block.reach_pattern()
-            for r, out in enumerate(outs):
-                row = sparse.csr_matrix((1, reach.shape[1]), dtype=np.float64)
-                for k in np.flatnonzero(pattern[r]):
-                    row = row + reach[int(ins[k])].tocsr()
-                reach[int(out)] = (abs(row) > 0.0).astype(np.float64)
-        self._reach = reach.tocsr()
+            pattern = sparse.csr_matrix(np.asarray(block.reach_pattern(),
+                                                   dtype=np.float64))
+            rows = ((pattern @ reach[ins]) > 0.0).astype(np.float64)
+            keep = np.ones(n)
+            keep[outs] = 0.0
+            place = sparse.csr_matrix(
+                (np.ones(len(outs)), (outs, np.arange(len(outs)))),
+                shape=(n, len(outs)))
+            reach = (sparse.diags(keep) @ reach + place @ rows).tocsr()
+        reach.eliminate_zeros()
+        self._reach = reach
 
     def add_derived(self, block: DerivedBlock) -> None:
         """Declare a nonlinear block after the affine one (WP-1804).
@@ -4056,6 +4247,13 @@ class ParameterTable:
                             for p in paths)))
 
     @property
+    def dihedral_paths(self) -> frozenset[str]:
+        """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
+        modulo 360°, the sibling of :attr:`angle_dof_paths`' 2π."""
+        return frozenset(q for paths in self._zmatrix_paths.values() for q in paths
+                         if q.endswith(".dihedral"))
+
+    @property
     def angle_dof_paths(self) -> frozenset[str]:
         """The moment DOFs that are angles, compared across fits modulo a turn.
 
@@ -4358,19 +4556,18 @@ class ParameterTable:
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
         lam_paths = self._wavelength_paths()
+        globs = _split_globs(path_globs)
         if self._origin_held:
             # a row the origin fix holds is not freed, but what the glob asked
             # is kept, for the moment the fix moves off it (``_fix_origin``)
-            import fnmatch
-
             for path in self._origin_held:
                 e = self.entries[self._paths[path]]
                 if (e.tie is None and not e.locked
-                        and any(fnmatch.fnmatchcase(path, g) for g in path_globs)):
+                        and _matches(path, globs)):
                     self._origin_wanted[path] = vary
         hits = []
-        for e in self.entries:
-            if self._glob_reaches(e, path_globs, vary):
+        for e in self._reachable_rows(globs):
+            if self._glob_reaches(e, globs, vary):
                 # Asked per row rather than once before the loop.  Computed
                 # once, the contract was order-dependent: two calls freeing
                 # the cell then λ skipped λ, while ONE call carrying both
@@ -4390,19 +4587,62 @@ class ParameterTable:
         return hits
 
     @staticmethod
-    def _glob_reaches(e: Entry, path_globs: list[str], vary: bool) -> bool:
+    def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
         """``set_vary``'s matching rule for one row, and nothing else.
 
         Tied and locked rows never match, and a held one never matches a
         *freeing* call.  One predicate, so :meth:`would_free` cannot drift
         from what ``set_vary`` does (WP-1343: a restated copy at a call site
-        left the hold out).
+        left the hold out).  ``globs`` is :func:`_split_globs`' answer, made
+        once a call: a literal is a set lookup, never an ``fnmatch`` per row
+        (WP-2355).
         """
-        import fnmatch
-
-        return (any(fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+        return (_matches(e.path, globs)
                 and e.tie is None and not e.locked
                 and not (vary and e.held))
+
+    def _reachable_rows(self, globs: _Globs) -> list[Entry]:
+        """The rows a call can match, in entry order.
+
+        Every row when a pattern is among the globs.  When all are literals,
+        only the rows they name, found through ``_paths`` (WP-2355): a restore
+        of p free paths then costs p lookups rather than p × E matches.  Entry
+        order either way, which the cell-before-λ skip in :meth:`set_vary`
+        rests on.  Only a narrowing: :meth:`_glob_reaches` still decides.
+        """
+        literal, patterns = globs
+        if patterns or len(self._paths) != len(self.entries):
+            # a pattern sweeps every row, and so does an index the entries
+            # have outgrown, which a lookup could not trust
+            return self.entries
+        found = []
+        for g in literal:
+            i = self._paths.get(g)
+            if i is None:
+                continue
+            if self.entries[i].path != g:
+                return self.entries
+            found.append(i)
+        return [self.entries[i] for i in sorted(found)]
+
+    def _lift_holds(self, paths: set[str]) -> list[Entry]:
+        """Clear the hold on each held entry at ``paths``, returning them.
+
+        For a measurement that frees a held row and fixes it again before it
+        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
+        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
+        reads the flag.
+        """
+        lifted = [e for e in self.entries if e.path in paths and e.held]
+        for e in lifted:
+            e.held = False
+        return lifted
+
+    @staticmethod
+    def _restore_holds(lifted: list[Entry]) -> None:
+        """Put back the holds :meth:`_lift_holds` cleared."""
+        for e in lifted:
+            e.held = True
 
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
@@ -4413,8 +4653,9 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
-        return [e.path for e in self.entries
-                if self._glob_reaches(e, path_globs, True)]
+        globs = _split_globs(path_globs)
+        return [e.path for e in self._reachable_rows(globs)
+                if self._glob_reaches(e, globs, True)]
 
     def unknown_paths(self, path_globs: list[str]) -> list[str]:
         """The paths among ``path_globs`` that name no entry (WP-1414).
@@ -4915,6 +5156,9 @@ class ParameterTable:
         self._refresh_moment_components()
         charts = self._compose_bodies(values) if self._bodies else {}
         twisted = self._compose_torsions(values) if self._bodies else False
+        # an unboxed Z-matrix dihedral wraps into (−180, 180] as a torsion's
+        # record does (WP-1814): a whole turn, so the chart moves by a translation
+        twisted = self._wrap_dihedrals() or twisted
         # held-source contributions to d follow the new values, and the
         # derived rows the composed anchors
         self._rebuild()
@@ -4991,6 +5235,28 @@ class ParameterTable:
                 self.entries[self._paths[q]].value = 0.0
         return charts
 
+    def _wrap_dihedrals(self) -> bool:
+        """Each unboxed Z-matrix dihedral taken into (−180, 180], at a commit (WP-1814).
+
+        ``bodies.wrap_degrees``, the rule a torsion's record follows: a value
+        inside is kept bit for bit, one outside moves by whole turns, which
+        moves no atom beyond rounding.  A dihedral with a box of its own is
+        stored as the solver left it (a box straddling ±180 included).
+        Returns whether any value moved.
+        """
+        from .bodies import wrap_degrees
+
+        moved = False
+        for paths in self._zmatrix_paths.values():
+            for q in paths:
+                e = self.entries[self._paths[q]]
+                if not q.endswith(".dihedral") or np.isfinite(e.lo) or np.isfinite(e.hi):
+                    continue
+                v = wrap_degrees(e.value)
+                if v != e.value:
+                    e.value, moved = v, True
+        return moved
+
     def _compose_torsions(self, values: Mapping[str, float]) -> bool:
         """φ₀ ← φ₀ + δφ and δφ ← 0 for every torsion, at a commit (WP-1808).
 
@@ -5061,6 +5327,9 @@ class ParameterTable:
         carry; every direction free, A square and invertible; one, a turn
         about one fixed axis a, where composing is addition — J_l(t·a)·a = a,
         so the chart is the identity on that column and the block is left so.
+        Bodies sharing columns write their blocks in turn onto the same ones,
+        so a stage admits only the two shapes where those blocks agree
+        (:meth:`_refuse_shared_turns`, WP-2114).
 
         Two free directions of three are refused at stage start rather than
         approximated: two turns compose into the third, so no matrix maps the
@@ -5115,8 +5384,10 @@ class ParameterTable:
         (the maintainer's answer (c) on #801).  A linear body has two
         directions, and one of them free is a turn about a fixed axis.
 
-        ``joint`` words the remedies for ``JointRefinement``, which
-        has no hold or tie verb, so the stage's globs are the only lever.
+        ``joint`` words the remedies for ``JointRefinement``, whose
+        ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
+        Then, at the same point, bodies whose turns share a free column
+        (:meth:`_refuse_shared_turns`, ``RIGID_BODY_SHARED_TURN``, WP-2114).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -5131,23 +5402,261 @@ class ParameterTable:
                              + ("tied" if e.tie is not None
                                 else "free" if e.vary else "held"))
             glob = f"{bbase}.rotation.*"
-            if joint:
-                remedy = (f"Free all {k} ({glob}) or none of them in the stage's "
-                          "turn_on: a joint fit has no hold or tie verb")
-            else:
-                remedy = (f"Free all {k} ({glob}), hold all {k} "
-                          f"(Refinement.hold({glob!r})), or tie the turn to one axis "
-                          f"(Refinement.tie_equal({glob!r}), or Refinement.tie with "
-                          "scales for another axis)")
-                if pinned:
-                    remedy += ("; a held or tied DOF first needs Refinement.unhold "
-                               "or Refinement.untie")
+            who = "JointRefinement" if joint else "Refinement"
+            remedy = (f"Free all {k} ({glob}), hold all {k} "
+                      f"({who}.hold({glob!r})), or tie the turn to one axis "
+                      f"({who}.tie_equal({glob!r}), or {who}.tie with "
+                      "scales for another axis)")
+            if pinned:
+                remedy += (f"; a held or tied DOF first needs {who}.unhold "
+                           f"or {who}.untie")
             raise ValueError(
                 f"RIGID_BODY_PARTIAL_TURN: rigid body {name!r} has {free} free turn "
                 f"directions of its {k} ({bbase}.rotation: {', '.join(state)}). "
                 "A commit composes the turn into the body's orientation, and two "
                 "turns compose into the third, so the stage cannot keep the "
                 f"directions it was given. {remedy}")
+        self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
+
+    def _refuse_shared_turns(self, who: str) -> None:
+        """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
+
+        A rotation DOF may follow another body's (:meth:`_refuse_body_increment_tie`),
+        so one free column can turn two bodies.  A commit composes each body's
+        turn into its own orientation and restarts it at zero, so the tie then
+        relates the next stage's turns about the new orientations.  Bodies
+        joined by shared columns keep one family of poses through that in two
+        shapes, and :meth:`_chart_matrix` re-charts both exactly:
+
+        * every body turns about one axis (one free direction each): composing
+          about a fixed axis is addition, so each column's chart is the
+          identity, whatever the tie's scales;
+        * every body is a three-direction body off a special position, with
+          rows of C identical over the shared columns (each rotation DOF tied
+          at scale 1 to the same column): one turn applied to each, and each
+          body's block is the same J_l(ω)⁻¹.
+
+        Any other sharing is refused: a scale other than 1, a sign, a body
+        following one direction of a three-direction turn, a linear body
+        (its E moves with its anchor).  WP-2114 measured the re-charted esds
+        1.5 % to 13 % off a fresh solve after a 10° turn, against 3e-7 in the
+        two shapes kept.  A tie mapping one turn onto the other by a proper
+        rotation R is exact too, since J_l(R·ω) = R·J_l(ω)·Rᵀ (3e-7 measured),
+        and is refused with the rest: telling R from a near-rotation needs a
+        rounding bound on the tie's coefficients.  Both shapes survive a later support hold (WP-1301),
+        which holds a column only when nothing it moves is seen: in the second
+        every column moves every body, so all three go or none does.
+        """
+        rows: dict[str, tuple[str, object, np.ndarray, set[int]]] = {}
+        for bbase, name, block in self._bodies:
+            paths = block.rotation_paths(bbase)
+            if not paths:
+                continue
+            a = self._C[[self._paths[q] for q in paths]].toarray()
+            cols = set(np.flatnonzero(np.abs(a).sum(axis=0) > 0.0).tolist())
+            if cols:
+                rows[bbase] = (name, block, a, cols)
+        groups: list[list[str]] = []
+        for bbase in rows:
+            joined = [g for g in groups if any(rows[b][3] & rows[bbase][3] for b in g)]
+            groups = [g for g in groups if g not in joined]
+            groups.append([b for g in joined for b in g] + [bbase])
+        for group in groups:
+            if len(group) < 2:
+                continue
+            mats = [rows[b][2] for b in group]
+            if all(_matrix_rank(a) == 1 for a in mats):
+                continue
+            if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
+                   and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
+                continue
+            group = sorted(group)
+            names = ", ".join(repr(rows[b][0]) for b in group)
+            shared = sorted(set.intersection(*(rows[b][3] for b in group))
+                            or set.union(*(rows[b][3] for b in group)))
+            tied = [q for b in group for q in rows[b][1].rotation_paths(b)
+                    if self.entries[self._paths[q]].tie is not None]
+            each = [f"{b}.rotation.0" for b in group]
+            raise ValueError(
+                f"RIGID_BODY_SHARED_TURN: rigid bodies {names} share free turn "
+                f"columns ({', '.join(self.free_paths[c] for c in shared)}) in a "
+                "form a commit cannot carry. A commit composes each body's turn "
+                "into its own orientation, so after it the tie no longer holds "
+                "about the orientations it was declared on, and the turn's esds "
+                f"cannot be restated. Release the ties with {who}.untie({tied!r}) "
+                "to refine the turns apart. Or, after that, tie them in one of "
+                "the two shared turns a stage accepts. One turn on every body, "
+                "for bodies off a special position with all three directions "
+                f"free: {who}.tie_equal({each!r}), and the same for rotation.1 "
+                "and rotation.2. Or one axis per body: "
+                + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
+                + ".")
+
+    def refuse_free_internals(self, *, joint: bool = False) -> None:
+        """The refusals of a free Z-matrix internal, at stage start (WP-1814).
+
+        Read where :meth:`refuse_partial_turns` is, once the stage's globs, the
+        caller's holds and ties and the mode's force-fix have settled what
+        moves (:meth:`moving_paths`, so a tie freeing an internal counts).
+        Each states a fact about the construction, and names the body, the
+        line and the path:
+
+        * ``RIGID_BODY_RIDING_INTERNAL``: an internal of a riding H's own line.
+          A riding H adds no parameter: its point is fixed relative to its
+          parent (``crystallography.riding``), and the CIF flags it ``R``.
+        * ``RIGID_BODY_LINEAR_BEND``: an angle or a dihedral of a linear body
+          (inertia rank 2).  Bent, it lies in the half-plane the Z-matrix's
+          frame fixes, and the body has no third turn to choose that plane.
+        * ``RIGID_BODY_INERT_DIHEDRAL``: a dihedral on a line whose angle is
+          exactly 0° or 180°, where it moves nothing.
+        * ``RIGID_BODY_TORSION_REACH``: a dihedral beside a free
+          ``BodyTorsion`` about the same bond.  Equal reach does not make the
+          two columns independent (a dihedral does not turn its atoms as one
+          rigid set), so both free is refused whatever atoms each reaches.
+        * ``RIGID_BODY_NOT_INVARIANT``: on a body whose origin sits on a
+          special position, an internal that moves a member on a special
+          position (1807's rule for a torsion); or a free column (an internal,
+          or a tie driving several) that parts a dummy line standing in for a
+          site image from the image itself, where a member is placed from that
+          dummy (:func:`~rietx.crystallography.bodies.zmatrix_image_standins`).
+          Read on the column's exact tangent, so a tie that moves the two
+          together is not refused.
+        * ``RIGID_BODY_COLLINEAR_ANGLE``: a free angle over a collinear
+          reference triple (above).
+        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom (only
+          dummies): its column is zero.
+        """
+        moving = set(self.moving_paths)
+        for bbase, (body, on_site) in self._zmatrix_bodies.items():
+            free = [q for q in self._zmatrix_paths[bbase] if q in moving]
+            if not free:
+                continue
+            block = next(b for base, _, b in self._bodies if base == bbase)
+            values = {q: self.entries[self._paths[q]].value
+                      for q in self._zmatrix_paths[bbase]}
+            pattern = block.reach_pattern()
+
+            def reach(path):
+                col = block.inputs.index(path)
+                return {body.atoms[i] for i in np.flatnonzero(pattern[0::3, col])}
+
+            for q in free:
+                k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
+                line = body.zmatrix[k]
+                who = (f"rigid body {body.name!r}: Z-matrix line {k} "
+                       f"({line.atom or 'dummy'})'s {name} ({q}) is free")
+                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
+                       if joint else f"hold it (Refinement.hold({q!r}))")
+                if line.atom in body.riding:
+                    raise ValueError(
+                        f"RIGID_BODY_RIDING_INTERNAL: {who}, and line {k} places "
+                        f"riding H {line.atom!r}. A riding H adds no parameter: its "
+                        "point is fixed relative to its parent atom, and the CIF "
+                        f"flags it calculated. Set its length with "
+                        f"crystallography.riding.set_riding_lengths, and {fix}")
+                if name != "r" and block.body_axes.shape[1] == 2:
+                    raise ValueError(
+                        f"RIGID_BODY_LINEAR_BEND: {who}, and the body is linear. A "
+                        "bend puts it in the half-plane the Z-matrix's frame fixes, "
+                        "and a linear body has no third turn to choose that plane; "
+                        f"free only its lengths, and {fix}")
+                angle = values.get(f"{bbase}.zmatrix.{k}.angle")
+                if name == "dihedral" and angle in (0.0, 180.0):
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_DIHEDRAL: {who}, and its angle is "
+                        f"exactly {angle:g}°, where the dihedral moves nothing; "
+                        f"{fix}")
+                if name == "angle" and k in block.zmatrix.on_line:
+                    raise ValueError(
+                        f"RIGID_BODY_COLLINEAR_ANGLE: {who}, but its reference atoms (lines "
+                        f"{', '.join(map(str, line.refs()))}) are collinear, so no "
+                        f"angle but {angle:g}° places line {k}; place it from a "
+                        f"dummy atom off the line, or {fix}")
+                if name == "dihedral":
+                    pair = {body.zmatrix[line.b].atom, body.zmatrix[line.c].atom}
+                    for t, torsion in enumerate(body.torsions):
+                        twist = f"{bbase}.torsions.{t}.twist"
+                        if set(torsion.axis) != pair or twist not in moving:
+                            continue
+                        mine, theirs = reach(q), reach(twist)
+                        diff = sorted(mine ^ theirs)
+                        raise ValueError(
+                            f"RIGID_BODY_TORSION_REACH: {who}, and so is torsion "
+                            f"{torsion.name!r} ({twist}) about the same bond "
+                            f"{'–'.join(torsion.axis)}. "
+                            + (f"They reach different atoms ({', '.join(diff)} in one "
+                               "and not the other)" if diff else
+                               "They reach the same atoms, but a dihedral does not "
+                               "turn them as one rigid set")
+                            + ", so the two columns are not two directions the "
+                            "data can tell apart. Free one of them: hold the "
+                            f"torsion's twist or the dihedral ({fix})")
+                reached = reach(q)
+                if reached & on_site:
+                    raise ValueError(
+                        f"RIGID_BODY_NOT_INVARIANT: {who}, and it moves "
+                        f"{sorted(reached & on_site)[0]!r}, which sits on a special "
+                        "position; the internal takes it off the site. An internal "
+                        "of a site body may move only atoms in general positions; "
+                        f"{fix}")
+                if not reached:
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: every line it places is a "
+                        f"dummy, so its column is zero; {fix}")
+            self._refuse_standin_drift(bbase, body, values, joint=joint)
+
+    def _refuse_standin_drift(self, bbase, body, values, *, joint) -> None:
+        """``RIGID_BODY_NOT_INVARIANT`` for a free column that parts a stand-in
+        from its site image (:meth:`refuse_free_internals`, #1665).
+
+        Each free column's tangent on the Z-matrix lines is the internals'
+        exact tangents (``fragments.zmatrix_points``) weighted by that column's
+        row of **C**, so a tie carrying both internals counts as the one
+        direction it is.  The stand-in j stays on the image of member line k
+        under the body-frame operation W exactly when ∂z_j = W·∂z_k.
+        """
+        from ..crystallography.fragments import zmatrix_points
+
+        standins = self._zmatrix_standins.get(bbase)
+        if not standins:
+            return
+        zpaths = self._zmatrix_paths[bbase]
+        col = {q: c for c, q in enumerate(zpaths)}
+        refs = [z.refs() for z in body.zmatrix]
+        vals, c = [], 0
+        for i in range(len(refs)):
+            w = min(i, 3)
+            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
+            c += w
+        _, tan = zmatrix_points(refs, vals, tangents=True)
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            terms = [(col[self.entries[i].path], float(v))
+                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
+                     if v != 0.0 and self.entries[i].path in col]
+            if not terms:
+                continue
+            d = sum(v * tan[k] for k, v in terms)
+            for j, k, m, w in standins:
+                miss = float(np.linalg.norm(d[j] - w @ d[k]))
+                scale = max(1.0, float(np.linalg.norm(d[j])), float(np.linalg.norm(d[k])))
+                if miss <= 1e-9 * scale:
+                    continue
+                kept = body.zmatrix[k].atom
+                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
+                       if joint else f"hold it (Refinement.hold({path!r}))")
+                raise ValueError(
+                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {path} is "
+                    f"free, and it parts Z-matrix line {j} (dummy), which stands in "
+                    f"for the site image of line {k} ({kept}), from that image. Line "
+                    f"{m} ({body.zmatrix[m].atom}) is placed from line {j}, so it "
+                    "would follow a point that is no longer an atom while its held "
+                    f"internals still read as if it were; {fix}, tie the internals "
+                    f"of lines {j} and {k} so that line {j} follows the image, or "
+                    f"place line {m} from lines the body lists as atoms")
 
     def restore_body_anchors(self, paths: Iterable[str]) -> list[str]:
         """Put back the anchor the last commit replaced, for bodies in ``paths``.
@@ -5551,6 +6060,11 @@ class ParameterTable:
             for b, body in enumerate(phase.rigid_bodies):
                 for c in ("x", "y", "z"):
                     put(getattr(body.origin, c), f"{base}.rigid_bodies.{b}.origin.{c}")
+                # the Z-matrix internals (WP-1814), absolute entries; the
+                # template they build is rewritten once every value is written
+                for k, line in enumerate(body.zmatrix):
+                    for name, p in line.internals():
+                        put(p, f"{base}.rigid_bodies.{b}.zmatrix.{k}.{name}")
             if phase.distortion_modes is not None:
                 # the amplitudes; the coordinates they derive are written with
                 # the atoms below, from their rows
@@ -5621,6 +6135,13 @@ class ParameterTable:
                 _refuse(path, v)
         for p, path in pending:
             _write(p, path)
+        # a Z body's template is the record of its internals, Z(ζ) − c₀
+        # (WP-1814), written after them and before any other body field, since
+        # an assignment re-runs the body's validator, which compares the two
+        for bbase in self._zmatrix_bodies:
+            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
+            rb = structure.phases[ip].rigid_bodies[b]
+            rb.template = zmatrix_template(rb.zmatrix, rb.zmatrix_origin)
         # a body's orientation record: R₀ as the commit composed it, which is
         # the record itself, since a commit leaves δω = 0 (WP-1805).  A value
         # set by hand and not committed (``set_values``, a series carry) is a

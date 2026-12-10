@@ -46,3 +46,12 @@ TetherRestraint.op_index
 TetherRestraint.sigma
 TetherRestraint.translation
 TetherRestraint.weight
+ZLine.angle
+ZLine.atom
+ZLine.b
+ZLine.c
+ZLine.d
+ZLine.dihedral
+ZLine.internals
+ZLine.r
+ZLine.refs

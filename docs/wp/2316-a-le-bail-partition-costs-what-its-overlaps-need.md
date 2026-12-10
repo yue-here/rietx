@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-12-06 — the R2-R3 gate answered on 2026-11-27 (follow practice, fence lifted); angle 5, a Newton partition, merged (PR #1893), 16× on `bigcell-lebail` at 2θ ≤ 120° on one interleaved run; angle 8 held by ruling; left: the acceptance's three-run measurement, the bench case's runaway guard, and angles 1-4, 6 and 7
+Milestone: unscheduled · Status: 🔄 2026-12-10 — angle 5 (a Newton partition) recorded as meeting the 10× acceptance, seven of nine interleaved pairs clearing it; angles 1-4, 6 and 7 declined on the numbers, angle 8 held by ruling; left: build the partition's profile terms batched (a third of the bench fit)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -176,65 +176,27 @@ proposing it.
 the nightly) was folded into WP-2036, which changed the test's setting, not the
 partition's cost. `test_lebail_alternation.py` is a natural second timing case.
 
+**The bench case** (folded from `### Inherited` on 2026-12-09). `bigcell-lebail`
+in `examples/bench_refinement.py` carries Nb₁₈W₁₆O₉₃ (COD 2107344, Pbam, 886
+reflections at 2θ ≤ 90°), its background seeded by
+`rx.auto_background(data, kind="chebyshev", seed=True)` as the skill says.
+GSAS-II 5.8.4, run on probe 1's unseeded start through its GUI's Le Bail reset,
+took 79-87 s and landed at Rwp 0.083 (WP-2317's Context; driver
+`2317-probe/gsas2_bigcell.py`). It was not run from the seed.
+
+**The pass count** (folded from `### Inherited` on 2026-12-09; numbers in the
+handover entry of 2026-11-29, 2nd session, and `docs/practice.md` § A Le Bail fit
+in a group with extra reflections). On tutorial 03's aragonite pattern, a staged
+Le Bail fit's Lorentzian Y still creeps at pass 6, in Pmcn as in Pmmm. So the
+alternation of solves and partitions had not reached a fixed point after six
+passes. That is a question about passes, which this WP's Non-goals name WP-1323
+for. It is not about what one partition costs. WP-1323 closed on 2026-10-03 and
+does not record this finding, so it went to WP-2062's § Inherited on 2026-12-10,
+beside WP-1542's re-partition question.
+
 ### Inherited
 
-- **From WP-2317, 2026-11-27 (task 2 and the cross-code timing).** The bench
-  case is `bigcell-lebail` in `examples/bench_refinement.py`, its background
-  seeded by `rx.auto_background(data, kind="chebyshev", seed=True)` as this
-  WP's 2nd session asked: 61.69-61.75 s on one Mac, Rwp 0.04685, 34
-  evaluations over five stages, so the time is the partition's. From probe 1's
-  unseeded start (58.39-83.92 s, Rwp 0.15121), GSAS-II 5.8.4 on the same
-  pattern and free set, through its GUI's Le Bail reset path, took
-  79.05-87.19 s and landed at Rwp 0.0831-0.0835, its curve following the data
-  except the first degree, its a 1 700 ppm low. GSAS-II was not run from the
-  seed. The protocol and the table are in WP-2317's Context; the driver is
-  `2317-probe/gsas2_bigcell.py`.
-- **From WP-2317, 2026-11-27 (4th session): the case is now a real
-  structure.** `bigcell-lebail` carries Nb₁₈W₁₆O₉₃ (COD 2107344, Pbam,
-  886 reflections at 2θ ≤ 90°), seeded as before. Its b is not 3a, so the
-  exact d-spacing pairs this WP's 2nd session found behind the 25 000-cycle
-  partitions are absent. The figures above are probe 1's; this WP's "before"
-  and its 10× target are re-read on the new case. WP-2317's Context has the
-  new range.
-- **From the tutorial 03 probe, 2026-11-29 (main `1ef7e2108`, macOS arm64, `[dev]`).**
-  Tutorial 03 (`examples/tutorials/03_peaks_indexing_lebail.py`) simulates aragonite
-  (COD 9000229, Pmcn) with the tanθ Lorentzian term Y at 0 and no axial asymmetry. It
-  Le Bail-fits the indexed cell in Pmmm. Pmmm keeps the reflections that Pmcn's glides
-  remove. There Y follows the number of Le Bail passes, and the peak-window cut barely
-  moves it. At one pass, 2 % and 0.1 % windows put Y 0.001° apart. One more pass at 2 %
-  moves it 0.008°. Six passes walk it to zero and past at either cut. Started from the
-  CIF's cell in Pmcn, rietx's Y walks as far (table, Y in degrees).
-
-  | Le Bail fit | pass 1 | pass 2 | pass 6 |
-  |---|---|---|---|
-  | Pmmm, no closing stage (the default) | −0.0202(59) | −0.0118(61) | −0.0029(74) |
-  | Pmmm, closing stage at 2e-2 | −0.0118(61) | −0.0056(70) | +0.0014(76) |
-  | Pmmm, closing stage at 1e-3 | −0.0127(52) | −0.0035(48) | +0.0060(46) |
-  | Pmcn, no closing stage | −0.0142(36) | −0.0036(29) | +0.0118(31) |
-  | Pmcn, closing stage at 1e-3 | −0.0079(29) | +0.0030(26) | +0.0116(27) |
-
-  The tutorial's −0.0202 is 3.4 esd below the truth, where v1.12.0 gave −0.0052(56). The
-  bisect lands on #1708 (WP-2222), which turned the default closing stage off and so took
-  one pass out of the fit; Y there was −0.0436(139). It came back to −0.0201 at the merge
-  of #1881 (R7), most likely through R7's re-solve on fresh windows (not isolated).
-  Turning off R7's slack sizing or R6's intermediate tolerance on main moves Y by under
-  1e-4°. A Rietveld fit with the true structure lands on zero at both cuts, +0.0020(29)
-  and +0.0013(27).
-
-  Other programs on the same pattern, in Pmmm: GSAS-II 5.8.4 gives −0.074(6) at its own
-  cut (12 esd, Rwp 10.6 %) and +0.0005(30) at 6 FWHM. FullProf 8.20 sits on its floor at
-  zero with `Wdt` = 6 and gives +0.051(2) with `Wdt` = 20. In Pmcn both land within
-  0.0011° of zero. Per-code detail and the foreign-code defects are in `docs/practice.md`
-  § A Le Bail fit in a group with extra reflections.
-
-  So in a group with extra reflections a Le Bail check's profile terms are not a
-  measurement, in any program tried. In rietx they also depend on the pass count, and in
-  the true group too. That drift is older than this WP: in Pmcn v1.12.0 reaches
-  +0.0165(33), +0.0171(33) and +0.0110(27) at pass 6 (no closing stage, 2e-2, 1e-3),
-  against main's +0.0118(31), +0.0160(33) and +0.0116(27). v1.12.0 levels off by pass
-  5-6, while main is still creeping at pass 6 (both with compiled kernels). That bears on this WP's question of how a staged Le Bail fit
-  converges. Alternating solves and partitions had not reached a fixed point after six
-  passes in either group.
+None open: the three entries were folded into Context on 2026-12-09.
 
 ## Non-goals
 
@@ -257,25 +219,43 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
       this WP on angle 9 and say so. *Answered 2026-11-27 (WP-2317 R2-R3): follow
       practice and lift the fence, and the speed work goes ahead whatever the
       user's case shows. So this WP does not close on angle 9.*
-- [ ] Measure main against the branch on `bigcell-lebail`, interleaved, one
+- [x] Measure main against the branch on `bigcell-lebail`, interleaved, one
       machine, min-max over at least three runs. Record cycles per update, first
       against second update of each stage, and angle 6's floor count.
-- [ ] Angle 1. Byte-equal where stated, R0 (a) elsewhere.
-- [ ] Angle 2 or 3: the pinned-pairwise kernel or R0 (a)'s bound, run with
-      `RIETX_COMPILED=0` and `=1`.
-- [ ] Angles 4-8, each as ruled, with group Q's families for any tolerance change.
+      *Done 2026-12-09/10 against the tree before angle 5: nine pairs at 2θ ≤ 120°,
+      three at 90°, the cycles and floor counts per partition (handover entry).*
+- [x] Angle 1. Byte-equal where stated, R0 (a) elsewhere. *Declined 2026-12-10
+      on the numbers: the plain cycle is 4 % of the bench fit after angle 5, and
+      its likelihood is already gone.*
+- [x] Angle 2 or 3: the pinned-pairwise kernel or R0 (a)'s bound, run with
+      `RIETX_COMPILED=0` and `=1`. *Declined 2026-12-10 for the same 4 %. Angle 3's
+      sparse form already serves Newton's fallback step.*
+- [x] Angles 4-8, each as ruled, with group Q's families for any tolerance change.
       Every new or moved number gets its `rietx._audit` row and its Rule 1 kind,
       and goes to generality review. *Angle 5 built 2026-11-29, with group Q's
       families and generality review; angle 8 held by ruling. Angles 4, 6
-      and 7 not taken.*
-- [ ] Tests: `test_lebail_cycles.py`, `test_window_domain.py`'s bar 1,
+      and 7 declined 2026-12-10 on the numbers (handover entry): a looser
+      intermediate tolerance saves 0-7 % and moves answers up to 0.2 esd at
+      1e-4 (at 1e-3, 3-12 % and 1.3 esd);
+      projected Newton already holds the floor as an active set; the cycles an
+      accelerator would speed are 4 % of the fit.*
+- [x] Tests: `test_lebail_cycles.py`, `test_window_domain.py`'s bar 1,
       `test_lebail_alternation.py`; a runaway guard on the bench case's cycles.
-      *`test_lebail_cycles.py` and bar 1 done for angle 5 2026-11-29; the bench
-      case's runaway guard is not written.*
-- [ ] Skill: none for angles 1-3, 5-7. If angle 4 or 8 moves a default, the help
+      *`test_lebail_cycles.py` and bar 1 done for angle 5 2026-11-29. The guard
+      landed 2026-12-09:
+      `test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles`
+      (slow), which bounds the dearest partition at 1 500 cycles and the fit at
+      3 000, by count.*
+- [x] Skill: none for angles 1-3, 5-7. If angle 4 or 8 moves a default, the help
       entry for `lebail_tol` changes with it (`help.py`). *Angle 5 changed
       what `lebail_tol` measures, so its help, the schema text and the skill's
       `LEBAIL_CYCLES_AT_CAP` row were reworded 2026-11-29.*
+- [ ] Build `_partition_terms` batched. Its per-reflection loop through
+      `_reflection_profile` builds 31 376 profiles per update on the bench case
+      at 2θ ≤ 120°: 1.43 s of a 4.52 s profiled fit, the largest partition cost
+      left. The route is `_omega_batch` with the spelling the scalar profile
+      uses passed in (root CLAUDE.md, the two Ω builders), verified at fixed
+      parameters and re-pinned under R0 (a). *Added 2026-12-10.*
 
 ## Acceptance
 
@@ -303,6 +283,125 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-12-10 — the acceptance measured over nine pairs; angles 1-4, 6 and 7 declined on the numbers (PR #2150)
+
+The Newton partition (angle 5) is now measured as the acceptance asks. On the bench
+case at 2θ ≤ 120° a Le Bail fit runs 8-44 times faster than the tree before it, in
+nine interleaved pairs on a shared machine, and its partitions run 430 cycles where
+they ran 44 543. Seven of the nine wall-clock pairs clear the 10× target, so it is
+recorded as met. The remaining speed angles were measured against what is now
+left. Each would save at most a few per cent of the fit, so all were declined. The
+largest partition cost left is building the reflections' profiles once per
+partition, which no angle named. It is now this WP's one open task. This session
+also added a slow test that fails if the bench case's partitions go back to
+thousands of cycles.
+
+*Done.*
+- `test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles` (slow,
+  `tests/test_lebail_cycles.py`). It counts cycles and never reads a clock: at
+  most 1 500 in one partition and 3 000 in the fit (`BENCH_PARTITION_CYCLES`,
+  `BENCH_FIT_CYCLES`), ten times what Newton ran. Plain cycles ran 5 657 and
+  22 910 at 2θ ≤ 90°. Made to fail once on purpose at a bound of 100: it names the
+  per-partition list.
+- § Inherited folded into Context: the bench case and GSAS-II's timing as **The
+  bench case**, the tutorial 03 pass-count finding as **The pass count**. Its
+  table and bisect moved into the 2026-11-29 (2nd session) entry. The finding
+  itself went to WP-2062's § Inherited, since WP-1323, which owned passes, is
+  closed. The heading stays, empty, as a mailbox.
+- Review (`/code-review high --fix`): two findings fixed in the record (the folded
+  table had been dropped, and the finding pointed at a closed WP), and four nits
+  fixed (the guard's docstring quoted a cap this case never hit, a missing
+  Chosen tag, the Status line and the angle-4 summary lacked qualifiers). One
+  declined: a separate xdist group for the new slow test, left until a
+  `--durations` reading shows `lebail-cycles` sets the full suite's length.
+- Tasks: the measurement, angles 1-4 and 6-7 and the skill task ticked. A new
+  task records the batched `_partition_terms`.
+
+*Measured* (macOS arm64, worktree `[dev]` venv, compiled kernels on, a scratch
+snapshot of each tree run by `PYTHONPATH`). The machine was shared with other
+runners throughout, load average 7-180, so every wall figure is a range. "Before"
+is `7d9ca1302` (the commit before #1893), "after" is main `229a13556`. Both arms
+are bit-identical across repeats.
+
+| 2θ ≤ 120°, 1 569 reflections | before | after |
+|---|---|---|
+| wall, nine runs | 93.8-541.7 s | 3.81-48.5 s |
+| CPU time, six runs | 88.3-184.5 s | 4.93-12.6 s |
+| cycles in all partitions (dearest) | 44 543 (17 666) | 430 (189) |
+| reflections on the floor as each partition ends | 774-805 | 822-869 |
+| Rwp | 3.7331 % | 3.7334 % |
+
+- Per-pair wall ratios: 9.4, 27.2, 23.9 (load 14-74); 11.2, 39.7, 44.4 (load
+  12-180); 25.4, 8.4, 21.7 (load 7-30). Per-pair CPU ratios: 14.7, 15.6, 24.3,
+  17.9, 8.7, 14.9. In both pairs under 10 the after arm took three to eleven times its
+  own fastest run, so they measure load. The fastest after run (3.81 s) matches
+  the 2026-11-29 entry's 3.83 s at low load.
+- At 2θ ≤ 90° (886 reflections, three pairs): wall 50.2-152.0 s before, 5.98-7.35 s
+  after, per-pair 7.8-20.7×. Cycles 22 910 → 305. Floor 329-367 before, 369-404
+  after.
+- Cycles per partition, after, (before the solve, after it) per stage at 120°:
+  (189, 8), (15, 16), (6, 60), (15, 64), (9, 48). The first update of a stage runs
+  plain cycles to the hand-over (6-189), and the second runs mostly Newton
+  (8-64).
+- Answers: the worst non-background move is 0.31 plain esd (cell a) at 120° and
+  0.20 (cell b) at 90°, as the 2026-11-29 entry recorded.
+- Profile of one after fit at 120° (cProfile, 4.52 s): `lebail_update` 3.37 s. Of
+  that, `_newton_partition` takes 1.88 s: the sparse Hessian products 0.75 s,
+  Cholesky 0.40 s and sparse mat-vec 0.27 s. `_partition_terms` takes 1.43 s:
+  31 376 per-(line, reflection) profiles over 10 updates. The plain `cycle` takes
+  0.19 s over 160 calls, 4 % of the fit. The least-squares solves take 0.46 s.
+- Angle 4, a looser `lebail_tol` in the intermediate stages with 1e-7 kept in the
+  last (single runs, CPU time, load about 8):
+
+  | intermediate tol | 120°: CPU, cycles, worst move | 90°: CPU, cycles, worst move |
+  |---|---|---|
+  | 1e-7 (as shipped) | 5.68 s, 430 | 3.05 s, 305 |
+  | 1e-5 | 5.27 s, 421, 0.065 esd | 3.10 s, 293, 0.000 esd |
+  | 1e-4 | 5.26 s, 385, 0.199 esd (cell c) | 3.04 s, 287, 0.010 esd |
+  | 1e-3 | 5.02 s, 325, 0.519 esd (zero shift) | 2.95 s, 254, 1.279 esd (cell c) |
+
+- `tests.reader_output`: exit 0, reader output unchanged against `229a13556`.
+- Counts (macOS arm64, worktree `[dev]` venv, through `serial.py`, on `0d0cc1ff8`):
+  fast selection 17 586 passed, 497 skipped, 31 xfailed, none failed (17 min 30 s,
+  machine shared). The added test is `slow`, so the fast selection does not move.
+  Run alone it passes, compiled kernels on and off (9.7-28.7 s). The full suite was
+  not run: the branch changes a test and the record, and no measured number.
+  Vale as CI runs it: 0 errors. `test_docs_consistency.py` 64 passed, 1 skipped.
+
+*Settled by Claude* under Rule 5 *Arithmetic accuracy* and the maintainer's
+2026-11-27 delegation of speed trades. A fresh blind checker (the
+`decision-check` agent, given the evidence without the picks) chose the same on
+all six:
+1. Angles 1-3 declined. The plain cycle is 4 % of the fit, angle 1's likelihood
+   saving landed with angle 5, and angle 3's sparse form is Newton's fallback step.
+2. Angle 4 declined. It saves 0-7 % and moves answers up to 0.2 esd at 1e-4, and
+   3-12 % for up to 1.3 esd at 1e-3. A
+   looser tolerance would also change a default for every user.
+3. Angle 6 declined. Projected Newton already holds a floored reflection as an
+   active set, and the tail that cost thousands of cycles is gone.
+4. Angle 7 declined. SQUAREM is gone, and the cycles left are 4 % of the fit.
+5. The batched `_partition_terms` recorded as an open task, not built in this
+   session. It regroups arithmetic and needs its own verification and re-pin.
+   The checker's pick was the same, as a lean.
+6. The acceptance recorded met, on seven of nine wall pairs, five of six CPU
+   pairs and a 104-fold fall in cycles. The runner-up was to leave the verdict
+   open. A low-load wall pair under 10 would flip it. Batch 3's 8.4 came where the
+   after arm's own CPU time was twice its fastest.
+
+*Gotchas.*
+- CPU time is not a load-proof measure here either. The after arm's CPU time
+  ranged 4.9-12.6 s over identical work.
+- The bench module defines no 120° Le Bail case. The probe builds it as
+  `_bigcell("lebail", 120.0, …)` with the same `auto_background` seed.
+- Scratch probe: `~/.cache/ghostshift/rietx/wp-2316/r3/` (`measure.py`, `angle4.py`,
+  `prof.py`, the logs).
+
+*Next.*
+1. The batched `_partition_terms`: the open task gives the route. It is a third
+   of the bench fit and touches every Le Bail update.
+2. After that, the Hessian products (0.75 s) are the next cost. Measure before
+   choosing a form.
 
 ### 2026-12-06 — the R2-R3 gate ticked; what is left
 
@@ -344,9 +443,38 @@ extra reflections, with seven foreign-code behaviours. The FullProf row of § Ho
 peak is computed points there for `Ias`. The Status line now says #1893 has merged.
 
 *Measured* (2026-11-29, main `1ef7e2108`, macOS arm64, `[dev]`; rietx-bench with
-GSAS-II 5.8.4, FullProf 8.20 and RIETAN-FP 3.12). Every number is in § Inherited and
-in the practice section, checked against the probe logs. This PR's gates are CI's Vale
-steps and `tests/test_docs_consistency.py`, with counts in the PR.
+GSAS-II 5.8.4, FullProf 8.20 and RIETAN-FP 3.12). Every number is below and in the
+practice section, checked against the probe logs. § Inherited held them until it was
+folded into Context on 2026-12-09. This PR's gates are CI's Vale steps and
+`tests/test_docs_consistency.py`, with counts in the PR.
+
+The probe, as § Inherited held it. Tutorial 03
+(`examples/tutorials/03_peaks_indexing_lebail.py`) simulates aragonite (COD 9000229,
+Pmcn) with the tanθ Lorentzian term Y at 0 and no axial asymmetry. It Le Bail-fits the
+indexed cell in Pmmm. Pmmm keeps the reflections that Pmcn's glides remove. There Y
+follows the number of Le Bail passes, and the peak-window cut barely moves it. At one
+pass, 2 % and 0.1 % windows put Y 0.001° apart. One more pass at 2 % moves it 0.008°.
+Six passes walk it to zero and past at either cut. Started from the CIF's cell in Pmcn,
+rietx's Y walks as far (table, Y in degrees).
+
+| Le Bail fit | pass 1 | pass 2 | pass 6 |
+|---|---|---|---|
+| Pmmm, no closing stage (the default) | −0.0202(59) | −0.0118(61) | −0.0029(74) |
+| Pmmm, closing stage at 2e-2 | −0.0118(61) | −0.0056(70) | +0.0014(76) |
+| Pmmm, closing stage at 1e-3 | −0.0127(52) | −0.0035(48) | +0.0060(46) |
+| Pmcn, no closing stage | −0.0142(36) | −0.0036(29) | +0.0118(31) |
+| Pmcn, closing stage at 1e-3 | −0.0079(29) | +0.0030(26) | +0.0116(27) |
+
+The tutorial's −0.0202 is 3.4 esd below the truth, where v1.12.0 gave −0.0052(56). The
+bisect lands on #1708 (WP-2222), which turned the default closing stage off and so took
+one pass out of the fit; Y there was −0.0436(139). It came back to −0.0201 at the merge
+of #1881 (R7), most likely through R7's re-solve on fresh windows (not isolated).
+Turning off R7's slack sizing or R6's intermediate tolerance on main moves Y by under
+1e-4°. A Rietveld fit with the true structure lands on zero at both cuts, +0.0020(29)
+and +0.0013(27). The drift is older than this WP: in Pmcn v1.12.0 reaches
++0.0165(33), +0.0171(33) and +0.0110(27) at pass 6 (no closing stage, 2e-2, 1e-3),
+against main's +0.0118(31), +0.0160(33) and +0.0116(27). v1.12.0 levels off by pass
+5-6, while main is still creeping at pass 6 (both with compiled kernels).
 
 *Gotchas.* The return of Y from −0.0436° to −0.0201° at the #1881 merge is put down to
 R7's re-solve on fresh windows by inference. Only R7's slack sizing was toggled, and it

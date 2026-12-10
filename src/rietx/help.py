@@ -69,6 +69,7 @@ __all__ = [
     "SEARCH_FIELD_HELP",
     "RESULT_FIELD_HELP",
     "RESULT_FIELD_TYPES",
+    "SOLVE_FIELD_HELP",
     "INSTRUMENT_FIELD_HELP",
     "STAGE_FIELD_HELP",
     "UNIT_DISPLAY",
@@ -254,6 +255,17 @@ _STEPHENS_S = HelpEntry(
     unit="10⁻¹² Å⁻⁴", default="0.0",
     typical="0-500 for a sample with measurable anisotropic strain",
     anchor="theory/microstructure.html#stephens-anisotropic-strain",
+)
+
+#: The sentence the four time-of-flight rate entries share (issue #2074).  It is
+#: arithmetic: the back-to-back pair's mean lies (α − β)/(αβ) = 1/β − 1/α past
+#: the reflection's flight time, so a rate moves the peak as well as shaping it,
+#: the way DIFA does.
+_TOF_RATE_MOVES_PEAK = (
+    "α and β also move the peak, because the pair's centroid sits 1/β − 1/α after "
+    "the flight time. A free α or β therefore trades against TZERO, DIFC, DIFA "
+    "and a free cell, and is best refined against a held calibration. A rate "
+    "that runs toward infinity has switched its exponential off."
 )
 
 PARAMETER_HELP: dict[str, HelpEntry] = {
@@ -607,7 +619,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "α₁/d. It describes the rise of the back-to-back pair, which is the "
             "short-flight-time side of the peak. A larger α gives a sharper leading "
             "edge. The shape has amplitude αβ/(α+β), and its width becomes infinite as "
-            "either rate goes to zero. A fit therefore refuses an all-zero block."
+            "either rate goes to zero. A fit therefore refuses an all-zero block. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0-1 µs⁻¹; often left at 0 with all of α in α₁",
@@ -619,7 +632,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The 1/d term of the rise rate, and usually the whole of it. GSAS-II spells "
             "this one `alpha`. It enters as α₁/d, so the leading edge sharpens toward "
             "short d. That trend is the moderator pulse seen through the flight-time "
-            "map. No specimen effect is involved."
+            "map. No specimen effect is involved. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å/µs", default="0.0",
         typical="0.1-2 Å/µs",
@@ -631,7 +645,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The d-independent part of the rate of the trailing exponential, β(d) = β₀ "
             "+ β₁/d⁴. Normally β < α, and that makes a time-of-flight peak lean toward "
             "long flight times. The asymmetry comes from the moderator, so it has no "
-            "angular analogue in an axial-divergence correction."
+            "angular analogue in an axial-divergence correction. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0.01-0.2 µs⁻¹",
@@ -642,7 +657,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The 1/d⁴ term of the decay rate. The fourth power confines it to the "
             "short-d end of a bank. On a range that does not reach there, the data "
-            "cannot see it."
+            "cannot see it. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å⁴/µs", default="0.0",
         typical="0-0.05 Å⁴/µs",
@@ -1218,6 +1234,40 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         typical="a few degrees to a few tens of degrees from a sensible start",
         anchor="theory/parameterisation.html#rigid-bodies",
     ),
+    "phases.*.rigid_bodies.*.zmatrix.*.r": HelpEntry(
+        title="Z-matrix bond length",
+        description=(
+            "The distance, in Å, at which one line of a rigid body's Z-matrix places "
+            "its atom from the line it names first. Refined as the length itself, not "
+            "a step, and moves only the atoms the line reaches. Kept above zero."
+        ),
+        unit=None, default=None,
+        typical="within a few hundredths of an Å of the template",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
+    ),
+    "phases.*.rigid_bodies.*.zmatrix.*.angle": HelpEntry(
+        title="Z-matrix bond angle",
+        description=(
+            "The angle, in degrees, between a Z-matrix line's atom and the second "
+            "line it names, seen from the first. Refined as the angle itself and "
+            "kept inside (0, 180), short of both ends."
+        ),
+        unit=None, default=None,
+        typical="within a few degrees of the template",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
+    ),
+    "phases.*.rigid_bodies.*.zmatrix.*.dihedral": HelpEntry(
+        title="Z-matrix dihedral angle",
+        description=(
+            "The dihedral angle, in degrees, of a Z-matrix line's atom about the bond "
+            "from its first to its second named line, measured from the third. "
+            "Refined as the angle itself; unbounded, it is wrapped into (−180, 180] "
+            "at every stage's commit."
+        ),
+        unit=None, default=None,
+        typical="a few degrees to a few tens of degrees from the template",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
+    ),
     "phases.*.distortion_modes.modes.*.amplitude": HelpEntry(
         title="Distortion-mode amplitude",
         description=(
@@ -1355,8 +1405,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. Under `solver=\"trf\"`, `STEPHENS_STRAIN_NOT_POSITIVE` "
-            "reports it instead. Read that flag as 'these coefficients are not quotable, and the "
+            "joint fit too. It holds a block only from a start inside the cone. Under "
+            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
+            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
             "fit leaned on the clamp'. It is no evidence of anisotropy."
         ),
         unit=None, default=None,
@@ -2092,18 +2143,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
-    "BACKGROUND_PEAK_WIDTH_UNAVAILABLE": HelpEntry(
-        title="The hump-width check did not run on this bank",
-        description=(
-            "A declared hump is checked against the narrowest real reflection at its "
-            "position, using the Caglioti width in degrees 2θ. A time-of-flight bank "
-            "states its resolution as σ(d) and γ(d), so the check did not run. The "
-            "constant-wavelength check calls a hump a peak, not a "
-            "background, when it is narrower than several times the instrument's width "
-            "at its position (`HUMP_MIN_WIDTH_MULT`, quoted in the suggestion). Compare "
-            "its width with the reflections near it yourself."
-        ),
-    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -2642,7 +2681,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "first); below it, the reference misfits them. The bound, "
             "1/√2 (at most half of the net weighted power unexplained), was measured on "
             "synthetic Si and P 2₁/c, 11-BM NAC, the GSAS-II fluorapatite and PbSO₄ "
-            "patterns and SRM 676a corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
+            "patterns and the round-robin corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
             "(cell refined; ≤ 0.36 was measured with the cell held), "
             "and cells outside the refinable basin read 1.0-2.3 (corundum at ×1.02, "
             "fluorapatite at ×0.99, NAC at ×0.99 and ×1.02, PbSO₄ at ×1.02, Si at ×1.01) "
@@ -2654,7 +2693,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "range can read above the bound: GSAS-II's own fit of the PbSO₄ X-ray pattern "
             "reads 0.436 against the envelope and 0.245 against its fitted background over "
             "110-160°. The gate does "
-            "not reach a local misfit: on certified SRM 676a corundum "
+            "not reach a local misfit: on the round-robin corundum at the SRM 676a cell "
             "(`R -3 c`) the shared profile fit's `profile_rwp` is 0.149 over 20–90°, where "
             "`R - c -` wins, and 0.227 over 5–150° with declared widths, where `R - - -` "
             "wins, with this code silent in both (measured on that one pattern)."
@@ -2712,8 +2751,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The data cannot tell some combinations of parameters apart, and the list "
             "shows only the strongest of these flat directions. This entry counts the "
-            "weaker ones left out. Nothing was dropped from the fit. The identifiability "
-            "record on the result holds the full set."
+            "weaker ones left out. Nothing was dropped from the fit or from the stored "
+            "diagnostics: result.diagnostics holds every row."
         ),
     ),
     "FLOOR_HIT": HelpEntry(
@@ -2771,6 +2810,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site's free directions, and no instrument or background is built from the "
             "file. The file's value is inside the limit. Set the parameter's min and "
             "max yourself where it should stay inside the limit."
+        ),
+    ),
+    "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
+        title="A bound was not written to the FullProf file",
+        description=(
+            "The FullProf writer states a bound on a lattice parameter or on a "
+            "Biso, as a hard limit on that parameter's own refine code, one line each "
+            "after the phases. FullProf then holds the parameter inside it in least "
+            "squares, and reading the file back gives the same bound. This bound could "
+            "not be written, and the message says why. A held parameter has no refine "
+            "code for a limit to name, a limit needs both ends, and a cell entry that "
+            "the space group ties or fixes takes no bound of its own. Read back, the "
+            "parameter has no bound. Set it in FullProf, or free the parameter before "
+            "writing so that the limit can be written."
         ),
     ),
     "FULLPROF_MAGNETIC_PHASE_OMITTED": HelpEntry(
@@ -3035,6 +3088,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Others are terms with no published law. The reader accepts these only at "
             "zero, so dropping them changes no calculated pattern. A non-zero value of "
             "such a term stops the read with an error."
+        ),
+    ),
+    "GSAS2_INSTPRM_LORENTZ_READ": HelpEntry(
+        title="The Lorentzian width terms were read by a measured law",
+        description=(
+            "GSAS-II's documentation names the time-of-flight keys Z, X and Y but gives "
+            "no law for them. Run against GSAS-II's own simulation, they are the bank "
+            "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
+            "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
+            "where the Lorentzian is 40 % of the width, and by more where it is larger. "
+            "A fit beside a GSAS-II one differs by that much for this reason alone."
         ),
     ),
     "GSAS2_INSTPRM_FIELD_NOT_READ": HelpEntry(
@@ -3357,8 +3422,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some pairs of parameters are correlated so strongly that their separate "
             "values are less reliable. The list shows only the strongest pairs, to stay "
             "readable. This entry counts the weaker pairs left out. The fit used all of "
-            "them. The identifiability record on the result holds the full correlation "
-            "matrix."
+            "them, and result.diagnostics holds every row."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -3411,7 +3475,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "behind it. A free peak improves Rwp whether or not anything is there. "
             "Background peaks are for diffuse or amorphous scattering, whose width comes "
             "from disorder. A real unindexed line needs a second phase. Do not quote the "
-            "peak parameters."
+            "peak parameters. On a time-of-flight bank both widths are µs, the "
+            "instrumental one being the bank's peak at the hump's flight time, and a "
+            "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
+            "too. The factor of 4 that decides it was measured on one "
+            "constant-wavelength case and is applied unmeasured on a bank, and a "
+            "bank has no unmatched-peak report to read, so compare the hump's width "
+            "with the reflections near it yourself."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -3563,8 +3633,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not using, and M₂₀ cannot see it. The code caps the grade and never "
             "refutes: a correct cell's weak general reflections below detection count "
             "too. Glides and screws are left out of the count, so a correct cell reads "
-            "near 0: 0 on synthetic Si, a synthetic tetragonal set and SRM 676a "
-            "corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
+            "near 0: 0 on synthetic Si, a synthetic tetragonal set and the "
+            "round-robin corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
             "the wrong cells tested (Si's cubic I √2·a₀ 11–12, cubic P 2a₀ 76–79); "
             "measured on those patterns, untested beyond them. Do not check it with "
             "Rwp: a converged fit of a cell that predicts every reflection of another "
@@ -3808,6 +3878,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Raise `lebail_cycles` on the stage."
         ),
     ),
+    "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": HelpEntry(
+        title="The lowest lines are magnetic, so nothing checks the asymmetry",
+        description=(
+            "A magnetic-only line the data sees lies below every nuclear-only one. The "
+            "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
+            "and a magnetic line's shape also carries the moment's form factor and any "
+            "magnetic broadening, so no nuclear-only line in this sample says how much "
+            "asymmetry the instrument has there. An asymmetry refined against those "
+            "lines, or left at a value that misses them, moves the moment without "
+            "saying so. The finding lists each such line's position shift (the best-fit "
+            "rigid shift of the drawn profile, observed minus drawn, with its "
+            "counting-noise esd; not a centroid, which depends on the window and on "
+            "the line's asymmetry), the shift at the first nuclear-only line, "
+            "and what a cot 2theta shape through the "
+            "magnetic lines predicts there. `value` is the lowest line's shift in "
+            "degrees. It decides nothing: one tied asymmetry refined on such a "
+            "pattern has matched the lowest line on one sample and drawn a tail the "
+            "line lacks on another."
+        ),
+    ),
     "LOW_ANGLE_UNMODELLED": HelpEntry(
         title="Unexplained signal below the first reflection",
         description=(
@@ -4002,6 +4092,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the form holds."
         ),
     ),
+    "PARAMETRIC_GLOB_SKIPPED": HelpEntry(
+        title="Equation glob skipped paths",
+        description=(
+            "A parametric equation whose target is a glob was expanded into one "
+            "equation per matched path, each with its own coefficients. A path the "
+            "glob matched was held for the floating origin, which no stage frees, so "
+            "it was skipped and left out of the equation. Paths the space group "
+            "ties or locks are skipped without a message, since the symmetry that "
+            "fixes them is no news to whoever wrote the glob. Nothing needs doing "
+            "unless the skipped path was meant to be driven: then declare it on its "
+            "own."
+        ),
+    ),
     "PARAMETRIC_OUT_OF_RANGE": HelpEntry(
         title="An equation put a parameter outside its bounds",
         description=(
@@ -4119,15 +4222,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fall back to Poisson statistics. Those suit counts and are wrong by the "
             "square root of the counting time for a rate. The fit runs, but quote no "
             "esds or χ² from it unless you re-export in counts or supply the esds."
-        ),
-    ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4504,7 +4598,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "those patterns the structure rows keep the values the stage started from "
             "and carry no esd, and a held scale keeps the value handed in, so the "
             "pattern measures no fraction of the phase. The patterns that see the "
-            "phase refine their own. This "
+            "phase refine their own. A pattern that sees no phase at all also holds "
+            "its own instrument parameters that reach it only through phase peaks, "
+            "such as its zero shift and profile widths, and one finding names them "
+            "with those patterns. This "
             "records what the fit did and asks for nothing. PHASE_UNCONSTRAINED "
             "covers a phase that no pattern sees."
         ),
@@ -4780,7 +4877,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
             "A rigid body's torsion turned during the run, and the anti-bump checks do not "
-            "search the pairs inside one copy of that body. The builder, "
+            "search the pairs inside that body's own molecule (its atoms, plus their images "
+            "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
             "check always skips them, because a rigid body keeps its template distances. "
             "A torsion breaks that: it turns part of the molecule about a bond, and two atoms "
@@ -4800,6 +4898,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A bond, angle, torsion or planarity restraint names atoms that all belong to one "
             "copy of one rigid body, and no torsion the body declares changes the quantity. "
+            "For a body with no torsion whose origin sits on a special position, the copy is "
+            "its molecule: its atoms plus their images under the site's symmetry, so a "
+            "restraint joining the body to its own image is reported too. "
             "The body places those atoms from its template, so the distance, angle or plane "
             "is the template's whatever the fit does: the restraint's row is a constant, and "
             "it restrains nothing. A quantity is either restrained or refined, never both by "
@@ -4809,7 +4910,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "changes the quantity when it turns some of the restrained atoms, other than its "
             "two axis atoms, and not the others; whether the torsion is free in a stage does "
             "not matter. A restraint across two bodies, between a body atom and a free "
-            "atom, or between two copies of a body is not reported. Drop the restraint, declare "
+            "atom, or between two copies of a body is not reported, nor one on a body built "
+            "from a Z-matrix, whose bond lengths, bond angles and dihedral angles can change it. "
+            "Drop the restraint, declare "
             "a torsion that changes it, take the atoms out of the body and restrain them "
             "as free atoms, or keep the row."
         ),
@@ -5284,7 +5387,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That "
+            "a joint fit too. That driver holds it only from a start inside the "
+            "physical set. Under it, this finding means a stage started the block "
+            "outside, so restart the block from inside, such as "
+            "`StephensStrain.isotropic`. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -5308,7 +5414,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the physical set. You cannot quote them as a pole density. The result is no "
             "evidence that the specimen is textured. Lower the order, or hold the "
             "highest terms. The default solver keeps the density positive at the "
-            "reflections."
+            "reflections, from a start where it is positive there."
         ),
     ),
     "TOF_CHANNEL_WIDTH_APPLIED": HelpEntry(
@@ -6521,7 +6627,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "an amplitude that breaks the parent's symmetry, so where the block's truth "
             "may be zero T² is about 4 × the likelihood ratio and a χ²_m p is wrong "
             "exactly there; whether the block alone has the child's group; the sign "
-            "convention; and the largest displacement. A correlation inside one irrep "
+            "convention; the largest displacement; and the Γ1 strain between the refined "
+            "parent cell and the record's fixed reference, per parent axis with its esd "
+            "(`reference_strain`), since A_τ is read in that reference and never "
+            "re-decomposed: a parent cell stated off the crystal's rescales every A_τ (by "
+            "1/(1 + ε) for a cubic parent). A correlation inside one irrep "
             "block is a basis artefact; A_τ, its esd, T² and the block comparison are "
             "basis-invariant. `Refinement.distortion_block_tests` refits with any blocks "
             "held at 0 and reports ΔBIC at N/f² and Λ = Δχ²/(χ²_red·f²) with its p. Λ is "
@@ -6551,7 +6661,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
             "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. Empty when "
+            "constant used, and whether size and strain could be told apart. A width "
+            "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
+            "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."
         ),
     ),
@@ -7178,6 +7290,26 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "in a series saved before the field."
         ),
     ),
+    "SeriesEntry.held_shift_over_esd": HelpEntry(
+        title="Held shift/esd",
+        description=(
+            "How many esds this pattern's data would move each path you held, if you "
+            "freed it alone with the fit's free parameters, keyed by held path as "
+            "`held_values` is, site coordinate DOFs included. It "
+            "is the shift/esd of that refit's first cycle, signed, with the esd read as "
+            "the convergence test reads it. Every esd on the pattern assumes the held "
+            "values are right, and this says whether the data agree. Where they do it "
+            "scatters about zero by about √χ²_red from pattern to pattern, more where "
+            "the residuals are serially correlated. A value far beyond that scatter, "
+            "with one sign on every pattern, says the data want the held value moved. "
+            "Either the calibration no longer fits, or another misfit (peak asymmetry, "
+            "displacement) projects onto the held column, so check the fit before "
+            "freeing it. A trend along the series can be a drifting calibration. No "
+            "threshold is applied. `None` where nothing was held; a path reads `None` "
+            "where no fit could free it, the data cannot see it, or the measurement "
+            "itself failed."
+        ),
+    ),
     "SeriesEntry.pattern_paths": HelpEntry(
         title="This pattern's own paths",
         description=(
@@ -7336,6 +7468,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "a full turn. Recorded as `relative_paths` is, and `None` means the same."
         ),
     ),
+    "SeriesResult.dihedral_paths": HelpEntry(
+        title="Z-matrix dihedral paths",
+        description=(
+            "The Z-matrix dihedral angles (degrees), whose differences across patterns are "
+            "taken modulo 360°. Recorded as `angle_paths` is, and `None` means the same."
+        ),
+    ),
     "SeriesResult.phase_names": HelpEntry(
         title="Series phase names",
         description=(
@@ -7481,6 +7620,116 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` where `on_flank` is False."
         ),
     ),
+}
+
+
+#: One entry per field of :class:`~rietx.solve.solution.SolveSpecSpec`, the
+#: structure-solution run's settings (#562 S2b).  Settings, not refined
+#: quantities: ``default`` is the schema's own value rendered as JSON, crossed
+#: by ``tests/test_solve_entry.py`` as the search arm's are by
+#: ``tests/test_help.py``, and ``None`` for the search settings, which have no
+#: default: the engine chooses none of them (yue-here/rietx#1224).  ``typical``
+#: quotes what the engine's tests ran at, as a measurement, not a
+#: recommendation.  Not yet in :func:`help_registry`: the route's arms are the
+#: GUI's (``gui/src/lib/help.ts``), and the solve form is S7b's.
+SOLVE_FIELD_HELP: dict[str, HelpEntry] = {
+    "engine": HelpEntry(
+        title="Solve engine",
+        description=("The search that runs. One is built, parallel tempering in direct "
+                     "space (tempering); charge flipping is planned."),
+        typical='"tempering"'),
+    "seeds": HelpEntry(
+        title="Seeds",
+        description=("The independent starts, by index. A candidate's seeds say how many of "
+                     "them reached it. Run seeds as separate processes with one index each "
+                     "and merge the results; the merge is the in-process answer."),
+        typical="four in the engine's tests"),
+    "control_seeds": HelpEntry(
+        title="Control seeds",
+        description=("Seeds run with every prior at zero weight: the data alone. Each "
+                     "candidate reports its RMSD from the control arm's best structure and "
+                     "that structure's chi-squared. Empty runs no control, and both read "
+                     "none."),
+        typical="two in the engine's tests"),
+    "replicas": HelpEntry(
+        title="Replicas per seed",
+        description=("Temperatures on the planned geometric ladder of one seed. The top "
+                     "temperature is the spread of J over random structures, measured on "
+                     "each run."),
+        typical="6 in the engine's tests"),
+    "sweeps": HelpEntry(
+        title="Sweeps per seed",
+        description=("One move per replica per sweep, for each seed and control seed."),
+        typical="2 000 recovered a rigid 14-atom fragment, 20 000 NAC's six free sites"),
+    "race_sweeps": HelpEntry(
+        title="First race round",
+        description=("When a composition is declared, its site-class assignments race: each "
+                     "runs this many sweeps, the better half by lowest J continues until "
+                     "each chain's total is twice the last round's, until one is left. A "
+                     "multiple of 1 000, the boundary a round continues from."),
+        typical="2 000 on NAC"),
+    "span": HelpEntry(
+        title="Ladder span",
+        description=("Top over bottom temperature of the geometric ladder "
+                     "(tempering.Ladder.planned's span). Above 1."),
+        typical="30 on the engine's two cases"),
+    "step": HelpEntry(
+        title="Move sizes",
+        description=("The move size at the bottom and the top rung, geometric between "
+                     "(Ladder.planned's step). Two positive lengths."),
+        unit="Å",
+        typical="[0.05, 1.0] on the engine's two cases"),
+    "swap_every": HelpEntry(
+        title="Swap cadence",
+        description=("Sweeps between two rounds of neighbour swaps on the ladder "
+                     "(tempering.temper's swap_every)."),
+        typical="10 in the engine's tests"),
+    "exchange": HelpEntry(
+        title="Exchange probability",
+        description=("The probability that a move on a free site is an exchange with a free "
+                     "site of the same class holding another species, instead of a "
+                     "displacement (tempering.temper's exchange). In [0, 1]."),
+        typical="0.1 on NAC"),
+    "n_random": HelpEntry(
+        title="Random structures for the ladder",
+        description=("How many uniform random structures the top temperature is measured "
+                     "from (tempering.random_spread's n). At least 2."),
+        typical="64 in the engine's tests"),
+    "cluster_tol": HelpEntry(
+        title="Clustering tolerance",
+        description=("The RMSD after the best equivalent alignment within which two "
+                     "polished states are one solution (cluster.cluster's tol)."),
+        unit="Å",
+        typical="0.35 in the engine's tests"),
+    "polish_maxiter": HelpEntry(
+        title="Polish iterations",
+        description=("The cap on L-BFGS-B iterations when each rung's best state is taken "
+                     "to its local minimum (tempering.polish's maxiter)."),
+        typical="200 in the engine's tests"),
+    "seed": HelpEntry(
+        title="Base seed",
+        description=("Every unit's random generator is drawn from this, the unit's kind and "
+                     "its index, so seed k is the same chain in any run that names it.")),
+    "heartbeat_sweeps": HelpEntry(
+        title="Heartbeat",
+        description=("Sweeps between two solve_step events inside a unit, each carrying the "
+                     "leader, its change and the ladder's acceptance; none sends no "
+                     "heartbeat. Changes nothing the run computes."),
+        default=None),
+    "checkpoint_every_s": HelpEntry(
+        title="Checkpoint interval",
+        description=("The shortest time between two checkpoint writes at the engine's "
+                     "boundaries; 0 writes at every one. A finished unit always writes. "
+                     "Read only with a checkpoint path, and changes nothing the run "
+                     "computes."),
+        unit="s",
+        default="0.0"),
+    "total_budget_seconds": HelpEntry(
+        title="Whole-run ceiling",
+        description=("Wall-clock seconds for the whole run, or none. A run the ceiling stops "
+                     "returns what it has, every candidate marked partial, and names the "
+                     "units it did not reach."),
+        unit="s"),
 }
 
 
