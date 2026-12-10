@@ -394,3 +394,33 @@ takes the fit without a parameter and the fit with it, and returns
 parameter, so their disagreement is information: a multi-parameter block whose
 joint ΔBIC is positive while no member's $t$ clears 2, or an $f$ that moved
 between the fits.
+
+### A held parameter along a series
+
+A series that holds a calibrated parameter quotes esds that assume the held
+value is right. Each pattern then reports, for every held path, how far its
+data would move that value if it were freed alone beside the fit's free
+parameters. The same projection gives the Gauss-Newton step and the esd the
+freed fit would quote, since $[(J^\top J)^{-1}]_{jj} = 1/\tilde{\jmath}^{\top}\tilde{\jmath}$,
+so the step over its esd is
+
+```{math}
+:label: est-held-shift
+
+\frac{\delta_j}{\sigma_j} \;=\;
+-\,\frac{\tilde{\jmath}^{\top} \tilde{r}}
+        {\sqrt{\bar\chi^2\, \tilde{\jmath}^{\top} \tilde{\jmath}}},
+\qquad \bar\chi^2 = \min(\chi^2_{\mathrm{red}},\, 1),
+```
+
+{source}`rietx.optimize.statistics.one_parameter_shifts`
+
+the signed square root of {eq}`est-suggest` over $\bar\chi^2$. It is the
+shift/esd of the freed fit's first cycle {cite}`mccusker1999`, with the esd
+read as the convergence test reads it: no Bérar-Lelann factor, and
+$\chi^2_{\mathrm{red}}$ at no more than 1, so the misfit a wrong held value
+causes cannot widen the esd and hide it. On a synthetic LaB₆ ramp with the
+zero shift held 2×10⁻⁴° from the truth it read −15 to −19 on all seven
+patterns, and a refit freeing it moved it by the predicted number of esds to
+within 0.03 %. Held at the truth it read between −2.1 and +1.6.
+`SeriesEntry.held_shift_over_esd` carries it with no threshold.

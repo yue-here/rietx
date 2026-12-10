@@ -1,12 +1,11 @@
 # WP-2028 — a joint fit's guards see every histogram
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — tasks 4 and 8 recorded as decided and measured (PR #2083); four folded tasks remain (a joint site-glob finding, a blank pattern's instrument hold named, a joint `INSTRUMENT_WIDTH_HELD` test, the Stephens TRF-only texts); 2026-11-28: the joint identifiability screens merged from outside as PR #1272 (`e079df9a`); tasks 4 and 8 remain; the inherited W-esd finding fixed in the blocked covariance (PR #1668), its WP-1535 question with the maintainer; earlier: tasks 1-3, 5, 6 merged from outside as PR #1128 (`1ba6c216`), 7's census as PR #1205 (`d0d4831d`) and the joint `parameters()` as PR #1270 (`2d6e3e0b`); 4 measured, not wired; 8 measured on #1124, its two wording edits merged as PR #1277 (`e0cb41ea`)
+Milestone: unscheduled · Status: ✅ 2026-12-10 — closed by PR #2154: the four folded tasks (a joint site-glob finding, a blank pattern's instrument hold named, a joint `INSTRUMENT_WIDTH_HELD` test, the Stephens and texture LM texts); earlier: tasks 4 and 8 recorded as decided (PR #2083), the joint identifiability screens (PR #1272), the W-esd fix (PR #1668), tasks 1-3, 5, 6 (PR #1128), 7's census (PR #1205), the joint `parameters()` (PR #1270), task 8's wording (PR #1277)
 Track: What fires, and what stays silent
 Depends on: — (1341 closed: it built the joint report this WP completes; 1325
 soft: its parametric codes and per-pattern holds are what tasks 3 and 6
 render; 1421 soft: the joint fit's compile at the answer, which decides whether
 a report after a width stage can be trusted)
-Priority: P2 2026-10-23 — a joint fit with per-histogram structure has its specimen guards read histogram 0 alone and its per-pattern holds named nowhere: a wrong value nothing flags, on a path few fits run
 
 ## Goal
 
@@ -143,10 +142,6 @@ The joint fit's curves come from the last stage's compile, not a compile at
 the answer, which is WP-1421's; a Layer 0 reading after a width stage carries
 that caveat until 1421 lands.
 
-### Inherited
-
-(Pruned 2026-12-08: four entries, now the last four tasks; the WP-2081 one was stale and became a test gap.)
-
 ## Non-goals
 
 - The joint fit's compile at the answer (the #272 sibling): WP-1421.
@@ -219,7 +214,7 @@ that caveat until 1421 lands.
       shows, and the new code has its `diagnostics.md` row. `watching.md`
       9d.10 is unchanged: it says nothing the PR contradicts.
 
-- [ ] A site glob that frees nothing, on a joint fit (from WP-1951, issue
+- [x] A site glob that frees nothing, on a joint fit (from WP-1951, issue
       #896). A single fit reports a stage glob naming one site
       (`phases.0.atoms.0.dof.*`) that frees nothing, through
       `refine._site_glob_diagnostics`. The joint fit does not:
@@ -229,7 +224,11 @@ that caveat until 1421 lands.
       pattern beside `_joint_fixed_literals`. Check first that a site glob
       matching nothing anywhere cannot also draw `STAGE_FREED_NOTHING`. It adds
       a finding a reader receives, so its text is settled in its PR.
-- [ ] A blank pattern's instrument hold, named (from WP-2049, PR #1305). A
+      *Done 2026-12-09: `joint._joint_site_globs`, three tests in
+      `tests/test_joint_report.py`. A glob matching nothing anywhere draws no
+      `STAGE_FREED_NOTHING` (`unreached_patterns` is silent on it); a
+      pattern that check names is left out here. Text not yet blind-checked.*
+- [x] A blank pattern's instrument hold, named (from WP-2049, PR #1305). A
       joint fit holds a pattern's own peak-only instrument rows
       (`pattern.k.instrument.zero_shift`, the profile terms) when that pattern
       sees no phase. `StageResult.held` records it and the rows leave
@@ -238,13 +237,20 @@ that caveat until 1421 lands.
       `PHASE_HELD_IN_PATTERNS` skips every path that names no phase. Whether
       that code lists the instrument rows is reader output, settled in its PR
       with a blind check (ruled 2026-11-22).
-- [ ] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
+      *Done 2026-12-10: one more `PHASE_HELD_IN_PATTERNS` finding names the
+      blank patterns and their held instrument rows
+      (`joint._blank_pattern_instrument_held`); settled by Claude, checked
+      blind (handover 2026-12-10).*
+- [x] A joint fit's `INSTRUMENT_WIDTH_HELD`, tested (from WP-2081's
       CuCr2O4 ramp, 2026-11-17). That entry said a held declared-common width
       term was named by no code. Stale since WP-2225 (PR #1722): the joint
       path calls `_instrument_width_held_diagnostics` (`joint.py:3321`). What
       remains is a test gap: `tests/test_width_twin_hold.py` exercises only
       `_hold_width_twins_multi`, never the code on a joint result.
-- [ ] Two texts beside the joint cone and texture holds (from WP-2239, PR
+      *Done 2026-12-09: `test_a_joint_fit_names_the_instrument_widths_it_held`
+      in `tests/test_joint_report.py`. The test found the message naming a
+      per-pattern width by its whole path; it now reads "X in pattern 0".*
+- [x] Two texts beside the joint cone and texture holds (from WP-2239, PR
       #1781). Checked 2026-12-08. `help.py`'s `RefinementResult.texture` entry
       says the record is empty in a joint fit, and it is true: the joint
       result builds no `texture` record, and `_texture_once` runs the guard
@@ -254,6 +260,14 @@ that caveat until 1421 lands.
       `STEPHENS_STRAIN_NOT_POSITIVE` can fire under LM too, while the skill's
       `abstention.md` and `diagnostics.md` rows and `help.py`'s two Stephens
       entries name TRF alone.
+      *Done 2026-12-10: the two `help.py` Stephens entries, the guard's
+      suggestion, the `abstention.md` row, `reference/data.md` and the theory
+      chapter now say LM holds the cone only from a start inside it. The
+      `diagnostics.md` row names no solver and is unchanged. The texture
+      sibling (`TEXTURE_NOT_POSITIVE`'s help, suggestion and skill row) took
+      the same clause. Test: a block started outside the cone fires the guard
+      under LM (`tests/test_stephens.py`).*
+
 ## Acceptance
 
 On a joint fit with a per-histogram structural override, each specimen guard
@@ -279,6 +293,20 @@ shows the findings that name histogram h.
   WP-2001 and WP-2004 (the tier rule).
 
 ## Handover log
+
+- **2026-12-10** (ghostshift runner; PR #2154, closes the WP) — the last four gaps in what a joint fit tells its reader are closed, and the WP with them. A stage glob that names one atom site and frees nothing is now reported on a joint fit, as a single fit reports it, so a plan that froze a site by mistake no longer passes in silence. A pattern that sees no phase holds its own zero shift and profile widths, and a finding now names those rows and patterns; before, with the structure shared, nothing said it. A width held in many patterns is named once with its patterns, so the message no longer grows by a path per pattern. The Stephens and texture positivity texts now say that the default LM driver holds the constraint only from a start inside it, so an LM user who sees the finding is no longer told to switch to the driver they are on.
+
+  *Done.* (1) `test_a_joint_fit_names_the_instrument_widths_it_held` (`tests/test_joint_report.py`) runs `INSTRUMENT_WIDTH_HELD` on a joint result. It found the message spelling `pattern.0.instrument.profile.x` whole. `refine._instrument_width_held_diagnostics` now groups a term's per-pattern copies under one name with the joint fit's pattern-list wording, capped at ten ("X in every pattern"; `n_patterns=` from the joint caller), and names the specimen width beside it bare; `where` keeps every row. (2) `joint._joint_site_globs` asks `refine._site_glob_diagnostics` (new `canonical=`) of each pattern's table under the joint matching rule, beside `_joint_fixed_literals`. A glob matching nothing anywhere draws no `STAGE_FREED_NOTHING` (checked: `unreached_patterns` is silent then), and a pattern that check names is left out. A fix is spelled in the scope the rows it frees answer to. `DIAGNOSTIC_SCOPES` files the helper `FIT`. (3) The Stephens texts in `help.py` (two entries), the guard's suggestion, the skill's `abstention.md` row, `reference/data.md` and the theory chapter; the texture sibling's help, suggestion and skill row took the same clause. (4) `joint._blank_pattern_instrument_held`: one more `PHASE_HELD_IN_PATTERNS` finding (info) naming the blank patterns and their held instrument rows, read off `refine._instrument_held`; the joint `PHASE_UNCONSTRAINED` call drops those rows from its stage records when only some patterns are blank, so the hold is named once. Help entry, audit evidence and `reference/joint.md` say so. Release note `docs/releases/unreleased/2154.changed.md`. The WP closes: its `### Inherited` and `Priority:` lines are gone and its narrative is in the v1.14 record.
+
+  *Measured* (`[dev]` venv, macOS arm64, Python 3.12). Blank pattern, LaB6 pair with pattern 1 at scale 1e-12, plan scale+background / cell+zero shift / U,V,W: the last stage holds `pattern.1.instrument.zero_shift` and the three Caglioti terms; with the structure shared no finding named them before this, and with it per pattern `PHASE_HELD_IN_PATTERNS` named only the cell. Stephens: a brucite block started outside the cone fires the guard under LM when the stage leaves it fixed; freed, LM moved it back inside and nothing fired. Fast selection on the final code tree (`23d0ffb6f`): 17 607 passed, 497 skipped, 31 xfailed, 0 failed, in 22 min beside other suites (read it as a range). Nine tests added, 9.5 s in all locally; the slowest is the blank-pattern fit, 6.6 s, one fit on two synthetic patterns. The previous session's count (17 316 passed) was on an older `main`, so the two do not subtract. `tests.reader_output` exit 0 (unchanged against `bf3f21d2d`). Targeted runs on the way: the six joint, site and silence files 573 passed before the scope-row fix; the skill and help files 271 passed; `test_manual.py` and `test_manual_api.py` 84 passed. The full suite was not run, since no measured number can move.
+
+  *Review* (`/code-review high --fix`): four findings, all fixed. A caller's tie onto a variable was reported as freeing nothing by both joint plan reads (the literal one since WP-2103, so pre-existing); both now spare `JointRefinement.tie` targets (`joint._caller_constraints`). A scoped fix took its scope from the site path rather than the rows it frees. The Stephens test's docstring claimed more than it pins. Two tests added.
+
+  *Settled by Claude, checked blind by `decision-check`* (the 2026-11-22 delegation: reader text is settled in its PR). (1) The joint width names. I built "X in pattern 0 and X in pattern 1". The checker found that the list grows with the pattern count (17 and 33 patterns in the record), where the joint convention groups and caps, and I adopted its grouping. (2) The site glob: spell a fix in the glob's own scope, report a scoped glob on a shared site, keep the `STAGE_FREED_NOTHING` exclusion. The checker agreed on all three, the third a close call. (3) The Stephens texts, and the texture sibling under the siblings rule. The checker agreed. (4) The blank pattern. The options were a clause on the phase finding (silent in the default shared case), a new code (a new public name, which goes to the maintainer), the single fit's per-phase shape, or nothing. I brought no pick. The checker picked the per-phase shape, refined to one finding under `PHASE_HELD_IN_PATTERNS` with the rows in `where`, since the WP's Goal rules out silence and a new name meets the naming trigger. Adopted. The one-in-ten sample shown to the maintainer is call 3.
+
+  *Generality* (`generality-review`). `PHASE_HELD_IN_PATTERNS` holds, `STAGE_PATH_NOT_FREE` holds, `INSTRUMENT_WIDTH_HELD` holds. Its weak points, with the answers: an overlap where `PHASE_UNCONSTRAINED`'s "No phase was seen" clause also named a blank pattern's rows (found by reading; fixed as above); the `STAGE_PATH_NOT_FREE` row's evidence did not name the joint branch (fixed); the `PHASE_HELD_IN_PATTERNS` row's `responds` did not name the instrument rows (fixed); the skill row (no change, since its column is what a reader must not do). Two test gaps stay. No fit has a site glob reaching one pattern and not another, and no measured case can, since per-pattern structures must share their parameter set. The all-patterns-blank silent branch is untested.
+
+  *Next.* None for this WP. The `PHASE_UNCONSTRAINED` overlap fix rests on reading; a two-phase joint fit with one phase seen nowhere and one blank pattern would test it.
 
 - **2026-12-08** (ghostshift runner; PR #2083) — tasks 4 and 8 had both been decided elsewhere, so this session recorded the decisions and measured what task 4's choice moves. Task 4 asked whether a joint fit calls a phase seen by the single fit's significance test or by the cheaper screen alone. WP-2003 took the single fit's test on 2026-11-03, under the maintainer's ruling of its batch. On the three datasets the task names, that choice moves nothing where the phases are plainly present (the LaB6 pair). It keeps a blank frame's cell held where the screen alone would report a = 4.1633 ± 0.0014 Å from a pattern with no LaB6 in it. On the ZrMo₂O₈ ramp it holds the fading LT phase in pattern 26 (938 K), the one pattern where the per-pattern chain also holds it. Task 8 asked for a joint observations-per-parameter ratio. #1124's measurement found each candidate wrong where it fires, and none is taken. Both boxes are ticked. The WP stays open on four tasks folded from its Inherited section.
 
