@@ -1824,10 +1824,53 @@ def test_the_ringed_sphere_lays_its_triangles_on_the_rings_edges():
 
 
 @pytest.mark.parametrize("suffix", [".pov", ".glb"])
-@pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}])
+@pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}, {"supersample": 4},
+                                {"supersample": 1}, {"dpi": 300}])
 def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
-    with pytest.raises(ValueError, match="belong to the PNG and SVG drawings"):
-        render_structure(nac, path=tmp_path / f"nac{suffix}", **kw)
+    """Every keyword that only changes how the picture is drawn is refused
+    with a scene suffix, which would drop it without a word (#1666's review)."""
+    path = tmp_path / f"nac{suffix}"
+    name = f"{next(iter(kw))}="
+    with pytest.raises(ValueError, match=rf"^{name} sets how the picture is drawn, and a "
+                                         rf"{re.escape(suffix)} scene does not carry it"):
+        render_structure(nac, path=path, **kw)
+    assert not path.exists()
+
+
+def test_the_png_only_refusal_names_every_switch_it_refuses(nac, tmp_path):
+    with pytest.raises(ValueError, match=r"^outline=, supersample=, dpi= set how the picture"):
+        render_structure(nac, path=tmp_path / "nac.glb", outline=True, supersample=3, dpi=300)
+    # the defaults, spelled out, are what a scene is written at
+    render_structure(nac, size=64, path=tmp_path / "nac.glb", outline=False,
+                     depth_cue=False, supersample=2, dpi=None)
+    _check_glb(*_glb((tmp_path / "nac.glb").read_bytes()))
+
+
+@pytest.mark.parametrize("suffix", [".pov", ".glb"])
+def test_a_scene_with_nothing_in_it_is_refused(nac, tmp_path, suffix):
+    """Every species hidden and the cell left out draws nothing: a .glb of it
+    has a zero-byte buffer, which glTF refuses, and a .pov an empty union
+    (#1666's review).  The same switches with the cell kept write a scene."""
+    species = sorted({site["species"] for site in s3.build(nac)["sites"]})
+    path = tmp_path / f"empty{suffix}"
+    with pytest.raises(ValueError, match=rf"the scene has nothing in it.*hidden= leaves out "
+                                         rf"{re.escape(', '.join(species))}; cell=False "
+                                         rf"leaves out the frame"):
+        render_structure(nac, hidden=species, cell=False, atom_labels=True, size=64,
+                         path=path)
+    assert not path.exists()
+    # the cell's frame alone is a scene
+    render_structure(nac, hidden=species, size=64, path=path)
+    if suffix == ".glb":
+        doc, binary = _glb(path.read_bytes())
+        _check_glb(doc, binary)
+        assert doc["buffers"][0]["byteLength"] >= 1
+        assert {n["name"] for n in doc["nodes"]} >= {"line", "stroke"}
+    else:
+        assert "cylinder {" in path.read_text(encoding="utf-8")
+    # and the PNG of nothing is still drawn, an empty frame its report counts
+    fig = render_structure(nac, hidden=species, cell=False, size=64)
+    assert fig.report.empty == 1.0
 
 
 # ----------------------------------------------------------------------
