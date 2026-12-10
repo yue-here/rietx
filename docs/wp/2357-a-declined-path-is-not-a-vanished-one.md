@@ -75,6 +75,14 @@ reason follows whatever predicate the listing uses.
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over PR #2130 (a ghostshift runner, no code).
+  The new warning for a restored path that the model still has but cannot free is settled by
+  Claude under the reader-output delegation (`docs/rulings.md` § Delegations, 2026-11-22),
+  over silence. It fires only where a restore departs from its record, and it follows the
+  sibling message that names each restored tie's reason (`refine.py`, "now tied by
+  symmetry"). A blind `decision-check` agreed (clear call). Nothing else waits: the PR merges
+  on green once rebased.
+
 ### 2026-12-09 — closed: a declined path is said with its reason (PR #2130)
 
 When a verb restores the recorded free set and a parameter cannot be freed, the warning now
