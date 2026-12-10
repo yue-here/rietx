@@ -441,9 +441,9 @@ same reason. Rules the pattern readers do not need:
 
 Neither a `PatternFormat` (returns an `Instrument`, no pattern) nor a project
 reader (no model). `instrument_profile.py` is its native sibling and shares
-its contract: **a calibration term comes back `vary=False`** (WP-2341 B1 brings
-DIFC here), as freeing DIFC beside a free cell reopens the flat direction a
-free λ does one axis over.
+its contract: **a calibration term comes back `vary=False`** (DIFC at WP-2341
+B1): freeing DIFC beside a free cell reopens a free λ's flat direction one
+axis over.
 
 - **The calibration is never in the data file** — no DIFC in any GSAS
   bintype — so a pattern out of `formats/gsas.py` reads in microseconds with
