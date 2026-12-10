@@ -24,7 +24,7 @@ biases 0.005, 0.01 and 0.02, to choose D2's constants.
 the numpy path, which is the only one that draws occlusion so far), and the
 maps alone.
 
-``--pairs`` writes ``pairs/<phase>.png``: ball mode above ellipsoid mode,
+``--pairs`` writes ``../1538-screenshots/<phase>.png``: ball mode above ellipsoid mode,
 plain on the left and occluded on the right, 320 px each.
 """
 
@@ -140,9 +140,10 @@ def main(cache: Path, pairs: bool, cost: bool, maps_study: bool) -> None:
             for r in rows:
                 out[y:y + r.shape[0], :r.shape[1]] = r
                 y += r.shape[0]
-            (HERE / "pairs").mkdir(exist_ok=True)
+            PAIRS = HERE.parent / "1538-screenshots"
+            PAIRS.mkdir(exist_ok=True)
             slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")
-            _png(HERE / "pairs" / f"{slug}.png", out, None)
+            _png(PAIRS / f"{slug}.png", out, None)
         if cost:
             render_structure(structure, size=200)             # compile, warm caches
             line = []
