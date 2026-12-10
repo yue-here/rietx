@@ -243,6 +243,16 @@ states the shape or refuses it by name.
   quotes. The WP names `srm676a` and `lab6_cbn`; the registry's keys are
   `corundum` and `lab6_capillary`.
 
+  *Gates* (macOS arm64, `[dev]`, other runners' suites on the machine). Fast
+  suite on the tree before the last fix: 17 597 passed, 497 skipped, 31
+  xfailed, 2 failed in 11 min 18 s. The two failures were
+  `test_validation_matrix.py`'s partition of Theory headings, which the new
+  manual heading broke; it now joins the profile feature in
+  `src/rietx/features.py`, and that file then gave 1280 passed. Ruff and
+  CI's Vale step clean (no warning on the new lines).
+  `tests.reader_output` exits 0, unchanged. No audit-table row and no
+  heuristic in the package was added, so no generality review.
+
   *Settled by Claude* (checked blind by one `decision-check` agent, given the
   evidence and options without the author's picks):
 
