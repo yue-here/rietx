@@ -12,6 +12,10 @@ The numbers are real fits of `fap`, except one. A one-stage re-fit lands at Rwp 
 as the staged fit. The staged run that frees atom positions ends at 9.23 %. The fallback's
 discarded Rwp of 45.21 % is illustrative, since no real fit has triggered the fallback.
 
+## No open question
+
+This page asks nothing. [WP-2227](../2227-the-gui-shows-how-a-refine-ran.md) is closed, and its handover log says what the pictures were for.
+
 ## The three states
 
 - **one**: Refine on a converged model ran one stage.
@@ -83,3 +87,47 @@ line is cut in both layouts, as it was before this WP. The legend layout shipped
 - `layout-title-{preview,last}-{1440,1000}-light.png`: the choice on the title line.
 - `layout-legend-{preview,last}-{1440,1000}-light.png`: the choice in the legend, under the
   curves it chooses between.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `built-console`<br><img src="built-console-light.png" width="420"> | <img src="built-console-dark.png" width="420"> |
+| `built-plan-one`<br><img src="built-plan-one-light.png" width="420"> | <img src="built-plan-one-dark.png" width="420"> |
+| `built-status-one`<br><img src="built-status-one-light.png" width="420"> |  |
+| `built-title-fallback`<br><img src="built-title-fallback-light.png" width="420"> | <img src="built-title-fallback-dark.png" width="420"> |
+| `built-title-one`<br><img src="built-title-one-light.png" width="420"> | <img src="built-title-one-dark.png" width="420"> |
+| `built-title-released`<br><img src="built-title-released-light.png" width="420"> | <img src="built-title-released-dark.png" width="420"> |
+| `console-all`<br><img src="console-all-light.png" width="420"> | <img src="console-all-dark.png" width="420"> |
+| `console-all-crop`<br><img src="console-all-crop-light.png" width="420"> |  |
+| `ladder-blank-one`<br><img src="ladder-blank-one-light.png" width="420"> | <img src="ladder-blank-one-dark.png" width="420"> |
+| `ladder-blank-one-crop`<br><img src="ladder-blank-one-crop-light.png" width="420"> |  |
+| `ladder-row-fallback`<br><img src="ladder-row-fallback-light.png" width="420"> | <img src="ladder-row-fallback-dark.png" width="420"> |
+| `ladder-row-fallback-crop`<br><img src="ladder-row-fallback-crop-light.png" width="420"> |  |
+| `ladder-row-one`<br><img src="ladder-row-one-light.png" width="420"> | <img src="ladder-row-one-dark.png" width="420"> |
+| `ladder-row-one-crop`<br><img src="ladder-row-one-crop-light.png" width="420"> |  |
+| `ladder-row-released`<br><img src="ladder-row-released-light.png" width="420"> | <img src="ladder-row-released-dark.png" width="420"> |
+| `ladder-row-released-crop`<br><img src="ladder-row-released-crop-light.png" width="420"> |  |
+| `ladder-span-one`<br><img src="ladder-span-one-light.png" width="420"> | <img src="ladder-span-one-dark.png" width="420"> |
+| `ladder-span-one-crop`<br><img src="ladder-span-one-crop-light.png" width="420"> |  |
+| `layout-legend-last-1000`<br><img src="layout-legend-last-1000-light.png" width="420"> |  |
+| `layout-legend-last-1440`<br><img src="layout-legend-last-1440-light.png" width="420"> |  |
+| `layout-legend-preview-1000`<br><img src="layout-legend-preview-1000-light.png" width="420"> |  |
+| `layout-legend-preview-1440`<br><img src="layout-legend-preview-1440-light.png" width="420"> |  |
+| `layout-title-last-1000`<br><img src="layout-title-last-1000-light.png" width="420"> |  |
+| `layout-title-last-1440`<br><img src="layout-title-last-1440-light.png" width="420"> |  |
+| `layout-title-preview-1000`<br><img src="layout-title-preview-1000-light.png" width="420"> |  |
+| `layout-title-preview-1440`<br><img src="layout-title-preview-1440-light.png" width="420"> |  |
+| `status-today`<br><img src="status-today-light.png" width="420"> | <img src="status-today-dark.png" width="420"> |
+| `status-today-crop`<br><img src="status-today-crop-light.png" width="420"> |  |
+| `title-fallback`<br><img src="title-fallback-light.png" width="420"> | <img src="title-fallback-dark.png" width="420"> |
+| `title-fallback-crop`<br><img src="title-fallback-crop-light.png" width="420"> |  |
+| `title-one`<br><img src="title-one-light.png" width="420"> | <img src="title-one-dark.png" width="420"> |
+| `title-one-crop`<br><img src="title-one-crop-light.png" width="420"> |  |
+| `title-released-named`<br><img src="title-released-named-light.png" width="420"> | <img src="title-released-named-dark.png" width="420"> |
+| `title-released-named-crop`<br><img src="title-released-named-crop-light.png" width="420"> |  |
+| `title-released-unnamed`<br><img src="title-released-unnamed-light.png" width="420"> | <img src="title-released-unnamed-dark.png" width="420"> |
+| `title-released-unnamed-crop`<br><img src="title-released-unnamed-crop-light.png" width="420"> |  |
+
+</details>
