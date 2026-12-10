@@ -81,6 +81,21 @@ The issue's three acceptance arms pass as tests.
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over the six names (a ghostshift runner, no code).
+  Settled by Claude under Rule 5 *Conflicts*: `DataSupport.shells`, `d_res_low`,
+  `d_res_high` and `SolveCost.shells` keep their names. "Shell" is the IUCr core
+  dictionary's term (`REFLNS_SHELL`), so the trigger for a name with no standard term fails
+  there, and `SolveCost` sits in an unexported module as a copy of the field. A blind
+  `decision-check` agreed (clear call).
+
+  **Still Yue's**, by the checker's routing, adopted because `docs/rulings.md` § Delegations
+  sends "any other public API name with no standard term" to him: the class
+  `DataSupportShell`, and the public helpers `effective_fractions`, `effective_shells` and
+  `DATA_SUPPORT_SHELLS`. Options: keep them public under these names, or make the three
+  helpers private, which removes their names from the question. The checker leans to
+  private under Rule 5 *Direction*, since no caller needs them yet. The judge's skill-row
+  wording finding is already fixed on this branch.
+
 - **2026-12-09** — every task landed; PR #2116. Each fit's observation count
   now comes split by d. The reflections are cut into ten shells of equal
   count, largest d first, and each shell carries its reflection count and its
