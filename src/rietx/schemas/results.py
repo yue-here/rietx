@@ -1669,6 +1669,24 @@ class StageResult(Base):
     #: truth: no stage could fix anything.  Writers: the three runners that
     #: build a ``StageResult``.
     fixed: list[str] = Field(default_factory=list)
+    #: paths this stage's ``turn_off`` matched and left free, because the
+    #: caller set them to refine (``Parameter.vary`` is ``True``, WP-2341):
+    #: a row set to refine is refined in every fit, and a plan's fix loses to
+    #: the setting as its free loses to a fixed one.  Disjoint from
+    #: :attr:`fixed`.  Empty for a stage that declares no ``turn_off``, and on
+    #: a fit where nothing is set to refine.  Writers: the two single-pattern
+    #: runners (``Refinement.fit``, ``Refinement.run_stage``); a joint fit
+    #: reads no setting yet (WP-2341 task B5), so it keeps nothing and writes
+    #: the empty list truthfully.
+    kept_by_setting: list[str] = Field(default_factory=list)
+    #: paths set to refine (``Parameter.vary`` is ``True``, WP-2341) that this
+    #: stage's intensity mode fixed: Le Bail and Pawley fix every atom row,
+    #: and the mode is ``fit``'s argument, unknown when the setting was
+    #: written, so the mode outranks the setting and the stage says so
+    #: (clause 9).  Empty under Rietveld and on a fit where nothing is set to
+    #: refine.  Writers: the two single-pattern runners; empty on a joint fit,
+    #: for :attr:`kept_by_setting`'s reason.
+    fixed_by_mode: list[str] = Field(default_factory=list)
     #: the **literal** paths, and the retired spellings, in this stage's
     #: ``turn_on`` that name no parameter of the model, in plan order
     #: (WP-1414, issue #265).  A literal is a ``turn_on`` entry with no

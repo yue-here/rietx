@@ -106,7 +106,7 @@ What an operator must know, all measured:
   since the last declared stage converges (WP-2045); a runaway the stage
   converges to would still do it.)*
 - **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.**
-  `vary=False` on the models does not fix it, since the plan frees it again.
+  `vary=False` on the models you pass in fixes it the same way.
   The hold keeps the value your models carry on every rung, the cold one too,
   and `entry.held_values` records it.  `entry.held_shift_over_esd` says how
   many esds that pattern's data would move each held value if freed, with no

@@ -115,7 +115,7 @@ from ..model.profiles.caglioti import (
     lorentzian_negative_above,
 )
 from ..params.vector import background_parameters, extra_component_parameters
-from ..schemas.common import Diagnostic, Parameter
+from ..schemas.common import Diagnostic, Parameter, leave_to_plan
 from ..schemas.instrument import (
     TCHZ_BOUNDS,
     BackgroundChebyshev,
@@ -334,6 +334,10 @@ def read_recipe(source: str | Path | dict,
     _decline_dispersion_off_table(instrument, structure, diags)
     _seed_scales(structure, instrument, pattern, limits, diags)
     plan = _read_plan(payload, structure, instrument, diags)
+    # the recipe's flags are its plan now, which names each flagged path; on the
+    # model they would read as the caller's own settings (WP-2341)
+    leave_to_plan(structure)
+    leave_to_plan(instrument)
 
     _refuse_single_peak_fitting(payload, diags)
 

@@ -150,12 +150,12 @@ def _plot(result, stem):
 # the schema
 # ----------------------------------------------------------------------
 def test_the_default_is_the_form_this_package_already_had():
-    """Declaring nothing must be ``bkg_file("f.xy")``: one, held, unbounded
-    below by nothing at all."""
+    """Declaring nothing must be ``bkg_file("f.xy")``: one, left to the plan
+    (WP-2341), unbounded below by nothing at all."""
     bkg = BackgroundFixedPlusChebyshev(fixed_two_theta=[10.0, 20.0],
                                        fixed_intensity=[100.0, 90.0])
     assert bkg.scale.value == 1.0
-    assert bkg.scale.vary is False
+    assert bkg.scale.vary is None
     assert bkg.scale.min == 0.0
     assert bkg.fixed_sigma is None and bkg.fixed_source is None
 
@@ -621,7 +621,7 @@ def test_a_preset_plan_frees_the_scale():
     globs = [g for stage in stages for g in stage.turn_on]
     assert "instrument.background.*" in globs
 
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     assert SCALE_PATH not in table.free_paths
     table.set_vary(["instrument.background.*"], True)
     assert SCALE_PATH in table.free_paths
@@ -710,7 +710,7 @@ def test_a_free_scale_costs_a_parameter_in_the_scan():
 
 def test_a_stage_spec_reaches_the_scale_by_name():
     """The other direction: a caller who wants only the scale can say so."""
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     before = set(table.free_paths)
     spec = StageSpec(name="blank", turn_on=[SCALE_PATH])
     table.set_vary(list(spec.turn_on), True)

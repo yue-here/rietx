@@ -68,10 +68,12 @@ DIAC_Z, DIAC_Z_ESD = 0.49939, 0.00212
 
 # ------------------------------------------------------------------ helpers
 def _fixed(phase: Phase) -> Phase:
+    """``phase`` with every coordinate's refine flag cleared: left to the plan
+    (``None``), which is what ``False`` meant before WP-2341."""
     d = phase.model_dump()
     for a in d["atoms"]:
         for c in "xyz":
-            a[c]["vary"] = False
+            a[c]["vary"] = None
     return Phase.model_validate(d)
 
 

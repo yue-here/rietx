@@ -59,17 +59,19 @@ A parameter freed in one stage stays free in every later stage, so the last stag
 The [plan presets](../reference/plans.md) page draws every stage of every preset.
 To free something no preset frees, such as an occupancy, append a `Stage` to a preset's `RefinementPlan.stages` list.
 
-A plan sets the refine flags afresh.
-A flag you set by hand before the fit is replaced by the plan's.
-To keep a parameter fixed whatever the plan says, use `Refinement.hold`.
+Each parameter carries a refine setting, `Parameter.vary`, and the plan decides only the parameters left to it.
+`None`, the default, leaves a parameter to the plan.
+`False` fixes it, and no stage of any plan frees it.
+`True` refines it in every fit, and the plan must free it at one of its stages, or the fit is refused before any work.
+`Refinement.set_vary(path, value)` writes the setting, and it lasts until you change it ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)).
 
 :::{admonition} Coming from GSAS-II, TOPAS or FullProf
 :class: note
 
 In GSAS-II a refine flag stays as you set it, and in FullProf a codeword does.
 In TOPAS a parameter marked to refine refines from the first iteration.
-In rietx the plan decides which parameters refine in each stage, so `Refinement.set_vary` before a fit has no lasting effect.
-`Refinement.hold` keeps a parameter fixed through every stage, as a cleared refine flag does in GSAS-II.
+In rietx a setting of `False` stays as you set it, as a cleared flag does in GSAS-II.
+A setting of `True` joins the fit at the stage of the plan that frees it, so a plan you write for it decides when it starts to refine.
 :::
 
 ## One stage
@@ -79,8 +81,10 @@ Every stage runs the same six steps in this order.
 ### Freeing the stage's parameters
 
 The stage's names select the parameters it frees.
-Some parameters stay fixed whatever the stage names: a parameter you hold, one the space group ties to another, and the atoms in a Le Bail or Pawley fit.
-A name the hold refused is recorded in `StageResult.blocked_by_hold`.
+The stage frees only parameters left to the plan, and every parameter set to refine stays free.
+Some parameters stay fixed whatever the stage names: a parameter you fixed, one the space group ties to another, and the atoms in a Le Bail or Pawley fit.
+A fixed parameter a name matched is recorded in `StageResult.blocked_by_hold`.
+A parameter set to refine that the stage's `turn_off` matched stays free, and `StageResult.kept_by_setting` records it.
 
 ### Compiling the model
 
@@ -106,7 +110,7 @@ The test reads the fitted channels, and neither side depends on the scale of σ,
 `Statistics.durbin_watson` is the $d$ tested, printed as `DW`. `Statistics.n_points` and `Statistics.n_free_parameters` give $N$ and $P$. A stage's own $d$ is on its history node.
 `StageResult.held` lists what was fixed.
 The diagnostic `PHASE_UNCONSTRAINED` reports a held phase, and `SCALE_B_INSEPARABLE` a held displacement parameter.
-This is separate from `Refinement.hold`, which you set and which lasts until you lift it.
+This is separate from a refine setting of `False`, which you set and which lasts until you change it.
 
 ### Solving
 
@@ -146,7 +150,7 @@ It reads the misfit and says what it can attribute, and with what confidence.
 ## The history
 
 Every stage of a fit, and every edit to the models, commits an immutable node.
-The edits include `set_vary`, `set_values`, `tie` and `hold`.
+The edits include `set_vary`, `set_values` and `tie`.
 A node stores the parameter values and settings, not the curves, at about 10 kB a node.
 `Refinement.checkout` returns the models to any node, `Refinement.branch` starts a second line of work from one, and `rx.replay(tree, node_id, data)` recomputes a node's fit without refining.
 `Refinement.history` is the tree of nodes.

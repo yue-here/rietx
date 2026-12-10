@@ -415,7 +415,7 @@ def test_one_aperture_pinned_at_zero_still_sizes_nodes():
 
 
 def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
-    """Synthetic rutile with S/L = H/L = ``axial``, free or fixed (#774)."""
+    """Synthetic rutile with S/L = H/L = ``axial``, set to refine or left to the plan (#774)."""
     P = rx.Parameter
     cell = rx.Cell(a=P(value=4.5937), b=P(value=4.5937), c=P(value=2.9587),
                    alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0))
@@ -429,7 +429,7 @@ def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
     ins.profile.w.value = 8e-3
     g = ins.geometry
     g.axial_sl.value = g.axial_hl.value = axial
-    g.axial_sl.vary = g.axial_hl.vary = free
+    g.axial_sl.vary = g.axial_hl.vary = True if free else None   # else left to the plan
     return rx.Refinement(st, ins)
 
 
@@ -619,8 +619,7 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
     data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(y).tolist())
     ref = _rutile_axial(0.0, False)
-    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor,
-                                                 vary=False)
+    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor)
     ref.structure.phases[0].scale.value *= 1e4
     ref.instrument.background.coefficients[0].value = 50.0
     plan = rx.RefinementPlan(stages=[

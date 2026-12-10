@@ -24,8 +24,8 @@ def series_patterns():
 
 
 def test_a_misnamed_field_is_answered_with_the_field_that_does_the_job():
-    """``fixed`` is the likeliest misuse (Rule 4): it reads as ``vary=False``,
-    which a plan replaces, so the refusal names ``held`` and says why."""
+    """``fixed`` is the likeliest misuse (Rule 4): it names what ``held``
+    does, so the refusal names ``held`` and says what it holds."""
     with pytest.raises(ValueError, match="the field is 'held'.*no plan frees"):
         Declaration(fixed=["instrument.zero_shift"])
     with pytest.raises(ValueError, match="the field is 'per_pattern'"):

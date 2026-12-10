@@ -1045,12 +1045,12 @@ def _nacl_w(radius_um: float | None = 5.0, na: str = "Na") -> rx.Structure:
                        y=P(value=xyz[1]), z=P(value=xyz[2]), biso=P(value=b))
 
     nacl = rx.Phase(name="NaCl", space_group="F m -3 m",
-                    cell=rx.Cell.cubic(5.6402, vary=True),
+                    cell=rx.Cell.cubic(5.6402),
                     atoms=[atom("Na", na, (0, 0, 0)),
                            atom("Cl", "Cl", (0.5, 0.5, 0.5))],
                     particle_radius_um=radius_um)
     w = rx.Phase(name="W", space_group="I m -3 m",
-                 cell=rx.Cell.cubic(3.1652, vary=True),
+                 cell=rx.Cell.cubic(3.1652),
                  atoms=[atom("W", "W", (0, 0, 0), 0.3)],
                  particle_radius_um=radius_um)
     nacl.scale.value, w.scale.value = 3e-4, 2e-4

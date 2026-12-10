@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — part A begun: A1-A3 done, A4 next
+Milestone: unscheduled · Status: 🔄 2026-12-10 — part A ready for review (PR #2129); parts B and C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -679,7 +679,12 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       hold and the flat-moment hold (`refine.py`, the block after a stage's solve).
 - [x] A3. Spike on a scratch branch: the three-valued field with `fit()` reading it, then the
       fast suite. Record how many tests move and why. This count sets the size of part A.
-- [ ] A4. Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
+- [x] A4. *(2026-12-09: done, but for old hold records and the `set_hold` docstring, which
+      move to A8 with the register they describe; `SCHEMA_VERSION` stays 0.63, this cycle's
+      number, under the constant's own rule; the calibration loaders keep `False` on the
+      calibration terms and write `None` on displacement and transparency, B1's split, so
+      as not to undo Q3 between the two parts.)*
+      Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
       a `schema_version` on `Structure` and `Instrument`; the plain booleans of
       A2(a) made three-valued; the schema defaults to `None`; `SCHEMA_VERSION` bumped; old
       flags read as `None` and old hold records as `False`; the `set_vary` node records a
@@ -690,38 +695,57 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       which would become a fix the moment `fit()` reads the field. Part B then decides each.
       Tests: a stored pre-change project, history and bare model dump each load and fit as
       before, pinned on fixtures.
-- [ ] A5. Table: each entry carries its setting. Derived rows compute theirs by the
+- [x] A5. *(2026-12-09: one commit with A7, since neither half is green alone; the setting
+      lives in a map beside the entries, `ParameterTable.setting`.)*
+      Table: each entry carries its setting. Derived rows compute theirs by the
       three-valued rule and `set_vary` writes through per DOF. A `False` row is skipped by a
       stage's glob through the path `Entry.held` uses today.
-- [ ] A6. The family order as advice (D1 ruling, "advice only"). One list in
+- [x] A6. *(2026-12-09: 27 families, 11 with no place; rendered on the plans page.)*
+      The family order as advice (D1 ruling, "advice only"). One list in
       `strategy/staged.py` beside `PLAN_INFO`: family, its globs, its place in McCusker's
       order, and the source. A family no preset places (occupancy, a free wavelength, rigid
       bodies, named variables) is listed with no established place. A meta-test holds every
       family a preset frees in the list. It reaches readers through the help entries and the
       manual's plans page, and the refusal of clause 3 points to it. No code places a
       parameter from it.
-- [ ] A7. Plans honour the setting in `fit`, `run_stage`, the one-stage re-fit and the
+- [x] A7. *(2026-12-09: `run_stage`'s stage-order check also reads the plan's free set, so a
+      moment set to refine counts as cold until a stage frees it.)*
+      Plans honour the setting in `fit`, `run_stage`, the one-stage re-fit and the
       closing stage: clauses 2, 3, 4 and 9 of § The design. The warm re-fit's release gate
       (`_plan_frees`) counts rows set `True`. The wavelength conflict is refused before the
       first stage. A release of a package hold frees rows set `True` again.
-- [ ] A8. Verbs: `Refinement.set_vary(globs, vary=True)` per clause 5. `hold(p)` and
+- [x] A8. *(2026-12-09: a package trial's fix moved to A9's per-row pin, since
+      `set_vary(False)` now writes the caller's model; the GUI fix arm writes a permanent
+      `False`, flagged for part C.)*
+      Verbs: `Refinement.set_vary(globs, vary=True)` per clause 5. `hold(p)` and
       `unhold(p)` call it and keep their two special behaviours (D6, call 2). The
       `_user_holds` and `_free_set_declared` registers go. `parameters()` rows carry the
       setting and say who decided, in a field named `free` (D4(a), ruled); `vary` is the setting.
-- [ ] A9. Package trials. The trial fits (rivals, fraction profiles, parameter intervals,
+- [x] A9. *(2026-12-09: the pin is `Refinement._pin`, a per-row hold on the trial's own table;
+      `predict_then_verify` now runs on `_trial()`, where it ran in the caller's tree without
+      a history.)*
+      Package trials. The trial fits (rivals, fraction profiles, parameter intervals,
       the magnetic screens) run on a copy of the models (`Refinement._trial`), so nothing on
       the caller needs restoring. The rule to build: a trial honours the settings it copied,
       and a trial asked to scan a row the caller fixed refuses, naming `set_vary`.
-- [ ] A10. Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
+- [x] A10. *(2026-12-09: `magnetic_width` meets the refusal before its own non-magnetic
+      check on NAC.)*
+      Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
       10.251394(20)). A row set to refine that the plan lacks is refused before any work, and the message
       names the row and the fix (D1, ruled), under a Rietveld preset, a magnetic preset and a
       custom plan. No join rule exists, so none is tested. A model's `vary=True` counts in
       `run_stage` whether or not another verb ran first. Obs/calc/diff PNGs to
       `tests/output/`, looked at.
-- [ ] A11. Help entries, `capabilities()`, the `_audit` table, the manual's parameter-table
+- [x] A11. *(2026-12-09: the manual sweep reached past the two pages named here: the hold
+      guide, the history, instrument and instrument-file references, the Switching pages
+      and seven more guides; both reference pages trimmed under the 50 000-character twin
+      cap. Left for part B: the joint and parametric variable pages (B5) and the TOF
+      reader rows (B1); for part C: package messages and the GUI rulebook that still name
+      `hold` or `set_aside`.)*
+      Help entries, `capabilities()`, the `_audit` table, the manual's parameter-table
       and fit pages and its API-coverage partition, the release note, `docs/rulings.md`, and
       root CLAUDE.md § A hold rewritten as the new rule.
-- [ ] Skill: the body line and `surprises.md` §8.25 say a fix lasts and how to return a row
+- [x] Skill: the body line and `surprises.md` §8.25 say a fix lasts and how to return a row
       to the plan; `api.md` regenerated.
 
 ### Part B: what arrives with a model
@@ -780,6 +804,304 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+- **2026-12-10 (part A built: A4-A11 and the skill line, ghostshift runners; PR #2129)** — A parameter's `vary` now means what it says, and every fit obeys it. `True` refines the
+  parameter in every fit, `False` keeps it fixed through any plan, and `None`, the new
+  default, leaves it to the plan's stages, which is what every fit did before. So the silent
+  wrong number this WP was opened for is gone: on NAC, a zero shift set `False` stays at zero
+  through the default plan and the cell lands where a fixed zero puts it. Saved models now carry
+  a format stamp, and any model, project or history without one reads every old flag as
+  `None`, so old files fit as before. Two things a script can now meet that it could not before:
+  a `vary=True` the plan never frees is refused before any work, and a setting on one turn
+  direction of a rigid body is refused. Parts B (readers write the file's own flags, series,
+  joint fits, calibration loaders) and C (the GUI and the `.rxt` text, retiring `hold`) are
+  still to do.
+
+  - **Done.** A4-A11 and the skill line, in the commits `acc2432b8` to `ff6a6c4b5` (four
+    runner sessions and six lanes; each task's box carries its own dated note). The last
+    two sessions merged `main` three times; the third (`c3f18a23e`, 2026-12-10) met one
+    conflict, two 0.63 entries in `docs/contracts/schema.md`, and kept both. Main's WP-2336 (`SeriesEntry.held_shift_over_esd`) read the retired
+    hold register and so returned nothing on this branch; it now reads the model's fixes
+    (`e082ab86e`). The review's fixes (`e7c30314e`). The blind check's two changes
+    (`7b3c4bb03`): a setting naming part of a rigid body's turn is refused, and `suggest`
+    offers no row the caller fixed. The TOF instrument reader's last two `False` writers
+    (incident spectrum, a negative sig2) now leave their rows to the plan, as A4 said every
+    non-caller writer would; B1 decides them, and time-of-flight calls are Mike's
+    (`2e6d99906`).
+  - **Measured.** The fast selection on the merged tree (`c3f18a23e`, main at `bf3f21d2d`; `[dev]` venv, CPython 3.12.10, macOS arm64, through `serial.py`): 17641 passed, 497 skipped, 35 xfailed, none failed, in 14 min 40 s. Its count change against main, by collection: +51 cases in the fast selection, all this branch's tests (41 in the new `test_refine_setting.py`; 4 in `test_site_twins_merged.py`; 2 each in `test_params_surface.py` and `test_schemas.py`; 1 each in `test_project.py` and `test_magnetic_width.py`); three files renamed a test in place. No new skip. The one new xfail is the strict xfail on the TOPAS moment test (Gotchas). `test_site_classes`' 15 s wall-clock guard, which tripped on 2026-12-09 under load, passed. `tests.reader_output` exits 0 against the merge-base: the
+    standard fit prints the same text. What the 46 added tests cost, one local run's figures (the fast run above): 9.87 s in all, 8.20 s of it in `test_refine_setting.py`, the slowest the two NAC fits (3.05 s and 1.04 s), well under the fast tier's slow tail.
+
+  ```text
+      3.05 s  tests/test_refine_setting.py::test_set_vary_false_keeps_zero_fixed_through_the_default_plan  (1 case)
+      1.04 s  tests/test_refine_setting.py::test_a_models_own_fixed_flag_holds_through_the_default_plan  (1 case)
+      0.67 s  tests/test_project.py::test_a_log_written_before_the_setting_reads_its_flags_as_left_to_the_plan  (1 case)
+      0.53 s  tests/test_refine_setting.py::test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was  (1 case)
+      0.42 s  tests/test_refine_setting.py::test_run_stage_honours_a_row_set_to_refine  (2 cases)
+      0.40 s  tests/test_refine_setting.py::test_a_package_hold_releases_a_row_set_to_refine_again  (1 case)
+      0.37 s  tests/test_refine_setting.py::test_a_row_set_to_refine_joins_where_the_plan_frees_it  (1 case)
+      0.35 s  tests/test_magnetic_width.py::test_a_moment_set_to_refine_joins_at_the_stage_and_is_a_cold_start  (1 case)
+      0.33 s  tests/test_refine_setting.py::test_a_stage_naming_a_fixed_path_reports_it  (1 case)
+      0.33 s  tests/test_parameter_table_cost.py::test_a_tie_adds_one_rebuild_and_a_hold_and_the_free_set_none  (1 case)
+      0.31 s  tests/test_refine_setting.py::test_a_trial_refuses_to_move_a_row_the_caller_fixed  (1 case)
+      0.30 s  tests/test_refine_setting.py::test_a_fixed_row_survives_a_plan_that_frees_it  (1 case)
+      0.29 s  tests/test_refine_setting.py::test_a_turn_off_does_not_fix_a_row_set_to_refine  (1 case)
+      0.25 s  tests/test_refine_setting.py::test_a_wavelength_set_to_refine_with_the_cell_fixed_is_honoured  (1 case)
+      0.25 s  tests/test_refine_setting.py::test_suggest_offers_no_row_the_caller_fixed  (1 case)
+      0.24 s  tests/test_refine_setting.py::test_the_plan_keeps_its_free_set_when_a_row_returns_to_it  (1 case)
+      0.15 s  tests/test_gui_background.py::test_an_extension_builds_a_term_free_where_a_removed_one_was_fixed  (1 case)
+      0.07 s  tests/test_refine_setting.py::test_a_row_set_to_refine_that_the_mode_fixes_is_recorded  (1 case)
+      0.06 s  tests/test_refine_setting.py::test_hold_still_refuses_a_row_a_rigid_body_places_and_the_body_takes_a_setting  (1 case)
+      0.06 s  tests/test_params_surface.py::test_a_later_set_vary_replaces_a_fix_by_pattern_or_literal  (1 case)
+      0.06 s  tests/test_refine_setting.py::test_a_row_set_to_refine_that_the_plan_never_frees_is_refused_on_nac  (3 cases)
+      0.05 s  tests/test_site_twins_merged.py::test_a_setting_reaches_the_coupled_direction_from_its_sources  (3 cases)
+      0.04 s  tests/test_refine_setting.py::test_hold_and_unhold_are_set_vary_false_and_none  (1 case)
+      0.03 s  tests/test_refine_setting.py::test_a_checkout_restores_the_settings  (1 case)
+      0.03 s  tests/test_rigid_body.py::test_a_hold_on_one_turn_direction_is_refused_and_the_whole_turn_is_not  (1 case)
+      0.03 s  tests/test_refine_setting.py::test_a_dof_writes_through_to_the_coordinates_it_moves_one_dof_at_a_time  (1 case)
+      0.03 s  tests/test_refine_setting.py::test_set_vary_writes_each_setting_on_the_model_and_the_last_call_wins  (1 case)
+      0.02 s  tests/test_refine_setting.py::test_an_old_history_hold_reads_as_a_fixed_setting  (1 case)
+      0.02 s  tests/test_refine_setting.py::test_two_dofs_sharing_a_source_are_both_returned  (1 case)
+      0.02 s  tests/test_params_surface.py::test_a_fix_on_an_atom_an_edit_removed_goes_with_it  (1 case)
+      0.01 s  tests/test_refine_setting.py::test_unhold_still_withdraws_a_floating_origin  (1 case)
+      0.01 s  tests/test_refine_setting.py::test_a_coordinate_takes_a_setting_and_a_symmetry_tie_does_not  (1 case)
+      0.01 s  tests/test_refine_setting.py::test_fit_refuses_plan_none_before_any_work  (1 case)
+      0.01 s  tests/test_params_surface.py::test_every_family_a_preset_frees_is_in_the_order_and_in_its_place  (1 case)
+      0.01 s  tests/test_refine_setting.py::test_a_named_variable_defaults_to_the_plan  (1 case)
+      0.01 s  tests/test_refine_setting.py::test_a_row_carries_its_setting_and_whether_it_is_free  (1 case)
+      0.01 s  tests/test_site_twins_merged.py::test_a_free_path_on_u22_names_the_pattern_a_position_couples_it_into_in_uij  (1 case)
+      0.01 s  tests/test_schemas.py::test_a_bare_model_dump_from_before_the_setting_reads_its_flags_as_unset  (2 cases)
+      0.01 s  tests/test_refine_setting.py::test_a_derived_row_takes_its_setting_from_the_sources_it_moves  (5 cases)
+      0.00 s  tests/test_refine_setting.py::test_a_wavelength_set_to_refine_beside_a_refined_cell_is_refused_before_stage_one  (1 case)
+      0.00 s  tests/test_refine_setting.py::test_a_row_set_to_refine_that_no_stage_frees_is_refused_before_any_work  (1 case)
+      0.00 s  tests/test_refine_setting.py::test_the_warm_refit_gate_counts_a_row_set_to_refine  (1 case)
+      0.00 s  tests/test_refine_setting.py::test_a_trial_pin_holds_its_row_alone_and_outranks_a_setting  (1 case)
+      0.00 s  tests/test_refine_setting.py::test_each_dof_reads_only_the_coordinates_it_moves  (1 case)
+      0.00 s  tests/test_refine_setting.py::test_a_fixed_row_is_held_and_a_glob_skips_it  (1 case)
+      0.00 s  tests/test_params_surface.py::test_the_family_order_partitions_the_parameter_help_families  (1 case)
+      9.87 s  over 46 added tests
+  per file:
+      8.20 s  tests/test_refine_setting.py  (34 added tests)
+      0.67 s  tests/test_project.py  (1 added test)
+      0.35 s  tests/test_magnetic_width.py  (1 added test)
+      0.33 s  tests/test_parameter_table_cost.py  (1 added test)
+      0.15 s  tests/test_gui_background.py  (1 added test)
+      0.08 s  tests/test_params_surface.py  (4 added tests)
+      0.06 s  tests/test_site_twins_merged.py  (2 added tests)
+      0.03 s  tests/test_rigid_body.py  (1 added test)
+      0.01 s  tests/test_schemas.py  (1 added test)
+  ```
+  - **Settled by Claude, checked blind** (a `decision-check` agent given evidence and options,
+    never the pick). Ten implementation calls. Eight matched:
+    `set_vary(p, None)` returns the row to the plan's free set as the last stage left it
+    (clause 8); `set_vary` records a node on every call, as before; `ParameterRow.refinable` is
+    `True` for a row fixed by its own setting (its definition is "could `set_vary` free it");
+    a Le Bail or Pawley fit fixes a row set `True` and records it in `fixed_by_mode` (clause
+    9); a trial pins its row on its own table and leaves the setting alone (`Refinement._pin`);
+    `SCHEMA_VERSION` stays 0.63 (one bump a cycle, the constant's rule); a joint fit does not
+    read settings until B5; named variables default to `None`; the project readers write
+    `None` until B2, with their flags on `model.stated`. One differed and the author took the
+    checker's pick on a written rule: a rigid body's turn has one stored setting
+    (`rotation_vary`), so `set_vary` or `hold` on one of its directions is now refused,
+    naming `…rotation.*` (DESIGN-RULES Rule 4, a request the call cannot honour raises before
+    any work). Before, the setting landed on all three directions and only the return value
+    said so. The checker also found `suggest`'s candidate filter would score a fixed row
+    without ever freeing it; fixed.
+  - **Review** (`/code-review high --fix`, 7 findings, 4 applied). Applied: `set_vary` is all
+    or nothing, so a refused call leaves the models as they were; a lookup no longer adds
+    absent texture terms to a model; `held_shift_over_esd` scores only rows the caller fixed,
+    never a locked row a neutron instrument writes `False`; a repeated `hold` records no node.
+    Declined, each a call for someone else: (1) unticking a free row in the GUI, or removing
+    its `@` in the `.rxt`, writes `None`, and the row stays free until the next plan runs,
+    with no warning (part C, under D5); (2) a nested dict without `schema_version`, passed to a
+    constructor (`Instrument(zero_shift={"value": 0, "vary": False})`), reads as an old dump
+    and its flag becomes `None`; a `Parameter` object or a stamped dump keeps it (measured);
+    narrowing it is a reading of D3, so it goes to Yue; (3) a joint-fit row held through
+    `JointRefinement.hold` reads `refinable` and names `set_vary(path, None)`, which the
+    joint API lacks (B5).
+  - **What a reader receives.** The printed fit is unchanged. Added fields:
+    `StageResult.kept_by_setting`, `StageResult.fixed_by_mode`, `ParameterRow.free`,
+    `NodeAction.unset`, and `schema_version` on `Structure` and `Instrument`. My reading: keep all six; each is empty or constant only where nothing happened, and no other field carries it. A fresh agent given the diff without that reading judged the same (keep all six; `fixed_by_mode` weakly, since a diagnostic could carry it later), so nothing goes to Yue under the 2026-11-22 routing.
+  - **Generality** (the `generality-review` judge, pasted unedited below). Author's answers:
+    `kept_by_setting` is `weak` because D6 call 6 (a plan's `turn_off` loses to a row set
+    `True`) is Claude's lean, not a ruling; it waits on Yue's confirmation, and the row is
+    re-tiered if he reverses it. `HOLD_BLOCKED_PLAN` and `blocked_by_hold`: the evidence now
+    names a loaded calibration (Q3) and the floating-origin hold (`2e6d99906`). The TOF
+    reader's two `False` sites now write `None`. The release note now names polarisation
+    among the loader's fixed terms. The five TCHZ seats and polarisation keep Yue's dated
+    approvals: they cover the seed and the box, which did not move, and an `approved_by =
+    "checked"` would replace his. No test pins the loader split through a default fit yet:
+    that is B1's NAC test.
+
+  #### rietx.schemas.results.StageResult.fixed_by_mode (action, tier 1)
+
+  **holds.** The case for acting is stronger. Under Le Bail or Pawley an atom row has no structure factor to move, so its column is dead, and no surveyed program refines structure in those modes.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `results.py:1665-1672`: "Le Bail and Pawley fix every atom row, and the mode is `fit`'s argument, unknown when the setting was written, so the mode outranks the setting and the stage says so (clause 9)" | It applies to a row the caller set to refine (`vary=True`) that the intensity mode force-fixes: atoms, phase scale, texture, a magnetic width (`refine.py:6006-6032`). The force-fix (`mode_fixed`) is older. What is new is that it now overrides an explicit `True`, and the field lists each such row | stated |
+  | 2. Kind | `ambiguity=1` | Kind 1. The column has zero gradient (atoms) or is exactly degenerate with the extracted intensities (scale, texture). That is arithmetic | agrees |
+  | 3. Case against | none given | The alternative is to refuse before any work. Rule 4 says a request the call cannot honour raises before any work. The WP (§ The design, clause 9) gives the reason not to: the mode is chosen at `fit`, so a refusal would make one model unusable for a Pawley-first then Rietveld workflow without editing its settings. `_refuse_unhonoured_settings` exempts mode-fixed rows to match (`refine.py:6864-6868`). The weak spot: a caller who set `True` and then chose Le Bail hears nothing except a list field. No diagnostic code fires. No dissenter on the fix itself: `docs/practice.md` § Pawley or Le Bail first records RIETAN-FP's Le Bail template commenting the structure out and FullProf's profile-matching recipe (checked from the manuals there) | none found against the fix |
+  | 4. Case for | evidence: "physics: a structure-free mode has no \|F\|^2 for an atom, phase-scale or texture row to move, so the column is dead (mode_fixed_path, WP-1342)" | Correct. Refining the row would add a dead column | strong |
+  | 5. Tier | 1, physics | Agrees: deterministic from the model | holds |
+  | 6. Families / search | n/a, tier 1 | Not a search heuristic. No threshold | n/a |
+  | 7. Record | the field itself | Written by both single-pattern runners (`refine.py:6628-6629`, `7609`, `8000`). A joint fit writes an empty list, as documented. One test, Le Bail with Biso only (`tests/test_refine_setting.py::test_a_row_set_to_refine_that_the_mode_fixes_is_recorded`). No Pawley, phase-scale or texture case is tested | holds, thin test |
+
+  What would change the verdict: a case where a mode-fixed column is not dead or degenerate (for example a Pawley stage where the phase scale still moves the residual).
+
+  #### rietx.schemas.results.StageResult.kept_by_setting (action, tier caller)
+
+  **weak.** The two sides are close. The setting's definition ("refined in every fit") supports keeping the row free. But the precedence between two caller inputs is the package's own choice. That choice was settled by Claude as D6 call 6 (one of six calls the WP marks "settled by Claude, for confirmation"), and the blind checker called it a lean. So the `caller` tier's second condition (the package chose nothing that moves the answer) is not met.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `results.py:1655-1664`: "a row set to refine is refined in every fit, and a plan's fix loses to the setting as its free loses to a fixed one" | When a stage's `turn_off` matches a row set `True`, the row stays free and the field lists it (`refine.py:5989-6001`). The closing stage replays every `turn_off`, so the row stays free there too | stated |
+  | 2. Kind | `ambiguity=1` | Both inputs are the caller's: the setting, and a `turn_off` in a plan the caller wrote. No preset uses `turn_off`, and `magnetic.py:2512` copies only the caller's. Picking which statement wins is a precedence choice. WP § D6 call 6: "The checker called this a lean: it reads 'refined in every fit' as 'in every stage'. Alternative: the plan's `turn_off` wins for that stage." A lean is not unanimity | disagree: kind 1 is not shown |
+  | 3. Case against | none given in the row | A competent refiner who writes a stage-level `turn_off` means "fix this here". That is a later and more specific statement. In GSAS-II's scripting a step's `clear` unsets a flag however it was set, and the last write wins (`docs/practice.md` § A stage that fixes a parameter, checked from source). D6 call 1 itself grounds `set_vary` on "the last edit wins in TOPAS, GSAS-II and FullProf". There is also a reporting asymmetry. `turn_on` against `False` records `blocked_by_hold` and emits `HOLD_BLOCKED_PLAN` (an info-level diagnostic). `turn_off` against `True` records a field and emits no code | real dissent from practice |
+  | 4. Case for | evidence: "the caller's setting outranks a plan's turn_off (WP-2341 clause 4, D6 call 6, checked blind 2026-12-07)" | The mirror case (a fix beats a plan's free) is Yue's ruling of 2026-12-05. A rule that symmetric is easy to state. A blind `decision-check` agent picked the same option. No measurement of the cost either way | moderate |
+  | 5. Tier | `caller` | Condition 1 holds. Only the caller writes `True`: this diff removes the package's `True` writers (`background/auto.py:185`, `strategy/magnetic.py:1149, 1194, 1579`, `supercell.py:1275`), and a grep of `src` found no other. Condition 2 fails: the precedence moves the answer (a row refines through a stage the caller's plan fixed it in), and it is the package's choice. Tier 3 with the D6 lean as its judgement ground fits better, or `caller` once Yue confirms D6 call 6 and the row cites that ruling | weak |
+  | 6. Families / search | n/a | No threshold | n/a |
+  | 7. Record | the field | Written by both single-pattern runners. Tests: `test_a_turn_off_does_not_fix_a_row_set_to_refine`, `test_a_package_hold_releases_a_row_set_to_refine_again`. No diagnostic | recorded |
+
+  What would change the verdict: Yue confirming D6 call 6 (then `caller` holds, with the ruling cited in the evidence), or the row re-tiered to 3 with that lean named.
+
+  #### HOLD_BLOCKED_PLAN (code, tier caller; evidence changed)
+
+  **weak.** Reporting is the right response and the level is right. But the new evidence, "opt-in … None by default", is incomplete. Default paths now write `vary=False` on the caller's behalf, and the code reports those fixes as the caller's.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `responds="nothing: the held paths stayed where the caller held them"` | It reports, once per fit, the fixed paths that a stage's `turn_on` matched. It moves no value | stated |
+  | 2. Kind | `ambiguity=1` | A report of what was done. Kind 1 | agrees |
+  | 3. Case against (against the caller tier) | none given | `False` has writers other than the caller on default paths. (a) The three calibration loaders (`instrument_profile.py:202, 832, 1570`), which the GUI routes call (`gui/imports.py:364`, `gui/session.py:5424`). After a loaded calibration, every fit with a preset that frees the zero or U-Y fires this code on those terms. (b) The TOF reader's incident-spectrum coefficients and a negative sig2 (`instrument_tof.py:602, 821`, not touched by this diff). (c) TOPAS-TOF's `difb` (`topas_tof.py:626`). The function's own docstring rests the code on "a hold is only ever deliberate, so the set here is the caller's own declarations and nothing else" (`refine.py:10082-10086`). That stays true only while no default path writes `False` | gap in the evidence |
+  | 4. Case for | evidence: "reports which turn_on glob met the caller's fix and moves no value" | The default is now `None`, and an unstamped old model reads as `None` (D3, the ruling that stamps each model with a schema version). So an ordinary fit stays silent. That is the discriminator WP-1310 lacked, and the new default gives it | strong |
+  | 5. Tier | `caller` | Defensible only if calling a loader whose documented contract is a frozen calibration counts as the caller asking for it by name (that loader contract is Q3, Yue's ruling of 2026-12-06 that a loaded calibration's terms are fixed). The row must say so, and `responds` should read "where the caller or a loaded calibration fixed them" | weak |
+  | 6. Families / search | n/a | No threshold | n/a |
+  | 7. Record | `StageResult.blocked_by_hold` | Yes. Tests: `test_a_fixed_row_survives_a_plan_that_frees_it`, plus the NAC tests at `test_refine_setting.py:540-591` | recorded |
+
+  What would change the verdict: evidence naming the loaders (Q3) and the TOF reader's writers as `False` sources, or those writers moved to `None`.
+
+  #### rietx.schemas.results.StageResult.blocked_by_hold (action, tier caller; evidence changed)
+
+  **weak.** Same finding as `HOLD_BLOCKED_PLAN`, plus one writer that is older than this change.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | evidence: "the caller's fix outranks a plan glob (WP-1435, WP-2341)" | A row with `Entry.held` set, unlocked and untied, that a stage's `turn_on` matched and did not free (`refine.py:5959-5963`) | stated |
+  | 2. Kind | `ambiguity=1` | Kind 1: a fix by the user is never freed later (Yue, 2026-12-05) | agrees |
+  | 3. Case against (against the caller tier) | none given | The `False` writers listed under `HOLD_BLOCKED_PLAN`. Also the floating-origin hold, a package hold on a default path (`Phase.floating_origin`, WP-1912), which also sets `Entry.held` and lands in this field (`refine.py:10088-10091`). That one predates this change, but the rewritten evidence still omits it | gap |
+  | 4. Case for | as above | Strong for the caller's own `False`, which the 2026-12-05 ruling covers | strong |
+  | 5. Tier | `caller` | Weak for the reasons above | weak |
+  | 6. Families / search | n/a | n/a | n/a |
+  | 7. Record | the field; feeds `HOLD_BLOCKED_PLAN` | Yes | recorded |
+
+  What would change the verdict: evidence that names every `False` writer and the floating-origin hold.
+
+  #### rietx.schemas.instrument.ProfileTCHZ:u, :v, :w, :x, :y (default rows; stored `vary` False → None)
+
+  One section for the five seats, since the change and its grounds are identical for each. **holds.** The case for the change is stronger. `None` reproduces what `fit()` always did with these terms. Keeping `False` under its new meaning would have fixed an uncalibrated width at its seed on every fit.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | dispatch: "their stored `vary` moves False -> None (the schema default is now None; value, bounds and approval unchanged)" | An uncalibrated U-Y is left to the plan. Before, `fit()` wiped every flag and the plan freed by stage, so `fit()` behaves the same. `run_stage` behaves the same too: a `False` flag and `None` both leave the row fixed until a stage frees it | stated |
+  | 2. Kind | `ambiguity=1` | Kind 1 for the setting: an uncalibrated width must refine | agrees |
+  | 3. Case against | none given | Keeping `False` would mean "fixed through every plan", so the default plan would refine no width. I found no competent refiner who leaves an uncalibrated profile fixed. TOPAS fixes a bare number by default, but it has no plan, so it does not bear on a plan-driven default. none found | none found |
+  | 4. Case for | none given beyond the dispatch | `None` is the only value that moves no number (release note `wp2341.code-to-check.md:1-4`) | strong |
+  | 5. Tier | 3, `approved` 2026-10-21 / 2026-10-23, unchanged | Those approvals covered the seed and the bounds. The `vary` element's meaning changed completely: `False` was a no-op for `fit()` then, and would be a fix now. `_audit.py`'s docstring says a changed value "reopens the row's audit", but the row keeps its old approval date and adds no note | holds; re-approval or a note owed |
+  | 6. Families / search | n/a | The seed rows' evidence is unchanged | n/a |
+  | 7. Record | none given | `parameters()` carries each row's setting in `vary` and the reason a row is fixed in `held_because`. No action fires | adequate |
+
+  What would change the verdict: a preset that does not free a width a fit needs, which would make `None` a silent fix in practice.
+
+  #### rietx.schemas.instrument.Source:polarization (default row, ambiguity 3; stored `vary` False → None)
+
+  **holds.** The case for the change is stronger. No preset frees K (the polarisation fraction), so it stays at its assumed 0.5 as the grounds say. `False` would instead make a caller's broad glob report it as the caller's own fix.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | grounds: "0.5 stays the held start and the result records it as assumed (B9, ruled 2026-10-19)" | K is left to the plan. `PARAMETER_FAMILY_ORDER` lists polarisation as "freed by no preset" (`staged.py:1378`), and a grep of `strategy/` finds no glob that matches it | stated |
+  | 2. Kind | `ambiguity=3` | Kind 3: K is a fact about the instrument, outside the pattern | agrees |
+  | 3. Case against | none given | A refiner might want K never freed even by a broad `instrument.*` glob, since a wrong K moved Biso by 12σ at nearly unchanged Rwp (WP-1311). But such a glob freed K before this change as well, so nothing regresses | weak against |
+  | 4. Case for | as grounds | `None` keeps "held unless a stage names it". `False` would misattribute the fix to the caller in `HOLD_BLOCKED_PLAN` | strong |
+  | 5. Tier | 3, approved 2026-10-19 | As for the TCHZ seats, the approval predates the new meaning of `vary` | holds; note owed |
+  | 6. Families / search | n/a | n/a | n/a |
+  | 7. Record | "recorded as assumed in WP-2015" | Unchanged | holds |
+
+  What would change the verdict: a preset that frees `instrument.polarization`.
+
+  #### Refusal of a row set True that no stage frees (`refine._refuse_unhonoured_settings`; not a table row)
+
+  **holds.** The case for acting (refusing) is stronger. It carries a ruling and a measurement, and it is a refusal before any work, not an automatic action.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | WP § Tier of each rule: "a refusal before any work, Rule 4's form for a request the call cannot honour. No automatic action, so no `_audit` row for a placement" | It raises `ValueError` naming up to 10 rows and two fixes: a plan that frees them, or `set_vary(paths, None)` (`refine.py:6869-6883`). It also refuses a wavelength set `True` beside a free cell (`refine.py:6846-6863`) | stated |
+  | 2. Kind | refusal (Rule 4) | It decides nothing, so no kind applies. The wavelength half is kind-1 physics: d = λ/(2 sin θ) fixes only the product | agrees |
+  | 3. Case against | WP § D1: "Stage one, as TOPAS and GSAS-II refine everything flagged at once" | A TOPAS or GSAS-II user who sets flags expects them refined, and the refusal costs that user a rerun. The release note counts 33 `vary=True` lines in docs and examples and 315 in tests that now raise | real cost, loud |
+  | 4. Case for | WP § Measurements, `late_join.py`: "stage one … 3 wrong … status converged, no error-level diagnostic"; "last stage … 2 wrong" (of 18 rough starts, four families, development data) | Every join rule tried returned a wrong answer reading "converged" on some starts. D1 ruled by Yue 2026-12-07 ("they should make a new plan rather than us assuming for them") | strong |
+  | 5. Tier | none (no table row) | Agrees: no automatic action. Mode-fixed rows are exempt, consistent with `fixed_by_mode`. Unchecked by me: whether a `True` written straight onto a model row that a symmetry tie outranks is dropped silently by `would_free` | holds |
+  | 6. Families / search | n/a | NAC tested under `mccusker_default`, `magnetic_width` and a custom plan (`test_refine_setting.py:594-609`); GUI path at `test_gui_server.py:2352` | verified |
+  | 7. Record | the raise | Before any work: `ref.history is None` is asserted | holds |
+
+  What would change the verdict: a silent drop of a `True` setting on a tied or locked row.
+
+  #### rietx.strategy.staged.PARAMETER_FAMILY_ORDER (published advice; not a table row)
+
+  **holds.** Advice that decides nothing has little to answer for, and its order is pinned to the presets by a test. One attribution is unverified.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `staged.py:1314-1317`: "published as advice … No code places a parameter from it" | Grep: read only by the docs generator (`docs/reference_pages.py:471`), the refusal's message text, two tests and the skill. Nothing acts on it | decides nothing |
+  | 2. Kind | advice (ruled "advice only", 2026-12-07) | n/a | agrees |
+  | 3. Case against | none given | The docstring attributes the order to McCusker et al. (1999). I did not check that paper's order. `docs/practice.md` § A stage that fixes a parameter records FullProf's manual advising "scale, then zero/background/cell, then positions, then profile" (positions before profile). That is the reverse of places 4-5 against 8 here. RIETAN-FP's `NAUTO` example and GSAS-II's scripting recipe agree with rietx. The page could say that practice differs | minor |
+  | 4. Case for | test docstring: "The order is quoted from the presets, so the presets are its check" | `test_every_family_a_preset_frees_is_in_the_order_and_in_its_place` and the partition test against `PARAMETER_HELP` hold it to the presets. The 11 families no preset frees get `None`, and no rank is invented for them | strong |
+  | 5. Tier | n/a | The table cannot see it: the numbers sit inside dataclasses, which `_audit.py`'s docstring lists as invisible to the walk. Not needed, since it decides nothing | n/a |
+  | 6. Families / search | n/a | n/a | n/a |
+  | 7. Record | n/a | n/a | n/a |
+
+  What would change the verdict: any code that places a parameter from this list.
+
+  #### A plan's `turn_off` against a row set True, and Le Bail/Pawley against a row set True (flagged behaviour)
+
+  **weak.** This is the behaviour behind the two new fields. The mode half holds, as `fixed_by_mode` above. The `turn_off` half is weak, as `kept_by_setting` above: the precedence is Claude's D6 call 6, a lean that GSAS-II's last-write-wins scripting dissents from, and only a field records it, with no diagnostic. A `turn_on` against `False`, by contrast, gets the `HOLD_BLOCKED_PLAN` code.
+
+  What would change the verdict: Yue confirming D6 call 6.
+
+  #### Readers write None; calibration loaders write False on calibration terms (flagged behaviour)
+
+  **weak.** Both decisions stand: the readers' `None` until part B's task B2, and Q3's calibration fixed on load. But the change does not carry a test for the loader half, and two TOF reader sites still write `False` that this change does not name.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | release note: "A project read from TOPAS, GSAS, GSAS-II or FullProf leaves every parameter to the plan"; "`load_instrument_profile`, `read_gsas_prm` and `read_gsas2_instprm` fix the calibration terms … displacement and transparency arrive `None`" | Readers: flags parsed and dropped onto `None`. They are still on `ProjectModel.stated` (`registry.py:159`). The recipe reader calls `leave_to_plan` after `_read_plan` (`recipe.py:334-337`), so its flags reach the fit through its plan. Loaders: `_calibration_parameters` (`instrument_profile.py:207-218`) also fixes polarisation (line 223), which the release note's list omits | stated, one omission |
+  | 2. Kind | Q3 ruled; D2 ruled faithful (task B2) | Readers: `None` reproduces what `fit()` did before, as an interim step. Loaders: kind 1 by Yue's ruling | agrees |
+  | 3. Case against | WP § Practice | Loaders: TOPAS delivers a calibration "as the file was written", and MAUD's wizard re-frees (`practice.md` § Fixed parameters, checked from source and manuals there). Readers: D2 rules faithful, so shipping part A alone ships readers that drop the file's flags until B2. The release note says so | dissenters exist; ruled |
+  | 4. Case for | Q3: "Clearly, we should hold them on load. Otherwise, why would we even do a calibration?" | GSAS-II clears every flag on load (`GSASIIfiles.py:531`), and FullProf's IRF carries no codewords (`practice.md`, checked) | strong |
+  | 5. Tier | ruled; tier-2 practice | Loaders: holds. Not seen by the table | holds |
+  | 6. Verification | WP task B1: "Test on NAC with a loaded profile" (still open) | No test in this diff pins the loader split. `tests/test_v02_core.py:329` `assert not frozen.profile.w.vary` passes for `None` too. No test asserts displacement arrives `None` or that the default plan leaves the calibration fixed. The WP's inventory said A4 would write `None` at `io/instrument_tof.py:575, 794`. Those sites (now 602 and 821: incident-spectrum coefficients, a negative sig2) still write `False`, and they now hold through every plan. Neither the release note nor this item names them | gap |
+  | 7. Record | `parameters().held_because`: "fixed by its refine setting (vary=False)" | Yes, plus `HOLD_BLOCKED_PLAN` when a plan's `turn_on` meets them | recorded |
+
+  What would change the verdict: a test pinning the loaders' `False` and `None` split through a default-plan fit, and the TOF reader's two `False` sites either set to `None` or named in the release note.
+
+  - **Gotchas.** Part A changes a default and a stored format, so PR #2129 goes to Yue, not
+    to a shift's merge. A magnetic moment's modulus and angles share one setting, so a
+    moment's direction cannot be fixed with its magnitude refined; the TOPAS-reader test
+    `test_one_moment_name_is_one_moment_parameter` is a strict xfail, `magnetic._fit` moved
+    from a hold to a pin, and the LaMnO3 fixture leaves its moment to the plan: that is
+    Mike's call (magnetic path). The GUI's "fix" action now writes a permanent `False`
+    (part C). The shared matplotlib font cache broke between 21:33 and 22:10 UTC on
+    2026-12-09; runs in that window are not quotable, and later runs used a private
+    `MPLCONFIGDIR`. PR #2152 (WP-2365, open) rewrites `io/instrument_profile._iter_parameters`
+    to walk every instrument `Parameter` but the background; this branch's
+    `_calibration_parameters` wraps it, so whichever merges second meets a small textual
+    conflict and keeps both (its body says the same). Two B2 looks: the FullProf magnetic
+    read message still says "whole moment free" while the reader writes `None`; the
+    TOPAS-TOF reader leaves an unstated DIFB `False`.
+  - **Not done.** The full suite has not run on part A's final tree (Acceptance asks for it
+    once); the nightly runs it after merge. Parts B and C.
+  - **Next.** Yue reviews #2129 and rules the two calls above (the GUI untick, the unstamped
+    dict); Mike rules the moment's one setting. Then part B, starting with B2 (readers write
+    the file's flags and record where each came from), since B3, B6 and the reader tests'
+    xfails wait on it. D4(b) and D5 still gate part C.
 
 - **2026-12-09 (part A begun: A1-A3, ghostshift runner)** — Part A now has its map and its
   size. Every place the package writes or reads a refine flag is listed in § Inventory, with

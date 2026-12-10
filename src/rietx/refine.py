@@ -141,6 +141,7 @@ from .optimize.statistics import (
 )
 from .params.multi import _unscoped
 from .params.vector import (
+    _ROTATION_PATH,
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
@@ -449,7 +450,8 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
-                   blocked, reach, owned, origin, carried, path: str | None = None,
+                   blocked, reach, owned, origin, carried, setting: bool | None,
+                   path: str | None = None,
                    lo: float | None = None, hi: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
 
@@ -461,9 +463,14 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     first call rather than reading as an empty answer.  The keywords are what a
     joint fit respells: ``path``, ``tie`` (its sources under the joint result's
     paths), and ``lo``/``hi`` (a shared row's intersected window).
+
+    ``vary`` is the row's refine setting (``ParameterTable.setting``,
+    WP-2341), and ``free`` is the entry's own ``vary``: whether the row is free
+    in the working table now (D4(a)).
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
+        vary=setting, free=e.vary,
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
         tie=tie, esd=esd,
@@ -545,6 +552,10 @@ class _StageHold:
     #: ``StageResult.fixed`` (WP-2208), riding here for the same reason: the
     #: paths the stage's ``turn_off`` fixed, decided before the solve
     fixed: list[str] = dataclasses.field(default_factory=list)
+    #: ``StageResult.kept_by_setting`` and ``.fixed_by_mode`` (WP-2341),
+    #: riding here for the same reason: decided before the solve
+    kept_by_setting: list[str] = dataclasses.field(default_factory=list)
+    fixed_by_mode: list[str] = dataclasses.field(default_factory=list)
     #: ``StageResult.seeded`` (WP-1930), riding here for the same reason:
     #: decided before the solve, and unrecoverable after it, when the seeded
     #: row has moved.  ``Stage.seed``'s rows and ``Stage.strain_seed``'s.
@@ -2626,6 +2637,31 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     return out
 
 
+def _refuse_part_of_a_rotation(targets: list[str], table: ParameterTable) -> None:
+    """Refuse a setting that names some of a rigid body's turn directions only.
+
+    The rotation rows share one setting, ``RigidBody.rotation_vary``
+    (WP-2341), so a setting written on one direction lands on all of them.  A
+    request the call cannot honour raises before any work (DESIGN-RULES Rule
+    4), naming the glob that covers the whole rotation.  A plan's ``turn_on``
+    can still free one direction alone, since a stage is not a setting.
+    """
+    rows: dict[str, list[str]] = {}
+    for e in table.entries:
+        if m := _ROTATION_PATH.match(e.path):
+            rows.setdefault(f"phases.{m['ip']}.rigid_bodies.{m['b']}", []).append(e.path)
+    named = set(targets)
+    for body, paths in rows.items():
+        hit = [p for p in paths if p in named]
+        if hit and len(hit) < len(paths):
+            raise ValueError(
+                f"{hit[0]!r} is one turn direction of rigid body {body!r}, and "
+                "the body's rotation carries one refine setting "
+                "(RigidBody.rotation_vary) for all its directions; set it with "
+                f"{body + '.rotation.*'!r}.  A stage's turn_on can free one "
+                "direction alone")
+
+
 def _lift_user_holds(tables, paths: set[str]) -> list:
     """Clear the user hold (WP-1435) on each entry of ``tables`` at ``paths``,
     returning the entries cleared, for the support test's measurement alone.
@@ -3134,6 +3170,9 @@ class Refinement:
         #: starting intervals of their own, and so does every package fit
         #: built without one (``strategy.magnetic._fit``).
         self._auto_intervals = True
+        #: the rows a package trial holds fixed, each on its own (WP-2341,
+        #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
+        self._pins: tuple[str, ...] = ()
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3181,14 +3220,10 @@ class Refinement:
         #: into the change that routes a forward model would make two things
         #: reviewable as one.  It is written down here instead.
         self._two_theta_limits: tuple[float, float] | None = None
+        #: what the last stage left free: the plan's state between fits
+        #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
+        #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
-        #: whether ``_free_paths`` is a declaration.  Until something declares a
-        #: free set (``set_vary``, a hold or tie edit, a stage) the models' own
-        #: ``vary`` flags are the caller's declaration; afterwards the list is,
-        #: **including when it is empty**.  Read from the list alone, holding
-        #: the last free path would hand the decision back to the model flags
-        #: and resurrect every parameter the caller had just fixed.
-        self._free_set_declared = False
         #: paths the *last* stage held because the data could not see their
         #: phase (WP-1301).  Carried between stages rather than lifted at the
         #: end of one, because the free set a stage ends with is the set its
@@ -3220,20 +3255,6 @@ class Refinement:
         #: what ``TieSpec.user`` is answered from, so a row names whose tie is
         #: *in force* on it rather than whose was asked for
         self._applied_ties: set[str] = set()
-        #: caller-declared holds (WP-1435), the paths that do not move whatever
-        #: a plan asks for.  The one authority, on ``_ties``' model and for its
-        #: reason: ``vary`` cannot carry the declaration, because a plan
-        #: *replaces* the vary flags rather than continuing them (WP-1208), so
-        #: a pinned certified cell was refined anyway and the model went on
-        #: reading ``vary=False`` (issue #211).
-        #:
-        #: Distinct from :attr:`_held` above, which is WP-1301's and nearly
-        #: shares this name.  That one is the *package's* reading of what this
-        #: stage's data can see, and it is lifted at the start of the next
-        #: stage.  This one is the *caller's* declaration, and only ``unhold``
-        #: lifts it.  They never overlap: ``_hold_unsupported_phases`` holds
-        #: free paths, and a path in here is never free.
-        self._user_holds: set[str] = set()
         #: what :meth:`fit` last ran, for :meth:`summary` alone — nothing
         #: computes from these, only prints them back (WP-1302)
         self._last_plan: RefinementPlan | None = None
@@ -3389,13 +3410,11 @@ class Refinement:
             instrument=self.instrument.model_copy(deep=True),
             mode=self._mode,
             free_paths=list(self._free_paths),
-            free_declared=self._free_set_declared,
             two_theta_limits=self._two_theta_limits,
             reflections=_extract_reflections(model or self._model),
             ties={p: s.model_copy(deep=True) for p, s in self._ties.items()},
             variables={n: v.model_copy(deep=True)
                        for n, v in self._variables.items()},
-            holds=sorted(self._user_holds),
         )
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
@@ -3478,7 +3497,7 @@ class Refinement:
         named in a warning (#1264).  Without it a hold on the atom after a
         removed one held its neighbour.
         """
-        if "_user_holds" not in self.__dict__:
+        if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
             self._renumber_atoms(moves)
@@ -3486,10 +3505,9 @@ class Refinement:
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
             site_moves = {p: m for p, m in moves.items() if site_of(p) == site}
-            holds, ties, free, notes = carry_constraints(
-                site_moves, holds=sorted(self._user_holds), ties=self._ties,
+            _, ties, free, notes = carry_constraints(
+                site_moves, holds=[], ties=self._ties,
                 free_paths=self._free_paths)
-            self._user_holds = set(holds)
             self._ties = ties
             self._free_paths = free
             self._held = [new for p in self._held
@@ -3526,14 +3544,6 @@ class Refinement:
         free path is the plan's to re-declare and goes without one.
         """
         dropped: list[str] = []
-        holds: list[str] = []
-        for p in sorted(self._user_holds):
-            new = moves.renumber(p)
-            if new is None:
-                dropped.append(f"the hold on {p}")
-            else:
-                holds.append(new)
-        self._user_holds = set(holds)
         self._free_paths = list(dict.fromkeys(
             new for p in self._free_paths if (new := moves.renumber(p))))
         self._held = [new for p in self._held if (new := moves.renumber(p))]
@@ -3561,26 +3571,23 @@ class Refinement:
     def _restore_state(self, state: RefinementState) -> None:
         """Make ``state`` the working state; ``checkout`` and keep-best share it.
 
-        Whether its free set is a declaration (``_free_set_declared``) is the
-        state's own ``free_declared``; a non-empty set always is one, which is
-        what a document written before the field meant.
+        The refine settings ride on the models.  A state written before they
+        did kept the caller's holds in ``holds`` instead, and each is read here
+        as a ``False`` setting (WP-2341, D3).
         """
         self.structure = state.structure.model_copy(deep=True)
         self.instrument = state.instrument.model_copy(deep=True)
         self._mode = state.mode
         self._two_theta_limits = state.two_theta_limits
         self._free_paths = list(state.free_paths)
-        self._free_set_declared = bool(state.free_paths) or state.free_declared
         # the node's free set is the declared one (``_record_free_paths``), so
         # a checkout starts with no hold and the next stage takes its own
         self._held = []
         self._ties = {p: s.model_copy(deep=True) for p, s in state.ties.items()}
         self._variables = {n: v.model_copy(deep=True)
                            for n, v in state.variables.items()}
-        # unlike ``_held`` above, a user hold is restored: it is a declaration
-        # the node recorded, and a checkout that dropped it would hand back a
-        # state whose pin had quietly expired (WP-1435)
-        self._user_holds = set(state.holds)
+        if state.holds:
+            self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
         self._merge_twins()
         self._invalidate_fit()
@@ -3625,19 +3632,54 @@ class Refinement:
         ref._auto_intervals = False
         return ref
 
+    def _pin(self, paths: Iterable[str]) -> None:
+        """Hold each of ``paths`` fixed on this trial, and nothing beside it.
+
+        For a tree :meth:`_trial` built (WP-2341, A9).  A trial pins a row it
+        scans or sets at a null, and :meth:`set_vary` would write the setting
+        on the models, where a moment's modulus shares it with its angles and
+        one turn direction of a rigid body with the other two.  A pin is the
+        table's per-row hold (``ParameterTable.set_held``), applied on every
+        build, so a stage's ``turn_on`` and a setting of ``True`` both leave
+        the row where the trial put it.  Literal table paths.  A pin is the
+        trial's alone: a tree built from this one (``_trial``, ``branch``)
+        starts with none, since what it is for decides what it holds.
+        """
+        new = [p for p in paths if p not in self._pins]
+        self._pins = (*self._pins, *new)
+        pinned = set(self._pins)
+        self._free_paths = [p for p in self._free_paths if p not in pinned]
+
+    def _apply_pins(self, table: ParameterTable) -> None:
+        """Mark this trial's pinned rows held on ``table`` (:meth:`_pin`)."""
+        if getattr(self, "_pins", ()):
+            table.set_held(self._pins, True)
+
+    def _refuse_fixed_scan(self, paths: Iterable[str], what: str) -> None:
+        """Refuse a trial asked to move a row the caller fixed (WP-2341, A9).
+
+        A trial honours the settings it copied, so it cannot scan, free or
+        swap a row set ``False``: its answer would describe a model the
+        caller ruled out.  ``ValueError`` naming the first such row and
+        :meth:`set_vary`, before any refit.
+        """
+        table = self._working_table()
+        for path in paths:
+            if table.held_by_setting(path):
+                raise ValueError(
+                    f"{path!r} is fixed by its refine setting (vary=False), so "
+                    f"{what} cannot move it.  ref.set_vary({path!r}, None) "
+                    "returns it to the plan, and ref.set_vary(path, True) "
+                    "refines it; fit again before asking.")
+
     def _carry_into(self, ref: "Refinement") -> None:
         """Copy this working tree's declarations onto a fresh ``ref``."""
         ref._mode = self._mode
         ref._two_theta_limits = self._two_theta_limits
         ref._free_paths = list(self._free_paths)
-        ref._free_set_declared = self._free_set_declared
         ref._ties = {p: s.model_copy(deep=True) for p, s in self._ties.items()}
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
-        # a rival strategy inherits the caller's declarations, as it inherits
-        # the ties: a branch is a second working tree, and a hold the branch
-        # dropped would make the two rivals answer different questions
-        ref._user_holds = set(self._user_holds)
         ref._pending_reflections = [r.model_copy(deep=True) for r in self._pending_reflections]
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
@@ -3757,18 +3799,6 @@ class Refinement:
         self._declare_variables(table)
         applied = self._apply_ties(table)
         self._ties = {p: s for p, s in self._ties.items() if p in applied}
-        # The holds are reconciled here too, and the outcome is the opposite
-        # one: a tie that stopped applying is *dropped*, because the model it
-        # described is gone and a stale affine relation would silently
-        # reimpose itself.  A hold that stopped applying is **kept**.  It
-        # forbids rather than describes, so there is nothing in it to go
-        # stale, and dropping it at an edit would be the one way a
-        # declaration could lapse without anybody saying so.  The warning
-        # ``_apply_holds`` gives is the saying-so.  A hold on an atom the edit
-        # removed is the one exception, and only where another atom took its
-        # number: kept, it would hold that atom, so the carry above drops it
-        # with its own warning (#1264).
-        self._apply_holds(table)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
             self._twin_findings.extend(merged)
@@ -3830,18 +3860,37 @@ class Refinement:
     def _working_table(self) -> ParameterTable:
         """The table describing the current working state.
 
-        After a stage there is a recorded free set to restore; before the first
-        one there is not, and the models' own ``vary`` flags are what the caller
-        set — so a fresh table (which reads them) is the honest answer rather
-        than an all-fixed one.
+        What the last stage left free (``_free_paths``, the plan's state), with
+        every row the models set ``True`` freed on top and every row set
+        ``False`` held (WP-2341).  Before the first stage the plan has freed
+        nothing, so the settings alone decide.
         """
-        if self._free_paths or self._free_set_declared:
-            return self._prepare_table(restore=True)
+        return self._prepare_table(restore=True)
+
+    def _settle_old_holds(self, holds: list[str]) -> None:
+        """Write a state's old hold register onto the models as ``False`` settings.
+
+        A state written before the refine setting rode on the models kept the
+        caller's holds in ``RefinementState.holds`` (WP-1435), and nothing
+        writes that field now (WP-2341, D3).  A held path the models no longer
+        have holds nothing, and is named in one warning, as the register's
+        re-declaration did.
+        """
         table = ParameterTable(self.structure, self.instrument)
         self._declare_variables(table)
-        self._apply_ties(table)
-        self._apply_holds(table)
-        return table
+        known = {e.path for e in table.entries}
+        ties = set(self._ties)
+        rows = [p for p in holds if p in known and table.takes_setting(p, ties)]
+        table.write_setting(self.structure, self.instrument,
+                            [p for p in rows if not is_variable_path(p)], False)
+        for p in rows:
+            if is_variable_path(p):
+                self._variables[p[len(VAR_PREFIX):]].vary = False
+        if missing := sorted(p for p in holds if p not in known):
+            warnings.warn(
+                f"{len(missing)} held path(s) of this state are not in its model "
+                f"and so hold nothing: {missing[:5]}{'…' if len(missing) > 5 else ''}.",
+                UserWarning, stacklevel=4)
 
     def __str__(self) -> str:
         """What this refinement holds, read off its fields: phases, mode, the
@@ -3897,7 +3946,8 @@ class Refinement:
                     if e.tie is not None else None),
             esd=esd.get(e.path), mode=phase_modes(self.structure, mode),
             blocked=blocked, reach=reach,
-            owned=owned, origin=origin, carried=carried) for e in table.entries]
+            owned=owned, origin=origin, carried=carried,
+            setting=table.setting(e.path)) for e in table.entries]
         return self._formula_rows(table, rows)
 
     def _formula_rows(self, table: ParameterTable,
@@ -3930,19 +3980,42 @@ class Refinement:
         return [r.model_copy(update={"tie": over[r.path], "locked": False})
                 if r.path in over else r for r in rows]
 
-    def set_vary(self, path_globs: list[str] | str, vary: bool = True) -> list[str]:
-        """Free (or hold) every parameter matching ``path_globs``.
+    def set_vary(self, path_globs: list[str] | str,
+                 vary: bool | None = True) -> list[str]:
+        """Write the refine setting of every parameter matching ``path_globs``.
+
+        ``vary`` is the setting (WP-2341): ``True`` refines the row in every
+        fit, ``False`` fixes it, and ``None`` leaves it to the plan.  It is
+        written on the models (``Parameter.vary``), so a checkout, a saved
+        project and a trial copy carry it.  A later call replaces an earlier
+        one, for a pattern and a literal path alike, with no warning.
 
         Dot-path globs with fnmatch semantics, exactly as a stage's ``turn_on``
-        (``"phases.*.cell.*"``).  Returns the paths actually changed, and
-        records a ``set_vary`` history node — freeing a parameter is a
-        refinement move, so it belongs in the log beside the stages.
+        (``"phases.*.cell.*"``).  Returns every path whose setting or free
+        state the call changed, in table order, and records a ``set_vary``
+        history node (``NodeAction.turn_on``, ``.turn_off`` and ``.unset`` for
+        ``True``, ``False`` and ``None``).
 
-        Delegates to :meth:`ParameterTable.set_vary`, which is where the rules
-        live: a locked or tied entry never matches, however broad the glob.
-        Paths this mode force-fixes (see :func:`mode_fixed_path`) can be freed
-        here but are dropped again when a stage runs, and
-        :meth:`parameters` reports them as ``mode_fixed``.
+        Rows with no ``Parameter`` of their own take the setting where it lives.
+        A coordinate, ADP or Stephens DOF writes through to the x, y, z, U^ij or
+        S_HKL it moves, one DOF at a time, so fixing one DOF does not fix the
+        site; where two DOFs share a source the return names both.  Those
+        sources take a setting by name although the package ties them to their
+        DOFs, since that tie is a reparameterisation.  A moment DOF writes its
+        three components, a rigid body's rotation rows its ``rotation_vary``
+        (one setting for all its directions, so a call naming some of them is
+        refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
+        declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
+        caller's :meth:`tie`, and a locked row, take no setting: a pattern skips
+        them and a literal warns, naming what would free it.
+
+        What the setting does in a fit is the plan's business: a stage's
+        ``turn_on`` frees only rows left to the plan, a row set ``True`` must be
+        freed by some stage of the plan, and the intensity mode's fixes, the
+        floating-origin hold and the package's own holds outrank the setting
+        (:meth:`parameters` names which rule decided each row).  Between fits
+        the free state is the plan's: ``True`` frees the row now and ``False``
+        fixes it now, while ``None`` leaves the row as the last stage left it.
 
         The node is recorded only once the history tree exists — it is created
         on the first ``fit``/``run_stage``, because a tree is pinned to its
@@ -3950,66 +4023,83 @@ class Refinement:
         working state changes either way.
 
         A literal path the model lacks **raises** ``ValueError`` naming the
-        nearest real path, as :meth:`hold`, :meth:`tie`, :meth:`untie` and
-        :meth:`set_values` do (WP-1951).  Every literal is checked before
-        anything is applied, so a list with one typo leaves the model and the
-        history as they were.  An agent reads an exception every time, where a
-        warning can scroll past or show once per call site.  A pattern that
-        matches no parameter **warns** (WP-2303), naming the pattern.  A
-        pattern whose matches were declined or already as asked stays silent.
-        A stage's ``turn_on`` does not come through this verb, so a plan's
-        glob reaching a component the model does not declare stays silent
-        (WP-1414).
+        nearest real path, as :meth:`tie`, :meth:`untie` and :meth:`set_values`
+        do (WP-1951).  Every literal is checked before anything is applied, so
+        a list with one typo leaves the model and the history as they were.  A
+        literal the floating-origin hold owns (``Phase.floating_origin``) is
+        refused when set ``True``.  A pattern that matches no parameter
+        **warns** (WP-2303), naming the pattern; one whose matches were declined
+        or already as asked stays silent.  A stage's ``turn_on`` does not come
+        through this verb, so a plan's glob reaching a component the model does
+        not declare stays silent (WP-1414).
 
-        A request that changes nothing it named also **warns** (issue #896), with
-        the text a stage's ``STAGE_PATH_UNKNOWN`` and ``STAGE_PATH_NOT_FREE``
-        give: a pattern under a retired spelling that matches nothing, with its
-        current one, and, when freeing, a phase literal or a glob naming one
-        site (``phases.0.atoms.0.dof.*``) that the model declines.  A warning
-        rather than a refusal, because a declined row exists and a retired
-        pattern is a pattern, so the return value already says what changed.
+        A request that changes nothing it named also **warns** (issue #896),
+        with the text a stage's ``STAGE_PATH_UNKNOWN`` and
+        ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
+        matches nothing, with its current one, and, when setting ``True``, a
+        phase literal or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        that the model declines.
         """
+        if not isinstance(vary, (bool, type(None))):
+            raise ValueError(
+                f"set_vary takes vary=True (refine in every fit), False (fixed) "
+                f"or None (left to the plan), not {vary!r}")
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
+        hits, findings = self._write_vary(globs, vary)
+        for message in findings:
+            warnings.warn(message, UserWarning, stacklevel=2)
+        return hits
+
+    def _write_vary(self, globs: list[str], vary: bool | None, *,
+                    record_unchanged: bool = True
+                    ) -> tuple[list[str], list[str]]:
+        """:meth:`set_vary`'s work, its warnings returned rather than given.
+
+        :meth:`hold` words its own, so it takes them back instead, and passes
+        ``record_unchanged=False``: a hold that changed nothing records no node.
+        """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
-        if vary:
-            # A literal path is a claim about one parameter, and a held one
-            # contradicts a declaration this same caller made, so it is
-            # refused with the verb that resolves it.  A *pattern* is a sweep
-            # and its held rows are skipped in silence — the treatment a
-            # symmetry-fixed cell angle gets, for the reason
-            # ``ParameterTable.set_vary`` gives: turning a broad glob into an
-            # error is worse than declining one row of it.
-            #
-            # Only where the hold is the reason that *bites*, which is the
-            # filter ``StageResult.blocked_by_hold`` uses and the order
-            # ``ParameterRow.held_because`` reports in.  A broad
-            # ``hold("phases.*.cell.*")`` marks the symmetry-tied and locked
-            # rows too, and on those the message below would be false advice:
-            # ``unhold`` gives them back no freer than they were, so they keep
-            # ``set_vary``'s older answer of declining in silence.
-            #
-            # Who holds it is the table's answer (``held_by``), so the table's
-            # own floating-origin hold is refused exactly as the caller's is.
+        user_ties = set(self._applied_ties)
+        if vary is True:
+            # the floating-origin hold is the table's, from the phase's own
+            # declaration, and outranks a setting (clause 7); a literal naming
+            # its row is refused with the verb that withdraws it
             by_path = {e.path: e for e in table.entries}
-            blocked = [g for g in globs
-                       if is_literal_path(g) and g in by_path
-                       and by_path[g].tie is None and not by_path[g].locked
-                       and table.held_by(g) is not None]
-            if blocked and table.held_by(blocked[0]) == "origin":
+            if origin := [g for g in globs
+                          if is_literal_path(g) and g in by_path
+                          and by_path[g].tie is None and not by_path[g].locked
+                          and table.held_by(g) == "origin"]:
                 raise ValueError(
-                    f"{blocked[0]!r} is held to fix its phase's floating origin "
+                    f"{origin[0]!r} is held to fix its phase's floating origin "
                     "(Phase.floating_origin) and cannot be freed; unhold it "
                     "first if you mean to refine it, which withdraws that "
                     "phase's declaration")
-            if blocked:
-                raise ValueError(
-                    f"{blocked[0]!r} is held by this refinement and cannot be "
-                    "freed; unhold it first if you mean to refine it")
-        hits = table.set_vary(globs, vary)
+        matched = [e.path for e in table.entries
+                   if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
+        targets = [p for p in matched if table.takes_setting(p, user_ties)]
+        _refuse_part_of_a_rotation(targets, table)
+        before = {e.path: (table.setting(e.path), e.vary) for e in table.entries}
+        # all or nothing, so the refusal below leaves the models as it found them
+        missed = table.write_setting(self.structure, self.instrument,
+                                     [p for p in targets if not is_variable_path(p)],
+                                     vary, all_or_nothing=True)
+        if missed:  # a table path with no home on the models is a defect here
+            raise RuntimeError(f"set_vary found no model field for {missed[:5]}")
+        for path in targets:
+            if is_variable_path(path):
+                self._variables[path[len(VAR_PREFIX):]].vary = vary
+        new = self._working_table()
+        named = set(matched)
+        hits = [e.path for e in new.entries
+                if before.get(e.path) != (new.setting(e.path), e.vary)
+                and (e.path in named or (e.tie is None and not e.locked))]
         # warned once the call has committed, so a caller turning warnings
-        # into errors loses nothing the call did
-        findings = self._set_vary_findings(table, globs, vary)
+        # into errors loses nothing the call did; a tied source that took the
+        # setting is no longer a literal the model declines
+        tied = {e.path for e in table.entries if e.tie is not None}
+        findings = self._set_vary_findings(table, globs, vary,
+                                           accepted=tied.intersection(targets))
         # A carried hold (WP-1301) is lifted at the start of the next stage, so
         # a path the caller has just declared on must leave it: otherwise the
         # lift re-frees a parameter the caller explicitly fixed, and the
@@ -4017,19 +4107,24 @@ class Refinement:
         if self._held and hits:
             declared = set(hits)
             self._held = [p for p in self._held if p not in declared]
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
-        if self.history is not None:
+        # the plan's free set keeps what the last stage left free that is still
+        # free; a row set True is freed on top of it by every table build, so
+        # it is not written in here (clause 8: the state between fits is the
+        # plan's, and None returns a row to it)
+        free_now = set(new.free_paths)
+        self._free_paths = [p for p in self._free_paths if p in free_now]
+        # recorded even where nothing changed: the call is a move the caller
+        # made, and the history says so (a glob nobody matches included)
+        if self.history is not None and (hits or record_unchanged):
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
                 action=NodeAction(kind="set_vary",
-                                  turn_on=hits if vary else [],
-                                  turn_off=[] if vary else hits),
+                                  turn_on=hits if vary is True else [],
+                                  turn_off=hits if vary is False else [],
+                                  unset=hits if vary is None else []),
                 state=self.snapshot())
             self._head_id = node.id
-        for message in findings:
-            warnings.warn(message, UserWarning, stacklevel=2)
-        return hits
+        return hits, findings
 
     def _refuse_unknown_literals(self, globs, table: ParameterTable | None = None
                                  ) -> None:
@@ -4046,24 +4141,30 @@ class Refinement:
             raise _unknown_paths_error(unknown, known, self.instrument)
 
     def _set_vary_findings(self, table: ParameterTable, globs: list[str],
-                           vary: bool) -> list[str]:
+                           vary: bool | None, *,
+                           accepted: set[str] = frozenset()) -> list[str]:
         """What :meth:`set_vary` warns, one sentence pair per path it names.
 
         The stage's own builders asked of the call as if it were a stage, so
         the two surfaces cannot disagree about which requests are claims.
+        ``accepted`` are the rows that took the setting: a coordinate, U^ij or
+        S_HKL named literally is tied to its DOFs and still takes it, so it is
+        no literal the model declines.
         """
         known = [e.path for e in table.entries]
-        verb = "freed" if vary else "fixed"
+        verb = {True: "freed", False: "fixed", None: "left nothing to the plan"}[vary]
         out = []
         reported = table.unknown_paths(globs)
         for path in reported:
             hint = _path_hint(path, known, self.instrument)
-            out.append(f"set_vary {verb} nothing for {path!r}, which matches no "
+            what = (f"set_vary {verb} nothing for {path!r}" if vary is not None
+                    else f"set_vary {verb} for {path!r}")
+            out.append(f"{what}, which matches no "
                        "parameter of this model."
                        + (f" {hint[:1].upper()}{hint[1:]}" if hint else ""))
         answered = set(reported)
-        if vary:
-            request = [Stage("set_vary", globs)]
+        if vary is True:
+            request = [Stage("set_vary", [g for g in globs if g not in accepted])]
             subject = "a set_vary call"
             for d in (_fixed_literal_diagnostics(request, table, self._ties,
                                                  subject=subject)
@@ -4073,7 +4174,8 @@ class Refinement:
                 answered.update(d.where or ())
         # every other pattern naming nothing (WP-2303); a retired one and a
         # site glob were answered above in #896's words
-        out += _empty_match_findings(f"set_vary {verb}",
+        out += _empty_match_findings(
+            f"set_vary {verb}" if vary is not None else "set_vary returned to the plan",
                                      [g for g in globs if g not in answered],
                                      known)
         return out
@@ -4311,38 +4413,6 @@ class Refinement:
                 "tie.", UserWarning, stacklevel=3)
         return self._applied_ties
 
-    def _apply_holds(self, table: ParameterTable) -> None:
-        """Re-declare this refinement's holds on a freshly built table.
-
-        The counterpart of :meth:`_apply_ties`, and it runs **after** it, for
-        one reason: :meth:`ParameterTable.set_held` forces ``vary=False``, and
-        a path the space group has since tied is left alone by ``set_tie``
-        anyway, so the order only decides which reason a row reports first.
-
-        Every path in the register is marked, whether or not something else
-        already held it.  A hold on a locked or tied row changes nothing and
-        is not an error: the caller held a glob, the space group had taken
-        some of the rows, and ``held_because`` reports the structural reason
-        first because that is the one ``unhold`` cannot lift.
-
-        A path that has **vanished** is the case worth a word, and it is the
-        one :meth:`_apply_ties` warns about too.  The register keeps it, since
-        a removed phase can come back through a checkout and the caller's
-        declaration about it has not been withdrawn.  What is said out loud is
-        that the hold is not in force on *this* model, because a promise
-        nobody can keep is exactly what this WP exists to stop being silent.
-        """
-        if not self._user_holds:
-            return
-        marked = set(table.set_held(self._user_holds, True))
-        missing = sorted(self._user_holds - marked)
-        if missing:
-            warnings.warn(
-                f"{len(missing)} held path(s) are not in this model and so hold "
-                f"nothing here: {missing[:5]}{'…' if len(missing) > 5 else ''}. "
-                "The declaration is kept, in case a checkout restores them.",
-                UserWarning, stacklevel=3)
-
     def _tie_entry(self, table: ParameterTable, path: str, *, role: str):
         """The entry ``path`` names, refusing with the reason a tie cannot use it.
 
@@ -4408,7 +4478,7 @@ class Refinement:
                 "so tying it would reduce a parameter count that is already zero")
         return entry
 
-    def add_variable(self, name: str, value: float, *, vary: bool = False,
+    def add_variable(self, name: str, value: float, *, vary: bool | None = None,
                      min: float = -math.inf, max: float = math.inf,
                      unit: str | None = None) -> str:
         """Declare a named variable other parameters can follow.  Returns its path.
@@ -4457,16 +4527,9 @@ class Refinement:
         self._working_table().add_parameter(
             path, prm.value, vary=prm.vary, lo=prm.min, hi=prm.max,
             unit=prm.unit)
+        # a variable declared ``vary=True`` is freed by every table build, as a
+        # model row set True is (WP-2341), so the plan's free set is not edited
         self._variables[name] = prm
-        if prm.vary and (self._free_paths or self._free_set_declared):
-            # ``_free_paths`` is the *declared* free set, and once a stage has
-            # recorded one it is what ``_prepare_table`` restores — it clears
-            # every vary flag and replays that list.  A variable declared
-            # ``vary=True`` after the first stage would otherwise come back
-            # held, its own declaration silently overruled by a list written
-            # before it existed.  Appended, not inserted: entry order is what
-            # the restore replays and a variable is appended to the table too.
-            self._free_paths.append(path)
         self._commit_variable_edit(declared={name: prm}, removed=[])
         return path
 
@@ -4642,15 +4705,9 @@ class Refinement:
                     "read a model parameter tie it to that variable"
                     + (f"; {hint}" if hint else ""))
         before = {e.path: e.value for e in table.entries}
-        # a build declares the ties before the holds (``_working_table``), so a
-        # caller's hold on the target cannot refuse here what every rebuild
-        # accepts; a linear tie accepts a held target too
-        held = path in self._user_holds
-        if held:
-            table.set_held([path], False)
+        # a target the caller set False is accepted, since the formula outranks
+        # the setting (WP-2341, clause 7; ``ParameterTable.add_expression``)
         _add_formula(table, path, expr)
-        if held:
-            table.set_held([path], True)
         moved = [e for e in table.entries if e.value != before[e.path]
                  or e.path == path]
         for e in moved:
@@ -4777,44 +4834,29 @@ class Refinement:
     # caller-declared holds (WP-1435)
     # ------------------------------------------------------------------
     def hold(self, path_globs: list[str] | str) -> list[str]:
-        """Declare that these parameters do not move, whatever a plan asks.
+        """Fix these parameters: :meth:`set_vary` with ``False`` (WP-2341, D6).
 
-        Dot-path globs with fnmatch semantics, exactly as :meth:`set_vary` and
-        a stage's ``turn_on`` (``"phases.*.cell.*"``).  Returns the paths this
-        call **newly** held, sorted, and records a ``set_hold`` node carrying
-        them.  A second call over the same glob returns ``[]`` and records
-        nothing, having changed nothing.  An unknown literal path raises, and
-        a pattern matching no parameter warns, naming it (WP-2303): a misspelt
-        glob would otherwise hold nothing while the parameter refines.
+        Kept as a thin caller of the setting while the refine setting replaces
+        the hold register.  Returns the paths whose setting or free state the
+        call changed, sorted, and records the ``set_vary`` node; a second call
+        over the same glob returns ``[]`` and records nothing.  An unknown
+        literal path raises, and a pattern matching no parameter warns, naming
+        it (WP-2303).
 
-        **This is not ``set_vary(paths, False)``.**  A plan *replaces* the
-        vary flags rather than continuing them (WP-1208), so a stage whose
-        ``turn_on`` matches a pinned path frees it and refines it.  Before
-        this verb existed there was no way to say otherwise: the value moved
-        while the model still read ``vary=False``, and nothing reported which
-        declaration had won (issue #211).  A hold outranks the glob, and a
-        stage that matched one records it on ``StageResult.blocked_by_hold``
-        and raises ``HOLD_BLOCKED_PLAN``.
+        A fixed row stays fixed whatever a plan asks: a stage whose ``turn_on``
+        matches it records it on ``StageResult.blocked_by_hold``.  The case it
+        is for is calibrate-on-a-certified-standard::
 
-        The case it is for is calibrate-on-a-certified-standard.  Holding the
-        certificate's cell is what decorrelates the zero, the displacement and
-        the profile terms, so a plan that frees that cell leaves a calibration
-        that is worthless and looks clean::
-
-            ref.hold("phases.0.cell.*")
+            ref.hold("phases.0.cell.*")        # set_vary("phases.0.cell.*", False)
             ref.fit(data, plan="lab_calibrate")
 
-        Structurally fixed rows are marked and say so with their own reason
-        first, because ``unhold`` cannot lift a space group.  A held parameter
-        stops being free at once, since a declaration that took effect only at
-        the next stage would be honoured by everything except the solve
-        already running.
+        One refusal is this verb's own.  A rigid body owns its atoms'
+        coordinates as symmetry owns a special position, so a glob reaching a
+        row a body places is refused, naming the body's own origin, rotation and
+        torsions to fix instead.
 
-        A series or a joint fit holds a path on every pattern through
-        ``declare=rietx.Declaration(held=[...])`` (WP-2300).  A hold on some
-        patterns only goes in a series' per-pattern ``constrain`` hook, the
-        way its ties do: a hold lives on the ``Refinement``, and
-        ``refine_sequential`` builds one of those per pattern (WP-1441).
+        A series or a joint fit fixes a path on every pattern through
+        ``declare=rietx.Declaration(held=[...])`` (WP-2300).
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
@@ -4826,9 +4868,9 @@ class Refinement:
         hits = sorted(p for p in known
                       if any(fnmatch.fnmatchcase(p, g) for g in globs))
         # a body owns its atoms' coordinates as symmetry owns a special
-        # position, and the hold that means anything is on the body's own
+        # position, and the fix that means anything is on the body's own
         # DOFs (WP-1805's record); a glob sweeping body rows is refused too,
-        # since holding half of what it names would be a silent partial hold
+        # since fixing half of what it names would be a silent partial hold
         owned = table.body_rows()
         if blocked := [p for p in hits if p in owned]:
             # every body the sweep reached, in the order it reached them, so
@@ -4845,16 +4887,13 @@ class Refinement:
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
                 f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
-        new = [p for p in hits if p not in self._user_holds]
-        empty = _empty_match_findings("hold held", globs, known)
-        if not new:
-            _warn_each(empty)
-            return []
-        self._user_holds.update(new)
-        table.set_held(new, True)
-        self._commit_hold_edit(table, held=new, unheld=[])
-        _warn_each(empty)
-        return new
+        changed, _ = self._write_vary(globs, False, record_unchanged=False)
+        if changed:
+            # an esd measured with the parameter free no longer describes this
+            # state
+            self._invalidate_fit()
+        _warn_each(_empty_match_findings("hold held", globs, known))
+        return sorted(changed)
 
     def hold_floating_origin(self) -> list[Diagnostic]:
         """Fix the origin of every phase whose space group lets it float.
@@ -4928,39 +4967,42 @@ class Refinement:
         table = ParameterTable(structure, self.instrument)
         self._declare_variables(table)
         self._apply_ties(table)
-        self._apply_holds(table)
+        self._apply_pins(table)
         return table
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back a hold.  Returns the paths released, sorted.
+        """Return fixed parameters to the plan: :meth:`set_vary` with ``None``.
 
-        Globs match against the **declared** holds only, so a sweep such as
-        ``unhold("phases.0.cell.*")`` releases what this refinement held and
-        cannot reach anything the space group fixed.  A literal path that is
-        not held is refused with the reason, exactly as :meth:`untie` refuses
-        one that is not tied: that call meant one parameter, and a silent
-        no-op would read as success.  A pattern matching no parameter of the
-        model warns (WP-2303); one matching parameters none of which is held
-        stays silent, so a repeated sweep says nothing.
+        Kept as a thin caller of the setting while the refine setting replaces
+        the hold register (WP-2341, D6).  Returns the paths released, sorted.
 
-        A released parameter comes back **fixed** at its current value, never
-        free.  Withdrawing a declaration that something must not move is not a
-        decision to move it, and :meth:`set_vary` is where that decision is
-        spelled.
+        Globs match the rows set ``False`` only, so a sweep such as
+        ``unhold("phases.0.cell.*")`` returns what was fixed and leaves a row
+        set ``True`` as it was.  A literal path that is not fixed is refused
+        with the reason, exactly as :meth:`untie` refuses one that is not tied:
+        that call meant one parameter, and a silent no-op would read as
+        success.  A pattern matching no parameter of the model warns
+        (WP-2303); one matching parameters none of which is fixed stays
+        silent, so a repeated sweep says nothing.
+
+        A released parameter stays **fixed** at its current value until a
+        stage of the plan frees it.  Withdrawing a fix is not a decision to
+        move the parameter, and the plan, or ``set_vary(path, True)``, is where
+        that decision is spelled.
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
         as an ``edit_model`` node.  That takes back the phase's whole fix, so
         unholding one of P 1's three held DOFs releases all three, and all three
-        are returned.  Only the table's own hold does that.  A caller's hold on
-        a DOF the fix would otherwise take is the caller's alone: this lifts it,
-        the declaration stays, and the fix holds that DOF again, which its
-        ``held_because`` then says.  Which of the two holds a path is
+        are returned.  Which of the two holds a path is
         ``ParameterTable.held_by``'s answer.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
-        hits = sorted(p for p in self._user_holds
+        ties = set(self._applied_ties)
+        fixed = [p for p in table.paths_with_setting(False)
+                 if table.takes_setting(p, ties)]
+        hits = sorted(p for p in fixed
                       if any(fnmatch.fnmatchcase(p, g) for g in globs))
         # A floating-origin hold is the table's, from the phase's own
         # declaration (WP-1912), so it is lifted by taking that declaration
@@ -4980,23 +5022,21 @@ class Refinement:
             if glob not in known:
                 raise _unknown_path_error(glob, known, self.instrument)
             raise ValueError(f"{glob!r} is not held by this refinement")
-        # against the table rather than the holds, so a repeated unhold
+        # against the table rather than the fixed rows, so a repeated unhold
         # matches and stays silent (WP-2303)
         empty = _empty_match_findings(
-            "unhold released", globs,
-            [*(e.path for e in table.entries), *self._user_holds])
+            "unhold released", globs, [e.path for e in table.entries])
         if not hits and not origin_hits:
             _warn_each(empty)
             return []
+        changed: list[str] = []
         if hits:
-            # the register first, then the same table: ``set_held`` re-runs the
-            # origin fix, so a DOF it takes over shows as held in the node
-            self._user_holds.difference_update(hits)
-            table.set_held(hits, False)
-            self._commit_hold_edit(table, held=[], unheld=hits)
+            changed = self.set_vary(hits, None)
+            self._invalidate_fit()
         if origin_hits:
-            # released fixed, as a user hold is: a DOF free before the field was
-            # set must not come back free when the next table restores the set
+            # released fixed, as a fixed row is: a DOF free before the field
+            # was set must not come back free when the next table restores the
+            # set
             self._free_paths = [p for p in self._free_paths
                                 if p not in origin_hits]
             structure = self.structure.model_copy(deep=True)
@@ -5004,30 +5044,7 @@ class Refinement:
                 structure.phases[ip].floating_origin = None
             self.edit(structure=structure, label="unhold: floating origin")
         _warn_each(empty)
-        return sorted(set(hits) | set(origin_hits))
-
-    def _commit_hold_edit(self, table: ParameterTable, *,
-                          held: list[str], unheld: list[str]) -> None:
-        """Land a hold edit: the free set follows, a node is added.
-
-        No ``_write_back`` and no ``refresh_ties``, unlike
-        :meth:`_commit_tie_edit`: a hold moves no value, so there is nothing
-        for a dependent to follow and nothing new to write into the models.
-        The free set can move — holding a free parameter fixes it — so it is
-        re-read here, and that is also why the fit is invalidated: an esd
-        measured with the parameter free no longer describes this state.
-        """
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
-        self._invalidate_fit()
-        if self.history is None:
-            return
-        node = self.history.add(
-            parents=[self._head_id] if self._head_id else [],
-            action=NodeAction(kind="set_hold", held=list(held),
-                              unheld=list(unheld)),
-            state=self.snapshot())
-        self._head_id = node.id
+        return sorted(set(hits) | set(changed) | set(origin_hits))
 
     def _declare_ties(self, spec: "dict[str, tuple[list[tuple[str, float]], float]]"
                       ) -> list[str]:
@@ -5123,8 +5140,10 @@ class Refinement:
         """Land a tie edit: values follow, models are written, a node is added."""
         table.refresh_ties()  # a new dependent takes its source's value at once
         self._write_back(table)
-        self._free_paths = list(table.free_paths)
-        self._free_set_declared = True
+        # the plan's free set loses what the tie took; a row set True is freed
+        # by every build, so it is not written in (WP-2341, clause 8)
+        free_now = set(table.free_paths)
+        self._free_paths = [q for q in self._free_paths if q in free_now]
         # the fitted curve, its statistics and its esds all described a model
         # with a different parameter count
         self._invalidate_fit()
@@ -5275,9 +5294,12 @@ class Refinement:
 
         import fnmatch
 
+        # a row the caller fixed (its setting ``False``) is no candidate: a
+        # trial honours the settings it copied (WP-2341, A9), and its probe
+        # table would skip the held row without ever freeing it
         cand_paths = [
             row.path for row in rows
-            if row.refinable and not row.vary
+            if row.refinable and not row.free and row.vary is not False
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
         if cand_paths:
@@ -5419,8 +5441,8 @@ class Refinement:
 
         The writer of
         :attr:`~rietx.schemas.sequential.SeriesEntry.held_shift_over_esd`
-        (WP-2336).  At the current state, each path the caller held
-        (:meth:`hold`) is freed alone in a probe table beside the free set a
+        (WP-2336).  At the current state, each path the caller fixed
+        (its setting ``False``, WP-2341) is freed alone in a probe table beside the free set a
         stage would leave free, and scored by
         :func:`~rietx.optimize.statistics.one_parameter_shifts`: one
         Gauss-Newton step with every free column refitted, over the esd that
@@ -5436,16 +5458,22 @@ class Refinement:
         """
         from .optimize.statistics import one_parameter_shifts
 
-        holds = getattr(self, "_user_holds", None)
-        if not holds:
-            return None
         mode = self._mode
         table = self._probe_table(mode)
-        paths = [e.path for e in table.entries if e.path in holds]
+        # the caller's fixes are the rows whose setting is ``False`` (WP-2341)
+        # that could carry one: a locked row the model writes ``False`` on (a
+        # neutron source's polarization, line 0's weight) is the schema's, not
+        # the caller's, so it is left out, as ``sequential._held_values`` leaves
+        # it out.  A tied source (a coordinate on its DOFs) stays, and reads
+        # ``None`` below, since no fit frees it directly
+        paths = [p for p in table.paths_with_setting(False)
+                 if table.held_by_setting(p) or table.takes_setting(p)]
         if not paths:
             return None
         free_before = set(table.free_paths)
-        table.set_held(paths, False)
+        # the probe table is this call's own, so the fix is lifted and never put
+        # back (``set_held`` cannot release a row the model fixed)
+        table._lift_holds(set(paths))
         # a wavelength first, while a held cell is still held: ``set_vary``
         # declines one beside a free cell, and in one call the held cell
         # (earlier in the table) was freed first, so a held wavelength read
@@ -5692,10 +5720,7 @@ class Refinement:
         # before the free set, not after: a tied entry never matches set_vary,
         # so restoring first would report every tied path as "no longer exists"
         self._apply_ties(table)
-        # and before it for the same reason: a held entry does not match
-        # set_vary either, so a hold declared over a path that was free at the
-        # time would otherwise be reported as a vanished parameter
-        self._apply_holds(table)
+        self._apply_pins(table)
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
             # caller, or the floating-origin fix, WP-1912), so it is not a
@@ -5704,8 +5729,7 @@ class Refinement:
             # a call per path rebuilt the table once per free path, and one
             # call frees in entry order, so the cell is free before λ is asked
             asked = [p for p in self._free_paths
-                     if p not in self._ties and p not in self._user_holds
-                     and table.held_by(p) is None]
+                     if p not in self._ties and table.held_by(p) is None]
             hits = set(table.set_vary(asked, True)) if asked else set()
             missing = [p for p in asked if p not in hits]
             if missing:
@@ -5717,6 +5741,14 @@ class Refinement:
                     f"and were dropped: {missing[:5]}"
                     f"{'…' if len(missing) > 5 else ''}",
                     UserWarning, stacklevel=3)
+        if restore:
+            # A row the caller set to refine is free in every fit (WP-2341,
+            # clause 3), so a stage continuing from the working state finds it
+            # free whether or not a verb ran first.  ``set_vary`` declines a
+            # tied, locked or held one, which outranks the setting (clause 7).
+            wanted = table.paths_with_setting(True)
+            if wanted:
+                table.set_vary(wanted, True)
         return table
 
     def _record_free_paths(self, table: ParameterTable) -> None:
@@ -5737,7 +5769,6 @@ class Refinement:
         held = set(self._held)
         self._free_paths = [e.path for e in table.entries
                             if e.vary or e.path in held]
-        self._free_set_declared = True
 
     @contextmanager
     def _abandon_on_cancel(self, cancel, stage_name: str, completed: list, stream):
@@ -5994,14 +6025,24 @@ class Refinement:
         # ``fixed`` names only what the fix took out of the free set: a row
         # already fixed, or held, matches ``set_vary`` but was not fixed here.
         fixed: list[str] = []
+        kept_by_setting: list[str] = []
         if stage.turn_off:
             was_free = set(table.free_paths)
             fixed = [p for p in table.set_vary(stage.turn_off, False)
                      if p in was_free]
+            # A row the caller set to refine stays free (WP-2341, clause 4):
+            # the plan's fix loses to the setting, as its free loses to a
+            # fixed one, and the stage records it.
+            kept_by_setting = [p for p in fixed if table.setting(p) is True]
+            if kept_by_setting:
+                table.set_vary(kept_by_setting, True)
+                kept = set(kept_by_setting)
+                fixed = [p for p in fixed if p not in kept]
         if fixed:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
+        fixed_by_mode: list[str] = []
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
@@ -6015,11 +6056,19 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            forced = {p for p in freed
+            # and a row set to refine that is free without this stage's glob
+            # (``run_stage`` frees one from the working state), which the
+            # mode outranks as it outranks a glob (WP-2341, clause 9)
+            asked = set(freed)
+            candidates = [*freed, *(p for p in table.free_paths
+                                    if p not in asked and table.setting(p) is True)]
+            forced = {p for p in candidates
                       if mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+                fixed_by_mode = sorted(p for p in forced
+                                       if table.setting(p) is True)
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -6615,7 +6664,8 @@ class Refinement:
             scale_b_held=dict(scale_b_held),
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
-            fixed=list(fixed), seeded=seeded,
+            fixed=list(fixed), kept_by_setting=list(kept_by_setting),
+            fixed_by_mode=list(fixed_by_mode), seeded=seeded,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
@@ -6722,6 +6772,9 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # a refine setting the plan cannot honour is refused here, before
+        # anything moves (WP-2341, clauses 3 and 9)
+        self._refuse_unhonoured_settings(plan, mode)
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
         # its first pass, so a refusal there is not "before any work" (WP-2334)
@@ -6782,13 +6835,91 @@ class Refinement:
             return frozenset()
         table = self._table_for(self.structure)
         free: set[str] = set()
+        # a row set to refine is free in every fit and no ``turn_off`` takes
+        # it (WP-2341, clauses 3 and 4), so it counts whatever the stages say
+        wanted = set(table.would_free(table.paths_with_setting(True)))
         for stage in plan.stages:
             free.update(table.would_free(stage.turn_on))
             if stage.turn_off:
                 free = {p for p in free
-                        if not any(fnmatch.fnmatchcase(p, g)
+                        if p in wanted
+                        or not any(fnmatch.fnmatchcase(p, g)
                                    for g in stage.turn_off)}
-        return frozenset(free)
+        return frozenset(free | wanted)
+
+    def _refuse_unhonoured_settings(self, plan: RefinementPlan, mode: Mode) -> None:
+        """Refuse, before any work, a refine setting ``plan`` cannot honour (WP-2341).
+
+        Two refusals, both ``ValueError``, in this order.
+
+        - Clause 9: a wavelength set ``True`` beside a cell row that is set
+          ``True`` or that a stage frees.  ``d = λ/(2 sin θ)`` fixes only the
+          product, and the solve would refuse it after earlier stages ran
+          (:meth:`ParameterTable.check_wavelength_against_cell`).
+        - Clause 3 (D1, ruled 2026-12-07): a row set ``True`` that no stage of
+          the plan, its closing stage included, frees.  The package never
+          chooses a stage for it.  The message names the rows and the two
+          fixes: a plan with a stage that frees them, or
+          ``set_vary(paths, None)``.
+
+        A row a tie, a lock or a hold outranks is not asked about (clause 7),
+        nor one the intensity mode fixes, which the stage records instead
+        (``StageResult.fixed_by_mode``).  A plan with no stages is refused by
+        the runner, in its own words.
+        """
+        if not plan.stages:
+            return
+        # most fits set nothing to refine, and the models' own text says so
+        # without the table build the derived rows need
+        if (not any(p.vary is True for p in self._variables.values())
+                and 'vary":true' not in self.structure.model_dump_json()
+                and 'vary":true' not in self.instrument.model_dump_json()):
+            return
+        table = self._table_for(self.structure)
+        wanted = table.would_free(table.paths_with_setting(True))
+        if not wanted:
+            return
+        frees: set[str] = set()
+        for stage in plan.run_stages(paths=[e.path for e in table.entries]):
+            frees.update(table.would_free(stage.turn_on))
+        lam = table._wavelength_paths()
+        lam_set = [p for p in wanted if p in lam]
+        if lam_set:
+            asked = set(wanted) | frees
+            cell = [p for p in (e.path for e in table.entries) if p in asked
+                    and ".cell." in p
+                    and p.rsplit(".", 1)[-1] in ParameterTable._CELL_SUFFIXES]
+            if cell:
+                how = ("is set to refine" if cell[0] in wanted
+                       else "is freed by the plan")
+                raise ValueError(
+                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
+                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
+                    "fixes only the product, so scaling λ and every reciprocal "
+                    "lattice length together leaves every computed position "
+                    "unchanged.  Fix the cell (vary=False, what a certified "
+                    "standard is for, and how a wavelength is calibrated), or "
+                    "set the wavelength's vary to None or False.")
+        pmodes = phase_modes(self.structure, mode)
+        if _force_fixes(pmodes):
+            reach = table.entry_reach()
+            wanted = [p for p in wanted
+                      if not mode_fixed_column(reach.get(p, [p]), pmodes)]
+        missing = [p for p in wanted if p not in frees]
+        if missing:
+            shown = ", ".join(missing[:10])
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            listed = repr(missing if len(missing) <= 10 else missing[:10])
+            raise ValueError(
+                f"{len(missing)} parameter(s) set to refine (vary=True) are "
+                f"freed by no stage of this plan: {shown}{more}.  A row set to "
+                "refine is refined in every fit, and the package does not "
+                "choose the stage it joins.  Either fit with a plan that has a "
+                "stage freeing it (a custom RefinementPlan, or a preset whose "
+                "stages name it), or leave it to the plan: "
+                f"ref.set_vary({listed}, None).  "
+                "rietx.strategy.staged.PARAMETER_FAMILY_ORDER lists where the "
+                "presets free each family, as advice for writing that plan.")
 
     def _fit_plan(self, data: PatternData, *, mode: Mode, plan: RefinementPlan,
                   **kw) -> RefinementResult:
@@ -7081,10 +7212,9 @@ class Refinement:
         require_intensity_basis(data, "Refinement.fit()")
         self._mode = mode
         self._two_theta_limits = two_theta_limits
+        # each plan starts from nothing free among the rows left to it (WP-2341,
+        # clause 8); the models' settings free and fix the rest
         self._free_paths = []
-        # the fit's stages declare the free set; until the first one does, the
-        # models' flags are it again, as for a fresh refinement
-        self._free_set_declared = False
         self._held = []
         # state summary() reads for the "protocol actually run" section —
         # nothing computes from these, they are only ever printed back
@@ -7514,6 +7644,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -7832,7 +7964,7 @@ class Refinement:
             # by hand.
             order = _stage_order_diagnostics(
                 RefinementPlan(stages=[stage]), table,
-                phase_modes(self.structure, mode))
+                phase_modes(self.structure, mode), plan_free=self._free_paths)
             order += _fixed_literal_diagnostics([stage], table, self._ties)
             order += _site_glob_diagnostics([stage], table, self._ties)
             try:
@@ -7903,6 +8035,8 @@ class Refinement:
                 moment_turned=hold.moment_turned,
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_patterns={},
+                kept_by_setting=hold.kept_by_setting,
+                fixed_by_mode=hold.fixed_by_mode,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
                 pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
@@ -8514,7 +8648,7 @@ class Refinement:
         held: dict[str, list[str]] = {"mode_fixed": [], "symmetry-locked": [],
                                       "user-fixed": [], "wavelength-blocked": []}
         for row in rows:
-            if row.tie is not None or row.vary:
+            if row.tie is not None or row.free:
                 continue
             if row.mode_fixed:
                 held["mode_fixed"].append(row.path)
@@ -9349,7 +9483,9 @@ def _left_free(freed: list[str], stage: Stage) -> list[str]:
 
 
 def _stage_order_diagnostics(plan, table,
-                             mode: "Mode | Sequence[Mode]") -> list[Diagnostic]:
+                             mode: "Mode | Sequence[Mode]", *,
+                             plan_free: "Iterable[str] | None" = None
+                             ) -> list[Diagnostic]:
     """``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` — the ordering rule, checked
     against the plan **before the first stage runs** (WP-1343).
 
@@ -9378,9 +9514,14 @@ def _stage_order_diagnostics(plan, table,
     a moment that has already converged is the third step, which is fine.  The
     globs are expanded against the table's real paths rather than matched as
     text, so a plan written with ``phases.*.…`` is read exactly as the stage
-    runner will read it.  What ``table`` already has free counts as freed
+    runner will read it.  What an earlier stage left free counts as freed
     before the first stage: ``fit`` hands it a table with everything held,
-    ``run_stage`` one carrying the working state's free set.  And ``mode``
+    ``run_stage`` one carrying the working state's free set, and passes that
+    set as ``plan_free``.  A row the table has free beyond it is one set to
+    refine that no stage has freed yet (WP-2341): it is free from this call's
+    first stage, so it joins there, and a moment set ``True`` beside a width
+    that stage frees is the cold start this reports.  ``None`` reads the
+    whole free set as the plan's.  And ``mode``
     is read as the stage runner reads it: under Le Bail and Pawley both the
     moment (an ``.atoms.`` path) and the widths are force-fixed after
     ``set_vary`` has matched them, so a stage naming both frees neither there.
@@ -9395,9 +9536,12 @@ def _stage_order_diagnostics(plan, table,
     # restores the free set the working state carries, so a hand-driven third
     # stage — the moment and the widths together after the moment's own stage
     # converged — reads as the step the order prescribes, not as a cold start.
-    seen: set[str] = set(table.free_paths)
+    free_now = set(table.free_paths)
+    seen: set[str] = free_now if plan_free is None else free_now & set(plan_free)
+    joining = [e.path for e in table.entries
+               if e.path in free_now and e.path not in seen]
     start = table.decode(table.x0())
-    for stage in plan.stages:
+    for i_stage, stage in enumerate(plan.stages):
         # asked of the table, never restated here: ``would_free`` is
         # ``set_vary``'s own matcher, so a tied, locked or **held** row
         # (WP-1435) is skipped by the same predicate the stage runner uses,
@@ -9406,6 +9550,8 @@ def _stage_order_diagnostics(plan, table,
         # empties.  A hold the data decides later (``_hold_unsupported_phases``,
         # the flat-moment hold) is not seen here.
         freed = _left_free(table.would_free(stage.turn_on), stage)
+        if i_stage == 0 and joining:
+            freed = [*freed, *(p for p in joining if p not in set(freed))]
         if _force_fixes(mode):
             reach = table.column_reach()
             freed = [p for p in freed
@@ -9467,7 +9613,12 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     if mode != "rietveld":
         return []
     sites: dict[str, list[str]] = {}
+    held = {e.path for e in table.entries if e.held}
     for e in table.entries:
+        # a tied DOF takes no setting (WP-2341), so one whose every source is
+        # held is held with them, as the hold register held it before
+        if e.tie is not None and e.tie.terms and {s for s, _ in e.tie.terms} <= held:
+            continue
         if _MOMENT_DOF.match(e.path) and not e.held and not e.locked:
             bases = sites.setdefault(e.path.split(".")[1], [])
             base = e.path.rsplit(".", 1)[0]
@@ -9997,7 +10148,11 @@ def _hold_diagnostics(stage_results: list[StageResult],
                  f"{', '.join(repr(s) for s in stages)} and stayed fixed: "
                  f"{', '.join(where[:5])}{'…' if n > 5 else ''}."),
         where=where, value=float(n),
-        suggestion="Call unhold() on them first if you meant the plan to refine them.",
+        # a row the model fixes (vary=False, WP-2341) is held the same way,
+        # and unhold() does not release it
+        suggestion=("If you meant the plan to refine them, call unhold() on one "
+                    "held with hold(), or set the vary of one the model fixes "
+                    "(vary=False) to None or True."),
     )]
 
 
@@ -14327,10 +14482,17 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
     Holding the blind DOFs alone, unless that leaves the body's turn free in
     some of its directions but neither one nor all, the shape a stage refuses
     (``ParameterTable.refuse_partial_turns``); then the whole turn with them.
+    On a single fit a hold is the rotation's one refine setting (WP-2341), so
+    a blind turn direction always names the whole turn there.
     """
     _, free, k = table.free_turn_directions(without=paths)[bbase]
-    if free in (0, 1, k):
+    one_setting = verb == "Refinement" and any(_ROTATION_PATH.match(p) for p in paths)
+    if free in (0, 1, k) and not one_setting:
         return f"Hold them ({verb}.hold) and refit."
+    if one_setting:
+        return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
+                f"{verb}.hold, and refit: the turn's directions share one "
+                "refine setting.")
     return (f"Hold them and the body's whole turn ({bbase}.rotation.*) with "
             f"{verb}.hold, and refit: holding them alone would leave {free} "
             f"free turn directions of {k}, which a stage refuses "

@@ -177,6 +177,9 @@ def profile_fraction(refinement, data, phase: int | str, *,
             if not axis.startswith(prefix) or axis[len(prefix):] not in WIDTH_TERMS:
                 raise ValueError(f"{axis!r} is not a width term of phase {index}; "
                                  f"axes are {prefix}{{{', '.join(WIDTH_TERMS)}}}")
+    # an axis the caller fixed is not scanned: the refits honour the settings
+    # they copy (WP-2341, A9)
+    refinement._refuse_fixed_scan(axes, "a fraction profile")
     # an axis ``set_values`` would refuse at every grid point is refused here:
     # caught per point, it left no point measured and the profile read as a
     # silent confirmation of the esd
@@ -215,7 +218,7 @@ def profile_fraction(refinement, data, phase: int | str, *,
         for axis in axes:
             term = axis.rsplit(".", 1)[1]
             trial = refinement._trial()
-            trial.set_vary([axis], False)
+            trial._pin([axis])      # this row only (``Refinement._pin``)
             for f in grid:
                 value = width_value(term, f, theta_mid)
                 point = dict(axis=axis, value=value, fwhm=f, admissible=False)

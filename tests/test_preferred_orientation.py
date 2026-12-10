@@ -32,7 +32,7 @@ from tests.test_coordinates import make_rutile
 OUT = Path(__file__).parent / "output"
 
 
-def _po(axis, r, *, vary=False):
+def _po(axis, r, *, vary=None):
     return PreferredOrientation(
         axis=axis, r=Parameter(value=r, vary=vary, min=0.0, transform="softplus"))
 
@@ -50,7 +50,7 @@ def test_po_defaults_off_and_round_trips():
     r = phase.preferred_orientation.r
     # min is MARCH_R_MIN, not 0.0: the March factor divides by r
     # (WP-1028 §(e)); no ceiling since WP-2002
-    assert r.value == 1.0 and r.vary is False
+    assert r.value == 1.0 and r.vary is None  # left to the plan (WP-2341)
     assert (r.min, r.max) == (MARCH_R_MIN, np.inf)
 
     phase.preferred_orientation.r.value = 0.8
@@ -336,7 +336,7 @@ def test_injected_po_is_recovered_within_esds():
 
     s = make_rutile()
     s.phases[0].scale.value = 3e-2
-    s.phases[0].preferred_orientation = _po(axis, 1.0, vary=False)  # starts at identity
+    s.phases[0].preferred_orientation = _po(axis, 1.0)  # starts at identity
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 8e-3
     ref = Refinement(s, ins, history=False)
@@ -370,7 +370,7 @@ def test_a_texture_below_the_old_floor_is_accepted_and_refines():
     pattern = _synthesize_textured_rutile(axis, r_true)
     s = make_rutile()
     s.phases[0].scale.value = 3e-2
-    s.phases[0].preferred_orientation = _po(axis, 1.0, vary=False)
+    s.phases[0].preferred_orientation = _po(axis, 1.0)
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 8e-3
     result = Refinement(s, ins, history=False).fit(pattern, plan=_po_plan(with_po=True))

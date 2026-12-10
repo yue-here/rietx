@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import fnmatch
 import math
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
@@ -69,7 +70,7 @@ from ..crystallography.wyckoff import (
 )
 from ..optimize import lapack
 from ..optimize.statistics import DiscardedSubspace
-from ..schemas.common import Parameter
+from ..schemas.common import Parameter, combined_setting
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     COMPONENT_FIELDS,
@@ -339,6 +340,13 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
 # λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
+#: a rigid body's rotation rows and torsion rows, whose setting is a plain
+#: field on the body rather than a ``Parameter`` (WP-2341)
+_ROTATION_PATH = re.compile(r"^phases\.(?P<ip>\d+)\.rigid_bodies\.(?P<b>\d+)\.rotation\.\d+$")
+_TWIST_PATH = re.compile(
+    r"^phases\.(?P<ip>\d+)\.rigid_bodies\.(?P<b>\d+)\.torsions\.(?P<t>\d+)\.twist$")
+
+
 def _bank_absent(instrument: Instrument, path: str) -> bool:
     """Whether ``path`` is one of :data:`BANK_ABSENT_PATHS` on a bank."""
     return (instrument.source.kind == "neutron_tof"
@@ -427,9 +435,9 @@ class Entry:
     locked: bool = False  # structurally fixed: set_vary may never free it
     #: this parameter does not move, whatever a glob asks (WP-1435).  Two
     #: writers, and :meth:`ParameterTable.held_by` is the one place that says
-    #: which.  ``Refinement._apply_holds`` writes the caller's own register on
-    #: every build (:meth:`ParameterTable.set_held`), because a caller's hold is
-    #: not a property of the models.  :meth:`ParameterTable._fix_origin` writes
+    #: which.  :meth:`ParameterTable._hold_fixed_settings` holds every row the
+    #: models set ``False`` (WP-2341), and a joint fit's hold register writes
+    #: through :meth:`ParameterTable.set_held`.  :meth:`ParameterTable._fix_origin` writes
     #: the floating-origin hold, derived from ``Phase.floating_origin`` (WP-1912),
     #: which *is* in the models and so is rebuilt with the table.
     #:
@@ -1608,6 +1616,28 @@ class ParameterTable:
         #: the paths a caller marked through :meth:`set_held`, so that moving
         #: the origin fix off an entry leaves the caller's own hold on it
         self._caller_held: set[str] = set()
+        #: path → the caller's refine setting for the row (WP-2341): ``True``
+        #: (refine in every fit), ``False`` (fixed), ``None`` (left to the
+        #: plan).  Kept beside :class:`Entry`, for :attr:`_origin_held`'s
+        #: reason.  A row with its own ``Parameter`` takes that field; a
+        #: derived row (a coordinate, ADP, Stephens or moment DOF) takes
+        #: :func:`~rietx.schemas.common.combined_setting` over the sources it
+        #: moves; a rigid body's rotation and torsion rows take their plain
+        #: fields; a named variable takes its declaration.  Read through
+        #: :meth:`setting` and :meth:`paths_with_setting`.
+        self._settings: dict[str, bool | None] = {}
+        #: derived row → the model paths its setting is computed from and
+        #: written through to (WP-2341): a coordinate DOF's x, y, z, an ADP
+        #: pattern's U^ij, a Stephens DOF's S_HKL (each where the basis moves
+        #: it) and a moment DOF's three components.  Read by
+        #: :meth:`setting_sources`.
+        self._setting_sources: dict[str, tuple[str, ...]] = {}
+        #: the rows held because their setting is ``False`` (WP-2341):
+        #: marked in :meth:`_hold_fixed_settings` on every build, through
+        #: ``Entry.held``, so no glob frees them.  A subset of
+        #: :attr:`_caller_held`, since the model is the caller's; kept apart
+        #: so :meth:`set_held` cannot release one (only the model can).
+        self._setting_held: set[str] = set()
         #: origin-held path → the ``vary`` its caller last asked for: the value
         #: it had when the fix took it, then whatever a glob reaching it set
         #: (:meth:`set_vary`).  Restored when the fix moves off the entry, so a
@@ -1625,6 +1655,7 @@ class ParameterTable:
         # first (WP-1913, #728 item 4)
         _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(structure)])
         self._collect(structure, instrument)
+        self._hold_fixed_settings()
         self._rebuild()
         if self._origin:
             self._fix_origin()
@@ -1648,11 +1679,156 @@ class ParameterTable:
         # one this table's pattern gives it where that is not the schema's
         # (a bank's size pair, #1548 review item 12)
         self.entries.append(Entry(
-            path=path, value=p.value, vary=p.vary and not force_fixed and tie is None,
+            path=path, value=p.value, vary=p.vary is True and not force_fixed and tie is None,
             lo=p.min, hi=p.max, tie=tie,
             locked=force_fixed,
         ))
+        self._settings[path] = p.vary
         self._units[path] = p.unit if unit is None else unit
+
+    def _hold_fixed_settings(self) -> None:
+        """Hold every row whose setting is ``False``, so no glob frees it (WP-2341).
+
+        Clause 2 of the design: a plan's ``turn_on`` skips a row the caller
+        fixed and the stage records it (``StageResult.blocked_by_hold``).  The
+        mechanism is ``Entry.held``, which :meth:`set_vary` already declines
+        to free, so every plan, verb and package lift gets the same answer and
+        no call site has to remember it.  A tied or locked row is left alone:
+        a tie or a lock outranks the setting (clause 7), and neither moves.
+        A joint fit's tables are skipped until its own rule lands (task B5).
+        """
+        if self._joint:
+            return
+        for e in self.entries:
+            if (self._settings.get(e.path) is False
+                    and e.tie is None and not e.locked):
+                e.held = True
+                e.vary = False
+                self._caller_held.add(e.path)
+                self._setting_held.add(e.path)
+
+    def setting(self, path: str) -> bool | None:
+        """The caller's refine setting for ``path``: ``True``, ``False`` or ``None``.
+
+        ``None`` too for a path the table does not hold.  A derived row's is
+        computed from its sources (:func:`~rietx.schemas.common.combined_setting`).
+        """
+        return self._settings.get(path)
+
+    def paths_with_setting(self, value: bool) -> list[str]:
+        """Every row whose setting is ``value`` (``True`` or ``False``), in entry order."""
+        return [e.path for e in self.entries if self._settings.get(e.path) is value]
+
+    def held_by_setting(self, path: str) -> bool:
+        """Is ``path`` held because its setting is ``False`` (WP-2341)?"""
+        return path in self._setting_held
+
+    def setting_sources(self, path: str) -> tuple[str, ...]:
+        """The model paths a derived row's setting is read from and written to.
+
+        A coordinate DOF's x, y, z, an ADP pattern's U^ij and a Stephens DOF's
+        S_HKL, each where the basis moves it, and a moment DOF's three
+        components.  ``()`` for every other row, which carries its own.
+        """
+        return self._setting_sources.get(path, ())
+
+    def takes_setting(self, path: str, user_ties: Iterable[str] = ()) -> bool:
+        """Can ``path`` carry a refine setting a caller writes (WP-2341, clause 7)?
+
+        A locked row cannot: symmetry or the model fixes it.  A tied row cannot
+        either, with one exception: a source of a derived row (x, y, z on their
+        coordinate DOFs, U^ij on the ADP patterns, S_HKL on the Stephens DOFs),
+        whose tie is the package's reparameterisation rather than a constraint.
+        ``user_ties`` names the caller's own ties, which outrank the setting on
+        such a row too.
+        """
+        i = self._paths.get(path)
+        if i is None:
+            return False
+        e = self.entries[i]
+        if e.locked:
+            return False
+        if e.tie is None:
+            return True
+        if path in set(user_ties):
+            return False
+        return any(path in s for s in self._setting_sources.values())
+
+    def model_parameters(self, structure: Structure, instrument: Instrument, *,
+                         create_absent: bool = False) -> dict[str, Parameter]:
+        """Every table path that is a ``Parameter`` on the models, to that object.
+
+        :meth:`apply_to_models`' own walk, so a write through it lands where a
+        value write would (a neutron source's wavelengths).  The rows with no
+        ``Parameter`` (derived DOFs, a rigid body's rotation and torsions, a
+        named variable) are absent.  A texture term the block left out is
+        absent too unless ``create_absent``, which inserts it into the model
+        at the value the table holds, as :meth:`apply_to_models` does: a
+        lookup must not add terms to a model it only reads.
+        """
+        out: dict[str, Parameter] = {}
+
+        def put(p: Parameter, path: str) -> None:
+            out[path] = p
+
+        def put_row(p: Parameter, path: str) -> None:
+            if not _bank_absent(instrument, path):
+                out[path] = p
+
+        self._walk_model_parameters(structure, instrument, put, put_row,
+                                    create_absent=create_absent)
+        return out
+
+    def write_setting(self, structure: Structure, instrument: Instrument,
+                      paths: Iterable[str], vary: bool | None, *,
+                      all_or_nothing: bool = False) -> list[str]:
+        """Write the refine setting ``vary`` for ``paths`` onto the models (WP-2341).
+
+        A row with its own ``Parameter`` takes it on that field.  A derived row
+        writes through to the sources it moves (:meth:`setting_sources`), one
+        DOF at a time, so fixing one DOF of a site leaves another's sources
+        alone.  A rigid body's rotation rows share ``rotation_vary``, and a
+        torsion row writes its ``BodyTorsion.vary``.  Returns the paths it could
+        not place on the models: a named variable, whose setting lives on the
+        refinement, or a path the models lack.  With ``all_or_nothing`` a call
+        that misses any path writes none, so a caller refusing the miss leaves
+        the models as it found them.  Which paths may take a setting is the
+        caller's question (:meth:`takes_setting`).
+        """
+        params = self.model_parameters(structure, instrument)
+        missed: list[str] = []
+        writes: list[Callable[[], None]] = []
+
+        def assign(obj, attr: str) -> Callable[[], None]:
+            return lambda: setattr(obj, attr, vary)
+
+        for path in paths:
+            sources = self._setting_sources.get(path)
+            targets = sources if sources else (path,)
+            for target in targets:
+                p = params.get(target)
+                if p is None and ".texture." in target:
+                    # a texture term the block left out gains its entry only
+                    # when it is itself the target
+                    p = self.model_parameters(structure, instrument,
+                                              create_absent=True).get(target)
+                if p is not None:
+                    writes.append(assign(p, "vary"))
+                    continue
+                m = _ROTATION_PATH.match(target) or _TWIST_PATH.match(target)
+                if m is None:
+                    missed.append(target)
+                    continue
+                body = structure.phases[int(m["ip"])].rigid_bodies[int(m["b"])]
+                if m.re is _ROTATION_PATH:
+                    writes.append(assign(body, "rotation_vary"))
+                else:
+                    writes.append(assign(body.torsions[int(m["t"])], "vary"))
+        if missed and all_or_nothing:
+            return missed
+        for write in writes:
+            write()
+        return missed
 
     def _collect(self, structure: Structure, instrument: Instrument) -> None:
         # **What a time-of-flight bank cannot use, it does not register, or
@@ -1970,7 +2146,7 @@ class ParameterTable:
                 f"compatible with the lattice symmetry, which allows only "
                 f"{basis.tolist()} in {list(S_NAMES)}; the nearest allowed set "
                 f"is {(basis.T @ coef).tolist()}")
-        want_vary = any(getattr(block, n).vary for n in S_NAMES)
+        want_vary = any(getattr(block, n).vary is True for n in S_NAMES)
         if want_vary and not np.any(s0):
             raise ValueError(
                 f"{base}.microstrain: every S_HKL is zero, which is the point "
@@ -1995,15 +2171,24 @@ class ParameterTable:
                 self.entries.append(Entry(
                     path=f"{base}.microstrain.{name}", value=0.0, vary=False,
                     lo=p.min, hi=p.max, locked=True))
+                self._settings[f"{base}.microstrain.{name}"] = p.vary
         for k, path in enumerate(dof_paths):
             # ``locked`` on a time-of-flight bank: ``strain_width_deg`` returns
             # a width in deg 2θ, which is not a microsecond, so
             # ``compile_tof_model`` refuses a declared block outright — the DOF
             # rows exist for the paths' sake and cannot be freed (WP-1073).
+            # Its setting is its sources' (WP-2341): the S_HKL it moves.
+            setting = combined_setting(getattr(block, S_NAMES[v]).vary
+                                       for v in range(len(S_NAMES))
+                                       if basis[k][v] != 0)
             self.entries.append(Entry(path=path, value=float(coef[k]),
-                                      vary=want_vary and not tof,
+                                      vary=setting is True and not tof,
                                       lo=-np.inf, hi=np.inf,
                                       locked=tof))
+            self._settings[path] = setting
+            self._setting_sources[path] = tuple(
+                f"{base}.microstrain.{S_NAMES[v]}" for v in range(len(S_NAMES))
+                if basis[k][v] != 0)
         # S scales as microstrain², so one unit-ppm projection serves any seed
         unit, *_ = lapack.lstsq(
             basis.T.astype(np.float64),
@@ -2027,7 +2212,7 @@ class ParameterTable:
         """
         xyz = np.array([atom.x.value, atom.y.value, atom.z.value])
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
-        want_vary = any(getattr(atom, c).vary for c in ("x", "y", "z"))
+        want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
         if len(basis) == 0 and want_vary:
             _refuse_fixed_but_free([base])
         dof_paths = [f"{base}.dof.{k}" for k in range(len(basis))]
@@ -2040,8 +2225,16 @@ class ParameterTable:
             else:
                 self._add(f"{base}.{c}", p, force_fixed=True)
         for k, path in enumerate(dof_paths):
-            self.entries.append(Entry(path=path, value=0.0, vary=want_vary,
+            # a DOF's setting is that of the coordinates it moves (WP-2341)
+            setting = combined_setting(getattr(atom, c).vary
+                                       for c_idx, c in enumerate(("x", "y", "z"))
+                                       if basis[k][c_idx] != 0)
+            self.entries.append(Entry(path=path, value=0.0, vary=setting is True,
                                       lo=-np.inf, hi=np.inf))
+            self._settings[path] = setting
+            self._setting_sources[path] = tuple(
+                f"{base}.{c}" for c_idx, c in enumerate(("x", "y", "z"))
+                if basis[k][c_idx] != 0)
             self._anchored_dofs[path] = tuple(
                 (f"{base}.{c}", float(basis[k][c_idx]))
                 for c_idx, c in enumerate(("x", "y", "z")) if basis[k][c_idx] != 0)
@@ -2393,15 +2586,17 @@ class ParameterTable:
         # the exponential map's Jacobian degenerates (WP-1803's handover)
         for path in block.rotation_paths(bbase):
             self.entries.append(Entry(
-                path=path, value=0.0, vary=body.rotation_vary,
+                path=path, value=0.0, vary=body.rotation_vary is True,
                 lo=-RIGID_BODY_ROTATION_BOUND, hi=RIGID_BODY_ROTATION_BOUND))
+            self._settings[path] = body.rotation_vary
         # named-bond torsions (WP-1808): the same kind about one axis each, in
         # degrees and unboxed — a turn about a fixed axis has no singular
         # chart to keep away from, and the commit wraps the record
         twists = block.twist_paths(bbase)
         for path, torsion in zip(twists, body.torsions, strict=True):
-            self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary,
+            self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary is True,
                                       lo=-np.inf, hi=np.inf))
+            self._settings[path] = torsion.vary
         self._anchored_torsions[bbase] = twists
         # the Z-matrix internals (WP-1814): absolute entries, each in its own
         # units (Å, degrees), boxed to the coordinate's domain as
@@ -2792,7 +2987,6 @@ class ParameterTable:
                 f"{U_NAMES[worst]} furthest from it by "
                 f"{abs(float(nearest[worst] - u0[worst])):.3g} A^2")
         dof_paths = [f"{base}.adp.{k}" for k in range(len(basis))]
-        want_vary = any(getattr(atom.aniso, n).vary for n in U_NAMES)
         for v, name in enumerate(U_NAMES):
             p: Parameter = getattr(atom.aniso, name)
             terms = tuple((dof_paths[k], float(basis[k][v]))
@@ -2802,8 +2996,17 @@ class ParameterTable:
             else:
                 self._add(f"{base}.{name}", p, force_fixed=True)
         for k, path in enumerate(dof_paths):
-            self.entries.append(Entry(path=path, value=float(coef[k]), vary=want_vary,
+            # a pattern's setting is that of the U^ij it moves (WP-2341)
+            setting = combined_setting(getattr(atom.aniso, U_NAMES[v]).vary
+                                       for v in range(len(U_NAMES))
+                                       if basis[k][v] != 0)
+            self.entries.append(Entry(path=path, value=float(coef[k]),
+                                      vary=setting is True,
                                       lo=-np.inf, hi=np.inf))
+            self._settings[path] = setting
+            self._setting_sources[path] = tuple(
+                f"{base}.{U_NAMES[v]}" for v in range(len(U_NAMES))
+                if basis[k][v] != 0)
         self._add(f"{base}.biso", atom.biso, force_fixed=True)
 
     def _collect_atom_moment(self, base: str, phase, atom) -> None:
@@ -2839,7 +3042,9 @@ class ParameterTable:
         frame = moment_frame(group.allowed_moment_basis(xyz), cell)
         self._moment_frames[base] = frame
         seed = dofs_from_moment(frame, cell, moment.values())
-        want_vary = moment.vary
+        # every DOF moves every component (the map is not affine), so each
+        # takes the block's combined setting (WP-2341)
+        setting = moment.vary
         for name in MOMENT_COMPONENTS:
             self._add(f"{base}.moment.{name}", getattr(moment, name),
                       force_fixed=True)
@@ -2851,7 +3056,10 @@ class ParameterTable:
         for k, value in enumerate(seed):
             self.entries.append(Entry(
                 path=f"{base}.moment.dof{k}", value=float(value),
-                vary=want_vary, lo=-np.inf, hi=np.inf))
+                vary=setting is True, lo=-np.inf, hi=np.inf))
+            self._settings[f"{base}.moment.dof{k}"] = setting
+            self._setting_sources[f"{base}.moment.dof{k}"] = tuple(
+                f"{base}.moment.{name}" for name in MOMENT_COMPONENTS)
 
     def _refresh_moment_components(self) -> None:
         """Write every moment block's components back from its DOFs.
@@ -3662,7 +3870,7 @@ class ParameterTable:
         return self._C, self._d
 
     # -- table surgery (used by Wyckoff constraint wiring) -------------
-    def add_parameter(self, path: str, value: float, *, vary: bool = False,
+    def add_parameter(self, path: str, value: float, *, vary: bool | None = None,
                       lo: float = -np.inf, hi: float = np.inf,
                       unit: str | None = None) -> None:
         """Append a synthetic parameter (e.g. a Wyckoff displacement DOF).
@@ -3674,8 +3882,14 @@ class ParameterTable:
         """
         if path in self._paths:
             raise ValueError(f"parameter {path!r} already exists")
-        self.entries.append(Entry(path=path, value=value, vary=vary,
+        self.entries.append(Entry(path=path, value=value, vary=vary is True,
                                   lo=lo, hi=hi))
+        self._settings[path] = vary
+        if vary is False and not self._joint:
+            # fixed, as :meth:`_hold_fixed_settings` holds a model row
+            self.entries[-1].held = True
+            self._caller_held.add(path)
+            self._setting_held.add(path)
         self._units[path] = unit
         self._rebuild()
 
@@ -3834,7 +4048,9 @@ class ParameterTable:
             sources = ", ".join(src for src, _ in e.tie.terms)
             raise ValueError(f"{target!r} is tied to {sources}, so an expression "
                              f"cannot set it; set {sources} instead")
-        if e.locked or e.held:
+        # a refine setting of False is outranked by the caller's own formula
+        # (WP-2341, clause 7), so only the origin fix's hold refuses here
+        if e.locked or (e.held and target not in self._setting_held):
             raise ValueError(f"{target!r} is {'locked' if e.locked else 'held'}, "
                              "so an expression cannot set it")
         for name, path in variables.items():
@@ -3891,7 +4107,7 @@ class ParameterTable:
         Unlike :meth:`set_tie` this returns rather than raising on an unknown
         path.  The register is re-applied on every build, and a path can
         vanish between two of them (a phase removed by ``edit``), which is
-        ``Refinement._apply_holds``' warning to give rather than this
+        the register owner's warning to give rather than this
         method's crash.
         """
         if isinstance(paths, str):
@@ -3902,6 +4118,10 @@ class ParameterTable:
             if i is None:
                 continue
             e = self.entries[i]
+            if not held and path in self._setting_held:
+                # the model fixed it (WP-2341); only the model releases it
+                hits.append(path)
+                continue
             e.held = held
             if held:
                 e.vary = False
@@ -5940,6 +6160,53 @@ class ParameterTable:
                 if unit is not None and p.unit != unit and before == 0.0:
                     p.unit = unit
 
+        self._walk_model_parameters(structure, instrument, put, put_row)
+        # the walk is over.  Check every value against the schema *before*
+        # assigning any of them, so the refusal below leaves the models exactly
+        # as it found them; the assignment pass keeps the guard as a backstop
+        # for anything the check does not model.
+        for p, path in pending:
+            v = values[path]
+            if path in clamped:
+                v = values[path] = min(max(v, p.min), p.max)
+            if not (p.min <= v <= p.max):
+                _refuse(path, v)
+        for p, path in pending:
+            _write(p, path)
+        # a Z body's template is the record of its internals, Z(ζ) − c₀
+        # (WP-1814), written after them and before any other body field, since
+        # an assignment re-runs the body's validator, which compares the two
+        for bbase in self._zmatrix_bodies:
+            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
+            rb = structure.phases[ip].rigid_bodies[b]
+            rb.template = zmatrix_template(rb.zmatrix, rb.zmatrix_origin)
+        # a body's orientation record: R₀ as the commit composed it, which is
+        # the record itself, since a commit leaves δω = 0 (WP-1805).  A value
+        # set by hand and not committed (``set_values``, a series carry) is a
+        # pose Exp(δω)·R₀ not yet composed, written as the pose it describes
+        for bbase, _, block in self._bodies:
+            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
+            q = block.orientation([values[p] for p in block.rotation_paths(bbase)])
+            structure.phases[ip].rigid_bodies[b].orientation = tuple(
+                float(v) for v in np.asarray(q))
+            # its torsions' records the same way (WP-1808): φ₀ + δφ, which is
+            # φ₀ wherever a commit left δφ = 0
+            angles = block.angles([values[p] for p in self._anchored_torsions[bbase]])
+            for torsion, angle in zip(structure.phases[ip].rigid_bodies[b].torsions,
+                                      angles, strict=True):
+                torsion.angle = float(angle)
+
+    def _walk_model_parameters(self, structure: Structure, instrument: Instrument,
+                               put, put_row, *, create_absent: bool = True) -> None:
+        """Hand every ``(Parameter, path)`` the models hold to ``put``.
+
+        The one walk from a table path to the model field it reads, shared by
+        :meth:`apply_to_models` (values) and :meth:`model_parameters` (the
+        refine setting, WP-2341), so the two cannot disagree about where a
+        path lives.  ``put_row`` takes the rows a time-of-flight bank does
+        not register.  ``create_absent`` inserts a texture term the block
+        left out; without it such a term is not handed on.
+        """
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"
             for name in ("a", "b", "c", "alpha", "beta", "gamma"):
@@ -5962,6 +6229,8 @@ class ParameterTable:
                 for e in self.entries:
                     if e.path.startswith(prefix):
                         name = e.path[len(prefix):]
+                        if not create_absent and name not in phase.texture.coefficients:
+                            continue
                         put(phase.texture.coefficients.setdefault(
                             name, Parameter(value=0.0)), e.path)
             put(phase.lor_size, f"{base}.lor_size")
@@ -6043,37 +6312,3 @@ class ParameterTable:
         for j, eq in enumerate(instrument.peak_equations):
             for name, p in eq.coefficients.items():
                 put(p, f"instrument.peak_equations.{j}.{name}")
-        # the walk is over.  Check every value against the schema *before*
-        # assigning any of them, so the refusal below leaves the models exactly
-        # as it found them; the assignment pass keeps the guard as a backstop
-        # for anything the check does not model.
-        for p, path in pending:
-            v = values[path]
-            if path in clamped:
-                v = values[path] = min(max(v, p.min), p.max)
-            if not (p.min <= v <= p.max):
-                _refuse(path, v)
-        for p, path in pending:
-            _write(p, path)
-        # a Z body's template is the record of its internals, Z(ζ) − c₀
-        # (WP-1814), written after them and before any other body field, since
-        # an assignment re-runs the body's validator, which compares the two
-        for bbase in self._zmatrix_bodies:
-            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
-            rb = structure.phases[ip].rigid_bodies[b]
-            rb.template = zmatrix_template(rb.zmatrix, rb.zmatrix_origin)
-        # a body's orientation record: R₀ as the commit composed it, which is
-        # the record itself, since a commit leaves δω = 0 (WP-1805).  A value
-        # set by hand and not committed (``set_values``, a series carry) is a
-        # pose Exp(δω)·R₀ not yet composed, written as the pose it describes
-        for bbase, _, block in self._bodies:
-            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
-            q = block.orientation([values[p] for p in block.rotation_paths(bbase)])
-            structure.phases[ip].rigid_bodies[b].orientation = tuple(
-                float(v) for v in np.asarray(q))
-            # its torsions' records the same way (WP-1808): φ₀ + δφ, which is
-            # φ₀ wherever a commit left δφ = 0
-            angles = block.angles([values[p] for p in self._anchored_torsions[bbase]])
-            for torsion, angle in zip(structure.phases[ip].rigid_bodies[b].torsions,
-                                      angles, strict=True):
-                torsion.angle = float(angle)

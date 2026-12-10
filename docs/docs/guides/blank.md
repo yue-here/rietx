@@ -61,8 +61,8 @@ A lower Rwp with more terms does not make the scale a better measurement.
 ## Keep the scale at 1.0
 
 Every plan preset except `magnetic_width` frees `instrument.background.*` in its first stage, and that includes the scale.
-So a blank built with `vary_scale=False` is refined anyway, by the first stage.
-Hold it to keep it fixed:
+`from_pattern` leaves the scale to the plan by default, so the first stage refines it.
+Build the blank with `vary_scale=False` to keep the scale fixed through every stage:
 
 ```{literalinclude} ../../../examples/guides/blank.py
 :language: python
@@ -75,7 +75,7 @@ Hold it to keep it fixed:
 held scale 1.0
 ```
 
-[How to keep a parameter fixed whatever the plan frees](hold.md) explains why a cleared refine flag is not enough.
+[How to keep a parameter fixed whatever the plan frees](hold.md) describes the refine setting that `vary_scale` writes.
 
 ## Hold a curve another program computed
 

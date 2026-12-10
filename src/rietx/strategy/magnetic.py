@@ -113,6 +113,7 @@ the enumeration the candidates come from.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -1148,7 +1149,7 @@ def _state_k0(parent_phase, candidate: MagneticCandidate, magnetic, magnitude,
         if seed is None:
             continue
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1193,7 +1194,7 @@ def _state_k0_warm(parent_phase, candidate: MagneticCandidate, magnetic,
         preferred = winner_moments.get(label, (0.0, 0.0, 0.0))
         seed = warm_seed(basis, cell, preferred)
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1435,9 +1436,10 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     even line up — measured, as a shape error, on a pattern whose first two
     detector channels were excluded.
 
-    ``hold`` is a list of globs the fit may not move, whatever a stage names
-    (``Refinement.hold``): a plan's own spelling of one cannot free it, the
-    continuation fits included.
+    ``hold`` is a list of globs the fit may not move, whatever a stage names:
+    each row it matches is pinned (``Refinement._pin``), so a plan's own
+    spelling of one cannot free it, the continuation fits included, and the
+    trial's models carry no setting the caller did not write (WP-2341, A9).
     """
     from ..refine import Refinement
 
@@ -1447,7 +1449,8 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     # 20-32 refits an angle left out of the covariance
     ref._auto_intervals = False
     if hold:
-        ref.hold(list(hold))
+        ref._pin([e.path for e in ref._working_table().entries
+                  if any(fnmatch.fnmatchcase(e.path, g) for g in hold)])
     for target, source, scale, offset in (ties or ()):
         ref.tie(target, source, scale=scale, offset=offset)
     # ``telemetry=False`` on every fit here: a fit whose result the package
@@ -1576,7 +1579,7 @@ def _release(fitted, seeded):
             continue
         atoms.append(atom.model_copy(update={"moment": Moment.from_values(
             tuple(SOLVE_RELEASE_FRACTION * v for v in block.values()),
-            block.ion, g=block.g, vary=True)}))
+            block.ion, g=block.g)}))
     return Structure(phases=[phase.model_copy(update={"atoms": atoms})])
 
 

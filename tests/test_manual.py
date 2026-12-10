@@ -2008,7 +2008,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
         assert fragment in from_cif, fragment
     vary = signature("rx.Parameter.vary")
     assert '<span class="nb">bool</span>' in vary
-    assert '<span class="default_value kc">False</span>' in vary
+    assert '<span class="default_value kc">None</span>' in vary   # WP-2341
     read = signature("rx.read_pattern")
     assert ('<span class="o">**</span><span class="n">options</span><span class="p">:</span>'
             '<span class="w"> </span><span class="n"><span class="nc">Any</span>') in read

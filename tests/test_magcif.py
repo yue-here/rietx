@@ -2773,7 +2773,8 @@ def test_a_topas_magnetic_phase_reads_with_the_moments_in_place(tmp_path):
     assert out.atoms[0].moment.values() == pytest.approx((0.0, 2.35 * 4.582,
                                                           0.0))
     assert out.atoms[0].moment.ion == "Cr3+"    # `occ Cr+3` normalises to it
-    assert out.atoms[0].moment.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert out.atoms[0].moment.vary is None
     codes = [d.code for d in built]
     assert "TOPAS_MOMENT_CONVENTION" in codes
     assert "TOPAS_MOMENT_ION_UNCHARGED" not in codes    # the file wrote Cr+3

@@ -85,10 +85,11 @@ def fitted_project(tmp_path_factory, pattern_file):
 def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
     """A promise that expires on reopen is worse than no promise (WP-1435).
 
-    The register rides on the history node rather than in ``project.json``,
-    which is the split working as designed: a hold is model state, the
-    document holds settings, and the head *is* the working state. So the
-    assertion is on what the reopened refinement enforces, not on a field.
+    The fix rides on the model in the history node rather than in
+    ``project.json`` (WP-2341), which is the split working as designed: a hold
+    is model state, the document holds settings, and the head *is* the
+    working state. So the assertion is on what the reopened refinement
+    enforces, not on a field.
     """
     project = _create(tmp_path / "held.rex", pattern_file)
     assert project.refinement.hold("phases.0.cell.a") == ["phases.0.cell.a"]
@@ -96,7 +97,7 @@ def test_a_hold_survives_reopening_the_project(tmp_path, pattern_file):
 
     reopened = rx.Project.open(project.path)
     row = {r.path: r for r in reopened.refinement.parameters()}["phases.0.cell.a"]
-    assert row.held and not row.refinable
+    assert row.held and row.vary is False and not row.free
 
     # and it is still enforced, not merely remembered
     result = reopened.fit(plan=SHORT)
@@ -502,6 +503,53 @@ def test_a_log_written_with_transforms_opens_unchanged_in_meaning(
     assert (rows["phases.0.atoms.0.occ"].lo, rows["phases.0.atoms.0.occ"].hi) == (0.0, 1.0)
 
 
+def _settings(obj) -> list:
+    """Every refine setting a stored or dumped model holds."""
+    if isinstance(obj, dict):
+        return ([v for k, v in obj.items() if k in ("vary", "rotation_vary")]
+                + [s for v in obj.values() for s in _settings(v)])
+    if isinstance(obj, list):
+        return [s for v in obj for s in _settings(v)]
+    return []
+
+
+def test_a_log_written_before_the_setting_reads_its_flags_as_left_to_the_plan(
+        tmp_path, pattern_file):
+    """WP-2341 A4 (D3, ruled 2026-12-07): before schema 0.63 every model wrote
+    ``vary`` on every parameter and no ``fit()`` read it.  A log of that age
+    opens with every flag ``None``, left to the plan, and fits to the same
+    answer as a project that never stated one."""
+    reference = _create(tmp_path / "ref.rex", pattern_file)
+    want = reference.fit(plan=SHORT)
+    project = _create(tmp_path / "s.rex", pattern_file)
+
+    def edit(state):
+        for key in ("structure", "instrument"):
+            state[key].pop("schema_version", None)
+
+        def stamp(obj, flag=[True]):  # alternate True and False, as old files mixed them
+            if isinstance(obj, dict):
+                if set(obj) == _PARAMETER_KEYS:
+                    obj["vary"] = flag[0] = not flag[0]
+                for value in obj.values():
+                    stamp(value)
+            elif isinstance(obj, list):
+                for value in obj:
+                    stamp(value)
+        stamp(state["structure"])
+        stamp(state["instrument"])
+
+    log = _age_log(project, "0.62", edit)
+    assert '"vary": true' in log.read_text(encoding="utf-8")
+    reopened = rx.Project.open(project.path)
+    ref = reopened.refinement
+    assert set(_settings(ref.structure.model_dump())) == {None}
+    assert set(_settings(ref.instrument.model_dump())) == {None}
+    got = reopened.fit(plan=SHORT)
+    assert ({p.path: p.value for p in got.parameters}
+            == {p.path: p.value for p in want.parameters})
+
+
 def test_a_unit_declared_later_is_no_range_to_restore(tmp_path, pattern_file):
     """WP-1451 declared extinction's unit, µm², after ``Phase`` inherited at
     0.35.  A log written before both holds that parameter's declared range and
@@ -872,7 +920,9 @@ def test_an_unrun_edit_is_in_the_log_before_any_save(tmp_path, pattern_file):
     assert [n.action.kind for n in reopened.history.nodes.values()] == \
            ["root", "set_vary", "set_value"]
     assert reopened.refinement.fitted_structure.phases[0].cell.a.value == 4.16
-    assert "instrument.zero_shift" in reopened.refinement._free_paths
+    # the setting rides on the model in the node (WP-2341)
+    row = {r.path: r for r in reopened.refinement.parameters()}["instrument.zero_shift"]
+    assert row.vary is True and row.free
 
 
 def test_reopen_mid_history_resumes_at_head(fitted_project, pattern):

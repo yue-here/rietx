@@ -1443,11 +1443,12 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.EXP``.
 
-    **The refine flags come across**, which is the point: the cell carries
-    GSAS's single ``ABC`` flag, and each site's coordinates and displacement
-    carry the ``X`` and ``U`` letters from its own ``ATmmmB`` record.  A blank
-    letter is the file saying *held*, not the file saying nothing, so it maps
-    onto ``vary=False`` rather than onto a schema default.
+    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
+    single ``ABC`` flag and each site's ``X`` and ``U`` letters are read, and
+    every parameter arrives left to the plan (``vary=None``).  ``vary`` is now
+    the caller's setting, and a flag from a file needs a record that it came
+    from one before a plan can replace it, as ruled 2026-12-07 (WP-2341 task
+    B2).  Until then the file's flags would read as the caller's own fixes.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     title-cased to IUCr spelling (``CA`` → ``Ca``), reported as
@@ -1590,7 +1591,6 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # ``io/CLAUDE.md`` forbids a reader.  The shape the corpus contains (an
     # anisotropic site) is refused by name above; this is the class rather
     # than a second instance.
-    varies = cell.refined
     # GSAS names an atom by its number, so a repeated label is legal there and
     # renaming it loses nothing; a phase here refuses one (WP-2140)
     renames = renamed_repeats([site["label"] for site in sites])
@@ -1605,20 +1605,19 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             name=chosen.name or f"phase {chosen.number}",
             space_group=chosen.space_group,
             cell=rx.Cell(
-                a=rx.Parameter(value=cell.a, min=1.0, vary=varies),
-                b=rx.Parameter(value=cell.b, min=1.0, vary=varies),
-                c=rx.Parameter(value=cell.c, min=1.0, vary=varies),
-                alpha=rx.Parameter(value=cell.alpha, vary=varies),
-                beta=rx.Parameter(value=cell.beta, vary=varies),
-                gamma=rx.Parameter(value=cell.gamma, vary=varies)),
+                a=rx.Parameter(value=cell.a, min=1.0),
+                b=rx.Parameter(value=cell.b, min=1.0),
+                c=rx.Parameter(value=cell.c, min=1.0),
+                alpha=rx.Parameter(value=cell.alpha),
+                beta=rx.Parameter(value=cell.beta),
+                gamma=rx.Parameter(value=cell.gamma)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0], vary=site["vary_xyz"]),
-                y=rx.Parameter(value=site["xyz"][1], vary=site["vary_xyz"]),
-                z=rx.Parameter(value=site["xyz"][2], vary=site["vary_xyz"]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0,
-                                 vary=site["vary_occupancy"]),
-                biso=rx.Parameter(value=site["biso"], vary=site["vary_biso"]))
+                x=rx.Parameter(value=site["xyz"][0]),
+                y=rx.Parameter(value=site["xyz"][1]),
+                z=rx.Parameter(value=site["xyz"][2]),
+                occ=rx.Parameter(value=site["occupancy"], min=0.0),
+                biso=rx.Parameter(value=site["biso"]))
                 for site in sites],
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:

@@ -15,7 +15,7 @@ The table is rebuilt from the models at every stage boundary, so a row is never 
 
 A name is a dot-path that starts at `phases`, `instrument` or `vars`, the last for a variable you declared with `Refinement.add_variable`.
 A number in the middle is a list index, counted from 0 in the order the model stores the list.
-The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.hold`, `Refinement.untie` and a stage's `turn_on` list take.
+The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
 The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches nothing.
@@ -62,11 +62,12 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 |---|---|---|
 | `ParameterRow.path` | `str` | the name |
 | `ParameterRow.value` | `float` | the current value, in the parameter's own unit |
-| `ParameterRow.vary` | `bool` | whether it is free in the next fit |
+| `ParameterRow.vary` | `bool` or `None` | the refine setting: `True` refines in every fit, `False` fixes, `None` leaves it to the plan |
 | `ParameterRow.lo`, `ParameterRow.hi` | `float` | the stored bounds, inclusive, ±inf where unbounded; a stage can add one the row does not show ([Bounds a stage adds](#bounds-a-stage-adds)) |
 | `ParameterRow.tie` | `TieSpec` or `None` | what this value follows ([Ties](#ties)) |
 | `ParameterRow.locked` | `bool` | fixed by the structure; no call can free it |
-| `ParameterRow.held` | `bool` | held by `Refinement.hold`, or by a floating-origin declaration |
+| `ParameterRow.held` | `bool` | fixed by its refine setting (`vary=False`), or held by a floating-origin declaration |
+| `ParameterRow.free` | `bool` | whether the row is free in the working table now |
 | `ParameterRow.esd` | `float` or `None` | the esd from the most recent fit, where the row was free or tied in it |
 | `ParameterRow.mode_fixed` | `bool` | fixed by the Le Bail or Pawley mode |
 | `ParameterRow.needs_held_cell` | `bool` | a wavelength that cannot be freed while this pattern's cell is free |
@@ -75,6 +76,7 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 | `ParameterRow.help_key` | `str` or `None` | the [parameter map](parameters.md) or [instrument parameter map](parameters-instrument.md) entry that describes this row's family |
 
 The first eight fields mirror the solver's own row type field for field, and a test holds the two equal.
+`vary` differs: here it is the setting, and `free` is the solver's answer.
 The rest are deliberate additions.
 `esd` is a property of a completed fit, and merging it in lets one listing say both what a parameter is worth and how well it is known.
 A tied row's esd is its sources' propagated through C, as σ² = diag(C·Cov·Cᵀ), so an identity tie reports its source's esd.
@@ -92,14 +94,13 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 | `locked` | fixed by the structure: a cell angle the space group fixes, a coordinate on a fully fixed special position, the first emission line's weight, a non-primary line's wavelength, `biso` on a site with an anisotropic tensor, an atom a rigid body places, a position correction the geometry does not have, a cell row derived through `Phase.parent_cell` (`ParameterRow.carried_by` names what moves it) | nothing; for a derived cell row, free its carriers instead |
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
 | `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
-| `held` | you declared it does not move, whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.unhold` |
-| `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell; the one reason another parameter decides |
+| `held` | you set it `False`, so it does not move whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.set_vary(path, None)`, or `True`; for an origin, `Refinement.unhold` |
+| `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell |
 
-`ParameterRow.refinable` is false if any of the five holds.
+`ParameterRow.refinable` is false if any of the five holds, except a row fixed by its own setting, which `set_vary(path, True)` frees.
 `ParameterRow.held_because` reports the first that applies, in an order set by what you can do about it.
 A row a rigid body places names the body first and says to refine the body's origin and rotation.
-The structural reasons come next, then the mode, then a hold, then the wavelength.
-A Le Bail phase's held atom therefore names the mode, which is the reason that would still hold if the hold went.
+The structural reasons come next, then the mode, then the setting, then the wavelength.
 
 The counts of the five do not add up to the number of held rows.
 On the LaB6 table above, the Le Bail listing marks 12 rows `mode_fixed`, while the refinable count falls only from 25 to 19, because 6 of the 12 were already locked or tied.
@@ -382,25 +383,24 @@ ref = rx.Refinement(lab6, rx.Instrument.debye_scherrer(wavelength=0.4139),
 
 assert ref.set_vary("phases.*.cell.*") == ["phases.0.cell.a"]   # five of six are held
 assert ref.set_vary("phases.*.cell.alpha") == []                # locked by symmetry
-assert ref.set_vary("phases.*.atoms.*.x") == []                 # tied to a site-symmetry direction
+# B's x takes the setting and its site direction follows; La's x is fixed by symmetry
+assert ref.set_vary("phases.*.atoms.*.x") == ["phases.0.atoms.1.x", "phases.0.atoms.1.dof.0"]
 assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.u"]
 ```
 
 A cubic cell returns one path from a name that matches six, and that one hit is the whole of the cell's freedom.
-A held row is skipped by a wildcard name, as a locked one is.
-A literal path to a row you held raises `ValueError`, saying to `Refinement.unhold` it first.
+A row you fixed takes the next setting a call writes, by a wildcard name or a literal path alike.
 A row the current mode fixes is the exception to the matching rule: `set_vary` frees it, and the next stage drops it again and reports it as `mode_fixed`.
 
-A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.
+A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.
 A path of an opt-in correction the model does not declare names the declaration instead.
 For extinction on a phase that declares none, it names `phase.extinction = 0.0`.
 `set_vary` checks every literal in the call before it changes anything, so a list with one wrong name leaves the model and the history as they were.
 A pattern that matches no parameter returns `[]` and warns with a `UserWarning` naming the pattern.
-`Refinement.hold`, `Refinement.unhold` and `Refinement.untie` warn the same way.
+`Refinement.untie` warns the same way.
 So do `Refinement.suggest`'s `include` and `exclude`, and `SequentialRefinement.carry`.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
-A pattern that matched rows and changed none of them stays silent, so a repeated `hold` says nothing.
-The exceptions are `set_vary`'s, in the next paragraph.
+A pattern that matched rows and changed none of them stays silent, so a repeated `set_vary` says nothing.
 A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack.
 
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.
@@ -409,9 +409,8 @@ When freeing, a phase path, or a pattern naming one atom site or one phase's cel
 On LaB6, `set_vary("phases.0.atoms.0.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
 A wildcard pattern such as `phases.*.atoms.*.x` declines rows without a warning, since a sweep declining rows is how plans work.
 
-The `vary` flags on the models you passed in are the starting declaration only.
-Once `set_vary`, a hold, a tie or a stage has declared a free set, the table reads that set, even when it is empty.
-A plan replaces the flags at every stage, so `vary=False` alone does not keep a parameter fixed, and `Refinement.hold` does ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)).
+`set_vary` writes the setting onto the models, the same `vary` a model file carries.
+A plan frees only rows left to it (`None`), so a row set `False` stays fixed whatever the plan frees.
 
 `Refinement.set_values` takes a dict of paths to values.
 It is plural because a table is edited several cells at a time, and one node per value would bury the log.

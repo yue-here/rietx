@@ -1078,11 +1078,57 @@ def test_run_stage_reports_the_order_before_it_solves():
     ref = rx.Refinement(rx.Structure(phases=[_mnf2()]),
                         ins.model_copy(deep=True))
     ref.structure.phases[0].scale.value = 0.02
+    # the moment left to the plan, so this stage is the one that first frees it
+    ref.set_vary("phases.*.atoms.*.moment.dof*", None)
     res = ref.run_stage(data, rx.Stage(
         "everything", ["phases.*.atoms.*.moment.dof*",
                        "phases.*.magnetic_lor_size", "phases.*.scale"]))
     assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" in {
         d.code for d in res.diagnostics}
+
+
+def test_a_moment_set_to_refine_joins_at_the_stage_and_is_a_cold_start():
+    """A moment set ``True`` is free in every fit, so ``run_stage``'s table has
+    it free before any stage has freed it.  Read as the working state's, that
+    counted it as already freed, and a stage freeing the width beside it, the
+    cold start itself, went unreported (WP-2341).  It joins at this stage; once
+    a stage has refined it, a later one is a warm refit and stays silent."""
+    from rietx.refine import _stage_order_diagnostics
+
+    st = rx.Structure(phases=[_mnf2()])
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    table = ParameterTable(st, ins)
+    table.set_vary(["*"], False)
+    moments = [e.path for e in table.entries if ".moment.dof" in e.path]
+    assert moments and table.set_vary(moments, True)  # the setting's own freeing
+    width = rx.RefinementPlan(stages=[rx.Stage(
+        "width", ["phases.*.magnetic_lor_size", "phases.*.scale"])])
+    cold = _stage_order_diagnostics(width, table, "rietveld", plan_free=[])
+    assert [d.code for d in cold] == ["STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
+    assert _stage_order_diagnostics(width, table, "rietveld",
+                                    plan_free=moments) == []
+
+    # and through the verb, which passes the working state's free set
+    ph = _mnf2()
+    ph.scale.value = 0.02
+    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
+    tt = np.arange(8.0, 140.0, 0.1)
+    blank = rx.PatternData(two_theta=tt.tolist(),
+                           intensity=np.zeros_like(tt).tolist())
+    y = np.asarray(rx.Refinement(rx.Structure(phases=[ph]),
+                                 ins.model_copy(deep=True)).predict(blank))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + 1.0).tolist())
+    ref = rx.Refinement(rx.Structure(phases=[_mnf2()]), ins.model_copy(deep=True))
+    ref.structure.phases[0].scale.value = 0.02
+    ref.set_vary("phases.*.atoms.*.moment.dof*", True)
+    first = ref.run_stage(data, width.stages[0])
+    assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" in {
+        d.code for d in first.diagnostics}
+    # the width back at zero, so only the moment's own stage can silence it
+    ref.set_values({"phases.0.magnetic_lor_size": 0.0})
+    again = ref.run_stage(data, width.stages[0])
+    assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" not in {
+        d.code for d in again.diagnostics}
 
 
 # ================================ the moment the released width moved

@@ -239,8 +239,8 @@ def test_the_parents_sample_broadening_reaches_the_child(k, index):
         assert (c_.value, c_.min, c_.max, c_.unit) == (p_.value, p_.min,
                                                        p_.max, p_.unit)
         # which parameters move is the plan's call, as for every other
-        # number the builder restates
-        assert c_.vary is False
+        # number the builder restates (left to it: None, WP-2341)
+        assert c_.vary is None
     assert child.particle_radius_um == 3.0
     y_parent = _pattern_with_moments_at_zero(parent)
     y_child = _pattern_with_moments_at_zero(child)

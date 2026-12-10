@@ -442,27 +442,29 @@ def _multiplicity_kept(y_returned: float) -> list:
         Structure(phases=[_toy(y_returned, occ=0.5)]), split)
 
 
-def _renumbered(y: float, *, hold: bool) -> list:
-    """O5 (Pnma 8d) set to ``y`` with y and z held, as ``set_values`` writes it."""
+def _renumbered(y: float, *, carry: bool) -> list:
+    """O5 (Pnma 8d) set to ``y`` with z free, as a stage that freed it leaves
+    the plan's free set, as ``set_values`` writes it.  A fix rides on the
+    coordinate itself (WP-2341), so the plan's free path is what renumbers."""
     import rietx as rx
     from tests.test_site_twins_merged import INSTRUMENT, _o5
     structure = _pbso4()
     j = _o5(structure.phases[0])
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
-    if hold:
-        ref.hold([f"{site}.dof.1", f"{site}.dof.2"])
+    if carry:
+        ref._free_paths = [f"{site}.dof.2"]
     ref.set_values({f"{site}.dof.1": y - structure.phases[0].atoms[j].y.value})
     return ref._twin_findings
 
 
 def _dofs_renumbered_fires():
-    return _renumbered(0.25004, hold=True)
+    return _renumbered(0.25004, carry=True)
 
 
 def _dofs_renumbered_silent():
     # no constraint to carry, and a move that renumbers nothing
-    return _renumbered(0.25004, hold=False) + _renumbered(0.3, hold=True)
+    return _renumbered(0.25004, carry=False) + _renumbered(0.3, carry=True)
 
 
 def _screen_diagnostics(status: str, net: float | None) -> list:

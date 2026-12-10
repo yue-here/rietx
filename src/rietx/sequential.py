@@ -968,10 +968,12 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
     does.  A site DOF is a step from where its fit began and a tied or locked
     path follows something else, so neither is written.
     """
-    holds = getattr(ref, "_user_holds", None)
-    if not holds or (source is None and not source_vars):
+    if source is None and not source_vars:
         return
     table = ref._working_table()
+    holds = _fixed_by_setting(table)
+    if not holds:
+        return
     anchored = table.anchored_dof_paths
     by_path = {e.path: e for e in table.entries}
     kept = _values_onto(source, ref.structure) if source is not None else {}
@@ -992,6 +994,19 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
         ref.set_values(values)
 
 
+def _fixed_by_setting(table: ParameterTable) -> set[str]:
+    """The rows the caller fixed through the refine setting (WP-2341).
+
+    What the hold register held before the setting replaced it: a row set
+    ``False`` that a stage's glob cannot free (``ParameterTable.held_by_setting``),
+    with a coordinate, U^ij or S_HKL set ``False`` among them, whose DOFs are the
+    rows that hold.
+    """
+    return {e.path for e in table.entries
+            if table.held_by_setting(e.path)
+            or (table.setting(e.path) is False and table.takes_setting(e.path))}
+
+
 def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, float] | None:
     """Every path ``ref``'s caller held, at its value, in the series numbering.
 
@@ -999,10 +1014,10 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     held.  A site DOF is left out, since its value is a step from where the fit
     began (WP-1333).
     """
-    holds = getattr(ref, "_user_holds", None)
+    table = ref._working_table()
+    holds = _fixed_by_setting(table)
     if not holds:
         return None
-    table = ref._working_table()
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
@@ -1027,10 +1042,10 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
     try:
         shifts = ref._held_shift_over_esd(data)
     except ValueError as exc:
-        holds = getattr(ref, "_user_holds", None) or set()
-        # the paths the measurement would have keyed: a held path absent
-        # from this model is left out either way
-        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        # the paths the measurement would have keyed: the rows the model
+        # fixes (WP-2341)
+        table = ref._working_table()
+        present = sorted(_fixed_by_setting(table))
         warnings.warn(
             f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
             f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
@@ -1442,18 +1457,19 @@ class SequentialRefinement:
                     ref.tie_equal(["phases.0.atoms.0.biso",
                                    "phases.0.atoms.1.biso"],
                                   source="vars.B_site")
-                    ref.hold("phases.0.cell.*")   # WP-1435, the third
+                    ref.set_vary("phases.0.cell.*", False)
 
                 series.fit(patterns, plan=plan, constrain=constrain)
 
-            A tie, a named variable and a **hold** are the three facts of a
-            refinement that live in no model — ``Refinement._ties``,
-            ``._variables`` and ``._user_holds`` are the one authority for
-            each — so `carry`, which moves values between
-            ``Structure``/``Instrument`` pairs, cannot reach any of them, and
+            A tie and a named variable are facts of a refinement that live in
+            no model (``Refinement._ties`` and ``._variables`` are the one
+            authority for each), so `carry`, which moves values between
+            ``Structure``/``Instrument`` pairs, cannot reach either, and
             `prepare` runs one line before the ``Refinement`` exists.  Without
             this hook there is no object to declare a constraint on for any
-            pattern after the first.
+            pattern after the first.  A refine setting does live on the models
+            (WP-2341), so one set on the series' own models holds on every
+            pattern, and the hook sets one for some patterns only.
 
             It is a hook rather than a list of ties because a tie is a verb
             call against a live :class:`~rietx.params.vector.ParameterTable`:
@@ -2432,7 +2448,7 @@ class SequentialRefinement:
         def declared(index: int, ref: Refinement) -> None:
             if constrain is not None:
                 constrain(index, ref)
-            ref.hold(held)
+            ref.set_vary(held, False)
 
         return declared
 

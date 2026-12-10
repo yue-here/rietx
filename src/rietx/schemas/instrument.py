@@ -19,7 +19,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from ..model.profiles.caglioti import _MIN_GAMMA_G2
-from .common import Base, Parameter, _InheritsDeclaredDefaults, reading_stored_document
+from .common import (
+    SCHEMA_VERSION,
+    Base,
+    Parameter,
+    _InheritsDeclaredDefaults,
+    reading_stored_document,
+    stamp_model,
+)
 from .peak_equation import PeakEquation, check_level
 
 if TYPE_CHECKING:  # the blank a measured background is built from
@@ -48,27 +55,26 @@ def _as_wavelength(v):
     ``wavelength`` was a plain ``float`` through v1.1, so every construction
     site — and every persisted instrument — spells it as a number.  Accepting
     one here keeps all of them working and makes the field's own history the
-    migration: a document written before this change validates unchanged, at
-    ``vary=False``, which is what it meant.
+    migration: a document written before this change validates unchanged, left
+    to the plan (``vary=None``), which is what ``fit()`` made of it (WP-2341).
     """
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return Parameter(value=float(v), vary=False,
-                         min=_WAVELENGTH_MIN_A, unit="A")
+        return Parameter(value=float(v), min=_WAVELENGTH_MIN_A, unit="A")
     return v
 
 
 class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
-    ``wavelength`` is in Å and **defaults to fixed**, because for a *single*
+    ``wavelength`` is in Å and **no preset plan frees it**, because for a *single*
     pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
     only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
     Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
     N − 1 are over-determined by that shared cell — so a joint fit may free all
-    but one of them.  A bare number is still accepted and becomes a fixed
-    parameter, so nothing that spelled ``wavelength=1.5406`` has to change.
+    but one of them.  A bare number is still accepted and becomes a parameter
+    left to the plan, so nothing that spelled ``wavelength=1.5406`` has to change.
 
     ``weight`` is the intensity of this line *relative to the first line of the
     source*, which is pinned at 1 by convention — refining the first line's
@@ -292,14 +298,14 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **Fixed by default** — for one pattern a powder pattern cannot
+    #: Å.  **No preset plan frees it** — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
     #: several patterns of one specimen the product splits: see
     #: :class:`EmissionLine` and
     #: :func:`rietx.params.multi.check_wavelength_freedom`.  A bare number is
-    #: accepted and becomes a fixed parameter.
+    #: accepted and becomes a parameter left to the plan.
     wavelength: Parameter
 
     @field_validator("wavelength", mode="before")
@@ -435,14 +441,13 @@ def _as_parameter(v, **defaults):
 
     A calibration constant arrives from an instrument-parameter file as a plain
     float far more often than as a refinement declaration, and typing
-    ``Parameter(value=..., vary=False)`` four times at every construction site
-    is the kind of ceremony that gets skipped.  Fixed by default, because a
-    DIFC read from a `.iparm` is a *calibration*: it was refined against a
-    standard, and freeing it against an unknown re-opens the flat direction
-    between the constants and the cell.
+    ``Parameter(value=...)`` four times at every construction site is the
+    kind of ceremony that gets skipped.  The setting is left to the plan
+    (``None``), as every schema default is (WP-2341); a calibration loader
+    states its own.
     """
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return Parameter(value=float(v), vary=False, **defaults)
+        return Parameter(value=float(v), **defaults)
     return v
 
 
@@ -523,7 +528,7 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     @field_validator("*", mode="before")
     @classmethod
     def _coerce_coefficients(cls, v, info):
-        """A bare number is a fixed :class:`Parameter`, as on :class:`TOFSource`.
+        """A bare number is a :class:`Parameter` left to the plan, as on :class:`TOFSource`.
 
         The same coercion the calibration constants beside these get, and for
         the same reason one rank up (:func:`_as_parameter`): a profile
@@ -1114,7 +1119,7 @@ class Geometry(_InheritsDeclaredDefaults):
     (x·sin2θ − y·cos2θ)/R and other codes pair the letter x with the *other*
     term, so only the signatures travel; the derivation that fixes both signs
     is in :func:`rietx.model.corrections.capillary_displacement_shift_deg`.
-    Both default to 0 with ``vary=False``: a laboratory capillary or Guinier
+    Both default to 0 and no preset plan frees them: a laboratory capillary or Guinier
     camera is where the aberration bites, and at a synchrotron with a crystal
     analyser the paper says displacement error is eliminated, so freeing them
     is a deliberate act.  Both need ``goniometer_radius_mm``, which eq (4)
@@ -1575,11 +1580,11 @@ class BackgroundChebyshev(Base):
 
     kind: Literal["chebyshev"] = "chebyshev"
     coefficients: list[Parameter] = Field(
-        default_factory=lambda: [Parameter(value=0.0, vary=False) for _ in range(4)]
+        default_factory=lambda: [Parameter(value=0.0) for _ in range(4)]
     )
 
     @classmethod
-    def with_terms(cls, n: int, *, vary: bool = True) -> "BackgroundChebyshev":
+    def with_terms(cls, n: int, *, vary: bool | None = None) -> "BackgroundChebyshev":
         return cls(coefficients=[Parameter(value=0.0, vary=vary) for _ in range(n)])
 
 
@@ -1650,7 +1655,7 @@ class BackgroundPSpline(Base):
     @classmethod
     def for_range(cls, lo: float, hi: float, *, knot_step_deg: float = 5.0,
                   lambda_smooth: float = PSPLINE_LAMBDA_SMOOTH,
-                  vary: bool = True) -> "BackgroundPSpline":
+                  vary: bool | None = None) -> "BackgroundPSpline":
         """Uniform knots covering [lo, hi] at ~``knot_step_deg`` spacing."""
         n = max(int(round((hi - lo) / knot_step_deg)) + 1, 2)
         breaks = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
@@ -1764,7 +1769,7 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
 
     @classmethod
     def from_pattern(cls, blank: "PatternData", *, n_terms: int = 4,
-                     vary_scale: bool = False, scale: float = 1.0,
+                     vary_scale: bool | None = None, scale: float = 1.0,
                      source: str | None = None
                      ) -> "BackgroundFixedPlusChebyshev":
         """Build the model from a measured blank, esds and all.
@@ -1782,9 +1787,8 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
         A σ ≤ 0 channel under the default ``"exclude"`` leaves the curve as an
         excluded region's channel does (below).
 
-        ``vary_scale`` is the caller's declared act.  It is ``False`` by
-        default for the reason the field is: a declared measured background
-        starts where the code stood before it could refine one.
+        ``vary_scale`` is the refine setting for the scale; the Chebyshev
+        terms are left to the plan (WP-2341).
 
         The blank's own ``excluded_regions`` are honoured, so a channel
         somebody marked bad in the blank does not become background: the curve
@@ -1803,7 +1807,7 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
                          [float(v) for v in blank.sig()[keep]]),
             fixed_source=source,
             scale=Parameter(value=scale, vary=vary_scale, min=0.0),
-            chebyshev=BackgroundChebyshev.with_terms(n_terms, vary=True),
+            chebyshev=BackgroundChebyshev.with_terms(n_terms),
         )
 
 
@@ -2016,8 +2020,8 @@ class HumpComponent(_InheritsDeclaredDefaults):
       both legitimate ends, so the ``PreferredOrientation.r`` trap does not
       apply) and it needs the box [0, 1], not a floor.
 
-    All three default to ``vary=False``: a declared peak is inert until a stage
-    frees it, and ``height = 0`` means a declared-but-never-freed peak is
+    All three are left to the plan by default: a declared peak is inert until a
+    stage frees it, and ``height = 0`` means a declared-but-never-freed peak is
     bit-identical to no peak at all.
     """
 
@@ -2181,7 +2185,7 @@ class PeakComponent(_InheritsDeclaredDefaults):
       η's *upper bound* and never of its value.  A caller who knows the peak is
       near-Gaussian can say so with ``eta.max`` and buy a much smaller window.
 
-    All four default to ``vary=False``.  **One** preset frees them —
+    All four are left to the plan by default.  **One** preset frees them —
     ``mccusker_structural``'s ``extra_components`` stage, whose glob
     ``instrument.extra_components.*`` is member-blind because the dot-path
     carries the list index and never the ``kind`` — and every other preset
@@ -2418,6 +2422,17 @@ class Instrument(_InheritsDeclaredDefaults):
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    #: The schema this model's refine settings were written under (WP-2341,
+    #: D3).  A stored model without one, or older than
+    #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
+    #: read as ``None`` (left to the plan): no earlier ``fit()`` read the flag.
+    schema_version: str = SCHEMA_VERSION
+
+    @model_validator(mode="before")
+    @classmethod
+    def _flags_before_the_setting(cls, data: Any) -> Any:
+        """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
+        return stamp_model(data)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_instrument(self) -> "Instrument":

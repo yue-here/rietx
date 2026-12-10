@@ -206,20 +206,21 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     seed table as a plain float far more often than as a refinement
     declaration, and ``ProfileTOF(alpha1=0.45)`` reading as a validation
     error where ``TOFSource(difc=5123.45)`` beside it did not would be a
-    papercut every caller hits.  Held, like
-    every calibration read from a file: it was refined against a standard.
+    papercut every caller hits.  A bare number carries no refine setting,
+    so it is left to the plan (WP-2341); the calibration loaders fix what they
+    read.
     """
     coerced = ProfileTOF(alpha1=0.45)
-    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=False, unit="A/us")
+    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=None, unit="A/us")
     assert coerced == ProfileTOF(
-        alpha1=rx.Parameter(value=0.45, vary=False, unit="A/us"))
+        alpha1=rx.Parameter(value=0.45, vary=None, unit="A/us"))
 
     # every field, and the unit is the field's own default rather than a
     # second table: a coerced coefficient and a defaulted one describe
     # themselves the same way
     for name in ProfileTOF.model_fields:
         one = getattr(ProfileTOF(**{name: 1.25}), name)
-        assert (one.value, one.vary) == (1.25, False)
+        assert (one.value, one.vary) == (1.25, None)
         assert one.unit == getattr(ProfileTOF(), name).unit
 
     # a Parameter passed in inherits what it left out, unit included -- the
@@ -228,7 +229,7 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     bare = ProfileTOF(alpha1=rx.Parameter(value=0.45))
     assert bare.alpha1.unit == "A/us" and bare == coerced
     assert TOFSource(difc=5123.45, two_theta_bank_deg=61.2).difc == rx.Parameter(
-        value=5123.45, vary=False, unit="us/A", min=1.0)
+        value=5123.45, vary=None, unit="us/A", min=1.0)
 
     # …and the coercion is for numbers only: a bool is not a coefficient and
     # a string is still refused

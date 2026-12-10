@@ -23,9 +23,17 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from .common import SCHEMA_VERSION, Base, Diagnostic, Mode, Parameter
+from .common import (
+    SCHEMA_VERSION,
+    Base,
+    Diagnostic,
+    Mode,
+    Parameter,
+    read_flags_as_unset,
+    stamped_before_setting,
+)
 from .instrument import Instrument
 
 # ``StageSpec``/``PlanSpec`` used to be *defined* here, in parallel with a second
@@ -117,7 +125,9 @@ class NodeAction(Base):
     after its ``turn_on``; for the closing stage of a plan that fixes, they are
     the model's paths the declared stages left fixed.
     ``held``/``unheld`` (WP-1435) are ``"set_hold"``'s, on that same pattern,
-    against :attr:`RefinementState.holds`.
+    against :attr:`RefinementState.holds`.  Nothing writes a ``"set_hold"``
+    node now: ``Refinement.hold`` writes the refine setting and records a
+    ``"set_vary"`` node (WP-2341).  An old one still reads and replays.
 
     ``lebail_cycles`` and ``lebail_tol`` keep the defaults of the stage a node
     without them ran (WP-1542): three cycles, no test.  The stage's own defaults
@@ -129,6 +139,10 @@ class NodeAction(Base):
     name: str = ""
     turn_on: list[str] = Field(default_factory=list)
     turn_off: list[str] = Field(default_factory=list)
+    #: a ``"set_vary"`` node's paths returned to the plan,
+    #: ``set_vary(paths, None)`` (WP-2341); ``turn_on`` and ``turn_off`` are
+    #: its ``True`` and ``False``.  Empty on every node written before it.
+    unset: list[str] = Field(default_factory=list)
     values: dict[str, float] = Field(default_factory=dict)
     max_iter: int = 100
     lebail_cycles: int = 3
@@ -167,12 +181,10 @@ class NodeAction(Base):
     variables: dict[str, Parameter] = Field(default_factory=dict)
     removed_variables: list[str] = Field(default_factory=list)
     #: ``"set_hold"``'s own arguments (WP-1435), by the same rule as
-    #: ``ties``/``untied``: the paths this action held and released, with the
-    #: whole register on :attr:`RefinementState.holds`, which is what a
-    #: checkout restores.  Resolved paths rather than the globs the caller
-    #: typed, because that is what ``Refinement.hold`` matched and returned,
-    #: and a log replaying the glob against a later model would hold a
-    #: different set.
+    #: ``ties``/``untied``: the resolved paths the action held and released,
+    #: with the whole register on :attr:`RefinementState.holds`.  Read from
+    #: documents written before WP-2341, which moved the fix onto the models'
+    #: refine setting; nothing writes them now.
     held: list[str] = Field(default_factory=list)
     unheld: list[str] = Field(default_factory=list)
 
@@ -226,6 +238,8 @@ class NodeAction(Base):
                 parts.append(f"ref.set_vary({self.turn_on!r}, True)")
             if self.turn_off:
                 parts.append(f"ref.set_vary({self.turn_off!r}, False)")
+            if self.unset:
+                parts.append(f"ref.set_vary({self.unset!r}, None)")
             return "; ".join(parts)
         if self.kind == "set_value":
             return f"ref.set_values({self.values!r})"
@@ -264,7 +278,7 @@ class NodeAction(Base):
             parts = []
             for name, prm in self.variables.items():
                 args = f"{name!r}, {prm.value!r}"
-                for field, default in (("vary", False), ("min", -math.inf),
+                for field, default in (("vary", None), ("min", -math.inf),
                                        ("max", math.inf), ("unit", None)):
                     got = getattr(prm, field)
                     if got != default:
@@ -354,14 +368,10 @@ class RefinementState(Base):
     # ``apply_to_models`` writes values but not vary flags, so the free set has
     # to be carried alongside the models.
     free_paths: list[str] = Field(default_factory=list)
-    # Whether ``free_paths`` is a declaration (``set_vary``, a hold or tie edit,
-    # a stage) rather than "nothing declared yet", in which case the models'
-    # own ``vary`` flags are the free set.  A fact about the state, so it rides
-    # with it like ``ties`` and ``holds``: it cannot be read off the node's
-    # kind, since ``set_value``, ``edit_model``, ``set_variable`` and ``merge``
-    # snapshot the free set without declaring one.  A non-empty set is always a
-    # declaration; the flag only matters for an empty one.  Absent reads as
-    # "not declared", which is what every earlier document meant.
+    # Whether ``free_paths`` was a declaration, from before the refine setting
+    # rode on the models (WP-2341).  Read and ignored: the models' settings
+    # and the plan's free set now say everything it did, and nothing writes
+    # it.
     free_declared: bool = False
     two_theta_limits: tuple[float, float] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
@@ -379,13 +389,30 @@ class RefinementState(Base):
     # carry it would restore a state whose ties reference a parameter that no
     # longer exists.
     variables: dict[str, Parameter] = Field(default_factory=dict)
-    # Caller-declared holds (WP-1435), the paths a plan's ``turn_on`` may not
-    # free.  Carried for the reason ``ties`` is: a hold is not a property of
-    # the models, ``vary`` cannot express it (a plan replaces the vary flags),
-    # and a node that did not carry it would restore a state where the
-    # declaration had silently lapsed.  A hold that does not survive reopening
-    # a ``.rex`` is worse than no hold, being a promise that expires quietly.
+    # Caller-declared holds (WP-1435), from before the refine setting rode on
+    # the models (WP-2341, D3).  Nothing writes it now; a checkout or replay of
+    # a state that carries it writes each path's setting ``False`` on the
+    # restored models (``Refinement._settle_old_holds``), which is what the
+    # hold meant.
     holds: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _variables_flags_as_unset(cls, data):
+        """A state stored before the refine setting has its variables' flags read
+        as ``None`` (WP-2341, D3).
+
+        A variable's ``vary`` lives on this state rather than on a model, so the
+        models' own stamp (``Structure.schema_version``) says which meaning it
+        was written under: a state whose structure predates the setting wrote
+        ``vary: false`` on every variable declared with the old default, which
+        would now fix it.
+        """
+        if (isinstance(data, dict) and data.get("variables")
+                and isinstance(data.get("structure"), dict)
+                and stamped_before_setting(data["structure"])):
+            data = {**data, "variables": read_flags_as_unset(data["variables"])}
+        return data
 
 
 class NodeMetrics(Base):

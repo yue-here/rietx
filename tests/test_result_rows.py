@@ -82,7 +82,7 @@ def test_a_free_row_is_measured_and_a_tied_row_is_not(lebail):
 
     rows = {p.path for p in result.parameters}
     tied = {r.path for r in ref.parameters() if r.tie is not None}
-    free = {r.path for r in ref.parameters() if r.vary and r.tie is None}
+    free = {r.path for r in ref.parameters() if r.free and r.tie is None}
     measured = {p.path for p in result.parameters if p.at_bound is not None}
     unmeasured = {p.path for p in result.parameters if p.at_bound is None}
 

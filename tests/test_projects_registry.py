@@ -270,7 +270,8 @@ def test_read_project_model_tags_the_answer_with_its_format(tmp_path):
     assert [p.name for p in structure.phases] == ["Trirutile"]
     # the file's own refine flags crossed, decoded out of the codewords — the
     # half nobody can reconstruct from a CIF plus a pattern
-    assert structure.phases[0].scale.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert structure.phases[0].scale.vary is None
 
 
 def test_the_inp_reader_reports_its_repairs_at_read(tmp_path):
@@ -285,8 +286,8 @@ def test_the_inp_reader_reports_its_repairs_at_read(tmp_path):
     assert model.stated.r_wp == pytest.approx(9.73)
     structure = model.to_structure()
     assert [p.name for p in structure.phases] == ["corundum"]
-    # the file's own refine flags crossed, which is the payload this WP is about
-    assert structure.phases[0].cell.a.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert structure.phases[0].cell.a.vary is None
 
 
 def test_the_reads_reports_are_on_the_answer_whether_or_not_a_list_was_passed(tmp_path):

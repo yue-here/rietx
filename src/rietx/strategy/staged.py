@@ -1066,8 +1066,17 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode) -> Refinem
     """
     if isinstance(plan, PlanSpec):
         return plan.to_plan()
-    if not isinstance(plan, str):
+    if isinstance(plan, RefinementPlan):
         return plan
+    if not isinstance(plan, str):
+        # refused here, before any work, for every caller at once (WP-2335,
+        # carried by WP-2341): ``fit(plan=None)`` reached the first stage loop
+        # as an AttributeError naming ``.stages``, which says nothing of the fix
+        raise TypeError(
+            f"plan={plan!r} is not a plan; plan takes a preset name "
+            f"({', '.join(repr(n) for n in sorted(PLAN_PRESETS))}), a "
+            "RefinementPlan or a PlanSpec. To run one stage of your own "
+            "without a plan, call ref.run_stage(data, rx.Stage('mine', [...])).")
     name = _MODE_SUBSTITUTES.get((plan, mode), plan)
     try:
         return PLAN_PRESETS[name]()
@@ -1270,6 +1279,145 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "measurement."),
     ),
 }
+
+
+@dataclass(frozen=True)
+class ParameterFamily:
+    """One family of parameters and where the presets free it.
+
+    ``globs`` are :data:`rietx.help.PARAMETER_HELP` keys, so a family says
+    nothing about a name that the help entries do not already define, and
+    ``tests/test_params_surface.py`` holds the families to a partition of those
+    keys.  ``place`` is the family's rank in the order every preset frees its
+    families in (McCusker, Von Dreele, Cox, Louër & Scardi, 1999, J. Appl.
+    Cryst. 32, 36-50), counted from 1.  Two families share a place where no
+    preset frees both, so the presets do not order them.  ``None`` means no
+    preset frees the family in a staged order, so it has no established place,
+    and none is invented for it.
+    """
+
+    name: str
+    globs: tuple[str, ...]
+    place: int | None
+    source: str
+
+
+_PRESETS = "the presets' stage order"
+_UNPLACED = "freed by no preset"
+
+#: The order the presets free each parameter family in, published as advice
+#: for a person or an agent writing a plan (WP-2341 task A6, ruled "advice
+#: only" 2026-12-07).  No code places a parameter from it: a row set to
+#: refine that a plan never frees is refused, never slotted into a stage.
+PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
+    ParameterFamily("scale and background",
+                    ("phases.*.scale", "instrument.background.c*",
+                     "instrument.background.scale", "instrument.background.air"),
+                    1, _PRESETS),
+    ParameterFamily("zero shift and specimen displacement",
+                    ("instrument.zero_shift",
+                     "instrument.geometry.sample_displacement"),
+                    2, _PRESETS),
+    ParameterFamily("lattice parameters",
+                    ("phases.*.cell.a", "phases.*.cell.b", "phases.*.cell.c",
+                     "phases.*.cell.alpha", "phases.*.cell.beta",
+                     "phases.*.cell.gamma"),
+                    3, _PRESETS),
+    ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
+    ParameterFamily("peak width and shape",
+                    ("instrument.profile.u", "instrument.profile.v",
+                     "instrument.profile.x", "instrument.profile.y"),
+                    5, _PRESETS),
+    ParameterFamily("emission-line weights and axial divergence",
+                    ("instrument.source.lines.*.weight", "instrument.geometry.axial_sl"),
+                    6, _PRESETS),
+    ParameterFamily("additive non-Bragg components",
+                    ("instrument.extra_components.*.position",
+                     "instrument.extra_components.*.height",
+                     "instrument.extra_components.*.fwhm",
+                     "instrument.extra_components.*.center",
+                     "instrument.extra_components.*.area",
+                     "instrument.extra_components.*.eta"),
+                    6, _PRESETS),
+    ParameterFamily("sample broadening",
+                    ("phases.*.lor_size", "phases.*.lor_strain",
+                     "phases.*.gauss_size", "phases.*.gauss_strain",
+                     "phases.*.microstrain.s*", "phases.*.microstrain.dof.*"),
+                    7, _PRESETS),
+    ParameterFamily("atomic coordinates",
+                    ("phases.*.atoms.*.x", "phases.*.atoms.*.y", "phases.*.atoms.*.z",
+                     "phases.*.atoms.*.dof.*",
+                     "phases.*.distortion_modes.modes.*.amplitude"),
+                    8, _PRESETS),
+    ParameterFamily("displacement parameters",
+                    ("phases.*.atoms.*.biso", "phases.*.atoms.*.u11",
+                     "phases.*.atoms.*.u22", "phases.*.atoms.*.u33",
+                     "phases.*.atoms.*.u12", "phases.*.atoms.*.u13",
+                     "phases.*.atoms.*.u23", "phases.*.atoms.*.adp.*"),
+                    9, _PRESETS),
+    ParameterFamily("preferred orientation and texture",
+                    ("phases.*.preferred_orientation.r", "phases.*.texture.*"),
+                    10, _PRESETS),
+    ParameterFamily("extinction", ("phases.*.extinction",), 11, _PRESETS),
+    ParameterFamily("surface roughness",
+                    ("instrument.geometry.surface_roughness.a",
+                     "instrument.geometry.surface_roughness.b",
+                     "instrument.geometry.surface_roughness.c",
+                     "instrument.geometry.surface_roughness.tau"),
+                    12, _PRESETS),
+    ParameterFamily("magnetic moments",
+                    ("phases.*.atoms.*.moment.crystalaxis_*",
+                     "phases.*.atoms.*.moment.dof*"),
+                    None, "the two magnetic presets free them in orders of their own"),
+    ParameterFamily("magnetic broadening",
+                    ("phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"),
+                    None, "the `magnetic_width` preset frees them after the moments"),
+    ParameterFamily("site occupancy", ("phases.*.atoms.*.occ",), None, _UNPLACED),
+    ParameterFamily("wavelength", ("instrument.source.lines.*.wavelength",),
+                    None, _UNPLACED),
+    ParameterFamily("polarisation", ("instrument.polarization",), None, _UNPLACED),
+    ParameterFamily("other peak-position corrections",
+                    ("instrument.geometry.sample_transparency",
+                     "instrument.geometry.capillary_offset_along_beam",
+                     "instrument.geometry.capillary_offset_across_beam"),
+                    None, _UNPLACED),
+    ParameterFamily("axial divergence, second term", ("instrument.geometry.axial_hl",),
+                    None, _UNPLACED),
+    ParameterFamily("time-of-flight calibration",
+                    ("instrument.source.difc", "instrument.source.difa",
+                     "instrument.source.tzero", "instrument.source.difb"),
+                    None, _UNPLACED),
+    ParameterFamily("time-of-flight peak profile",
+                    ("instrument.source.profile_tof.alpha0",
+                     "instrument.source.profile_tof.alpha1",
+                     "instrument.source.profile_tof.beta0",
+                     "instrument.source.profile_tof.beta1",
+                     "instrument.source.profile_tof.sig0",
+                     "instrument.source.profile_tof.sig1",
+                     "instrument.source.profile_tof.sig2",
+                     "instrument.source.profile_tof.gam0",
+                     "instrument.source.profile_tof.gam1",
+                     "instrument.source.profile_tof.gam2"),
+                    None, _UNPLACED),
+    ParameterFamily("incident spectrum", ("instrument.source.incident_spectrum.p*",),
+                    None, _UNPLACED),
+    ParameterFamily("peak equations",
+                    ("instrument.peak_equations.*.*", "phases.*.peak_equations.*.*"),
+                    None, _UNPLACED),
+    ParameterFamily("parent-cell strain", ("phases.*.parent_cell.strain.*",),
+                    None, _UNPLACED),
+    ParameterFamily("rigid bodies",
+                    ("phases.*.rigid_bodies.*.origin.x", "phases.*.rigid_bodies.*.origin.y",
+                     "phases.*.rigid_bodies.*.origin.z",
+                     "phases.*.rigid_bodies.*.origin.dof.*",
+                     "phases.*.rigid_bodies.*.rotation.*",
+                     "phases.*.rigid_bodies.*.torsions.*.twist",
+                     "phases.*.rigid_bodies.*.zmatrix.*.r",
+                     "phases.*.rigid_bodies.*.zmatrix.*.angle",
+                     "phases.*.rigid_bodies.*.zmatrix.*.dihedral"),
+                    None, _UNPLACED),
+    ParameterFamily("named variables", ("vars.*",), None, _UNPLACED),
+)
 
 
 def _at_zero_floor(limit: tuple[str, float] | None) -> bool:

@@ -1269,14 +1269,16 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
             observed_delta_chi2=0.0, accepted=False,
             reason="action carries no refinable parameter paths")
 
-    # read before the trial: without a history it runs in place, and the
-    # values the restricted fit held are then gone
+    # a row the caller fixed is not freed by the trial, which honours the
+    # settings it copies: a literal naming one is refused (WP-2341, A9)
+    refinement._refuse_fixed_scan(action.parameter_paths, "a verify trial")
     restricted = refinement.result_
     held = {row.path: row.value for row in refinement.parameters()}
-    # ``_trial`` is ``branch()`` here, and marks the branch as the package's,
-    # so its stage computes no automatic profile interval (WP-2002).  In place,
-    # the stage is the caller's working state afterwards, and computes one.
-    trial = refinement._trial() if refinement.history is not None else refinement
+    # ``_trial`` is ``branch()`` where there is a history and a copy of the
+    # models where there is none, so the caller's working state is never the
+    # trial's (WP-2341, A9), and marks the tree as the package's, so its stage
+    # computes no automatic profile interval (WP-2002)
+    trial = refinement._trial()
     stage = Stage(f"verify:{action.kind}", list(action.parameter_paths))
     try:
         # ``telemetry=False``: this is a trial the *package* runs, one per
@@ -1346,11 +1348,9 @@ def _rival_trial(refinement):
     :meth:`~rietx.refine.Refinement._trial`: ``branch()`` where there is a
     history to branch (the default once a fit has run), and a fresh
     ``Refinement`` over copies of the same models, carrying the same ties,
-    variables and holds, where the caller disabled history.
-    :func:`predict_then_verify` can fall back to running in place because it
-    runs *one* trial and judges it by χ²; two rivals run in place would start
-    the second from the first's converged state and leave the caller standing
-    on it.
+    variables and settings, where the caller disabled history.  Two rivals
+    run in place would start the second from the first's converged state and
+    leave the caller standing on it.
     """
     return refinement._trial()
 
@@ -1422,12 +1422,16 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
                 "on a calibrant, widen the window, measure a standard), not "
                 f"by a swap; nulls are defined for {sorted(NULL_IDENTITY)}")
 
+    # each member is freed in one fit and set at its null in the other, so a
+    # member the caller fixed cannot take part (WP-2341, A9)
+    refinement._refuse_fixed_scan(pair, "a rival comparison")
     fits = []
     for freed, other in (pair, pair[::-1]):
         trial = _rival_trial(refinement)
-        trial.set_vary([other], False)
+        # pinned on its own row, never by the setting the models carry, and
+        # the stage frees ``freed`` as any stage frees a row left to the plan
+        trial._pin([other])
         trial.set_values({other: NULL_IDENTITY[other]})
-        trial.set_vary([freed], True)
         result = trial.run_stage(data, Stage(f"rival:{freed}", [freed]),
                                  telemetry=False,   # a trial, not a run
                                  # the caller's fit's plan settings (WP-2002)

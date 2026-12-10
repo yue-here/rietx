@@ -24,15 +24,18 @@ import numbers
 import os
 import re
 from collections.abc import Sequence
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from .common import (
+    SCHEMA_VERSION,
     Base,
     Parameter,
     _InheritsDeclaredDefaults,
+    combined_setting,
     reading_stored_document,
+    stamp_model,
 )
 from .peak_equation import PeakEquation, check_level
 
@@ -223,7 +226,7 @@ class Cell(Base):
     gamma: Parameter
 
     @classmethod
-    def cubic(cls, a: float, *, vary: bool = False) -> "Cell":
+    def cubic(cls, a: float, *, vary: bool | None = None) -> "Cell":
         return cls(
             a=Parameter(value=a, vary=vary),
             b=Parameter(value=a),
@@ -269,13 +272,13 @@ class AnisoU(_InheritsDeclaredDefaults):
                 self.u12.value, self.u13.value, self.u23.value)
 
     @classmethod
-    def from_values(cls, u6, *, vary: bool = False) -> "AnisoU":
+    def from_values(cls, u6, *, vary: bool | None = None) -> "AnisoU":
         return cls(**{n: Parameter(value=float(v), vary=vary, unit="A^2")
                       for n, v in zip(("u11", "u22", "u33", "u12", "u13", "u23"),
                                       u6, strict=True)})
 
     @classmethod
-    def isotropic(cls, uiso: float, cell: "Cell", *, vary: bool = False) -> "AnisoU":
+    def isotropic(cls, uiso: float, cell: "Cell", *, vary: bool | None = None) -> "AnisoU":
         """The tensor equivalent to an isotropic Uiso in *this* cell.
 
         Not Uiso·δ_ij except when the reciprocal axes are orthogonal — see
@@ -297,7 +300,7 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
     r < 1 / r > 1 → platy / needle mapping (which flips between reflection and
     transmission geometry) live in :mod:`rietx.model.preferred_orientation`.
 
-    ``r`` is bounded strictly positive and **defaults to 1.0, vary=False** —
+    ``r`` is bounded strictly positive and **defaults to 1.0, left to the plan** —
     r ≡ 1 is exactly the no-correction case, so a phase carrying this block
     but not refining it is bit-identical to one without it.
 
@@ -312,7 +315,7 @@ class PreferredOrientation(_InheritsDeclaredDefaults):
 
     axis: tuple[int, int, int]
     r: Parameter = Field(
-        default_factory=lambda: Parameter(value=1.0, vary=False, min=MARCH_R_MIN)
+        default_factory=lambda: Parameter(value=1.0, min=MARCH_R_MIN)
     )
 
     @model_validator(mode="after")
@@ -443,14 +446,14 @@ class StephensStrain(_InheritsDeclaredDefaults):
         return tuple(getattr(self, n).value for n in S_NAMES)
 
     @classmethod
-    def from_values(cls, s15, *, vary: bool = False) -> "StephensStrain":
+    def from_values(cls, s15, *, vary: bool | None = None) -> "StephensStrain":
         from ..crystallography.stephens import S_NAMES
 
         return cls(**{n: Parameter(value=float(v), vary=vary, unit="1e-12 A^-4")
                       for n, v in zip(S_NAMES, s15, strict=True)})
 
     @classmethod
-    def isotropic(cls, microstrain: float, cell: "Cell", *, vary: bool = True
+    def isotropic(cls, microstrain: float, cell: "Cell", *, vary: bool | None = None
                   ) -> "StephensStrain":
         """The coefficients giving σ(M)/M ≡ ``microstrain``·10⁻⁶ for every hkl.
 
@@ -458,8 +461,9 @@ class StephensStrain(_InheritsDeclaredDefaults):
         the allowed subspace whatever the symmetry — the rank-4 analogue of
         :meth:`AnisoU.isotropic`.  ``microstrain`` is ΔM/M = 2·Δd/d in ppm;
         1000 (0.1 % in ΔM/M) is a reasonable start for a broadened lab pattern.
-        Defaults to ``vary=True``: an isotropic block that never refines is
-        just a clumsy spelling of ``lor_strain``.
+        The setting defaults to ``None``, left to the plan, whose
+        sample-broadening stage frees the block (WP-2341).  ``vary=True``
+        refines it in every fit, so the plan must free it at one of its stages.
         """
         from ..crystallography.stephens import isotropic_coefficients
 
@@ -521,13 +525,19 @@ class Moment(_InheritsDeclaredDefaults):
                 self.crystalaxis_z.value)
 
     @property
-    def vary(self) -> bool:
-        """Whether any component asks for the block to refine."""
-        return any(getattr(self, n).vary for n in MOMENT_COMPONENTS)
+    def vary(self) -> bool | None:
+        """The block's refine setting, combined from its three components.
+
+        ``False`` (fixed) when any component is fixed, ``True`` (refine) when
+        any is set to refine and none is fixed, ``None`` (left to the plan)
+        otherwise: the rule every derived row follows
+        (:func:`~rietx.schemas.common.combined_setting`, WP-2341).
+        """
+        return combined_setting(getattr(self, n).vary for n in MOMENT_COMPONENTS)
 
     @classmethod
     def from_values(cls, components, ion: str, *, g: float | None = None,
-                    vary: bool = False) -> "Moment":
+                    vary: bool | None = None) -> "Moment":
         """A block from three crystal-axis components in μ_B."""
         mx, my, mz = (float(c) for c in components)
         return cls(
@@ -786,9 +796,10 @@ class BodyTorsion(Base):
     #: the record: the twist from the template (degrees); wrapped into
     #: (−180, 180] at commit
     angle: float = 0.0
-    #: free the twist at the next table build (a plan's ``turn_on`` glob
-    #: ``phases.*.rigid_bodies.*.torsions.*.twist`` does the same)
-    vary: bool = False
+    #: the twist's refine setting (WP-2341): ``True`` refines it in every fit,
+    #: ``False`` fixes it, ``None`` leaves it to the plan, whose ``turn_on``
+    #: glob ``phases.*.rigid_bodies.*.torsions.*.twist`` frees it
+    vary: bool | None = None
 
     @model_validator(mode="after")
     def _finite(self) -> "BodyTorsion":
@@ -897,9 +908,11 @@ class RigidBody(Base):
     origin: BodyOrigin
     #: R₀ as a unit quaternion (w, x, y, z), canonical (w ≥ 0)
     orientation: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.0)
-    #: free the three rotation DOFs at the next table build (a plan's
-    #: ``turn_on`` glob ``phases.*.rigid_bodies.*.rotation.*`` does the same)
-    rotation_vary: bool = False
+    #: the three rotation DOFs' refine setting (WP-2341): ``True`` refines
+    #: them in every fit, ``False`` fixes them, ``None`` leaves them to the
+    #: plan, whose ``turn_on`` glob ``phases.*.rigid_bodies.*.rotation.*``
+    #: frees them
+    rotation_vary: bool | None = None
     #: named-bond torsions inside the body (WP-1808), applied in order
     torsions: list[BodyTorsion] = Field(default_factory=list)
     #: member atoms that are riding hydrogens (WP-1810): their template
@@ -1647,7 +1660,7 @@ class Phase(_InheritsDeclaredDefaults):
     cell: Cell
     atoms: list[Atom]
     scale: Parameter = Field(
-        default_factory=lambda: Parameter(value=1.0, vary=False, min=0.0)
+        default_factory=lambda: Parameter(value=1.0, min=0.0)
     )
     # Where this phase's per-reflection intensities come from (WP-2321, the
     # maintainer's ruling of 2026-12-02).  ``"structure"`` (the default, and
@@ -2361,6 +2374,17 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+    #: The schema this model's refine settings were written under (WP-2341,
+    #: D3).  A stored model without one, or older than
+    #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
+    #: read as ``None`` (left to the plan): no earlier ``fit()`` read the flag.
+    schema_version: str = SCHEMA_VERSION
+
+    @model_validator(mode="before")
+    @classmethod
+    def _flags_before_the_setting(cls, data: Any) -> Any:
+        """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
+        return stamp_model(data)
 
     @model_validator(mode="after")
     def _value_restraints_valid(self, info: ValidationInfo) -> "Structure":

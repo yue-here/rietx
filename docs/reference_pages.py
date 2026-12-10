@@ -463,7 +463,28 @@ def plan_ladder() -> str:
         if not shared:
             out += [_ftol_sentence(plan.intermediate_ftol), ""]
         out += _ladder(plan)
+    out += _family_order()
     return "\n".join(out)
+
+
+def _family_order() -> list[str]:
+    """The plans page's family-order section, from ``PARAMETER_FAMILY_ORDER``."""
+    from rietx.strategy.staged import PARAMETER_FAMILY_ORDER
+
+    out = ["", "## Family order", "",
+           "The order the presets free each parameter family in, for a person or "
+           "an agent writing a plan. No code places a parameter from it. A "
+           "parameter set to refine that a plan never frees is refused before "
+           "the fit starts. Two families share a place where no preset frees "
+           "both. A family with no place is freed by no preset in a staged "
+           "order.", "",
+           "| Place | Family | Paths | Source |", "| --- | --- | --- | --- |"]
+    for family in sorted(PARAMETER_FAMILY_ORDER,
+                         key=lambda f: (f.place is None, f.place or 0)):
+        place = "—" if family.place is None else str(family.place)
+        paths = ", ".join(f"`{g}`" for g in family.globs)
+        out.append(f"| {place} | {family.name} | {paths} | {_cell(family.source)} |")
+    return out
 
 
 # ----------------------------------------------------------------------

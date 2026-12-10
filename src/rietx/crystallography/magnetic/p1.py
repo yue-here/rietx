@@ -92,7 +92,7 @@ def _image_aniso(aniso: AnisoU, rot: np.ndarray, cell) -> AnisoU:
     scale = astar[:, None] * astar[None, :]
     ustar = tensor_from_voigt(aniso.values()) * scale
     rotated = rot @ ustar @ rot.T
-    return AnisoU.from_values(voigt_from_tensor(rotated / scale), vary=False)
+    return AnisoU.from_values(voigt_from_tensor(rotated / scale))
 
 
 def _unique(label: str, taken: set[str]) -> str:
@@ -180,7 +180,7 @@ def restate_phase_in_p1(phase: Phase, *, name: str | None = None,
             if axial is not None:
                 m = axial[k] @ np.asarray(atom.moment.values())
                 update["moment"] = Moment.from_values(
-                    m, atom.moment.ion, g=atom.moment.g, vary=False)
+                    m, atom.moment.ion, g=atom.moment.g)
             atoms.append(atom.model_copy(update=update))
 
     held_cell = phase.cell.model_copy(update={

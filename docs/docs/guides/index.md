@@ -22,7 +22,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 
 ## Constraints and plans
 
-- [How to keep a parameter fixed whatever the plan frees](hold.md) uses `Refinement.hold`.
+- [How to keep a parameter fixed whatever the plan frees](hold.md) uses `Refinement.set_vary`.
 - [How to tie parameters together](tie.md) makes parameters equal, or one a linear function of others.
 - [How to restrain a bond length or an angle](restrain.md) adds chemistry as weighted observations.
 - [How to add a stage to a refinement plan](plan.md) edits a preset or builds a plan.

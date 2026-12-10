@@ -248,6 +248,10 @@ def test_dofs_and_ties_follow_the_laue_basis():
     paths = [e.path for e in t.entries]
     assert [p for p in paths if p.startswith("phases.0.microstrain.dof.")] == [
         f"phases.0.microstrain.dof.{k}" for k in range(4)]  # P-3m1 → 4
+    # the isotropic seed leaves the block to the plan (WP-2341), so a glob
+    # frees exactly the four DOFs
+    assert t.free_paths == []
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     assert t.free_paths == [f"phases.0.microstrain.dof.{k}" for k in range(4)]
     # every component is either tied to the DOFs or locked at zero
     for name in S_NAMES:
@@ -297,6 +301,7 @@ def test_write_back_and_json_round_trip():
     before = np.array(structure.phases[0].microstrain.values())
     inst = Instrument.bragg_brentano()
     t = ParameterTable(structure, inst)
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     theta = t.x0()
     theta[0] *= 1.5
     t.commit(theta)
