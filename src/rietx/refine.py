@@ -3886,8 +3886,17 @@ class Refinement:
             check_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
-        mode = mode or self._mode
-        table = self._working_table()
+        return self._table_rows(self._working_table(), mode or self._mode, esd)
+
+    def _table_rows(self, table: ParameterTable, mode: Mode,
+                    esd: dict[str, float]) -> list[ParameterRow]:
+        """``table`` as :meth:`parameters` lists it, every row's
+        ``held_because`` answered.  The restore in :meth:`_prepare_table`
+        reads the same rows to say why it declined a path (WP-2357), so the
+        warning and the listing cannot give two reasons for one row.  The
+        restore answers under the carried ``_mode``: a listing asked with
+        ``parameters(mode=...)`` can differ from it only where ``mode_fixed``
+        outranks a reason (a rigid body's rows)."""
         # Whether a wavelength could be freed depends on the cell's *current*
         # state, so it is read here rather than stored on the entry.
         blocked = (table._wavelength_paths()
@@ -5700,11 +5709,11 @@ class Refinement:
         self._declare_variables(table)
         table.set_vary(["*"], False)
         # before the free set, not after: a tied entry never matches set_vary,
-        # so restoring first would report every tied path as "no longer exists"
+        # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
         # and before it for the same reason: a held entry does not match
         # set_vary either, so a hold declared over a path that was free at the
-        # time would otherwise be reported as a vanished parameter
+        # time would otherwise be reported as a declined parameter
         self._apply_holds(table)
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
@@ -5718,14 +5727,31 @@ class Refinement:
                      and table.held_by(p) is None]
             hits = set(table.set_vary(asked, True)) if asked else set()
             missing = [p for p in asked if p not in hits]
-            if missing:
-                # set_vary reports no hits for a path that no longer exists
-                # (e.g. a phase was removed); dropping it silently would lose
-                # refinement state without a trace.
+            # set_vary reports no hits for two different things, and dropping
+            # either silently would lose refinement state without a trace.  A
+            # path the model no longer has (a phase was removed) has vanished.
+            # A path it still has was *declined*: tied or locked by a later
+            # edit, or λ beside a free cell (``ParameterTable._cell_is_free``).
+            # Calling the second kind vanished told a caller that λ did not
+            # exist (WP-2357), so each is said as what it is.
+            known = {e.path for e in table.entries}
+            vanished = [p for p in missing if p not in known]
+            declined = [p for p in missing if p in known]
+            if vanished:
                 warnings.warn(
-                    f"{len(missing)} restored parameter path(s) no longer exist "
-                    f"and were dropped: {missing[:5]}"
-                    f"{'…' if len(missing) > 5 else ''}",
+                    f"{len(vanished)} restored parameter path(s) no longer exist "
+                    f"and were dropped: {vanished[:5]}"
+                    f"{'…' if len(vanished) > 5 else ''}",
+                    UserWarning, stacklevel=3)
+            if declined:
+                why = {r.path: r.held_because
+                       for r in self._table_rows(table, self._mode, {})}
+                said = "; ".join(f"{p} ({why.get(p) or 'declined by the table'})"
+                                 for p in declined[:5])
+                warnings.warn(
+                    f"{len(declined)} restored parameter path(s) are in this "
+                    f"model but cannot be freed in it, and stay fixed: {said}"
+                    f"{'…' if len(declined) > 5 else ''}",
                     UserWarning, stacklevel=3)
         return table
 
