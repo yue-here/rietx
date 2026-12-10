@@ -264,6 +264,15 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   their direction and lose the campaign's counts. The trajectory row of §4b and the
   `series.direction_gaps` row of `abstention.md` move to `series.md`, and rule 3 (anisotropic
   strain) to surprises 8.6.
+  *Clean review*, asked for by Yue: a fresh Opus agent read both versions in full and called the cut
+  safe to merge, with nothing it must fix. It ran no fit. Eight one-line fixes are applied. Four
+  came from the cut: no route to the stage reports, "Anisotropic" lost from 8.7, a tray of
+  specimens still sent to a chain, and a negative Biso blamed on the background alone. Four were
+  older: the QPA row says an esd is not accuracy, 9c.14 and `SPECIES_FALLBACK_NEUTRAL` disagreed
+  with the source, and a citation pointed at nothing. Its further candidates, unapplied: the
+  evidence in batch 9c.18-9c.35 and operating 9c.5, 9c.14, 9c.33 (about 1 300 words), the action
+  table of `numbers.md` (790), the code table of `series.md` (750), 340 words of `judging.md`, and
+  a pass over `diagnostics.md` and `magnetic.md` (5 300 each).
   *Next*: the registered round (task 1), which decides whether the cuts stand, then the inventory.
 
 - **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means

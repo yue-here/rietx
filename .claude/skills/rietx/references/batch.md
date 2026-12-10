@@ -150,9 +150,8 @@ the imitation. In one in-situ screen of 204 cold fits, an absent candidate's
 cell more than doubled along one axis in the first Le Bail stage and kept a
 nonzero scale to the end. In the same session a minority candidate lowered χ²
 while its cell left its template, and the chain's two directions disagreed on
-that cell by 18σ. The protocol that agent ended with raised no
-`SEQUENTIAL_PATH_DEPENDENT`: each candidate's cell bounded near its template,
-and each candidate tested as a fit with its cell held at the template against
+that cell by 18σ. The protocol that ended the disagreement: each candidate's cell
+bounded near its template, and each candidate tested as a fit with its cell held at the template against
 a fit without it. *(Measured: WP-1464, 12 CPD round-robin candidate pairs
 fitted free and at ±1 %, and in-situ series 1's second agent session with this
 WP's replay of its 204 jobs. Hypothesis: the bound's width. That session used

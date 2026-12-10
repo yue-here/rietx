@@ -1,10 +1,11 @@
 # 9b. Series: refine a ramp as a chain, and check it both ways
 
-Load it for an in-situ ramp, a parametric sweep or a tray of related specimens.
+Load it for an in-situ ramp or a parametric sweep, or for several patterns in one
+joint fit.
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
-An in-situ ramp, a parametric sweep or a tray of related specimens is
+An in-situ ramp or a parametric sweep is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,
 each warm-started from its predecessor.  (One *joint* residual is
 `rx.refine_joint`, below.)
@@ -43,7 +44,8 @@ or the trajectory is a fiction made of good fits.
 What an operator must know:
 
 - **Chain only patterns with physical continuity.**  A chain saves iterations,
-  never accuracy.  On a tray of unrelated specimens it can manufacture differences: fit those cold.
+  never accuracy.  Separate specimens, a tray included, have none, and a chain can manufacture
+  differences between them: fit them cold (§9c).
 - **An equation across the patterns is a joint fit, not a line through a
   chain**:
   `rx.refine_joint(..., coordinates=, variables=,

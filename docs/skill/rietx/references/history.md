@@ -20,11 +20,8 @@ for rung in ref.stage_reports_:
 Each rung is the same three-layer report, projected (`FitReport.for_stage`) to
 the numbers §4 judges a fit on, the summary sentence, and the **active**
 suggestions — those the plan you ran will *not* fix, since the strategy veto is
-applied against the whole plan. Two properties make it safe to rely on:
-
-- It changes no number.
-- It costs several times the fit's wall clock, so leave it off for a fit you will
-  not read.
+applied against the whole plan. It changes no number. It costs several times the fit's wall clock,
+so leave it off for a fit you will not read.
 
 What to look for, in order:
 

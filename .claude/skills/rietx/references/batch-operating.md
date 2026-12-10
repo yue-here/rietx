@@ -73,7 +73,7 @@ N times, and the errors that do it are invisible in the residual: a
 space-group setting resolved from a bare Hermann-Mauguin symbol (**40 symbols
 in gemmi's own table carry more than one setting**, and origin-2 coordinates
 under an origin-1 setting converge at an ordinary Rwp with a whole reflection
-class silently zeroed and **no diagnostic firing**), a unit conversion made
+class silently zeroed: read `SPACE_GROUP_SETTING_ASSUMED`), a unit conversion made
 once in a shared calibration and therefore wrong in every pattern that uses
 it, and a mis-parsed axis (**a GSAS FXYE with its `BANK` line commented out
 returned `[50.0, 4399.6]°` instead of `[0.5, 43.996]°`** — same point count,

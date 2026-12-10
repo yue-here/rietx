@@ -16,7 +16,7 @@ stage. The block locks `lor_strain`, so later means up to fifteen coefficients a
 once. Widths, scales and extinction need no
 seed.
 
-**8.7 ADPs, Stephens strain, extinction, roughness and preferred orientation are
+**8.7 Anisotropic ADPs, Stephens strain, extinction, roughness and preferred orientation are
 opt-in, because each needs a fact about this specimen. Anomalous dispersion is on
 by default.** Inside an absorption-edge interval its lookup raises: supply
 `overrides`, or decline the block for every species.
@@ -76,8 +76,7 @@ coordination is wrong, a higher weight makes the fit worse. A fit can converge o
 bond at an ordinary Rwp, so read `result.restraints` and `RESTRAINT_TENSION`.
 
 **8.20 Only the last declared stage converges fully.** Earlier ones stop at
-`RefinementPlan.intermediate_ftol`. Set it and `shift_over_esd_tol` to `None` to
-reproduce an earlier release.
+`RefinementPlan.intermediate_ftol`.
 
 **8.21 A better fit can cost a minority phase its support.** A flexible width
 model on the major phase can imitate the other phases' lines. After adding one,

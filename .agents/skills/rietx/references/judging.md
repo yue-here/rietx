@@ -113,8 +113,7 @@ intensities pinned at zero.
 
 `report.background.absorption` gives, per parameter, the share of its column
 the background block can reproduce. A background that is too flexible wins on
-Rwp and GoF while it biases B and the scales, and a negative Biso is the same
-error. The too-stiff side has no guard but the off-region numbers (rule 14).
+Rwp and GoF while it biases B and the scales, and it can drive Biso negative. The too-stiff side has no guard but the off-region numbers (rule 14).
 A large `lebail_gap.ratio` here means the intensity model is wrong, and so are
 the fractions. A P-spline λ tuned by hand on 1.5 or older does not carry over.
 
