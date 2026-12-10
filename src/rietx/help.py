@@ -2156,7 +2156,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_CELL_INCONSISTENT": HelpEntry(
-        title="A bank reads the cell at another d-scale",
+        title="Bank d-scale differs",
         description=(
             "With every bank's DIFC held, this bank alone would put the shared cell "
             "at a different scale from the reference bank, by more than the stated "
@@ -2170,7 +2170,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_CELL_UNCONFIRMED": HelpEntry(
-        title="A refit did not confirm a bank's d-scale offset",
+        title="Offset unconfirmed",
         description=(
             "You asked for `confirm_cell_offsets=True`. The screen flagged this "
             "bank, and a refit from the joint answer with its DIFC free reads its "
@@ -2182,7 +2182,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_DOMINATES_MISFIT": HelpEntry(
-        title="One pattern holds most of the misfit",
+        title="One pattern dominates",
         description=(
             "Most of the joint fit's excess χ² is in one pattern, whose reduced χ² "
             "is well above the others'. Its misfit is systematic, so it pulls the "
@@ -2193,7 +2193,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_LEAVE_ONE_OUT": HelpEntry(
-        title="How far the answer moves without a pattern",
+        title="Leave-one-out shift",
         description=(
             "You asked for `leave_one_out=True`: each pattern was dropped in turn "
             "and the rest refitted from the joint answer. The message gives each "
@@ -2203,7 +2203,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(
-        title="A lower-angle bank pins the cell's scale",
+        title="Low-angle reference",
         description=(
             "The DIFC held to fix the cell's scale is not the highest-angle bank's, "
             "which is free. A sample-position error moves a backscattering bank "
@@ -2212,7 +2212,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_SCALE_INCONSISTENT": HelpEntry(
-        title="The banks' normalisation factors disagree",
+        title="Bank scales disagree",
         description=(
             "On banks normalised to one vanadium, each bank's scale·sinθ/DIFC is the "
             "same physical factor (Paddison 2025; equation 19 of its arXiv v1). Here they differ by more "
@@ -2222,7 +2222,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_SIGMA_SUSPECT": HelpEntry(
-        title="A bank's esds are not its scatter",
+        title="Bank esds suspect",
         description=(
             "Away from the reflections, the bank's channel-to-channel scatter is "
             "not the esd column it was read with. A joint fit weights each point "
@@ -2232,7 +2232,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "BANK_WEIGHT_SHARES": HelpEntry(
-        title="Which bank determined which number",
+        title="Bank weight shares",
         description=(
             "Per pattern: the share of points, of χ², of Bragg weight (the pull on "
             "scale, displacement parameters and occupancies) and, for each shared "
