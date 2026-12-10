@@ -198,13 +198,23 @@ CLOSING_WINDOW_TOL = 1e-3
 #: 17-pattern CuCr₂O₄ ramp took 848 evaluations against 1 326, its worst
 #: quantity the cell of a 1 wt% CuO phase 0.68 esd off and the main phase
 #: within 0.006 esd; the 8-pattern cpd-1 chain took 453 against 504, worst
-#: 0.13 esd (the axial term), weight fractions within 0.03 esd.  Single fits
-#: stay under 0.04 esd, saving 5-14 % of a fit's evaluations.  The esd the
-#: test reads takes χ²_red at no more than 1 (``lm._max_shift_over_esd``),
-#: so a fit far from the data cannot stop on it.  An ordinary
-#: series keeps the test: neither chain's departure grew from one pattern to
-#: the next, so it is not one of the compounding places below.
-#: A departure of one esd sits inside the error bar the user is shown.
+#: 0.13 esd (the axial term), weight fractions within 0.03 esd.  On eleven
+#: single fits re-measured 2026-12-10 it saves 3-28 % of a fit's iterations,
+#: and ten land within 0.04 esd of the 1e-9 answer.  The eleventh, a
+#: large-cell Pawley fit with half its 1 650 intensities on their zero floor,
+#: saves 68 % and stops up to 1.08 esd short on its cell lengths and zero
+#: shift: its undamped step was exact, so the quadratic model saw no further
+#: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
+#: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
+#: own program on the same fit, reports convergence 5.7-16.8 of its own esds
+#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
+#: checks on the realised last step left that fit 1.05 and 1.07 esd short,
+#: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.
+#: The esd the test reads takes χ²_red at no more than 1
+#: (``lm._max_shift_over_esd``), so a fit far from the data cannot stop on it.
+#: An ordinary series keeps the test: neither chain's departure grew from one
+#: pattern to the next, so it is not one of the compounding places below.
 #: ``None`` stops on the solver's 1e-9 alone, every fit before WP-2317 bit for
 #: bit, and is what the three places an error compounds declare: the
 #: ``lab_calibrate`` preset, a Pawley series carrying its intensities, and the
