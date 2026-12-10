@@ -56,7 +56,7 @@ Four synchrotron fits of about 49 500 channels each gave raw-N ΔBIC of +36 to +
 A group can clear the noise floor, the 3σ point of χ²₁ on every pattern, and still be refused by ΔBIC on a long pattern.
 The reading is then "this parameter has leverage, and the leverage does not justify it".
 That is what a pair of nested refits would measure, available before you run them.
-`Refinement.summary` prints the same number on its `next:` line.
+`Refinement.summary` counts the candidates whose own `delta_bic` is positive, and names none.
 
 | Field | Is | Reads as |
 |---|---|---|

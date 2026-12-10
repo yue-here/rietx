@@ -868,7 +868,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
         stages=[Stage(name="background", turn_on=["instrument.background.*"])]))
     assert all(getattr(r.structure.phases[0], n).value == 0.0 for n in widths)
     assert not any(r.structure.phases[0].microstrain.values())
-    assert "next: free" in r.summary()
+    assert "free one only if it means something physically" in r.summary()
 
     # a seeded column reaches the result, not only the return: the probe on
     # the fitted channels (the ones summary() asks about) reports the block's
