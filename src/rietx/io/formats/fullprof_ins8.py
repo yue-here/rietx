@@ -63,7 +63,8 @@ import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import HEAD_BYTES, PatternFormat, ascending, head, pattern_data
+from .base import (HEAD_BYTES, PatternFormat, ascending, head, out_of_columns,
+                   pattern_data)
 
 #: One field of the ``(10F8.0)`` record: eight characters.
 FIELD_CHARS = 8
@@ -75,8 +76,6 @@ _LAMBDA_LINE = re.compile(rb"^\s*lambda\s*=\s*[-+]?(\d|\.\d)", re.I)
 #: ``key= value`` pairs on line 2, a value running to the next comma or the
 #: next ``key=``, so a line written without commas still gives each value.
 _PAIR = re.compile(r"(\w+)\s*=\s*(.*?)\s*(?=,|\s\w+\s*=|$)")
-#: A whitespace token of a data row, for the column check in :func:`_row`.
-_TOKEN = re.compile(r"\S+")
 #: Line 3's ``sample="…"``.
 _SAMPLE = re.compile(r"sample\s*=\s*\"([^\"]*)\"", re.I)
 
@@ -120,11 +119,9 @@ def _row(line: bytes) -> list[float] | None:
     """The values of a ``(10F8.0)`` record, or ``None`` where its columns do
     not each hold one number.
 
-    A whitespace token that crosses a column boundary must end on one: that
-    is two values filling their fields and fused.  A token ending inside a
-    later column is a value out of its columns, which column and token reads
-    split differently (``1234.5678`` across a boundary reads as 1234.56 and
-    78), so the row is refused.
+    A value out of its columns (:func:`~.base.out_of_columns`, the rule the
+    GSAS ``ESD`` reader shares) is refused too: column and token reads split
+    it differently (``1234.5678`` across a boundary reads as 1234.56 and 78).
     """
     text = line.decode("ascii").rstrip()
     fields = [text[i:i + FIELD_CHARS].strip()
@@ -132,11 +129,8 @@ def _row(line: bytes) -> list[float] | None:
     if len(fields) > FIELDS_PER_ROW or any(not f or len(f.split()) != 1
                                            for f in fields):
         return None
-    for token in _TOKEN.finditer(text):
-        first, last = token.start(), token.end()
-        if (first // FIELD_CHARS != (last - 1) // FIELD_CHARS
-                and last % FIELD_CHARS):
-            return None
+    if out_of_columns(text, FIELD_CHARS) is not None:
+        return None
     try:
         return [float(f) for f in fields]
     except ValueError:

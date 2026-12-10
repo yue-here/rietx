@@ -388,6 +388,26 @@ def test_a_time_map_whose_terminator_disagrees_with_the_bank_is_refused(tmp_path
         rx.read_pattern(str(p))
 
 
+def test_a_time_map_value_out_of_its_columns_is_refused_by_name(tmp_path):
+    """The step table is ``(10I8)``, the ESD record's field width, so it takes
+    the ESD record's column rule (WP-2353): the terminator ``20090`` written
+    two characters late crosses the boundary at character 32 and ends inside
+    the next field.  By column that is 200 and 90, by whitespace 20090, and
+    the record is refused rather than read one way."""
+    p = time_map_bank(tmp_path / "across.gsa")
+    text = p.read_text(encoding="utf-8")
+    table = f"{1:8d}{20000:8d}{10:8d}{20090:8d}"
+    across = f"{1:8d}{20000:8d}{10:8d}{'':5}20090"
+    assert table in text
+    p.write_text(text.replace(table, across), encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        rx.read_pattern(str(p))
+    msg = str(exc.value)
+    assert msg.startswith("across.gsa: ")
+    assert "characters 30-34" in msg and "'20090'" in msg
+    assert "200 and 90" in msg
+
+
 def test_a_time_map_bank_naming_a_map_the_file_does_not_hold_is_refused(tmp_path):
     p = time_map_bank(tmp_path / "missing.gsa")
     p.write_text(p.read_text(encoding="utf-8").replace("TIME_MAP  1 ESD",
