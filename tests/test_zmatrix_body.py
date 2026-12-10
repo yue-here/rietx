@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from rietx import Refinement
-from rietx.crystallography.bodies import add_body, zmatrix_body_from_atoms
+from rietx.crystallography.bodies import add_body, body_fractional, zmatrix_body_from_atoms
 from rietx.crystallography.fragments import (
     ZMATRIX_ANGLE_EDGE,
     ZMATRIX_R_FLOOR,
@@ -32,6 +32,7 @@ from rietx.model.forward import compile_model
 from rietx.model.geometry import geometry_from_sites
 from rietx.params import bodies as pbodies
 from rietx.params import vector as pvector
+from rietx.params.derived import cartesian_frame
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import (
@@ -199,6 +200,37 @@ def test_a_riding_h_rides_on_its_lines_b():
                                        rode.zmatrix_origin)
     with pytest.raises(ValueError, match="riding H 'H6' is placed from line 3 \\(a dummy\\)"):
         RigidBody.model_validate(doc)
+
+
+def test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused():
+    """WP-2330's pair on a Z body: H6 and H7 ride on C3, their lines' b.  A
+    torsion about C0–C1 turning C3 and not its H is refused, naming both; with
+    the H in ``moves``, a 120° turn keeps each C3–H at the H line's ``r``."""
+    rode = set_riding_lengths(zbody_structure().phases[0].rigid_bodies[0],
+                              {"H6": "CH3", "H7": "CH3"}, "xray")
+    assert riding_parents(rode) == {"H6": "C3", "H7": "C3"}
+    doc = rode.model_dump()
+    with pytest.raises(ValueError) as err:
+        RigidBody.model_validate({**doc, "torsions": [
+            {"name": "c0c1", "axis": ("C0", "C1"), "moves": ["C3"]}]})
+    assert "torsion 'c0c1': moves 'C3' but not 'H6'" in str(err.value)
+    assert "Add 'H6', 'H7' to the torsion's moves, or take 'C3' out of them" in str(err.value)
+
+    def cart(body):
+        cell = _cell().lengths_angles()
+        frac = body_fractional(body, cell)
+        m = np.asarray(cartesian_frame(cell))
+        return {lab: m @ frac[i] for i, lab in enumerate(body.atoms)}
+
+    moves = ["C3", "H6", "H7"]
+    before = cart(RigidBody.model_validate({**doc, "torsions": [
+        {"name": "c0c1", "axis": ("C0", "C1"), "moves": moves}]}))
+    after = cart(RigidBody.model_validate({**doc, "torsions": [
+        {"name": "c0c1", "axis": ("C0", "C1"), "moves": moves, "angle": 120.0}]}))
+    for h, k in (("H6", 6), ("H7", 7)):
+        assert np.linalg.norm(after[h] - after["C3"]) == pytest.approx(
+            rode.zmatrix[k].r.value, abs=1e-12)
+        assert np.linalg.norm(after[h] - before[h]) > 0.5
 
 
 def test_the_internals_are_absolute_boxed_entries():

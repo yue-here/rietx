@@ -37,6 +37,12 @@ a = series.trajectory("phases.0.cell.a")
 print(a)
 # guide: trajectory end
 
+# guide: held start
+held = rx.refine_sequential(patterns, structure, calibrated, plan="series_sample_refine",
+                            declare=rx.Declaration(held=["instrument.zero_shift"]))
+print([round(entry.held_shift_over_esd["instrument.zero_shift"], 2) for entry in held])
+# guide: held end
+
 # guide: rungs start
 for entry in series:
     print(f"{entry.label}  {entry.rung:<5} {entry.n_iterations:3d} evaluations")
@@ -65,3 +71,8 @@ assert [f"{r:.4f}" for r in series.rwp] == [
     "0.0409", "0.0410", "0.0400", "0.0406", "0.0407", "0.0403", "0.0404"]
 assert [e.rung for e in series] == ["cold"] + ["warm"] * 6
 assert [e.n_iterations for e in series] == [17, 6, 6, 6, 5, 5, 5]
+# Declaring the held zero shift changes no value, and adds its shift/esd.
+assert held.trajectory("phases.0.cell.a").value == a.value
+assert [e.held_shift_over_esd for e in series] == [None] * 7
+assert [round(e.held_shift_over_esd["instrument.zero_shift"], 2) for e in held] == [
+    -1.2, -1.28, 1.1, 1.35, -0.18, -2.03, -1.74]
