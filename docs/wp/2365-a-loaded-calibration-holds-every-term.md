@@ -95,6 +95,24 @@ strategies and loaded calibrations).
 
 ## Handover log
 
+- **2026-12-10** — the decision funnel's pass over PR #2152 (a ghostshift runner, no code).
+  (1) Holding every calibrated term on load is not a new default for Yue. His ruling of
+  2026-12-06 (WP-2341 Q3, "Clearly, we should hold them on load") is this case, the loader's
+  docstrings already promised it, and plan fits replace the flags, so the default path does
+  not move. Settled by Claude under Q3; a blind `decision-check` agreed (clear call).
+  (2) Capillary offsets are per-sample terms. Settled by Claude, a lean, adopting the
+  checker's version under the 2026-12-04 rule, because it found a fact the author missed: in
+  today's two-valued `vary`, "held" and "per sample" load the same way, and the live gap is
+  the value. `save_instrument_profile` resets displacement and transparency, but not the
+  offsets, so one mount's offset is carried into the next sample. Grounds: root CLAUDE.md's
+  position correction by geometry (the along-beam offset plays transparency's part on a
+  capillary), and GSAS-II 5.8.4, which keeps DisplaceX and DisplaceY among the Sample
+  parameters (`GSASIIstrIO.py:3790`, `GSASIIpwdGUI.py:405`). Q3 covers calibration terms,
+  so this applies it within its stated scope.
+  Follow-ups, not built here: `save_instrument_profile` resets the capillary offsets as it
+  does displacement; WP-2341 task B1 (PR #2129) adds them to the per-sample terms it leaves
+  to the plan. Merge this PR before #2129's B1, which rewraps the same walk.
+
 - **2026-12-09** — A calibration loaded from a profile file, a GSAS `.prm` or a
   GSAS-II `.instprm` now comes back with every term held, as the docstrings and
   the guide already said. Before, a calibration that refined the wavelength,
