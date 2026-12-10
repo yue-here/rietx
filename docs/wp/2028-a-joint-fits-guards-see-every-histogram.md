@@ -247,7 +247,7 @@ that caveat until 1421 lands.
       *Done 2026-12-09: `test_a_joint_fit_names_the_instrument_widths_it_held`
       in `tests/test_joint_report.py`. The test found the message naming a
       per-pattern width by its whole path; it now reads "X in pattern 0".*
-- [ ] Two texts beside the joint cone and texture holds (from WP-2239, PR
+- [x] Two texts beside the joint cone and texture holds (from WP-2239, PR
       #1781). Checked 2026-12-08. `help.py`'s `RefinementResult.texture` entry
       says the record is empty in a joint fit, and it is true: the joint
       result builds no `texture` record, and `_texture_once` runs the guard
@@ -257,6 +257,14 @@ that caveat until 1421 lands.
       `STEPHENS_STRAIN_NOT_POSITIVE` can fire under LM too, while the skill's
       `abstention.md` and `diagnostics.md` rows and `help.py`'s two Stephens
       entries name TRF alone.
+      *Done 2026-12-10: the two `help.py` Stephens entries, the guard's
+      suggestion, the `abstention.md` row, `reference/data.md` and the theory
+      chapter now say LM holds the cone only from a start inside it. The
+      `diagnostics.md` row names no solver and is unchanged. The texture
+      sibling (`TEXTURE_NOT_POSITIVE`'s help, suggestion and skill row) took
+      the same clause. Test: a block started outside the cone fires the guard
+      under LM (`tests/test_stephens.py`).*
+
 ## Acceptance
 
 On a joint fit with a per-histogram structural override, each specimen guard
