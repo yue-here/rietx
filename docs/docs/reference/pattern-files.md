@@ -54,6 +54,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | NeXus/HDF5 reel, one pattern per row of a block (needs the `hdf5` extra) | `hdf5` | `.nxs`, `.h5`, `.hdf5`, `.hdf` | `scan`, `nonpositive_sigma` | the `NXdata` group's errors dataset where it declares one; Poisson for whole numbers; withheld otherwise |
 | Rigaku SmartLab Studio II measurement | `rasx` | `.rasx` | `scan` | measured per file, as for `.ras` |
 | Bruker DIFFRAC.MEASUREMENT experiment | `brml` | `.brml` | `scan` | through the automatic absorber factor a, σ = √(y/a)·a |
+| Zip archive of pattern files | `zip_collection` | `.zip` | `axis`, `bank`, `block`, `nonpositive_sigma`, `scan` | the member's own reader's, unchanged |
 | Rigaku SmartLab or MiniFlex scan | `ras` | `.ras` | `scan` | measured per file: Poisson for whole counts, √(y·t)/t for a rate, withheld otherwise |
 | Bruker/Siemens DIFFRAC-AT export | `uxd` | `.uxd` | `scan` | Poisson for a `_COUNTS` block, √(y·t)/t from `_STEPTIME` for a `_CPS` block |
 | PANalytical/Malvern XRDML | `xrdml` | `.xrdml` | `scan` | through the attenuation factor and counting time the file names |
@@ -81,9 +82,9 @@ from rietx import capabilities
 
 caps = capabilities()
 assert [fmt.name for fmt in caps.reader_formats] == [
-    "bruker_raw", "philips_rd", "hdf5", "rasx", "brml", "ras", "uxd", "xrdml",
-    "udf", "pdcif", "gsas", "chi", "dif_peaklist", "peak_list", "total_scattering",
-    "fullprof_ins8", "fullprof_ins0", "xy", "raw_unclaimed"]
+    "bruker_raw", "philips_rd", "hdf5", "rasx", "brml", "zip_collection", "ras",
+    "uxd", "xrdml", "udf", "pdcif", "gsas", "chi", "dif_peaklist", "peak_list",
+    "total_scattering", "fullprof_ins8", "fullprof_ins0", "xy", "raw_unclaimed"]
 assert [opt.name for opt in caps.reader_options] == [
     "axis", "bank", "block", "nonpositive_sigma", "scan"]
 ```
@@ -97,6 +98,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 - `hdf5` is recognised by the HDF5 signature at offset 0, and reading it needs h5py, which `pip install 'rietx[hdf5]'` installs; without it the file is refused with that line. The patterns are the signal an `NXdata` group declares, read against the axis its `@axes` names, one scan per row or column as the declaration says; `@default` picks the group when there are several. A file with no `NXdata` group is searched for the one 2-D block whose dimension matches a monotonic 1-D axis spanning what a 2θ scan can, and reads with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed), since nothing in the file declared it. An axis whose name or units say it is Q, a d-spacing, ω, φ, or an angle in radians is refused, and so is a found axis too narrow for a 2θ scan whose span fits Q in Å⁻¹; an unnamed found axis that spans what 2θ can is read as 2θ, with the warning. A block no axis fits, such as a file of square weight matrices, is refused, and so is an `NXdata` group whose only declared axis is a temperature. A declared axis of the other dimension labels each scan in `list_scans`, and a temperature in kelvin becomes `temperature_k`.
 - `rasx` and `ras` read an attenuator column and never apply it. [`RAS_ATTENUATOR_PRESENT`](diagnostics-files.md#ras_attenuator_present) names the 2θ range it covers.
 - `brml` locates every column from the file's own data views. A detector frame (a recorded view longer than one point) is refused.
+- `zip_collection` reads a plain `.zip` whose members are patterns, without extracting it. A member is a pattern when another reader claims it, and `scan=k` reads the k-th pattern in sorted member-name order. Directory entries, files whose name starts with a dot (lock files among them), a zip inside the zip, a member no reader claims and a member only a refusal claims are skipped and not counted. The member is read by the reader that claims it, which decides its σ and axis, and the other reader options are passed to that reader. `list_scans` labels each pattern with its member name, and `PatternData.metadata["source_file"]` is that name. A member that only the ASCII catch-all or a `.cif` suffix claims is a pattern only when it holds a row of two numbers or a `_pd_meas`, `_pd_proc` or `_pd_calc` tag, so a log, a parameter file or a structure CIF is skipped and not counted.
 - `xrdml` applies the beam attenuation factor and reports [`XRDML_ATTENUATOR_APPLIED`](diagnostics-files.md#xrdml_attenuator_applied).
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
 - `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented).
@@ -114,7 +116,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 : What the x column of a plain two- or three-column file is, `"two_theta"` (2θ in degrees) or `"tof"` (a flight time in µs), the spellings of `PatternData.axis`. A file that states no unit is read as 2θ unless you declare it, because its numbers cannot say which. The declaration is recorded as `PatternData.metadata["declared_axis"]`. A file whose own unit line contradicts it is refused, and the message quotes both.
 
 `scan`
-: Which measurement to read, counting from 0, in a vendor file that holds several. The ranges are selected and never concatenated, because two ranges are usually two counting regimes. A file holding several, read without `scan`, returns scan 0 and reports [`PATTERN_MULTISCAN_DEFAULTED`](diagnostics-files.md#pattern_multiscan_defaulted).
+: Which measurement to read, counting from 0, in a vendor file that holds several, or which pattern in a zip of patterns. The ranges are selected and never concatenated, because two ranges are usually two counting regimes. A file holding several, read without `scan`, is refused, and the refusal lists each scan's range and step. `list_scans(path)` returns the same listing.
 
 `block`
 : The pdCIF data block to read, matched against any part of the block's name. Without it, the first block holding a 2θ and an intensity loop is read. A file with a `_meas` and a `_calc` block is a different pattern depending on which one you ask for. `read_pdcif` reads a pdCIF directly with the same option.

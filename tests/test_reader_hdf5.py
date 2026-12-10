@@ -17,6 +17,7 @@ import pytest
 
 import rietx as rx
 from rietx._about import DIST_NAME, HDF5_EXTRA
+from rietx.io.formats.base import ScanNotChosen
 from rietx.io.readers import identify_format, list_scans
 from tests.writers_hdf5 import (
     reel,
@@ -80,11 +81,16 @@ def test_a_declared_reel_reads_silently_and_scan_selects_a_row(tmp_path):
     assert meta["title"] == "ramp" and meta["sample"] == "specimen A"
 
 
-def test_no_scan_named_reads_scan_0_and_says_so(tmp_path):
+def test_no_scan_named_on_a_reel_is_refused_and_lists_the_scans(tmp_path):
+    """DESIGN-RULES Rule 1: a reel holds several patterns and the file cannot
+    say which is wanted, so nothing is read and each scan is named."""
     tt, block = reel(n_scans=3)
-    pat, found = _read(write_nexus(tmp_path / "reel.nxs", tt, block))
-    assert pat.intensity == list(block[0])
-    assert [d.code for d in found] == ["PATTERN_MULTISCAN_DEFAULTED"]
+    path = write_nexus(tmp_path / "reel.nxs", tt, block)
+    with pytest.raises(ScanNotChosen, match=r"reel\.nxs holds 3 scans") as exc:
+        _read(path)
+    assert len(exc.value.scans) == 3
+    pat, found = _read(path, scan=0)
+    assert pat.intensity == list(block[0]) and found == []
 
 
 def test_a_scan_past_the_reel_is_refused_naming_the_file(tmp_path):

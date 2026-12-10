@@ -84,8 +84,8 @@ from .base import (
     ascending,
     check_axis,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 
@@ -631,7 +631,8 @@ def read_hdf5(path: str | Path, *, scan: int | None = None,
             reel = _reel(f, path=p, h5py=h5py)
             n_scans = _n_scans(f, reel)
             axis = _check_axis(f, reel, path=p, diagnostics=diagnostics)
-            multiscan_default(n_scans, scan, path=p, diagnostics=diagnostics)
+            require_scan(n_scans, scan, path=p,
+                         scans=lambda: list_hdf5_scans(p))
             index = 0 if scan is None else scan
             if not 0 <= index < n_scans:
                 raise ValueError(f"{p.name} holds {n_scans} scan(s), numbered 0 "
