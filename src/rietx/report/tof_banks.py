@@ -397,8 +397,8 @@ def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float, *,
     one-step reading itself, a linearised estimate and not a measurement;
     ``refit`` is what the confirming refit did (its status and evaluations)."""
     how = ("Linearised at the joint answer (one Gauss-Newton step with this bank's "
-           "DIFC added): a screen, not a measurement, and far from linear one step "
-           "can be several times off." if screen is None else
+           "DIFC added): a screen, not a measurement, and where the fit is far from "
+           "linear, one step can be several times off." if screen is None else
            f"Measured by a refit from the joint answer with this bank's DIFC free "
            f"({refit}); the one-step screen read {screen:+.3g}.")
     fix = _cell_fix(h, ref)
@@ -468,9 +468,10 @@ def cell_refit_diagnostic(mtable, h: int, ref: int, screen: Diagnostic, *,
             message=(f"Pattern {h}: the one-step screen read Δd/d = "
                      f"{screen.value:+.3g} against pattern {ref}; a refit from the "
                      f"joint answer with this bank's DIFC free reads {got} ({ran}), "
-                     f"inside the firing test (> {INCONSISTENT_SIGMA:g} esd and > "
-                     f"{CELL_SCALE_TOLERANCE:g}). Not confirmed means not measurable "
-                     f"with this refit's free set, not that the banks agree."),
+                     f"below the bar (|Δd/d| above "
+                     f"{INCONSISTENT_SIGMA:g} esd and above {_sci(CELL_SCALE_TOLERANCE)}). "
+                     f"Not confirmed means not measurable with this refit's free set, "
+                     f"not that the banks agree."),
             suggestion=_unconfirmed_fix(h, ref))
     return screen.model_copy(update={"message": (
         f"{screen.message} The confirming refit settled nothing: it read {got} "

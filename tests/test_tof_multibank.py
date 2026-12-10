@@ -795,6 +795,8 @@ def test_a_flag_the_refit_does_not_confirm_stays_as_an_info_row(
     assert row.value == pytest.approx(POSITION_OFFSET, rel=0.02)
     assert "the one-step screen read Δd/d = -0.00145" in row.message
     assert "refit converged" in row.message
+    # what happened, not "inside the firing test" (finding 5)
+    assert "below the bar (|Δd/d| above 3 esd and above 2e-4)" in row.message
     # the refit that just ran, and the one that could measure it (finding 3)
     assert "pattern.1.instrument.source.difc held, then refit" in row.suggestion
     assert ("refit with pattern 0's rates (profile_tof.alpha*, beta*) held, once at "
@@ -823,6 +825,9 @@ def test_a_cancelled_confirming_refit_keeps_the_answer_and_the_screen(
     assert cell.level == "warning"
     assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
     assert "Linearised" in cell.message
+    # (finding 5) the screen's caveat keeps its subject
+    assert "where the fit is far from linear, one step can be several times off" in (
+        cell.message)
     assert "The confirming refit settled nothing" in cell.message
     assert "refit cancelled" in cell.message
 
