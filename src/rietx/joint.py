@@ -2297,6 +2297,9 @@ class JointRefinement:
         turn, from the answer, and reports how far each shared parameter moves
         in units of its joint esd (``BANK_LEAVE_ONE_OUT``): which pattern the
         joint answer compromises with (Fujioka et al. 2014's "compromises").
+        Each refit is capped, its events reach ``events`` and ``progress``
+        stamped ``refit="leave_one_out"``, and ``cancel`` stops it and the
+        ones after it, keeping the answer, as for the confirming refit.
 
         ``confirm_cell_offsets=True`` (off by default for the same reason: it
         is a second joint fit, 114 evaluations on POLARIS) measures each
@@ -2471,7 +2474,7 @@ class JointRefinement:
             if leave_one_out and n > 1:
                 self.result_ = self.result_.model_copy(update={
                     "diagnostics": self.result_.diagnostics
-                    + self._leave_one_out(data, limits, weights)})
+                    + self._leave_one_out(data, limits, weights, stream, cancel)})
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -3982,14 +3985,20 @@ class JointRefinement:
         return [rows[int(d.where[0].split(".")[1])]
                 if d.code == "BANK_CELL_INCONSISTENT" else d for d in res.diagnostics]
 
-    def _leave_one_out(self, data, limits, weights) -> list[Diagnostic]:
+    def _leave_one_out(self, data, limits, weights, stream,
+                       cancel) -> list[Diagnostic]:
         """``BANK_LEAVE_ONE_OUT``: each pattern's pull on the shared answer.
 
         One refit per pattern, of the others, from the joint answer (every
         table holds it), freeing the answer's free set with each per-pattern
         row re-addressed to its pattern's new index; ``telemetry=False``, an
         internal trial.  A shared parameter's shift is read in units of its
-        joint esd.
+        joint esd.  Each refit is the confirming refit's sibling: one stage,
+        no closing stage, capped at ``tof_banks.CELL_REFIT_MAX_ITER``; its
+        events go to ``stream`` stamped ``refit="leave_one_out"`` and
+        ``left_out``, the dropped pattern's index; ``cancel`` stops it and
+        every refit after it, keeping the answer, each such pattern's row
+        saying so.
         """
         res = self.result_
         mt = self.mtable
@@ -4010,11 +4019,25 @@ class JointRefinement:
                 [copy.deepcopy(mt.structures[h]) for h in keep],
                 [copy.deepcopy(mt.instruments[h]) for h in keep],
                 declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
-            plan = RefinementPlan(stages=[Stage("leave_one_out", turn_on)])
+            plan = RefinementPlan(stages=[Stage(
+                "leave_one_out", turn_on, max_iter=tof_banks.CELL_REFIT_MAX_ITER)],
+                closing_window_tol=None)
+            cancelled = Diagnostic(
+                level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                message=f"Without pattern {drop} the refit was cancelled: no shift read.")
+            if cancel is not None and cancel.is_set():
+                out.append(cancelled)
+                continue
             try:
                 r = sub.fit([data[h] for h in keep], plan=plan,
                             two_theta_limits=[limits[h] for h in keep],
-                            weights=[weights[h] for h in keep], telemetry=False)
+                            weights=[weights[h] for h in keep],
+                            events=None if stream is None else _SeriesStream(
+                                stream, refit="leave_one_out", left_out=drop),
+                            cancel=cancel, telemetry=False)
+            except RefinementCancelled:
+                out.append(cancelled)
+                continue
             except (ValueError, NotImplementedError) as exc:
                 out.append(Diagnostic(
                     level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
@@ -4033,7 +4056,10 @@ class JointRefinement:
                 value=worst,
                 message=(f"Without pattern {drop}, the shared parameters move by "
                          + ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
-                         + f" (joint esds; refit {r.status}). A shift of several σ "
+                         + f" (joint esds; refit {r.status}, "
+                           f"{sum(s.n_iterations for s in r.stages)} evaluations, cap "
+                           f"{tof_banks.refit_cap()} "
+                           f"evaluations). A shift of several σ "
                            f"names the pattern the joint answer compromises with.")))
         return out
 

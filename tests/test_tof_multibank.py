@@ -839,6 +839,43 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
     # each bank alone reads a different cell, so dropping either moves it by
     # many joint esds
     assert all(d.value > 10.0 for d in rows)
+    assert all(re.search(r"refit converged, \d+ evaluations, cap 40 evaluations",
+                         d.message) for d in rows)
+
+
+def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):
+    """The confirming refit's sibling (#2018 round 2, finding 4): each
+    leave-one-out refit reaches ``events`` stamped ``refit="leave_one_out"``
+    and ``left_out``, one capped stage each, and ``cancel`` stops it and every
+    refit after it, the answer kept and each row saying so."""
+    from rietx.optimize.cancel import CancelToken
+
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    events: list[dict] = []
+    ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+            events=events.append, leave_one_out=True)
+    loo = [e for e in events if e["data"].get("refit") == "leave_one_out"]
+    assert [e["data"]["left_out"] for e in loo if e["kind"] == "fit_start"] == [0, 1]
+    assert [e["data"]["left_out"] for e in loo if e["kind"] == "fit_end"] == [0, 1]
+    assert [e["data"]["stage"] for e in loo if e["kind"] == "stage_start"] == [
+        "leave_one_out", "leave_one_out"]
+    # the run's own fit_end is the last event, unstamped
+    assert events[-1]["kind"] == "fit_end" and "refit" not in events[-1]["data"]
+
+    token = CancelToken()
+
+    def on_event(event):
+        if event["kind"] == "fit_start" and event["data"].get("refit"):
+            token.cancel()
+
+    result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                     events=on_event, cancel=token, leave_one_out=True)
+    assert token.is_set()
+    assert result.parameter("phases.0.cell.a").value > 0.0
+    rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
+    assert [d.message for d in rows] == [
+        f"Without pattern {h} the refit was cancelled: no shift read." for h in (0, 1)]
 
 
 def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(

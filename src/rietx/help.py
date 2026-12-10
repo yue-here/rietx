@@ -2198,7 +2198,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "You asked for `leave_one_out=True`: each pattern was dropped in turn "
             "and the rest refitted from the joint answer. The message gives each "
             "shared parameter's shift in units of its joint esd. A shift of "
-            "several esds names the pattern the joint answer compromises with."
+            "several esds names the pattern the joint answer compromises with. "
+            "Each refit is capped, and `cancel` stops it."
         ),
     ),
     "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(

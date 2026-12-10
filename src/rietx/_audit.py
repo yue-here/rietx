@@ -710,8 +710,10 @@ ROWS: tuple[Row, ...] = (
                   "difference curve: crop, free its profile or background, or drop it")),
     Row("BANK_LEAVE_ONE_OUT", "code", tier="caller", ambiguity=1,
         evidence=("opt-in: fit(leave_one_out=False) by default; refits the answer's free set "
-                  "without each pattern from the joint answer, reports the shared shifts in "
-                  "joint esds, applies no threshold (Fujioka et al. 2014, 'compromises')"),
+                  "without each pattern from the joint answer, each capped at 40 "
+                  "evaluations, its events stamped and cancel honoured, reports the "
+                  "shared shifts in joint esds, applies no threshold (Fujioka et al. "
+                  "2014, 'compromises')"),
         response="info",
         responds=("read which pattern the shared answer moves most without"),
         scope=("all",)),
