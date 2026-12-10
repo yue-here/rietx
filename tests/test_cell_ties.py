@@ -265,18 +265,24 @@ def test_a_cif_tie_the_table_would_build_is_never_left_unsaid(tmp_path):
 
 @pytest.mark.parametrize(("symbol", "name", "printed"), [
     ("P 4/m m m", "alpha", "90.1"), ("P 4/m m m", "alpha", "89.9"),
-    ("P 6/m m m", "gamma", "120.1"), ("P 6/m m m", "gamma", "119.9")])
-def test_a_fixed_angle_on_the_correction_limit_is_corrected_either_side(
+    ("P 6/m m m", "gamma", "120.1"), ("P 6/m m m", "gamma", "119.9"),
+    ("P 4/m m m", "alpha", "90.001"), ("P 4/m m m", "alpha", "89.999"),
+    ("P 6/m m m", "gamma", "120.001"), ("P 6/m m m", "gamma", "119.999")])
+def test_a_fixed_angle_on_either_limit_is_corrected_either_side(
         tmp_path, symbol, name, printed):
-    """``CIF_ANGLE_CORRECT_MAX_DEG`` is inclusive on both sides of both fixed
-    values.  This held on main by the direction of each float's rounding; the
-    case pins it, since the comparison is in floats."""
+    """Both edges of the fixed-angle correction, on both sides of both fixed
+    values.  At ``CIF_ANGLE_CORRECT_MAX_DEG`` the edge is inclusive.  At
+    ``SYMMETRY_ANGLE_TOL_DEG`` the reader uses the table's own float test, so
+    an angle the table would refuse is snapped and said; a decimal test there
+    would leave 90.001 for the table to refuse.  Both held on main, since 90
+    and 120 sit in one binary exponent range; the cases pin them."""
     cell = dict(a="4.0", b="4.0", c="5.0", alpha="90", beta="90",
                 gamma="120" if name != "gamma" and "6" in symbol else "90")
     cell[name] = printed
     structure, diagnostics = _read(tmp_path, symbol, **cell)
     assert getattr(structure.phases[0].cell, name).value == float(round(float(printed)))
     assert "CIF_CELL_ANGLE_CORRECTED" in [d.code for d in diagnostics]
+    ParameterTable(structure, INSTRUMENT)
 
 
 # --- the project readers ---------------------------------------------------
