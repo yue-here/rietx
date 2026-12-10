@@ -3035,8 +3035,7 @@ class Refinement:
         experimental ``"torch"`` and ``"torch-mps"``. ``rx.capabilities()`` says which
         of them import here.
     solver
-        The least-squares driver: ``"lm"``, a bounded Levenberg-Marquardt, or ``"trf"``,
-        scipy's Trust Region Reflective.
+        The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
     history
         Where the stage and edit history is kept: ``True`` in memory, a path also in
         that new file, a ``RefinementTree`` continues that tree, ``False`` none.
@@ -7977,7 +7976,7 @@ class Refinement:
             Stops the stage once no free parameter's undamped shift reaches this
             fraction of its esd. ``None`` stops on the solver's 1e-9 alone.
         events
-            As on :meth:`fit`: a path, a callable or an ``EventStream``; ``None`` sends none.
+            As on :meth:`fit`.
         cancel
             As on :meth:`fit`: a ``CancelToken`` another thread can set. The stage in
             flight is abandoned and the models go back to their values before it.
@@ -15334,8 +15333,7 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         experimental ``"torch"`` and ``"torch-mps"``. ``rx.capabilities()`` says which
         of them import here.
     solver
-        The least-squares driver: ``"lm"``, a bounded Levenberg-Marquardt, or ``"trf"``,
-        scipy's Trust Region Reflective.
+        The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
     history
         ``False`` keeps no history; a path writes it to that file, which must not hold
         one already; a ``RefinementTree`` continues that tree; ``True`` keeps it in
