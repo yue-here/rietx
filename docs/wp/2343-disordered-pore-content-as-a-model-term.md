@@ -1,6 +1,6 @@
 # WP-2343 — disordered pore content as a model term, for the solve cost and the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by a ghostshift runner (MacBook-Air-9db21f): form A's skill row and manual paragraph
+Milestone: unscheduled · Status: 🔄 2026-12-10 — form A built: the manual section and the skill paragraph (PR #2163); naming `rx.fourier_maps` waits on PR #2134
 Track: Data and metadata in, a structure out
 Depends on: — (1997 soft: the solve cost the term would also enter)
 Priority: P3 2026-12-08 — a workaround covers it (exclude the low-angle region by hand and let the framework absorb the rest), and the form is unchosen
@@ -103,6 +103,62 @@ tests pass.
 - `report/layer1.py` (the pore-proxy scenario), WP-1997 (the solve cost).
 
 ## Handover log
+
+- **2026-12-10 (build)** — form A built: the manual and the skill name the route. PR #2163.
+
+  A user or an agent who meets disordered guests or solvent in a framework's pores now finds
+  what to do. The manual explains why the content belongs in the structure factor rather than
+  the background, and gives McCusker et al.'s order of work: the scale from the high-angle
+  reflections, a difference map, then a partly occupied atom with a large Biso. It warns that
+  the guest's electron count depends on that Biso, and no esd includes the error. No model
+  code changed. The difference-map step names no rietx function yet, because `rx.fourier_maps`
+  arrives with PR #2134.
+
+  *Done.* Manual: `docs/docs/concepts/parameters.md` § Disordered content in the pores of a
+  framework (cites `mccusker1999` §6 for the recipe, §7 for the scale-occupancy-B
+  correlation), a row in `concepts/report.md`'s symptom table, the concepts index line. Skill:
+  one paragraph under `references/judging.md` § "§4b — the worked example that stops at GoF
+  2.97", where the report's "un-modelled scattering contents" example already sits, so an
+  agent grepping that phrase lands on it. +465 B, 1161 B left under the budget. Copies
+  re-synced. Tasks for a new model term struck as dropped under form A; Acceptance rewritten
+  for a docs change. The Layer 1 pointer was not built (2026-11-04 ruling).
+
+  *Citation check.* McCusker et al. (1999) read through paper-reader (Zotero `YWSBLSIS`,
+  born-digital text): §6, "Completing the structural model", says the low-angle intensities
+  of a zeolite are "particularly sensitive to the presence or absence of nonframework
+  species", to take the scale from the high-angle reflections and hold it, and to locate the
+  missing atoms with a difference Fourier map. §7 says scale, occupancy and thermal parameters
+  are highly correlated. §6 does not itself say "large B". That part rests on the programs'
+  practice in `docs/practice.md`, so the manual attributes only the order of work to the paper.
+
+  *Measured* (rietx `[dev]`, darwin/arm64): sphinx `-W` build clean; `test_manual.py`, `test_manual_api.py`, `test_skill*.py`, `test_docs_consistency.py` and `test_gui_manual.py` 402 passed, 1 skipped, rerun on the final tree; ruff clean; Vale as CI runs it, 0 errors, and 0 warnings on the three changed pages; `tests.reader_output` exit 0, unchanged. No test added and no code changed, so no fast or full suite ran.
+
+  *Generality* (the `generality-review` judge on the skill paragraph, condensed). Verdict
+  `weak`: the route holds at tier 2 (McCusker §6 and the programs' practice), but the row held
+  the scale with `ref.hold` and never released it, and "start at a symmetry-fixed cage centre"
+  had no source beyond this WP's own simulation (Rule 3). Both taken: the row now says to
+  `ref.unhold` the scale once every guest site is in, and the cage-centre start is gone from
+  the row and the manual. Its third point, that the map step names no call, is the open task
+  below. It could not confirm §7 from the survey. §7's sentence was read in the paper here
+  (p. 11 of the PDF: "The scale, the occupancy parameters and the thermal parameters are
+  highly correlated with one another").
+
+  *Settled by Claude.* (1) The manual section goes in `concepts/parameters.md`, beside Humps,
+  and not in a guide. A guide needs a script in `examples/guides/` that runs, and form A adds
+  no code to run. The page already contrasts Bragg content with the background. (2) The
+  manual quotes no number from the 2026-12-09 simulation, since nothing on the tree reproduces
+  it. It states the mechanism and the citation. Alternative: quote the 273(9) against 200
+  electrons. (3) The skill paragraph extends §4b's worked example and adds no routing row to
+  `SKILL.md`, whose body is over its budget. The example already carries the phrase the report
+  prints.
+
+  *Gotchas.* WP-1997's `### Inherited` note from 2026-12-09 still says the pore-centre case
+  "waits on Yue's choice of form". The answer is form A. It was not edited here, because
+  PR #2108 rewrites that section and the edit would conflict. Update it once #2108 merges.
+
+  Next: once PR #2134 (WP-1901) merges, name `rx.fourier_maps` as the map step in the manual
+  section and the skill paragraph, linking its reference page; that is the last open task.
+  Then the WP closes.
 
 - **2026-12-10** — the form is settled: option A (a ghostshift runner's decision-funnel pass,
   no code). Settled by Claude under Rule 5 *Direction* ("nothing is built before a case
