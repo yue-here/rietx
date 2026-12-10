@@ -241,7 +241,7 @@ export function atomLabel(geometry: Geometry, atom: DrawnAtom, mode: Mode): stri
                         : `RMS ${rms} Å`);
   }
   if (atom.boundary) parts.push("image outside the cell");
-  return parts.join("  ·  ");
+  return `${parts[0]}  ${parts.slice(1).join(", ")}`;
 }
 
 /** One hover line per bond: the two sites and the length. */
@@ -288,7 +288,7 @@ export function polyhedronLabel(geometry: Geometry, polyhedron: Polyhedron): str
   if (polyhedron.rival) {
     parts.push(`next gap ×${polyhedron.rival[1].toFixed(2)} after ${polyhedron.rival[0]}`);
   }
-  return parts.join("  ·  ");
+  return `${parts[0]}  ${parts.slice(1).join(", ")}`;
 }
 
 /**
@@ -1061,9 +1061,9 @@ export function pickFace(scene: Scene, view: View, width: number, height: number
   return best;
 }
 
-/** The sentence under the plot: what is drawn, at what thresholds. */
+/** The lines under the plot: what is drawn, at what thresholds. */
 export function caption(geometry: Geometry, mode: Mode, exaggeration = 1,
-                        shown: readonly number[] = []): string {
+                        shown: readonly number[] = []): string[] {
   // counted as `buildScene` draws them
   const drawn = drawnWith(geometry, shown);
   const counted = geometry.atoms.filter((_a, k) => drawn(k));
@@ -1116,5 +1116,5 @@ export function caption(geometry: Geometry, mode: Mode, exaggeration = 1,
         + (off.length ? `; ${off.join(", ")} off` : "")
       : `polyhedra off (${all.join(", ")})`);
   }
-  return parts.join(" · ");
+  return parts;
 }

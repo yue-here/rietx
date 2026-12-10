@@ -18,6 +18,7 @@
    * grade, the sentence its history node records. What the search covered is said
    * above the list whatever it found (WP-1042, WP-2130).
    */
+  import Facts from "../Facts.svelte";
   import { untrack } from "svelte";
 
   import { api } from "../api";
@@ -401,7 +402,7 @@
     <details class="search">
       <summary>
         Search controls
-        {#if digest}<span class="muted">· {digest}</span>{/if}
+        {#if digest}<span class="muted digest">{digest}</span>{/if}
       </summary>
 
       <div class="grid" class:frozen={busy}>
@@ -646,7 +647,7 @@ can rise when validation and ambiguity run, never fall">
     <p class="muted tabular">
       {peaks.n_usable} of {peaks.n_total} lines usable for indexing
       {#if peaks.source === "positions"}
-        · <span class="chip warn"
+        <span class="chip warn"
           ><Help for="diagnostics:PEAK_SIGMA_ASSUMED">σ assumed</Help></span>
       {/if}
     </p>
@@ -888,11 +889,10 @@ classes, and every class lists all its space groups (WP-1025)"
     {/if}
     {#if screen}
       <h2>Extinction — candidate {extinction.candidate}</h2>
-      <p class="muted tabular">
-        reference {screen.lattice_group} (absence-free) ·
-        {screen.n_screened} of {screen.n_classes} classes fitted ·
-        2θ {screen.two_theta_range[0].toFixed(1)}–{screen.two_theta_range[1].toFixed(1)}°
-      </p>
+      <Facts inline facts={[
+        ["Reference", `${screen.lattice_group} (absence-free)`],
+        ["Classes fitted", `${screen.n_screened} of ${screen.n_classes}`],
+        ["2θ", `${screen.two_theta_range[0].toFixed(1)}–${screen.two_theta_range[1].toFixed(1)}°`]]} />
       {#if extinction.best === null}
         <p class="hint muted" title="best_or_none() returned None — refuted
           classes, an indecisive ΔBIC margin, or unfitted classes leave an
@@ -1199,7 +1199,9 @@ convention, not a measurement"
   .strip li.error { color: var(--bad); }
 
   /* a diagnostic's `where` is the part that names what was not reached */
-  .strip .where::before { content: " · "; }
+  .strip .where { margin-left: 8px; }
+
+  .digest { margin-left: 8px; }
 
   .coverage p { margin: 0; }
 

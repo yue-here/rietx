@@ -420,8 +420,8 @@ def test_every_row_of_an_evidence_tagged_reference_carries_its_tag(path: Path):
 
 #: The corpus a file declares for rows measured on data it cannot ship: the one
 #: bold span in its provenance paragraph.  Bold is the declaration site because
-#: the prose already uses it (`batch.md` § Writing a row says "name the
-#: **corpus** the file declares"), and requiring *exactly* one turns that from a
+#: the prose already uses it (`CONTRIBUTING.md` § The agent skill: the tag
+#: names a *corpus* the file declares), and requiring *exactly* one turns that from a
 #: convention a reader infers into one a test can find.
 _CORPUS_DECLARATION = re.compile(r"\*\*(.+?)\*\*")
 
