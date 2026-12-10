@@ -80,7 +80,7 @@ the main refinement surface, so the chosen form comes to Yue as a brief.
       **dropped under form A**: no new equation
 - [x] Manual: a paragraph on the route (scale from high angles, a difference
       map, a partly occupied large-B atom), citing McCusker et al. (1999) § 6
-- [ ] Skill: a concise row naming the route. The Layer 1 pointer is dropped
+- [x] Skill: a concise row naming the route. The Layer 1 pointer is dropped
       (2026-11-04 ruling, per the 2026-12-10 entry)
 - [ ] After PR #2134 (WP-1901) merges: name `rx.fourier_maps` as the map
       step in the manual paragraph and the skill row
