@@ -667,14 +667,17 @@ class CompiledTOFModel:
         """y_calc on the fit grid: background + every phase's Bragg sum."""
         return self.background(values) + self.bragg_component(values, intensities)
 
-    def evaluate_with_background(self, values: dict[str, float]
+    def evaluate_with_background(self, values: dict[str, float], *,
+                                 bragg: np.ndarray | None = None
                                  ) -> tuple[np.ndarray, np.ndarray]:
         """``(evaluate(values), background(values))`` for one background pass,
-        as :meth:`rietx.model.forward.CompiledModel.evaluate_with_background`.
-        The sum is :meth:`evaluate`'s in its own association order, so the
-        curve is bit-identical to it."""
+        as :meth:`rietx.model.forward.CompiledModel.evaluate_with_background`,
+        ``bragg`` included.  The sum is :meth:`evaluate`'s in its own
+        association order, so the curve is bit-identical to it."""
         y_bkg = self.background(values)
-        return y_bkg + self.bragg_component(values), y_bkg
+        if bragg is None:
+            bragg = self.bragg_component(values)
+        return y_bkg + bragg, y_bkg
 
     def bragg_component(self, values: dict[str, float],
                         intensities: list[np.ndarray] | None = None) -> np.ndarray:
