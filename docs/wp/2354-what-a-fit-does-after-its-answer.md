@@ -176,6 +176,14 @@ The (C) items, each with what a user would lose if it went off by default.
       fitted ones could imitate. Off by default, that evidence would come only
       from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
       otherwise; it is the cheapest (C) item.
+- [ ] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
+      by C2's code review, older than it). `viz.snapshot` counts free
+      parameters as `len(table.free_paths)`. The stage's record and its node
+      add the Pawley intensity block (`refine._pawley_n`). So on a Pawley fit
+      `rietx watch` shows a GoF and χ² that disagree with `StageResult` and the
+      history node. Rwp agrees. The fix passes the count in without `viz`
+      importing `refine`. It changes what the live view shows, so it is a
+      change of its own.
 - [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
       change no output.
 
@@ -253,6 +261,11 @@ raise mid-fit. Passing the curves to the package's own recorder by type would
 miss every series fit, whose stream wraps the recorder. Only its duplicate
 background pass was removed. The blind `decision-check` agreed on (1) as a
 clear call. On (2) it added the one-call option, which was adopted, as a lean.
+
+*Code review* (`/code-review high --fix`): no correctness finding. It made
+the new test declare the compiled tier and draw its fits to `tests/output/`.
+It found one older defect, the live view's degrees of freedom on a Pawley fit,
+now a task above; no open WP owns the live view's statistics.
 
 *Next.* C1a (the interval refits' whole results), then C1b on Mike's answer.
 C3 and C4 stay as the inventory left them.

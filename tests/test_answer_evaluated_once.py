@@ -14,11 +14,13 @@ from __future__ import annotations
 import importlib
 import sys
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.model import compiled
 from rietx.model.forward import CompiledModel
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -39,9 +41,35 @@ EVALUATORS = ("evaluate", "evaluate_with_background", "background",
               "bragg_component")
 
 
+OUT = Path(__file__).parent / "output"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _compiled_tier():
+    """The bit-identity assertions below say which path produced the bytes
+    (``tests/CLAUDE.md`` § Quoting numbers): the compiled tier, the default."""
+    was = compiled.set_enabled(True)
+    try:
+        yield
+    finally:
+        compiled.set_enabled(was)
+
+
 @pytest.fixture(scope="module")
 def pattern():
     return synthesize()
+
+
+def _plot(result, stem: str) -> None:
+    """obs/calc/diff to ``tests/output/`` (``tests/CLAUDE.md``)."""
+    OUT.mkdir(exist_ok=True)
+    # a joint result carries one row per pattern; a single fit's list is empty
+    for h in range(len(result.patterns)):
+        result.for_pattern(h).plot(OUT / f"{stem}_h{h}.png")
+    if not result.patterns:
+        result.plot(OUT / f"{stem}.png")
+    import matplotlib.pyplot as plt
+    plt.close("all")
 
 
 def _count_evaluations(monkeypatch) -> Counter:
@@ -109,6 +137,7 @@ def test_the_answer_is_evaluated_once(pattern, monkeypatch, mode, path):
     assert calls[("window_loss", "bragg_component")] == solves["n"]
     assert calls[("_solve_stage", "bragg_component")] == solves["n"]
     assert calls[("_solve_stage", "evaluate_with_background")] == solves["n"]
+    _plot(result, f"answer_evaluated_once_{mode}_{path}")
 
 
 @pytest.mark.parametrize(("mode", "path"), CASES)
@@ -193,3 +222,4 @@ def test_joint_answer_is_evaluated_once_and_the_same(pattern, monkeypatch):
     assert calls[("_stage_end_rows", "evaluate_with_background")] == 2 * n_stages
     assert calls[("window_loss", "bragg_component")] == 2 * n_stages
     assert sum(n for (r, _), n in calls.items() if r == "_build_result") == 0
+    _plot(result, "answer_evaluated_once_joint")
