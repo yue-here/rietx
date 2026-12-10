@@ -66,24 +66,34 @@ the main refinement surface, so the chosen form comes to Yue as a brief.
       methods; into `docs/practice.md`
 - [x] A brief to Yue choosing the form, with the survey and a measurement on
       a simulated framework
-- [ ] The term in the forward model, its Jacobian columns and a
-      `test_cross_backend.py` row; the off state reproduces every number
-- [ ] The term in the solve cost, with the Pawley floor comparison settled
-- [ ] Tests: a simulated framework with a known guest density recovers the
-      framework atoms and the guest scale within their esds; without the term
-      the same fit is measurably biased; on a guest-free pattern the term
-      refines to zero within its esd
-- [ ] The equation in the manual's Theory tab with its `*Source:*` line
-- [ ] Skill: a reference row naming the term and the Layer 1 scenario that
-      points to it
+- [x] ~~The term in the forward model, its Jacobian columns and a
+      `test_cross_backend.py` row; the off state reproduces every number~~ —
+      **dropped under form A (2026-12-10)**: the content is an ordinary atom
+- [x] ~~The term in the solve cost, with the Pawley floor comparison settled~~ —
+      **dropped under form A**: a pore centre on a fixed position already
+      enters the cost as held content; the free-coordinate case is WP-1997's
+      (its `### Inherited`), and the Pawley floor needs no change (2026-12-09)
+- [x] ~~Tests: a simulated framework with a known guest density recovers the
+      framework atoms and the guest scale; the null arm~~ — **dropped under
+      form A**: no new code to verify
+- [x] ~~The equation in the manual's Theory tab with its `*Source:*` line~~ —
+      **dropped under form A**: no new equation
+- [x] Manual: a paragraph on the route (scale from high angles, a difference
+      map, a partly occupied large-B atom), citing McCusker et al. (1999) § 6
+- [ ] Skill: a concise row naming the route. The Layer 1 pointer is dropped
+      (2026-11-04 ruling, per the 2026-12-10 entry)
+- [ ] After PR #2134 (WP-1901) merges: name `rx.fourier_maps` as the map
+      step in the manual paragraph and the skill row
 
 ## Acceptance
 
-The issue's three arms pass as tests, and the topic carries its validation
-state in `tests/validation_matrix.py`.
+Superseded in part 2026-12-10, under form A: the arms and the validation
+row belonged to a new term. The manual builds clean, and the skill and docs
+tests pass.
 
 ```sh
-.venv/bin/python -m pytest tests/test_cross_backend.py -q
+.venv/bin/python -m sphinx -W -q -b html docs/docs docs/docs/_build/html
+.venv/bin/python -m pytest tests/test_manual.py tests/test_manual_api.py tests/test_skill.py tests/test_docs_consistency.py
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
 ```
