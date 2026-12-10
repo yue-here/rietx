@@ -88,6 +88,8 @@ OVERLAP_DISTANCE = 0.3
 #: two statements list the same reciprocal-lattice points under different
 #: Laue groups, so their d values agree to roundoff, and an accidental
 #: coincidence closer than this falls in one line on both sides alike.
+#: *(Chosen: WP-1918, 2026-12-08 — a roundoff merge, six decades above the
+#: 1e-15 the two statements' d values of one point agree to.)*
 _SAME_D = 1e-9
 
 
