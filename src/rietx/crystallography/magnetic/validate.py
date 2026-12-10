@@ -80,11 +80,14 @@ P1_CHECK_DMIN = 1.0
 #: are checked down to it and a warning (``MAGNETIC_P1_CHECK_CAPPED``) names the
 #: lines left unchecked and the override.  A cost cap: the comparison's
 #: reflections grow as 1/d³, so the sweep's slowest file took 0.83 s at 1.0 Å,
-#: 7.8 s at 0.5 Å and 197 s at 0.25 Å (darwin/arm64, 2026-12-10), and the
-#: magnetic form factor of a 3d or 4f ion is near zero at Q = 2π/d ≈ 25 Å⁻¹.
-#: *(Chosen: Mike, 2026-12-10 — the lowest d the verdicts were measured to,
-#: unchanged from 1.5 Å down on both reproducers and four magCIFs.)*
-P1_CHECK_DMIN_CAP = 0.25
+#: 7.8 s at 0.5 Å and 197 s at 0.25 Å (darwin/arm64, 2026-12-10), and at
+#: Q = 2π/d ≈ 12.6 Å⁻¹ the magnetic form factor is under 0.015 for the 3d
+#: ions and at most 0.14 for the 4f ions in ``form_factor`` (Nd³⁺).
+#: *(Chosen: Mike, 2026-12-10 — 0.5 Å rather than 0.25 Å, which took 25 times
+#: as long on that file; the verdicts were unchanged from 1.5 Å down to 0.25 Å
+#: on both reproducers and four magCIFs, and every M1 gap lay at 1.61 Å or
+#: above.  Change it if a case needs it.)*
+P1_CHECK_DMIN_CAP = 0.5
 
 #: The largest difference between the two statements' summed intensities at
 #: one d, relative to the strongest such sum, that is still agreement.  The two

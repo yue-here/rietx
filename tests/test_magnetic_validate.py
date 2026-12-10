@@ -507,6 +507,25 @@ def test_the_override_checks_down_to_the_datas_lowest_d(spy, monkeypatch):
     assert spy == [None, pytest.approx(D_MIN_140)]
 
 
+def test_the_default_cap_is_half_an_angstrom():
+    """The cap's value, ruled by Mike on 2026-12-10 for cost: data reaching
+    0.4 Å are checked down to 0.5 Å and warned; data reaching 0.6 Å are
+    checked down to 0.6 Å in silence."""
+    from rietx.refine import _judge_magnetic_reach
+
+    def reach(d_min):
+        return _judge_magnetic_reach(
+            [rx.Structure(phases=[primitive_in_body_centred()])], d_min,
+            to_data_dmin=False, checked_to=None, what="Refinement",
+            override="Refinement(..., magnetic_check_to_data_dmin=True)")
+
+    checked_to, warning = reach(0.4)
+    assert checked_to == 0.5
+    assert warning.code == "MAGNETIC_P1_CHECK_CAPPED" and warning.value == 0.4
+    assert "d = 0.5 Å only" in warning.message
+    assert reach(0.6) == (0.6, None)
+
+
 @pytest.mark.parametrize("value", [1, "yes", None])
 def test_the_override_takes_a_bool_only(value):
     with pytest.raises(ValueError, match="magnetic_check_to_data_dmin must be True or False"):
@@ -535,8 +554,8 @@ def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):
 def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
     """The audit rows' evidence: the reach in d and the relative tolerance move
     no verdict, on the faulty statements and on the sound ones, from 0.7 to
-    1.5 Å in d, at the fit's reach of 0.25 Å, and across five decades in
-    tolerance.  The reach is not free
+    1.5 Å in d, at the fit's default reach (``P1_CHECK_DMIN_CAP``, 0.5 Å) and
+    down to 0.25 Å, and across five decades in tolerance.  The reach is not free
     above that: the fcc type-I phase's first dropped line is at 1.97 Å, and
     the last assertion pins that a 2.0 Å bound would miss it."""
     for value in values:
@@ -549,18 +568,18 @@ def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
             for build in (primitive_in_body_centred, fcc_type_one):
                 assert _codes(validate_magnetic_phase(build())) == ["MAGNETIC_P1_MISMATCH"]
     if name == "P1_CHECK_DMIN":
-        # the fit's reach: verdicts unchanged at the default cap, where
-        # the validator's wavelength scales below 0.5 Å
-        cap = validate.P1_CHECK_DMIN_CAP
-        for build in (primitive_in_body_centred, fcc_type_one):
-            assert validate_magnetic_phase(build(), dmin=cap) == []
-        with monkeypatch.context() as m:
-            m.setattr(scattering, "lattice_allows_orbit",
-                      _parent_centrings_on_the_representative)
+        # the fit's reach: verdicts unchanged at the default cap and at
+        # 0.25 Å, below it, where the validator's wavelength scales with d
+        for reach in (validate.P1_CHECK_DMIN_CAP, 0.25):
             for build in (primitive_in_body_centred, fcc_type_one):
-                found = validate_magnetic_phase(build(), dmin=cap)
-                assert _codes(found) == ["MAGNETIC_P1_MISMATCH"]
-                assert f"(to d = {cap:g} Å)" in found[0].message
+                assert validate_magnetic_phase(build(), dmin=reach) == []
+            with monkeypatch.context() as m:
+                m.setattr(scattering, "lattice_allows_orbit",
+                          _parent_centrings_on_the_representative)
+                for build in (primitive_in_body_centred, fcc_type_one):
+                    found = validate_magnetic_phase(build(), dmin=reach)
+                    assert _codes(found) == ["MAGNETIC_P1_MISMATCH"]
+                    assert f"(to d = {reach:g} Å)" in found[0].message
         monkeypatch.setattr(validate, name, 2.0)
         with monkeypatch.context() as m:
             m.setattr(scattering, "lattice_allows_orbit",
@@ -571,8 +590,9 @@ def test_the_comparison_constants_decide_no_verdict(monkeypatch, name, values):
 def test_the_shells_partition_the_rows_and_move_no_verdict(monkeypatch):
     """The audit row's evidence for ``_SHELL_TERMS``: a budget forcing many
     shells lists the same reflections with the same intensities as one shell,
-    each row once, and the verdicts do not move, at the fit's reach."""
-    cap = validate.P1_CHECK_DMIN_CAP
+    each row once, and the verdicts do not move, at 0.25 Å, a reach below the
+    default cap that the override gives."""
+    cap = 0.25
     for build in (primitive_in_body_centred, fcc_type_one):
         phase = validate._comparable(build())
         one = validate._line_intensities(phase, cap)

@@ -3153,8 +3153,8 @@ class Refinement:
     A magnetic phase is checked against its own P 1 list here, to d = 1 Å, and
     refused if the two disagree (``MAGNETIC_P1_MISMATCH``).  The first
     :meth:`fit` or :meth:`run_stage` whose data reach below 1 Å checks it once
-    more, down to the data's lowest d or 0.25 Å, whichever is larger, and data
-    below 0.25 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+    more, down to the data's lowest d or 0.5 Å, whichever is larger, and data
+    below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
     ``magnetic_check_to_data_dmin=True`` checks down to the data's lowest d
     instead, at a cost growing as 1/d³.
     """

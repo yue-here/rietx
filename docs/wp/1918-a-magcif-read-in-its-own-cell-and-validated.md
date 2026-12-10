@@ -574,22 +574,24 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   `P1_CHECK_DMIN` stays 1.0 Å and `invariant` at read, write and construction, its evidence scoped
   to the M1 class (2 synthetic cases, 20 planted sweep files, worst gap at 1.61 Å or above). A fit
   whose data reach below 1.0 Å checks once more at its first `fit`/`run_stage` with those data
-  (series and joint: their `fit`), down to max(`P1_CHECK_DMIN_CAP` = 0.25 Å, the data's lowest
+  (series and joint: their `fit`), down to max(`P1_CHECK_DMIN_CAP` = 0.5 Å, the data's lowest
   d), cached per object and d range, never on `branch`, `_trial` or a series' carried patterns.
   The data's lowest d is read off the fitted channels (`project.fitted_mask`: limits and
   excluded regions), on both axes. Data below the cap give `MAGNETIC_P1_CHECK_CAPPED`
   (warning); `magnetic_check_to_data_dmin=True` on the three constructors checks to the data's
-  lowest d. The cap's row is tier 1 under the record's cap clause (a cap on distance whose report
-  states the distance). The validator's wavelength is now min(1 Å, d) with the low end at
+  lowest d. The cap's row is tier 3, approved by Mike (below). The validator's wavelength is now min(1 Å, d) with the low end at
   d ≈ 57 Å, so it works below 0.5 Å.
   *Cost, measured* (`validate_magnetic_phase` on the sweep's slowest file, MAGNDATA 0.60, 21
   sites and 666 atoms in P 1; darwin/arm64, Python 3.12, `[dev]`, load 4-8): 0.83 s at 1.0 Å,
   7.8 s at 0.5 Å, 197 s at 0.25 Å. One compile of every reflection held 5.8 GB at 0.5 Å and was
   killed at 0.25 Å on a 32 GB machine, so the comparison now runs in d-shells of about
   `_SHELL_TERMS` = 2e7 reflection × atom terms (`invariant`; the peak at 0.25 Å is 10.9 GB, and
-  1e8 terms gave 83 s at 16.1 GB). The cap's cost on this file is Mike's to weigh.
+  1e8 terms gave 83 s at 16.1 GB). *Ruled by Mike, 2026-12-10, on that cost:* the cap is 0.5 Å,
+  not the 0.25 Å first ruled ("we can change it if we ever come across something"), and its row
+  is tier 3, his approval, since it is rietx's own cost number with no physics or publication
+  behind it; the verdicts were unchanged from 1.5 Å down to 0.25 Å on six phases.
   Mechanical: the reader's no-check test spies on the validator, `_SAME_D` is tagged, and the
-  comparison-constants test holds the verdicts at 0.25 Å.
+  comparison-constants test holds the verdicts at the cap and at 0.25 Å.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1378 merged from outside
   as `917b74174`. It closes the four follow-ups the 2026-11-03 entry listed for the two k readers.

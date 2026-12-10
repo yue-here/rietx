@@ -186,13 +186,13 @@ def _p1_check_capped(d_min: float) -> list:
 
 
 def _p1_check_capped_fires() -> list:
-    """Data reaching 0.2 Å, below the 0.25 Å cap."""
-    return _p1_check_capped(0.2)
+    """Data reaching 0.4 Å, below the 0.5 Å cap."""
+    return _p1_check_capped(0.4)
 
 
 def _p1_check_capped_silent() -> list:
-    """Data reaching 0.3 Å, checked all the way down."""
-    return _p1_check_capped(0.3)
+    """Data reaching 0.6 Å, checked all the way down."""
+    return _p1_check_capped(0.6)
 
 
 def _sites_overlap_fires() -> list:

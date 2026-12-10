@@ -2044,10 +2044,12 @@ ROWS: tuple[Row, ...] = (
                   "MAGNETIC_P1_MISMATCH check ran to, i.e. below P1_CHECK_DMIN_CAP without "
                   "the override (refine._judge_magnetic_reach); a record of the cap firing, "
                   "naming the data's lowest d, the d checked to and the override, acting on "
-                  "nothing. Positive arm: data to 0.53 A under a cap of 0.8 A; negative: the "
-                  "same with the override (tests/test_magnetic_validate.py::"
+                  "nothing. Positive arm: data to 0.53 A under a cap of 0.8 A, and to 0.4 A "
+                  "under the default 0.5 A; negative: the same with the override, and data "
+                  "to 0.6 A (tests/test_magnetic_validate.py::"
                   "test_data_below_the_cap_are_checked_to_it_and_warned, "
-                  "::test_the_override_checks_down_to_the_datas_lowest_d)")),
+                  "::test_the_override_checks_down_to_the_datas_lowest_d, "
+                  "::test_the_default_cap_is_half_an_angstrom)")),
     Row("MAGNETIC_SITES_OVERLAP", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("check the named sites against the source before refining: remove a "
@@ -4751,36 +4753,44 @@ ROWS: tuple[Row, ...] = (
         value=1.0,
         evidence=("answer-invariant by measured margin, for the M1 class only: "
                   "tests/test_magnetic_validate.py::test_the_comparison_constants_decide_no_"
-                  "verdict holds 0.25, 0.7 and 1.5 A to the same verdicts on PR #763's two M1 "
+                  "verdict holds 0.25, 0.5, 0.7 and 1.5 A to the same verdicts on PR #763's two M1 "
                   "reproducers, with and without the fault; not above 1.97 A, where the fcc "
                   "type-I reproducer's first dropped line lies (a bound of 2.0 A misses it). "
                   "The class: 2 synthetic cases and 20 planted MAGNDATA files of the "
                   "2026-10-06 sweep, smallest worst-gap d 1.61 A. Blind below 1.0 A at read, "
                   "write and construction, which have no data; a fit whose data reach below "
                   "it checks there once (P1_CHECK_DMIN_CAP; ruled by Mike 2026-12-10)")),
-    Row("rietx.crystallography.magnetic.validate.P1_CHECK_DMIN_CAP", "constant", tier=1,
-        value=0.25,
-        evidence=("a cap on distance whose report states the distance (generality.md § The "
-                  "rule, tier 1's cap clause): a fit whose data reach below it compares every "
-                  "line down to it, and MAGNETIC_P1_CHECK_CAPPED names the data's lowest d, the "
-                  "d checked to and the override that lifts the cap "
-                  "(magnetic_check_to_data_dmin=True), so nothing beyond it is unsaid "
-                  "(tests/test_magnetic_validate.py::"
-                  "test_data_below_the_cap_are_checked_to_it_and_warned). A cost cap, not a "
-                  "verdict threshold: the comparison's line count grows as 1/d^3 (16x the "
-                  "1.0 A cost at 0.25 A on the fixtures, about 8000x at 0.05 A), and the "
-                  "magnetic form factor of a 3d or 4f ion is near zero at Q = 2 pi/d = 25 "
-                  "A^-1. Verdicts on the two M1 reproducers and four magCIFs were measured "
-                  "unchanged down to exactly 0.25 A (::test_the_comparison_constants_decide_"
-                  "no_verdict at the cap). Value ruled by Mike 2026-12-10"),
-        grounds=("Measured verdicts: unchanged from 1.5 A to 0.25 A on 6 phases (the two M1 "
-                 "reproducers, planted and fixed, and four magCIFs). Measured cost, "
-                 "validate_magnetic_phase on the 2026-10-06 sweep's slowest file (MAGNDATA "
-                 "0.60, 21 sites, 666 atoms in P 1; darwin/arm64, py3.12 [dev], 2026-12-10): "
-                 "0.83 s at 1.0 A, 7.8 s at 0.5 A, 197 s at 0.25 A (10.9 GB peak, shells of "
-                 "_SHELL_TERMS); one compile without shells held 5.8 GB at 0.5 A and was "
-                 "killed at 0.25 A on a 32 GB machine. The median of the 6 phases: 0.022 / "
-                 "0.055 / 0.352 s at 1.0 / 0.5 / 0.25 A")),
+    Row("rietx.crystallography.magnetic.validate.P1_CHECK_DMIN_CAP", "constant", tier=3,
+        value=0.5,
+        evidence=("rietx's own cost cap on the fit's MAGNETIC_P1_MISMATCH check: a fit whose "
+                  "data reach below 1.0 A compares every line down to max(0.5 A, the data's "
+                  "lowest d), and MAGNETIC_P1_CHECK_CAPPED names the data's lowest d, the d "
+                  "checked to and the override that lifts the cap "
+                  "(magnetic_check_to_data_dmin=True; tests/test_magnetic_validate.py::"
+                  "test_the_default_cap_is_half_an_angstrom, data to 0.4 A checked to 0.5 A "
+                  "and warned, to 0.6 A checked to 0.6 A in silence). The comparison's line "
+                  "count grows as 1/d^3, and at d = 0.5 A (Q = 12.6 A^-1) the magnetic form "
+                  "factor in form_factor is under 0.015 for the 3d ions and at most 0.14 for "
+                  "the 4f ions (Nd3+). Verdicts on the two M1 reproducers were measured "
+                  "unchanged at 0.5 A and 0.25 A (::test_the_comparison_constants_decide_"
+                  "no_verdict). One family: MAGNDATA, development data"),
+        grounds=("rietx's own number: a cost cap, with no physics or publication behind it. "
+                 "A rare feature (magnetic, on TOF or short-wavelength data), so judged on "
+                 "the judgement ground alone (generality.md § The rule, where three families "
+                 "do not exist). Mechanical, on its one family: verdicts unchanged from 1.5 A "
+                 "down to 0.25 A on 6 phases (the two M1 reproducers, planted and fixed, and "
+                 "four MAGNDATA magCIFs), and every known M1 gap (20 planted files of the "
+                 "2026-10-06 MAGNDATA sweep) lay at 1.61 A or above. Measured cost, "
+                 "validate_magnetic_phase on that sweep's slowest file (MAGNDATA 0.60, 21 "
+                 "sites, 666 atoms in P 1; Apple M4, 32 GB, darwin/arm64, CPython 3.12.13 "
+                 "[dev], numpy 2.5.5, 2026-12-10, one run each): 0.83 s at 1.0 A, 7.8 s and "
+                 "3.6 GB at 0.5 A, 197 s and 10.9 GB at 0.25 A. Judgement: the dissenter is a "
+                 "refiner fitting a large magnetic cell whose fault shows only below 0.5 A, "
+                 "in data that reach there; MAGNETIC_P1_CHECK_CAPPED tells them the lines "
+                 "left unchecked and they pass magnetic_check_to_data_dmin=True. Kept at "
+                 "tier 3 by Mike's ruling on #2103 (2026-12-10); his, not the judge's, since "
+                 "it sets the threshold of the warning MAGNETIC_P1_CHECK_CAPPED."),
+        approved="2026-12-10"),
     Row("rietx.crystallography.magnetic.validate.P1_CHECK_REL_TOL", "constant", tier=1,
         value=1e-08,
         evidence=("numerical tolerance: the two sides regroup one sum, measured to agree to "
@@ -4794,7 +4804,8 @@ ROWS: tuple[Row, ...] = (
                   "reflections into d-shells, each row kept by one shell; tests/test_magnetic_"
                   "validate.py::test_the_shells_partition_the_rows_and_move_no_verdict holds a "
                   "400-term budget to the same hkl, the same intensities to 1e-12 and the same "
-                  "verdicts at the cap, and the sweep's slowest file to 1 A is one shell")),
+                  "verdicts at 0.25 A, below the cap, and the sweep's slowest file to 1 A is "
+                  "one shell")),
     Row("rietx.crystallography.magnetic.validate._SAME_D", "constant", tier=1, value=1e-09,
         evidence=("numerical tolerance: the two statements' d-spacings of one reciprocal-"
                   "lattice point come from one cell and agree to roundoff (1e-15); two lines "

@@ -3953,16 +3953,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "restatement is no way round it, since that holds every parameter. Writing "
             "it to a magnetic CIF or a TOPAS file is refused unless verify=False. At "
             "read and write the lines are compared to d = 1 Å; a fit whose data reach "
-            "lower compares them, once, down to the data's lowest d or 0.25 Å."
+            "lower compares them, once, down to the data's lowest d or 0.5 Å."
         ),
     ),
     "MAGNETIC_P1_CHECK_CAPPED": HelpEntry(
-        title="Magnetic phase checked only down to 0.25 Å",
+        title="Magnetic phase checked only down to 0.5 Å",
         description=(
-            "The fit's data reach a d-spacing below 0.25 Å. The magnetic phase was "
-            "checked against its own P 1 list down to 0.25 Å only, so the lines below "
+            "The fit's data reach a d-spacing below 0.5 Å. The magnetic phase was "
+            "checked against its own P 1 list down to 0.5 Å only, so the lines below "
             "were fitted unchecked. The cap is there for cost, which grows as the "
-            "inverse cube of d, and magnetic scattering is near zero that far out. "
+            "inverse cube of d, and magnetic scattering is weak that far out. "
             "The message gives the data's lowest d and the d checked to. If the data "
             "really reach that far, build the Refinement (or SequentialRefinement, "
             "JointRefinement) with magnetic_check_to_data_dmin=True to check down to "
