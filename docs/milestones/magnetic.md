@@ -7,7 +7,7 @@ so this one ships in whichever release is cut after its acceptance is met.
 index lists the rows. Issue threads #286 and #426 quote it as v1.6.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.13](v1.13.md) today, as for every other WP (protocol rule 5).
+[v1.14](v1.14.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -48,6 +48,10 @@ second item leaves it the same way or not at all.
   and what follows from them. Claude's reading, for Yue to correct, is that the terms match
   the magnetic path's: Mike holds the work and its design decisions, and Yue keeps releases,
   stored formats, deletions and anything that reaches a fit with no distortion model.
+  Yue confirmed this reading for audit rows alone on 2026-12-03, on #1916. Asked whether he
+  should approve `DISTORTION_REDUCED_RETEST_P` himself or leave rulings on distortion-mode
+  audit rows to Mike, he answered "B: Mike decides". So the dated `approved` and the tier on
+  a distortion-mode `rietx._audit` row are Mike's, even on a row his own PR adds.
 
 A question on either path goes to Mike on #1075, not to Yue.
 

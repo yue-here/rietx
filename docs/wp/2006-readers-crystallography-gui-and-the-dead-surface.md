@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-11-24 — PR #1636 merged with main and carries Mike's magnetic rows; three rows and a 4-fold reader defect back to Mike, a read-time tier question to Yue; the successor writes the 2026-11-21/22 rulings
+Milestone: generality · Status: 🔄 2026-12-07 — part 3 in PR #2066: the multi-scan refusal, the wizard's scan picker and Rulings 16-17's rows; Rulings 7-15 and 18-22, five constants for Yue and the picker's look remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -46,12 +46,52 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-02, from WP-2238: the "Held for Yue" test in § Rulings is partly answered.** On
+  2026-11-28 (issue #1836) Yue gave Mike the call on magnetic readers: "for magnetic readers,
+  give the decision to mike. He owns magnetic". Each new non-magnetic case still goes to Yue.
+  Whether distortion-mode readers count as magnetic was not said. Recorded in
+  `docs/rulings.md` § Triggers; update the held line when this WP is next worked.
+
 Pruned 2026-11-17 (part 2's session; the handover entry says why each other entry went).
+
+- **2026-11-28, from the issue triage (#1836, a process question): Mike's reading of
+  WP-2037's level rule on the magnetic and distortion paths, sent for Yue's check.** It
+  adds no level and asks no change on `main`. Seven clauses: raise on a contradiction,
+  refuse an open choice unless a ruling names keep-and-warn, raise on a literal (Rule 4),
+  then `warning`, `info`, a field with no diagnostic, and one response per code. Checked
+  against `docs/milestones/generality.md` § The rule, *Attention is a cost*, at
+  `02341ffdb`. Clauses 4, 6 and 7 restate clauses 1 and 2 and § Demotion as written.
+  Clause 5 is narrower than the text: the text's `info` is "nothing to do for this
+  purpose", and a code's level under a purpose is computed from its one response, so
+  `info` is not only "an act taken by rule or a caller's stated choice". Clause 1 files
+  an input contradiction under Rule 1's third kind; Rule 1's third kind is a verdict that
+  needs facts outside the pattern, and an input contradiction is closer to Rule 1's input
+  paragraph and Rule 4's raise. The two level calls it changes
+  (`LOW_ANGLE_ASYMMETRY_UNCALIBRATED`, #1493, a `warning`; `MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`,
+  #1806, `info`) are magnetic-path calls and Mike's under #1075. **Held for Yue:** the
+  offered test for Rule 1's "a new case asks which of the two forms fits it" (ruling 23
+  above): keep and warn only when the kept reading is a format's or the established
+  programs' default (tier 2) and the warning states what each alternative implies in terms
+  checkable without a rerun; otherwise refuse. The reporter says it reproduces both picks
+  of ruling 23. The scan refusal follows (no program's default to keep). The origin pick
+  follows only through the *format's* default: FullProf and GSAS-II both read a bare
+  two-origin symbol as origin 2 (`docs/practice.md`, `FULLPROF_ORIGIN_CHOICE`), and rietx
+  keeps origin 1, so the test holds there only if the symbol convention itself makes
+  origin 1 the default (not checked in this triage). It reads a criterion into a rule of Yue's that the text does not state, so it is Yue's to
+  accept or decline.
 
 - **From WP-2013 (2026-11-03, PR #1369): a reader default the hump ruling left standing.** `HumpComponent.position` is now required of a caller (maintainer, 2026-11-02), because the old 0.0 placed a hump below any measured range. `io/recipe.py`'s background-peak builder still writes `0.0 if pos is None`, silently, so a PowderLine recipe whose `single_peaks` entry has no position gets the placeholder the ruling removed, and a flagged position starts its refinement there. Refusing it or reporting it changes what `read_recipe` returns, so it goes to the maintainer before merge (memory rule on reader output). No recipe with a null position has been seen; whether PowderLine writes one is unchecked. Still open; on the maintainer's list of 2026-11-16.
 - **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** The constant walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array in `crystallography/` and the walked `io/` and `gui/` files is audited by hand. Nobody has looked yet; part 2 did not.
 - **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close, confirmed 2026-11-17: a silent repair in the FullProf reader.** `fullprof._OCCUPANCY_RTOL = 5e-3` lets per-site occupancy ratios spread 0.5 % and then builds 1.0 on every site with no diagnostic (`io/projects/fullprof.py` around lines 2364 and 3635). A probe that scaled one site's Occ by 0.996 built every site full with no record; 0.995 is refused. The constant's comment puts the file's rounding at 2e-5. The same constant gates the magnetic Scale × f² match (around line 2730). A fix adds a record or narrows the bound, and either changes what `read_project` returns, so it goes to the maintainer. The row is a tier-3 candidate in `2006-batch/tiers.md`.
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md): declared names with no writer.** `PhaseMicrostructure.separable` and `.size_strain_collinearity` (written only on the report's copy) and `ProjectFormat.refuses` (set by no member). Re-checked 2026-11-17; the write, retire or document choice is in `2006-batch/surface.md` for the maintainer. The third, `SuggestedAction.vetoed_by`'s docstring, was fixed in part 2.
+- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two constants whose
+  original choice has no record.** `crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` and
+  `crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG` predate the WP-1066 rename, so the
+  alternatives first weighed are lost. Checked against the tree at `300853e90`: both are still
+  `unaudited`, and item 16 of § Rulings settles them at tier 3. The successor that writes those rows
+  writes their `evidence` as the record of that day. A `*(Chosen: …)*` tag (root CLAUDE.md,
+  WP-1448) may point at it only if that record names what was rejected. Settled by Claude
+  2026-11-28 under WP-1448's rule: no record of the original choice is reconstructed.
 
 ## Non-goals
 
@@ -79,13 +119,22 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] The batch to the maintainer: tier-3 rows with grounds, plus the unreached-entry
       table with a recommendation per row. (2026-11-17: `2006-batch/tiers.md` and
       `2006-batch/surface.md`.)
-- [ ] Approved demotions (expected few); rulings dated into the table.
-- [ ] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
+- [ ] Approved demotions (expected few); rulings dated into the table. (2026-12-07, in
+      part: § Rulings 16-17's seven codes written at tier 3 as ruled, and of the six
+      constants sent to the judge one judge-checked and five back to Yue at unaudited.
+      Rulings 7-15 and 18-22 change code or wait on a measurement, and are the
+      successor's.)
+- [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
-- [ ] The import wizard's scan picker for a file holding several scans (ruled by Yue
+      (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
+      the code is retired; `rietx index --scan`; an old project reopens on scan 0.)
+- [x] The import wizard's scan picker for a file holding several scans (ruled by Yue
       2026-11-21, § Rulings 23). It may move to a gui-overhaul WP if the rebuilt page
-      owns the wizard by then.
-- [ ] Tests; the fast count moved by exactly the tests added.
+      owns the wizard by then. (2026-12-07: the preview of such a file reads nothing and
+      lists the scans; New project's Scan picker starts on "Choose a scan…" and Create
+      waits for it; a series member of several scans is refused. Its look is a question
+      for Yue, `2006-screenshots/README.md`.)
+- [x] Tests; the fast count moved by exactly the tests added. (2026-12-07: +8 collected, the entry below.)
 - [x] Skill: `references/diagnostics-projects.md` and the io rows of `diagnostics.md`
       checked against the table; none expected to move. (2026-11-17: no level, message or
       suggestion changed, so no skill row moves.)
@@ -205,6 +254,125 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-09 (second)** — Yue answered the picker's look, and the dialog is revised (PR #2066).
+  He kept the dropdown and asked for each scan's range and step in its entry. He also found the
+  pattern summary hard to read, the Phases placeholder "aggressively AI", the rows misaligned
+  and the centre dots too many. *Changed:* `patternFacts` gives four labelled values in place of
+  one sentence; `scanText` writes a scan's entry, in µs for a flight time; "Optional" replaces
+  the placeholder; every row aligns on its text baseline, held by
+  `test_the_new_project_rows_share_a_baseline`; the dialog has no centre dot; its dropdowns use
+  the text font; `suggest_instrument`'s note is plain, and now says the geometry is assumed,
+  which the old one left out. `structureSummary` had no caller and is gone.
+  *Not generalised:* the other GUI panels join facts with centre dots too, many of them on
+  screens he has approved, so that sweep is his to ask for.
+  *Next:* his look at `2006-screenshots/README.md`, then merge.
+
+- **2026-12-09** — the zip of patterns joins the refusal (PR #2066, after #1592 merged).
+  A `.zip` holding several patterns, read with no `scan=`, is now refused and lists its members,
+  as every multi-scan format is. This is item 2 of #1593, settled by § Rulings 23; items 1 and 3
+  had landed in #1592 and #1602, so the inherited note is gone. Two consequences were fixed with
+  it. A member that itself holds several scans is refused with "extract that member", since its
+  own reader's `scan=` advice would pick another member. `ScanInfo` gains `axis`, so a
+  time-of-flight member's range reads in µs, and the listing takes the caller's reader options.
+  *Settled by Claude:* `ScanInfo.axis` takes `PatternData.axis`'s name and spellings (Rule 5
+  *Convention*); the alternative was to leave the unit off every range. A check the same
+  day agreed on the field and its name. It was not blind, since it found the built field. It
+  caught the first default, `"two_theta"`, which was false for a `.uxd` φ scan. The default is
+  now `None`, "not stated".
+
+- **2026-12-07** — part 3, by a ghostshift runner. PR #2066.
+  A vendor file that holds several scans is no longer read as its first scan when nobody
+  named one. `read_pattern` now stops and lists the scans, each by its range, step, point
+  count, temperature and the file's own label, saying once what every scan shares. The
+  GUI's New project dialog asks which scan to read and will not create the project until
+  one is chosen. A project made before this change still opens, on the scan it was fitted
+  on. Seven codes of § Rulings 16-17 now carry Yue's dated tier-3 approval. Of the six
+  constants Ruling 16 sent to the generality judge, one is approved on its check and five
+  are back with Yue at unaudited, two of them because a judge's `holds` does not approve a
+  constant that sets where a repair becomes a refusal.
+
+  *Done*: `io/formats/base.require_scan` raises `ScanNotChosen` (a `ValueError` carrying the
+  format's `ScanInfo` listing as `.scans`) in the six multi-scan readers (`ras`, `rasx`,
+  `bruker_raw`, `xrdml`, `uxd`, `brml`). `PATTERN_MULTISCAN_DEFAULTED` is retired from
+  `help.py`, `_audit.py`, the skill's diagnostics reference and its two copies,
+  `help_keys.json`, the manual and `io/CLAUDE.md`, with a release note
+  (`docs/releases/unreleased/2066.code-to-check.md`). `rietx index` gains `--scan` and turns
+  the refusal into a usage error in its own spelling. `Project.open` reopens a project that
+  recorded no scan on scan 0, writes `scan="0"` into its data reference, and still raises
+  if the parsed-array fingerprint disagrees. The GUI: `imports.preview_pattern` returns
+  `scan_required: true` and `scans` instead of a curve for such a file; New project's Scan
+  picker opens on "Choose a scan…", `wizard.blocked` says "Choose which scan to read.", and
+  a failed re-read puts the picker back; `series.members_from` and both Series panels
+  refuse a member of several scans, since a series row has no scan control yet. The
+  quickstart's Pattern step describes the picker. `_audit.py`: § Rulings 16-17's seven
+  codes at tier 3 approved 2026-11-22 by Yue; `MAX_HKL_GRID_POINTS` tier 3 `checked`;
+  `TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`,
+  `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` back at unaudited with the judge's verdict in each
+  row's evidence; `RECIPE_PLAN_STAGED`'s grounds lose a 0.0004-esd figure the judge found
+  measures a different change (WP-2045's ftol shift, not staging against one pass).
+  WP-2243's Inherited gained the series-member refusal. `/code-review high --fix` found 6
+  and fixed 4 (each of the two Series panels refusing such a member, the temperature in
+  the listing, the picker reset); it declined 2: the stray `.rex` directory `Project.create` leaves on a failed
+  read (predates this branch) and the uncapped listing (Ruling 23 says "listing each scan").
+  A blind reader-output check then judged three parts of the refusal junk: the per-line
+  range, step and point count where every scan shares them (101 identical lines on the
+  mesh file), a sentence restating the rule, and the old warning's `list_scans` pointer
+  missing. All three were fixed (`dc92ee9c2`).
+  *Measured* (Darwin arm64, `[dev]`, merged with `origin/main` at `cbd3f05d1`): fast selection 17 318 passed, 497 skipped, 31 xfailed, 1 failed in 695 s, on the
+  tree before `36cd5b452`. The failure was main's new demand (WP-2037,
+  `tests/test_silence.py`) for a fire-and-silent pair per code whose row declares a
+  warning response: three of this branch's rows had none. `36cd5b452` adds them, and the
+  reader, project, GUI-server, silence, audit-table, help and docs-consistency files then
+  ran 960 passed, 2 skipped, 0 failed.
+  Collected in the fast selection against `cbd3f05d1`: +8 (`test_readers.py` +2,
+  `test_gui_server.py` +2, `test_project.py` +1, `test_silence.py` +3), every other file
+  equal; that is 10 tests added, 5 rewritten away and 3 silence cases. The 10 added tests cost 0.17 s together in that run, the
+  slowest 0.05 s; the three silence cases 2.5 s together, run alone. `npm --prefix gui test` 1178 passed,
+  `svelte-check` 0 errors, dist rebuilt. `tests.reader_output` exits 0. Vale 0 errors
+  (306 warnings, none on a line this branch wrote).
+  *Generality* (judge, 2026-12-07), verdicts: `GSAS_BANK_COMMENTED`,
+  `GSAS_EXP_REFINE_FLAG_MERGED`, `PATTERN_ROWS_DROPPED`,
+  `RECIPE_BACKGROUND_PEAK_DEGENERATE`, `RECIPE_ENGINE_DEFAULT_DECLINED`,
+  `TOPAS_PHASE_TERM_READ` **hold**. `RECIPE_PLAN_STAGED` **weak** (the one figure quoted
+  for staging's cost measures a different change; what would change it is one pass against
+  the staged plan on the two committed recipes). Author: the figure is cut; Yue's approval
+  stands. `MAX_HKL_GRID_POINTS` **holds** (a refusal before any memory is allocated,
+  naming the count). `CIF_ANGLE_CORRECT_MAX_DEG` **holds** (an angle δ off moves d by at
+  most δ/2 in radians, 873 ppm at 0.1°). `SYMMETRY_ANGLE_TOL_DEG` **holds** (at most
+  8.7 ppm in d). Author: both set the line between a recorded repair and a refusal, so the
+  handover rule sends them to Yue whatever the verdict. `TWIN_DISTANCE` **weak** (a split
+  site never reaches the distance test, so the narrow reach protects nothing, while a
+  duplicate typed to two decimals in a large cell counts twice in silence). Author:
+  agreed, to Yue. `LINE_DISPERSION_TOL` **weak** (the census of 7 refused doublets in 576
+  is uncited, and which of them this constant refuses is unmeasured). Author: agreed.
+  `NEAR_EDGE_EV` **fails** (`dispersion.near_edge` has no caller under `src`, and the
+  Theory page says such a request is refused, which no code does). Author: agreed; a
+  defect for the successor. The retirement of `PATTERN_MULTISCAN_DEFAULTED`, the legacy
+  reopen on scan 0 and the two baselines **hold**.
+  *Settled by Claude* (checked blind by a fresh agent, which agreed on all eight; most
+  important first): (1) an old project opens on scan 0 and records it, vouched by its
+  fingerprint. Grounds: Rule 1's "protects work already done", the bank fallback above it
+  in `Project.open`. Alternative: refuse to open. (2) The refusal lists every scan.
+  Grounds: Ruling 23's text; the shared facts are said once. Alternative: a head and tail
+  with a count. (3) A series member of several scans is refused. Grounds: Rule 1; the
+  Series panel has no scan control. Alternative: a per-member picker, which widens
+  Ruling 23 and is a GUI design call. (4) pdCIF's `block=` keeps reading the first
+  pattern block. Grounds: the ruling named `scan=`, and a new case asks which form fits.
+  (5) `rietx index --scan` with a usage error. (6) The picker's behaviour follows Ruling
+  23 and its look goes to Yue. (7) An XRDML label that restates the range stays, folded
+  into the look question. (8) Five constants back to unaudited, one kept `checked`.
+  *Gotchas*: `ScanNotChosen` subclasses `ValueError`, so a caller catching a reader's
+  `ValueError` catches it too; the GUI and `Project.open` catch it by name first. The CLI
+  rewrite is string replacement on the reader's message, pinned by
+  `test_the_index_command_refuses_in_its_own_spelling_and_takes_scan`.
+  Next, in order: (1) Yue answers the picker's look on `2006-screenshots/README.md`
+  (pinned to this branch's head), because a change to the labels moves the refusal
+  message too. (2) Yue tiers the five constants; `NEAR_EDGE_EV` first needs either a
+  caller with its own warning code or the Theory page corrected, and
+  `LINE_DISPERSION_TOL` a census at 0.5 % and 2 % of Z. (3) Rulings 7-15 and 18-22, the
+  code changes and measurements § Rulings settles; Ruling 18's orbit sweep decides
+  `SITE_TOL`. (4) pdCIF `block=`, the sibling of this refusal, goes to Yue as a new case.
 
 - **2026-11-24** — part 2 brought to merge, by a ghostshift runner. PR #1636.
   The branch now merges cleanly with main, and Mike's ruling on its ten magnetic rows is in

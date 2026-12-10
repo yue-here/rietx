@@ -119,7 +119,7 @@ Three things then follow from *which* anode, all measured:
   source assumption gets weaker. A census over Z = 3–98 × six anodes refuses 7
   of 576 combinations, and one is a real specimen: **Ru at Ag Kα**, K edge
   22.14 keV, between the lines. The refusal is correct — split the lines into
-  separate histograms or supply a measured override.
+  separate patterns or supply a measured override.
 * What `DISPERSION_NEGLECTED` is warning about is anode-dependent: hematite is
   a `warning` at Co Kα (180 eV under the Fe K edge, f′ = −3.3 e) and an `info`
   at Mo Ka (f′ = +0.3 e). Same specimen, same code, different severity.
@@ -288,18 +288,18 @@ penalty actually minimised is `weight_scale · restraint_chi2`.
 **8.20 Intermediate stages are not converged, on purpose, and the last one is.**
 A staged plan stops every stage but the last at `ftol = 1e-6` rather than the
 solver's `1e-9` (`RefinementPlan.intermediate_ftol`, default since 1.1). The
-reason is 8.13's mechanism seen from the other side: those long stages are
+reason is 8.13's mechanism: those long stages are
 walking a near-degenerate direction at ≈0.93 per iteration, and 99.99 % of the
 cost decrease is banked by evaluation 55 of 93 — the rest is digits the next
-stage refines again anyway, because stages are cumulative and the last one
-polishes everything at `1e-9`. Measured behind the closing stage on fluorapatite,
+stage refines again, because stages are cumulative and the last one
+polishes everything. Measured behind the closing stage on fluorapatite,
 NAC and cpd-1a: 1.06-1.58× fewer evaluations, every parameter within 0.0004 esd
 of the fully converged plan. With an absent phase it is 3.9×.
-**Corollary for the agent, in three parts.** Do not read a small parameter
+**Corollary, in three parts.** Do not read a small parameter
 difference between a 1.0.x number and a 1.1 number as a physics change; check
-`StageResult.ftol` first. Set `intermediate_ftol = None` when a number is going
-into a paper, or when you are reproducing an earlier release, and say that you
-did. And **measure a series rather than assuming it**: the same chained
+`StageResult.ftol` and `.termination` first. Set `intermediate_ftol` and
+`shift_over_esd_tol` to `None` when a number is going into a paper, or when you
+are reproducing an earlier release, and say that you did. And **measure a series rather than assuming it**: the same chained
 ten-pattern comparison came out 1.04× *worse* on one tree and 1.12× *better* on
 the next, one commit apart, because each pattern warm-starts from its
 predecessor and a different seed changes how many recovery rungs the next one
@@ -485,8 +485,8 @@ or one cell is a claim: `phases.0.atoms.0.dof.*` on rutile's fixed Ti fires §7
 `STAGE_PATH_NOT_FREE` (WP-1951). **A typo inside a glob (`phases.*.cel.*`)
 still cannot be told from a healthy miss, so read `StageResult.freed` for each
 stage you wrote.** On a joint fit the
-same miss can hit one histogram only: `instrument.profile.*` freed the
-constant-wavelength histogram and nothing on the fork's time-of-flight banks,
+same miss can hit one pattern only: `instrument.profile.*` freed the
+constant-wavelength pattern and nothing on the fork's time-of-flight banks,
 and the fit converged at Rwp 0.115 against 0.066 with the right globs. That is
 §7 `STAGE_FREED_NOTHING`.
 (Measured: WP-1414, issue #265.)
@@ -504,15 +504,15 @@ for phase 0 goes here as c*·D, with
 `tie("instrument.background.scale", "phases.0.scale")` (Measured: WP-1512).
 
 **8.30 A joint X-ray + neutron fit keys every correction, and each pattern's
-findings, to its own histogram.** f₀ with f′/f″ on the X-ray one; b, a locked
+findings, to its own pattern.** f₀ with f′/f″ on the X-ray one; b, a locked
 polarisation and the magnetic term on the neutron one. Read every
-`result.histograms[h].diagnostics`: `DISPERSION_NEGLECTED` and
+`result.patterns[h].diagnostics`: `DISPERSION_NEGLECTED` and
 `SPECIES_FALLBACK_NEUTRAL` are X-ray findings, `NEUTRON_RESONANT_ABSORBER` a
 neutron one. `result.diagnostics` holds the shared structure, solve and plan,
-plus each histogram's `BACKGROUND_ABSORPTION`, on both lists: count it once.
-`DATA_SUPPORT_LOW` never fires on a joint fit. Histogram h's radiation is
-`MultiHistogramRefinement.fitted_instruments[h].source.kind`.
-`ref.report(h)` is histogram h's report, `for_histogram(h).diagnostics` its
+plus each pattern's `BACKGROUND_ABSORPTION`, on both lists: count it once.
+`DATA_SUPPORT_LOW` never fires on a joint fit. Pattern h's radiation is
+`JointRefinement.fitted_instruments[h].source.kind`.
+`ref.report(h)` is pattern h's report, `for_pattern(h).diagnostics` its
 findings. If the last stage broadened peaks, its
 curves cut their tails and Layer 0 lists the cuts as unmatched.
 (Measured: WP-1312, WP-1344, WP-1341.)

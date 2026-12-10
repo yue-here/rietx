@@ -29,7 +29,11 @@ published esds:
   C2–C3 stretched 0.3 Å, refined under the same plan, fires
   ``RIGID_BODY_MISFIT`` and names C2–C3 first, while the same fits with
   every member freed, the arm 1.11.0 fitted, fall short of its ΔBIC
-  threshold; the deposited body does not fire.
+  threshold; the deposited body does not fire;
+* **a refined bond length** (WP-1814) — the body as a Z-matrix over a bond
+  tree, with the one length C2–C3 free, lands where the free-atom control
+  puts that bond, within ``CONTROL_BOUND`` esds of the difference, and
+  returns there from a start 0.3 Å long.
 
 The deposited coordinates are another model's answer under another protocol
 (``docs/DESIGN.md`` Rule 2), so they judge nothing here: the per-atom table
@@ -61,7 +65,11 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography import rotation
-from rietx.crystallography.bodies import body_from_atoms, place_body_atoms
+from rietx.crystallography.bodies import (
+    body_from_atoms,
+    place_body_atoms,
+    zmatrix_body_from_atoms,
+)
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.riding import set_riding_lengths
 from rietx.model.forward import compile_model
@@ -78,6 +86,8 @@ from rietx.schemas.structure import (
     RigidBody,
     StephensStrain,
     Structure,
+    ZLine,
+    zmatrix_template,
 )
 from rietx.strategy.staged import CLOSING_WINDOW_TOL, INTERMEDIATE_FTOL
 from tests.test_body_misfit import _by_hand, _stretch_c2c3
@@ -130,6 +140,16 @@ RIDES_ON = {f"H{i}": f"C{i}" for i in range(1, 10)}
 #: 0.0002 Å apart, 0.02 of the difference's esd, so the bar senses no solver
 #: termination.
 CONTROL_BOUND = 4.0
+
+#: the Z-matrix body's bond tree (WP-1814): the 16 heavy-atom bonds less one
+#: closure per ring, C3–C4, C6–C7 (its mirror) and C5–C12, and each H on its
+#: carrier.  C3 is then a leaf whose parent is C2, so the free C2–C3 length
+#: moves C3 and its H alone, as #1008's stretch does, and the closure C3–C4
+#: changes with it
+ZTREE = [("N1", "C10"), ("N1", "C13"), ("C1", "C10"), ("C10", "C11"), ("C9", "C13"),
+         ("C12", "C13"), ("C1", "C2"), ("C2", "C3"), ("C4", "C11"), ("C5", "C11"),
+         ("C8", "C9"), ("C6", "C12"), ("C7", "C8"),
+         *((f"C{i}", f"H{i}") for i in range(1, 10))]
 
 _SU = re.compile(r"([-+]?\d*\.?(\d*))\((\d+)\)")
 #: the deposit's refined cell items, and the rietx cell field each one is
@@ -212,6 +232,23 @@ def _hexagon_body(phase: Phase) -> RigidBody:
     return set_riding_lengths(body, {h: "aromatic_CH" for h in HYDROGENS}, "xray")
 
 
+def _zmatrix_body(phase: Phase, stretch: float = 0.0) -> tuple[RigidBody, int]:
+    """The deposited molecule as a Z-matrix over ``ZTREE``, each H riding,
+    and the line placing C3 from C2, its length ``stretch`` Å longer than
+    the deposit's."""
+    body = zmatrix_body_from_atoms(phase, HEAVY + HYDROGENS, "acridine", tree=ZTREE)
+    body = set_riding_lengths(body, {h: "aromatic_CH" for h in HYDROGENS}, "xray")
+    (k,) = [i for i, z in enumerate(body.zmatrix) if z.atom == "C3"]
+    assert body.zmatrix[body.zmatrix[k].b].atom == "C2"
+    if not stretch:
+        return body, k
+    doc = body.model_dump()
+    doc["zmatrix"][k]["r"]["value"] += stretch
+    doc["template"] = zmatrix_template([ZLine.model_validate(z) for z in doc["zmatrix"]],
+                                       body.zmatrix_origin)
+    return RigidBody.model_validate(doc), k
+
+
 def _with(phase: Phase, body: RigidBody, *, perturb: bool) -> Phase:
     """``phase`` carrying ``body``, its atoms placed by it, at the deposited
     pose or at the perturbed one."""
@@ -264,10 +301,11 @@ _PROFILE = ["phases.*.cell.*", "instrument.zero_shift", "instrument.profile.u",
 _POSE = ["phases.*.rigid_bodies.*.origin.dof.*", "phases.*.rigid_bodies.*.rotation.*"]
 
 
-def _fit(structure: Structure, pattern: rx.PatternData):
+def _fit(structure: Structure, pattern: rx.PatternData, free: tuple[str, ...] = ()):
     """The authors' profile in four cumulative stages.  A phase carrying the
-    body refines its pose; one without a body is the free-atom control and
-    refines the heavy atoms' coordinates, each H riding on its carrier."""
+    body refines its pose, and the globs in ``free`` with it; one without a
+    body is the free-atom control and refines the heavy atoms' coordinates,
+    each H riding on its carrier."""
     ref = rx.Refinement(structure, _instrument(), history=False)
     atoms = structure.phases[0].atoms
     idx = {a.label: i for i, a in enumerate(atoms)}
@@ -278,7 +316,7 @@ def _fit(structure: Structure, pattern: rx.PatternData):
     for h in HYDROGENS:
         ref.tie(f"phases.0.atoms.{idx[h]}.biso", heavy[0], scale=1.5)
     if structure.phases[0].rigid_bodies:
-        moving, stage = _POSE, "pose"
+        moving, stage = [*_POSE, *free], "pose"
     else:
         # riding in SHELX's sense: the H takes its carrier's coordinate shift,
         # so it starts where the body put it and keeps the C-H vector
@@ -433,7 +471,7 @@ def _draw_zoom(result, stem: str) -> None:
     from rietx.viz.plots import plot_result
 
     OUT.mkdir(exist_ok=True)
-    plot_result(result, path=str(OUT / f"{stem}_zoom.png"), two_theta_range=(6.5, 12.5))
+    plot_result(result, path=str(OUT / f"{stem}_zoom.png"), two_theta_limits=(6.5, 12.5))
 
 
 def _simulate(ref, result, pattern: rx.PatternData) -> tuple[rx.PatternData, Phase]:
@@ -527,6 +565,27 @@ def hexagon_arm(simulated):
     ref, result = _fit(_start(_with(phase, _hexagon_body(phase), perturb=True)), simulated[0])
     _draw(result, "acridine_ix_simulated_hexagon_body")
     return ref, result
+
+
+def _zmatrix_fit(pattern, stretch: float, stem: str):
+    """The Z-matrix body with C2–C3's length free, from ``stretch`` Å past
+    the deposit: (ref, result, the line's index)."""
+    phase = _deposited_phase()
+    body, k = _zmatrix_body(phase, stretch)
+    ref, result = _fit(_start(_with(phase, body, perturb=False)), pattern,
+                       free=(f"phases.0.rigid_bodies.0.zmatrix.{k}.r",))
+    _draw(result, stem)
+    return ref, result, k
+
+
+@pytest.fixture(scope="module")
+def zmatrix_freed(pattern):
+    return _zmatrix_fit(pattern, 0.0, "acridine_ix_real_zmatrix_c2c3_free")
+
+
+@pytest.fixture(scope="module")
+def zmatrix_stretched(pattern):
+    return _zmatrix_fit(pattern, 0.3, "acridine_ix_real_zmatrix_c2c3_free_stretched_start")
 
 
 # --------------------------------------------------------------------- tests
@@ -677,3 +736,83 @@ def test_the_deposited_body_does_not_fire_on_the_deposited_pattern(pattern, real
     assert row.n_added == 36
     assert not row.fires and out.diagnostics == []
     assert row.p_value > MISFIT_ALPHA
+
+
+# --------------------------------------------- a refined bond length (WP-1814)
+def _bond(result, a: str, b: str):
+    """The distance row a–b within the asymmetric unit."""
+    (row,) = [d for d in result.geometry.distances
+              if {d.atom_1, d.atom_2} == {a, b} and d.symmetry_2 == "." and d.atom_1 == a]
+    return row
+
+
+def _published_bond(a: str, b: str) -> tuple[float, float]:
+    """The deposit's _geom_bond distance a–b and its esd, as typed."""
+    block = gemmi.cif.read(str(FIXTURE)).sole_block()
+    for row in block.find("_geom_bond_", ["atom_site_label_1", "atom_site_label_2",
+                                          "distance"]):
+        if {row[0], row[1]} == {a, b}:
+            m = _SU.fullmatch(row[2])
+            return float(m[1]), float(f"{m[3]}e-{len(m[2])}")
+    raise KeyError((a, b))
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("acridine-ix")
+def test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it(
+        zmatrix_freed, free_control):
+    """WP-1814 on real data, under Yue's bar for this pattern (2026-11-05):
+    the Z-matrix body with C2–C3's length free, the only internal refined,
+    reports that bond within ``CONTROL_BOUND`` esds of the free-atom
+    control's C2–C3.  The esd of the difference is the Hausman one of
+    ``_against_control``.  The bond's row in the geometry table is the
+    internal itself, its esd included; the ring's closure C3–C4 moves with
+    it and carries an esd, and a bond the length cannot reach has none.  The
+    deposit's value goes to ``tests/output/acridine_ix_zmatrix_table.md`` as
+    a record and asserts nothing."""
+    ref_z, res_z, k = zmatrix_freed
+    _, res_c = free_control
+    assert res_z.status == "converged" and res_c.status == "converged"
+    r = ref_z.fitted_structure.phases[0].rigid_bodies[0].zmatrix[k].r
+    assert r.stderr is not None and r.stderr > 0.0
+    row = _bond(res_z, "C2", "C3")
+    assert row.distance == pytest.approx(r.value, abs=1e-9)
+    assert row.stderr == pytest.approx(r.stderr, rel=1e-6)
+    assert _bond(res_z, "C3", "C4").stderr is not None      # the closure moves
+    assert _bond(res_z, "C5", "C11").stderr is None         # out of the length's reach
+    ctrl = _bond(res_c, "C2", "C3")
+    scale = (_esd_scale(res_c) / _esd_scale(res_z)) ** 2
+    var = ctrl.stderr ** 2 - scale * r.stderr ** 2
+    assert var > 0.0, (ctrl.stderr, r.stderr, scale)
+    ratio = abs(r.value - ctrl.distance) / math.sqrt(var)
+    pub, pub_esd = _published_bond("C2", "C3")
+    OUT.mkdir(exist_ok=True)
+    (OUT / "acridine_ix_zmatrix_table.md").write_text("\n".join([
+        "# Acridine form IX: C2–C3 refined as a Z-matrix length", "",
+        f"Bar: |body − control| / √(σ²_control − σ²_body) ≤ {CONTROL_BOUND:g}, the "
+        "body's σ on the control's scale.  The deposit's row is a record.", "",
+        "| model | C2–C3 (Å) | esd (Å) |", "|---|---|---|",
+        f"| Z-matrix body, C2–C3 free | {r.value:.5f} | {r.stderr:.5f} |",
+        f"| free-atom control | {ctrl.distance:.5f} | {ctrl.stderr:.5f} |",
+        f"| deposit (TOPAS, 12 restraints) | {pub:.3f} | {pub_esd:.3f} |", "",
+        f"ratio to the control {ratio:.2f}; |body − deposit| / deposit esd "
+        f"{abs(r.value - pub) / pub_esd:.2f}; Rwp {res_z.statistics.rwp:.5f} (body), "
+        f"{res_c.statistics.rwp:.5f} (control)", ""]), encoding="utf-8")
+    assert ratio <= CONTROL_BOUND, (r.value, r.stderr, ctrl.distance, ctrl.stderr, ratio)
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("acridine-ix")
+def test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long(
+        zmatrix_freed, zmatrix_stretched):
+    """The column moves the bond: started 0.3 Å long (#1008's stretch, 1.70 Å),
+    the free length returns to where the deposited start puts it, within
+    ``START_TOL_ANG``."""
+    (ref_a, res_a, k), (ref_b, res_b, _) = zmatrix_freed, zmatrix_stretched
+    assert res_a.status == "converged" and res_b.status == "converged"
+    start = _zmatrix_body(_deposited_phase(), 0.3)[0].zmatrix[k].r.value
+    assert start == pytest.approx(1.7045, abs=1e-4)
+    ra = ref_a.fitted_structure.phases[0].rigid_bodies[0].zmatrix[k].r.value
+    rb = ref_b.fitted_structure.phases[0].rigid_bodies[0].zmatrix[k].r.value
+    assert start - rb > 0.25
+    assert abs(ra - rb) <= START_TOL_ANG, (ra, rb)

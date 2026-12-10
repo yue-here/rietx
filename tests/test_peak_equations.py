@@ -260,7 +260,7 @@ def _mo(ins: rx.Instrument) -> rx.Instrument:
 
 
 def _shared_across_wavelengths(equations, instruments, **kw) -> list:
-    from rietx.multi import _peak_equation_sharing_diagnostics
+    from rietx.joint import _peak_equation_sharing_diagnostics
     from rietx.params.multi import MultiParameterTable
 
     mt = MultiParameterTable(Structure(phases=[brucite(peak_equations=equations)]),
@@ -283,7 +283,7 @@ def test_a_coefficient_shared_across_wavelengths_is_a_warning():
     assert diag.where == ["phases.0.peak_equations.0"]
     assert "shares its coefficients w, x in degrees" in diag.message
     assert "a size-like term scales with λ" in diag.message
-    assert ('SharingMap(per_histogram=["phases.0.peak_equations.0.w", '
+    assert ('Declaration(per_pattern=["phases.0.peak_equations.0.w", '
             '"phases.0.peak_equations.0.x"])') in diag.suggestion
     assert diag.value == pytest.approx(cu.source.lines[0].wavelength.value
                                        / _mo(cu).source.lines[0].wavelength.value)
@@ -466,7 +466,7 @@ def test_twelve_seeds_recover_every_coefficient_without_bias():
             OUT.mkdir(exist_ok=True)
             plot_result(result, path=OUT / "peak_equations_recovery.png")
             plot_result(result, path=OUT / "peak_equations_recovery_zoom.png",
-                        two_theta_range=(55.0, 75.0))
+                        two_theta_limits=(55.0, 75.0))
     means = {k: float(np.mean(v)) for k, v in zs.items()}
     assert all(abs(m) < 0.5 for m in means.values()), means
 
@@ -476,8 +476,8 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
     a ParametricEquation whose target is the coefficient's path (the
     2026-11-19 ruling, consent item 5).  Measured ([dev], macOS arm64): w0
     -0.63 esd and w1 +0.94 esd from the truth."""
-    from rietx.multi import MultiHistogramRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.joint import JointRefinement
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.parametric import CoordinateTable, ParametricEquation
 
     temps, w0, w1 = [300.0, 500.0, 700.0, 900.0], 0.05, 1.5e-4
@@ -493,14 +493,15 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
 
     patterns = [_simulate(*models(w0 + w1 * t), 40 + k) for k, t in enumerate(temps)]
     structure, ins = models(0.08)
-    ref = MultiHistogramRefinement(
+    ref = JointRefinement(
         structure, [ins] * len(temps),
-        sharing=SharingMap(shared=["instrument.profile.*"]),
+        declare=Declaration(
+            shared=["instrument.profile.*"],
+            parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
+                                           basis="expression", expression="w0 + w1*T")]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
         variables={"w0": rx.Parameter(value=0.08, vary=True),
-                   "w1": rx.Parameter(value=0.0, vary=True)},
-        parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
-                                       basis="expression", expression="w0 + w1*T")])
+                   "w1": rx.Parameter(value=0.0, vary=True)})
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("width", ["phases.*.scale", "instrument.background.*", "vars.*"])]))
@@ -510,7 +511,7 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
         row = rows[path]
         assert abs(row.value - truth) < 2 * row.stderr, (path, row.value, row.stderr)
     for h, t in enumerate(temps):
-        w = rows[f"hist.{h}.phases.0.peak_equations.0.w"].value
+        w = rows[f"pattern.{h}.phases.0.peak_equations.0.w"].value
         assert w == pytest.approx(rows["vars.w0"].value + rows["vars.w1"].value * t,
                                   rel=1e-12)
 
@@ -580,8 +581,8 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     the fit closes there too: at the declared stages' windows the cut
     Lorentzian tails took a sample x 1.2 esd low on average.
     """
-    from rietx.multi import MultiHistogramRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.joint import JointRefinement
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
     patterns = []
@@ -593,11 +594,11 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
         patterns.append(rx.PatternData(two_theta=RAMP_TT, intensity=counts,
                                        sigma=np.sqrt(y)))
     start = [{"u": 5.0, "v": 0.0, "w": 5.0, "x": 10.0, "y": 10.0}] * 2
-    ref = MultiHistogramRefinement(
+    ref = JointRefinement(
         _ramp_structure(start, *_ramp_cell(300.0)),
         [_ramp_instrument({"sq": 0.0, "ln": 0.0}) for _ in RAMP_TEMPS],
-        sharing=SharingMap(shared=["instrument.peak_equations.*"],
-                           per_histogram=["phases.1.cell.*"]))
+        declare=Declaration(shared=["instrument.peak_equations.*"],
+                            per_pattern=["phases.1.cell.*"]))
     base = ["phases.*.scale", "instrument.background.*", "phases.1.cell.*"]
     widths = [*base, "phases.*.peak_equations.*"]
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[
@@ -609,7 +610,7 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     OUT.mkdir(exist_ok=True)
     from rietx.viz.plots import plot_result
     for h in (0, len(RAMP_TEMPS) - 1):
-        plot_result(result.for_histogram(h), path=OUT / f"peak_equations_ramp_h{h}.png")
+        plot_result(result.for_pattern(h), path=OUT / f"peak_equations_ramp_h{h}.png")
     rows = {p.path: p for p in result.parameters}
     truths = {f"instrument.peak_equations.0.{k}": v for k, v in TRUE_CURVE.items()}
     for ip, values in enumerate(TRUE_TCHZ):

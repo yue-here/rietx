@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
@@ -30,9 +31,15 @@ from rietx.io.formats import (
     PATTERN_FORMATS,
     head,
     metadata,
-    multiscan_default,
+    require_scan,
 )
-from rietx.io.formats.base import PatternFormat, ascending, reader_options_for
+from rietx.io.formats.base import (
+    PatternFormat,
+    ScanInfo,
+    ScanNotChosen,
+    ascending,
+    reader_options_for,
+)
 from rietx.io.readers import identify_format, list_scans
 
 
@@ -207,19 +214,33 @@ def test_an_int_option_arrives_as_an_int_however_it_was_stored():
         ReaderOption(name="scan", kind="int", help="").coerce("first")
 
 
-def test_the_default_scan_is_never_a_silent_one(tmp_path):
-    """Reading one of a file's scans is a choice, and a default only the GUI
-    preview reveals leaves the API and the CLI blind — ``INDEX_SHIFT_ALLOWANCE``
-    one seam over: an assumed selection must not look like a deliberate one."""
-    notes: list = []
-    multiscan_default(3, None, path=tmp_path / "m.ras", diagnostics=notes)
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
-    assert "scan 0 of 3" in notes[0].message
+def test_no_scan_named_in_a_file_of_several_is_refused_listing_them(tmp_path):
+    """Which scan is the pattern is a choice the file cannot make, so a read
+    with no ``scan=`` stops and lists each scan's range and step (WP-2006,
+    § Rulings 23).  The listing is asked for only on the refusal."""
+    listing = [ScanInfo(index=0, label="survey", n_points=3501,
+                        two_theta_range=(10.0, 80.0)),
+               ScanInfo(index=1, label="slow rescan", n_points=201,
+                        two_theta_range=(28.0, 30.0))]
+    asked: list = []
 
-    quiet: list = []
-    multiscan_default(3, 1, path=tmp_path / "m.ras", diagnostics=quiet)   # chosen
-    multiscan_default(1, None, path=tmp_path / "m.ras", diagnostics=quiet)  # only one
-    assert quiet == []
+    def scans():
+        asked.append(1)
+        return listing
+
+    with pytest.raises(ScanNotChosen) as refused:
+        require_scan(2, None, path=tmp_path / "m.ras", scans=scans)
+    assert isinstance(refused.value, ValueError)   # every reader catch still holds
+    assert refused.value.scans == listing
+    message = str(refused.value)
+    assert "m.ras holds 2 scans and none was named" in message
+    assert "scan=0: 10–80°, step 0.02°, 3501 points, survey" in message
+    assert "scan=1: 28–30°, step 0.01°, 201 points, slow rescan" in message
+
+    asked.clear()
+    require_scan(2, 1, path=tmp_path / "m.ras", scans=scans)      # chosen
+    require_scan(1, None, path=tmp_path / "m.ras", scans=scans)   # only one
+    assert asked == []
 
 
 # ---------------------------------------------------------------------- chi
@@ -557,6 +578,608 @@ def test_a_binary_file_is_refused_by_name_rather_than_by_traceback(tmp_path):
     # "Supported" would contradict the sentence it follows
     for fmt in PATTERN_FORMATS:
         assert (fmt.title in message) is (fmt.refuses is None), fmt.name
+    # what made it binary: how many NULs, and where the first one is
+    assert "8 of its 2056 bytes are NUL, the first at offset 8" in message
+
+
+def _fullprof_ins0(nul: bool, wave: int = 0, count_line: bool = True) -> bytes:
+    """The issue #1834 layout: ``!`` lines, a start-step-end line, ten counts a line.
+
+    WinPLOTR leaves a NUL in the ``! Initial format:`` comment, so ``nul``
+    plants one there, as the deposit's 1.6 K file carries it.  ``wave`` lifts
+    every other line of counts, so the first column no longer falls steadily.
+    ``count_line=False`` drops the start-step-end line.  The ``Ins = 0`` reader
+    then declines the file, and the refusals of WP-2309 (a) and (b) are what a
+    caller meets.
+    """
+    counts = [1000 - 4 * i + (37 * i) % 50 + wave * ((i // 10) % 2)
+              for i in range(400)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    return ("! MAB 200 K\n! Initial format:" + ("\x00" if nul else "")
+            + " INSTRM_0\n" + ("  10.000  0.050  29.950\n" if count_line else "")
+            + body).encode()
+
+
+def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path):
+    """WP-2309 (b): one NUL is the dispatch's binary test, and a text file can
+    carry one.  The refusal used to call such a file binary.  It now names the
+    NUL's offset and line, shows the line, and says the NUL is the cause."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=True, count_line=False))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert ("its 3240 bytes hold 1 NUL byte, at offset 29, on line 2 "
+            "('! Initial format:\\x00 INSTRM_0')") in message
+    assert "delete the NUL and read it again" in message
+
+
+def test_a_run_of_nuls_in_text_is_named_and_may_be_a_cut_off_write(tmp_path):
+    """Zero-filled blocks are also what an interrupted write leaves, so the
+    advice to delete the NULs is said with that caution beside it."""
+    p = tmp_path / "cut.dat"
+    p.write_bytes(b"! title\n10.00 100\n" + b"\x00" * 16 + b"10.10 101\n")
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "16 NUL bytes, the first at offset 18, on line 3" in message
+    assert "a write that was cut off" in message
+
+
+def test_a_nul_in_a_classic_mac_text_file_is_named_by_line_too(tmp_path):
+    """A file whose lines end in a lone carriage return is text as well."""
+    p = tmp_path / "mac.dat"
+    p.write_bytes(b"! head\r! Initial format:\x00 X\r"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\r".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert "on line 2 ('! Initial format:\\x00 X')" in message
+
+
+def test_utf16_text_without_a_mark_is_named_as_utf16(tmp_path):
+    """Every other byte NUL is UTF-16 with no byte-order mark, and deleting the
+    NULs is not the advice for it."""
+    p = tmp_path / "u16.xy"
+    p.write_bytes("".join(f"{10 + 0.1 * i:.2f} {100 + i}\n"
+                          for i in range(20)).encode("utf-16-le"))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "delete the NUL" not in message
+
+
+def test_a_nul_far_along_its_line_stays_inside_the_quoted_line(tmp_path):
+    """A long line is cut to fit the message.  The cut keeps the NUL in view,
+    since the NUL is what the quote is there to show."""
+    p = tmp_path / "long.dat"
+    p.write_bytes(b"! " + b"x" * 80 + b"\x00 tail\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "on line 1 ('…" in message
+    assert "xx\\x00 tail')" in message
+
+
+def test_nuls_on_separate_lines_are_not_called_a_cut_off_write(tmp_path):
+    """A write that was cut off leaves a block of NULs.  Two single NULs on
+    two comment lines are no such block, so the caution stays out."""
+    p = tmp_path / "two.dat"
+    p.write_bytes(b"! a\x00\n! b\x00\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "2 NUL bytes, the first at offset 3, on line 1" in message
+    assert "delete the NULs and read it again" in message
+    assert "cut off" not in message
+
+
+def test_the_project_door_names_no_nul_that_did_not_close_it(tmp_path):
+    """The project sniffs read past a NUL, so a NUL in a text file is not why
+    they declined it.  That door says nothing about such a NUL.  UTF-16 with
+    no byte-order mark keeps its remedy there, and a binary file is still
+    called binary."""
+    from rietx.io.projects import identify_project_format
+
+    text = tmp_path / "notes.txt"
+    text.write_bytes(b"! a note\x00\nnothing a refinement program wrote\n")
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(text)
+    assert "NUL" not in str(refusal.value)
+
+    u16 = tmp_path / "u16.txt"
+    u16.write_bytes("! a note\nnothing a refinement program wrote\n"
+                    .encode("utf-16-le"))
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(u16)
+    message = str(refusal.value)
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "no text format opened" not in message
+
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(bytes(range(256)) * 4)
+    with pytest.raises(ValueError, match=r"it looks binary: 4 of its 1024"):
+        identify_project_format(blob)
+
+
+def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
+    """Only a falling first column is the width's symptom.  A rising one past
+    180° may be a flight time, and the axis refusal says how to declare one."""
+    p = tmp_path / "tof4.xy"
+    p.write_text("".join(f"{5000 + 10 * i} {100 + i} 10.0 0.5\n"
+                         for i in range(50)), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180") as e:
+        rx.read_pattern(p)
+    assert "axis='tof'" in str(e.value)
+
+
+@pytest.mark.parametrize("wave, symptom", [
+    (300, "does not run in one direction"),   # the order check
+    (0, None),                                # reversed, then past 180°
+])
+def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom):
+    """WP-2309 (a): ``xy`` took the ten-number rows as the file's data and read
+    their first two numbers as (2θ, y).  The order check then refused the
+    counts with a story about concatenated ranges, or, where the first column
+    fell steadily, the scan was reversed and refused as an axis past 180°.
+    The width is the cause, so the refusal names it and the line in both."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=False, wave=wave, count_line=False))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert message.startswith("MAB_200K.dat: its data rows hold 10 numbers each "
+                              "(line 3: '1000 ")
+    assert "Concatenating" not in message and "x axis runs" not in message
+    assert "the first column reaches 1" in message
+    cause = refusal.value.__cause__
+    assert (cause is None) if symptom is None else symptom in str(cause)
+
+
+def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
+    """The width refusal fires only where the read already failed, so a file
+    whose first three columns read as a scan reads by them (the D1B
+    spreadsheet export's shape, ``tests/test_d1b_co3o4_quench.py``).  Ruled
+    2026-12-01, "warn and read for now" (WP-2309 (a′)): the read says which
+    columns it took, since a third column that is a weight fits wrong weights
+    in silence."""
+    p = tmp_path / "wide.dat"
+    p.write_text("".join(f"{10 + 0.1 * i:.2f}\t{100 + i}\t{10.0}\t\t1.0\t{i}\n"
+                         for i in range(50)), encoding="utf-8")
+    found: list = []
+
+    pattern = rx.read_pattern(p, diagnostics=found)
+
+    assert len(pattern.two_theta) == 50
+    assert list(pattern.sigma) == [10.0] * 50
+    (d,) = [d for d in found if d.code == "PATTERN_COLUMNS_IGNORED"]
+    assert d.level == "warning" and d.value == 5.0 and d.where == ["sigma"]
+    assert "rows hold 5 numbers each (line 1:" in d.message
+    assert "columns 4 to 5 were not read" in d.message
+    assert "Column 3 was taken as the esd of column 2" in d.message
+
+    three = tmp_path / "three.xye"
+    three.write_text("".join(f"{10 + 0.1 * i:.2f} {100 + i} 10.0\n"
+                             for i in range(50)), encoding="utf-8")
+    found = []
+    rx.read_pattern(three, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
+
+    # a rising first column past 180° is refused, so no columns were taken
+    past = tmp_path / "past.dat"
+    past.write_text("".join(f"{170 + 0.5 * i:.2f} {100 + i} 10.0 {i}\n"
+                            for i in range(50)), encoding="utf-8")
+    found = []
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180"):
+        rx.read_pattern(past, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
+
+
+def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
+    """The width is blamed only on evidence that the first column is no
+    angle, a value past 180°.  A four-column 2θ scan of two stitched ranges
+    is a scan, and its refusal still says the ranges are stitched."""
+    p = tmp_path / "stitched.dat"
+    p.write_text("".join(f"{t:.2f} 100 10 1\n" for t in
+                         [10 + 0.1 * i for i in range(20)]
+                         + [11 + 0.1 * i for i in range(20)]),
+                 encoding="utf-8")
+
+    with pytest.raises(ValueError, match="does not run in one direction"):
+        rx.read_pattern(p)
+
+
+@pytest.mark.parametrize("name, n, first, last, y0, zero_last", [
+    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, True),    # no NUL
+    ("MAB_1p6K.dat", 880, 4.57399, 136.42399, 25065.0, False),  # 7 NULs
+    ("MAB_100K.dat", 879, 4.63537, 136.33537, 7249.0, True),    # NULs, a bare LF
+])
+def test_the_deposit_files_read_with_the_range_their_count_line_states(
+        name, n, first, last, y0, zero_last):
+    """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
+    FullProf reads them, with FullProf's point counts (its ``.out`` files).
+    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
+    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
+    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    path = DATA / "fullprof_ins0" / name
+    found: list = []
+    pattern = rx.read_pattern(path, diagnostics=found)
+
+    assert identify_format(path).name == "fullprof_ins0"
+    tt = np.asarray(pattern.two_theta)
+    assert len(tt) == n
+    assert tt[0] == pytest.approx(first, abs=1e-9)
+    assert tt[-1] == pytest.approx(last, abs=1e-6)
+    assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
+    assert pattern.intensity[0] == y0
+    y = np.asarray(pattern.intensity)
+    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    codes = [d.code for d in found]
+    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+        [n - 1] if zero_last else [])
+
+
+def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
+    """The 200 K and 1.6 K headers say their σ "will not be rigourously right",
+    and name the summed file they were converted from.  The 100 K header says
+    neither, and nothing is reported."""
+    found: list = []
+    rx.read_pattern(DATA / "fullprof_ins0" / "MAB_200K.dat", diagnostics=found)
+    scaled = [d for d in found if d.code == "PATTERN_INTENSITY_SCALED"]
+    assert len(scaled) == 1
+    assert "line 6 of the header" in scaled[0].message
+    assert "'MAB_200K_2files_500MON.xy'" in scaled[0].message
+    assert "imaguitarist" not in scaled[0].message   # the name, not the path
+
+    found = []
+    rx.read_pattern(DATA / "fullprof_ins0" / "MAB_100K.dat", diagnostics=found)
+    assert "PATTERN_INTENSITY_SCALED" not in {d.code for d in found}
+
+
+def _ins0(tmp_path, text: str, name: str = "f.dat"):
+    p = tmp_path / name
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def test_the_issue_layout_reads_with_or_without_its_nul(tmp_path):
+    """The synthetic file of the issue's layout reads, with its NUL or without
+    it.  FullProf skips any header line, NUL or not."""
+    for nul in (False, True):
+        p = tmp_path / f"nul{nul}.dat"
+        p.write_bytes(_fullprof_ins0(nul=nul))
+        pattern = rx.read_pattern(p)
+        assert len(pattern.two_theta) == 400
+        assert pattern.two_theta[-1] == pytest.approx(29.95)
+
+
+def test_any_header_line_and_any_number_of_counts_to_a_line_reads(tmp_path):
+    """FullProf 8.20 read a header line without ``!`` and a blank one, text
+    after the count line's three numbers, commas, and ragged lines of counts
+    (``tests/data/README.md`` § FullProf ``Ins = 0``)."""
+    p = _ins0(tmp_path, "a title without a mark\n\n# another\n"
+                        " 10.0 0.5 12.0  a comment\n"
+                        "1 2\n3, 4\n5\n")
+    pattern = rx.read_pattern(p)
+    assert list(pattern.two_theta) == [10.0, 10.5, 11.0, 11.5, 12.0]
+    assert list(pattern.intensity) == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("values, held", [("1 2 3 4", 4), ("1 2 3 4 5 6", 6)])
+def test_a_value_count_other_than_the_count_line_s_is_refused(
+        tmp_path, values, held):
+    """The count line states the number of points, and so does the data.  A
+    disagreement is refused either way: read to the count line's number,
+    FullProf's own ``Ins = 1`` example returned garbage."""
+    p = _ins0(tmp_path, f"! t\n 10.0 0.5 12.0\n{values}\n")
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert message.startswith("f.dat: the count line on line 2 gives 5 points "
+                              "(10° to 12° at 0.5°)")
+    assert f"holds {held} values after it" in message
+    assert "Ins other than 0" in message
+
+
+def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n1 2 3 4\n5 n/a\n")
+    with pytest.raises(ValueError, match=r"line 4 \(.5 n/a.\) is not a row"):
+        rx.read_pattern(p)
+
+
+def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
+    """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
+    and variance to 1E6").  The value stays the file's."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert list(pattern.intensity) == [9, 0, -5, 16, 25]
+    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
+    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
+                                                      False]
+    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+
+
+def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):
+    p = _ins0(tmp_path, "! t\n 12.0 -0.5 10.0\n1 2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert list(pattern.two_theta) == [10.0, 10.5, 11.0, 11.5, 12.0]
+    assert list(pattern.intensity) == [5, 4, 3, 2, 1]
+    assert "PATTERN_SCAN_REVERSED" in {d.code for d in found}
+
+
+def test_a_column_file_is_not_taken_for_counts(tmp_path):
+    """Two gates keep a table of columns with ``xy``.  A first column that
+    steps by one constant is an abscissa, so a column file below a
+    start-step-end line is not this layout.  Rows as wide as the candidate
+    count line make it one row of a table (a TOPAS hkl list has one)."""
+    columns = _ins0(tmp_path, " 10.0 0.5 30.0\n" + "".join(
+        f"{10 + 0.5 * i:.1f} {100 + i}\n" for i in range(41)), "cols.xy")
+    assert identify_format(columns).name == "xy"
+    # 0.0167113° printed to four places steps 0.0167 and 0.0168: one
+    # constant to the printed precision
+    printed = _ins0(tmp_path, " 10.0 0.0167113 10.5013\n" + "".join(
+        f"{10 + 0.0167113 * i:.4f} {100 + i}\n" for i in range(31)), "four.xy")
+    assert identify_format(printed).name == "xy"
+    table = _ins0(tmp_path, "".join(f"0 {i} {i + 3} 2 7.6 0.15\n"
+                                    for i in range(8)), "hkl.txt")
+    assert identify_format(table).name == "xy"
+
+
+def test_counts_that_repeat_or_are_not_finite_are_not_an_abscissa(tmp_path):
+    """Low counts whose first fields run 4, 4, 5, 5, … step by one constant
+    to the unit, but repeat, so they are counts.  A NaN opening a row of
+    counts reaches the step gate too, and the sniff must not raise on it."""
+    counts = []
+    for r in range(40):
+        counts += [3 + (r + 1) // 2] + [3 + (r + 1) // 2 + j % 3 for j in range(9)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    rising = _ins0(tmp_path, "! low\n  10.000  0.050  29.950\n" + body,
+                   "rising.dat")
+    assert identify_format(rising).name == "fullprof_ins0"
+    assert len(rx.read_pattern(rising).two_theta) == 400
+
+    for bad in ("nan", "inf"):
+        p = _ins0(tmp_path, f"! t\n 10.0 0.5 14.5\n1 2 3 4 5\n{bad} 7 8 9 10\n",
+                  f"{bad}.dat")
+        assert identify_format(p).name == "fullprof_ins0"
+        assert len(rx.read_pattern(p).two_theta) == 9    # the row dropped
+    huge = _ins0(tmp_path, "! t\n 0 1e-310 1e10\n1 2 3 4 5\n", "huge.dat")
+    assert identify_format(huge).name != "fullprof_ins0"
+
+
+# ---------------------------------------------------------- FullProf Ins = 8
+# PSI's HRPT file (WP-2338, issue #2019).  The NAC8 standard is not vendorable
+# (tests/data/README.md § PSI HRPT pattern files), so every file here is
+# written at the format's own widths: ten values to a line in fields of 8.
+
+def write_ins8(path: Path, y, sigma, *, start: float = 3.55,
+               step: float = 0.05, end: float | None = None,
+               footer: bool = True, line2: str | None = None,
+               field: str = "{:8.1f}") -> Path:
+    """A PSI ``Ins = 8`` file: title, ``lambda=`` line, count line, the counts
+    and then the σ, each block ten to a line, then ``key=value`` lines."""
+    if end is None:
+        end = start + step * (len(y) - 1)
+
+    def block(values):
+        return "".join("".join(field.format(v) for v in values[i:i + 10]) + "\n"
+                       for i in range(0, len(values), 10))
+
+    if line2 is None:
+        line2 = "lambda=  1.88600, T= 298.998, dT=  0.121, Date='2022-05-03 11:32:46'"
+    path.write_text(
+        "HRPT, NAC, a synthetic file, a4=3.550{2}_corr_last5deg\n"
+        f"{line2}\n"
+        f"{start:8.3f}{step:8.3f}{end:8.3f} 12000000., sample=\"NAC, synthetic\"\n"
+        + block(list(y)) + block(list(sigma))
+        + ("Filelist='hrpt2022n001234.hdf'\nNumor=1234\na4=3.550\n"
+           "radcol='rc1'\ncalibration='synthetic'\n" if footer else ""),
+        encoding="utf-8")
+    return path
+
+
+_NAC_N = 3220
+_NAC_Y = [1000.0 + 400.0 * np.sin(i / 7.0) ** 8 for i in range(_NAC_N)]
+_NAC_S = [round(float(np.sqrt(v)) / 3.0, 1) for v in _NAC_Y]
+
+
+@pytest.mark.parametrize("footer", [True, False])
+def test_an_hrpt_file_reads_3220_points_with_its_own_sigma(footer, tmp_path):
+    """WP-2338's acceptance on the NAC8 standard's layout: 3220 points from
+    3.55° to 164.5°, the counts block then the σ block, with and without the
+    ``key=value`` lines after it.  σ is the file's, never √y, and λ, T, the
+    title and the sample are recorded."""
+    p = write_ins8(tmp_path / "hrpt.dat", _NAC_Y, _NAC_S, footer=footer)
+    assert identify_format(p).name == "fullprof_ins8"
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    tt = np.asarray(pattern.two_theta)
+    assert len(tt) == _NAC_N
+    assert tt[0] == pytest.approx(3.55, abs=1e-9)
+    assert tt[-1] == pytest.approx(164.5, abs=1e-9)
+    assert pattern.intensity == pytest.approx([round(v, 1) for v in _NAC_Y])
+    assert pattern.sigma == pytest.approx(_NAC_S)
+    assert found == []
+    meta = pattern.metadata
+    assert meta["format"] == "fullprof_ins8"
+    assert float(meta["wavelength"]) == 1.886
+    assert float(meta["temperature_k"]) == 298.998
+    assert meta["sample"] == "NAC, synthetic"
+    assert meta["title"].startswith("HRPT, NAC")
+
+
+@pytest.mark.parametrize("change, held", [(-1, 6439), (+1, 6441)])
+def test_a_file_one_value_off_is_refused_naming_both_counts(change, held,
+                                                            tmp_path):
+    sigma = _NAC_S[:change] if change < 0 else _NAC_S + [5.0]
+    p = write_ins8(tmp_path / "off.dat", _NAC_Y, sigma)
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert message.startswith("off.dat: the count line on line 3 gives 3220 "
+                              "points (3.55° to 164.5° at 0.05°)")
+    assert "should hold 6440 values" in message
+    assert f"It holds {held}" in message
+
+
+def test_a_value_filling_its_field_is_read_by_column(tmp_path):
+    """Eight characters a field, as the manual's (10F8.0) reads: two values
+    that fill their fields fuse into one token in a whitespace split."""
+    y = [12345678.0, 23456789.0] + [100.0] * 10
+    p = write_ins8(tmp_path / "full.dat", y, [9.5] * 12, start=10.0, step=0.1,
+                   field="{:8.0f}")
+    assert "1234567823456789" in p.read_text(encoding="utf-8")
+    pattern = rx.read_pattern(p)
+    assert pattern.intensity[:3] == [12345678.0, 23456789.0, 100.0]
+    assert len(pattern.two_theta) == 12
+
+
+def test_a_row_out_of_its_columns_is_refused_naming_the_line(tmp_path):
+    """A row in free format is read one way by token and another by column,
+    and the file does not say which it means."""
+    p = write_ins8(tmp_path / "free.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[4] = " ".join(["100.0"] * 10) + "\n"
+    p.write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"free\.dat: line 5 .* fields of 8 "):
+        rx.read_pattern(p)
+
+
+def test_a_sigma_block_that_does_not_start_a_new_line_is_refused(tmp_path):
+    """FullProf reads each block with its own (10F8.0), so the σ block starts
+    a new line.  Run on from a short last line of counts, it is refused."""
+    n = 15
+    p = tmp_path / "run.dat"
+    values = [100.0] * n + [10.0] * n
+    body = "".join("".join(f"{v:8.1f}" for v in values[i:i + 10]) + "\n"
+                   for i in range(0, 2 * n, 10))
+    p.write_text("t\nlambda= 1.494, T= 300\n  10.000   0.100  11.400\n" + body,
+                 encoding="utf-8")
+    assert identify_format(p).name == "fullprof_ins8"
+    with pytest.raises(ValueError,
+                       match=r"run\.dat: line 5 holds 10 values where the "
+                             r"layout puts 5"):
+        rx.read_pattern(p)
+
+
+def test_lines_after_the_data_are_not_read(tmp_path):
+    """FullProf reads nothing after the σ block, and neither does the reader:
+    a row of numbers below the footer is not a lost point.  A blank line
+    splitting the two blocks still fails the count, which names it."""
+    p = write_ins8(tmp_path / "more.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1)
+    p.write_text(p.read_text(encoding="utf-8") + "   1.0   2.0\n",
+                 encoding="utf-8")
+    assert len(rx.read_pattern(p).two_theta) == 20
+
+    split = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    split.insert(5, "\n")
+    p.write_text("".join(split), encoding="utf-8")
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert "It holds 20" in message
+    assert "Line 6 ('') ended the data" in message
+    assert "Ins = 0 layout" not in message
+
+
+def test_a_sigma_of_zero_leaves_the_fit_and_keeps_its_value(tmp_path):
+    p = write_ins8(tmp_path / "zero.dat", [100.0] * 12, [10.0] * 11 + [0.0],
+                   start=10.0, step=0.1)
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert pattern.sigma[-1] == 0.0
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == [11]
+    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+
+
+def test_without_its_lambda_line_the_file_is_refused_naming_this_reader(
+        tmp_path):
+    """Line 2 is PSI's writer, not the format, and it is what the claim reads.
+    Without it the file falls to the Ins = 0 reader, whose refusal names the
+    value count and the reader that would read it."""
+    p = write_ins8(tmp_path / "bare.dat", [100.0] * 20, [10.0] * 20,
+                   start=10.0, step=0.1, line2="a second title line",
+                   footer=False)
+    assert identify_format(p).name == "fullprof_ins0"
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    assert "holds 40 values" in str(refusal.value)
+    assert "fullprof_ins8 reader when its line 2 opens with lambda=" in str(
+        refusal.value)
+
+
+def test_a_column_file_with_a_lambda_line_still_reads_as_xy(tmp_path):
+    """A three-column file in 8-character columns under a ``lambda=`` line:
+    its first row reads as a count line of one point, so the first data row
+    holding three values is what keeps the Ins = 8 claim off it."""
+    p = tmp_path / "xye.dat"
+    rows = "".join(f"{10 + 0.02 * i:8.3f}{1000 + i:8.1f}{31.6:8.1f}\n"
+                   for i in range(50))
+    p.write_text("a sample\nlambda= 1.5406\n" + rows, encoding="utf-8")
+    assert identify_format(p).name == "xy"
+    assert len(rx.read_pattern(p).two_theta) == 50
+
+
+def test_a_value_across_a_column_boundary_is_refused(tmp_path):
+    """Nine values by whitespace, ten by column: ``1234.5678`` crosses the
+    boundary at character 16 and would read as 1234.56 and 78."""
+    p = write_ins8(tmp_path / "across.dat", [100.0] * 10, [10.0] * 10,
+                   start=10.0, step=0.1)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[4] = "     1.5 1234.5678      " + "   100.0" * 7 + "\n"
+    p.write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"across\.dat: line 5 "):
+        rx.read_pattern(p)
+
+
+def test_a_line_2_without_commas_still_gives_lambda_and_t(tmp_path):
+    p = write_ins8(tmp_path / "bare2.dat", [100.0] * 12, [10.0] * 12,
+                   start=10.0, step=0.1, line2="lambda= 2.4586 T=  1.502 dT= 0.006")
+    meta = rx.read_pattern(p).metadata
+    assert float(meta["wavelength"]) == 2.4586
+    assert float(meta["temperature_k"]) == 1.502
+
+
+def test_one_block_of_counts_under_a_lambda_line_names_the_ins0_reading(
+        tmp_path):
+    p = tmp_path / "ins0.dat"
+    body = "".join("".join(f"{100.0 + i + j:8.1f}" for j in range(10)) + "\n"
+                   for i in range(0, 20, 10))
+    p.write_text("t\nlambda= 1.5406\n  10.000   0.100  11.900\n" + body,
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match=r"It holds 20, .* the shape of "
+                                         r"FullProf's Ins = 0 layout"):
+        rx.read_pattern(p)
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
@@ -1075,7 +1698,7 @@ def test_an_std_bank_that_writes_its_counter_numbers_reads_the_counts(tmp_path):
     assert len(scaled) == 1
     assert "counters.gda" in scaled[0].message
     assert "run 1 to 20" in scaled[0].message
-    assert scaled[0].where == ["sigma"]
+    assert scaled[0].where == ["intensity", "sigma"]
 
 
 @pytest.mark.parametrize("counter", [None, 0, 1])
@@ -1353,14 +1976,40 @@ def test_a_scan_is_selected_never_concatenated(tmp_path):
     assert second.metadata["scan_count"] == "2"
 
 
-def test_the_defaulted_scan_says_so_on_a_real_multi_scan_file():
-    notes: list = []
-    rx.read_pattern(DATA / "rigaku_multiscan.ras", diagnostics=notes)
+def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
+    with pytest.raises(ScanNotChosen, match=r"(?s)holds 2 scans.*Shared by every scan: "
+                       r"step 0\.5°, 3 points\..*list_scans\(path\).*"
+                       r"scan=0: 10–11°, Low angle scan\n  scan=1: 20–21°, High"):
+        rx.read_pattern(DATA / "rigaku_multiscan.ras")
     chosen: list = []
     rx.read_pattern(DATA / "rigaku_multiscan.ras", scan=1, diagnostics=chosen)
+    assert chosen == [] or all(d.where != ["scan"] for d in chosen)
 
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
-    assert "PATTERN_MULTISCAN_DEFAULTED" not in [d.code for d in chosen]
+
+def test_what_every_scan_shares_is_said_once():
+    """A reel of 101 scans differing only in ω: the range, step and point count
+    tell none of them apart, so they are said once and each line carries what
+    does."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    head, *lines = str(refused.value).split("\n")
+    assert "Shared by every scan: 67.45–69.95°, step 0.009846°, 255 points." in head
+    assert len(lines) == 101
+    assert lines[0] == "  scan=0: 2Theta 67.45–69.95°, Omega 60.97°"
+    assert not any("points" in line for line in lines)
+
+
+def test_the_index_command_refuses_in_its_own_spelling_and_takes_scan(capsys):
+    """The command line has no ``scan=``, so its refusal says ``--scan`` and a
+    usage error replaces the traceback."""
+    from rietx.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(["index", str(DATA / "rigaku_multiscan.ras"), "--wavelength", "1.54"])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert "Pass --scan <n>" in err and "--scan 1: 20–21°" in err
+    assert "list_scans" not in err                     # no python call on a shell
 
 
 def test_a_scan_the_file_does_not_have_is_refused_by_number():
@@ -1783,7 +2432,8 @@ def test_a_udf_seeds_the_instrument_hint_without_the_three_candidate_guess(tmp_p
     hint = suggest_instrument(rx.read_pattern(p).metadata)
 
     assert hint["radiation"] == "CuKa"
-    assert "anode and wavelength agreeing" in hint["why"]
+    assert hint["why"].startswith("The header gives the anode")
+    assert "the wavelength" in hint["why"]
 
 
 # ---------------------------------------------------------------------- uxd
@@ -1887,14 +2537,14 @@ def test_ranges_of_different_counting_time_are_selected_never_joined(tmp_path):
              rows=[(20.0 + 0.1 * i, 400 + i) for i in range(4)]),
     ])
 
-    notes: list = []
-    first = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="COUPLED 20–20.3°"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 20.0
     assert first.metadata["count_time_s"] == "2.0"
     assert second.metadata["count_time_s"] == "20.0"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
     assert [s.label for s in list_scans(p)] == ["COUPLED 10–10.3°", "COUPLED 20–20.3°"]
 
 
@@ -1986,14 +2636,16 @@ def test_the_beam_attenuator_is_applied_and_sigma_goes_through_it():
     assert "66.1" in notes[0].message and "188" in notes[0].message
 
 
-def test_a_reciprocal_space_map_is_scans_and_says_which_one_it_read():
-    """101 scans in one file, so the default is a choice and is never silent."""
-    notes: list = []
-    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", diagnostics=notes)
+def test_a_reciprocal_space_map_is_scans_and_one_must_be_named():
+    """101 scans in one file, so reading one is a choice the call makes."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    assert len(refused.value.scans) == 101
+    assert "scan=100:" in str(refused.value)
 
+    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", scan=0)
     assert data.metadata["scan_count"] == "101"
     assert data.metadata["scan"] == "0"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert rx.read_pattern(DATA / "panalytical_mesh.xrdml",
                            scan=100).metadata["scan"] == "100"
 
@@ -2271,15 +2923,14 @@ def test_the_manifest_is_the_authority_not_the_name_list(tmp_path):
     assert rx.read_pattern(p, scan=1).two_theta == [20.0, 20.02, 20.04]
 
 
-def test_the_default_scan_of_a_rasx_is_never_silent(tmp_path):
+def test_a_rasx_of_two_scans_read_with_no_scan_is_refused(tmp_path):
     p = write_rasx(tmp_path / "two.rasx",
                    [dict(rows=[(10.0, 5.0), (10.02, 6.0)]),
                     dict(rows=[(20.0, 1.0), (20.02, 2.0)])])
-    notes: list = []
-    data = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    assert data.metadata["scan_count"] == "2"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
+    assert rx.read_pattern(p, scan=0).metadata["scan_count"] == "2"
 
 
 def test_a_manifest_naming_a_member_the_archive_lacks_is_refused_by_name(tmp_path):
@@ -2324,10 +2975,12 @@ def test_a_zip_that_is_not_a_rasx_is_not_claimed(tmp_path):
     with zipfile.ZipFile(p, "w") as archive:
         archive.writestr("notes.txt", "not a diffraction file at all")
 
-    with pytest.raises(ValueError) as refusal:
+    # not a rasx (no manifest member), and no vendor manifest at all, so the zip
+    # collection claims it on opening; the read finds no member a reader claims
+    # and refuses, naming the file (WP-1315, round 2: the sniff reads no member)
+    assert identify_format(p).name == "zip_collection"
+    with pytest.raises(ValueError, match=r"other\.rasx holds no member .* 0 patterns"):
         rx.read_pattern(p)
-    assert "other.rasx" in str(refusal.value)
-    assert "Supported" in str(refusal.value)
 
 
 def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
@@ -2520,13 +3173,13 @@ def test_the_manifest_orders_the_scans_because_the_name_list_does_not(tmp_path):
                                for i in range(4)]),
                     dict(rows=[(1, 1, 30.0 + 0.01 * i, 5.0, 200 + i)
                                for i in range(4)])])
-    notes: list = []
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    first = rx.read_pattern(p, diagnostics=notes)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 30.0
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert [s.index for s in list_scans(p)] == [0, 1]
 
 
@@ -2783,7 +3436,9 @@ def test_the_real_v4_fixture_withholds_sigma_because_no_scale_verifies():
     d = rx.read_pattern(RAW4, diagnostics=diagnostics)
 
     assert d.sigma is None
-    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED"]
+    # a third of its scrambled values are negative, which no count is (WP-1952)
+    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED",
+                                             "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def test_the_range_count_is_walked_not_counted_from_the_drive_names():
@@ -2836,12 +3491,12 @@ def test_a_second_range_is_a_scan_to_choose_between_never_a_continuation(tmp_pat
         dict(start=40.0, step=0.05, intensity=[50.0 + i % 5 for i in range(150)]),
     ])
 
-    diagnostics = []
-    first = rx.read_pattern(p, diagnostics=diagnostics)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     assert len(first.two_theta) == 200
     assert first.two_theta[0] == pytest.approx(10.0)
     assert first.metadata["scan_count"] == "2"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
 
     second = rx.read_pattern(p, scan=1, diagnostics=[])
     assert len(second.two_theta) == 150
@@ -3097,7 +3752,9 @@ def test_v2_counts_are_the_files_with_none_raised_to_one(tmp_path):
     scaled = write_raw2(tmp_path / "scaled.raw", [0.25, -2.0, 4.5, 9.0] * 20)
     d = rx.read_pattern(scaled, diagnostics=notes)
     assert d.intensity[:4] == [0.25, -2.0, 4.5, 9.0]
-    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED"]
+    # 0.25 and -2.0 are no count, and the Poisson floor holds them (WP-1952)
+    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def _set_header_length(p, value):
@@ -3266,7 +3923,7 @@ def test_a_v3_record_length_disagreeing_with_its_varying_bits_is_refused(tmp_pat
         rx.read_pattern(p)
 
 
-def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
+def test_v3_ranges_are_scans_and_one_must_be_named(tmp_path):
     from tests.writers_xrd import write_raw3
 
     p = write_raw3(tmp_path / "two.raw", [
@@ -3274,9 +3931,9 @@ def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
         dict(start=40.0, step=0.01, intensity=[50.0] * 300, extras=[(150, 24)]),
     ])
 
-    diagnostics = []
-    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 200
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    assert len(rx.read_pattern(p, scan=0).two_theta) == 200
     assert len(rx.read_pattern(p, scan=1).two_theta) == 300
     assert [s.n_points for s in list_scans(p)] == [200, 300]
 
@@ -3430,6 +4087,17 @@ def test_an_xydata_heading_carries_its_temperature(tmp_path):
     assert "temperature_k" not in silent.metadata
     plain = write_xy(tmp_path / "plain.xy", [10.0, 10.1, 10.2], [1.0, 2.0, 3.0])
     assert "temperature_k" not in rx.read_pattern(plain).metadata
+
+
+def test_a_d1b_temp_line_of_three_values_reads_its_first():
+    """ILL's D1B writes three values on ``TEMP``; the manual names one,
+    ``tsamp``, and the reader keeps that one and surfaces no other (WP-1952).
+    The third is a round value on every tracked file, and the empty
+    cryostat's first value, 330 K at a 120 K set point, is still what is read:
+    there was no sample to measure, and the reader does not choose."""
+    d1b = DATA / "d1b_co3o4_quench"
+    assert rx.read_pattern(d1b / "873q-300K.dat").metadata["temperature_k"] == "298.377"
+    assert rx.read_pattern(d1b / "vanadium_can_120K.dat").metadata["temperature_k"] == "330.0"
 
 
 def test_an_xydata_heading_line_is_never_read_as_a_point(tmp_path):

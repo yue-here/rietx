@@ -39,6 +39,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from ..schemas.pattern import PatternData
 from ..schemas.sequential import SeriesResult, _rejected
 from ..sequential import (
@@ -46,6 +48,7 @@ from ..sequential import (
     REFIT_MODES,
     unique_labels,
 )
+from ..viz.packed import Packed, curve_arrays
 from .imports import UploadStore, preview_pattern
 
 #: What the carry-glob editor says about itself.  A control for parameters that
@@ -70,7 +73,25 @@ DEFAULTS: dict[str, Any] = {
     "refit": "single",
     "direction": "forward",
     "x_label": "index",
+    # what each pattern holds rather than refines (WP-2243 task 10), passed as
+    # ``Declaration(held=...)``.  Nothing, the series call's own default: the
+    # maintainer kept it on 2026-11-16 ("keep today's default",
+    # docs/milestones/series.md § Ruled after the open), after round 12's
+    # call 28 had proposed holding the zero shift and the profile
+    "held": [],
 }
+
+#: The groups the Patterns step ticks under "Refined in each pattern", in the
+#: order it lists them (round 12, call 27: a series frees or holds a whole
+#: cell or background, never one value of it).  ``{i}`` is a phase's place,
+#: and each glob is what an unticked group puts in ``Declaration.held``.
+REFINED_GROUPS: tuple[tuple[str, str], ...] = (
+    ("phases.{i}.scale", "{phase} scale"),
+    ("phases.{i}.cell.*", "{phase} cell"),
+    ("instrument.background.*", "Background"),
+    ("instrument.zero_shift", "Zero shift"),
+    ("instrument.profile.*", "Profile"),
+)
 
 
 class SeriesRefused(ValueError):
@@ -128,6 +149,8 @@ class SeriesSetup:
     refit: str = DEFAULTS["refit"]
     direction: str = DEFAULTS["direction"]
     x_label: str = DEFAULTS["x_label"]
+    #: the globs each pattern holds at the value the series starts from
+    held: list[str] = field(default_factory=lambda: list(DEFAULTS["held"]))
 
     @property
     def labels(self) -> list[str]:
@@ -223,6 +246,14 @@ def members_from(entries: Any, uploads: UploadStore,
         seen = cached.get(_key(token, requested))
         if seen is None:
             preview = preview_pattern(staged, reader_options=requested)
+            if preview["scan_required"]:
+                # a member reads one scan, and this list has no control to
+                # name it, so the file is refused rather than read as scan 0
+                raise SeriesRefused(
+                    f"patterns[{i}]: {staged.filename} holds "
+                    f"{len(preview['scans'])} scans and none was named; a "
+                    "series member reads one, chosen with its 'scan' reader "
+                    "option", f"patterns.{i}.reader_options")
             seen = SeriesMember(
                 token=token, path=staged.path, filename=staged.filename,
                 label=label, x=x, reader=preview["format"]["name"],
@@ -237,12 +268,30 @@ def members_from(entries: Any, uploads: UploadStore,
     return out
 
 
-def check_settings(carry: Any, refit: Any, direction: Any) -> None:
+def check_settings(carry: Any, refit: Any, direction: Any,
+                   held: Any = ()) -> None:
     """Refuse a setting the chain would refuse, in the same words.
 
     ``REFIT_MODES``/``DIRECTIONS`` are :mod:`rietx.sequential`'s own tuples, so
-    a menu offering a value the validator rejects is not expressible.
+    a menu offering a value the validator rejects is not expressible.  The
+    held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
+    own validator, so a scoped glob is refused here in the call's words.
     """
+    from pydantic import ValidationError
+
+    from ..schemas.declaration import Declaration
+
+    if not isinstance(held, (list, tuple)) or not all(
+            isinstance(g, str) and g for g in held):
+        raise SeriesRefused("'held' is a list of dot-path globs; [] holds "
+                            "nothing", "held")
+    try:
+        Declaration(held=list(held))
+    except ValidationError as exc:
+        # the validator's own sentence, without pydantic's wrapper
+        # (``GuiSession._settings_refusal``'s reading)
+        message = str(exc.errors()[0]["msg"])
+        raise SeriesRefused(message.removeprefix("Value error, "), "held") from None
     if not isinstance(carry, list) or not carry or not all(
             isinstance(g, str) and g for g in carry):
         raise SeriesRefused("'carry' is a non-empty list of dot-path globs; "
@@ -277,6 +326,40 @@ def read_members(setup: SeriesSetup,
     return out
 
 
+def refined_groups(rows: list, phase_names: list[str], frees: list[str],
+                   held: list[str]) -> list[dict]:
+    """The Patterns step's "Refined in each pattern" list (WP-2243 task 10).
+
+    One row per :data:`REFINED_GROUPS` entry, phases expanded, that the plan
+    frees: a group none of whose refinable parameters a stage's ``turn_on``
+    names (``frees``) is left out, since its tick could change nothing.
+    ``members`` are those parameters' last words (``a``, ``c``, ``u``), and
+    ``held`` says every member is matched by a glob of the setup's held list,
+    which is what an unticked row means and what the run will hold, whether
+    the glob is the group's own or a wider one a client sent.  ``rows`` are
+    :class:`~rietx.refine.ParameterRow`\\ s, so a locked, tied or mode-fixed
+    parameter (a Le Bail phase's scale) is no member.
+    """
+    from fnmatch import fnmatchcase
+
+    free = [row.path for row in rows if row.refinable
+            and any(fnmatchcase(row.path, g) for g in frees)]
+    # each phase's groups together, then the instrument's (the prototype's order)
+    named = [(glob.format(i=i), label.format(phase=name))
+             for i, name in enumerate(phase_names)
+             for glob, label in REFINED_GROUPS if "{i}" in glob]
+    named += [(glob, label) for glob, label in REFINED_GROUPS if "{i}" not in glob]
+    out = []
+    for glob, label in named:
+        members = [path for path in free if fnmatchcase(path, glob)]
+        if members:
+            out.append({"glob": glob, "label": label,
+                        "members": [path.rsplit(".", 1)[-1] for path in members],
+                        "held": all(any(fnmatchcase(path, h) for h in held)
+                                    for path in members)})
+    return out
+
+
 def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
                   mode: str, plan_preset: str | None, n_stages: int) -> dict:
     """The staged list, the settings, and the protocol the run will inherit.
@@ -293,7 +376,8 @@ def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
         "patterns": members,
         "n_patterns": len(members),
         "settings": {"carry": list(setup.carry), "refit": setup.refit,
-                     "direction": setup.direction, "x_label": setup.x_label},
+                     "direction": setup.direction, "x_label": setup.x_label,
+                     "held": list(setup.held)},
         "choices": {"refit": list(REFIT_MODES), "direction": list(DIRECTIONS)},
         "carry_help": CARRY_HELP,
         "defaults": dict(DEFAULTS),
@@ -545,3 +629,106 @@ def result_payload(series: SeriesResult, backward: SeriesResult | None, *,
         "rejected": [_rejected(entry) for entry in series.entries],
         "running": running,
     }
+
+
+# ----------------------------------------------------------------------
+# the map: every member on one grid (WP-2243)
+# ----------------------------------------------------------------------
+#: About the most cells (rows times columns) the map route sends in one
+#: answer, each a float64 in up to two arrays. At 34 patterns that is 44 000
+#: columns, every channel of a lab or synchrotron scan at its own step; at 68
+#: patterns, 22 000. Past it, neighbouring columns merge into one cell.
+#: *(Chosen: WP-2243, 2026-11-24 — ten curves payloads' worth,
+#: ``viz.packed.CURVES_CEILING``, so the largest answer is 24 MB over loopback
+#: and the browser's binning per row stays a loop over 1.5 M floats.)*
+MAP_CELLS = 1_500_000
+
+
+def map_grid(grids: list[np.ndarray], n_rows: int,
+             cells: int = MAP_CELLS) -> tuple[np.ndarray, np.ndarray]:
+    """The 2θ of each map column, and the edges of the cells around them.
+
+    Members that share their channels keep them: the grid is the first
+    member's own, and each cell holds one channel of each member. Members that
+    do not (two ranges, two steps) go onto a uniform grid over the span they
+    cover together, at the finest member's median step. A grid that fine
+    invents nothing, and a coarser one would merge channels a member resolves.
+    Past ``cells`` (rows times columns) the grid merges ``k`` neighbouring
+    columns into one cell.
+
+    The edges are the midpoints between neighbouring columns, so a channel
+    falls in the cell of the column nearest it.
+    """
+    first = np.asarray(grids[0], dtype=float)
+    if all(len(g) == len(first) and np.array_equal(g, first) for g in grids[1:]):
+        grid = first
+    else:
+        step = min(float(np.median(np.diff(g))) for g in grids if len(g) > 1)
+        lo, hi = min(float(g[0]) for g in grids), max(float(g[-1]) for g in grids)
+        grid = np.linspace(lo, hi, int(round((hi - lo) / step)) + 1)
+    if len(grid) == 1:
+        return grid, np.array([grid[0] - 0.5, grid[0] + 0.5])
+    mid = (grid[:-1] + grid[1:]) / 2
+    edges = np.concatenate([[2 * grid[0] - mid[0]], mid, [2 * grid[-1] - mid[-1]]])
+    k = -(-n_rows * len(grid) // cells)
+    if k > 1:
+        n = len(grid)
+        edges = edges[::k] if n % k == 0 else np.append(edges[::k], edges[-1])
+        grid = (edges[:-1] + edges[1:]) / 2
+    return grid, edges
+
+
+def binned(tt: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """The mean of ``values`` in each cell between ``edges``, NaN where none falls."""
+    n = len(edges) - 1
+    at = np.searchsorted(edges, tt, side="right") - 1
+    ok = (at >= 0) & (at < n)
+    count = np.bincount(at[ok], minlength=n)
+    total = np.bincount(at[ok], weights=np.asarray(values, dtype=float)[ok],
+                        minlength=n)
+    out = np.full(n, np.nan)
+    np.divide(total, count, out=out, where=count > 0)
+    return out
+
+
+def map_payload(setup: SeriesSetup, data: list[PatternData],
+                fits: dict[int, Any], *, running: bool,
+                rwp: dict[int, float | None]) -> Packed:
+    """Every staged member's counts, and each fitted one's difference, on one grid.
+
+    The Map graph draws each pattern as a row (WP-2243 task 7), and before a
+    run it draws the counts alone, which is the series' pre-visualisation. A
+    row is a staged member, in series order. ``obs`` is the mean count of the
+    member's channels in each cell (:func:`map_grid`), over every channel the
+    file holds, since a map of the data is not a picture of a fit's protocol.
+    ``diff`` is the mean of (obs − calc)/σ over the channels the member's fit
+    kept, built by :func:`~rietx.viz.packed.curve_arrays`, so its σ is the one
+    every residual in the package divides by (``RefinementResult.sig()``). A
+    cell with no such channel is NaN, and so is every cell of a member without
+    a fit. ``fitted`` says which rows have one, and ``diff`` is absent when
+    none does.
+
+    ``fits`` maps a member's position to its result. ``rwp`` maps it to the
+    Rwp its entry records, for the hover readout.
+    """
+    tts = [d.tt() for d in data]
+    grid, edges = map_grid(tts, len(data))
+    obs = np.stack([binned(tt, d.y(), edges) for tt, d in zip(tts, data)])
+    arrays: dict[str, np.ndarray] = {"two_theta": grid, "obs": obs.ravel()}
+    if fits:
+        diff = np.full_like(obs, np.nan)
+        for at, res in fits.items():
+            tt = tts[at]
+            c = curve_arrays(tt, data[at].y(), np.ones(len(tt), bool), res,
+                             weighted=None, ceiling=len(tt))
+            diff[at] = binned(tt[c.arrays["fitted"]], c.arrays["delta"], edges)
+        arrays["diff"] = diff.ravel()
+    return Packed({
+        "n_rows": len(data), "n_cols": len(grid),
+        "labels": setup.labels, "x": [m.x for m in setup.members],
+        "axis": setup.axis_label,
+        "fitted": [i in fits for i in range(len(data))],
+        "rwp": [rwp.get(i) for i in range(len(data))],
+        "channels": [len(tt) for tt in tts],
+        "running": running,
+    }, arrays)

@@ -93,7 +93,7 @@ different laboratory, instrument and material:
 
 | Group | Rows | Arms | Families | State |
 |---|---|---|---|---|
-| A. LM stop | `lm._M_HI`, `_M_LO`, `_Q_TRIGGER`, `_Q_WINDOW`, `_LAMBDA_FAIL_FACTOR`, `_LAMBDA_FAIL_FLOOR`, `_CONVERGED_RUNS`, `_CURVATURE_GATE`, `FTOL`, `SLOW_DESCENT_ESD` | one each side of each value, `FTOL` at 1e-8 and 1e-10 | the four, then the hard starts below | measured 2026-11-05; seven closed by ruling; the last three's hard starts run 2026-11-09, their failing case stated; `_CONVERGED_RUNS` and `_M_LO` re-dated 2026-11-17, `FTOL` undated until a synthetic case reaches 1e-10 |
+| A. LM stop | `lm._M_HI`, `_M_LO`, `_Q_TRIGGER`, `_Q_WINDOW`, `_LAMBDA_FAIL_FACTOR`, `_LAMBDA_FAIL_FLOOR`, `_CONVERGED_RUNS`, `_CURVATURE_GATE`, `FTOL`, `SLOW_DESCENT_ESD` | one each side of each value, `FTOL` at 1e-8 and 1e-10 | the four, then the hard starts below | measured 2026-11-05; seven closed by ruling; the last three's hard starts run 2026-11-09, their failing case stated; `_CONVERGED_RUNS` and `_M_LO` re-dated 2026-11-17, `FTOL` re-dated 2026-12-07, once a synthetic case reached 1e-10 |
 | B. Bounded step | `lm._POLISH_FEASIBLE`, `_POLISH_STATIONARY`, `BVLS_MAX_COLUMNS` | each side | Stephens fits on qarr brucite and corundum and one more; FAP Pawley for the column cut | open |
 | C. BCCG | `bccg._CONVERGED_FRACTION`, `_CONVERGED_RUNS`, `_SMALL_FACTOR`, `_SMALL_RUNS`, `_CAUCHY_ARMIJO`, `_PCG_TOL`, `_PCG_BUDGET_PER_VARIABLE` | each side | Pawley on `fap`, `nac` and `cpd1a` | open |
 | D. Blocked solve | `blocked.DENSE_JACOBIAN_MAX_BYTES` | forced each way | the four | open |
@@ -122,7 +122,7 @@ the shipped start. Each arm is read against the shipped constants from the same 
 same bar, and also on whether it changes the fit's verdict: reaching the shipped start's answer
 within 0.1 plain esd, or not.
 
-**Group A's open rows, 2026-11-05.** `FTOL`, `_CONVERGED_RUNS` and `_M_LO` gave one answer from shipped starts and owe the same nine hard starts, for a failing case. Run 2026-11-09 (handover): one answer at the answer from every start that reaches it, and a failing case on the starts that miss; the maintainer re-dated `_CONVERGED_RUNS` and `_M_LO` on 2026-11-17 and kept `FTOL` at its 2026-10-23 date until a synthetic case reaches 1e-10, which is owed (handover, 2026-11-17). Seven rows closed by the maintainer's ruling of 2026-11-05: they stay at tier 3 on a named synthetic case, and a later group treats a constant its families barely reach the same way (`docs/milestones/generality.md` § The rule).
+**Group A's open rows, 2026-11-05.** `FTOL`, `_CONVERGED_RUNS` and `_M_LO` gave one answer from shipped starts and owe the same nine hard starts, for a failing case. Run 2026-11-09 (handover): one answer at the answer from every start that reaches it, and a failing case on the starts that miss; the maintainer re-dated `_CONVERGED_RUNS` and `_M_LO` on 2026-11-17 and kept `FTOL` at its 2026-10-23 date until a synthetic case reaches 1e-10 (handover, 2026-11-17). That case was built on 2026-11-30 (handover): a misfit LaB₆ fit reads 1e-10 at its answer with one answer either side, and the date was settled on 2026-12-07 (Yue's round-1 review of PR #1921, under the rulings of 2026-11-17 and 2026-11-27). Seven rows closed by the maintainer's ruling of 2026-11-05: they stay at tier 3 on a named synthetic case, and a later group treats a constant its families barely reach the same way (`docs/milestones/generality.md` § The rule).
 
 **Taken off the list.** `INTERMEDIATE_FTOL` and its default were re-ruled cost-only on
 2026-11-01, so they owe nothing here. `PAWLEY_SPARSE_DENSITY` chooses which arithmetic forms
@@ -193,6 +193,99 @@ and have no free factor to measure, so this file's old list named them without c
 
 ### Inherited
 
+- **From WP-2316 (2026-11-29, angle 5 built): a near overlap is split at its
+  likelihood maximum, and nothing reports it in Le Bail mode.** The Newton
+  partition now reaches B11's target, where the plain cycles drifted along the
+  overlap. RIETAN-FP's hybrid step and PROFIT share a near overlap equally
+  (`docs/practice.md` § Accidental overlaps during extraction).
+  `PAWLEY_OVERLAP_UNRESOLVED` covers Pawley only. Group Q's question: should a
+  Le Bail near overlap be reported, or shared equally within some fraction of
+  the FWHM?
+
+- **From WP-2316 (2026-11-28, practice research): `lebail_tol`'s bar is
+  measured against a reference short of the fixed point.**
+  - Bar 1 compares a partition stopped at 1e-7 with one carried to 1e-8.
+    Both are the same Richardson-Lucy iteration. A bounded Newton solve of
+    the same objective (`docs/wp/2316-probe/newton_probe.py`) reaches its
+    fixed point.
+  - At main's stage states, main's 1e-7 partition sits up to 0.91 σ (max
+    |Δy|/σ) from that fixed point on LaMnO₃, 0.22 σ on `bigcell-lebail` and
+    0.20 σ on #740. The Newton answer has the higher likelihood in all 34
+    states.
+  - The largest intensity gaps are reflections main holds below one count
+    that the fixed point puts at 17-680. The share test weights a reflection's move
+    by its own intensity, so it cannot see one growing from near zero. The
+    1e-8 reference has the same blindness.
+  - Group Q's question: whether bar 1's reference should be the fixed point
+    itself (macOS arm64, `[dev]`, development data). WP-2316's entry of
+    2026-11-28 (practice research) has the tables.
+  - *Answered by WP-2316, 2026-11-29:* the partition is now a Newton solve,
+    and bar 1's reference is the fixed point (the solve carried to a Newton
+    decrement at rounding). Bar 1 reads 1e-8 to 4e-6 σ on the six families,
+    and FAP's strict xfail is gone.
+- **From WP-2317 R7 (2026-11-28): group Q's `LEBAIL_CONVERGED_REL` now
+  warns on every near start of LaB₆ + cBN.**
+  - At 5.1-25°, `profile_only`, `lebail_passes = 8`: since R7 every cell start
+    from −0.15 % to +0.6 % reads pass 1 at Rwp 13.918 % and pass 2 at
+    13.927 %, a rise of 6.5e-4 relative against the 1e-4 band, so
+    `LEBAIL_ALTERNATION_STOPPED` is a warning. Before R7 the starts from
+    +0.2 % to +0.52 % gave the same verdict (13.918 then 13.935 %).
+  - From −1 % the alternation settles at 13.928 %, above pass 1's 13.918 %.
+    So the alternation's fixed point sits above the best single pass.
+  - Group Q's question: whether a rise of 0.009 Rwp points should send a
+    user to "check the cell and the background". It is the threshold's
+    question, not R7's (macOS arm64, `[dev]`, development data).
+- **From WP-2317 R7 (2026-11-28): group Q's `lebail_cycles` cap of 25 000
+  is marginal on LaMnO₃.**
+  - `test_lebail_cycles.py`'s `test_the_tolerance_meets_its_bar[lamno3]`
+    asserts the cap holds twice the dearest partition. The row fits
+    `profile_only` in Le Bail mode with the closing stage declared.
+  - Its closing stage's partition took 9 188 cycles on main at the pinned
+    start. Three starts 1e-4 apart in a (about 0.1 esd) took 10 094,
+    25 000 and 7 742 on main. Under R7 the same four starts took 25 000,
+    25 000, 22 376 and 22 682. So R7's fit there now carries
+    `LEBAIL_CYCLES_AT_CAP`.
+  - The answers agree within 0.2 esd, and R7's Rwp reads 16.95 % against
+    17.30 %. Bar 1 reads 0.048 σ. The row is a non-strict xfail citing this
+    WP. Group Q's question: whether the cap, or the tolerance it serves,
+    suffices on a 296-reflection neutron pattern (macOS arm64, `[dev]`,
+    development data).
+  - *Answered by WP-2316, 2026-11-29:* under the Newton partition the
+    closing stage's two partitions take 80 and 49 cycles (a Newton iteration
+    counting as one) at Rwp 16.95 %, so the cap holds 290× the dearest. The
+    row's xfail is gone.
+  - The control, run 2026-11-28 on the branch merged with main
+    `300853e90`: R7's code with the uniform 0.3° slack on every stage
+    (`staged.refit_later` patched to `False`, so the re-solve stays). The
+    same four starts took 9 188, 10 094, 25 000 and 7 742 closing-stage
+    cycles at Rwp 17.30, 17.32, 17.30 and 17.31 %, which is main's to the
+    cycle. R7 as shipped took 25 000, 25 000, 22 376 and 22 682 at Rwp
+    16.94-16.97 % on every start. So the sized slack of the intermediate
+    stages causes the whole extra cost and the 0.35-point Rwp drop. The
+    re-solve plays no part, since no stage re-solved in either arm. The two
+    arms' refined values differ by at most 0.28 esd (cell c), background
+    coefficients aside.
+
+- **2026-11-28, from WP-2314: corundum's roughness fence now passes on
+  macOS arm64.** `test_surface_roughness.py`'s
+  `test_qarr_pure_phases_cannot_constrain_roughness[corundum]`, a non-strict
+  xfail citing this WP, xpassed in WP-2314's full selection. Run alone on
+  main at 02341ffdb (a `git archive` snapshot, darwin arm64, `[dev]` venv)
+  it xpasses too, so the change is not WP-2314's.
+  Whether the walk to b = 4.92 ± 3.52 still happens, or the mark is stale,
+  is this WP's to read; nobody changed the mark.
+- **From WP-2317 / WP-2316 (2026-11-27): group Q's `lebail_tol` has a cost
+  measured on a large cell.**
+  - On a synthetic large cell (899 / 1 601 reflections, Cu Kα), a Le
+    Bail fit takes 155-352 s and spends 95-97 % of its wall in the partition
+    (the first probe's profiled runs), at ~8 000-9 000 cycles per update.
+  - WP-2317 puts R2 to the maintainer: whether a partition must settle to 1e-7
+    inside a frozen solve, when practice extracts once per least-squares cycle.
+  - WP-2316 angle 4 proposes a **schedule**: loose in intermediate stages, 1e-7
+    in the last, the `intermediate_ftol` convention. It is measured on group Q's
+    families, not past them.
+  - If group Q's pass changes the number or the tier, say so in WP-2316's
+    `### Inherited`.
 - **From WP-2020 (2026-11-15).** WP-2020's design brief, which waits on the maintainer, leans
   towards extending the instrument profile file and the plan presets, because no setting in
   the tree needs a new carrier. A demotion here of a limit, a starting value or a plan setting
@@ -242,6 +335,16 @@ and have no free factor to measure, so this file's old list named them without c
   start-dependent X/Y split behind cpd-1a's Biso row: in a sample-only plan the data fix only
   each twin pair's sum. The hold's design is WP-2225's. Reproduce the trigger arms with
   `2017-batch/trigger_twin_hold.py` (about 10 s, macOS arm64, worktree `[dev]` venv).
+- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two tier-3 rows
+  whose comments argue a choice with no record of the alternatives.**
+  `background.select.PEAK_MASK_SIGMA` ("a conventional 3σ, no source cited") and
+  `schemas.interval.PARAMETER_INTERVAL_CHI2_TOL` (group O). Checked against the tree at
+  `300853e90`: both rows are tier 3, approved 2026-10-19 under B12 and B10. When a group
+  re-measures either one, check whether `docs/milestones/generality.md`'s B12 or B10 section
+  states what was rejected. If it does, the comment takes a `*(Chosen: …)*` tag pointing there
+  (root CLAUDE.md, WP-1448). If it does not, the group's own handover entry is the record of
+  that day. Settled by Claude 2026-11-28 under WP-1448's rule: no record is written after the
+  fact.
 
 ## Non-goals
 
@@ -264,7 +367,7 @@ and have no free factor to measure, so this file's old list named them without c
 - [ ] Each row's evidence line updated; a row a test now bounds moves to tier 1 or
       `invariant` with the test named; a row that fails goes to a batch for the maintainer.
 - [ ] Tell a blank frame with structure from a phase whose peaks missed (from WP-2086,
-      PR #1406). WP-2086 holds the instrument on a frame where every phase reads unseen
+      PR #1406). *Moved 2026-12-09 to WP-2003's `### Inherited`, after WP-2081 closed without it.* WP-2086 holds the instrument on a frame where every phase reads unseen
       only when the residual is noise: Durbin-Watson d ≥ Q, Hill & Flack's (1987) 0.1 %
       point. Q is 1.91 at 4200 channels and 1.96 at 21 001. Fourteen blank frames with
       structure read under Q, at d 0.34-1.49. The real empty Kapton capillary reads
@@ -305,6 +408,30 @@ No row this WP lists still names the second pass as owed.
 - PR #1050's second read of the batch (Mike Gaultois, 2026-10-20).
 
 ## Handover log
+
+- **2026-12-07** — `FTOL`'s approval is dated `2026-12-07`, `approved_by="checked"`, in round 1 of PR #1921. Settled by Claude in the round-1 review, under Yue's 2026-11-17 ruling (the date follows a synthetic case reaching 1e-10, which the 2026-11-30 case does) and his 2026-11-27 ruling (speed against accuracy). The grounds now carry the failing case: a slow contraction over many rows (rho 0.97 at 1e6 rows) stops 0.46 esd short of 1e-10. The gap grows as the square root of the row count, so at rho 0.97 a pattern of 10^5 rows would stop about 0.15 esd short, past the bar; that regime is much slower than the misfit case's, and a plan's last stage runs the shift test before `FTOL` is read. *Not done here:* the review's note that the shift test stops 0.94 esd off at rho 0.9 and 3 esd off at rho 0.97 on the contraction residual went to WP-2317's `### Inherited` on 2026-12-09. PR #1921 merged as `3c53a2a69` on 2026-12-09.
+
+- **2026-11-30** — The synthetic case the 2026-11-17 ruling asked for. `FTOL`'s stop, three accepted steps running that each lower S by under `ftol` of S, decides only where the solver converges linearly, each step lowering S by a steady fraction of the last. Where Gauss-Newton converges quadratically, as on a clean single-peak fit, the decreases fall from 1e-6 past the fp64 floor (`lm._PREDICTED_FLOOR`, 1e-12) in a step or two, and every tolerance ends on the same point: that is why FAP and SRM 660c closed on `exhausted_fp64`. A misfit model converges linearly, since the second-order term Gauss-Newton leaves out of JᵀJ is no longer noise. 1e-10 then reads, closing on `ftol_runs` rather than on the floor, once three decreases fit between 1e-10 and 1e-12 of S, which every phase of the sequence allows when each is at least 0.215 of the last.
+
+  *Done.* `tests/test_lm_ftol_synthetic.py` (three tests) and `2017-batch/group_a_ftol_synthetic.py` with its summary `group_a_ftol_synthetic.md`. `FTOL`'s row in `_audit.py` gains the case in its evidence and grounds. Its tier, value and `approved="2026-10-23"` are unchanged, since the date is the maintainer's. § The list's group A row is unchanged here because open PR #1577 rewrites the rows beside it. § Group A's open rows says the case exists.
+
+  *Measured* (macOS arm64, worktree `[dev]` venv, at `89a87d5ab`; 20 held-out noise draws per case, 100-119, with the definitions and bars written before they ran and draws 0-9 used to tune):
+
+  | Case | What it is | Result |
+  |---|---|---|
+  | R | LaB₆, Bragg-Brentano Cu Kα1, 15-140°, data with 0.2 mm displacement and Lorentzian X 0.2°, fitted Gaussian with a zero shift (Rwp 0.25; each decrease 0.23 of the last); the last stage at each ftol, `shift_over_esd_tol=None` | 1e-10 reads at the answer on 19 of 20 draws (`ftol_runs`, one to three iterations after 1e-9; the 20th closes on `exhausted_fp64`); 1e-9 sits 2.3e-4 to 4.7e-4 plain esd from it and 1e-8 7.1e-4 to 1.1e-3; noise arm under 2e-8; no diagnostic on any shipped fit |
+  | P | `r = g + a·x + b·x²/2`, minimum at 0, Gauss-Newton contraction ρ 0.97, 10⁶ rows, start 3 esd | 1e-9 stops 0.46 esd short of 1e-10 on 20 of 20 (0.67 and 0.21 from the minimum); 1e-8 at 2.1 |
+  | C | the same at ρ 0.9, 3·10⁵ rows | 1e-8 stops 0.27 esd from the minimum, 1e-9 0.083, 1e-10 0.026, on 20 of 20 |
+
+  At ρ 0.9 the shipped stop sits 0.011, 0.034 and 0.108 esd short of 1e-10 over 10⁴, 10⁵ and 10⁶ rows, growing as √N. So at a single pattern's row count 1e-9 stops short of 1e-10 by a few hundredths of an esd at most, even under a slow contraction. R is the third case the tighter side lacked, with one answer either side. P and C are the measure's positive arm: it sees a premature stop where one exists.
+
+  *Not the shipped endpoint.* Since WP-2317 R6 the last stage of a plan also runs the shift test (`SHIFT_OVER_ESD_TOL`, 0.1), and it ends all three cases before `FTOL` is read. `FTOL` is then the stop only where a plan sets `shift_over_esd_tol=None` (`lab_calibrate`, WP-2222's three), at `run_least_squares`' and `lm.minimize`'s defaults, and as the shift test's backstop. On R the shift test stops 0.039-0.051 plain esd from the minimum. On the contraction it reads the undamped Gauss-Newton step, which is (1 − ρ) of the distance when the left-out term lowers the curvature: it stops 0.94 esd off at ρ 0.9 and at the start, 3 esd off, at ρ 0.97. Recorded for WP-2317, not acted on here.
+
+  *Positive arm of the tests.* With `FTOL` set to 1e-10 in `lm.py` (not committed) two tests fail: R's tighter arm runs no further (33 iterations against 33), and P's move is 0. At 1e-8 the third fails: shipped stops 0.27 esd from the minimum.
+
+  *Tests.* Fast selection on the workstation (Linux x86_64, `rietx-py312` venv with this tree on `PYTHONPATH`, `-n 8`, at `81e1eafe9`): 16 300 passed, 302 skipped, 30 xfailed in 431 s, three more passes than the same selection on main's tree earlier that day. Nine failed: `test_skill`'s metadata version and eight tutorials, which that venv's stale install fails on main's tree too. The new tests and their neighbours (`test_lm_solver.py`, `test_slow_descent.py`, `test_audit_table.py`, `test_help.py`, `test_docs_consistency.py`) pass on both platforms: 205 passed and 1 skipped there, 167 and 1 on macOS arm64 `[dev]`. `tests.audit_delta` reports one row changed and no name new. `tests.reader_output` is unchanged, and ruff is clean. The sweep ran at `89a87d5ab`, and the branch was rebased onto `3eb0fbdc3`, which touches neither `lm.py` nor these files; draw 100 re-reads identically there (31 and 33 iterations, 4.0e-4 esd). The full suite was not run, because no shipped number can move.
+
+  *Next.* Settled on 2026-12-07 (entry of that date): `FTOL`'s approval is dated.
 
 - **2026-11-17** — The maintainer ruled on the three solver stop constants the 2026-11-09 entry left open (decisions walk of 2026-11-16, answered on PR #1494). `_CONVERGED_RUNS` and `_M_LO` are re-dated, `approved="2026-11-17"` on both: their 2026-10-20 condition, one answer from refits of three families either side, is met from the nine hard starts, with a failing case stated (NAC +3 % lands in a wrong minimum). `FTOL` is not re-dated and keeps `approved="2026-10-23"`: its tighter side, 1e-10, reads on two families only, because fp64 stops the others first, and an arm that changes nothing measures nothing (the ruling of 2026-11-05). A synthetic case reaching 1e-10 is asked for first, and the date follows it.
 

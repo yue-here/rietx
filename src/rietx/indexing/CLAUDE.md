@@ -33,7 +33,7 @@ it picks a k, and a grid record claims nothing about a k off its grid.
 
 `index_pattern(peaks | data+instrument)` (`workflow.py`): quality gate → engines →
 `consensus.py` (merge on the reduced cell, `found_by` union, Borda over the panel,
-two-opinion Bravais, ambiguity) → whole-profile validation → the gate. Three
+two-opinion Bravais, ambiguity) → Pawley validation → the gate. Three
 load-bearing rules. **`high` requires zero caveats**, and
 `IndexCaveat`/`INDEX_REFUTING_CAVEATS` (`schemas/indexing.py`) are the whole gate: any
 caveat in the refuting set drops a cell to `low`, the rest cap at `medium`, and *count*
@@ -301,8 +301,8 @@ roughly the shift.
   `MAX_RELATIVE_SIGMA_Q` vote; the shift-allowance half is above).
 - **This package is not slow at indexing, it is silent** (WP-1037). Buy
   responsiveness with ordering and reporting, never by shrinking
-  the box. **`budget_seconds` is per (engine × system)**, so the whole-run bound is `total_budget_seconds`, a `Deadline` that *is*
-  the cancel token; `INDEX_BUDGET_EXHAUSTED` names the three states (searched/truncated/not reached),
+  the box. **`budget_seconds` is per (engine × system)**, split under a ceiling; the whole-run bound is `total_budget_seconds`, a `Deadline` (the
+  cancel token); `INDEX_BUDGET_EXHAUSTED` names the three states (searched/truncated/not reached),
   and a truncated validation reads `not_validated`, never `validation_failed`. And **a Monte Carlo indexer must refine each proposal; raw random cells
   do not rank** (WP-1023).
 - **Coelho's N_c/N_o gate bounds the *volume*, it is not a per-trial verdict**

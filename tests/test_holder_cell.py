@@ -177,7 +177,7 @@ def runs():
             for name, r in (("declared", result), ("as_phase", phase_result)):
                 plot_result(r, path=str(OUTPUT / f"holder_cell_{name}_fit.png"))
                 plot_result(r, path=str(OUTPUT / f"holder_cell_{name}_zoom.png"),
-                            two_theta_range=(37.5, 46.0))
+                            two_theta_limits=(37.5, 46.0))
     return declared, as_phase
 
 
@@ -207,7 +207,7 @@ def _joint():
 
     A joint fit has no ``tie``, so each centre is an expression equation
     (WP-2101's shape): ``a_holder``, ``offset`` and ``zero`` are one column
-    each, and ``SharingMap.per_histogram`` gives every pattern its own
+    each, and ``Declaration.per_pattern`` gives every pattern its own
     ``height``.  Line areas and widths sit under ``instrument.`` and so are
     per pattern by default; the profile is one instrument's, shared."""
     instruments = [_with_lines() for _ in HEIGHTS]
@@ -231,10 +231,11 @@ def _joint():
             basis="expression",
             expression=f"2 * {theta} * 180 / pi + zero"
                        f" - 2 * (height + offset) / {radius} * cos({theta}) * 180 / pi"))
-    return rx.MultiHistogramRefinement(
+    return rx.JointRefinement(
         FLUORAPATITE.model_copy(deep=True), instruments,
-        sharing=rx.SharingMap(shared=["instrument.profile.*"], per_histogram=["vars.height"]),
-        variables=variables, parametric=equations)
+        declare=rx.Declaration(shared=["instrument.profile.*"], per_pattern=["vars.height"],
+                               parametric=equations),
+        variables=variables)
 
 
 @pytest.fixture(scope="module")
@@ -248,16 +249,16 @@ def series():
                               telemetry=False)
         row = _scores(result, "vars.a_holder", "vars.offset")
         for k, h in enumerate(HEIGHTS):
-            row[f"height_{k}"] = _z(result, f"hist.{k}.vars.height", h)
+            row[f"height_{k}"] = _z(result, f"pattern.{k}.vars.height", h)
         out.append(row)
         if seed == SEEDS[0]:
             OUTPUT.mkdir(exist_ok=True)
             for h in (0, len(HEIGHTS) - 1):
-                plot_result(result.for_histogram(h),
+                plot_result(result.for_pattern(h),
                             path=str(OUTPUT / f"holder_series_h{h}_fit.png"))
-                plot_result(result.for_histogram(h),
+                plot_result(result.for_pattern(h),
                             path=str(OUTPUT / f"holder_series_h{h}_zoom.png"),
-                            two_theta_range=(37.5, 46.0))
+                            two_theta_limits=(37.5, 46.0))
     return out
 
 

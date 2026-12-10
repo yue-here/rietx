@@ -44,13 +44,25 @@ CUTOFF = 0.6
 #: where both spellings are real field names somewhere in the schemas
 SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 
+#: a word some names were renamed from, mapped old to new only: a missing name
+#: spelled with the old word is offered the real name spelled with the new one.
+#: WP-2305 renamed the joint fit's "histogram" to "pattern", so
+#: ``result.histograms`` names ``patterns`` and ``for_histogram`` names
+#: ``for_pattern``.  WP-2062 renamed the indexer's cell check for the Pawley fit
+#: it runs, so ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
+#: ``pawley_rwp``; Le Bail names that still describe Le Bail keep the word, and
+#: a name that exists is never respelled
+RENAMED_WORDS: dict[str, str] = {
+    "histogram": "pattern", "histograms": "patterns", "lebail": "pawley",
+}
+
 
 def _respelled(name: str) -> list[str]:
-    """``name`` with each :data:`SYNONYMS` word swapped, one word at a time."""
+    """``name`` with each :data:`SYNONYMS` or :data:`RENAMED_WORDS` word swapped, one at a time."""
     parts = re.split(r"([._])", name)
     forms = []
     for i, part in enumerate(parts):
-        other = SYNONYMS.get(part.casefold())
+        other = SYNONYMS.get(part.casefold()) or RENAMED_WORDS.get(part.casefold())
         if other is not None:
             forms.append("".join(parts[:i] + [other] + parts[i + 1:]))
     return forms
@@ -60,7 +72,8 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     """Up to ``n`` of ``candidates`` closest to ``name``, best first.
 
     Exact matches up to case come first, then a match under the other
-    spelling of a :data:`SYNONYMS` word, then ``difflib``'s ranking at
+    spelling of a :data:`SYNONYMS` word or the new one of a
+    :data:`RENAMED_WORDS` word, then ``difflib``'s ranking at
     :data:`CUTOFF`, without repeats.  Empty when nothing is close, which a
     caller renders as no hint at all rather than as a guess.
     """
@@ -73,11 +86,44 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     return list(dict.fromkeys(exact + respelled + ranked))[:n]
 
 
+def quoted(names: Iterable[str], *, conjunction: str = "or") -> str:
+    """``'a', 'b' or 'c'``: each name quoted on its own, the last two joined.
+
+    Each name is quoted by itself so a caller can copy any one of them.
+    Quoting the joined string made three names read as one that does not exist
+    (``'read_pattern, index_pattern, read_topas_inp'``, issue #1837).
+    """
+    parts = [repr(name) for name in names]
+    if len(parts) <= 1:
+        return "".join(parts)
+    return f"{', '.join(parts[:-1])} {conjunction} {parts[-1]}"
+
+
 def did_you_mean(name: str, candidates: Iterable[str], *, n: int = 3) -> str:
     """``"did you mean 'x'?"`` for the closest candidates, or ``""`` for none.
 
-    The phrase is the one the three ``__getattr__`` hooks printed before they
-    shared it, byte for byte: the matches joined and quoted as one string.
+    Several matches read ``did you mean 'x', 'y' or 'z'?`` (:func:`quoted`).
     """
     close = near_misses(name, candidates, n=n)
-    return f"did you mean {', '.join(close)!r}?" if close else ""
+    return f"did you mean {quoted(close)}?" if close else ""
+
+
+def check_choice(argument: str, value: object, choices: Iterable[str]) -> None:
+    """Refuse ``value`` for ``argument`` unless it is one of ``choices``.
+
+    The one form every public call uses to refuse a choice it cannot honour,
+    before any work (DESIGN § Rules, 4; WP-2302).  The message names the
+    argument, every valid choice and the closest one::
+
+        unknown mode 'lebial'; mode takes 'rietveld', 'lebail' or 'pawley';
+        did you mean 'lebail'?
+
+    ``choices`` is the live registry (``get_args(Mode)``, ``SOLVERS``,
+    ``BACKEND_NAMES``), never a copy of it.
+    """
+    pool = list(choices)
+    if value in pool:
+        return
+    message = f"unknown {argument} {value!r}; {argument} takes {quoted(pool)}"
+    hint = did_you_mean(value, pool, n=1) if isinstance(value, str) else ""
+    raise ValueError(f"{message}; {hint}" if hint else message)

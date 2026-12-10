@@ -118,6 +118,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.restraint_weight_scale` | `1.0` | the weight on the geometric restraints |
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
+| `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -130,9 +131,14 @@ A stage node also records the two plan settings its stage ran under, so a cherry
 | `NodeAction.phase_support_sigma` | `3.0` | the absent-phase hold's threshold in esds; `None` means the significance hold was off (a phase with no line in range is held either way) |
 | `NodeAction.correlation_guard` | `0.98` | the \|ρ\| above which the stage reported a correlated pair |
 | `NodeAction.window_area_tol` | `None` | the fraction of each peak's area the stage's windows dropped; a plan's closing stage records `closing_window_tol`, a stage run by hand the fraction it ran at, and `None` a declared stage's 2 % |
+| `NodeAction.shift_over_esd_tol` | `None` | the shift test the stage stopped on, as a fraction of each esd; `None` means it stopped on its `ftol` alone ([Stage tolerances](stopping.md#the-shift-test)) |
 
 A node written before 1.10 has neither field and reads as the defaults, which are what it ran at unless its plan set them.
 `api_call()` adds either setting to the stage's line only where it differs from the default.
+
+`NodeAction.movement_slack` (default `False`) records whether the stage's windows had their movement slack sized from what the stage freed.
+A plan gives that slack to every stage a later stage refits, and `replay` compiles the node's model with the same windows.
+`False` is the uniform slack, which every node written before the field also ran with.
 
 ## Actions as calls
 
@@ -142,7 +148,8 @@ A node written before 1.10 has neither field and reads as the defaults, which ar
 import rietx as rx
 
 action = rx.NodeAction(kind="stage", name="cell",
-                       turn_on=["phases.*.cell.*"], max_iter=200)
+                       turn_on=["phases.*.cell.*"], max_iter=200,
+                       shift_over_esd_tol=0.1)
 assert action.api_call() == (
     "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=200))")
 ```
@@ -150,10 +157,11 @@ assert action.api_call() == (
 A node that records no window fraction is a declared stage, which dropped 2 %
 of each peak. `run_stage` defaults to the same 2 %, so the line names no window.
 A closing stage's line names its fraction, `window_area_tol=0.001` for the opt-in value.
+A node written before 1.13 records no shift test, so its line names `shift_over_esd_tol=None`: it stopped on 1e-9 alone, and `run_stage`'s default is the 0.1 test.
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol` and `window_slack_deg` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg` and `lorentz_window_tol` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
 A `merge` renders `ref.merge(...)` followed by its name as a comment.
@@ -211,10 +219,22 @@ The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ ag
 | `ReflectionState.kind` | `lebail_extracted` or `pawley_refined` |
 | `ReflectionState.stderr` | the esd of each intensity, which Pawley has and Le Bail does not |
 | `ReflectionState.varied` | whether the intensities were free parameters |
+| `ReflectionState.merged_groups` | after a Pawley fit, the groups refined as one intensity, each a `MergedGroup`; `None` for Le Bail |
+
+| Field | Holds |
+|---|---|
+| `MergedGroup.hkl` | the member reflections, one triple each |
+| `MergedGroup.intensity` | the group's summed intensity, which the data measure |
+| `MergedGroup.stderr` | the esd of that sum, or `None` before a fit |
 
 Le Bail intensities start flat and are refined by a fixed-point loop, so they depend on the path the fit took.
 The structure, the instrument and the pattern cannot reproduce them, so a Le Bail checkpoint can be restored only because the node stores them.
-In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Le Bail node carries 129 extracted intensities and the Rietveld nodes carry none.
+A Pawley fit refines reflections whose d-spacings agree in every cell of the space group as one intensity, such as cubic (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m.
+A phase whose model reads the indices keeps one intensity per reflection, since its members' peaks differ: a Stephens strain block, a peak equation, satellites or a magnetic component.
+The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
+Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
+
+In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 
 ## Cached metrics
 
@@ -334,7 +354,7 @@ A node that ran no fit has `None` under the last five.
 It reads every entry of each node's parameter table, named variables included as `vars.` followed by the name.
 A path that exists on one side only, such as a phase added between the two nodes, has `None` on the other.
 Two values count as equal within a relative 1e-12 (the `rtol` argument).
-In the walkthrough, 44 paths differ between the Le Bail node and the last one, and 22 of them belong to the CaF₂ phase the model edit added.
+In the walkthrough, 43 paths differ between the Pawley node and the last one, and 21 of them belong to the CaF₂ phase the model edit added.
 
 ### Printing a tree
 
@@ -415,7 +435,7 @@ The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
-In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Le Bail node into the last one with `prefer="theirs"` returns a one-phase model.
+In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
 ## Replay
@@ -470,7 +490,7 @@ It answers the question a replay needs answered: are these the numbers the nodes
 A project keeps a digest of the file's bytes beside it, and [About the project](../concepts/project.md#the-pattern-and-how-it-was-read) says what a disagreement between the two means.
 
 `TreeHeader.plan` is the plan the tree was created with, and later nodes may have run others.
-In the walkthrough it holds the five stages of `profile_only`, because the first call was a Le Bail fit and that is the plan Le Bail mode runs by default.
+In the walkthrough it holds the five stages of `pawley_default`, because the first call was a Pawley fit and that is the plan Pawley mode runs by default.
 What each node ran is on that node's own `NodeAction`.
 `TreeHeader.package_version` is empty on a tree built by `RefinementTree.for_data` without one.
 

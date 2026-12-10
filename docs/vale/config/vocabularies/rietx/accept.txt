@@ -14,6 +14,7 @@ Altomare
 [aA]ntiphase
 [aA]ntisite
 [aA]ragonite
+Armijo
 [aA]romaticity
 [aA]symptote
 [aA]ttenuator
@@ -29,6 +30,7 @@ Bergmann
 [bB]ijection
 [bB]intype
 [bB]intypes
+Biometrika
 Biso
 [bB]kg
 Bmmm
@@ -85,6 +87,7 @@ Cracknell
 [cC]rystallites
 [cC]rystallographer
 [cC]yclohexane
+[cC]yclotomic
 Daams
 Dal
 [dD]e
@@ -170,10 +173,12 @@ IUCr
 Jacobian
 Jacobians
 Jmol
+Jorgensen
 Jupyter
 JupyterLab
 Kapton
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -314,6 +319,7 @@ Rp
 Rwp
 SARAh
 [sS]calings
+Scarlett
 [sS]catterer
 [sS]catterers
 Scherrer
@@ -345,6 +351,7 @@ Suortti
 [sS]uperionic
 [sS]uperlattice
 [sS]uperspace
+SVD
 [sS]ymmetrised
 [sS]ynchrotron
 [sS]ystematics
@@ -369,6 +376,7 @@ Uiso
 [uU]ncalibrated
 [uU]ncentred
 [uU]nconverged
+[uU]ndamped
 [uU]nderdetermined
 Ungaretti
 [uU]niaxial
@@ -381,6 +389,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+Uurtio
 Villars
 Voigt
 Von

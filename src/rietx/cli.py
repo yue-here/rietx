@@ -298,6 +298,10 @@ def _index(argv: list[str]) -> int:
     p.add_argument("pattern", help="pattern file — " + ", ".join(
         sorted({e for f in PATTERN_FORMATS if f.refuses is None
                 for e in f.extensions})) + ", or any two/three-column ASCII")
+    p.add_argument("--scan", type=int, default=None,
+                   help="which scan to read, counting from 0, in a file that "
+                        "holds several; such a file is refused without it, "
+                        "and the refusal lists each scan's range and step")
     p.add_argument("--wavelength", type=float, required=True,
                    help="primary wavelength in Å. A single line: for a lab Kα "
                         "doublet build the Instrument in python "
@@ -326,7 +330,8 @@ def _index(argv: list[str]) -> int:
                         "of the search (default 30 — so an unbounded "
                         "three-engine, seven-system run is up to 3x7x30 s of "
                         "search, before the probe and validation; --ceiling "
-                        "prints the arithmetic)")
+                        "prints the arithmetic). Under --total-budget no slice "
+                        "runs past the search's time over the engines")
     p.add_argument("--total-budget", type=float, default=None,
                    help="wall-clock ceiling for the WHOLE run — search, probe "
                         "and validation. The run returns what was reached and "
@@ -355,7 +360,7 @@ def _index(argv: list[str]) -> int:
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
     p.add_argument("--no-validate", action="store_true",
-                   help="skip the whole-profile validation fit (caps every "
+                   help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")
@@ -374,6 +379,7 @@ def _index(argv: list[str]) -> int:
     temperature = TABLE_TEMPERATURE if args.temperature is None else args.temperature
 
     from .indexing import SearchSpec, index_pattern
+    from .io.formats.base import ScanNotChosen
     from .io.readers import read_pattern
     from .schemas.instrument import Geometry, Instrument
 
@@ -382,7 +388,14 @@ def _index(argv: list[str]) -> int:
     # the CLI is one of the two consumers the GUI preview would otherwise leave
     # blind (the other is the API)
     read_notes: list = []
-    data = read_pattern(args.pattern, diagnostics=read_notes)
+    try:
+        data = read_pattern(args.pattern, diagnostics=read_notes,
+                            **({} if args.scan is None else {"scan": args.scan}))
+    except ScanNotChosen as exc:
+        # the reader's listing in the command line's own spelling
+        p.error(str(exc).replace("scan=<n>", "--scan <n>")
+                .replace(", or call list_scans(path) for them as data", "")
+                .replace("  scan=", "  --scan "))
     for note in read_notes:
         print(note, file=sys.stderr)
     instrument = Instrument.debye_scherrer(wavelength=args.wavelength)

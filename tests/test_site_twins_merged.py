@@ -356,8 +356,9 @@ Co1 Co 0.828 0.657 0.25 1
 def _s2_off_the_mirror(text: str, y: str) -> str:
     """A written project file with only S2's y edited, as a hand edit would."""
     out = text.replace("0.0651619194267896 0.25 ", f"0.0651619194267896 {y} ", 1)
-    out = out.replace("x @ 0.0651619194267896 y @ 0.25 ",
-                      f"x @ 0.0651619194267896 y @ {y} ", 1)
+    # TOPAS: S2's flagged y sits on the mirror, so the writer holds it (#1853)
+    out = out.replace("x S2_x 0.0651619194267896 y ! 0.25 ",
+                      f"x S2_x 0.0651619194267896 y ! {y} ", 1)
     assert out != text
     return out
 
@@ -540,7 +541,7 @@ def test_a_joint_fit_merges_its_structure_and_reports_it(pbso4):
     structure = Structure(phases=[pbso4.model_copy(deep=True)])
     (s2,) = [a for a in structure.phases[0].atoms if a.label == "S2"]
     s2.y.value = 0.25 + 1e-4
-    joint = rx.MultiHistogramRefinement(structure, [INSTRUMENT, INSTRUMENT])
+    joint = rx.JointRefinement(structure, [INSTRUMENT, INSTRUMENT])
     assert all(_y(s) == 0.25 for s in joint.fitted_structures)
     assert [d.code for d in joint._twin_findings] == ["SITE_TWINS_MERGED"]
 
@@ -1603,7 +1604,12 @@ def test_a_hook_tie_on_a_renumbered_sites_dof_is_reanchored_not_added_twice(pbso
     # divergence as a rejection in this test.
     monkeypatch.setattr(sequential, "_rejected",
                         lambda fit: fit.status == "diverged")
-    plan = RefinementPlan(stages=[Stage("dz", ["vars.*"], max_iter=8)])
+    # At Rwp 0.999 χ²_red is 4.1e4, so dz's esd reads 13 against the 0.022
+    # the old stop moves it, and the shift test stops at its first iteration
+    # with z unmoved.  The re-anchor needs a fit that moves z, so this
+    # fixture keeps the old stop (WP-2317 R6)
+    plan = RefinementPlan(stages=[Stage("dz", ["vars.*"], max_iter=8)],
+                          shift_over_esd_tol=None)
     series = SequentialRefinement(start, INSTRUMENT).fit(
         [data, data], plan=plan, prepare=prepare, constrain=constrain)
     assert series[1].seeded_from == 0

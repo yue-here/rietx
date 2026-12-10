@@ -31,8 +31,13 @@ const listed = (): PeaksPayload => ({ ...base, peaks: [
 const peaks = vi.fn(async () => stored);
 const pickPeaks = vi.fn(async (_body: unknown) => (stored = listed()));
 const flagPeak = vi.fn(async (index: number, body: { use_for_indexing?: boolean }) => {
+  // as `set_flags` serves it: a person's tick removes the picker's flags and
+  // the row's `overruled` keeps them (WP-2329); an untick keeps the record
   stored = { ...stored, peaks: stored.peaks!.map((p) => p.index !== index ? p
-    : { ...p, usable: !!body.use_for_indexing, flags: body.use_for_indexing ? [] : ["excluded"] }),
+    : { ...p, usable: !!body.use_for_indexing, flags: body.use_for_indexing ? [] : ["excluded"],
+        overruled: body.use_for_indexing
+          ? [...new Set([...(p.overruled ?? []), ...p.flags.filter((f) => f !== "excluded")])]
+          : p.overruled ?? [] }),
     api_call: `session.set_peak_flags(${index}, use_for_indexing=${body.use_for_indexing ? "True" : "False"})` };
   return stored;
 });
@@ -185,6 +190,24 @@ describe("the Pick step", () => {
     button("Cancel").click();
     flushSync();
     expect(document.querySelector(".why")).toBeNull();
+  });
+
+  it("reads an overrule off the stored list, so a reopened project still says it", async () => {
+    // WP-2329: the note was a per-session map, lost on a reload; the server
+    // serves each row's overruled flags, and a line no longer used says none
+    stored = { ...listed(), peaks: [row(0, 20.1, { overruled: ["duplicate"] }),
+      row(1, 31.8, { flags: ["excluded"], usable: false, overruled: ["duplicate"] }),
+      row(2, 25.4, { overruled: ["sigma_assumed"] })] };
+    await boot();
+    const notes = [...document.querySelectorAll("td.note")].map(text);
+    expect(notes[0]).toContain("used by you over");
+    // a removed flag that never left the line out is no overrule to name
+    expect(notes.slice(1).some((t) => t.includes("used by you over"))).toBe(false);
+    // each line a person ruled on counts once among the edits picking again
+    // replaces: the overruled one, the one left out, the flag removed
+    button("Pick peaks").click();
+    flushSync();
+    expect(text(document.querySelector(".why"))).toContain("the 3 lines you added");
   });
 
   it("adds a typed line, follows a moved line, and takes both back with ⌘Z", async () => {

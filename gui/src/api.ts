@@ -202,13 +202,21 @@ export const api = {
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in
    *  one call; the server applies limits and restraints first, as one model
-   *  edit, then values, unholds, vary flags and holds. */
+   *  edit, then unholds, values, positions, vary flags and holds, and applies
+   *  all of it or none.  `positions` (WP-2248) maps an atom path to a typed
+   *  `[x, y, z]`, null for an axis nobody typed, which the server reads as the
+   *  atom's own where the values left it.  It projects the position onto the
+   *  site's DOF basis, refuses an
+   *  unreachable target naming the nearest one it can reach, and sets every
+   *  moved atom's displacements as one `set_values` node; `changed.positions`
+   *  names them per atom. */
   patchParams: (delta: {
     values?: Record<string, number>;
     vary?: Record<string, boolean>;
     hold?: Record<string, boolean>;
     limits?: Record<string, [number | null, number | null]>;
     restraints?: Record<string, { target: number; sigma: number } | null>;
+    positions?: Record<string, readonly (number | null)[]>;
   } | Record<string, unknown>) =>
     call("PATCH", "/api/params", delta),
   plan: () => call("GET", "/api/plan"),
@@ -283,14 +291,6 @@ export const api = {
    *  wrong. */
   aniso: (path: string, on: boolean) =>
     call("POST", "/api/structure/aniso", { path, on }),
-  /** Move one atom to a typed position (WP-1215).  The server projects it onto
-   *  the site's DOF basis and refuses an unreachable target naming the nearest
-   *  one it can reach — a coordinate is an affine tie, so what lands in theta is
-   *  a displacement.  One `set_value` node, and nothing at all when the atom is
-   *  already there. */
-  position: (atom: string, xyz: readonly number[]) =>
-    call("POST", "/api/structure/position", { atom, xyz }),
-
   run: (body: Record<string, unknown> = { kind: "fit" }) => call("POST", "/api/run", body),
   cancel: () => call("POST", "/api/cancel"),
   runState: () => call("GET", "/api/run/state"),
@@ -406,6 +406,13 @@ export const api = {
   /** One member's channels and curves, as `curves` sends the project's: built
    *  by the same function, so the σ and the residuals are the same arithmetic. */
   seriesCurves: (index: number) => arrays(`/api/series/curves?index=${index}`),
+  /** One member by its place in a list, the run's or the staged one, with
+   *  its fit wherever one has landed, mid-run too (WP-2243). */
+  seriesPattern: (pattern: number, of: "run" | "staged") =>
+    arrays(`/api/series/curves?pattern=${pattern}&of=${of}`),
+  /** Every staged pattern's counts on one 2θ grid, and each fitted one's
+   *  difference in esd, packed as the curves are (WP-2243). Before a run too. */
+  seriesMap: () => arrays("/api/series/map"),
   /** That pattern's own history tree — **read-only**: a tree is pinned to its
    *  data fingerprint, so its nodes cannot be checked out into this project. */
   seriesHistory: (index: number) =>
