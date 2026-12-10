@@ -390,7 +390,7 @@ refined to convergence. Rietveld Rwp 0.0405, GoF 2.97 — a "bad fit" by GoF. Th
 Read by deliverable: phase ID is **done** — stop, at GoF 2.97. A structure
 determination is **not**, and its next move is chemistry (what occupies the pores). Finer profile corrections cannot help.
 
-Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map (or start at a symmetry-fixed cage centre), and add an atom there with free `occ` and a large `biso`; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
+Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
 
 ## §4b — why no bar moves for non-ideal data
 
