@@ -117,7 +117,7 @@ def test_str_result_is_a_pointer_not_an_alias_still_holds():
 
 # ------------------------------------------------------- Refinement.summary
 def _next_line(text: str) -> str:
-    return next(ln for ln in text.splitlines() if ln.startswith("  next:"))
+    return next(ln for ln in text.splitlines() if ln.startswith("  fixed parameters to consider:"))
 
 
 def test_summary_default_prints_the_three_stop_conditions_only():
@@ -138,22 +138,49 @@ def test_summary_the_three_stop_condition_lines_survive_zero_diagnostics():
     assert _next_line(text)
 
 
-def test_summary_next_line_is_the_suggest_probe_read_as_delta_bic():
-    """WP-1305 b: the third stop condition is a number, not an instruction to
-    go and get one — and it is *that* probe's number, run on the channels the
-    fit ran on, rather than a second opinion computed some other way."""
+def test_summary_counts_the_fixed_parameters_and_names_none():
+    """WP-2350 (ruled 2026-12-09): the third stop condition is a count from
+    the suggest probe, on the channels the fit ran on, and never a parameter
+    to free, since the probe cannot judge what one means for the specimen."""
     ref, _result = _fit()
-    line = _next_line(ref.summary())
-    s = ref.suggest(synthesize())          # the same pattern, same channels
-    if not s.groups:
-        assert "nothing to free" in line
-    else:
-        top = s.groups[0]
-        assert f"{top.delta_bic:+.1f}" in line
-        assert ("free " in line) if top.delta_bic > 0 else ("refuses it" in line)
-        # WP-1417: the line names the count the ΔBIC was charged at (#270)
-        assert s.n_effective is not None
-        assert f"at N_eff {s.n_effective:.0f}" in line
+    text = ref.summary()
+    line = _next_line(text)
+    s = ref.suggest(synthesize(), top_n=10**6)   # the same pattern and channels
+    listed = [pc for g in s.groups for pc in g.members]
+    n = sum(pc.delta_bic > 0 for pc in listed)
+    assert f": {n or 'none'} of {s.n_evaluated} " in line
+    after = text.splitlines()[text.splitlines().index(line) + 1]
+    assert ("means something physically" in after) == (n > 0)
+    assert ("missing from the model" in after) == (n == 0)
+    assert not any(pc.path in line + after for pc in listed + s.non_separable)
+
+
+def _probe(gain_over_lnn: float):
+    """Two candidate columns 0.99 alike, a residual one of them explains."""
+    import math
+
+    from rietx.strategy.suggest import Candidate, build_suggestion
+
+    n = 400
+    rng = np.random.default_rng(0)
+    q, _ = np.linalg.qr(rng.normal(size=(n, 3)))
+    a, b, noise = q.T
+    noise = noise * math.sqrt(n)
+    jac = np.column_stack([a, 0.99 * a + math.sqrt(1 - 0.99**2) * b])
+    resid = noise + a * math.sqrt(gain_over_lnn * math.log(n))
+    return build_suggestion(jac, resid, [], [Candidate("p", 0), Candidate("q", 1)],
+                            chi2_red=1.0)
+
+
+def test_a_tied_parameter_carries_its_own_delta_bic():
+    """A tie is charged for every member, so it can be refused while one
+    member alone pays; a count of groups would then say "none"."""
+    s = _probe(1.6)
+    (group,) = s.groups
+    assert not group.resolved and len(group.members) == 2
+    assert group.delta_bic < 0 < group.members[0].delta_bic
+    alone = _probe(3.0).groups[0]
+    assert alone.delta_bic > 0 and alone.members[0].delta_bic > alone.delta_bic
 
 
 @pytest.mark.parametrize("deliverable", ["phase_id", "qpa", "structure"])
@@ -170,8 +197,8 @@ def test_summary_unknown_deliverable_raises():
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_summary_next_line_survives_the_extraction_modes(mode):
-    """The `next:` probe compiles in the fit's own mode and carries its
+def test_the_fixed_parameter_count_survives_the_extraction_modes(mode):
+    """The count's probe compiles in the fit's own mode and carries its
     extracted intensities, so Le Bail and Pawley reach `suggest` by a different
     path from Rietveld — and a termination view that raised there would raise
     only after the fit had been paid for."""
