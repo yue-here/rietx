@@ -450,7 +450,7 @@ describe("the readout strip (WP-1213)", () => {
       kind: "weighted", peaks: PEAKS, peaksActive: true, peakTolerance: 0.05 });
     // four places, esd in the last of them, and I relative to the strongest
     // *measured* line — the raw area means nothing on its own
-    expect(value(out, "peaks")).toBe("#0 2.0004(3)° · I 50.0");
+    expect(value(out, "peaks")).toBe("#0 2.0004(3)°, I 50.0");
   });
 
   it("keeps the picked-line slot with an em dash when none is in reach", () => {
@@ -509,7 +509,7 @@ describe("the readout strip (WP-1213)", () => {
     const out = readout(FITTED, 2, {
       kind: "weighted", candidate, candidateTolerance: 0.05,
       wavelengths: [1.5406, 1.5444] });
-    expect(value(out, "candidate")).toBe("(1 0 −4) · λ 1.5444 Å");
+    expect(value(out, "candidate")).toBe("(1 0 −4), λ 1.5444 Å");
   });
 
   it("quotes no ordinal and no count, because the drawn set can be a sample", () => {
