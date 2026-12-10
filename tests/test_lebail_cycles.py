@@ -656,10 +656,12 @@ def test_the_answer_does_not_read_the_tolerance(family):
 
 
 #: the bench case's runaway guard (WP-2316): its dearest partition and the fit's
-#: total, ten times what Newton ran when the guard was written (149 and 305 on
-#: darwin/arm64, 2026-12-09) and well under what plain cycles ran before
+#: total, about ten times what Newton ran when the guard was written (149 and
+#: 305 on darwin/arm64, 2026-12-09) and well under what plain cycles ran before
 #: WP-2316's angle 5 (5 657 and 22 910).  Counts, never seconds, since a clock
 #: in a test is a load sensor (tests/CLAUDE.md § Budgets in tests).
+#: *(Chosen: WP-2316, 2026-12-09 — about 10× Newton's counts over a tighter
+#: margin that compiled-off or Linux runs could cross)*
 BENCH_PARTITION_CYCLES = 1_500
 BENCH_FIT_CYCLES = 3_000
 
@@ -667,9 +669,10 @@ BENCH_FIT_CYCLES = 3_000
 @pytest.mark.slow
 def test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles():
     """``bigcell-lebail`` from ``examples/bench_refinement.py``: 886 reflections
-    in one connected overlap, where plain cycles crawled to the 25 000 cap.  A
-    partition that falls back to cycles, or a Newton stop that is never met,
-    runs one past these bounds long before the cap reports it."""
+    at 2θ ≤ 90°, where plain cycles ran up to 5 657 in one partition and
+    22 910 in the fit.  A partition that falls back to cycles, or a Newton stop
+    that is never met, runs past these bounds long before the 25 000 cap
+    reports it."""
     import importlib.util
 
     path = Path(__file__).resolve().parent.parent / "examples" / "bench_refinement.py"
