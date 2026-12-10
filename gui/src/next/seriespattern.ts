@@ -63,13 +63,13 @@ export function drawnPlace(sel: Selection | null, hasRun: boolean, same: boolean
 export const stepped = (index: number, delta: number, n: number) =>
   Math.min(Math.max(index + delta, 0), Math.max(n - 1, 0));
 
-/** The graph title's second half, the prototype's words: the coordinate,
- *  the place, then the fit's Rwp, "fitting…" or "not fitted". */
+/** The graph title's second half: the coordinate, the place, then the fit's
+ *  Rwp, "fitting…" or "not fitted". */
 export function subText(x: number | null | undefined, index: number, n: number,
                         rwp: number | null | undefined, fitting: boolean): string {
-  const at = `${x == null ? "" : `${x} · `}${index + 1} of ${n}`;
-  if (rwp != null) return `${at} · Rwp ${(rwp * 100).toFixed(2)} %`;
-  return `${at} · ${fitting ? "fitting…" : "not fitted"}`;
+  const at = `${x == null ? "" : `at ${x}, `}${index + 1} of ${n}`;
+  if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
+  return `${at}, ${fitting ? "fitting…" : "not fitted"}`;
 }
 
 /** Whether a packed curves payload carries a fit: its header's `fitted`. */

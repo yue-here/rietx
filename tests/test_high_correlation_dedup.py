@@ -87,7 +87,7 @@ def test_cap_keeps_the_worst_ten_and_names_the_rest():
     assert len(omitted) == 1
     assert omitted[0].level == "info"
     assert omitted[0].value == 5.0
-    assert "result.identifiability" in omitted[0].suggestion
+    assert "result.diagnostics" in omitted[0].suggestion
     # worst first, and nothing below the cap survived
     assert [round(d.value, 3) for d in kept] == sorted(
         (round(d.value, 3) for d in kept), reverse=True)

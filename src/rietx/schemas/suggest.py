@@ -33,10 +33,9 @@ from .common import Base
 SUGGEST_MIN_GAIN = 9.0
 
 #: R² of a candidate's Jacobian column on the span of the currently-free
-#: block above which the candidate is *non-separable*: whatever it would fit
-#: is already reachable by parameters that are free, so its gain is not
-#: evidence about *it*.  0.95 also caps the ``1/(1−R²)`` factor by which
-#: near-collinearity inflates the gain at 20×.
+#: block above which the candidate is *non-separable*.  The gain has the free
+#: block projected out, so it is the candidate's own; what the overlap inflates
+#: is the variance the freed value would carry, by ``1/(1−R²)``, 20× at 0.95.
 SUGGEST_ABSORPTION_MAX = 0.95
 
 #: Pairwise ρ² between two candidates' *projected* (free-block-removed)
@@ -56,7 +55,9 @@ class ParameterCandidate(Base):
     parameter's physical units, sign included, so a consumer sees which way
     the parameter wants to move.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
-    free).
+    free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
+    reads a group's, for this parameter alone; ``None`` in a result stored
+    before the field.
 
     ``seeded`` marks a candidate whose stored value sits on a floor the probe
     lifts it off (surface roughness at 0, a Stephens block at S ≡ 0, an FCJ
@@ -76,6 +77,7 @@ class ParameterCandidate(Base):
     gain: float
     gradient: float
     absorption: float = 0.0
+    delta_bic: float | None = None
     seeded: bool = False
     seed_value: float | None = None
     action_kind: str | None = None
@@ -143,8 +145,8 @@ class SuggestionResult(Base):
 
     ``groups`` is ranked by descending gain and carries only candidates above
     ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  What did not make the list is reported, not
-    dropped: ``non_separable`` holds candidates the absorption gate refused
+    the correct suggestion.  A candidate below the floor is in no list and
+    only in ``n_evaluated``.  ``non_separable`` holds candidates the absorption gate refused
     (their ``absorption`` says why), ``skipped`` the paths whose columns have
     zero norm at this state (no leverage either way), and ``n_evaluated`` how
     many candidates were scored in total, so "no suggestion" is
