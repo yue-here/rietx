@@ -51,6 +51,29 @@ the refusal, or ask a turn's interval another way. WP-2060 owned `profile_interv
 **The instrument.** `tests/test_rigid_body.py`'s `_recharted_and_fresh` measures a re-chart against a fresh
 solve at the committed values. Items 2 and 3 need it before anything changes.
 
+**Measured 2026-12-10 (items 2 and 3).** Two c6br bodies in one P-1 phase, body B's turn tied to body A's
+as B.rotation = L·A.rotation, the pair started 10° off a truth inside the tied family; 3100 points, so an
+esd is itself good to about 1/√(2(N − P)) = 1.3 %. The number is the largest relative error of a
+re-charted rotation esd against a fresh solve at the committed values (scratch script, `[dev]` venv,
+darwin/arm64):
+
+| L | esd error | correlation error |
+|---|---|---|
+| I (equal turns) | 2.8e-7 | 4.6e-7 |
+| 2·I | 1.5 % (0.46 % from 3° off, 0.15 % from 1°) | 0.030 |
+| 0.5·I | 3.6 % | 0.050 |
+| −I | 4.5 % | 0.13 |
+| R, a proper rotation (90° about z) | 2.9e-7 | 7.6e-7 |
+| −R (improper) | 13 % | 0.18 |
+| one axis each (A's rotation.0 alone, B's rotation.0 = 2·A's) | 1.5e-8 | 4.9e-8 |
+| A all three, B's rotation.0 = A's alone | 4.9 % | 0.072 |
+
+The error grows linearly with the turn the stage made, and every inexact row but the 3° and 1° ones exceeds
+the esd's own precision, so item 2 is a defect and not a note. The exact rows follow from the algebra: a turn
+about one fixed axis composes by addition, and J_l(R·ω) = R·J_l(ω)·Rᵀ for a proper rotation R, so its block
+equals A's. Anything else changes the family of poses the next stage explores, which no matrix restates. The
+same classes as #801's partial turn, which the maintainer answered by refusing (answer (c)).
+
 **Tier.** A refusal states what the arithmetic cannot do, so it is tier 1 and carries no threshold.
 
 ## Non-goals
@@ -60,7 +83,7 @@ solve at the committed values. Items 2 and 3 need it before anything changes.
 
 ## Tasks
 
-- [ ] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note.
+- [x] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note. *(2026-12-10: 1.5 % to 13 % after a 10° turn against an esd precision of 1.3 %, so a defect; the table is in Context.)*
 - [ ] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds.
 - [ ] Item 4: decide and land the profile's route, with its test replacing or keeping `test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends`.
 - [ ] Tests for each shape in `tests/test_rigid_body.py`.
