@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — the measurement items done (PR #2162): one real fit stops 1.1 esd short under the shift test, its fix open, R10's gate stays as ruled, jax cannot compile a large cell; R10 ruled A and landed (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R6's record field, R10's two loose ends, the shift test's audit rows, R11 in a joint fit and the joint re-solve open, each waiting on an open PR's files
+Milestone: unscheduled · Status: 🔄 2026-12-10 — the measurement items done (PR #2162): one real fit stops 1.1 esd short under the shift test, kept as settled after two amendments and a tighter tolerance were measured, R10's gate stays as ruled, jax cannot compile a large cell; R10 ruled A and landed (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R6's record field, R10's two loose ends, the shift test's audit rows, R11 in a joint fit and the joint re-solve open, each waiting on an open PR's files
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -895,7 +895,7 @@ what it costs here.
       handover of that date). Date the number to its tree or replace it.
 - [ ] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
       `run_stage` seats) still say single fits stay under 0.04 esd. Write the
-      2026-12-10 failing case into both, as the constant's comment now does,
+      2026-12-10 failing case and its settlement into both, as the constant's comment now does,
       once #2129 and #2131 have merged.
 - [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
@@ -958,6 +958,85 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-10 (2nd session) — the shift test stays as it is for its one failing fit: neither named amendment fixes it, and GSAS-II stops further short on the same fit (Next 1 runner; PR #2162)
+
+The last entry left one call open: whether the last-stage shift test changes for the user's
+large-cell Pawley fit 1, which it stops 1.08 esd short. Both amendments that entry named were
+run on the same eleven fits. A check on the last step's realised fall leaves the fit 1.05 esd
+short, and a check on the last step's own shift leaves it 1.07 esd short. Stopping on 1e-9
+fixes it at 3.1× the fit's iterations. A tolerance of 0.03 fixes it at 1.8×. GSAS-II, run in
+its own program on the same fit, reports convergence 5.7-16.8 of its own esds short. The
+test stays at 0.1, settled by Claude under Rule 5 *Arithmetic accuracy* and checked blind. No
+code changed. The constant's comment now carries the settlement and the new numbers.
+
+**Done.**
+- Next 1 measured: the two named amendments, a tighter tolerance, and GSAS-II on the user's
+  fit 1 in its own program.
+- `SHIFT_OVER_ESD_TOL`'s comment in `schemas/plan.py` drops its one-esd sentence, which no
+  ruling backs. It now states the measured envelope, the GSAS-II reading and the 2026-11-19
+  precedent. Its "5-14 % of a fit's evaluations" is replaced by this session's whole-fit
+  iteration counts.
+- The audit-rows task now asks for the settlement beside the failing case. It still waits on
+  #2129 and #2131.
+
+**Measured** (darwin arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; the tree
+at `9aad37b6b`, whose `src/` differs from the last entry's `bf3f21d2d` by one comment). The
+machine ran at one-minute load 20-48 on 10 cores, so no wall here is quotable. The answers
+and iteration counts do not depend on load. Each amendment was patched into a snapshot's
+`optimize/lm.py` behind an environment switch. The unpatched snapshot reproduced the last
+entry's shift-test answer on `nac` bit for bit. Each option ran as a real stop. "Worst" is the
+largest |Δvalue|/esd against the last entry's 1e-9 answer over every reported parameter of
+all eleven fits. An iteration is one LM outer iteration, one Jacobian.
+
+| option | worst (esd) | last-stage iterations, 11 fits | whole-fit iterations, 11 fits | the user's fit 1, whole fit |
+|---|---|---|---|---|
+| 0.1 shift test (shipped) | 1.08 | 95 | 902 | 63 |
+| and the last step's realised fall in S under 0.1²·χ²_red | 1.05 | 114 | 927 | 67 |
+| and the last step's own largest shift under 0.1 esd | 1.07 | 107 | 919 | 64 |
+| and the last relative fall in S under 1e-9 | 0.011 | 276 | 1 100 | 195 |
+| 1e-9 alone (`shift_over_esd_tol=None`) | 0 (the reference) | 305 | 1 133 | 196 |
+| 0.03 shift test | 0.062 | 154 | 972 | 112 |
+
+- Every worst above 0.04 esd is on the user's fit 1. The ten other fits stay under 0.04 esd
+  in every row.
+- The two realised-step checks fix nothing. On the 1e-9 arm the falls in S shrink to about
+  0.001 by iteration 29 and then grow for about 30 iterations. Both checks pass while the
+  falls are small, before the walk starts.
+- A 0.01 tolerance, run on the user's fit 1 only, lands 0.017 esd off at 109 last-stage
+  iterations.
+- Against 1e-9 alone, the shipped test saves 3-28 % of the whole-fit iterations on ten fits
+  and 68 % on the user's fit 1.
+- *GSAS-II 5.8.4 on the user's fit 1*, in its own program under the 2026-11-30 protocol
+  (driver outside the tree). Its default stop (a 0.1 % change in χ²) took 34 cycles, 6 of
+  them in the last step, and reported convergence. The same run with the last step at
+  `min dM/M` 1e-10 for 200 cycles did not converge. It moved the cell lengths and the zero
+  5.7-16.8 of GSAS-II's own esds, and χ² fell 12 %. GSAS-II's Pawley holds no intensity
+  positivity, and 46 % of its intensities end negative on this fit (2026-11-30 entry), so
+  part of that walk may be a direction rietx's zero floor closes.
+
+**Settled for the maintainer** (settled by Claude, checked blind by `decision-check`, which
+agreed).
+- *The shift test stays at 0.1 for its failing fit.* Grounds: Rule 5 *Arithmetic accuracy*
+  sets the level at what the established programs deliver, read in esd. GSAS-II delivers
+  5.7-16.8 esd on this fit, and the 2026-11-19 ruling turning the closing stage off accepted
+  0.9-2.0 esd on three fits (WP-2222). The departure lies along one correlated cell-and-zero
+  direction at Δχ² 0.74, χ²_red 0.49. The 0.03 tolerance loses on *Intent* and *Direction*:
+  its number has no source beyond this one fit, and it buys accuracy past the level at 1.8×
+  the iterations of the fit this WP exists to speed up. 1e-9 alone costs that fit 3.1×.
+  Alternatives a reviewer could take: 1e-9 on the last stage, on the reading that 1.08 esd
+  is past what a user needs; or the 0.03 tolerance. The checker noted that TOPAS was not
+  run. TOPAS landing within 0.1 esd of the 1e-9 answer on this fit at rietx's cost would
+  flip the pick towards 1e-9 or an opt-in.
+- *The comment's one-esd sentence goes.* Grounds: it was Claude's wording from the R6
+  re-settlement, not a ruling, and the code review read it as a bar. The checker proposed
+  this half.
+
+**Next.**
+1. Once #2129 and #2131 merge: the shift test's audit rows, then R6's record field on
+   `StageResult`, then R10's two loose ends. All three edit those PRs' files.
+2. R11 in a joint fit and the joint re-solve, once #2129, #2131 and #2018 merge.
+3. The 2026-11-28 Inherited questions from Mike (#1730) on R6 at an active row stay open.
 
 ### 2026-12-10 — the measurement items: the shift test stops one real fit an esd short, R10's reach needs no widening, jax cannot compile a large cell (measurement runner; PR #2162)
 
