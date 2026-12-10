@@ -1041,19 +1041,20 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
                     f"the structure has. The file is not misread and it is "
                     f"not dropped — it is named here.")
             if all(_repeats(kc) for kc in in_child):
-                settled = (f"k is commensurate with that cell: in the child "
+                settled = (f"This is a commensurate k ≠ 0 structure stated in "
+                           f"its magnetic supercell of {size} parent cells; k "
+                           f"is commensurate with that cell: in the child "
                            f"cell's basis it is Pᵀk = {shown}, integral, "
-                           f"however its components are written")
+                           f"however its components are written.")
             else:
-                settled = (f"the file states this k with a supercell of {size} "
+                # D140: a decimal misfit claims nothing the code did not check
+                settled = (f"The file states this k with a supercell of {size} "
                            f"parent cells, so it is treated as commensurate "
-                           f"with that cell")
+                           f"with that cell.")
             raise MagCifError(
                 f"{path} states its magnetic structure in a cell that is not "
                 f"the parent cell: {transform}, |det| = {size}, and "
-                f"{'; '.join(stated_k)}. This is a commensurate k ≠ 0 "
-                f"structure stated in its magnetic supercell of {size} parent "
-                f"cells; {settled}. The file "
+                f"{'; '.join(stated_k)}. {settled} The file "
                 f"lists the asymmetric unit of its own magnetic group in that "
                 f"cell. {model}, and building the phase from these sites "
                 f"under the parent's operators may place atoms the file "

@@ -1407,9 +1407,12 @@ def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
             _read(tmp_path, "LaMnO3", child=child, k=k)
         msg = str(err.value)
         assert f"[{k}]" in msg
-        assert (f"magnetic supercell of {size} parent cells; the file states "
-                f"this k with a supercell of {size} parent cells, so it is "
-                f"treated as commensurate with that cell") in msg
+        assert (f"The file states this k with a supercell of {size} parent "
+                f"cells, so it is treated as commensurate with that cell."
+                ) in msg
+        # the claim the code did not check is not made anywhere else in the
+        # message either (D140: a decimal misfit says only what the file states)
+        assert "commensurate k ≠ 0 structure" not in msg
         assert "determinant settles" not in msg
         assert "contradict" not in msg and "Pᵀk" not in msg
         assert "incommensurate" not in msg
