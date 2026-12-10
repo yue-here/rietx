@@ -6856,10 +6856,8 @@ class Refinement:
             each event as a dict, or an ``EventStream``.
             ``None`` sends none; the run still records itself (``telemetry``).
         cancel
-            A ``CancelToken`` another thread can set. The stage in flight is abandoned,
-            the models go back to their values before it, and ``RefinementCancelled`` is
-            raised carrying the stages that completed. ``None``: no token
-            (``rietx watch`` can still stop a recorded run).
+            A ``CancelToken`` another thread can set: the stage in flight is abandoned and
+            ``RefinementCancelled`` is raised. ``None``: no token.
         telemetry
             Where the run's directory is created, for ``rietx watch``. ``False``
             records nothing; ``None`` is the project's ``live/``, else ``.rietx/runs``
@@ -15347,10 +15345,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         event as a dict, or an ``EventStream``. ``None`` sends none; the run still
         records itself (``telemetry``).
     cancel
-        A ``CancelToken`` another thread can set. The stage in flight is abandoned, the
-        models go back to their values before it, and ``RefinementCancelled`` is raised
-        carrying the stages that completed. ``None``: no token (``rietx watch`` can
-        still stop a recorded run).
+        A ``CancelToken`` another thread can set: the stage in flight is abandoned and
+        ``RefinementCancelled`` is raised. ``None``: no token.
     telemetry
         Where the run's directory is created, for ``rietx watch``. ``False`` records
         nothing; ``None`` is the project's ``live/``, else ``.rietx/runs`` in the
