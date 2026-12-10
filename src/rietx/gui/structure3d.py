@@ -861,7 +861,7 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
         # the cell's images, bond segments and polyhedra the caps left out;
         # ``rietx.viz.keep`` adds what it cuts to the same counts
         "cut": cut,
-        "note": " · ".join(notes),
+        "note": ". ".join(notes),
     }
 
 
@@ -1006,11 +1006,11 @@ def _tile(home: dict, box: tuple, max_atoms: int, started: float) -> dict:
     polyhedra.sort(key=lambda p: p["center"])
     _flag_outside_centres(out, n_block, bonds, polyhedra)
     label = "×".join(str(hi - lo) for lo, hi in box)
-    note = f"extent {label} · {len(out)} atoms · built in {1e3 * (time.perf_counter() - started):.0f} ms"
+    note = f"extent {label}, {len(out)} atoms, built in {1e3 * (time.perf_counter() - started):.0f} ms"
     return {**home, "atoms": out, "bonds": bonds, "polyhedra": polyhedra, "polyhedra_dropped": [],
             "n_cell": n_block, "extent": [list(b) for b in box],
             "corners": _corners(basis, box).tolist(),
-            "note": " · ".join(x for x in (home["note"], note) if x)}
+            "note": ". ".join(x for x in (home["note"], note) if x)}
 
 
 def _expand(ph, phase: int, sg, basis: np.ndarray, astar: np.ndarray,
