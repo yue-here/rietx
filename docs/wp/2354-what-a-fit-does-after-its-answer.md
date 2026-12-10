@@ -217,7 +217,7 @@ history node they recorded. The saving is small, 0.3-2.1 % of a fit by the base
 tree's own timers, plus part of the window-loss check. It costs no accuracy and
 needs no ruling.
 
-*Done.* PR #NNNN. Each stage evaluates its frozen model at its answer once. The
+*Done.* PR #2170. Each stage evaluates its frozen model at its answer once. The
 stage's Rwp, the history node's metrics, the window loss's frozen Bragg sum and
 the opt-in stage report read that one evaluation. After the plan, the frozen
 χ² behind `FROZEN_COMPILE_STALE` reads the last stage's curve, and the fresh
