@@ -1,6 +1,6 @@
 # WP-1986 — Guides and Theory move over, and the old tree retires
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — claimed by ghostshift runner (MacBook-Air-9db21f): guide 18, indexing an unknown cell end to end
+Milestone: unscheduled · Status: 🔄 2026-12-10 — every task done: all 25 guides written (guide 18, indexing, PR #2169); open only for the maintainer: the 9th session's three declined findings and whether the 240 unlinked old headings get redirect rows
 Track: The repo's own process
 Depends on: 1978 (the new tree); 1985 (the report text the guides show); 1979 (redirect stubs)
 Priority: P2 2026-10-16 — unblocked: WP-1979 built the redirect stubs (PR #1023)
@@ -349,6 +349,67 @@ the tree that day.
 ```
 
 ## Handover log
+
+### 2026-12-10 (14th session) — guide 18, how to index an unknown cell (PR #2169)
+
+The Guides tab now has its 25th page, the indexing procedure end to end, so every task in the
+guide map has a page. It treats the shipped fluorapatite pattern as an unknown and walks the
+whole loop on real data: pick the peaks, search hexagonal and trigonal cells under a formula's
+volume ceiling, read why the search names no cell, test the leading cell with a Pawley fit, and
+screen its extinction symbol. Every number the page shows is printed and asserted by
+`examples/guides/indexing.py`, so a change to the indexer or the screen that moves one fails
+`test_examples.py` on the push that made it. The wait on WP-1910 and WP-2030 was dropped:
+WP-2030 is closed, and WP-1910's open screen would change the output, which the guide's test
+then catches (settled by Claude under the guide test's design, Notes by task, 2026-10-17).
+
+*Done.* `docs/docs/guides/indexing.md`, `examples/guides/indexing.py`, a new "An unknown
+phase" section and toctree row in `guides/index.md`. The page has five steps, each a
+literalinclude with its quoted output: 183 peaks, 130 usable; a search returning the true cell
+first (trigonal and hexagonal rows of one lattice, then the same cell with c 0.2 % long), every
+row `low` with `fom_panel_disagrees`, `best_or_none()` None; the figure-of-merit panel split
+over four lattices (two members prefer the true cell; the others prefer a cell 0.1 % off that
+one engine found, the c-long cell, and the c-doubled cell whose extra lines are refuted; the
+validation fits side with the true cell, Rwp 0.183 against 0.323);
+a Pawley fit at Rwp 0.090 with 12 unmatched observed peaks, 10 on a drawn flank and 2 at
+129.1-129.2°; the screen with `P 63 - -` leading `P - - -` by ΔBIC 17.3, short of 19.3, and
+five classes refuted. No page retired, so no `RETIRED` row: the old tree went on 2026-10-22.
+
+*Measured* (`[dev]` venv, darwin/arm64, Python 3.12, on `9b4230466`). The script prints the
+same output with `RIETX_COMPILED=0`. It ran in 79-83 s wall on a busy machine, of which the
+search is about 20 s. The search runs at `preset="full"` and `budget_seconds=600`: the review reproduced a run under parallel load
+adding `search_incomplete` to the quoted caveats at the defaults, and `src/rietx/indexing/CLAUDE.md`
+asks a test asserting a complete search to declare `full`. The slowest guide was 104 s on Linux
+(`test_examples.py`'s docstring).
+Searching every crystal system on the same 130 lines hit the `quick` preset's 120 s ceiling with
+orthorhombic cut short, and still ranked the same cell first; an orthorhombic P cell of half the
+volume (4.687 × 6.888 × 8.120 Å) ranked fourth. `z=(1, 4)` raised the ceiling to 2307 Å³ and
+left both systems incomplete. So the page narrows
+to `z=2` and the two systems and says those come from knowing the answer.
+Gates, all `[dev]` venv on darwin/arm64: the manual builds clean under `-W`; `test_manual.py`,
+`test_manual_api.py`, `test_gui_manual.py`, `test_landing.py` and the new guide case 134 passed;
+`test_docs_consistency.py` 64 passed, 1 skipped; the fast selection 17595 passed, 497 skipped,
+31 xfailed (one added test, the `[indexing]` case of the guide test, 106 s in that run, beside the
+other guide scripts that run on CI's newest leg); `tests.reader_output` exit 0, unchanged; ruff
+and Vale as CI runs them clean on the new page. The full selection did not run: the change moves
+no measured number.
+
+*Findings filed.* WP-2113 § Inherited: on `FAP.XRA` the validation fit of the true cell reports
+35 `unmatched_observed`, 18 of them a run over 15.0-18.8° at the scan's start, a real-data case
+of that WP's background band. WP-1910 § Inherited: the guide pins the fluorapatite screen at the
+defaults, and the 2026-10-18 finding there (`P 63 - -` refuted on (0 0 7)) no longer holds.
+
+*Review.* `/code-review high --fix` found five and fixed four in the tree: the panel paragraph
+compared only rows 1 and 3, where the members' first choices fall on four lattices (now printed
+for all twelve rows and pinned by asserts); the validation sentence claimed it catches an
+oversized cell, which the reference says its Rwp cannot; the two Pawley Rwp values were put down
+to the held cell alone, where plan and background differ too; a literal class symbol in a print.
+The fifth, the search's output moving under parallel load, was left to the author and is fixed
+here by `preset="full"` and `budget_seconds=600` (above).
+
+Next: (1) the three findings the 9th session declined stay open for the maintainer (Notes by
+task, Retirement). (2) Whether the 240 unlinked old headings deserve rows is open, as the 13th
+session's entry says. Nothing else is left in this WP's checklist, so it can close once the
+maintainer rules on both.
 
 ### 2026-11-13 (13th session) — a retired page's stub sends each known old anchor to the page that has it (PR #1564)
 
