@@ -229,8 +229,8 @@ row then reads: the rule as one bold imperative sentence, numbered under the
 file's section; two to four sentences on what was measured — the dataset or
 episode, N, the number that decides; and a closing tag,
 `*(Measured: <the run>)*` or `*(Hypothesis: <what would decide it>)*`.
-`references/batch.md` § Writing a row is the worked form. If an agent is
-writing the rows from your logs, hand it that section and this one: every
+`references/batch.md` row 9c.1 is a worked one. If an agent is
+writing the rows from your logs, hand it that row and this section: every
 number in a row comes from the log, and anything the log does not decide is a
 Hypothesis row, never a softer Measured one. Before a row, ask whether it
 holds for one fit alone — then it is the body's or §8's, not the shape's.

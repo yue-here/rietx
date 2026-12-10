@@ -128,5 +128,5 @@ export function stepGraph(id: WorkflowId, step: number): "pattern" | "peaks" | n
 
 /** The menu's label for an entry: its name, and the mark when it is not built. */
 export function menuLabel(w: Workflow): string {
-  return isNotBuilt(w.id) ? `${w.name} · ${NOT_BUILT_MARK}` : w.name;
+  return isNotBuilt(w.id) ? `${w.name} (${NOT_BUILT_MARK})` : w.name;
 }

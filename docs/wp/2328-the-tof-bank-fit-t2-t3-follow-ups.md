@@ -59,6 +59,22 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
+  refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
+  output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
+  either. Whether and how to add them is Mike's call. Yue, 2026-12-09: "Send future time of flight
+  calls to Mike." The diff of any new stored field goes to Yue (`docs/rulings.md` § Triggers). The
+  issue says the real POWGEN and NOMAD files seen set at least one of the five keys, without saying
+  which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  blind: a clear call. The alternative was to close the issue with WP-2331.
+- **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
+  difference per column.** WP-2347's scaling audit (inventory row B9, read off
+  the code and not timed) notes that `model/forward_tof.py` sets
+  `analytic_jacobian = False` and that `phase_peaks` keeps no memo, so one
+  Jacobian costs p structure-factor and window evaluations. The
+  constant-wavelength arm's `_memo` is the first step. Nothing is filed for
+  it.
+- **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
@@ -162,6 +178,45 @@ pull `alpha1` down.
   unmeasured note in Context above: in that fit's `profile` stage the first
   trial step put `alpha1` below zero on three banks (−2.3, −1.2, −0.24); the
   step was rejected on cost, so nothing is built on it alone.
+- **2026-12-08, from the second issue triage of the day: #2091, Stephens
+  anisotropic strain on a bank.** A proposal with no code. Not a task here:
+  this WP's non-goals put strain anisotropy on a bank out, and the work is a
+  rung of #193 like #1982, so ROADMAP § v2+ names it beside the rung order.
+  Recorded here because this is the open bank-fit WP a rung's session reads.
+  **Checked against the tree at `9b9880b64`:** `compile_tof_model` refuses a
+  phase whose `microstrain` is set (`model/forward_tof.py`), and the refusal
+  names #193. `sample_broadening_terms` reads `lor_strain` on a bank through the
+  constant-wavelength arm's own `microstrain_width`, so the two arms share one
+  strain column with one meaning; `strain_width_deg` returns Λ(hkl) in the
+  units of `lor_strain`. The S_HKL coefficients name neither λ nor 2θ, so one
+  block could be shared between a scan and a bank without the size unit's
+  conversion. **The proposal:** feed `microstrain_width(Λ(hkl))` to
+  `tof_sample_gamma` per reflection, where `strain_l` goes per phase today; the
+  Laue-allowed basis, the positivity cone, `STEPHENS_STRAIN_NOT_POSITIVE`,
+  `Stage.strain_seed` and the lock on `lor_strain` carry over unchanged.
+  Verification: one block gives the same Δd/d(hkl) on a scan and a bank at a
+  few hkl (an exact identity); a block on the isotropic ray reproduces the
+  isotropic bank fit; a public bank whose widths depend on hkl as the
+  real-data arm (the reporter offers to find one). The motivating case is a
+  joint fit of one specimen on both probes after T-5 (#2018), on private data.
+  **The reporter's two questions, neither ruled here.** (1) Where the width
+  enters on a bank: the per-reflection Lorentzian, or the Gaussian σ² (the
+  `sig` coefficients) that the refusal's own text names. The constant-wavelength
+  arm adds Λ(hkl)·tanθ to the Lorentzian FWHM, and the joint case shares one
+  block across both arms. Rule 5 *Convention* and the root CLAUDE.md's
+  Stephens invariant (a block locks `lor_strain` and replaces it, and on a
+  bank `lor_strain` feeds the Lorentzian γ) both point to the Lorentzian; a
+  Gaussian form would give one column two meanings. Practice is not surveyed
+  (GSAS-II carries a Gaussian-Lorentzian mixing coefficient on its
+  microstrain, by recall). The session that cuts the rung settles it under
+  the funnel, and the refusal's `sig` wording goes with the rung. (2) The order: the reporter
+  suggests after T-5 and T-6, one time-of-flight PR at a time, and is not
+  asking to schedule it now. Placing it amends the rung order Yue ruled on
+  2026-11-11 (and amended for #1982 on 2026-12-04), so it goes to him when the
+  rung is asked for. **A sibling on the same seam:** WP-2061's AS-4 (size
+  anisotropy on a bank, from #1065) also needs a per-reflection width on a
+  bank where `tof_sample_gamma` takes one per phase today. The session that
+  cuts either rung reads the other.
 
 ## Non-goals
 

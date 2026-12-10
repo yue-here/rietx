@@ -465,9 +465,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     The names are GSAS's own (``alp-0``, ``bet-1``, ``sig-2``, …) with the
     punctuation dropped, so an ``.iparm`` or ``.instprm`` maps onto them without
     a translation table anyone has to remember.  GSAS-II spells the first term
-    of α as a lone ``alpha`` and adds ``beta-q``/``sig-q`` terms this container
-    does not carry; the readers in :mod:`rietx.io.instrument_tof` record what
-    they dropped rather than dropping it silently.
+    of α as a lone ``alpha``, γ's three terms as ``Z``, ``X``, ``Y``, and
+    adds ``beta-q``/``sig-q`` terms this container
+    does not carry; the readers in :mod:`rietx.io.instrument_tof` drop those
+    only at zero, reporting it, and refuse a non-zero one.
 
     **These are refinable parameters**: ``params.vector`` registers all ten
     as ``instrument.source.profile_tof.*`` — fixed by default, like the
@@ -511,9 +512,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     sig2: Parameter = Field(default_factory=lambda: Parameter(
         value=0.0, min=0.0, unit="us^2/A^4"))
     #: µs.  Lorentzian FWHM terms, in d⁰, d¹ and d² (GSAS's ``gam-0``…``gam-2``,
-    #: profile function 3).  GSAS-II's ``.instprm`` names Lorentzian terms
-    #: ``X``, ``Y``, ``Z`` for a TOF bank without publishing their d-laws, so
-    #: that reader accepts them only at zero rather than map them here.
+    #: profile function 3).  GSAS-II's ``.instprm`` names them ``Z``, ``X``,
+    #: ``Y`` without publishing their d-laws; measured against GSAS-II's own
+    #: simulation they are exactly these three (WP-2331), and that reader maps
+    #: them here.
     gam0: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us"))
     gam1: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A"))
     gam2: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A^2"))
