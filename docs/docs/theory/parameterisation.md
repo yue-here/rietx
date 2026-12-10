@@ -443,6 +443,15 @@ that the two free directions do not carry, so the re-chart after the solve
 misses the fresh solve by about 2.6 % of an esd. None, one, or all three
 directions are exact, and a turn tied to one axis counts as one.
 
+`RIGID_BODY_SHARED_TURN` refuses the same failure across bodies. A rotation DOF
+may be tied to another body's, and each body composes its own turn at the
+commit, so afterwards the tie relates turns about the two new orientations.
+Two shapes keep one family of poses through that: every body turning about one
+axis, where composing is addition, and one turn on every body, each rotation
+DOF tied at scale 1. Any other tie changes the family. After a 10° turn the
+re-charted esds missed a fresh solve by 1.5 % at a scale of 2 and by up to 13 %
+for an improper map.
+
 A named-bond torsion turns a declared set of the body's atoms by an angle
 $\varphi$ about the line through two other body atoms, before the pose, in
 the right-handed sense from the first axis atom to the second (TOPAS's

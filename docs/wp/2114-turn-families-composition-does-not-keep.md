@@ -84,10 +84,10 @@ same classes as #801's partial turn, which the maintainer answered by refusing (
 ## Tasks
 
 - [x] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note. *(2026-12-10: 1.5 % to 13 % after a 10° turn against an esd precision of 1.3 %, so a defect; the table is in Context.)*
-- [ ] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds.
+- [x] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds. *(2026-12-10: `RIGID_BODY_SHARED_TURN`, raised by `refuse_partial_turns` after the per-body check. Kept: every body turning about one axis, and equal turns on three-direction bodies off a special position. Both survive the support hold, so the check stays before it.)*
 - [ ] Item 4: decide and land the profile's route, with its test replacing or keeping `test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends`.
-- [ ] Tests for each shape in `tests/test_rigid_body.py`.
-- [ ] Skill: a row for any new refusal in the diagnostics reference, or "none" if the code stays `RIGID_BODY_PARTIAL_TURN`.
+- [ ] Tests for each shape in `tests/test_rigid_body.py`. *(Items 2 and 3 landed 2026-12-10, `test_a_shared_turn_*` and `test_a_fit_refuses_a_shared_turn_before_writing_anything`; item 4's remain.)*
+- [x] Skill: a row for any new refusal in the diagnostics reference, or "none" if the code stays `RIGID_BODY_PARTIAL_TURN`. *(2026-12-10: `RIGID_BODY_SHARED_TURN`'s row in `references/abstention.md`.)*
 
 ## Acceptance
 
