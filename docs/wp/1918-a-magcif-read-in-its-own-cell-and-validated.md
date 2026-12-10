@@ -558,9 +558,10 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   refuse it, with `verify=False` on both writers.
   *Ruled by Mike, 2026-12-08:* (1) the overlap warning stays in the validator (it meets the
   silence test, fires at most once a phase, and fired on 0 of 1122 MAGNDATA files); (2)
-  `Structure.to_cif` takes `verify=`; (3) the read does not raise and the fit refuses. Against
-  this WP's 2026-11-02 wording ("`verify=True` is the default" at read and at `__init__`), the PR
-  has no keyword on either, and says why, for Yue.
+  `Structure.to_cif` takes `verify=`; (3) the read does not raise and the fit refuses. This WP's
+  2026-11-02 wording ("`verify=True` is the default" at read and at `__init__`) was settled
+  2026-11-01 by a Claude session, not ruled by the maintainer; ruled by Mike 2026-12-08 in (3),
+  which replaces it: no keyword on either.
   *MAGNDATA sweep* (2447 files of the 2026-09-15 snapshot, our workstation, head `f20ed17f2`;
   counts only): 1122 read; 0 fire as shipped; the pre-#763 rule, planted, fires on exactly the
   2026-10-06 sweep's 20 M1 entries. Cost on a read phase: median 0.038 s (2.7× a bare read), at
