@@ -1852,8 +1852,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real

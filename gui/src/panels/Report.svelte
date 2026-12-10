@@ -19,6 +19,7 @@
    * carries an `apply` arm per action, so the enabled-ness of a button is the
    * route's own willingness to act rather than a rule this file re-derives.
    */
+  import Facts from "../Facts.svelte";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import {
@@ -179,10 +180,9 @@ mispositioned or absent phase, not an impurity">
       {#if applied}
         <div class="applied">
           <strong>applied {applied.kind}</strong>
-          <span class="mono tabular">
-            predicted Δχ² {applied.predicted === null ? "—" : applied.predicted.toPrecision(4)}
-            · observed {observed === null ? "running…" : observed.toPrecision(4)}
-          </span>
+          <Facts inline facts={[
+            ["Predicted Δχ²", applied.predicted === null ? "—" : applied.predicted.toPrecision(4)],
+            ["Observed", observed === null ? "running…" : observed.toPrecision(4)]]} />
           <span class="spacer"></span>
           <button class="ghost" disabled={busy} onclick={() => undo(applied!.undo)}
             title="check out the node this project stood at before the action">

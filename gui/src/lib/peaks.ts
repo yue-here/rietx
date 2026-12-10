@@ -392,7 +392,7 @@ export function absentText(check: NonNullable<Candidate["pawley"]>): string {
   if (check.absent_source === "line_screen" && check.n_lines_screened != null) {
     const w = check.predicted_but_absent_uncancellable_in_window;
     return `${check.predicted_but_absent}/${check.n_lines_screened} lines`
-      + (w == null ? "" : ` · ${w} in window`);
+      + (w == null ? "" : `, ${w} in window`);
   }
   return `${check.predicted_but_absent}/${check.n_reflections}`;
 }
@@ -401,7 +401,7 @@ export function absentText(check: NonNullable<Candidate["pawley"]>): string {
 export function cellText(cell: readonly number[]): string {
   const lengths = cell.slice(0, 3).map((v) => v.toFixed(4)).join(" ");
   const angles = cell.slice(3, 6).map((v) => v.toFixed(2)).join(" ");
-  return `${lengths} Å · ${angles}°`;
+  return `${lengths} Å, ${angles}°`;
 }
 
 /**

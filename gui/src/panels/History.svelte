@@ -20,6 +20,7 @@
    * That gap is a staleness signal, not a regression, so the badge shows the
    * difference against the parent and claims nothing about significance.
    */
+  import Facts from "../Facts.svelte";
   import { ApiError, api } from "../api";
   import {
     DIFF_CAP, PATH_CHARS, PERCENT_CHARS, VALUE_CHARS, diffRows, edgeSegments,
@@ -187,6 +188,14 @@
     return d;
   }
 
+  /** What a node is and its numbers, each only where it has one. */
+  function facts(n: HistoryNode): [string, string][] {
+    return ([["Kind", n.kind], ["Status", n.status], ["Iterations", n.n_iterations || null], ["Free", n.n_free],
+             ["GoF", n.gof?.toFixed(3)], ["Made", n.created_utc]] as [string, unknown][])
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([label, v]) => [label, String(v)]);
+  }
+
   function pct(value: number | null): string {
     return value === null || value === undefined ? "—" : `${(value * 100).toFixed(2)}%`;
   }
@@ -195,12 +204,11 @@
 <section>
   <div class="bar">
     <span class="muted">
-      {nodes.length} node{nodes.length === 1 ? "" : "s"}
-      {#if graph.lanes > 1}· {graph.lanes} lanes{/if}
+      {nodes.length} node{nodes.length === 1 ? "" : "s"}{#if graph.lanes > 1}, {graph.lanes} lanes{/if}
     </span>
     <span class="spacer"></span>
     <span class="muted" title="click a node to select it, then ⇄ on another to compare">
-      select · ⇄ compare
+      select, ⇄ compare
     </span>
   </div>
 
@@ -270,13 +278,7 @@
   {#if node}
     <footer>
       <p class="call mono" title="this node's equivalent public-API call">{node.api_call}</p>
-      <p class="muted tabular">
-        {node.kind}{node.status ? ` · ${node.status}` : ""}
-        {#if node.n_iterations}· {node.n_iterations} iter{/if}
-        {#if node.n_free !== null}· {node.n_free} free{/if}
-        {#if node.gof !== null}· GoF {node.gof.toFixed(3)}{/if}
-        · {node.created_utc}
-      </p>
+      <Facts inline facts={facts(node)} />
       {#if passVerdict(node)}<p class="muted">{passVerdict(node)}.</p>{/if}
       {#each node.diagnostics as d (d.code + d.message)}
         <p class="diag" data-level={d.level}>
@@ -320,11 +322,12 @@
         <button class="ghost" onclick={() => { diff = null; against = ""; }}>×</button>
       </div>
       {#if metrics.length === 2}
-        <p class="muted tabular">
-          Rwp {pct(metrics[0].rwp)} → {pct(metrics[1].rwp)}
-          · free {metrics[0].n_free ?? "—"} → {metrics[1].n_free ?? "—"}
-          · {metrics[0].action} → {metrics[1].action}
-        </p>
+        <div class="metrics">
+        <Facts inline facts={[
+          ["Rwp", `${pct(metrics[0].rwp)} → ${pct(metrics[1].rwp)}`],
+          ["Free", `${metrics[0].n_free ?? "—"} → ${metrics[1].n_free ?? "—"}`],
+          ["Step", `${metrics[0].action} → ${metrics[1].action}`]]} />
+        </div>
       {/if}
       <p class="muted">
         {rows.length} path{rows.length === 1 ? "" : "s"} differ — the route returns
@@ -558,6 +561,10 @@
 
   .diff .rows {
     overflow: auto;
+  }
+
+  .diff .metrics {
+    padding: 0 8px;
   }
 
   .diff p {

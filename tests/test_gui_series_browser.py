@@ -88,7 +88,7 @@ def _gap_tails(session) -> list[str]:
     def esd(v: float) -> str:
         a = abs(v)
         return "0" if a == 0 else "<0.1" if a < 0.1 else f"{a:.1f}"
-    return [f" · {esd(top[e['index']])} esd" if e["index"] in top else ""
+    return [f"{esd(top[e['index']])} esd" if e["index"] in top else ""
             for e in result["entries"]]
 
 
@@ -107,7 +107,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     chooser.value.set_files([str(f) for f in reversed(files)])
     page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
     assert [r[1] for r in _rows(page)] == ["ramp2.xye", "ramp1.xye", "ramp0.xye"]
-    assert page.locator(".wfsteps h3").first.inner_text().startswith("Patterns3 files · ")
+    assert page.locator(".wfsteps h3").first.inner_text().startswith("Patterns3 files, ")
 
     # typing a coordinate and choosing the walk move nothing in the frame
     before = page.evaluate(SNAP, NEXT_LANDMARKS)
@@ -151,7 +151,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=Run")
     page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
     status = page.locator(".wfsteps .status").inner_text()
-    assert status.startswith("Finished · "), status
+    assert status.startswith("Finished, "), status
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
@@ -164,8 +164,8 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
         "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
         " tr.cells[4].textContent.trim().endsWith(tails[i]))", arg=tails)
     rows = _rows(page)
-    assert all(r[4].split(" · ")[0] not in ("", "✓", "…") and float(r[4].split(" · ")[0]) > 0
-               for r in rows), rows
+    second = [r[4].removesuffix(t) for r, t in zip(rows, tails, strict=True)]
+    assert all(v not in ("", "✓", "…") and float(v) > 0 for v in second), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     # the unticked group was held on every pattern of both walks
     assert all(set(e.held_values) == {"instrument.zero_shift"}
@@ -202,7 +202,7 @@ def test_one_selected_pattern_moves_on_the_graph_and_the_tables(browser, gui):
     page.wait_for_function(
         "document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
     page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('Rwp')")
-    assert _title(page).startswith("‹ › ramp0") and "300 · 1 of 3 · Rwp " in _title(page), _title(page)
+    assert _title(page).startswith("‹ › ramp0") and "at 300, 1 of 3, Rwp " in _title(page), _title(page)
     prev = page.get_by_role("button", name="Previous pattern", exact=True)
     nxt = page.get_by_role("button", name="Next pattern", exact=True)
     assert prev.is_disabled() and not nxt.is_disabled()
@@ -211,7 +211,7 @@ def test_one_selected_pattern_moves_on_the_graph_and_the_tables(browser, gui):
 
     nxt.click()
     page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
-    assert "400 · 2 of 3" in _title(page)
+    assert "at 400, 2 of 3" in _title(page)
     # ↓ with the focus on a step button, as after a click on it
     page.locator("nav.steps button.step", has_text="Results").click()
     page.locator("nav.steps button.step", has_text="Results").press("ArrowDown")
@@ -300,7 +300,7 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     page.wait_for_function("document.querySelector('.trends .gtitle')?.textContent.includes('ramp2')")
     page.get_by_role("tab", name="Pattern", exact=True).click()
     page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
-    assert "500 · 3 of 3" in _title(page), _title(page)
+    assert "at 500, 3 of 3" in _title(page), _title(page)
     assert not page.errors, page.errors
     page.close()
 
@@ -348,7 +348,7 @@ def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     assert slider.get_attribute("aria-valuetext").startswith("ramp2, 3 of 3")
     # the pointer's pattern is read in the status bar
     page.mouse.move(*_at(page, 1, 3))
-    page.wait_for_function("document.querySelector('footer.statusbar')?.textContent.includes('ramp1 · 2 of 3')")
+    page.wait_for_function("document.querySelector('footer.statusbar')?.textContent.includes('ramp1 (2 of 3)')")
 
     # the keys, with the focus on the strip
     slider.focus()
