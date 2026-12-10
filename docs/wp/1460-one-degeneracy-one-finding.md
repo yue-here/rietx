@@ -198,6 +198,33 @@ unresolved cut (eigenvalue ≤ n·FD_STEP²) if it counts eigen-directions, so i
 adds no threshold if it stays with those; task 2 confirms that. Task 4's
 choice for `auto_background` is a default, whose kind of ambiguity (DESIGN.md
 § Rules, 1) task 4 names.
+
+### Inherited
+
+- **From WP-2356 (2026-12-08): `_correlation_findings` is a Python double
+  loop over every pair, and WP-2356 vectorises it.** It took 1.13 s at
+  p = 3 000, and `top_correlations` 13.3 s (WP-2347's audit, site A6).
+  WP-2356 replaces the loop with a mask and lands a runaway-ceiling row at
+  p = 3 000 for both functions. The grouping this WP lands rewrites
+  `_correlation_findings`: keep it to array operations over the pairs, and
+  keep that row green. *Landed 2026-12-09 (WP-2356):* the mask is in, and
+  the ceiling row is
+  `tests/test_report_cost.py::test_the_correlation_listings_run_in_array_time_at_joint_fit_size`
+  (1.0 s; the two calls take 0.05-0.07 s on an arm64 Mac). Its equality row
+  `test_correlation_findings_match_the_loop_in_content_and_order` pins
+  today's content and order, so the grouping rewrites that row with it.
+- **From WP-2036 (2026-11-23), the cut misses an exact degeneracy on zincite.**
+  The comparison standards now run their suites' closing stage. At zincite's
+  closing stage the Gaussian-size, Gaussian-strain and W triple, which is exactly
+  degenerate (1/cos²θ = 1 + tan²θ), has its smallest eigenvalue at 105× the
+  resolution cut of `statistics.resolved_correlation`. At its declared stages it
+  reads 0.07-0.14×, and on fluorite, corundum and brucite 0.001-0.37× at the
+  closing stage (macOS arm64, `[dev]`). So on zincite the guard reports ρ between
+  the triple's members as determined, and the error premise behind the cut
+  (`FD_COLUMN_ERROR` × `FD_STEP` per column) does not hold at that stage. The
+  findings did not move under seven 1e-14 start nudges. Zincite's case of the
+  nightly row `test_the_closing_stage_names_the_flat_width_triple_unresolved` is
+  a non-strict xfail; when this WP fixes the cut, remove the mark.
 - **From the 2026-11-19 issue triage (issue #1704), a flat direction whose third member is the
   cell.** Checked against the tree at `dccc45bdb` (macOS arm64, `[dev]` venv) with the
   `lab6` protocol of `tests/test_window_domain.py`: SRM 660c over 20.3-84.6° 2θ, the zero shift

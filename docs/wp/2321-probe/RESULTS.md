@@ -1,0 +1,168 @@
+# Where the fluorite excess on CPD sample 1 comes from
+
+WP-2321, acceptance 2's TOPAS clause, measured 2026-12-04 on the branch
+`wp2321-fluorite-bias` (base `72a629710`) by `fluorite_bias.py` beside this file.
+macOS arm64 (Darwin 25.6), Python 3.12.10, the worktree's own `.venv` with the
+`[dev]` install, numpy backend, on a machine shared with other sessions.
+**CPD sample 1 is development data**: the round-robin suite and the PONKCS
+acceptance test have run on it since v0.3, and their thresholds were chosen
+with its results in view.
+
+Every arm is the round-robin suite's `qpa_plan` with dispersion declared on,
+changed in the one place a variant names. "Bias" here is measured minus
+weighed, in wt %, so a positive bias reads high. The paper's figures plot the
+opposite sign; their values are converted below. `fl/zn` is fluorite's weight
+fraction over zincite's, divided by the weighed ratio: 1 where the two phases
+agree with each other, whatever the third does.
+
+## The reference values
+
+**TOPAS on 1e** (Scarlett & Madsen 2006, Table I, p. 281). The refined scales
+and ZMV of the calibration fit give fluorite over zincite as
+0.004444·312.2·163.1 / (0.015053·162.8·47.609) = 1.9397, against the weighed
+29.62/15.25 = 1.9423. So TOPAS's `fl/zn` on 1e is **0.9986**.
+
+**TOPAS on the eight mixtures** (Fig. 4, p. 282, read from a 400 dpi render to
+about ±0.01 wt %). Fluorite's bias, measured minus weighed: 1a +0.01, 1b +0.19,
+1c +0.12, 1d −0.06, 1e +0.01, 1f +0.34, 1g +0.11. **1h is not plotted**, for
+any of the three phases: the figure holds seven points per phase.
+
+**The organisers' own Rietveld fits** (Madsen et al. 2001, Table 1), on their
+mixing-check data (three portions per mixture, no microabsorption correction).
+KoalaRiet, TOPAS's predecessor, gives `fl/zn` 1.004 (1d), 1.010 (1e), 1.004
+(1f), 1.005 (1g) and 1.011 (1h). SR5 gives 0.978-0.998 on the same five.
+
+**The participants on the CPD's data** (Madsen et al. 2001, Table 4, mean of
+41-59 returns). Fluorite bias: 1a +0.06, 1b −0.08, 1c +0.19, 1d +0.61,
+1e −0.07, 1f +0.74, 1g +1.08, 1h +0.52, with a spread (s.d.) of 0.37-6.35 wt %.
+
+The paper does not state TOPAS's protocol for fluorite or zincite: whether
+the displacement parameters refined, which scattering factors the sites used,
+or which dispersion table. On displacement parameters, Madsen et al. (2001,
+§ 4.3a) say only that holding every one at zero has "the effect of
+misrepresenting the peak intensities".
+
+## The all-Rietveld arm
+
+`fl/zn` per mixture, and its mean over 1d-1h, where every phase is 13 wt % or more. On 1a-1c one of the two phases is a trace, so the ratio there carries a few per cent of counting noise.
+
+| Variant | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | mean 1d-1h |
+|---|---|---|---|---|---|---|---|---|---|
+| base: the suite's protocol, dispersion on | 1.026 | 0.930 | 1.152 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| nodisp: dispersion declined | 1.198 | 1.086 | 1.336 | 1.189 | 1.200 | 1.225 | 1.188 | 1.203 | 1.201 |
+| fl_biso_pure: fluorite's Biso held at its pure-phase value | 1.015 | 0.905 | 1.086 | 0.999 | 1.015 | 1.016 | 1.001 | 1.011 | 1.008 |
+| fl_biso_048_069: fluorite's Biso held at Ca 0.48, F 0.69 (recalled, unsourced) | 1.006 | 0.899 | 1.080 | 0.990 | 1.006 | 1.007 | 0.993 | 1.003 | 1.000 |
+| biso_pure: zincite's and fluorite's Biso held at their pure-phase values; corundum's too in the Rietveld arm | 1.024 | 0.968 | 1.085 | 0.999 | 1.014 | 1.019 | 1.003 | 1.012 | 1.009 |
+| others_biso_pure: corundum's and zincite's Biso held at pure-phase values, fluorite's free | 1.034 | 0.998 | 1.152 | 1.018 | 1.028 | 1.052 | 1.019 | 1.031 | 1.029 |
+| biso_start: no Biso stage: every Biso held at the phase constructors' start | 1.038 | 0.979 | 1.101 | 1.015 | 1.028 | 1.034 | 1.018 | 1.027 | 1.024 |
+| ionic_fl: fluorite scatters as Ca2+ and F1- | 1.012 | 0.917 | 1.135 | 1.003 | 1.013 | 1.033 | 1.002 | 1.015 | 1.013 |
+| ionic_all: every site scatters as its ion | 1.014 | 0.912 | 1.135 | 1.005 | 1.015 | 1.035 | 1.004 | 1.017 | 1.015 |
+| window_1e5: closing-stage windows drop 1e-5 of each peak, not 1e-3 | 1.026 | 0.930 | 1.151 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| bkg12: 12 Chebyshev background terms, not 6 | 1.055 | 0.965 | 1.059 | 1.018 | 1.031 | 1.039 | 1.015 | 1.029 | 1.027 |
+| roughness: Suortti surface roughness refined in a last stage | 1.026 | 0.930 | 1.138 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| brindley: Brindley correction at the CPD's particle sizes (28, 1.4, 3.6 um diameters) | 1.026 | 0.930 | 1.152 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| voigt: true Voigt peak shape, not TCHZ | 1.029 | 0.915 | 1.156 | 1.018 | 1.027 | 1.047 | 1.016 | 1.029 | 1.028 |
+| range20: fit 20-150 deg 2theta, not 5-150 | 1.071 | 0.973 | 1.058 | 1.021 | 1.034 | 1.042 | 1.017 | 1.031 | 1.029 |
+| no_monochromator: polarisation K = 0.5, as for no monochromator (the suite: 0.5557) | 1.028 | 0.950 | 1.145 | 1.015 | 1.027 | 1.045 | 1.014 | 1.027 | 1.026 |
+| zn_fprime_itc: Zn f' = -1.612, f'' = 0.678 (ITC Vol. C Table 4.2.6.8, recalled) | 1.021 | 0.926 | 1.146 | 1.012 | 1.023 | 1.043 | 1.011 | 1.024 | 1.023 |
+| stephens_zn: Stephens anisotropic strain on zincite | 1.026 | 0.932 | 1.146 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| stephens_fl: Stephens anisotropic strain on fluorite | 1.026 | 0.930 | 1.152 | 1.017 | 1.027 | 1.048 | 1.015 | 1.028 | 1.027 |
+
+How large the excess is against the noise. Under `base`, fluorite's and
+zincite's fractions on 1d-1h carry esds of 0.29-0.44 and 0.23-0.42 wt %.
+Propagated through the ratio from the diagonal alone, that puts an esd of
+0.014-0.021 on each mixture's `fl/zn`. The record holds no covariance between
+the two fractions. They normalise to one sum, so the true esd is likely
+larger. Against TOPAS's 0.9986, rietx's 1d-1h values sit 1.3-2.7 of those esds
+high, each the same sign. The weighing's own uncertainty is not taken from the
+papers here. The comparison between variants needs no esd of this kind: every
+variant fits the same counts, so a shift between rows is a model change.
+
+Under `base`, measured − weighed in wt %: corundum +0.82 to +1.23 on 1d-1h,
+zincite −0.64 to −1.37 on 1c-1h, fluorite −0.52 to +0.39 on all eight. The
+Brindley row leaves the uncorrected fractions alone by design; its corrected
+fractions put fluorite 1.8-3.4 wt % high and corundum 2.5-5.0 low on 1d-1h.
+In the `roughness` row the correction returns to the identity (b = 0 after the
+0.3 seed, checked on 1d, 1e and 1h). Both Stephens blocks refine to near zero.
+
+Pure-phase Biso (`pure`, the three single-phase patterns under the same plan),
+in Å²: corundum Al 0.314(36), O 0.202(57); zincite Zn 0.615(28), O 0.441(116);
+fluorite Ca 0.529(49), F 0.726(86). Under `base` the 1d-1h mixtures refine
+fluorite to Ca 0.608-0.728 and F 0.760-0.872, and zincite's Zn to 0.62-0.63.
+
+## The PONKCS arm
+
+The acceptance test's flow: corundum extracted by Pawley on 1e, held as an |F|² table, its cell mass calibrated against zincite from 1e's weighing, then the eight mixtures measured. A variant applies to every one of those fits. In `biso_pure` corundum's table carries no displacement parameter, so only zincite's and fluorite's are held.
+
+Calibrated cell mass ZM on the table's scale: 781.6 ± 14.2 (base), 782.6 ± 14.2 (fl_biso_pure), 778.3 ± 11.2 (biso_pure), 783.4 ± 14.2 (ionic_fl).
+
+**Corundum** (the hkl phase the TOPAS clause judges), measured − weighed (esd), wt %:
+
+| Variant | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | inside ±0.35 |
+|---|---|---|---|---|---|---|---|---|---|
+| base | +0.27 (0.31) | -0.56 (0.25) | -0.02 (0.33) | +0.19 (0.32) | -0.36 (0.34) | -0.42 (0.32) | -0.30 (0.30) | -0.66 (0.37) | 4 of 8 |
+| fl_biso_pure | +0.28 (0.31) | -0.42 (0.20) | -0.02 (0.33) | +0.32 (0.32) | -0.17 (0.30) | -0.27 (0.32) | -0.14 (0.29) | -0.45 (0.35) | 6 of 8 |
+| biso_pure | +0.27 (0.31) | -0.32 (0.16) | -0.04 (0.32) | +0.27 (0.32) | -0.23 (0.29) | -0.30 (0.31) | -0.20 (0.28) | -0.52 (0.34) | 7 of 8 |
+| ionic_fl | +0.28 (0.31) | -0.49 (0.25) | -0.02 (0.33) | +0.29 (0.32) | -0.13 (0.34) | -0.34 (0.32) | -0.15 (0.30) | -0.48 (0.37) | 6 of 8 |
+
+**Fluorite**, measured − weighed (esd), wt %:
+
+| Variant | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | inside ±0.35 |
+|---|---|---|---|---|---|---|---|---|---|
+| base | -0.17 (0.38) | +0.31 (0.20) | +0.20 (0.19) | +0.20 (0.38) | +0.46 (0.32) | +0.73 (0.28) | +0.39 (0.30) | +0.78 (0.37) | 4 of 8 |
+| fl_biso_pure | -0.22 (0.39) | +0.18 (0.14) | +0.12 (0.13) | -0.24 (0.33) | +0.20 (0.25) | +0.27 (0.21) | +0.05 (0.24) | +0.38 (0.30) | 7 of 8 |
+| biso_pure | -0.17 (0.33) | +0.21 (0.14) | +0.12 (0.13) | -0.19 (0.29) | +0.30 (0.24) | +0.34 (0.20) | +0.15 (0.23) | +0.48 (0.28) | 7 of 8 |
+| ionic_fl | -0.23 (0.39) | +0.24 (0.20) | +0.18 (0.18) | -0.15 (0.38) | +0.15 (0.32) | +0.51 (0.28) | +0.06 (0.30) | +0.45 (0.37) | 6 of 8 |
+
+**Zincite**, measured − weighed (esd), wt %:
+
+| Variant | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | inside ±0.35 |
+|---|---|---|---|---|---|---|---|---|---|
+| base | -0.10 (0.24) | +0.25 (0.15) | -0.17 (0.37) | -0.39 (0.33) | -0.08 (0.22) | -0.31 (0.34) | -0.09 (0.28) | -0.12 (0.32) | 7 of 8 |
+| fl_biso_pure | -0.06 (0.24) | +0.25 (0.15) | -0.08 (0.35) | -0.07 (0.31) | -0.03 (0.22) | +0.00 (0.32) | +0.09 (0.26) | +0.07 (0.31) | 8 of 8 |
+| biso_pure | -0.10 (0.16) | +0.11 (0.08) | -0.07 (0.35) | -0.09 (0.25) | -0.06 (0.17) | -0.04 (0.29) | +0.05 (0.22) | +0.04 (0.25) | 8 of 8 |
+| ionic_fl | -0.05 (0.24) | +0.25 (0.15) | -0.15 (0.37) | -0.14 (0.34) | -0.01 (0.22) | -0.17 (0.34) | +0.08 (0.28) | +0.04 (0.32) | 8 of 8 |
+
+## What this says
+
+**The PONKCS fluorite excess is fluorite against zincite.** In the
+all-Rietveld arm fluorite's own bias is −0.52 to +0.39 wt %, with no sign the
+data prefer. Zincite reads low and corundum high there. The calibration pins
+corundum to zincite, so in the PONKCS arm the ratio's excess lands on fluorite
+and, through the sum to 100 %, takes corundum down with it. The 2026-12-02
+handover's "fluorite reads high in both arms" holds for the ratio only.
+
+**The lever is fluorite's displacement parameters.** Fluorite's own pure pattern,
+fitted under the same plan on the same instrument, gives Ca 0.529(49) and F
+0.726(86) Å². On every mixture with all three phases at 13 wt % or more (1d-1h)
+fluorite's Biso refines higher: Ca 0.61-0.73, F 0.76-0.87, the same sign every
+time. That is Ca 0.08-0.20 Å² above the pure value, 1.3-2.2 times the
+mixture fit's own esd, and F 0.03-0.15 Å² above, 0.3-1.0 times its esd. A larger Biso lowers the high-angle
+intensity the model draws, and the scale rises to restore it, so fluorite's
+fraction rises with it. Holding fluorite's Biso at the pure value takes the mean
+`fl/zn` on 1d-1h from 1.028 to 1.008. Holding corundum's and zincite's at their
+pure values instead, with fluorite's free, leaves it at 1.029, and fluorite's
+Biso still refines to Ca 0.61-0.73. The shift belongs to fluorite, and the
+other phases' Biso do not drive it.
+
+**Why the mixtures move fluorite's Biso** is not established. The pure pattern
+and the mixtures share the instrument and the protocol, so what differs is the
+company fluorite keeps: overlap with the other two phases' peaks, and
+absorption contrast. Neither was isolated here. Brindley's correction has no
+angular dependence, so it cannot test an absorption effect on Biso.
+
+**Ruled out**, each by what it moved: the closing stage's windows, the
+background's flexibility, surface roughness (Suortti's `b` lands on its floor
+of 0, the identity, on 1d, 1e and 1h), the Brindley correction at the CPD's particle
+sizes (it pushes corrected fluorite 1.8-3.4 wt % high on 1d-1h, the
+"severe overcorrection" Madsen et al. 2001 § 6.4 report), and anisotropic
+strain on zincite or fluorite (both blocks refine to near zero).
+
+**Smaller levers, each a protocol choice the paper does not state.** Ionic
+scattering factors for fluorite take `fl/zn` down by 1.5 %. Zn f′ at the ITC
+value (−1.612, recalled, not checked; rietx's Cromer-Liberman table gives
+−1.546) takes it down by 0.5 %.
+
+**1h.** 1g and 1h were weighed to nearly one composition. In every PONKCS
+variant 1h's corundum reads 0.31-0.36 wt % lower than 1g's, and 1h is the one
+mixture outside ±0.35 once the Biso are held. Fig. 4 has no 1h point.

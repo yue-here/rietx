@@ -846,24 +846,24 @@ _PLACEHOLDER = """<!DOCTYPE html>
 every route is a method on <code>rietx.gui.GuiSession</code>.</p>
 <ul>
  <li><span class="m">GET</span> <code>/api/capabilities</code> — what this build can do</li>
- <li><span class="m">GET</span> <code>/api/project</code> · <code>/api/params</code> ·
-     <code>/api/plan</code> · <code>/api/structure</code> · <code>/api/instrument</code></li>
- <li><span class="m">POST</span> <code>/api/run</code> · <code>/api/cancel</code> ·
+ <li><span class="m">GET</span> <code>/api/project</code>, <code>/api/params</code>,
+     <code>/api/plan</code>, <code>/api/structure</code>, <code>/api/instrument</code></li>
+ <li><span class="m">POST</span> <code>/api/run</code>, <code>/api/cancel</code>,
      <span class="m">GET</span> <code>/api/run/state</code></li>
  <li><span class="m">GET</span> <code>/api/events</code> — SSE (<code>?since=</code> replay,
      <code>?poll=1</code> JSON fallback)</li>
- <li><span class="m">GET</span> <code>/api/result</code> ·
-     <code>/api/result/curves</code> · <code>/api/report</code></li>
- <li><span class="m">GET</span> <code>/api/history</code> ·
+ <li><span class="m">GET</span> <code>/api/result</code>,
+     <code>/api/result/curves</code>, <code>/api/report</code></li>
+ <li><span class="m">GET</span> <code>/api/history</code>,
      <span class="m">POST</span> <code>/api/history/checkout</code></li>
  <li><span class="m">GET</span>/<span class="m">PUT</span> <code>/api/textdoc</code>
      — the project as text (<code>.rxt</code>), compare-and-set on a revision</li>
- <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile}</code></li>
+ <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table}</code></li>
  <li><span class="m">GET</span>/<span class="m">POST</span> <code>/api/peaks</code>
-     (+ <code>add/move/remove/flag/refit</code>) ·
-     <span class="m">POST</span> <code>/api/index</code> ·
-     <span class="m">GET</span> <code>/api/index/result</code> ·
-     <code>/api/index/extinction</code> · <span class="m">POST</span>
+     (+ <code>add/move/remove/flag/refit</code>),
+     <span class="m">POST</span> <code>/api/index</code>,
+     <span class="m">GET</span> <code>/api/index/result</code>,
+     <code>/api/index/extinction</code>, <span class="m">POST</span>
      <code>/api/index/adopt</code></li>
 </ul>
 </body></html>

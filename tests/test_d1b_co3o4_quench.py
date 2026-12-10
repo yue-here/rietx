@@ -104,6 +104,9 @@ def test_every_real_file_reads_with_the_stated_shape(name):
         # dropped, so this scan starts one step later than the others
         assert (len(x), x[0]) == (1279, pytest.approx(0.89))
         assert "PATTERN_ROWS_DROPPED" in codes
+        # six columns, read by the first three (WP-2309 (a′))
+        (wide,) = [d for d in diagnostics if d.code == "PATTERN_COLUMNS_IGNORED"]
+        assert wide.value == 6.0
         assert pattern.metadata.get("temperature_k") is None
     else:
         assert (len(x), x[0]) == (1280, pytest.approx(0.79))

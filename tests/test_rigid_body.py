@@ -23,6 +23,7 @@ from rietx.crystallography.bodies import (
     body_from_atoms,
     place_body_atoms,
 )
+from rietx.crystallography.riding import riding_parents, set_riding_lengths
 from rietx.model.forward import compile_model
 from rietx.params.vector import AffineTie, ParameterTable
 from rietx.schemas.common import Parameter
@@ -458,10 +459,10 @@ def test_a_commit_that_skips_the_re_exponentiation_is_refused(monkeypatch):
 
 def test_a_joint_commit_one_histogram_refuses_leaves_every_table_as_it_was(
         monkeypatch):
-    """``MultiParameterTable.commit`` is one commit, not one per histogram: a
+    """``MultiParameterTable.commit`` is one commit, not one per pattern: a
     table that refuses (#801's guard) puts back every table committed before
     it — entries, rotation anchor, and the anchor a later restore steps back
-    to — so the histograms never disagree on a shared column."""
+    to — so the patterns never disagree on a shared column."""
     from rietx.params.multi import MultiParameterTable
 
     ins2 = Instrument.debye_scherrer(wavelength=0.7107)
@@ -729,11 +730,9 @@ def test_a_linear_body_gets_two_rotation_dofs_and_recovers_its_axis():
                                fresh.stderr_internal[cols], rtol=2e-5)
 
 
-def test_a_dof_the_pattern_cannot_see_is_named_rigid_body_unsupported():
-    """``RIGID_BODY_UNSUPPORTED`` (WP-1805): a body whose turn moves only
-    zero-occupancy atoms — a heavy atom at its origin, two empty sites on a
-    line through it — refines its origin and measures nothing in rotation.
-    The finding names the two rotation DOFs, and only them."""
+def _blind_body() -> Structure:
+    """A body whose turn moves only zero-occupancy atoms: a heavy atom at its
+    origin, two empty sites on a line through it."""
     P = Parameter
     atoms = [Atom(label="Fe", species="Fe", x=P(value=0.30), y=P(value=0.40),
                   z=P(value=0.20)),
@@ -746,11 +745,22 @@ def test_a_dof_the_pattern_cannot_see_is_named_rigid_body_unsupported():
     phase = Phase(name="t", space_group="P1", cell=_cell(), atoms=atoms,
                   scale=P(value=1e-2, min=0.0, transform="softplus"))
     body = body_from_atoms(phase, ["X1", "Fe", "X2"], "blind")
-    s = Structure(phases=[phase.model_copy(update={"rigid_bodies": [body]})])
-    pattern = synthesize(s)
+    return Structure(phases=[phase.model_copy(update={"rigid_bodies": [body]})])
+
+
+def _blind_start(s: Structure) -> Structure:
+    s = s.model_copy(deep=True)
     s.phases[0].rigid_bodies[0].origin.x.value += 0.004
-    s = Structure(phases=[place_body_atoms(s.phases[0])])
-    ref = Refinement(s, INS, history=False)
+    return Structure(phases=[place_body_atoms(s.phases[0])])
+
+
+def test_a_dof_the_pattern_cannot_see_is_named_rigid_body_unsupported():
+    """``RIGID_BODY_UNSUPPORTED`` (WP-1805): the blind body refines its origin
+    and measures nothing in rotation.  The finding names the two rotation
+    DOFs, and only them."""
+    s = _blind_body()
+    pattern = synthesize(s)
+    ref = Refinement(_blind_start(s), INS, history=False)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", BODY_GLOBS)]))
     found = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
     assert len(found) == 1
@@ -1151,15 +1161,26 @@ def test_the_remedies_the_refusal_names_each_run():
 
 
 def test_the_joint_runner_refuses_a_partial_turn_too():
-    from rietx.multi import MultiHistogramRefinement
+    from rietx.joint import JointRefinement
 
     structure = body_structure(Q_TRUE)
     data = [synthesize(structure), synthesize(structure, seed=4)]
     ins2 = INS.model_copy(deep=True)
-    joint = MultiHistogramRefinement(body_structure(_turned(Q_TRUE, 2.0)), [INS, ins2])
+    joint = JointRefinement(body_structure(_turned(Q_TRUE, 2.0)), [INS, ins2])
     plan = RefinementPlan(stages=[Stage("body", [*ORIGIN_GLOBS, f"{ROT}.0", f"{ROT}.1"])])
-    with pytest.raises(ValueError, match="RIGID_BODY_PARTIAL_TURN: rigid body 'c6br'"):
+    with pytest.raises(ValueError, match="RIGID_BODY_PARTIAL_TURN: rigid body 'c6br'") as err:
         joint.fit(data, plan=plan)
+    # the joint fit's own verbs (WP-2103), each of which then runs
+    for remedy in ("Free all 3", f"JointRefinement.hold('{ROT}.*')",
+                   f"JointRefinement.tie_equal('{ROT}.*')"):
+        assert remedy in str(err.value)
+    for remedy in ("hold", "tie_equal"):
+        joint = JointRefinement(body_structure(_turned(Q_TRUE, 2.0)),
+                                         [INS, ins2])
+        getattr(joint, remedy)(f"{ROT}.*")
+        result = joint.fit(data, plan=RefinementPlan(stages=[Stage("body", BODY_GLOBS)]),
+                           telemetry=False)
+        assert result.status == "converged", remedy
 
 
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():
@@ -1195,3 +1216,249 @@ def test_unsupported_advice_never_names_the_refused_hold():
         assert (f"({ROT}.*)" in advice) is whole, advice
         table.set_vary([f"{ROT}.*"] if whole else blind, False)
         table.refuse_partial_turns()
+
+
+# ----------------------------------------- a torsion and a riding H (WP-2330)
+#: an ether, C1–O1–C2, whose methyl H on C2 ride at their X-ray CH3 length
+ETHER = ["C1", "O1", "C2", "H21", "H22", "H23"]
+METHYL = ["H21", "H22", "H23"]
+CUBIC = (10.0, 10.0, 10.0, 90.0, 90.0, 90.0)
+
+
+def _ether(*torsions: dict, riding=METHYL) -> RigidBody:
+    c2 = np.array([1.43 + 1.43 * math.cos(math.radians(68.3)),
+                   1.43 * math.sin(math.radians(68.3)), 0.0])
+    hs = [c2 + 0.96 * np.asarray(u) / np.linalg.norm(u)
+          for u in ((0.3, 0.5, 0.8), (0.6, 0.5, -0.6), (-0.7, 0.6, 0.1))]
+    template = [(0.0, 0.0, 0.0), (1.43, 0.0, 0.0), tuple(c2), *map(tuple, hs)]
+    return RigidBody.model_validate({
+        "name": "ether", "atoms": ETHER, "template": template, "riding": riding,
+        "origin": {"x": {"value": 0.3}, "y": {"value": 0.3}, "z": {"value": 0.3}},
+        "torsions": list(torsions)})
+
+
+def _cart(body: RigidBody) -> dict[str, np.ndarray]:
+    """Each atom's Cartesian point (Å) where the map places it, torsions turned."""
+    frac = body_fractional(body, CUBIC)
+    return {lab: frac[i] * 10.0 for i, lab in enumerate(body.atoms)}
+
+
+def test_a_torsion_that_parts_a_riding_h_from_its_parent_is_refused():
+    """Issue #1986: a torsion turning C2 and not its riding H, or the reverse,
+    would write the H ``R``/``calc`` ångströms from where it rides; refused,
+    naming the body, the torsion, the H, its parent and both fixes."""
+    assert riding_parents(_ether()) == dict.fromkeys(METHYL, "C2")
+    # what the refusal prevents: the reporter's 120° turn parts C2 from H21
+    split = RigidBody.model_validate({**_ether(riding=[]).model_dump(), "torsions": [
+        {"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"], "angle": 120.0}]})
+    p = _cart(split)
+    assert np.linalg.norm(p["H21"] - p["C2"]) > 2.0
+    with pytest.raises(ValueError) as err:
+        _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"]})
+    msg = str(err.value)
+    assert "rigid body 'ether', torsion 'c1o1': moves 'C2' but not 'H21'" in msg
+    assert "riding H 'H21' from its parent 'C2'" in msg
+    # the fix names every rider of the parent, so following it parts no sibling
+    assert "Add 'H21', 'H22', 'H23' to the torsion's moves, or take 'C2' out of them" in msg
+    with pytest.raises(ValueError) as err:
+        _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["H22"]})
+    assert "moves 'H22' but not 'C2'" in str(err.value)
+    assert ("Add 'C2', 'H21', 'H23' to the torsion's moves, or take 'H22' out of them"
+            in str(err.value))
+    # the builder that marks the H riding validates its copy, so it refuses too
+    with pytest.raises(ValueError, match="parts the riding H 'H21' from its parent 'C2'"):
+        set_riding_lengths(
+            _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"]}, riding=[]),
+            dict.fromkeys(METHYL, "CH3"), "xray")
+
+
+@pytest.mark.parametrize(("axis", "moves"), [
+    (("C1", "O1"), ["C2", *METHYL]),     # the parent and its H turn together
+    (("O1", "C2"), METHYL),              # a methyl rotor: the parent is on the axis
+])
+def test_a_torsion_that_keeps_the_riding_length_builds(axis, moves):
+    """The positive arm: turned 120°, each C2–H stays at the X-ray CH3 length
+    (0.96 Å) while the H itself moves, whether C2 turns with its H or sits on
+    the axis the H turn about (a turn about a line through a point keeps every
+    distance to that point)."""
+    body = set_riding_lengths(
+        _ether({"name": "t", "axis": axis, "moves": moves}, riding=[]),
+        dict.fromkeys(METHYL, "CH3"), "xray")
+    assert body.riding == METHYL
+    turned = RigidBody.model_validate({**body.model_dump(), "torsions": [
+        {"name": "t", "axis": axis, "moves": moves, "angle": 120.0}]})
+    before, after = _cart(body), _cart(turned)
+    for h in METHYL:
+        assert np.linalg.norm(after[h] - after["C2"]) == pytest.approx(0.96, abs=1e-12)
+        assert np.linalg.norm(after[h] - before[h]) > 0.5
+
+
+def test_a_body_whose_every_atom_rides_is_refused():
+    """No atom is left to be a parent, so no H can ride: ``set_riding_lengths``
+    refuses to build such a body, and the schema refuses to hold one."""
+    with pytest.raises(ValueError, match="every atom rides"):
+        _ether(riding=ETHER)
+
+
+# ------------------------------------------------------ a joint fit (WP-2332)
+MO = Instrument.debye_scherrer(wavelength=0.7107)
+MO.profile.w.value = 8e-3
+
+
+def _synthesize_on(structure: Structure, ins: Instrument, tt: np.ndarray,
+                   seed: int) -> PatternData:
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(structure, ins, blank, mode="rietveld")
+    table = ParameterTable(structure, ins)
+    y = model.evaluate(table.decode(table.x0())) + 30.0
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+
+
+def _two_radiations(structure: Structure) -> list[PatternData]:
+    """The body seen by Cu Kα1 and by Mo Kα1, over ranges reaching about the
+    same d (0.92 and 0.87 Å)."""
+    return [_synthesize_on(structure, INS, np.arange(8.0, 70.0, 0.02), 3),
+            _synthesize_on(structure, MO, np.arange(4.0, 33.0, 0.01), 4)]
+
+
+def _body_anchors_agree(mtable) -> bool:
+    """Every pattern's table holds each body's anchor (its stored rotation,
+    the record a turn composes into, and the DOF axes) bit for bit as
+    pattern 0's does.  A shared rotation column decodes through each table's
+    own anchor, so an anchor that drifted in one table would put the body's
+    atoms somewhere else in that pattern with no column to say so."""
+    first = [(b.q0, b.r0, b.axes) for _, _, b in mtable.tables[0]._bodies]
+    return all(
+        len(first) == len(t._bodies)
+        and all(np.array_equal(x, y) for anchor, (_, _, b) in zip(first, t._bodies)
+                for x, y in zip(anchor, (b.q0, b.r0, b.axes), strict=True))
+        for t in mtable.tables[1:])
+
+
+def test_a_body_in_a_joint_fit_reaches_its_answer_and_the_tables_agree():
+    """C₆Br seen at two wavelengths, started 3° off with the origin 0.02 off:
+    the joint fit brings the orientation back within 0.1° with each increment
+    component within 3σ of the truth, every pattern's structure holds the
+    same body, and every table the same anchor.  Nothing tested a body in a
+    joint fit to an answer before WP-2332."""
+    from rietx.joint import JointRefinement
+
+    data = _two_radiations(body_structure(Q_TRUE))
+    joint = JointRefinement(body_structure(_turned(Q_TRUE, 3.0), origin=(0.33, 0.41, 0.26)),
+                            [INS, MO])
+    result = joint.fit(data, plan=RefinementPlan(stages=[
+        Stage("body", BODY_GLOBS, max_iter=200)]), telemetry=False)
+    assert result.status == "converged"
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_pattern{h}")
+    bodies = [s.phases[0].rigid_bodies[0] for s in joint.fitted_structures]
+    assert bodies[0].model_dump() == bodies[1].model_dump()
+    err = _angle_deg(bodies[0].orientation, Q_TRUE)
+    assert err < 0.1, f"orientation {err:.4f}° off"
+    rf = np.asarray(rotation.matrix_from_quaternion(np.asarray(bodies[0].orientation)))
+    rt = np.asarray(rotation.matrix_from_quaternion(Q_TRUE))
+    w_true = np.asarray(rotation.vector_from_matrix(rt @ rf.T))
+    for k in range(3):
+        par = result.parameter(f"{ROT}.{k}")
+        assert par.value == 0.0
+        assert par.stderr is not None and par.stderr > 0
+        assert abs(w_true[k]) < 3 * par.stderr, (k, w_true[k], par.stderr)
+    assert "RIGID_BODY_UNSUPPORTED" not in {d.code for d in result.diagnostics}
+    assert _body_anchors_agree(joint.mtable)
+    # positive arm: the check sees one table's anchor turned by 1e-9 rad
+    _, _, body = joint.mtable.tables[1]._bodies[0]
+    body.r0 = np.asarray(rotation.matrix_from_vector(np.array([1e-9, 0.0, 0.0]))) @ body.r0
+    assert not _body_anchors_agree(joint.mtable)
+
+
+def test_a_joint_fit_names_a_body_dof_the_patterns_cannot_see():
+    """``RIGID_BODY_UNSUPPORTED`` on the joint path (#1988): the blind body,
+    seen at two wavelengths, gets the single fit's finding once, at the top
+    level, naming the two rotation DOFs and the joint fit's own ``hold``."""
+    from rietx.joint import JointRefinement
+
+    s = _blind_body()
+    joint = JointRefinement(_blind_start(s), [INS, MO])
+    result = joint.fit(_two_radiations(s), plan=RefinementPlan(stages=[
+        Stage("body", BODY_GLOBS)]), telemetry=False)
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_blind_pattern{h}")
+    found = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
+    assert len(found) == 1
+    assert found[0].where == [f"{ROT}.0", f"{ROT}.1"]
+    assert "JointRefinement.hold" in found[0].suggestion
+    assert not any(d.code == "RIGID_BODY_UNSUPPORTED"
+                   for h in range(2) for d in result.patterns[h].diagnostics)
+    assert result.parameter("phases.0.rigid_bodies.0.origin.dof.0").stderr is not None
+
+
+def test_a_per_pattern_body_turn_is_named_and_held_in_its_own_pattern():
+    """A turn declared per pattern: one direction of pattern 1's measured
+    nothing, so the finding names ``pattern.1.…`` and nothing of pattern 0.
+    Holding that one direction would leave two of three free, so the
+    suggestion names the whole turn, and names pattern 1's alone, since a
+    bare glob would hold pattern 0's turn too, which its data measure."""
+    import rietx as rx
+    from rietx.joint import JointRefinement, _rigid_body_once
+
+    joint = JointRefinement(body_structure(Q_TRUE), [INS, MO],
+                            declare=rx.Declaration(per_pattern=[f"{ROT}.*"]))
+    mt = joint.mtable
+    mt.set_vary(BODY_GLOBS, True)
+    per_esds = [dict.fromkeys(t.free_paths, 1e-3) for t in mt.tables]
+    del per_esds[1][f"{ROT}.0"]
+    (found,) = _rigid_body_once(mt, per_esds)
+    assert found.where == [f"pattern.1.{ROT}.0"]
+    assert found.message.endswith("(pattern 1)")
+    assert f"(pattern.1.{ROT}.*) with JointRefinement.hold" in found.suggestion
+
+
+def test_a_joint_fit_holds_and_ties_a_body_turn():
+    """The joint fit's ``hold`` and ``tie_equal`` (WP-2103) on a body's
+    rotation: held, the body keeps its starting orientation and the plan
+    reports the blocked glob; tied, the turn it takes has three equal
+    components along the body's DOF axes."""
+    from rietx.joint import JointRefinement
+
+    data = _two_radiations(body_structure(Q_TRUE))
+    plan = RefinementPlan(stages=[Stage("body", BODY_GLOBS, max_iter=200)])
+    start = body_structure(_turned(Q_TRUE, 3.0), origin=(0.33, 0.41, 0.26))
+    q_start = start.phases[0].rigid_bodies[0].orientation
+    held = JointRefinement(start, [INS, MO])
+    held.hold(f"{ROT}.*")
+    result = held.fit(data, plan=plan, telemetry=False)
+    assert result.status == "converged"
+    assert "HOLD_BLOCKED_PLAN" in {d.code for d in result.diagnostics}
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_held_pattern{h}")
+    for s in held.fitted_structures:
+        assert s.phases[0].rigid_bodies[0].orientation == q_start
+        assert s.phases[0].rigid_bodies[0].origin.x.value != 0.33
+    tied = JointRefinement(start, [INS, MO])
+    tied.tie_equal(f"{ROT}.*")
+    result = tied.fit(data, plan=plan, telemetry=False)
+    assert result.status == "converged"
+    for h in range(2):
+        _save_fit_png(result.for_pattern(h), f"rigid_body_joint_tied_pattern{h}")
+    q = tied.fitted_structures[0].phases[0].rigid_bodies[0].orientation
+    rs = np.asarray(rotation.matrix_from_quaternion(np.asarray(q_start)))
+    rf = np.asarray(rotation.matrix_from_quaternion(np.asarray(q)))
+    _, _, body = tied.mtable.tables[0]._bodies[0]
+    w = body.axes @ np.asarray(rotation.vector_from_matrix(rf @ rs.T))
+    assert abs(w[0]) > 1e-3
+    np.testing.assert_allclose(w, w[0], rtol=1e-9)
+
+
+@pytest.mark.parametrize(("verb", "args"), [
+    ("check_rigid_bodies", ([],)), ("check_rigid_bodies", ()), ("geometry", ())])
+def test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name(verb, args):
+    """``check_rigid_bodies`` and ``geometry`` are the single fit's; on the
+    joint class each raises before any work, naming the single-pattern
+    route, rather than an ``AttributeError`` that says nothing of joint fits."""
+    from rietx.joint import JointRefinement
+
+    joint = JointRefinement(body_structure(Q_TRUE), [INS, MO])
+    with pytest.raises(NotImplementedError,
+                       match=rf"JointRefinement has no {verb}: .* call its {verb}\("):
+        getattr(joint, verb)(*args)

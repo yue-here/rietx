@@ -32,7 +32,6 @@ from rietx.model.forward import (
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.least_squares import _cancel_check
 from rietx.params.vector import ParameterTable
-from rietx.refine import PAWLEY_SEED_CYCLES
 from rietx.schemas.plan import CLOSING_WINDOW_TOL, StageSpec
 from rietx.sequential import _collapse
 from rietx.strategy.staged import Stage, resolve_plan
@@ -442,39 +441,14 @@ def test_the_stage_records_each_partition_it_ran(settled):
     assert first.lebail_cycles_run[0] > settled[1].stages[-1].lebail_cycles_run[-1]
 
 
-def test_a_rietveld_stage_ran_no_partition_and_a_pawley_seed_ran_one(pattern):
+def test_neither_a_rietveld_nor_a_pawley_stage_runs_a_partition(pattern):
+    """A Pawley fit starts its intensities flat and solves them, so no stage of
+    it partitions (WP-2062 removed the Le Bail seed)."""
     plan = rx.RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"])])
-    rietveld = _refinement(pattern).fit(pattern, plan=plan, telemetry=False)
-    assert all(s.lebail_cycles_run == [] for s in rietveld.stages)
-    pawley = _refinement(pattern).fit(pattern, mode="pawley", plan=plan, telemetry=False)
-    assert [s.lebail_cycles_run for s in pawley.stages][0] == [PAWLEY_SEED_CYCLES]
-    assert all(s.lebail_cycles_run == [] for s in pawley.stages[1:])
-    assert all(s.lebail_settled is None for s in rietveld.stages + pawley.stages)
-
-
-def test_a_pawley_stage_may_ask_for_fewer_seed_cycles_than_the_ceiling(pattern):
-    plan = rx.RefinementPlan(stages=[Stage("bkg", ["instrument.background.*"],
-                                           lebail_cycles=0)])
-    result = _refinement(pattern).fit(pattern, mode="pawley", plan=plan, telemetry=False)
-    assert result.stages[0].lebail_cycles_run == [0]
-
-
-def test_the_pawley_answer_does_not_read_its_seed_count(pattern, monkeypatch):
-    """Why the seed stays at three cycles: the joint solve refines the intensities
-    anyway, so a longer seed costs a validation fit and buys nothing."""
-    plan = resolve_plan("profile_only", "pawley")
-    ref = _refinement(pattern)
-    three = ref.fit(pattern, mode="pawley", plan=plan, telemetry=False)
-    intensities = ref._model.phases[0].hkl_intensity
-    monkeypatch.setattr(sys.modules["rietx.refine"], "PAWLEY_SEED_CYCLES", 300)
-    ref = _refinement(pattern)
-    settled = ref.fit(pattern, mode="pawley", plan=plan, telemetry=False)
-    assert settled.stages[0].lebail_cycles_run == [300]
-    assert np.abs(ref._model.phases[0].hkl_intensity - intensities).max() <= 1e-6 * intensities.max()
-    rows = {p.path: p for p in settled.parameters}
-    for row in three.parameters:
-        if row.stderr_uncorrected:
-            assert abs(row.value - rows[row.path].value) <= 0.1 * row.stderr_uncorrected, row.path
+    for mode in ("rietveld", "pawley"):
+        result = _refinement(pattern).fit(pattern, mode=mode, plan=plan, telemetry=False)
+        assert all(s.lebail_cycles_run == [] for s in result.stages), mode
+        assert all(s.lebail_settled is None for s in result.stages), mode
 
 
 def test_a_cap_that_cut_the_last_partition_short_says_so(pattern):
@@ -679,3 +653,39 @@ def test_the_answer_does_not_read_the_tolerance(family):
     for path, (value, esd) in shipped.items():
         if ".background." not in path and esd:
             assert abs(value - tight[path][0]) <= 0.1 * esd, path
+
+
+#: the bench case's runaway guard (WP-2316): its dearest partition and the fit's
+#: total, about ten times what Newton ran when the guard was written (149 and
+#: 305 on darwin/arm64, 2026-12-09) and well under what plain cycles ran before
+#: WP-2316's angle 5 (5 657 and 22 910).  Counts, never seconds, since a clock
+#: in a test is a load sensor (tests/CLAUDE.md § Budgets in tests).
+#: *(Chosen: WP-2316, 2026-12-09 — about 10× Newton's counts over a tighter
+#: margin that compiled-off or Linux runs could cross)*
+BENCH_PARTITION_CYCLES = 1_500
+BENCH_FIT_CYCLES = 3_000
+
+
+@pytest.mark.slow
+def test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles():
+    """``bigcell-lebail`` from ``examples/bench_refinement.py``: 886 reflections
+    at 2θ ≤ 90°, where plain cycles ran up to 5 657 in one partition and
+    22 910 in the fit.  A partition that falls back to cycles, or a Newton stop
+    that is never met, runs past these bounds long before the 25 000 cap
+    reports it."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "examples" / "bench_refinement.py"
+    spec = importlib.util.spec_from_file_location("bench_refinement", path)
+    bench = importlib.util.module_from_spec(spec)
+    sys.modules["bench_refinement"] = bench
+    spec.loader.exec_module(bench)
+    setup = {case.key: case for case in bench.CASES}["bigcell-lebail"].build()
+    ref = rx.Refinement(setup.structure, setup.instrument, history=False)
+    result = ref.fit(setup.data, mode="lebail", plan=setup.plan,
+                     two_theta_limits=setup.limits, telemetry=False)
+    _plot(result, "lebail_cycles_bigcell.png")
+    runs = [n for stage in result.stages for n in stage.lebail_cycles_run]
+    assert all(stage.lebail_settled for stage in result.stages), runs
+    assert max(runs) <= BENCH_PARTITION_CYCLES, runs
+    assert sum(runs) <= BENCH_FIT_CYCLES, runs

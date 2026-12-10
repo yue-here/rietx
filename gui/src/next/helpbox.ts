@@ -131,9 +131,22 @@ export const HISTORY_HELP: HelpBoxEntry = {
   items: [
     "Compare overlays that fit on the pattern. Press it again to take it off.",
     "Restore loads its values as pending edits. Nothing changes until Apply.",
-    "Right-click a row to make it current, branch from it, name it or write a note on it.",
+    "Click a row to read its details at the right: the call that made it, how it ended, its note and its diagnostics.",
+    "Right-click a row to compare its values with the current state, make it current, branch from it, name it or write a note on it.",
   ],
   anchor: "history",
+};
+
+/** What the Report tab's `?` box says (WP-2247). */
+export const REPORT_HELP: HelpBoxEntry = {
+  title: "Report",
+  lead: "What the last fit leaves unexplained, and what might explain it.",
+  items: [
+    "The count in the status bar is the fit's errors and warnings. It opens this tab.",
+    "Apply runs one stage for a suggestion. Undo puts the project back where it stood.",
+    "Click a region or a peak to frame it on the pattern.",
+  ],
+  anchor: "report",
 };
 
 /** What a workflow's `?` box says, at the right of its step strip (WP-2240):
@@ -153,7 +166,7 @@ export const WORKFLOW_HELP: Partial<Record<WorkflowId, HelpBoxEntry>> = {
     title: "Series",
     lead: "Refine many patterns in turn, each starting from its neighbour's result: a temperature ramp, an in-situ run.",
     items: [
-      "Patterns: the files in series order and how to walk them. Type each pattern's value of the series axis; Sort by puts them in that order.",
+      "Patterns: the files in series order and how to walk them. Type each pattern's value of the series axis; Sort by puts them in that order. Untick a group under Refined in each pattern to hold it on every pattern at the value the series starts from; the rest refine as the plan frees them.",
       "Run: each fit as it lands. Stop keeps the patterns already fitted.",
     ],
     anchor: "series",

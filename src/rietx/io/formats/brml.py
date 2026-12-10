@@ -74,8 +74,8 @@ from .base import (
     check_axis,
     decode,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_from_scaled,
 )
 from .rasx import MAX_MEMBER_BYTES, MEMBER_READ_ERRORS, ZIP_MAGIC
@@ -404,7 +404,8 @@ def read_brml(path: str | Path, *, scan: int | None = None,
     p = Path(path)
     with _archive(p) as zip_archive:
         members = _scan_members(zip_archive, p)
-        multiscan_default(len(members), scan, path=p, diagnostics=diagnostics)
+        require_scan(len(members), scan, path=p,
+                     scans=lambda: list_brml_scans(p))
 
         index = 0 if scan is None else scan
         if not 0 <= index < len(members):

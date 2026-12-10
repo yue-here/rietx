@@ -25,12 +25,15 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "rietx" / "viz" / "static"
+#: The GUI's own copy, which the rebuilt Pattern graph at `/next` draws with.
+NEXT = Path(__file__).resolve().parents[1] / "gui" / "src" / "next" / "rxplot.mjs"
 HARNESS = Path(__file__).with_name("rxplot_page.html")
 
 #: What the harness fetches, from where, as what.
 FILES = {
     "/index.html": (HARNESS, "text/html; charset=utf-8"),
     "/rxplot.mjs": (STATIC / "rxplot.mjs", "text/javascript; charset=utf-8"),
+    "/next/rxplot.mjs": (NEXT, "text/javascript; charset=utf-8"),
     "/uPlot.iife.min.js": (STATIC / "uPlot.iife.min.js", "text/javascript; charset=utf-8"),
     "/uPlot.min.css": (STATIC / "uPlot.min.css", "text/css; charset=utf-8"),
     "/svgcanvas.esm.js": (STATIC / "svgcanvas.esm.js", "text/javascript; charset=utf-8"),
@@ -623,6 +626,30 @@ def test_a_trajectory_drawn_by_its_backward_chain_alone_keeps_its_labels(page):
           backward: [1.0, 1.1, 1.2] })""")
     _frames(page)
     assert any(_labels(page, "traj"))
+
+
+def test_the_gui_copys_sqrt_axis_labels_its_foot_0(page):
+    """WP-2245 question 2, ruled 2026-12-01: the foot of a √ axis is labelled 0,
+    as every program read labels it. The GUI's copy took 1, 2 and 5 times each
+    power of ten from 1 up, so a pattern reaching 10⁵ counts read "500, 1" at its
+    foot, the 1 a value the eye cannot tell from zero. A log axis keeps 1."""
+    labels = {}
+    for scale in ("sqrt", "log"):
+        page.evaluate("""async (scale) => {
+            const nx = await import('/next/rxplot.mjs');
+            G.destroy();
+            const y = Array.from(X, (x) => 1e5 * Math.exp(-((x - 30) ** 2)) + (scale === 'log' ? 1 : 0));
+            window.G = nx.panes(uPlot, document.getElementById('host'), { x: X, panes: [
+                { key: 'main', height: 400, y: scale, xLabels: true,
+                  series: [{ stroke: () => '#000000', width: 1 }], data: [y] }] });
+        }""", scale)
+        _frames(page)
+        labels[scale] = page.evaluate("""() => { const a = G.panes.main.axes[1];
+            return a._splits.map((v, i) => [v, a._values[i]]).filter(([, t]) => t !== ''); }""")
+    sqrt = labels["sqrt"]
+    assert sqrt[0] == [0, "0"], sqrt
+    assert len(sqrt) >= 4 and all(v != 1 for v, _ in sqrt), sqrt
+    assert labels["log"][0][1] == "1", labels["log"]
 
 
 # ---------------------------------------------------------------- the trajectory

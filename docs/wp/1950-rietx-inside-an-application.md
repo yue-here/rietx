@@ -76,6 +76,14 @@ records under the working directory's `.rietx/runs`, as WP-1403 chose.
 #893 brought no evidence WP-1403 had not weighed, and the three switches
 cover an embedder. This WP adds a process-wide root and changes no default.
 
+**Ruled 2026-12-05 (Yue), on PR #1644's three public names**, verbatim: "post
+any drafts, accept any clear calls". The shift lead brought the names to him as
+a clear call, because a public API name with no standard term is his to rule.
+The environment variable `RIETX_RUNS_DIR`, `rietx.runs.set_root` and
+`rietx.runs.configured_root` stay as the PR wrote them. They mirror
+`runs.set_enabled`, `RIETX_TELEMETRY` and `RIETX_STATE_DIR`, and they follow
+the `<APP>_<THING>_DIR` pattern of `PIP_CACHE_DIR` and `JUPYTER_RUNTIME_DIR`.
+
 **Prior art.** PyInstaller's documented way for a library to ship its own
 hook is the `pyinstaller40` entry point: `hook-dirs =
 "rietx.__pyinstaller:get_hook_dirs"`, returning absolute paths. A hook uses
@@ -84,6 +92,17 @@ hook is the `pyinstaller40` entry point: `hook-dirs =
 `pyinstaller-hooks-contrib` is the other route and needs a PR elsewhere.
 
 ### Inherited
+
+- **2026-12-07, from the issue triage (issue #1651, the follow-up PR #1644 files).**
+  Checked against the tree at `cbd3f05d1`: PR #1644 (the shipped PyInstaller hook through
+  the `pyinstaller40` entry point) is open and unmerged; `pyproject.toml` declares no such
+  entry point and `tests/test_pyinstaller_hook.py` does not exist on `main`. The issue asks
+  for this WP's task "verify it with a real freeze of a one-fit script in CI", which the PR
+  verified once by hand on macOS arm64 only: a CI or nightly job that installs the built
+  wheel and PyInstaller, freezes `one_fit.py`, runs it from an empty working directory with
+  `RIETX_RUNS_DIR` set, and asserts the compiled kernels loaded, the provenance version
+  equals the installed metadata and exactly one run directory exists under the root; the
+  same on Windows. It stays this WP's task, or a follow-up WP's, when #1644 merges.
 
 - **From WP-1966 (2026-10-14): a second host where run records are useless.**
   The JupyterLite site's install cell sets `RIETX_TELEMETRY=0` before rietx

@@ -1,9 +1,9 @@
 # WP-2318 — a time-of-flight bank refines its absorption factor
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-08 — built by the reporter on his fork (`feat/tof-absorption-factor`); his PR waits on #2018; no runner builds it
 Track: The specimen is not an angle, and the neutron follow-through
-Depends on: #1548
-Priority: P3 2026-11-27 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); down a rung until PR #1548 merges
+Depends on: #1548 (merged 2026-12-01, `bf76c1009`)
+Priority: P2 2026-12-08 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); the work is the reporter's PR to review once #2018 lands, never a runner's build
 
 ## Goal
 
@@ -16,10 +16,11 @@ function. It is off by default, and a constant-wavelength fit refuses it.
 Issue #1867 (mustachefeeling) proposes it and carries a WP draft. The reporter
 is building it on `feat/tof-absorption-factor`, a branch of their fork cut from
 PR #1548's head, and opens the PR only after #1548 merges (their comment,
-2026-11-27). The bank itself (`model/forward_tof.py`) arrives with #1548 and is
-not on `main` yet.
+2026-11-27). The bank itself (`model/forward_tof.py`) arrived on `main` with
+#1548, merged 2026-12-01 as `bf76c1009`.
 
-**Today, at #1548's head `78c27cf36`.**
+**On `main` since #1548** (written at its head `78c27cf36`; each statement
+below re-checked at the merge `bf76c1009` on 2026-12-01).
 
 - `forward_tof._absorption_terms` returns `(a, b)` with µR(λ) = a·λ + b from the
   composition and `geometry.capillary_radius_mm`, frozen at stage compile.
@@ -83,6 +84,14 @@ range diagnostic says about it is new judgement. No default and no automatic
 action. No independent measurement of µR on a bank dataset is held, so the topic
 ships **not yet validated**.
 
+### Inherited
+
+- **2026-12-01, from PR #1548's reviews (round 5 item 1).**
+  `Instrument.tof_neutron_bank(mu_r=…)` accepts a value that every fit then
+  refuses at compile. Checked at `bf76c1009`: `mu_r=0.3` constructs. Refusing
+  it at construction says so earlier, and the refusal can name this WP's new
+  field. It belongs with Task 1's refusals, in the same PR.
+
 ## Non-goals
 
 - GSAS's Lobanov and alte da Veiga cylinder fit.
@@ -135,6 +144,41 @@ same bank without the factor shows the long-d misfit, and both misuses raise.
 
 ## Handover log
 
+- **2026-12-08 (second)** — the entry below reached `main` by the rulings PR, docs-only.
+  Settled by Claude under the root CLAUDE.md's rule that a contributor's fork branch is
+  invisible to `wp_claim.py`, so only an edit on `main` stops the next runner from building
+  a finished WP (one was sent on 2026-12-08). Checked blind by the `decision-check` agent,
+  which agreed (a lean). The alternative was to let the branch ride until the reporter's PR
+  opens. Status and Priority now say the work is his.
+
+- **2026-12-08** — a ghostshift runner was sent to build this WP and stopped
+  before writing code, because the reporter has already built it. Checked at
+  `main` `be05e4760`. The fork branch `mustachefeeling/rietx:feat/tof-absorption-factor`
+  holds five commits on top of #1548's pre-merge head (last `725c3a4f1`,
+  2026-11-29). They cover every task here: the field, its Jacobian, the report
+  and its negative-value wording, help, audit, `capabilities()`, the theory
+  section, the skill rows, a GUI print format, a 449-line
+  `tests/test_tof_absorption_factor.py`, the freed-spectrum pin, and a TOPAS v6
+  cross-code record under `tests/data/tof/topas_absorption_factor/`. On #1867
+  (2026-11-29) the reporter wrote that the PR comes after the WP is filed. The
+  2026-11-27 ruling allows one time-of-flight PR open at a time, and T-5 (#2018)
+  is open, so the PR waits on it. A second build here would duplicate that
+  branch. Two items are open on the thread and unanswered. (1) The reporter asks
+  whether the `SPECIMEN_ABSORPTION_TOF` line should name the incident-spectrum
+  coefficients freed beside the factor, since pairwise correlations cannot show
+  why its esd grew (8.8e-4 freed against 6.5e-6 held). That is a reader-output
+  change and a ToF design call. (2) Their dataset's net factor comes from a
+  vanadium can around the specimen and a bare vanadium rod, so they read A_B as
+  a net factor of the histogram. Next: no runner takes this WP. Review the
+  reporter's PR when it opens, after #2018.
+- **2026-12-01** — PR #1548 merged (`bf76c1009`), so the bank this WP extends
+  is on `main` and nothing blocks the work. Priority back up to P2, the rung
+  the rubric gives it; it went down a rung on 2026-11-27 only to wait for
+  #1548. Context's statements about the code, written at #1548's head, hold at
+  the merge: `_absorption_terms`, `CompiledTOFModel.absorption`, the refusal of
+  a scalar `mu_r` and `mu_t` at compile, and the two report codes. Next: the
+  reporter's PR, in the order they choose against T-5, after the size-unit PR
+  ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md)).
 - **2026-11-27** — created, from the 2026-11-27 issue triage (issue #1867). A
   bank fit has no way yet to refine an absorption trend in wavelength, and this
   file schedules one after PR #1548. Checked against the tree at `172ce1c97` and

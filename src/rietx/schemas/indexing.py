@@ -43,7 +43,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.12"
+INDEXING_THRESHOLDS_VERSION = "1.13"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -407,7 +407,7 @@ SMITH_VOLUME_C1, SMITH_VOLUME_C2 = 0.6, 0.0052
 #: by the first :data:`~rietx.indexing.engines.DEFAULT_SEARCH_LINES` lines and
 #: may leave ``n_unindexed`` of *those* unexplained, so a cell can pass the
 #: search having said nothing at all about lines 21 onwards — the first of the
-#: three blind spots Le Bail validation exists for.  This bar is what makes the
+#: three blind spots the Pawley validation exists for.  This bar is what makes the
 #: whole list count.
 #:
 #: 0.9 rather than a count derived from ``n_unindexed``, and the difference is
@@ -454,7 +454,7 @@ Confidence = Literal["high", "medium", "low"]
 #: (Mighell & Santoro 1975); the partner carries the reflections that would
 #: break the tie.  ``fom_panel_disagrees`` — the panel's members put different
 #: candidates first, so at least one blind spot is active.  ``not_validated`` —
-#: this candidate has no Le Bail fit behind it, either because no pattern was
+#: this candidate has no validation fit behind it, either because no pattern was
 #: supplied at all (``IndexingResult.validated`` is then False) or because the
 #: run's ceiling expired part-way down the shortlist, which
 #: ``INDEX_BUDGET_EXHAUSTED`` counts: the run-level flag and this caveat are
@@ -462,7 +462,7 @@ Confidence = Literal["high", "medium", "low"]
 #: screen found reflections this lattice predicts, that no extinction could
 #: remove, inside de Wolff's window (the first twenty lines), where the
 #: pattern has nothing above the picker's background envelope
-#: (``LeBailValidation.predicted_but_absent_uncancellable_in_window``).
+#: (``PawleyValidation.predicted_but_absent_uncancellable_in_window``).
 #: **Capping** since thresholds 1.12: a true cell's weak general reflections
 #: below detection read absent too (corundum 5 over the full range, 0 in the
 #: window), so the count keeps ``high`` out of reach and the pairwise
@@ -479,8 +479,19 @@ Confidence = Literal["high", "medium", "low"]
 #: *assumed* systematic (``INDEX_SHIFT_ALLOWANCE``), and a cell found inside a
 #: widened window absorbs the shift.  ``bravais_ambiguous`` — the lattice
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
-#: ``volume_unphysical`` — outside the volume the data can support.
-#: ``validation_failed`` — the Le Bail fit raised or diverged, which is evidence
+#: ``volume_too_small`` — the volume is below
+#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
+#: by default.  ``volume_too_large`` — the volume is over
+#: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
+#: estimate, so the cell predicts many more lines than the pattern shows down
+#: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
+#: a record written before reads the side its volume names
+#: (:func:`_split_legacy_volume_caveat`).  **Both cap** since Yue's ruling of
+#: 2026-12-03 (WP-2249): a fixed bound cannot call a true cell wrong.  The
+#: one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, and Smith's
+#: estimate is 1.40·p times a true cell's volume (p the share of its lines
+#: picked), so a true cell clears the slack whenever p is under about 0.48.
+#: ``validation_failed`` — the validation fit raised or diverged, which is evidence
 #: about the candidate and is kept distinct from ``not_validated`` (no fit was
 #: attempted): absence of a test and a failed test are not the same statement.
 #: ``supercell_refuted`` — another reported candidate is a sublattice of this
@@ -506,7 +517,8 @@ IndexCaveat = Literal[
     "search_incomplete",
     "shift_allowance_assumed",
     "bravais_ambiguous",
-    "volume_unphysical",
+    "volume_too_small",
+    "volume_too_large",
     "supercell_refuted",
 ]
 #: Caveats that **refute** a candidate rather than merely qualifying it: each is
@@ -517,8 +529,69 @@ IndexCaveat = Literal[
 #: a chain of conditions.
 INDEX_REFUTING_CAVEATS: frozenset[str] = frozenset({
     "geometric_ambiguity", "fom_panel_disagrees",
-    "indexed_fraction_low", "volume_unphysical", "validation_failed",
-    "supercell_refuted"})
+    "indexed_fraction_low", "validation_failed", "supercell_refuted"})
+
+
+#: The caveat both volume tests wrote before thresholds 1.13 split it.
+_LEGACY_VOLUME_CAVEAT = "volume_unphysical"
+
+
+def _split_legacy_volume_caveat(names: list, volume) -> list:
+    """A record's caveat list with the pre-1.13 ``volume_unphysical`` read as
+    the side its own volume names.
+
+    The old caveat fired when the volume was under
+    :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME` or over the slack times
+    Smith's estimate, so a volume under the floor is the small side and any
+    other the large side.  A record whose volume was under the floor and over
+    the slack at once (an envelope below 10 Å³) reads the small side alone,
+    since a record does not carry its envelope.  ``names`` holds strings or, in
+    :class:`CandidateEvidence`, ``{"name": …}`` dicts.
+    """
+    from ..indexing.engines import DEFAULT_MIN_VOLUME
+
+    side = ("volume_too_small"
+            if volume is not None and float(volume) < DEFAULT_MIN_VOLUME
+            else "volume_too_large")
+    out = []
+    for item in names:
+        if item == _LEGACY_VOLUME_CAVEAT:
+            item = side
+        elif (isinstance(item, dict)
+              and item.get("name") == _LEGACY_VOLUME_CAVEAT):
+            item = {**item, "name": side}
+        out.append(item)
+    return out
+
+
+def _migrate_volume_caveat(data, field: str):
+    """The ``mode="before"`` body both caveat-carrying models share."""
+    if isinstance(data, dict) and isinstance(data.get(field), list):
+        names = data[field]
+        if any(n == _LEGACY_VOLUME_CAVEAT
+               or (isinstance(n, dict) and n.get("name") == _LEGACY_VOLUME_CAVEAT)
+               for n in names):
+            data = {**data,
+                    field: _split_legacy_volume_caveat(names, data.get("volume"))}
+    return data
+
+
+def _migrate_pawley_names(data, renames: dict[str, str]):
+    """Read a record's pre-WP-2062 key under its Pawley name (schema 0.63).
+
+    The cell check's fields were named for Le Bail until WP-2062 renamed them
+    for the Pawley fit they have held since WP-2011.  As every renamed
+    field's migration does (``RefinementResult._migrate_v1_2_n_background_peaks``,
+    ``results._fold_renamed``), an explicit new-name value wins, the legacy key
+    being a leftover then.
+    """
+    if not isinstance(data, dict) or not any(old in data for old in renames):
+        return data
+    data = dict(data)
+    for old, new in renames.items():
+        if old in data:
+            data.setdefault(new, data.pop(old))
+    return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives
 #: bare positions from a publication or another program.  A typical
@@ -1107,15 +1180,21 @@ class BravaisOpinion(Base):
     reduced_cell: tuple[float, float, float, float, float, float] = (0.0,) * 6
 
 
-#: how a summary line names :attr:`LeBailValidation.mode`
+#: how a summary line names :attr:`PawleyValidation.mode`
 _MODE_NAMES = {"lebail": "Le Bail", "pawley": "Pawley"}
 
+#: the fits a cell check can run: :attr:`PawleyValidation.mode`'s vocabulary
+#: and ``validate_by_pawley``'s ``mode=`` choices, so the two cannot drift
+ValidationMode = Literal["lebail", "pawley"]
 
-class LeBailValidation(Base):
+
+class PawleyValidation(Base):
     """A candidate cell tested against the **whole pattern** by a structure-free fit.
 
-    The fit is Pawley since WP-2011 and was Le Bail before it; :attr:`mode`
-    says which, and the class keeps its name.
+    The fit is Pawley since WP-2011 and was Le Bail before it, and
+    :func:`~rietx.indexing.workflow.validate_by_pawley` still runs Le Bail when
+    asked; :attr:`mode` says which ran.  The class was ``LeBailValidation``
+    until WP-2062 named it for the fit it runs.
 
     Why this is mandatory rather than optional: the figure-of-merit panel is
     computed on ≤20 lines and is structurally blind to three things the whole
@@ -1126,7 +1205,7 @@ class LeBailValidation(Base):
     Layer 0's strong-negative-residual detector sees it directly, and
     :attr:`predicted_but_absent` is that count.
 
-    ``rwp`` is the figure the literature calls **lebail_rwp**.  It is
+    ``rwp`` is the figure the indexing literature reports as the Le Bail Rwp.  It is
     deliberately *not* a member of the ranking panel: the panel ranks every
     candidate and this costs a refinement, so it is computed for the shortlist
     only and used to *validate* rather than to order.  Reading it as a rank would
@@ -1149,8 +1228,10 @@ class LeBailValidation(Base):
     #: quiet in the peak-list model) and with nothing above the picker's
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
-    #: the fit's own background (``absent_source``).
-    predicted_but_absent: int = 0
+    #: the fit's own background (``absent_source``).  ``None`` when the check
+    #: did not run (``status="failed"``), since a count of 0 reads as "none
+    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
     predicted_but_absent_uncancellable: int | None = None
@@ -1182,21 +1263,43 @@ class LeBailValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``
-    unmatched_observed: int = 0
-    #: ° 2θ of each, so the report is actionable rather than a count
-    predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
-    unmatched_observed_two_theta: list[float] = Field(default_factory=list)
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
+    #: did not run, as for ``predicted_but_absent``
+    unmatched_observed: int | None = None
+    #: ° 2θ of each, so the report is actionable rather than a count.
+    #: ``None`` when the check did not run; ``[]`` is a check that ran and
+    #: found none absent
+    predicted_but_absent_two_theta: list[float] | None = None
+    #: the reflection each of those is, paired with it by index (WP-2329):
+    #: the position is in the check's own frame, so a reader that wants the
+    #: line on another axis (a candidate's ticks) finds it by its hkl, never by
+    #: the nearest position.  A line the screen merged at the resolution
+    #: carries its first member.  ``None`` on a record written before schema
+    #: 0.63 and on a check that failed
+    predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
+    #: ° 2θ of each unmatched peak; ``None`` when the check did not run
+    unmatched_observed_two_theta: list[float] | None = None
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
     #: a failure rather than converted into a score
     status: str = "converged"
     n_stages: int = 0
     diagnostics: list[Diagnostic] = Field(default_factory=list)
-    #: the decomposition the fit ran.  ``validate_by_lebail`` writes
-    #: ``"pawley"`` since WP-2011 (schema 0.60).  A record written before then
-    #: carries no key and was a Le Bail fit, which is what the default reads.
-    mode: Literal["lebail", "pawley"] = "lebail"
+    #: the decomposition the fit ran.  ``validate_by_pawley`` writes
+    #: ``"pawley"`` unless asked for ``"lebail"``, and has since WP-2011 (schema
+    #: 0.60).  A record written before then carries no key and was a Le Bail
+    #: fit, which is what the default reads.
+    mode: ValidationMode = "lebail"
+
+    @model_validator(mode="after")
+    def _absent_hkl_pairs_with_its_positions(self):
+        hkl, tt = self.predicted_but_absent_hkl, self.predicted_but_absent_two_theta
+        if hkl is not None and (tt is None or len(hkl) != len(tt)):
+            raise ValueError(
+                f"predicted_but_absent_hkl has {len(hkl)} rows for "
+                f"{'no' if tt is None else len(tt)} positions in "
+                "predicted_but_absent_two_theta; they are paired by index")
+        return self
 
 
 class CellCandidate(Base):
@@ -1270,9 +1373,10 @@ class CellCandidate(Base):
     supercell_checks: list[SupercellCheck] | None = None
     #: the two independent opinions on the lattice symmetry (WP-1020's screen)
     bravais: BravaisOpinion | None = None
-    #: the whole-profile test; ``None`` means no pattern was supplied, which caps
-    #: every candidate at ``"medium"`` rather than being silently ignored
-    lebail: LeBailValidation | None = None
+    #: the Pawley validation; ``None`` means no pattern was supplied, which caps
+    #: every candidate at ``"medium"`` rather than being silently ignored.
+    #: ``lebail`` until WP-2062; a record carrying that key reads it here
+    pawley: PawleyValidation | None = None
     #: filled by the consensus gate.  Still deliberately **not** an "is correct"
     #: field: ``"high"`` means the engines agreed and nothing refuted it, which is
     #: a statement about the evidence and not about the crystal.
@@ -1280,6 +1384,14 @@ class CellCandidate(Base):
     #: every reason this candidate is not ``"high"``, from the closed
     #: :data:`IndexCaveat` vocabulary
     confidence_caveats: list[IndexCaveat] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(
+            _migrate_pawley_names(data, {"lebail": "pawley"}), "confidence_caveats")
+
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     #: formula units this cell's volume holds by Hofmann's (2002) average atomic
     #: volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
@@ -1752,12 +1864,12 @@ class IndexingControls(Base):
         "'high' confidence MEANS every engine that ran found the same "
         "lattice, so naming a subset narrows what the answer can say"))
     validate_candidates: bool = Field(True, description=(
-        "run the whole-profile Le Bail validation when a pattern is "
+        "run the Pawley validation when a pattern is "
         "available; turning it off caps every candidate at medium, so do it "
         "only to save time on a first look"))
     check_top: int | None = Field(None, ge=1, description=(
         "candidates given the expensive per-candidate checks (geometrical "
-        "ambiguity + Le Bail validation); None = the package default plus "
+        "ambiguity + Pawley validation); None = the package default plus "
         "every candidate the gate could promote, which never removes a "
         "candidate that might grade high"))
     formula: str | None = Field(None, description=(
@@ -1814,7 +1926,7 @@ class CandidateEvidence(Base):
     — the detector is backwards there — while Rwp reads 0.2545 against 0.7884.
     A reasoner given both can see the detector has failed; the gate, reading
     one number, cannot.  That is an argument for *surfacing* Rwp, never for
-    scoring on it: WP-1020 kept ``lebail_rwp`` off the ranking panel because
+    scoring on it: WP-1020 kept the fit's Rwp off the ranking panel because
     it rewards flexibility, and the retraction recorded in WP-1043 is what
     reading it as evidence cost once already.
     """
@@ -1832,6 +1944,15 @@ class CandidateEvidence(Base):
     #: every caveat with its refuting/capping kind — the field
     #: ``confidence_caveats`` withholds
     caveats: list[CaveatEvidence] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(_migrate_pawley_names(
+            data, {"lebail_status": "pawley_status", "lebail_rwp": "pawley_rwp"}),
+            "caveats")
+
     found_by: list[str] = Field(default_factory=list)
     n_indexed: int = 0
     n_lines: int = 0
@@ -1843,8 +1964,10 @@ class CandidateEvidence(Base):
     #: ``IndexingResult.validated`` (a pattern was supplied at all): under a
     #: budget the shortlist can be validated only partway down
     validated: bool = False
-    lebail_status: str | None = None
-    lebail_rwp: float | None = None
+    #: the validation fit's status and Rwp; ``lebail_status`` and
+    #: ``lebail_rwp`` until WP-2062, and a record carrying those keys reads them here
+    pawley_status: str | None = None
+    pawley_rwp: float | None = None
     predicted_but_absent: int | None = None
     unmatched_observed: int | None = None
     ambiguity_partners: int = 0
@@ -1869,13 +1992,13 @@ def candidate_evidence(index: int, c: CellCandidate) -> CandidateEvidence:
         found_by=list(c.found_by),
         n_indexed=c.n_indexed, n_lines=c.n_lines,
         fom={f.name: f.value for f in c.fom},
-        validated=c.lebail is not None,
-        lebail_status=None if c.lebail is None else c.lebail.status,
-        lebail_rwp=None if c.lebail is None else c.lebail.rwp,
-        predicted_but_absent=(None if c.lebail is None
-                              else c.lebail.predicted_but_absent),
-        unmatched_observed=(None if c.lebail is None
-                            else c.lebail.unmatched_observed),
+        validated=c.pawley is not None,
+        pawley_status=None if c.pawley is None else c.pawley.status,
+        pawley_rwp=None if c.pawley is None else c.pawley.rwp,
+        predicted_but_absent=(None if c.pawley is None
+                              else c.pawley.predicted_but_absent),
+        unmatched_observed=(None if c.pawley is None
+                            else c.pawley.unmatched_observed),
         ambiguity_partners=len(c.ambiguity))
 
 
@@ -1905,7 +2028,7 @@ class IndexingEvidence(Base):
     #: members undefined on this list, name → reason — absent for cause is a
     #: different statement from silently zero (WP-1043)
     fom_undefined: dict[str, str] = Field(default_factory=dict)
-    #: was a pattern supplied, i.e. could Le Bail validation run at all
+    #: was a pattern supplied, i.e. could the Pawley validation run at all
     validated: bool = False
 
 
@@ -1958,7 +2081,7 @@ class IndexingResult(Base):
     #: each grades ``low``
     fom_panel_disagrees: bool = False
     quality: DataQualityReport | None = None
-    #: was a pattern supplied, i.e. did Le Bail validation run at all?  ``False``
+    #: was a pattern supplied, i.e. did the Pawley validation run at all?  ``False``
     #: caps every candidate at ``"medium"`` and fires ``INDEX_NOT_VALIDATED`` —
     #: the *result* abstains rather than one field being quietly downgraded
     validated: bool = False
@@ -2028,12 +2151,19 @@ class IndexingResult(Base):
                          f"   V = {c.volume:.2f} Å³")
             lines.append(f"      found by {', '.join(c.found_by)};  indexed "
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
-                         + (f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
-                            f"{c.lebail.predicted_but_absent} of "
-                            + (f"{c.lebail.n_lines_screened} lines absent"
-                               if c.lebail.n_lines_screened is not None else
-                               f"{c.lebail.n_reflections} reflections absent")
-                            if c.lebail is not None else ""))
+                         + ("" if c.pawley is None else
+                            # a check that did not run measured no Rwp and
+                            # no absences, so it says that (WP-2329); a record
+                            # written before 0.63 carries 0 there, so the
+                            # status is read too
+                            f";  {_MODE_NAMES[c.pawley.mode]} check {c.pawley.status}"
+                            if (c.pawley.predicted_but_absent is None
+                                or c.pawley.status == "failed") else
+                            f";  {_MODE_NAMES[c.pawley.mode]} Rwp {c.pawley.rwp:.4f}, "
+                            f"{c.pawley.predicted_but_absent} of "
+                            + (f"{c.pawley.n_lines_screened} lines absent"
+                               if c.pawley.n_lines_screened is not None else
+                               f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
         lines += self._verdict_lines()
@@ -2380,7 +2510,7 @@ class ExtinctionScreen(Base):
     profile_rwp: float = float("inf")
     #: the declared facts the members were filtered by (``restrict=``)
     prior: ExtinctionPrior | None = None
-    #: Rwp of the cell-free ``profile_only`` Le Bail the screen ran first
+    #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted

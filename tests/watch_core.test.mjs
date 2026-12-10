@@ -117,7 +117,7 @@ test('a row is named by what separates it from its neighbours', () => {
   assert.equal(runLabel({...run, status: {series_label: 'cpd-1e'}}),
                'campaign');
   // a run with no meta.json still says so
-  assert.equal(runLabel({...run, legacy: true}), 'campaign · legacy');
+  assert.equal(runLabel({...run, legacy: true}), 'campaign (legacy)');
   // and a status that is absent, not merely empty, is the ordinary case for
   // a run whose writer has not reached its first stage
   assert.equal(rowName({label: 'campaign', path: '/w/x'}), 'campaign');
@@ -127,13 +127,13 @@ test('runTitle answers "which run is this one" from the record alone', () => {
   const run = {label: 'campaign', path: '/w/runs/20260916-142000-90',
                meta: {command: 'python fit_one.py candidate-3',
                       cwd: '/Users/someone/work'}};
-  assert.equal(runTitle(run), 'campaign · 20260916-142000-90\n'
+  assert.equal(runTitle(run), 'campaign\n20260916-142000-90\n'
     + 'python fit_one.py candidate-3\nin /Users/someone/work\n'
     + '/w/runs/20260916-142000-90');
   // a legacy directory has no meta.json at all, and the two facts it does
   // have are still worth a tooltip
   assert.equal(runTitle({label: 'x', legacy: true, path: '/w/runs/old-07'}),
-               'x · legacy · old-07\n/w/runs/old-07');
+               'x (legacy)\nold-07\n/w/runs/old-07');
 });
 
 // ------------------------------------------------------------------ num

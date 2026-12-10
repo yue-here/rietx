@@ -44,8 +44,8 @@ def test_the_last_glob_to_match_a_path_decides_it():
                         ["x.a", "x.b"]) == ["x.a"]
     # a joint table's row under two names: either name matches
     assert fixed_at_end([rx.Stage("e", ["*"], turn_off=["instrument.zero_shift"])],
-                        [("hist.1.instrument.zero_shift", "instrument.zero_shift")]
-                        ) == ["hist.1.instrument.zero_shift"]
+                        [("pattern.1.instrument.zero_shift", "instrument.zero_shift")]
+                        ) == ["pattern.1.instrument.zero_shift"]
 
 
 def test_a_plan_that_never_fixes_closes_as_it_did():
@@ -108,6 +108,20 @@ def test_a_pawley_profile_stays_fixed_through_a_rietveld_plan(pattern):
     assert "phases.0.cell.a" in closing.freed
     rows = {r.path: r for r in ref.parameters()}
     assert not rows["instrument.profile.w"].vary
+
+
+def test_a_structure_free_mode_keeps_the_turn_off_record(pattern):
+    """Under Le Bail the mode's force-fix runs after ``turn_off``, and it is
+    not part of the record: ``StageResult.fixed`` still names what the plan
+    fixed (WP-2355 review: the force-fix once rebound the record's name)."""
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins, history=False)
+    result = ref.fit(pattern, mode="lebail", plan=rx.RefinementPlan(stages=[
+        rx.Stage("profile", ["instrument.background.*", PROFILE,
+                             "phases.*.cell.*"], max_iter=3),
+        rx.Stage("cell alone", ["phases.*.cell.*"], turn_off=[PROFILE],
+                 max_iter=3)]))
+    assert "instrument.profile.w" in result.stages[1].fixed
 
 
 def test_a_later_stage_frees_a_fixed_path_again(pattern):
@@ -188,7 +202,7 @@ def test_a_series_refits_a_plan_that_fixes_stage_by_stage(pattern):
 
 # ------------------------------------------------------------- the joint fit
 def test_a_joint_fit_fixes_and_closes_on_the_fix():
-    from rietx.multi import MultiHistogramRefinement
+    from rietx.joint import JointRefinement
     from tests.test_multi_histogram import perturbed_inputs
     from tests.test_multi_histogram import synthesize as synthesize_joint
 
@@ -198,7 +212,7 @@ def test_a_joint_fit_fixes_and_closes_on_the_fix():
                                  bkg=[70.0, 5.0, -2.0], seed=2)]
     structure, instruments = perturbed_inputs()
     start = [ins.zero_shift.value for ins in instruments]
-    result = MultiHistogramRefinement(structure, instruments).fit(
+    result = JointRefinement(structure, instruments).fit(
         patterns, plan=rx.RefinementPlan(stages=[
             rx.Stage("all", ["phases.*.scale", "instrument.background.*",
                              "phases.*.cell.*", "instrument.zero_shift"],

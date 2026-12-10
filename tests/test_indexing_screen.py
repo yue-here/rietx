@@ -28,7 +28,7 @@ from rietx.schemas.indexing import (
     BravaisOpinion,
     CellCandidate,
     FigureOfMerit,
-    LeBailValidation,
+    PawleyValidation,
 )
 
 # The module fixtures ``si`` and ``tet`` (a synthesis plus ``pick_peaks``) are shared by
@@ -315,24 +315,24 @@ def test_the_absent_caveat_caps_on_the_windowed_count():
     kw = dict(engines_run=sorted(engine_names()), panel_disagrees=False,
               validated=True, search_complete={"cubic": True},
               shift_allowance_assumed=False, checked=True)
-    truth_like = LeBailValidation(
+    truth_like = PawleyValidation(
         rwp=0.3, gof=2.0, space_group="F m -3 m", n_reflections=15,
         predicted_but_absent=4, predicted_but_absent_uncancellable=0,
         predicted_but_absent_uncancellable_in_window=0, absent_source="line_screen")
-    cand = _candidate("cubic", "F", SI_CELLS["truth cF"][2], lebail=truth_like)
+    cand = _candidate("cubic", "F", SI_CELLS["truth cF"][2], pawley=truth_like)
     caveats = caveats_for(cand, **kw)
     assert "predicted_but_absent" not in caveats
     assert grade(caveats, cand.found_by, kw["engines_run"]) == "high"
     wrong = truth_like.model_copy(update={
         "predicted_but_absent": 29, "predicted_but_absent_uncancellable": 12,
         "predicted_but_absent_uncancellable_in_window": 12})
-    cand = _candidate("cubic", "I", SI_CELLS["cI sqrt2 a0"][2], lebail=wrong)
+    cand = _candidate("cubic", "I", SI_CELLS["cI sqrt2 a0"][2], pawley=wrong)
     caveats = caveats_for(cand, **kw)
     assert caveats == ["predicted_but_absent"]
     assert grade(caveats, cand.found_by, kw["engines_run"]) == "medium"
-    legacy = LeBailValidation(rwp=0.4, gof=2.4, space_group="P m -3 m",
+    legacy = PawleyValidation(rwp=0.4, gof=2.4, space_group="P m -3 m",
                               n_reflections=153, predicted_but_absent=117)
-    cand = _candidate("cubic", "P", SI_CELLS["cP 2a0"][2], lebail=legacy)
+    cand = _candidate("cubic", "P", SI_CELLS["cP 2a0"][2], pawley=legacy)
     caveats = caveats_for(cand, **kw)
     assert caveats == ["predicted_but_absent"]
     assert grade(caveats, cand.found_by, kw["engines_run"]) == "medium"
@@ -612,26 +612,26 @@ def test_supercell_checks_ask_containment_and_refute_the_root2_cell(si):
 
 @pytest.mark.slow
 def test_validation_reads_the_screen_and_freezes_the_profile(si):
-    """S1: ``validate_by_lebail`` with a peak list reports the screen's counts
+    """S1: ``validate_by_pawley`` with a peak list reports the screen's counts
     (``absent_source="line_screen"``), the truth at 0 in the window and the
     doubled cell at most of its lines; without a peak list the
     fitted-background detector is what an older caller gets.  The plan keeps
     its four stages either way, and drops the two width stages only on
     ``freeze_profile=True`` (off by default, measured in ``validation_plan``)."""
-    from rietx.indexing.workflow import validate_by_lebail, validation_plan
+    from rietx.indexing.workflow import validate_by_pawley, validation_plan
 
     data, ins, peaks = si
     truth = _candidate(*SI_CELLS["truth cF"])
-    v = validate_by_lebail(truth, data, ins, peaks=peaks)
+    v = validate_by_pawley(truth, data, ins, peaks=peaks)
     assert v.status == "converged" and v.absent_source == "line_screen"
     assert v.predicted_but_absent_uncancellable_in_window == 0
     assert v.predicted_but_absent_uncancellable == 0
     assert v.predicted_but_absent >= 3 and len(v.predicted_but_absent_two_theta) \
         == v.predicted_but_absent
     assert v.n_stages == 4
-    frozen = validate_by_lebail(truth, data, ins, peaks=peaks, freeze_profile=True)
+    frozen = validate_by_pawley(truth, data, ins, peaks=peaks, freeze_profile=True)
     assert frozen.n_stages == 2 and frozen.predicted_but_absent == v.predicted_but_absent
-    doubled = validate_by_lebail(_candidate(*SI_CELLS["cP 2a0"]), data, ins, peaks=peaks)
+    doubled = validate_by_pawley(_candidate(*SI_CELLS["cP 2a0"]), data, ins, peaks=peaks)
     assert doubled.predicted_but_absent_uncancellable_in_window >= 50
     # the screen's share is of merged lines, not of the fit's reflections
     assert doubled.n_lines_screened is not None
@@ -644,20 +644,36 @@ def test_validation_reads_the_screen_and_freezes_the_profile(si):
     assert doubled.predicted_but_absent_density_in_window == pytest.approx(
         doubled.predicted_but_absent_uncancellable_in_window
         / doubled.n_lines_screened_in_window)
-    legacy = validate_by_lebail(truth, data, ins)
+    legacy = validate_by_pawley(truth, data, ins)
     assert legacy.absent_source == "fitted_background"
     assert legacy.predicted_but_absent_uncancellable_in_window is None
     assert legacy.n_stages == 4
+    # each absent line names its reflection, paired by index on both paths
+    # (WP-2329): the hkl's own 2θ in the candidate's cell lands no farther from its own
+    # position than from any other absent line's, whatever frame the check is in
+    lam = ins.source.lines[0].wavelength.value
+    for check in (v, doubled, legacy):
+        hkl = check.predicted_but_absent_hkl
+        assert hkl is not None and len(hkl) == check.predicted_but_absent
+        a = (truth if check is not doubled else
+             _candidate(*SI_CELLS["cP 2a0"])).cell[0]
+        tt = np.asarray(check.predicted_but_absent_two_theta)
+        for i, (h, k, l) in enumerate(hkl):  # noqa: E741
+            own = 2 * np.degrees(np.arcsin(lam * np.sqrt(h * h + k * k + l * l)
+                                           / (2 * a)))
+            # ties are exact coincidences (333 and 511), one row each
+            assert abs(tt[i] - own) == np.min(np.abs(tt - own)), (
+                check.absent_source, i)
     assert [s.name for s in validation_plan(truth, ins, 60.0, freeze_profile=True).stages] \
         == ["bkg", "shift"]
 
 
 def test_a_direct_validation_screens_the_fitted_range_and_the_search_window(si, monkeypatch):
-    """A direct ``validate_by_lebail`` call builds its own screen: over the
+    """A direct ``validate_by_pawley`` call builds its own screen: over the
     call's ``two_theta_limits`` (lines the fit never covered are not absent) and
     with the search's matching window, not each line's own σ."""
     from rietx.indexing import screen as screen_mod
-    from rietx.indexing.workflow import validate_by_lebail
+    from rietx.indexing.workflow import validate_by_pawley
 
     data, ins, peaks = si
     seen = {}
@@ -670,10 +686,10 @@ def test_a_direct_validation_screens_the_fitted_range_and_the_search_window(si, 
 
     monkeypatch.setattr(screen_mod.PatternScreen, "from_peaks", classmethod(spy))
     truth = _candidate(*SI_CELLS["truth cF"])
-    full = validate_by_lebail(truth, data, ins, peaks=peaks)
+    full = validate_by_pawley(truth, data, ins, peaks=peaks)
     assert full.n_lines_screened == 15
     limits = (LIM[0], 30.0)
-    cut = validate_by_lebail(truth, data, ins, peaks=peaks, two_theta_limits=limits)
+    cut = validate_by_pawley(truth, data, ins, peaks=peaks, two_theta_limits=limits)
     assert cut.absent_source == "line_screen"
     assert cut.n_lines_screened < full.n_lines_screened
     assert all(t <= limits[1] for t in cut.predicted_but_absent_two_theta)
@@ -798,13 +814,13 @@ def test_the_absent_code_reads_the_counts_not_the_caveat():
     from rietx.indexing.diagnostics import candidate_diagnostics
 
     def code(lebail):
-        cand = _candidate("cubic", "F", SI_CELLS["truth cF"][2], lebail=lebail)
+        cand = _candidate("cubic", "F", SI_CELLS["truth cF"][2], pawley=lebail)
         assert cand.confidence_caveats == []
         found = [d for d in candidate_diagnostics(cand)
                  if d.code == "INDEX_PREDICTED_BUT_ABSENT"]
         return found[0] if found else None
 
-    base = LeBailValidation(
+    base = PawleyValidation(
         rwp=0.3, gof=2.0, space_group="F m -3 m", n_reflections=15,
         predicted_but_absent=6, predicted_but_absent_uncancellable=2,
         predicted_but_absent_uncancellable_in_window=2, absent_source="line_screen",
@@ -828,30 +844,44 @@ def test_the_excess_reads_the_density_against_the_cleanest_candidate():
     from rietx.indexing.consensus import absence_excess
 
     def screened(system, centring, cell, a, n):
-        lebail = LeBailValidation(
+        lebail = PawleyValidation(
             rwp=0.3, gof=2.0, space_group="P 1", n_reflections=n,
             predicted_but_absent=a, predicted_but_absent_uncancellable=a,
             predicted_but_absent_uncancellable_in_window=a,
             absent_source="line_screen", n_lines_screened=n,
             n_lines_screened_in_window=n,
             predicted_but_absent_density_in_window=a / n)
-        return _candidate(system, centring, cell, lebail=lebail)
+        return _candidate(system, centring, cell, pawley=lebail)
 
     a_m = (8.3913,) * 3 + (90.0, 90.0, 90.0)
     truth, rival = screened("cubic", "F", a_m, 2, 36), screened("cubic", "P", a_m, 28, 88)
     absence_excess([truth, rival])
-    assert truth.lebail.predicted_but_absent_excess_in_window == 0.0
-    assert rival.lebail.predicted_but_absent_excess_in_window == pytest.approx(
+    assert truth.pawley.predicted_but_absent_excess_in_window == 0.0
+    assert rival.pawley.predicted_but_absent_excess_in_window == pytest.approx(
         28 - 88 * 2 / 36)
     a_l = (4.1568,) * 3 + (90.0, 90.0, 90.0)
     a_i = (4.1568 * R2,) * 3 + (90.0, 90.0, 90.0)
     lab6, root2 = screened("cubic", "P", a_l, 0, 19), screened("cubic", "I", a_i, 2, 20)
     unscreened = _candidate("cubic", "P", a_l)
     absence_excess([lab6, root2, unscreened])
-    assert lab6.lebail.predicted_but_absent_excess_in_window == 0.0
-    assert root2.lebail.predicted_but_absent_excess_in_window == 2.0
-    assert unscreened.lebail is None
+    assert lab6.pawley.predicted_but_absent_excess_in_window == 0.0
+    assert root2.pawley.predicted_but_absent_excess_in_window == 2.0
+    assert unscreened.pawley is None
     # a lone candidate is its own cleanest: the excess cannot stand in for the cap
     alone = screened("cubic", "I", a_i, 2, 20)
     absence_excess([alone])
-    assert alone.lebail.predicted_but_absent_excess_in_window == 0.0
+    assert alone.pawley.predicted_but_absent_excess_in_window == 0.0
+
+
+def test_the_absent_hkl_is_refused_out_of_step_with_its_positions():
+    """The two lists are paired by index (WP-2329), so a record whose lengths
+    disagree is refused rather than read pairwise past the shorter one."""
+    from rietx.schemas.indexing import PawleyValidation
+
+    base = dict(rwp=0.1, gof=1.0, space_group="P m -3 m", n_reflections=3,
+                predicted_but_absent=2, predicted_but_absent_two_theta=[40.1, 49.7])
+    assert PawleyValidation(**base).predicted_but_absent_hkl is None
+    ok = PawleyValidation(**base, predicted_but_absent_hkl=[(1, 0, 0), (1, 1, 0)])
+    assert ok.predicted_but_absent_hkl == [(1, 0, 0), (1, 1, 0)]
+    with pytest.raises(ValueError, match="paired by index"):
+        PawleyValidation(**base, predicted_but_absent_hkl=[(1, 0, 0)])
