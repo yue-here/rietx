@@ -95,8 +95,8 @@ On a `SeriesResult` (the series' own `diagnostics`, or a pattern's entry), from 
 
 | code | what you must not assume, and what to do |
 |---|---|
-| `SEQUENTIAL_MOMENT_HOLD` | Read held patterns as small moments, or plot them as zero. A held `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd. Fires only on unsupported patterns, never on no-verdict ones; the message names the reseeded successors |
-| `SEQUENTIAL_MOMENT_ONSET` | Always `info`. Quote it as a **bracket** (± half *your pattern spacing*), never a fitted critical temperature, and only when no `…_UNRESOLVED` names the site; not from one pass |
+| `SEQUENTIAL_MOMENT_HOLD` | Read held patterns as small moments, or plot them as zero. A held `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd. It fires on `MOMENT_UNSUPPORTED` patterns; a no-verdict one is not held |
+| `SEQUENTIAL_MOMENT_ONSET` | (`info`) It is a **bracket** (`MagneticOnset`), its ± half *your pattern spacing*, not a fitted critical temperature; quote it only when no `…_UNRESOLVED` names the site, and not from one pass |
 | `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` | (`info`, `direction="both"`) One chain gave no verdict, so the other's onset went unchecked; quote it as one pass's |
 | `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` | (**warning**) Quote no onset for that site; the message says why (stopped early: raise `max_iter`; verdicts switch more than once; chains disagree) |
 
