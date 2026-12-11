@@ -849,6 +849,31 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
                          d.message) for d in rows)
 
 
+def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypatch):
+    """A refit stopped at its cap has not reached the answer without the
+    pattern, so its shift follows where it stopped and names nothing: the row
+    carries no value and says it settled nothing, as the confirming refit's
+    does (#2018 round 2, card 4).  At cap 1 (4 evaluations) pattern 1's refit
+    stops there and, as built, read 38.98σ.  Positive arm: pattern 0's refit
+    converges inside the same cap and still reads its shift."""
+    from rietx.report import tof_banks
+
+    monkeypatch.setattr(tof_banks, "CELL_REFIT_MAX_ITER", 1)
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                     leave_one_out=True)
+    rows = {d.where[0]: d for d in _codes(result)["BANK_LEAVE_ONE_OUT"]}
+    capped = rows["pattern.1"]
+    assert "refit max_iter, 4 evaluations, cap 4 evaluations" in capped.message
+    assert capped.value is None
+    assert "Without pattern 1 the refit settled nothing" in capped.message
+    assert "names the pattern" not in capped.message
+    assert re.search(r"refit converged, \d+ evaluations, cap 4 evaluations",
+                     rows["pattern.0"].message)
+    assert rows["pattern.0"].value > 10.0
+
+
 def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):
     """The confirming refit's sibling (#2018 round 2, finding 4): each
     leave-one-out refit reaches ``events`` stamped ``refit="leave_one_out"``

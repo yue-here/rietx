@@ -4040,7 +4040,10 @@ class JointRefinement:
         events go to ``stream`` stamped ``refit="leave_one_out"`` and
         ``left_out``, the dropped pattern's index; ``cancel`` stops it and
         every refit after it, keeping the answer, each such pattern's row
-        saying so.
+        saying so.  A refit that stops short of convergence (its cap, or a
+        divergence) settles nothing, as the confirming refit's does: the row
+        carries ``value=None`` and says so, its shifts quoted as where it
+        stopped (#2018 round 2).
         """
         res = self.result_
         mt = self.mtable
@@ -4096,16 +4099,27 @@ class JointRefinement:
                 to_ours = sub.mtable.column_scale(p) / mt._scale(keep[0], p)
                 shifts.append(((r.parameter(p).value * to_ours - value[p]) / e, p))
             shifts.sort(key=lambda t: -abs(t[0]))
+            read = ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
+            ran = (f"joint esds; refit {r.status}, "
+                   f"{sum(s.n_iterations for s in r.stages)} evaluations, cap "
+                   f"{tof_banks.refit_cap()} evaluations")
+            if r.status != "converged":
+                # a refit stopped short of its minimum (the cap, or a
+                # divergence) settles nothing, as the confirming refit's
+                # does (tof_banks.cell_refit_diagnostic): its shift follows
+                # where it stopped, so it is no reading of the pull
+                out.append(Diagnostic(
+                    level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
+                    value=None,
+                    message=(f"Without pattern {drop} the refit settled nothing: "
+                             f"it stopped at {read or 'no shared shift'} ({ran}).")))
+                continue
             worst = abs(shifts[0][0]) if shifts else None
             out.append(Diagnostic(
                 level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
                 value=worst,
                 message=(f"Without pattern {drop}, the shared parameters move by "
-                         + ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
-                         + f" (joint esds; refit {r.status}, "
-                           f"{sum(s.n_iterations for s in r.stages)} evaluations, cap "
-                           f"{tof_banks.refit_cap()} "
-                           f"evaluations). A shift of several σ "
+                         + read + f" ({ran}). A shift of several σ "
                            f"names the pattern the joint answer compromises with.")))
         return out
 

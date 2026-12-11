@@ -2206,7 +2206,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and the rest refitted from the joint answer. The message gives each "
             "shared parameter's shift in units of its joint esd. A shift of "
             "several esds names the pattern the joint answer compromises with. "
-            "Each refit is capped, and `cancel` stops it."
+            "Each refit is capped, and one that stops short of converging reads "
+            "no shift (no value). `cancel` stops it."
         ),
     ),
     "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(
