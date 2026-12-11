@@ -59,6 +59,7 @@ from .io.projects import (
 from .io.readers import read_pattern, read_pdcif
 from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
+from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
 from .project import Project
 
@@ -110,7 +111,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.peak_equation import PeakEquation
+from .schemas.peak_equation import PeakEquation, Table1D
 from .schemas.plan import PlanSpec, StageSpec
 from .schemas.project import DataRef, ProjectDoc
 from .schemas.sequential import (
@@ -183,6 +184,7 @@ __all__ = [
     "ParametricCoefficient",
     "ParametricEquation",
     "PeakEquation",
+    "Table1D",
     "ParametricFormReading",
     "ParametricFormTest",
     "ParametricValue",
@@ -224,6 +226,7 @@ __all__ = [
     "diagnose",
     "diagnostics_summary",
     "format_su",
+    "geometry_table",
     "help_for",
     "help_key_for",
     "help_registry",

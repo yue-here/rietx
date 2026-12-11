@@ -868,3 +868,163 @@ def test_affinity_is_read_off_the_tree_and_agrees_with_the_gradient(expression, 
                       two_theta=tt)[1]
     for a, b in zip(g0, g1, strict=True):
         np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-15)
+
+
+# --- tables a peak equation calls (WP-2155) ------------------------------------
+
+#: a synthetic line-shift factor on 96 nodes at 1°, smooth in 2θ
+_G_NODES = np.arange(14.0, 110.0, 1.0)
+_G_VALUES = 1.0 + 0.3 * np.cos(np.radians(_G_NODES)) ** 2
+_ONE_PASS = "c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))"
+
+
+def _g_table(values=None) -> rx.Table1D:
+    return rx.Table1D(nodes=_G_NODES.tolist(),
+                      values=(_G_VALUES if values is None else values).tolist())
+
+
+def _table_instrument(z: float, expression: str = _ONE_PASS) -> rx.Instrument:
+    ins = _instrument()
+    ins.tables = {"G": _g_table()}
+    ins.peak_equations = [rx.PeakEquation(
+        target="shift", expression=expression,
+        coefficients={"c": Parameter(value=0.054), "z": Parameter(value=z)})]
+    ins.background = rx.BackgroundChebyshev(coefficients=[Parameter(value=50.0)])
+    return ins
+
+
+@pytest.mark.parametrize("nodes, values, fragment", [
+    ([0.0, 1.0, 2.0], [1.0, 2.0], "3 nodes and 2 values"),
+    ([0.0], [1.0], "a table needs at least two"),
+    ([0.0, 1.0], [1.0, float("nan")], "value 1 is nan"),
+    ([0.0, float("inf")], [1.0, 2.0], "node 1 is inf"),
+    ([0.0, 2.0, 2.0], [1.0, 2.0, 3.0], "the nodes do not increase at 2"),
+])
+def test_a_malformed_table_is_refused_by_name(nodes, values, fragment):
+    with pytest.raises(ValidationError) as err:
+        rx.Table1D(nodes=nodes, values=values)
+    assert fragment in str(err.value)
+
+
+@pytest.mark.parametrize("build, fragment", [
+    (lambda: rx.Instrument.model_validate(
+        {**_table_instrument(0.1).model_dump(mode="json"), "tables": {}}),
+     "G() is neither a function nor a table this instrument holds"),
+    (lambda: brucite(peak_equations=[_eq("lor_fwhm", "w*Wd(d)", w=0.1)],
+                     tables={"W": _g_table()}),
+     "Wd() is neither a function nor a table this phase holds; did you mean"),
+    (lambda: brucite(peak_equations=[_eq("lor_fwhm", "w*W(d)", w=0.1, W=1.0)],
+                     tables={"W": _g_table()}),
+     "names both a coefficient and a table"),
+    (lambda: brucite(tables={"exp": _g_table()}), "the grammar's or the reflection's"),
+    (lambda: brucite(tables={"d": _g_table()}), "the grammar's or the reflection's"),
+])
+def test_a_table_the_holder_cannot_carry_is_refused(build, fragment):
+    with pytest.raises(ValidationError) as err:
+        build()
+    assert fragment in str(err.value)
+
+
+@pytest.mark.parametrize("expression, fragment", [
+    ("w*harmonc(4, 0)", "unknown function 'harmonc'; did you mean 'harmonic'?"),
+    ("w*atan2(d, 1)", "unknown function 'atan2'"),
+])
+def test_a_misspelt_function_of_two_arguments_is_not_read_as_a_table(
+        expression, fragment):
+    """A name that is no function parses as a table only at one argument;
+    at another count the message names the function it likely meant."""
+    with pytest.raises(ValidationError) as err:
+        _eq("lor_fwhm", expression, w=0.1)
+    assert fragment in str(err.value)
+    assert "the table" not in str(err.value)
+
+
+def test_assigning_the_equation_before_its_table_says_which_comes_first():
+    ins = _instrument()
+    with pytest.raises(ValidationError, match="before an equation that calls it"):
+        ins.peak_equations = [_eq("shift", "z*G(two_theta)", z=0.1)]
+
+
+def test_a_constant_table_is_sample_displacement():
+    """G ≡ −2·180/(πR) makes ``z*cos(theta)*G(two_theta)`` the built-in
+    displacement shift of a specimen z mm high, with no code shared."""
+    twin = _instrument()
+    twin.geometry.sample_displacement.value = 0.1
+    radius = twin.geometry.goniometer_radius_mm
+    ins = _instrument()
+    ins.tables = {"G": _g_table(np.full(len(_G_NODES), -2.0 * 180.0 / (np.pi * radius)))}
+    ins.peak_equations = [_eq("shift", "z*cos(theta)*G(two_theta)", z=0.1)]
+    assert _rel(_ycalc(brucite(), ins), _ycalc(brucite(), twin)) < 1e-12
+
+
+def test_the_instrument_column_declines_where_a_phase_equation_reads_two_theta():
+    """A phase equation reading ``two_theta`` reads the drawn position the
+    instrument's shift moves, so the exact form does not hold and the column
+    is the scalar chain's (``least_squares._instrument_equation_column``)."""
+    ins = _table_instrument(2.0)
+    for phase, declined in ((brucite(), False),
+                            (brucite(peak_equations=[_eq("lor_fwhm", "w*two_theta/100",
+                                                         w=0.01)]), True)):
+        model, table = _compiled([phase], ins)
+        got = model.instrument_equation_partials(table.decode(table.x0()),
+                                                 "instrument.peak_equations.0.z")
+        assert (got is None) is declined
+
+
+def test_the_one_pass_shift_is_recovered_from_a_wrong_start():
+    """A synthetic brucite pattern displaced through the one-pass form, which
+    reads G at the displaced angle; z from 0 lands within 2 esd of the 2.0
+    the pattern was made with."""
+    from rietx.viz.plots import plot_result
+
+    phase = brucite()
+    phase.scale.value = 2e-2
+    data = _simulate(Structure(phases=[phase]), _table_instrument(2.0), seed=2155)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("shift", ["phases.*.scale", "instrument.background.*",
+                           "instrument.peak_equations.*.z"])])
+    start = brucite()
+    start.scale.value = 2e-2
+    result = rx.Refinement(Structure(phases=[start]), _table_instrument(0.0),
+                           history=False).fit(data, plan=plan)
+    row = result.parameter("instrument.peak_equations.0.z")
+    assert result.status == "converged"
+    assert abs(row.value - 2.0) < 2 * row.stderr, (row.value, row.stderr)
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=OUT / "peak_equation_table.png")
+    plot_result(result, path=OUT / "peak_equation_table_zoom.png",
+                two_theta_limits=(30.0, 40.0))
+
+
+def test_a_table_survives_save_and_load_and_moves_the_refit_key(tmp_path):
+    from rietx.refine import _refit_key
+
+    ins = _table_instrument(0.2)
+    path = tmp_path / "profile.json"
+    rx.save_instrument_profile(ins, path)
+    back = rx.load_instrument_profile(path)
+    assert back.tables == ins.tables
+    assert back.peak_equations == ins.peak_equations
+    phase = brucite()
+    data = rx.PatternData(two_theta=TT[:200].tolist(), intensity=[1.0] * 200)
+    keys = []
+    for k in (0, 0, 1):
+        moved = ins.model_copy(deep=True)
+        values = list(_G_VALUES)
+        values[40] += 1e-9 * k
+        moved.tables = {"G": _g_table(np.asarray(values))}
+        ref = rx.Refinement(Structure(phases=[phase]), moved, history=False)
+        keys.append(_refit_key(ref, data, "rietveld", None))
+    assert keys[0] == keys[1] != keys[2]
+
+
+def test_the_rxt_comment_and_the_methods_text_name_the_table():
+    from rietx.gui.textdoc import _equation_comment
+    from rietx.io.exporters import _peak_equation_text
+
+    ins = _table_instrument(0.2)
+    assert _equation_comment(ins, "peak_equations.0.z").endswith(
+        " · G: 96 nodes 14-109")
+    assert "reading the table G interpolated linearly" in _peak_equation_text(
+        ins.peak_equations[0])

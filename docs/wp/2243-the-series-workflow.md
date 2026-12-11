@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built (task 8); round 3 built: Lines' gap shrinks on a long series (ruled), the coordinate switch on the strip's axis (settled under delegation) (PR #2002)
+Milestone: gui-overhaul · Status: 🔄 2026-12-11 — task 10 built and its two affordances ruled (PR #2064 merged 12-09); task 11 open on Q7, the maintainer's
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -35,8 +35,11 @@ already follows. What the server lacks is named in the task that needs it.
 
 WP-1317 belongs to another contributor. Its follow-up PR #1786 is open and edits
 `src/rietx/gui/series.py`, `gui/src/panels/Series.svelte` and the trace's drawing in
-`src/rietx/viz/static/rxplot.mjs`. R7 reads what is on `main` and edits none of the three
-until #1786 has merged. Today's Series tab stays as it is until the swap deletes it.
+`src/rietx/viz/static/rxplot.mjs`. R7 reads what is on `main` and edits none of #1786's
+hunks until it has merged. *Amended 2026-12-07:* tasks 7 and 10 add lines to
+`gui/series.py` (the map route; the held setting and its groups), none touching #1786's
+import line, its comment in the trace vocabulary or `trace()`, so a merge either way is
+clean. Today's Series tab stays as it is until the swap deletes it.
 
 ### The rulings R7 rests on, restated
 
@@ -48,8 +51,13 @@ until #1786 has merged. Today's Series tab stays as it is until the swap deletes
   map is good", 2026-11-08).
 - **Most series fits do not refine zero** (2026-11-08): the full McCusker plan does not suit
   the later patterns, so Patterns offers what each later pattern refines, by group, with zero
-  shift and profile held by default (round 12c calls 27 to 29). How a series names that set
-  waits on WP-2300 (series rule 1, accepted 2026-11-16).
+  shift and profile held by default (round 12c calls 27 to 29). A series names that set
+  with `rx.Declaration(held=...)` (WP-2300, closed 2026-12-05; series rule 1, accepted
+  2026-11-16). *Superseded in part 2026-12-07:* calls 27 to 30 stayed open at round 12's
+  close ("waiting on rietx main"), and on 2026-11-16 the maintainer kept the series
+  call's default, which refines everything the plan frees ("keep today's default",
+  `docs/milestones/series.md` § Ruled after the open). So every group starts ticked;
+  holding zero shift and profile is the person's untick (§ Rulings, task 10).
 - **A series can start from one pattern fitted alone** (2026-11-08: "start a pattern in single
   refinement mode, then pass it as a warm start"). That is the First fit step.
 - **The scrubber's idea is sound and its UI is redesigned** (2026-11-21, on #1395): "The
@@ -78,7 +86,8 @@ Each step's body scrolls, and its action sits in a foot pinned under it.
    axis name, typed, and Order as a segmented choice of First to last, Last to first, and
    Both, and compare, with rietx's default, First to last (call 16). Under "Refined in each
    pattern": one tick per group (each phase's scale and cell, the background, zero shift,
-   profile), zero shift and profile unticked (calls 27 to 29). More settings, a disclosure,
+   profile), every group ticked (calls 27 to 29; the default since the 2026-11-16 ruling,
+   § Rulings). More settings, a disclosure,
    holds the carried-over globs. The foot holds First fit (filled) and Run series, with the
    count and the number of walks beside them, or "Needs two patterns", or "Changed since the
    last run" (call 13).
@@ -154,12 +163,30 @@ pattern number back; no threshold. A filled value carries no mark of where it ca
 (round 1's option C, not picked). A blank-pattern check is not built: any
 "no signal" verdict needs a threshold nothing has measured (§ Open questions).
 
+Task 10 adds no threshold and no default of its own. "Refined in each pattern" starts
+with every group ticked, so a run passes no declaration: the series call's default, kept
+by the maintainer on 2026-11-16, and the audit row `SequentialRefinement.fit:declare`
+(tier `caller`) still holds, since no default path passes one. An unticked group is the
+person's `Declaration(held=...)` (WP-2300), recorded in each pattern's
+`SeriesEntry.held_values` and in the Console's call. Which groups are listed is a lookup,
+tier 1: a group shows where the plan's stages free one of its refinable parameters
+(`series.refined_groups`). A held glob the model has no parameter for (an unticked group
+of a phase since deleted) is dropped by the run, kind 1, and named in the setup's
+`held_unmatched`, so the Console's call is the call made.
+
 ### Inherited
 
-- From round 12's flagged list: the Map needs every member's curves, which the route serves
-  one at a time; a walk cannot start mid-series (call 18); Trends cannot plot one refined
-  value against another (call 21); the coordinate is not read from file headers (call 14).
-  WP-1952's open PR #1659 decides the XYDATA TEMP line.
+- From round 12's flagged list, still true: a walk cannot start mid-series (call 18); Trends
+  cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
+  curves have their route (task 7), the coordinate is read from file headers (task 11), and
+  WP-1952's PR #1659 merged 2026-12-02.
+- **2026-12-07, from WP-2006 (PR #2066): a series member of several scans is refused.**
+  The readers now refuse a multi-scan file read with no `scan=` (Yue, 2026-11-21). The
+  series list has no scan control, so adding such a file says it holds N scans and stops
+  (`Series.svelte` `addFiles`; `gui/series.py` `members_from` names
+  `patterns.N.reader_options`). Before, the member silently read scan 0. An in-situ reel
+  stored as one file of N scans cannot yet become a series of its scans. A per-member scan
+  picker, or one file expanding to N members, is this WP's to design.
 
 ## Rulings
 
@@ -277,6 +304,20 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   axis, a menu on its label, so every series graph shares one control where all of them
   sit. The alternative was keeping it on Trends' title line, where the Map and the strip
   followed a control on another tab.
+- **Task 10 (2026-12-07). Which groups start unticked under "Refined in each pattern"?**
+  Round 12's call 28 (2026-11-08, settled by Claude, reversible) proposed the zero shift
+  and the profile, after Yue's "most series fits don't refine zero etc". Round 12 closed
+  with calls 27 to 30 open, waiting on rietx main. On 2026-11-16 Yue kept the series call's
+  default ("keep today's default"): it refines on every pattern what the plan frees, and
+  a held instrument is a preset the caller opts into; holding the instrument at the first
+  pattern's fitted values was measured to fail with confident esds (WP-2081). Chosen:
+  **every group ticked**, so the GUI's default run is the library's. **Settled by Claude
+  under the 2026-11-16 ruling**, after the generality judge found the first build (zero
+  shift and profile unticked) contradicted it. The alternative was call 28's two unticked
+  rows. Pictures: `2243-screenshots/gui-10-refined-*`.
+- **Task 10's two affordances (2026-12-09). Ruled by Yue on the review page: "no row", "no
+  tooltip".** A group the plan never frees has no row, and the "Refined in each pattern"
+  heading has no tooltip. Both are as built. PR #2064 merged on them.
 - **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
   varies?** His words (2026-12-04, on the same review page): "the baseline machinery
   shouldn't just be temperature, it should be robust to a range of different parameters.
@@ -411,7 +452,21 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   ruled B on 2026-12-04 (§ Rulings).
 - [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
-- [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
+- [x] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
+  Built 2026-12-07 on `rx.Declaration` (WP-2300, closed 12-05). The Patterns step lists one
+  tick per group, as the prototype draws it: each phase's scale and cell, the background,
+  the zero shift and the profile, with the group's members beside it ("3 terms",
+  "u v w x y"). A group is listed only where the plan frees one of its refinable
+  parameters (`series.refined_groups`), so a tick always changes what a run does. The
+  groups start ticked (§ Rulings, task 10). The unticked groups travel as
+  `settings.held` on `PUT /api/series`, checked by `Declaration`'s own validator, and the
+  run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
+  displacement parameters, the specimen's broadening) is refined on each pattern as the
+  plan frees it, the series call's default. The Series ? box's Patterns item says what an
+  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/gui-10-refined-*`.
+  Known and not generalised: the held globs name phases by place, and survive a model
+  edit, so deleting phase 0 while phase 1's cell is unticked leaves the old phase 1, now
+  phase 0, held. No case has asked for a reset on a change of phases.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
   range and step; a pattern with no signal found before it is fitted; the project's 2θ range
   and excluded regions quoted for the whole series, with a link to where they are edited
@@ -447,7 +502,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
   the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
-- [ ] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
+- [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
 
@@ -462,6 +517,100 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-11 — a repair: task 10's review page, ruling and merge recorded
+
+Task 10 is done and merged. PR #2064 merged on 2026-12-09. Yue ruled its two
+affordances on the review page the same day, both as built: a group the plan
+never frees has no row, and the "Refined in each pattern" heading has no
+tooltip (§ Rulings). No handover entry recorded either step, so the
+session-start scan flagged the WP. The ruling and the status line were written
+on 2026-12-09 inside a merge of main into WP-2006's branch (`cda8ef5ab`), which
+PR #2066 landed. The review page itself was rebuilt on 2026-12-08, reconstructed
+in the entry below. This repair changed only this file and the index
+(ghostshift runner, close-only batch, PR #2179).
+
+*Open.* Task 11 waits on Q7 alone (§ Open questions): what counts as a pattern
+with no signal. Its lean is unchanged: no verdict on a blank frame, and the Map
+is the check. It is the maintainer's question. One item also waits in
+§ Inherited, from WP-2006 (2026-12-07): a file of several scans is refused as a
+series member, so an in-situ run stored as one file of N scans cannot yet become
+a series. A per-member scan picker, or one file expanding to N members, is this
+WP's to design.
+
+*Next.* The maintainer's answer to Q7, then task 11 closes on it. Then the
+whole-piece review beside the prototype (§ Acceptance). The several-scans
+design can go before or after; nothing else waits on it.
+
+### 2026-12-08 — the review page asks task 10's two questions (reconstructed post hoc)
+
+Reconstructed from the commit's stat and message, and dated by it.
+`44123a3c9` (23:35 UTC) changed `docs/wp/2243-screenshots/README.md` and
+`docs/wp/2243-screenshots/task8a/README.md` alone (109 lines added and 34
+removed between them). Its message says the page had named its pictures as
+backtick globs and drawn none. It now opens with a "What to decide" section
+holding task 10's two questions: whether a group the plan never frees has no
+row or a disabled one, and whether the heading keeps no tooltip. Each light
+picture sits under the item it shows, with the dark theme in a fold. It follows
+`29d58e0ec` of the same evening, which made every screenshots README a page that
+embeds its pictures. No code changed.
+
+### 2026-12-07 — task 10 built: Refined in each pattern, every group ticked (PR #2064)
+
+A person can now choose, on the Patterns step, which groups each pattern of a series
+refines: each phase's scale and cell, the background, the zero shift and the profile. An
+unticked group is held on every pattern at the value the series starts from, through the
+library's `rx.Declaration(held=...)`. Every group starts ticked, so a default GUI series
+runs exactly as the library's does. The first build left the zero shift and the profile
+unticked, as round 12 drew them, and the generality judge found that contradicted Yue's
+later ruling of 2026-11-16 (§ Rulings, task 10). Task 11 stays open on Q7 alone.
+
+*Done.* `series.py`: `DEFAULTS["held"]`, `REFINED_GROUPS`, `refined_groups`, the held
+check in `check_settings` (in `Declaration`'s own words). `session.py`: the setup serves
+`refined` and `held_unmatched`; `PUT /api/series` takes `held`; the run passes
+`declare=Declaration(held=...)`, or nothing when nothing is held (`_series_held`).
+`Series.svelte`: the table under Walk, a row click ticking as the box does, and the
+Console's call naming the declaration. The Series ? box's Patterns item says what an
+untick does. Screens `gui-10-refined-*` (README section "Task 10"). § Inherited pruned
+(three of four items done or merged). The #1786 note in § Context amended.
+
+*Measured.* Gates on arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python 3.12.10, node 24.22.1. Fast selection through the suite lock, on this branch merged with `origin/main` at `1064e5a52`: 17500 passed, 485 skipped, 31 xfailed (726 s). The three added server tests cost 1.17 s together (local junit). The Series ? box's text changed after that run, which vitest covers. On the final tree: vitest 1180 passed in 77 files; svelte-check 0 errors over 519 files; `test_gui_series_browser.py` and `test_gui_layout_browser.py` 73 passed; `test_docs_consistency.py` passed; CI's lint steps, Vale included, exit 0; `tests.reader_output` unchanged. The count check against main was not run: main moved 13 commits under the branch, so its own count is not this one's.
+
+*Code review* (`/code-review high --fix`, five findings, four taken). A second tick
+while the first PUT was on the wire lost the first; a refused PUT left the box showing
+the asked state; a wider held glob read as ticked; pydantic's wrapper reached the
+person. The fifth, the Console showing a glob the run drops, was declined by the review
+and then fixed on the generality judge's same finding (`held_unmatched`).
+
+*Generality* (judge's sections, unedited in substance, summarised by verdict).
+`DEFAULTS["held"] = [zero shift, profile]`: **fails**. A later maintainer ruling
+(2026-11-16, "keep today's default", `docs/milestones/series.md` § Ruled after the open)
+keeps the series default at refine-all and makes a held instrument opt-in; call 28 was
+"settled by Claude, reversible" and still open at round 12's close; the `fit:declare`
+audit row (tier `caller`) says no default path passes a declaration. Author's answer:
+taken, the default is now `[]` and the run passes no declaration (`713dd188d`).
+`REFINED_GROUPS`/`refined_groups`: **holds** (tier 1, a lookup; a hidden group is never
+freed on any rung). Dropping an unmatched held glob: **weak**, silent where Rule 4 asks
+for a word, and the Console's call disagreed with the run. Author's answer: taken, the
+setup names it (`held_unmatched`) and the Console's call leaves it out.
+
+*Blind check* (`decision-check`, six calls, without the author's picks). It agreed on
+four, settled: every group ticked (the 2026-11-16 ruling); a parameter in no group refines
+as the plan frees it (series rule 1); an unmatched glob dropped and named; editing
+`gui/series.py` outside #1786's hunks, with the Context sentence amended. Two it routes
+to Yue's whole-screen review, as affordances: rows the plan never frees are hidden
+rather than drawn disabled (Q4's sibling ruling chose disabled for a fixed button); the
+heading's prototype tooltip moved, corrected, into the ? box, since `help.test.ts` holds
+authored titles to a shrinking budget and its words ("the rest keep the first fit's
+values") are false under series rule 1.
+
+*Gotchas.* A held glob names a phase by place and survives a model edit (task 10's
+known-and-not-generalised note). `npm --prefix gui exec vitest` run from the repository
+root leaves a `node_modules/` cache there; run vitest from `gui/`.
+
+*Next:* Yue's look at `gui-10-refined-*` with the two review items above; then Q7 (task
+11), the piece's last open question; then the whole-piece review beside the prototype
+(§ Acceptance).
 
 ### 2026-12-04 (4th session) — round 3 built: Lines' gap shrinks, the switch on the strip's axis (PR #2002)
 

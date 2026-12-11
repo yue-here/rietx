@@ -194,6 +194,7 @@ def _refused_cases() -> dict:
         "restraints": {"restraints": [BondRestraint(atom_i=0, atom_j=1,
                                                     target=2.0, sigma=0.01)]},
         "peak_equations": {"peak_equations": [_peak_equation()]},
+        "tables": {"tables": {"G": _table()}},
         "distortion_modes": {"distortion_modes": DistortionModes.model_construct(
             parent_space_group="P m m m", transform="a,b,c;0,0,0",
             base=[(0, 0, 0)] * 2, modes=[mode])},
@@ -214,6 +215,12 @@ def _peak_equation():
 
     return PeakEquation(target="lor_fwhm", expression="y*wavelength/cos(theta)",
                         coefficients={"y": P(value=0.01)})
+
+
+def _table():
+    from rietx.schemas.peak_equation import Table1D
+
+    return Table1D(nodes=[10.0, 100.0], values=[1.0, 1.2])
 
 
 @pytest.mark.parametrize("field", list(_refused_cases()))
