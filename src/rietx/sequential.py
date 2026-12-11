@@ -2197,6 +2197,9 @@ class SequentialRefinement:
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry)
         if prepare is not None:
+            # the images are judged against the warm start, so a site the
+            # previous fit landed on a mirror is not blamed on the hook
+            warm = structure.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -2208,7 +2211,7 @@ class SequentialRefinement:
             try:
                 structure, dropped = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
-                moved = restraint_images_moved(self.structure, structure)
+                moved = restraint_images_moved(warm, structure)
                 if moved:
                     raise ValueError(restraint_images_moved_message(moved))
             except ValueError as exc:

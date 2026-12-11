@@ -614,13 +614,26 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
         carried = {signature(po, r) for r in po.restraints}
         before = {a.label: a for a in po.atoms}
         after = {a.label: a for a in pnew.atoms}
+        same_group = (po.space_group == pnew.space_group
+                      and po.symmetry_operations == pnew.symmetry_operations)
         groups: dict[str, object] = {}
+        splits: dict[tuple[str, str], tuple[np.ndarray, np.ndarray] | None] = {}
 
-        def split(phase, key: str, atom):
-            if key not in groups:
-                groups[key] = resolve_group(phase.space_group, phase.symmetry_operations)
-            orbit = site_orbit(groups[key], np.array([atom.x.value, atom.y.value, atom.z.value]))
-            return orbit.rot, orbit.tran
+        def split(phase, key: str, label: str):
+            """The atom's orbit split, once per atom; ``None`` where the group
+            or the site cannot be resolved, which the table build refuses."""
+            if (key, label) not in splits:
+                atom = (before if key == "old" else after)[label]
+                try:
+                    if key not in groups:
+                        groups[key] = resolve_group(phase.space_group,
+                                                    phase.symmetry_operations)
+                    orbit = site_orbit(groups[key], np.array(
+                        [atom.x.value, atom.y.value, atom.z.value]))
+                    splits[key, label] = (orbit.rot, orbit.tran)
+                except (ValueError, RuntimeError):
+                    splits[key, label] = None
+            return splits[key, label]
 
         for k, r in enumerate(pnew.restraints):
             sig = signature(pnew, r)
@@ -629,13 +642,22 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
             for label, op in sig[2]:
                 if label not in before or label not in after:
                     continue
-                (ro, to), (rn, tn) = split(po, "old", before[label]), split(pnew, "new", after[label])
-                if (op < len(ro) and op < len(rn) and np.array_equal(ro[op], rn[op])
+                a, b = before[label], after[label]
+                if same_group and (a.x.value, a.y.value, a.z.value) == (
+                        b.x.value, b.y.value, b.z.value):
+                    continue          # nothing the split is read from moved
+                old_split, new_split = split(po, "old", label), split(pnew, "new", label)
+                if old_split is None or new_split is None:
+                    continue
+                (ro, to), (rn, tn) = old_split, new_split
+                if op >= len(ro):
+                    continue          # it named no operation before; compile refuses it
+                if (op < len(rn) and np.array_equal(ro[op], rn[op])
                         and np.allclose(to[op], tn[op])):
                     continue          # the number names the operation it named
                 kind = _RESTRAINT_KIND.get(type(r).__name__, type(r).__name__)
                 out.append(
-                    f"phase {pnew.name!r}'s {kind} restraint {k} names image "
+                    f"phase {pnew.name!r}, {kind} restraint {k} names image "
                     f"op_index={op} of atom {label!r}, whose orbit split the edit "
                     f"changed from {len(ro)} to {len(rn)} operation(s), so that "
                     f"number now names another operation, or none")
