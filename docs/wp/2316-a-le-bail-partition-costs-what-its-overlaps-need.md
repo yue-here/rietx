@@ -1,9 +1,8 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — claimed by ghostshift runner (wp2316-partition-terms-batched); angle 5 (a Newton partition) recorded as meeting the 10× acceptance, seven of nine interleaved pairs clearing it; angles 1-4, 6 and 7 declined on the numbers, angle 8 held by ruling; left: build the partition's profile terms batched (a third of the bench fit)
+Milestone: unscheduled · Status: ✅ 2026-12-11 — a Newton partition (8-44× on the bench case, acceptance met) and batched profile terms (1.3-2.3× more, answers within 2e-5 esd); the other angles declined on the numbers, angle 8 held by ruling
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
-Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
 
 ## Goal
 
@@ -193,10 +192,6 @@ passes. That is a question about passes, which this WP's Non-goals name WP-1323
 for. It is not about what one partition costs. WP-1323 closed on 2026-10-03 and
 does not record this finding, so it went to WP-2062's § Inherited on 2026-12-10,
 beside WP-1542's re-partition question.
-
-### Inherited
-
-None open: the three entries were folded into Context on 2026-12-09.
 
 ## Non-goals
 
