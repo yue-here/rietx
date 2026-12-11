@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — measured; waits on the maintainer to lift or keep the FPA fence (PR #2149)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — the fence lifted for the exponential tail (2026-12-11 entry); the build waits on PR #2025, then the spelling question
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -150,8 +150,9 @@ the displacement or the transparency shift). The third has none short of the tai
 
 ## Tasks
 
-- [ ] Decide with the maintainer: lift WP-2107's convolution non-goal and WP-1926's
+- [x] Decide with the maintainer: lift WP-2107's convolution non-goal and WP-1926's
       transparency-shape fence for the exponential tail. Record as `Decided YYYY-MM-DD`.
+      *Decided 2026-12-11 (maintainer): lift it for the exponential tail only, option (a).*
 - [x] Measure the intensity case (Rule 4): a synthetic pattern with overlapping
       reflections, drawn with a tail and fitted without one. Record the bias in
       partitioned intensities, Biso and phase fraction, each in its esd. Stop here if none
@@ -200,6 +201,29 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+- **2026-12-11** — **Ruled (a) by the maintainer: "(a) Lift for the tail".** The FPA
+  fence opens for the opt-in exponential tail alone; the rest of the FPA stack and the
+  circles kernel stay fenced (`docs/DESIGN.md` § FPA fence, a dated line added). The
+  build waits on PR #2025, then the spelling question in Tasks.
+
+  *Measured before the ruling* (synthetic, `[dev]`, darwin/arm64; the committed
+  `pawley.py` with the 0.5°·sin 2θ tail in place of the m = −0.3° one, at seeds 11 and
+  12; seed 11's m = −0.6° row reproduced the committed table exactly). Pawley
+  intensities, shift in the tailed fit's esd:
+
+  | Tail | Weak below strong | Overlapped |
+  |---|---|---|
+  | −0.5·sin 2θ, seed 11 | max 5.9, 2 of 7 past 3 | max 3.6, 1 of 7 |
+  | −0.5·sin 2θ, seed 12 | max 5.7, 2 of 9 past 3 | max 3.4, 1 of 6 |
+  | −0.6 constant, seed 12 | max 3.1, 1 of 9 | max 1.8 |
+  | −0.175/sin θ, seed 12 | max 1.0 | max 0.8 |
+
+  So the bias with no remedy in rietx appears on a physical shape, transparency, and
+  repeats across two seeds. The footprint shape the reporter's instrument has biases
+  nothing measured. An exponential transparency profile decays over sin 2θ/(2µR)
+  radians, so a 0.5° extent at 0.001 is µ near 1.7 mm⁻¹ at R = 240 mm, an organic
+  specimen's range (a session estimate, not a citation).
 
 - **2026-12-09** — Measured the intensity case and stopped before building, because the
   fence is the maintainer's to lift. PR #2149. A one-sided tail that rietx does not draw
