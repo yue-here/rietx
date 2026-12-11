@@ -343,8 +343,13 @@ npm --prefix gui test
   45 cases; one GUI test in `tests/test_gui_server.py`, so +28 in the fast selection. Targeted runs at `-n 4 -m "not slow"`:
   2795 passed, 2 skipped (readers, CIF, audit, help, skill, recipe, restraint and series
   files, before item 2); 639 passed (restraint, rigid-body and GUI server files); 266 passed
-  (labels, audit, series, renumbering) after the judge fixes. Fast suite on the merged tree:
-  see the PR body. `python -m tests.reader_output`: unchanged (exit 0).
+  (labels, audit, series, renumbering) after the judge fixes. The fast suite did not run: four
+  suites were queued ahead of it on the machine lock, the oldest for 34 min, so it was
+  stopped and CI's fast matrix is the gate. In its place, on main merged in (`6d35dd8ff`), the
+  touched files and the tree-wide meta-tests (portability, manual API, API choices,
+  capabilities, GUI manual, help, skill, audit, docs consistency, 28 files): 2713 passed, 1
+  skipped. No passed+skipped delta is quoted, since that is not the fast selection.
+  `python -m tests.reader_output`: unchanged (exit 0).
   *Review:* `/code-review high --fix` (`99a8ae103`): the `op_index` check refused an edit
   that did not move the atom when an `op_index` was already out of range, paid two orbit
   computations per anti-bump row on every edit, blamed the hook for a move the warm start
