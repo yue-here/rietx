@@ -1873,7 +1873,7 @@ ROWS: tuple[Row, ...] = (
                  "alpha is a stated convention (search_kvector:alpha). A caller with k from "
                  "elsewhere reads the rows as a test of that k and would ignore the warning, "
                  "which is why it never refuses (ruled by Mike 2026-11-25; issue #795, WP-1418 K1b "
-                 "handover)."),
+                 "handover). Ruled by Mike on PR #1912."),
         approved="2026-12-09", response="warning",
         responds=("treat every ranked k as a hypothesis, build no moment or modulation model "
                   "on the top row alone, and add peaks or state k from elsewhere")),
@@ -1897,7 +1897,7 @@ ROWS: tuple[Row, ...] = (
                  "alpha, the crowding p is under it on 80 of 80 clean lists of a planted "
                  "(0, 2/64, 0)), so the warning names it. The KS test is Kolmogorov (1933) and Smirnov (1948) "
                  "with Birnbaum and Tingey's (1951) one-sided exact distribution; alpha is "
-                 "the search's stated convention (ruled by Mike 2026-11-25; issue #795)."),
+                 "the search's stated convention (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
         approved="2026-12-09", response="warning",
         responds=("refine the nuclear profile until the residue is flat beside the nuclear "
                   "lines, or test the top k by refinement, before fitting a moment or "
@@ -1977,7 +1977,7 @@ ROWS: tuple[Row, ...] = (
                  "must refine before quoting the k its where names. It picks and refuses "
                  "nothing; alpha is the search's stated convention (search_kvector:alpha). "
                  "Code and level ruled by Mike, 2026-11-25 (issue #795, WP-1418 K1b "
-                 "handover)."),
+                 "handover). Ruled by Mike on PR #1912."),
         approved="2026-12-09", response="warning",
         responds=("declare the leading k (and every row that clears) and refine a moment or "
                   "modulation model before quoting it; read None as unconfirmed, not as no "
@@ -5048,7 +5048,7 @@ ROWS: tuple[Row, ...] = (
                  "image that also clears alpha while the top does), a reported field that "
                  "withholds nothing; the rows are reported either way. 0.08 is rietx's own "
                  "(issue #795, K1b), measured on three cell families, none with a confusable "
-                 "partner above deviation 0.01."),
+                 "partner above deviation 0.01. Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.ksearch.K_SEARCH_PARTNER_STEPS", "constant", tier=3, value=4,
         evidence=("WP-1418 K1a, V6: on the 5.74 x 7.70 x 5.54 A cell the exact partner image "
@@ -5060,7 +5060,7 @@ ROWS: tuple[Row, ...] = (
                   "17/20 seeds of a variant"),
         grounds=("Bounds the neighbourhood KSearchResult.partner_tie reads, a reported field; "
                  "it withholds nothing and removes no row. Four is rietx's own (issue #795, "
-                 "K1b), measured on three cell families."),
+                 "K1b), measured on three cell families. Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.kvector._BLOCK", "constant", tier="invariant", value=2000.0,
         evidence=("answer-invariant layout: the degrees each k's windows are shifted by so one "
@@ -9052,7 +9052,7 @@ ROWS: tuple[Row, ...] = (
                  "dissenter: a real k whose satellites all fall within one FWHM of nuclear "
                  "lines (a long period near Gamma) is lost, and coverage names that blind "
                  "zone. The width reuses indexing's measured resolution (RESOLUTION_FWHM, "
-                 "WP-941), not a second number (ruled by Mike 2026-11-25; issue #795)."),
+                 "WP-941), not a second number (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.ksearch.search_kvector:band_deg", "default", tier=3, ambiguity=2,
         value=5.0,
@@ -9064,7 +9064,7 @@ ROWS: tuple[Row, ...] = (
                   "band 1 or 20 fails to clear a clean planted list on some cell, and 5 is "
                   "the only one of the three that clears all six"),
         grounds=("Sets each row's chance probability, so its score; recorded on every result. "
-                 "5 deg is rietx's own (issue #795, K1b), measured on three cells."),
+                 "5 deg is rietx's own (issue #795, K1b), measured on three cells. Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.ksearch.search_kvector:alpha", "default", tier=3, ambiguity=2,
         value=0.01,
@@ -9076,7 +9076,7 @@ ROWS: tuple[Row, ...] = (
                   "(peaks a profile misfit leaves are not placed at random)"),
         grounds=("Sets which rows clear and when the two warnings fire; it picks nothing "
                  "(best_or_none() is None on every position-only search). 0.01 is rietx's "
-                 "stated convention (ruled by Mike 2026-11-25; issue #795)."),
+                 "stated convention (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.ksearch.search_kvector:weighting", "default", tier=3, ambiguity=2,
         value="flat",
@@ -9086,7 +9086,7 @@ ROWS: tuple[Row, ...] = (
                   "design review), so stratum did not earn the default"),
         grounds=("Sets each row's adjusted p; a caller with a physics prior on the strata "
                  "passes stratum. Flat is rietx's stated choice, uniform over grid k "
-                 "(ruled by Mike 2026-11-25; issue #795)."),
+                 "(ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
         approved="2026-12-09"),
     Row("rietx.indexing.workflow.index_pattern:peaks", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:data", "default", value=None),
