@@ -118,7 +118,7 @@ describe("the Patterns step", () => {
   it("lists the files with their count and span, and sorts by the typed coordinate", async () => {
     stored = setupOf([pattern("T300", 300, 5, 49.9), pattern("T100", null, 4.5, 50)]);
     await boot();
-    expect(text(document.querySelector("h3"))).toBe("Patterns2 files · 4.5–50.0° 2θ");
+    expect(text(document.querySelector("h3"))).toBe("Patterns2 files, 4.5–50.0° 2θ");
     expect(cells(0)).toEqual(["1", "T300.xye", "", "22,003", ""]);
     // one member has no coordinate yet, and it is last: nothing to sort
     expect(button("Sort by T").disabled).toBe(true);
@@ -139,7 +139,7 @@ describe("the Patterns step", () => {
   it("sends a removal, an order and the carried globs, each as one PUT", async () => {
     stored = setupOf([pattern("a", 1), pattern("b", 2), pattern("c", 3)]);
     await boot();
-    expect(text(document.querySelector(".foot .muted"))).toBe("3 patterns · one walk");
+    expect(text(document.querySelector(".foot .muted"))).toBe("3 patterns, one walk");
     document.querySelector<HTMLButtonElement>('button[aria-label="Remove b"]')!.click();
     await settle();
     expect(putSeries.mock.calls.at(-1)![0].patterns.map((p: any) => p.label)).toEqual(["a", "c"]);
@@ -148,12 +148,65 @@ describe("the Patterns step", () => {
     button("Both, and compare").click();
     await settle();
     expect(putSeries.mock.calls.at(-1)![0].direction).toBe("both");
-    expect(text(document.querySelector(".foot .muted"))).toBe("2 patterns · two walks");
+    expect(text(document.querySelector(".foot .muted"))).toBe("2 patterns, two walks");
     const carry = document.querySelector<HTMLInputElement>("input.carry")!;
     carry.value = "phases.*, instrument.background.*";
     carry.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
     expect(putSeries.mock.calls.at(-1)![0].carry).toEqual(["phases.*", "instrument.background.*"]);
+  });
+
+  it("ticks what each pattern refines by group, and sends the unticked as held (task 10)", async () => {
+    const groups = (held: string[]) => [
+      { glob: "phases.0.scale", label: "CuO scale", members: ["scale"] },
+      { glob: "phases.0.cell.*", label: "CuO cell", members: ["a", "b", "c", "beta"] },
+      { glob: "instrument.background.*", label: "Background", members: ["c0", "c1", "c2"] },
+      { glob: "instrument.zero_shift", label: "Zero shift", members: ["zero_shift"] },
+      { glob: "instrument.profile.*", label: "Profile", members: ["u", "v", "w"] },
+    ].map((g) => ({ ...g, held: held.includes(g.glob) }));
+    const held0 = ["instrument.zero_shift", "instrument.profile.*"];
+    stored = { ...setupOf([pattern("a", 1), pattern("b", 2)], { held: held0 }), refined: groups(held0) };
+    putSeries.mockImplementationOnce(async (body: any) => (stored = {
+      ...stored, settings: { ...stored.settings, held: body.held }, refined: groups(body.held) }));
+    await boot();
+    const rows = [...document.querySelectorAll("table.free tbody tr")];
+    expect(rows.map((r) => [...r.children].slice(1).map(text).join(" · "))).toEqual([
+      "CuO scale · ", "CuO cell · a b c beta", "Background · 3 terms",
+      "Zero shift · ", "Profile · u v w"]);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("table.free input")];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true, true, false, false]);
+    expect(boxes[3].getAttribute("aria-label")).toBe("Refine Zero shift in each pattern");
+    // a click on the row's name ticks it, as on the box
+    (rows[3].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries.mock.calls.at(-1)![0].held).toEqual(["instrument.profile.*"]);
+    expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][3].checked).toBe(true);
+  });
+
+  it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
+    const groups = (held: string[]) => [
+      { glob: "instrument.zero_shift", label: "Zero shift", members: ["zero_shift"] },
+      { glob: "instrument.profile.*", label: "Profile", members: ["u", "v", "w"] },
+    ].map((g) => ({ ...g, held: held.includes(g.glob) }));
+    const held0 = ["instrument.zero_shift", "instrument.profile.*"];
+    stored = { ...setupOf([pattern("a", 1), pattern("b", 2)], { held: held0 }), refined: groups(held0) };
+    const answer = async (body: any) => (stored = {
+      ...stored, settings: { ...stored.settings, held: body.held }, refined: groups(body.held) });
+    putSeries.mockImplementationOnce(answer).mockImplementationOnce(answer);
+    await boot();
+    const rows = () => [...document.querySelectorAll("table.free tbody tr")];
+    // both clicks before either answer lands
+    (rows()[0].children[1] as HTMLElement).click();
+    (rows()[1].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries.mock.calls.at(-1)![0].held).toEqual([]);
+    expect([...document.querySelectorAll<HTMLInputElement>("table.free input")].map((b) => b.checked))
+      .toEqual([true, true]);
+    // a refused PUT puts the box back to what the server holds
+    putSeries.mockImplementationOnce(async () => { throw new Error("refused"); });
+    (rows()[0].children[1] as HTMLElement).click();
+    await settle();
+    expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][0].checked).toBe(true);
   });
 
   it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
@@ -301,7 +354,7 @@ describe("the First fit step (task 9)", () => {
       onrun: async (body: Record<string, unknown>, t: string) => { runs.push([body, t]); },
       onview: (v: SeriesView | null) => views.push(v) } });
     await settle();
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 · 300");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300");
     expect([...document.querySelectorAll(".kv dt")].map(text))
       .toEqual(["Model", "Plan", "2θ", "Starts from"]);
     expect([...document.querySelectorAll(".kv dd")].map(text))
@@ -322,7 +375,7 @@ describe("the First fit step (task 9)", () => {
   it("shows the progress while it runs, and the result after", async () => {
     stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], null);
     await boot(1, { state: "running", run: { kind: "series_first", stage_index: 2, n_stages: 5 } } as RunState);
-    expect(text(document.querySelector(".status"))).toBe("Fitting OH_00 · stage 2 of 5");
+    expect(text(document.querySelector(".status"))).toBe("Fitting OH_00, stage 2 of 5");
     expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("20");
     expect(button("Fit OH_00").disabled).toBe(true);
     unmount(app);
@@ -334,7 +387,7 @@ describe("the First fit step (task 9)", () => {
     // after the fit Run series is the one filled action, and starts from it
     expect(button("Run series").classList.contains("ghost")).toBe(false);
     expect(button("Fit again").classList.contains("ghost")).toBe(true);
-    expect(view()?.sub).toBe("300 · 1 of 2 · Rwp 8.41 %");
+    expect(view()?.sub).toBe("at 300, 1 of 2, Rwp 8.41 %");
     button("Run series").click();
     await settle();
     expect(runs[0][0]).toEqual({ kind: "series" });
@@ -344,7 +397,7 @@ describe("the First fit step (task 9)", () => {
     stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], { stale: "pattern", label: "OH_00" },
                        false, { direction: "backward" });
     await boot(1);
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 · 310");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 at 310");
     expect(text(document.querySelector(".status"))).toBe("The fit is of OH_00; the walk now starts at OH_01.");
     expect(button("Fit OH_01").classList.contains("ghost")).toBe(false);
     // the pattern is not the project's, so Refinement would fit another one
@@ -377,9 +430,9 @@ describe("the Run step", () => {
     app.event(ev(3, "fit_start", 1, "forward"));
     flushSync();
     // counted per walk, as the Console counts: the pattern's place in the series
-    expect(text(document.querySelector(".status"))).toBe("Fitting T1 · 20 · first walk · 2 of 2");
+    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20, first walk, 2 of 2");
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%) · gap", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%)gap", "Started from"]);
     expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "model"]);
     expect(cells(1)).toEqual(["2", "T1", "20", "…", "", ""]);
     expect(document.querySelector(".gauge")!.getAttribute("aria-valuenow")).toBe("25");
@@ -387,13 +440,13 @@ describe("the Run step", () => {
     // between two fits the line still names the pattern that started last
     app.event(ev(4, "fit_end", 1, "forward", { rwp: 0.2302, gof: 2.0, status: "converged" }));
     flushSync();
-    expect(text(document.querySelector(".status"))).toBe("Fitting T1 · 20 · first walk · 2 of 2");
+    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20, first walk, 2 of 2");
     // the second walk, backward from the last pattern, prints its Rwp
     app.event(ev(5, "fit_start", 1, "backward"));
     app.event(ev(6, "fit_end", 1, "backward", { rwp: 0.2299, gof: 2.0, status: "converged" }));
     app.event(ev(7, "fit_start", 0, "backward"));
     flushSync();
-    expect(text(document.querySelector(".status"))).toBe("Fitting T0 · 10 · second walk · 1 of 2");
+    expect(text(document.querySelector(".status"))).toBe("Fitting T0 at 10, second walk, 1 of 2");
     expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous"]);
     expect(cells(0)[4]).toBe("…");
   });
@@ -423,11 +476,11 @@ describe("the Run step", () => {
     }) as any);
     await boot(2);
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%) · gap", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%)gap", "Started from"]);
     // the first walk's Rwp and the second's sit side by side; a pattern with
     // no sized gap prints the Rwp alone
     expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "✓", "model"]);
-    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "✓ · 3.1 esd", "previous"]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "✓3.1 esd", "previous"]);
   });
 });
 
@@ -465,7 +518,7 @@ describe("the Results step", () => {
     await boot(3);
     expect([...document.querySelectorAll(".summary dt")].map(text)).toEqual(["Converged", "Largest step"]);
     expect([...document.querySelectorAll(".summary dd")].map(text))
-      .toEqual(["2 of 2", "LaB6 cell.a · 10 → 20 · 4.3 esd Plot"]);
+      .toEqual(["2 of 2", "LaB6 cell.a from 10 to 20, 4.3 esd Plot"]);
     expect(cells(0)).toEqual(["1", "10", "4.19", "1.90", "model", ""]);
     expect(cells(1)).toEqual(["2", "20", "4.34", "1.90", "previous", "1"]);
     const values = () => [...document.querySelectorAll(".values tbody tr")]
@@ -548,7 +601,7 @@ describe("the selected pattern", () => {
   it("draws the first staged pattern, and a row click and the steps move it", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot();
-    expect(view()).toMatchObject({ name: "T0", sub: "10 · 1 of 3 · not fitted",
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10, 1 of 3, not fitted",
                                    canPrev: false, canNext: true });
     await view()!.source.load();
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
@@ -590,11 +643,11 @@ describe("the selected pattern", () => {
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);
     app.event(ev(1, "fit_start", 0));
     flushSync();
-    expect(view()).toMatchObject({ name: "T0", sub: "10 · 1 of 3 · fitting…" });
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10, 1 of 3, fitting…" });
     app.event(ev(2, "fit_end", 0, { rwp: 0.2241, gof: 1.9, status: "converged" }));
     flushSync();
     // the fit has landed: the key moves, so the graph asks again, expecting it
-    expect(view()!.sub).toBe("10 · 1 of 3 · Rwp 22.41 %");
+    expect(view()!.sub).toBe("at 10, 1 of 3, Rwp 22.41 %");
     seriesPattern.mockImplementationOnce(async () => packed(true));
     await view()!.source.load();
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "run");
@@ -611,7 +664,7 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
     button("Follow the run").click();
     flushSync();
-    expect(view()).toMatchObject({ name: "T2", sub: "30 · 3 of 3 · fitting…" });
+    expect(view()).toMatchObject({ name: "T2", sub: "at 30, 3 of 3, fitting…" });
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

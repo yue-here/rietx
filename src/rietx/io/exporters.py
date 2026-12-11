@@ -449,7 +449,10 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
 def _peak_equation_text(eq) -> str:
     """``target = expression`` with each coefficient's value (WP-2107)."""
     coefs = ", ".join(f"{name}={_value(p)}" for name, p in eq.coefficients.items())
-    return f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+    tables = eq.table_names()
+    return (f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+            + (f", reading the table{'s' if len(tables) > 1 else ''} "
+               + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
 def _background_description(instrument: Instrument) -> str:

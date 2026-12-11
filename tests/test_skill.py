@@ -420,8 +420,8 @@ def test_every_row_of_an_evidence_tagged_reference_carries_its_tag(path: Path):
 
 #: The corpus a file declares for rows measured on data it cannot ship: the one
 #: bold span in its provenance paragraph.  Bold is the declaration site because
-#: the prose already uses it (`batch.md` § Writing a row says "name the
-#: **corpus** the file declares"), and requiring *exactly* one turns that from a
+#: the prose already uses it (`CONTRIBUTING.md` § The agent skill: the tag
+#: names a *corpus* the file declares), and requiring *exactly* one turns that from a
 #: convention a reader infers into one a test can find.
 _CORPUS_DECLARATION = re.compile(r"\*\*(.+?)\*\*")
 
@@ -1293,3 +1293,162 @@ def test_no_code_is_listed_twice_in_one_reference(path: Path):
     assert not twice, (
         f"{path.name}: {twice} each have more than one row — a lookup with two "
         "answers, and the copies drift the first time either is edited")
+
+
+# --- a claim names its source (WP-2008) ---------------------------------------
+#
+# DESIGN-RULES.md rule 4's test for a new skill row: it names a field, a verb, a
+# code, or a trap or practice with a source outside rietx's own runs.  A row
+# outside the generated `api*.md` that states a threshold or a rule names a
+# source token (an author and year, another program, the International Tables)
+# or it counts against its file's entry in `UNSOURCED_CLAIMS`, which may not
+# grow.  A `(Measured: …)` tag, italic or plain, is no source and is read past.
+# The test reads
+# tokens and cannot judge meaning, so it is weaker than the audit table's guard
+# over `src/`: a row can dodge it by wording, and a vocabulary row that says
+# "never" counts.  Its job is to stop the overfit growing back
+# (docs/wp/2008-inventory/inventory.md has every row sorted by kind).
+
+#: Rows per file that state a threshold or a rule and name no source, measured
+#: 2026-12-11 at f7fb36bd7.  Shrink-only, and held equal: a cut that takes rows
+#: out lowers its number, or the slack would let new rows in unseen.  A file not
+#: listed is held to zero.
+UNSOURCED_CLAIMS: dict[str, int] = {
+    "SKILL.md": 15, "abstention.md": 31, "batch-operating.md": 3, "batch.md": 3,
+    "diagnostics-gsas.md": 4, "diagnostics-indexing.md": 22,
+    "diagnostics-projects.md": 4, "diagnostics-reading.md": 11,
+    "diagnostics.md": 28, "history.md": 2, "judging.md": 8, "magnetic.md": 21,
+    "neutron.md": 2, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
+    "tof.md": 3, "watching.md": 8,
+}
+_SEPARATOR_ROW = re.compile(r"^\|[\s:|-]+\|?$")
+_LIST_ITEM = re.compile(r"^\s{0,3}(?:[-*]|\d+\.)\s")
+_CODE_SPAN = re.compile(r"`[^`]*`")
+#: An evidence tag in either form: italic in a numbered row, plain in a table
+#: cell.  One level of parentheses inside it is allowed.
+_CLAIM_TAG = re.compile(r"\*?\((?:Measured|Hypothesis): (?:[^()]|\([^()]*\))*\)\*?")
+_THRESHOLD = re.compile(
+    r"[<>≤≥]\s*=?\s*\d|\b(?:above|below|under|over|past|exceeds?|beyond|at least|"
+    r"at most|more than|less than|fewer than)\s+(?:about\s+)?\d", re.I)
+_RULE = re.compile(r"\b(?:never|always|must|do not|don't|should|prefer|trust|ignore)\b",
+                   re.I)
+#: An author and year ("Rouse 1970", "Hill & Flack (1987)", "Shirane, *Acta
+#: Cryst.* **12**, 282, 1959"), never a threshold word before a number ("Above
+#: 2000 counts").
+_SOURCE = re.compile(
+    r"\b(?!(?:Above|Below|Under|Over|Past|Beyond|Since|Until|From|To|In|At|About|"
+    r"Than|Of|By|After|Before)\b)"
+    r"[A-Z][A-Za-zÀ-ÿ'-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-zÀ-ÿ'-]+|\s+et al\.?)?"
+    r"(?:,?\s+\(?|,\s+\*[^*]+\*[^()]{0,30}?)(?:1[89]|20)\d\d[a-z]?\b"
+    r"|\b(?:TOPAS|GSAS-II|GSAS|EXPGUI|FullProf|RIETAN(?:-FP)?|BGMN|MAUD|EasyDiffraction|"
+    r"Jana\d*|Mantid|cctbx|ISODISTORT|Bilbao|International Tables|ITC|IUCr|NIST|"
+    r"SRM\s*\d+|agentskills)\b")
+
+
+def _skill_rows(text: str) -> list[tuple[int, str]]:
+    """A file's rows as (first line, text): a table body row, a list item or a
+    paragraph, a fenced block joined to the row before it.  Headings, a table's
+    header and separator, frontmatter and a reference's load and provenance
+    lines are not rows (docs/wp/2008-inventory/rows.py is the same split)."""
+    lines = text.split("\n")
+    i = lines.index("---", 1) + 1 if lines and lines[0] == "---" else 0
+    out: list[list] = []
+    cur: list | None = None
+    fenced = False
+    for n in range(i, len(lines)):
+        ln, s = lines[n], lines[n].strip()
+        if s.startswith("```") or fenced:
+            if s.startswith("```"):
+                fenced = not fenced
+            if cur is None:
+                cur = out.pop() if out else [n + 1, []]
+            cur[1].append(ln)
+            continue
+        if not s or s.startswith("#") or s.startswith("|"):
+            if cur:
+                out.append(cur)
+            cur = None
+            nxt = lines[n + 1].strip() if n + 1 < len(lines) else ""
+            if s.startswith("|") and not (_SEPARATOR_ROW.match(s)
+                                          or _SEPARATOR_ROW.match(nxt)):
+                out.append([n + 1, [ln]])
+            continue
+        if _LIST_ITEM.match(ln):
+            if cur:
+                out.append(cur)
+            cur = [n + 1, [ln]]
+        elif cur is None:
+            cur = [n + 1, [ln]]
+        else:
+            cur[1].append(ln)
+    if cur:
+        out.append(cur)
+    rows = [(start, " ".join(x.strip() for x in ls if x.strip())) for start, ls in out]
+    return [(s, t) for s, t in rows
+            if not (t.startswith(REFERENCE_LOAD_PREFIX)
+                    or t.startswith(REFERENCE_PROVENANCE_PREFIX))]
+
+
+def _unsourced_claim(row: str) -> bool:
+    text = _CLAIM_TAG.sub(" ", row)
+    prose = _CODE_SPAN.sub(" ", text)
+    claims = _THRESHOLD.search(prose) or _RULE.search(prose)
+    return bool(claims) and not _SOURCE.search(text)
+
+
+def _unsourced_counts() -> dict[str, int]:
+    return {p.name: sum(_unsourced_claim(t) for _, t in
+                        _skill_rows(p.read_text(encoding="utf-8")))
+            for p in _TAG_FILES}
+
+
+def test_no_file_grows_its_unsourced_claims():
+    counts = _unsourced_counts()
+    grown = {f: (n, UNSOURCED_CLAIMS.get(f, 0)) for f, n in counts.items()
+             if n > UNSOURCED_CLAIMS.get(f, 0)}
+    assert not grown, (
+        f"rows stating a threshold or a rule with no source, (now, allowed): "
+        f"{grown}. Name the source outside rietx's runs (an author and year, another "
+        "program's documented behaviour, the International Tables), or state the "
+        "field the package reports in place of the rule (DESIGN-RULES.md rule 4)")
+    assert set(UNSOURCED_CLAIMS) <= set(counts), (
+        f"UNSOURCED_CLAIMS names files the skill no longer has: "
+        f"{sorted(set(UNSOURCED_CLAIMS) - set(counts))}")
+    shrunk = {f: (counts.get(f, 0), n) for f, n in UNSOURCED_CLAIMS.items()
+              if counts.get(f, 0) < n}
+    assert not shrunk, (
+        f"UNSOURCED_CLAIMS allows more than the files hold, (now, allowed): {shrunk}. "
+        "Lower each number to the count now, so the rows a cut took out cannot come "
+        "back unseen")
+
+
+def test_every_per_file_budget_names_a_reference_and_sits_under_the_shared_one():
+    names = {p.name for p in REFERENCES if p not in API_INDEXES}
+    stale = sorted(set(skill_caps.REFERENCE_BUDGETS) - names)
+    assert not stale, f"REFERENCE_BUDGETS names files the skill no longer has: {stale}"
+    assert all(b <= skill_caps.REFERENCE_BUDGET_BYTES
+               for b in skill_caps.REFERENCE_BUDGETS.values())
+
+
+def test_the_source_test_reads_every_hand_written_file():
+    """Collector liveness: the split finds rows in every file it reads."""
+    for p in _TAG_FILES:
+        assert _skill_rows(p.read_text(encoding="utf-8")), p.name
+
+
+def test_the_source_test_fails_each_broken_shape():
+    assert _unsourced_claim("Never free the zero shift with the cell.")
+    assert _unsourced_claim("| `CODE` | Quote it once χ² falls below 2. |")
+    assert not _unsourced_claim(
+        "Never free the zero shift with the cell (McCusker et al. 1999).")
+    assert not _unsourced_claim("GSAS-II concatenates the ranges; always pass `scan=`.")
+    assert not _unsourced_claim("`never_free` is the keyword that holds a path.")
+    assert not _unsourced_claim("`result.rwp` is the weighted profile R factor.")
+    assert _unsourced_claim("Always hold it. *(Measured: WP-1500, Smith 2020 corpus)*")
+    assert _unsourced_claim("| `X` | Always hold it (Measured: WP-1500, a TOPAS fit) |")
+    assert _unsourced_claim("Above 2000 counts, never bin the pattern.")
+    assert not _unsourced_claim(
+        "Do not quote it as measured (Shirane, *Acta Cryst.* **12**, 282, 1959).")
+    rows = _skill_rows("---\nname: x\n---\n# T\n\nA para\nline two.\n\n- item\n"
+                       "```\ncode\n```\n\n| h | h |\n|---|---|\n| r | r |\n")
+    assert [t for _, t in rows] == ["A para line two.", "- item ``` code ```", "| r | r |"]

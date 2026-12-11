@@ -292,7 +292,7 @@
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
-  const titleTip = $derived(nav ? `${nav.name} · ${nav.sub}`
+  const titleTip = $derived(nav ? `${nav.name}, ${nav.sub}`
     : previewing ? "Preview, not refined"
     : previewError ? `${title}. Preview refused: ${previewError}`
     : (held as Window | null)?.stale ? `${title}, fitted over other channels`

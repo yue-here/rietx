@@ -254,7 +254,7 @@ describe("the workflow menu", () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
     expect(items.map((b) => b.textContent!.trim())).toEqual([
       "Refinement", "Peaks and indexing", "Series",
-      "Structure solution · not built yet", "Rigid bodies · not built yet"]);
+      "Structure solution (not built yet)", "Rigid bodies (not built yet)"]);
     expect(items[0].getAttribute("aria-checked")).toBe("true");
     items[3].click();
     flushSync();

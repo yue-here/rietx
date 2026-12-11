@@ -140,6 +140,13 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-08, from [2347](2347-a-cost-grows-no-faster-than-its-problem.md):
+  `_partition_into_child_orbits` is O(N²) in Python.** WP-2347's scaling audit
+  (inventory row B6) timed `crystallography/magnetic/supercell.py`'s partition
+  at 0.57, 2.0 and 6.2 s for 240, 480 and 960 entries, with the same shape
+  near lines 1038, 1069, 1133 and 1725. A dict keyed by the rounded wrapped
+  position makes it linear. Nothing is filed for it: it is a cost on a large
+  child cell, recorded here for whoever next works on the supercell.
 - **2026-12-08, from [2308](2308-the-extinction-symbols-against-published-space-groups.md):
   the Moussa question is not settled by WP-2308's.** WP-2308 brought the maintainer whether a
   published space group from another specimen validates under Rule 2. A blind check found
@@ -663,6 +670,11 @@ rule above applies to the form factors.
   [1312](1312-neutron-followthrough.md) the joint-fit audit this term joins.
 
 ## Handover log
+
+- **2026-12-09** — contributor PR #1983 (Mike) merged; no work on the moment this session.
+  `lattice_cosets` now lists every class of a fractional `P`, and
+  `magnetic_supercell(nuclear_group="magnetic")` refuses a child axis that is off the parent
+  lattice by name. Two notes stay with Mike: the ruling comment for this on #1826, and #612.
 
 - **2026-12-07** — PRs #1908 and #1731 merged (a ghostshift runner, close-only PR
   #2065). Two magnetic fixes are now on `main`. A fit that lets a stage move a cell angle

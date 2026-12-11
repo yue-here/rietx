@@ -885,6 +885,13 @@ by name — the twin of the σ²(d) check.
 **No constant-wavelength number moves**: every new field is read by the
 flight-time forward model and by nothing else.
 
+Also in 0.63 (WP-2155): ``Table1D`` added, and ``Instrument.tables`` and
+``Phase.tables``, each a mapping from a name to a ``Table1D``, defaulting to
+empty.  A peak equation calls a table by that name.  Additive: a document
+written before has no tables and loads as it did, and an empty mapping builds
+the model it always built.  A document that holds a table is refused by a
+release before this one (``extra="forbid"``).
+
 Also in 0.63 (issue #193, the staged Lorentzian window tolerance):
 ``PlanSpec.intermediate_lorentz_window_tol``, defaulting to 1e-2, and
 ``StageSpec.lorentz_window_tol``, defaulting to ``None`` ("take the plan's"):
@@ -1052,3 +1059,17 @@ every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
 an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
+
+Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
+the patterns each equation applies to as its ``patterns=`` or ``where=``
+resolved, since a stored condition is re-evaluated at every resolution and the
+coordinate table is not stored.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
+the field.  An older build refuses a result carrying the key.
+
+Also in 0.63 (WP-2232, the maintainer's ruling of 2026-12-08):
+``MicrostructureTerm.lower`` and ``MicrostructureTerm.upper``, a one-sided 95 %
+bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
+``BOUND_QUANTILE`` esds of zero.  Additive and defaulted to ``None``, the
+0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
+refuses a result carrying either key.
