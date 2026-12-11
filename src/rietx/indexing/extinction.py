@@ -1260,7 +1260,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     Cost is one or two refinements per surviving class (~0.1 s each on a
     3750-point pattern), after **two** profile fits: the cell-free Pawley
-    prefit and the shared one (a whole screen of SRM 676a over 3501 fitted
+    prefit and the shared one (a whole screen of the round-robin corundum over 3501 fitted
     points took 0.3 s, numpy, warm Apple-silicon Mac, 2026-12-02, as with the Le
     Bail prefit; ``refine_cell=False`` skips the first).  ``max_classes`` caps it; the classes left
     unfitted are reported with ``screened=False`` and, because an unasked question

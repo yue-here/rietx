@@ -800,7 +800,7 @@ def test_the_duplicate_leaf_hash_resolves_every_axis_equally():
     — where C = 1/c\\*² is an order of magnitude below A — a 0.1 % grid on the
     largest component was a ~1 % grid on the smallest.  Two leaves whose c differed
     by 0.4 % hashed the same and the second was **skipped before being refined**.
-    Measured on the certified corundum pattern that skipped leaf was the one holding
+    Measured on the round-robin corundum pattern that skipped leaf was the one holding
     the certificate's c, and the leaf refined in its place gave c +2799 ppm.
 
     The property is the one the anisotropy broke: perturbing *any* component by
