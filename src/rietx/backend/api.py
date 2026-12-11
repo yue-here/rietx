@@ -105,6 +105,7 @@ class Backend(Protocol):
     minimum: Any
     where: Any
     isfinite: Any
+    interp: Any  # (x, nodes, values): linear, ends held (np.interp; WP-2155)
     i0e: Any  # exponentially scaled modified Bessel I₀ (scipy.special.i0e)
     i1e: Any  # …and I₁ (scipy.special.i1e)
     erf: Any  # the error function (scipy.special.erf)
@@ -187,6 +188,7 @@ class NumpyBackend:
     minimum = staticmethod(np.minimum)
     where = staticmethod(np.where)
     isfinite = staticmethod(np.isfinite)
+    interp = staticmethod(np.interp)
     i0e = staticmethod(scipy.special.i0e)
     i1e = staticmethod(scipy.special.i1e)
     erf = staticmethod(scipy.special.erf)
@@ -237,7 +239,7 @@ _OP_NAMES = (
     "exp", "sqrt", "log", "sin", "cos", "tan", "arcsin", "arccos", "arctan2",
     "arctan", "expm1", "log1p",
     "radians", "degrees", "abs", "sign", "power", "clip",
-    "maximum", "minimum", "where", "isfinite", "i0e", "i1e", "erf", "erfc",
+    "maximum", "minimum", "where", "isfinite", "interp", "i0e", "i1e", "erf", "erfc",
     "einsum", "matmul", "sum", "cumsum", "diff",
     "asarray", "zeros", "zeros_like", "full_like", "concatenate", "stack",
     "conj", "real", "imag",
@@ -585,6 +587,23 @@ class TorchBackend:
 
     def where(self, cond: Any, a: Any, b: Any) -> Any:
         return self._torch.where(self._t(cond), self._t(a), self._t(b))
+
+    def interp(self, x: Any, nodes: Any, values: Any) -> Any:
+        """``np.interp``: linear between frozen ``nodes``, the end values held.
+
+        torch has no ``interp``.  The segment comes from ``searchsorted`` on
+        the detached argument, clamped as ``jnp.interp`` clamps it, so the
+        derivative autodiff carries is the slope of the segment numpy's
+        :func:`~rietx.params.expression.table_slope` takes (WP-2155).
+        """
+        torch = self._torch
+        t, xn, fv = self._t(x), self._t(nodes), self._t(values)
+        i = torch.clamp(torch.searchsorted(xn, t.detach().reshape(-1).contiguous(),
+                                           right=True), 1, xn.shape[0] - 1)
+        i = i.reshape(t.shape)
+        x0, x1, f0, f1 = xn[i - 1], xn[i], fv[i - 1], fv[i]
+        inside = f0 + (f1 - f0) / (x1 - x0) * (t - x0)
+        return torch.where(t < xn[0], fv[0], torch.where(t > xn[-1], fv[-1], inside))
 
     def einsum(self, subscripts: str, *operands: Any) -> Any:
         return self._torch.einsum(subscripts, *(self._t(o) for o in operands))

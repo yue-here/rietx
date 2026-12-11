@@ -1789,12 +1789,15 @@ class CompiledModel:
         return background_penalty_rows(self.bkg_penalty, self.bkg_paths, values)
 
     def _position_shift_deg(self, theta: np.ndarray, tt_bragg: np.ndarray,
-                            values: dict[str, float]) -> np.ndarray | float:
+                            values: dict[str, float], *, equation: bool = True
+                            ) -> np.ndarray | float:
         """Detector-space peak shifts beyond the Bragg angle (zero + geometry).
 
         Evaluated unconditionally: s = 0 and t = 0 contribute an exact ±0
         shift (purity refactor (b) — no branching on θ-decoded values; the
         geometry check is compile-time structural and may stay).
+        ``equation=False`` leaves out the instrument's shift equation, giving
+        the 2θ that equation reads (:meth:`instrument_equation_partials`).
         """
         shift = values["instrument.zero_shift"]
         if self.geometry_kind == "bragg_brentano":
@@ -1814,7 +1817,7 @@ class CompiledModel:
                 values[f"instrument.geometry.{CAPILLARY_OFFSETS[0]}"],
                 values[f"instrument.geometry.{CAPILLARY_OFFSETS[1]}"],
                 self.radius_mm)
-        if self.inst_shift is not None:
+        if self.inst_shift is not None and equation:
             # WP-2107: the instrument's equation reads the Bragg θ (radians)
             # and the 2θ every term above has already moved the peak to
             xp = get_backend()
@@ -2174,6 +2177,55 @@ class CompiledModel:
                     gam_g, np.asarray(gam_l, dtype=np.float64))
                 d_w1, d_w2 = pg * d_g + pl * d_l, eg * d_g + el * d_l
             out.append((zero, d_w1, d_w2, zero))
+        return out
+
+    def instrument_equation_partials(self, values: dict[str, float], path: str
+                                     ) -> dict[int, list[tuple]] | None:
+        """Exact ∂(pos, w₁, w₂, intensity)/∂c per phase and emission line for
+        one coefficient ``path`` of the instrument's shift equation, numpy
+        (WP-2155), or ``None`` where it is not one or the exact form does not
+        hold.
+
+        The instrument's equation adds to every phase's drawn position and
+        nothing else reads its value, so ∂pos = ∂f at each reflection, with f
+        evaluated where :meth:`_position_shift_deg` evaluates it.  A phase
+        equation reading ``two_theta`` reads the drawn position, and a phase
+        drawing its magnetic component on its own family has a second set of
+        positions, so either sends the column back to the scalar chain.  A
+        table the equation calls carries its segment slope through
+        :meth:`~rietx.params.expression.Expression.gradient`, so the column
+        is exact at any coefficient and not a difference across a node.
+        """
+        eq = self.inst_shift
+        if eq is None:
+            return None
+        names = [name for name, _ in eq.paths]
+        k = next((i for i, (_, p) in enumerate(eq.paths) if p == path), None)
+        if k is None:
+            return None
+        for ip, cp in enumerate(self.phases):
+            if self.mag_split(ip):
+                return None
+            if cp.peq is not None and any(
+                    "two_theta" in e.expression.names for e in cp.peq.equations.values()):
+                return None
+        coefficients = eq.coefficient_values(values)
+        lams = self.line_lambdas(values)
+        out: dict[int, list[tuple]] = {}
+        for ip, cp in enumerate(self.phases):
+            _d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values), lams)
+            rows = []
+            for tt in tt_lines:
+                theta = 0.5 * np.asarray(tt, dtype=np.float64)
+                geo = self._position_shift_deg(theta, tt, values, equation=False)
+                bind = {"theta": np.radians(theta), "two_theta": tt + geo,
+                        **coefficients}
+                _v, parts = eq.expression.gradient(bind, names)
+                g = np.broadcast_to(np.asarray(parts[k], dtype=np.float64),
+                                    np.shape(theta)).copy()
+                zero = np.zeros_like(g)
+                rows.append((g, zero, zero, zero))
+            out[ip] = rows
         return out
 
     def _width_terms(self, ip: int, values: dict[str, float], tt_bragg, d=None):
@@ -4465,47 +4517,102 @@ class CompiledModel:
                          ) -> list[list[_PartitionLine]]:
         """Per phase, per emission line, what a Le Bail cycle does not change.
 
-        ``owners`` are the phases partitioned (every phase when ``None``)."""
+        ``owners`` are the phases partitioned (every phase when ``None``).
+
+        On numpy the profiles are the planes the forward model draws,
+        :meth:`_omega_batch` in the forward's spelling, so a partition reads
+        the Ω of the residual it alternates with (WP-2316).  Any other backend
+        runs :meth:`_partition_profiles_scalar`, the per-reflection loop and
+        the oracle the batched path is measured against.  The two agree to
+        rounding: bit for bit on a symmetric row with the compiled kernels
+        off, and to the kernels' bound or the node mix's rounding elsewhere
+        (:meth:`_omega_batch`).  Each window's sum is taken alone, as the loop
+        takes it, so the sums add nothing to that difference.
+        """
         sl = values["instrument.geometry.axial_sl"]
         hl = values["instrument.geometry.axial_hl"]
+        batched = get_backend().name == "numpy"
         terms: list[list[_PartitionLine]] = []
         for ip in (range(len(self.phases)) if owners is None else owners):
             cp = self.phases[ip]
             # a unit intensity through the chain leaves what multiplies it: the
             # line weight, zero at a reflection with no finite position
             peaks = self.phase_peaks(ip, values, np.ones(len(cp.reflections)))
-            boxes = self.box_widths(values, peaks)
+            profiles = (self._partition_profiles(cp, peaks, sl, hl, values) if batched
+                        else self._partition_profiles_scalar(cp, peaks, sl, hl, values))
             lines: list[_PartitionLine] = []
-            for il, (pos, gamma, eta, weight) in enumerate(peaks):
-                omegas, channels, owners, spans, firsts, masses = [], [], [], [], [], []
-                at = 0
-                for k in range(len(cp.reflections)):
-                    om = self._reflection_profile(
-                        cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
-                        box=None if boxes is None else boxes[il][k])
-                    if om is None or om.sum() <= 0:
-                        continue
-                    om = np.asarray(om, dtype=np.float64)
-                    masses.append(om.sum())
-                    i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
-                    omegas.append(om)
-                    channels.append(np.arange(i0, i1, dtype=np.intp))
-                    owners.append(np.full(om.size, k, dtype=np.intp))
-                    spans.append((at, at + om.size))
-                    firsts.append(k)
-                    at += om.size
-                if not omegas:
+            for il, (first, width, mass, omega, channel) in enumerate(profiles):
+                if not first.size:
                     continue
+                stop = np.cumsum(width)
+                start = stop - width
                 lines.append(_PartitionLine(
-                    weight=np.asarray(weight, dtype=np.float64),
+                    weight=np.asarray(peaks[il][3], dtype=np.float64),
                     w_line=float(values[f"instrument.source.lines.{il}.weight"]),
-                    omega=np.concatenate(omegas), channel=np.concatenate(channels),
-                    owner=np.concatenate(owners), spans=spans,
-                    start=np.array([i0 for i0, _ in spans], dtype=np.intp),
-                    first=np.array(firsts, dtype=np.intp),
-                    mass=np.array(masses, dtype=np.float64)))
+                    omega=omega, channel=channel, owner=np.repeat(first, width),
+                    spans=list(zip(start.tolist(), stop.tolist(), strict=True)),
+                    start=start, first=first, mass=mass))
             terms.append(lines)
         return terms
+
+    def _partition_profiles(self, cp: CompiledPhase, peaks: list[tuple],
+                            sl: float, hl: float, values: dict[str, float]
+                            ) -> list[tuple[np.ndarray, ...]]:
+        """Per emission line, the reflections with a profile, batched.
+
+        One ``(first, width, mass, omega, channel)`` per line: the reflections
+        whose profile sum is not at or below zero, in reflection order, each window's
+        width and profile sum, and the profiles and their points run
+        together.  ``first``, ``width`` and ``channel`` are ``intp``.
+        """
+        lay = cp.batch
+        pos = lay.gather(peaks, 0)
+        omega = self._omega_batch(
+            lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
+            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD,
+            self._gather_box(lay, values, peaks))
+        # each window summed alone, as the loop sums it: a sum over the padded
+        # row regroups the additions and moved the Le Bail goldens by an ulp
+        mass = np.array([row[:w].sum() for row, w in
+                         zip(omega, lay.width.tolist(), strict=True)], dtype=np.float64)
+        inside = lay.mask > 0.0
+        out = []
+        for il in range(len(peaks)):
+            a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+            # the loop's test, ``not sum <= 0``, so a NaN sum is kept in both
+            rows = a + np.flatnonzero(~(mass[a:b] <= 0.0))
+            keep = inside[rows]
+            out.append((lay.k[rows].astype(np.intp), lay.width[rows].astype(np.intp),
+                        mass[rows], omega[rows][keep],
+                        lay.idx[rows][keep].astype(np.intp)))
+        return out
+
+    def _partition_profiles_scalar(self, cp: CompiledPhase, peaks: list[tuple],
+                                   sl: float, hl: float, values: dict[str, float]
+                                   ) -> list[tuple[np.ndarray, ...]]:
+        """:meth:`_partition_profiles` through :meth:`_reflection_profile`,
+        one (line, reflection) at a time; the box widths (WP-2324) are read
+        from ``values`` where that term is live."""
+        boxes = self.box_widths(values, peaks)
+        out = []
+        for il, (pos, gamma, eta, _weight) in enumerate(peaks):
+            first, omegas, channels = [], [], []
+            for k in range(len(cp.reflections)):
+                om = self._reflection_profile(
+                    cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
+                    box=None if boxes is None else boxes[il][k])
+                if om is None or om.sum() <= 0:
+                    continue
+                first.append(k)
+                omegas.append(np.asarray(om, dtype=np.float64))
+                channels.append(np.arange(int(cp.win[il, k, 0]), int(cp.win[il, k, 1]),
+                                          dtype=np.intp))
+            out.append((np.array(first, dtype=np.intp),
+                        np.array([om.size for om in omegas], dtype=np.intp),
+                        np.array([om.sum() for om in omegas], dtype=np.float64),
+                        np.concatenate(omegas) if omegas else np.zeros(0),
+                        np.concatenate(channels) if channels else np.zeros(0, dtype=np.intp)))
+        return out
 
     def structure_intensity_partition(
             self, values: dict[str, float]
@@ -5891,7 +5998,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     inst_shift = None
     inst_values: dict[str, float] = {}
     for j, eq in enumerate(instrument.peak_equations):
-        inst_shift = compile_equation(eq, "instrument", j)
+        inst_shift = compile_equation(eq, "instrument", j, instrument.tables)
         inst_values = {path: eq.coefficients[name].value
                        for name, path in inst_shift.paths}
 
@@ -5963,7 +6070,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         if phase.peak_equations:
             _refuse_peak_equations(phase, ip, pm)
             for j, eq in enumerate(phase.peak_equations):
-                eqs[eq.target] = compile_equation(eq, f"phases.{ip}", j)
+                eqs[eq.target] = compile_equation(eq, f"phases.{ip}", j,
+                                                  phase.tables)
                 peq_values.update({path: eq.coefficients[name].value
                                    for name, path in eqs[eq.target].paths})
 
@@ -6298,6 +6406,14 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # reason.  The basis and each term's weight at this geometry's ψ are
         # frozen here; K follows the cell at evaluation.
         if pm == "rietveld" and phase.texture is not None and n:
+            if instrument.geometry.kind not in TEXTURE_SAMPLE_PSI_DEG:
+                # ψ is where the specimen's axis sits, which only a stated
+                # geometry says (WP-2015); 0° and 90° give different answers.
+                raise ValueError(
+                    f"phases.{ip}.texture needs the specimen geometry, and "
+                    f"instrument.geometry.kind is "
+                    f"{instrument.geometry.kind!r}; state it as one of "
+                    f"{sorted(TEXTURE_SAMPLE_PSI_DEG)}")
             basis = texture_basis(group, phase.texture.order, cell)
             cp.tex_basis = basis
             cp.tex_paths = tuple(f"phases.{ip}.texture.{name}" for name in basis.names)

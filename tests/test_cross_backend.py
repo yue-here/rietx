@@ -1628,6 +1628,52 @@ def _state_peak_equations_wavelength():
     return model, table, {}
 
 
+def _state_peak_equation_tables():
+    """Tables in peak equations (WP-2155): the instrument's shift in the
+    one-pass form, which reads its table at the displaced angle, and a phase
+    width reading a second table in d.
+
+    The instrument's coefficient takes the exact branch
+    (``least_squares._instrument_equation_column``), since no phase equation
+    reads ``two_theta``; the phase's takes ``_peak_equation_column``.  Both
+    carry the segment slope.  The tables are synthetic: a smooth factor on
+    190 nodes at 0.5°, and a width factor on 40 nodes in d.
+    """
+    from rietx.schemas.peak_equation import PeakEquation, Table1D
+
+    p = Parameter
+    nodes = np.arange(10.0, 105.0, 0.5)
+    structure = make_lab6()
+    phase = structure.phases[0]
+    d_nodes = np.linspace(0.5, 4.5, 40)
+    phase.tables = {"W": Table1D(nodes=d_nodes.tolist(),
+                                 values=(1.0 + 0.2 * d_nodes ** 0.5).tolist())}
+    phase.peak_equations = [PeakEquation(target="lor_fwhm", expression="w*W(d)",
+                                         coefficients={"w": p(value=0.02)})]
+    ins = Instrument.bragg_brentano()
+    ins.source.dispersion = None
+    ins.tables = {"G": Table1D(
+        nodes=nodes.tolist(),
+        values=(1.0 + 0.3 * np.cos(np.radians(nodes)) ** 2).tolist())}
+    ins.peak_equations = [PeakEquation(
+        target="shift",
+        expression="c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))",
+        coefficients={"c": p(value=0.054), "z": p(value=2.0)})]
+    tt = np.arange(15.0, 95.0, 0.02)
+    rng = np.random.default_rng(2155)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.scale", "phases.0.cell.a", "phases.0.peak_equations.0.w",
+                 "instrument.peak_equations.0.z"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table, {}
+
+
 def _state_pawley_merged():
     """WP-2315: a Pawley block with lattice-merged columns, whose traced
     residual spreads a column over its members through a frozen dense map,
@@ -1694,6 +1740,7 @@ CONFIGS = {"families": _state_families,
            "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
+           "peak_equation_tables": _state_peak_equation_tables,
            "distortion_modes": _state_distortion_modes,
            "site_scalars": _state_site_scalars,
            "site_cross_atom": _state_site_cross_atom,
@@ -1751,6 +1798,7 @@ CONFIG_PARAMS = [
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),
+    _config("peak_equation_tables"),
     _config("axial_one_zero"),
     _config("sharp_widths"),
     _config("families_tied"),
