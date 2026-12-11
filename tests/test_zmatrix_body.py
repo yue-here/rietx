@@ -993,3 +993,35 @@ def test_a_planted_length_and_dihedral_are_recovered_and_each_break_is_caught(
     template write-back skipped, or the commit's wrap skipped."""
     failed = _recovery(monkeypatch, brk)
     assert (not failed) if brk is None else bool(failed), failed
+
+
+def test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc():
+    """M31 (C2b: ``SeriesResult.dihedral_paths`` never exercised by a run): a
+    four-pattern warm-started series whose line-3 dihedral walks 172°, 177°,
+    −178°, −173°.  Each fit lands within 3σ of its truth modulo 360°, the
+    stored values do cross the cut, every step is the short arc (about 5°,
+    never 355°), and ``moved_paths`` spreads it over 14.8°, not 345°."""
+    from rietx.schemas.sequential import _arc_spread
+    from rietx.sequential import refine_sequential
+
+    path = f"{B0}.zmatrix.3.dihedral"
+    truths = [172.0, 177.0, -178.0, -173.0]
+    patterns = [synthesize(zbody_structure(_branched_with(3, 6, t)), seed=3 + i)
+                for i, t in enumerate(truths)]
+    start = zbody_structure(_branched_with(3, 6, 170.0))
+    start.phases[0].rigid_bodies[0].zmatrix[3].dihedral.vary = True
+    series = refine_sequential(patterns, start, INS, plan=RefinementPlan(stages=[
+        Stage("body", [*POSE, path], max_iter=200)]), telemetry=False)
+    assert path in series.dihedral_paths
+    assert all(e.status == "converged" for e in series.entries)
+    traj = series.resolve_trajectory(path)
+    for v, s, t in zip(traj.value, traj.stderr, truths, strict=True):
+        assert abs(pbodies.wrap_degrees(v - t)) < 3 * s, (v, s, t)
+    assert max(traj.value) > 170.0 and min(traj.value) < -170.0     # the cut is crossed
+    steps = {s.indices: s.step for s in series.steps if s.path == path}
+    assert set(steps) == {(0, 1), (1, 2), (2, 3)}
+    assert all(3.0 < st < 7.0 for st in steps.values()), steps
+    assert _arc_spread(list(traj.value), 360.0) == pytest.approx(14.82, abs=0.05)
+    esd = float(np.median(traj.stderr))       # measured 0.162°: 91 esds wrapped, 2130 not
+    assert path in series.moved_paths(n=100, min_sigma=15.0 / esd - 10.0)
+    assert path not in series.moved_paths(n=100, min_sigma=300.0 / esd)
