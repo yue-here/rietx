@@ -167,14 +167,14 @@ def test_a_free_cell_still_declines_lambda_in_one_call():
     """The cell-before-λ order (``ParameterTable._cell_is_free``).  λ freed
     while the cell was held, then the cell: the recorded set holds both.  The
     one-at-a-time replay freed the cell first and declined λ, which the
-    restore reports as a vanished path; one call does the same."""
+    restore reports as a declined path (WP-2357); one call does the same."""
     ref = _brucites(1)
     ref.set_vary("*", False)
     lam = "instrument.source.lines.0.wavelength"
     assert ref.set_vary(lam, True) == [lam]
     ref.set_vary("phases.0.cell.a", True)
     assert {lam, "phases.0.cell.a"} <= set(ref._free_paths)
-    with pytest.warns(UserWarning, match="no longer exist") as caught:
+    with pytest.warns(UserWarning, match="cannot be freed") as caught:
         new = ref._prepare_table(restore=True)
     assert lam in str(caught[0].message)
     _assert_same_table(new, _one_path_a_call(ref))

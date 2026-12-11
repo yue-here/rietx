@@ -449,7 +449,10 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
 def _peak_equation_text(eq) -> str:
     """``target = expression`` with each coefficient's value (WP-2107)."""
     coefs = ", ".join(f"{name}={_value(p)}" for name, p in eq.coefficients.items())
-    return f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+    tables = eq.table_names()
+    return (f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+            + (f", reading the table{'s' if len(tables) > 1 else ''} "
+               + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
 def _background_description(instrument: Instrument) -> str:
@@ -631,8 +634,10 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_computing_structure_refinement",
          text("_computing_structure_refinement", f"{DIST_NAME} {_VERSION}")),
         ("_pd_calc_method", text("_pd_calc_method", _CALC_METHOD[result.mode])),
+        # an unstated geometry (WP-2015) is CIF's unknown value, never a guess
         ("_pd_instr_geometry",
-         text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
+         "?" if instrument.geometry.kind not in _INSTR_GEOMETRY
+         else text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
         ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
          else "x-ray"),
     ]

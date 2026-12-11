@@ -1071,12 +1071,13 @@ def test_what_a_recorded_stage_costs_in_forward_evaluations(
     # (WP-1334): a caller's own stream adds no forward work at all
     assert caller == plain
 
-    # the recorder adds its snapshot on top: one whole ``evaluate`` a stage,
-    # which is a second Bragg sum and a second background, plus the background
-    # curve the snapshot carries in its own right
-    assert recorded["evaluate"] - plain["evaluate"] == n
+    # the recorder adds its snapshot on top: one Bragg sum and one background
+    # a stage, the curve and the background curve it carries read off one
+    # ``evaluate_with_background`` call (WP-2354, C2; it was a whole
+    # ``evaluate`` and a second background pass before)
+    assert recorded["evaluate"] - plain["evaluate"] == 0
     assert recorded["bragg_component"] - plain["bragg_component"] == n
-    assert recorded["background"] - plain["background"] == 2 * n
+    assert recorded["background"] - plain["background"] == n
 
 
 def test_the_flush_count_is_bounded_by_the_events_and_the_cadence(
