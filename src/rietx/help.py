@@ -257,6 +257,17 @@ _STEPHENS_S = HelpEntry(
     anchor="theory/microstructure.html#stephens-anisotropic-strain",
 )
 
+#: The sentence the four time-of-flight rate entries share (issue #2074).  It is
+#: arithmetic: the back-to-back pair's mean lies (α − β)/(αβ) = 1/β − 1/α past
+#: the reflection's flight time, so a rate moves the peak as well as shaping it,
+#: the way DIFA does.
+_TOF_RATE_MOVES_PEAK = (
+    "α and β also move the peak, because the pair's centroid sits 1/β − 1/α after "
+    "the flight time. A free α or β therefore trades against TZERO, DIFC, DIFA "
+    "and a free cell, and is best refined against a held calibration. A rate "
+    "that runs toward infinity has switched its exponential off."
+)
+
 PARAMETER_HELP: dict[str, HelpEntry] = {
     # -- instrument --------------------------------------------------
     "instrument.zero_shift": HelpEntry(
@@ -608,7 +619,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "α₁/d. It describes the rise of the back-to-back pair, which is the "
             "short-flight-time side of the peak. A larger α gives a sharper leading "
             "edge. The shape has amplitude αβ/(α+β), and its width becomes infinite as "
-            "either rate goes to zero. A fit therefore refuses an all-zero block."
+            "either rate goes to zero. A fit therefore refuses an all-zero block. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0-1 µs⁻¹; often left at 0 with all of α in α₁",
@@ -620,7 +632,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The 1/d term of the rise rate, and usually the whole of it. GSAS-II spells "
             "this one `alpha`. It enters as α₁/d, so the leading edge sharpens toward "
             "short d. That trend is the moderator pulse seen through the flight-time "
-            "map. No specimen effect is involved."
+            "map. No specimen effect is involved. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å/µs", default="0.0",
         typical="0.1-2 Å/µs",
@@ -632,7 +645,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The d-independent part of the rate of the trailing exponential, β(d) = β₀ "
             "+ β₁/d⁴. Normally β < α, and that makes a time-of-flight peak lean toward "
             "long flight times. The asymmetry comes from the moderator, so it has no "
-            "angular analogue in an axial-divergence correction."
+            "angular analogue in an axial-divergence correction. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="µs⁻¹", default="0.0",
         typical="0.01-0.2 µs⁻¹",
@@ -643,7 +657,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The 1/d⁴ term of the decay rate. The fourth power confines it to the "
             "short-d end of a bank. On a range that does not reach there, the data "
-            "cannot see it."
+            "cannot see it. "
+            + _TOF_RATE_MOVES_PEAK
         ),
         unit="Å⁴/µs", default="0.0",
         typical="0-0.05 Å⁴/µs",
@@ -807,7 +822,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "A coefficient of the instrument's position equation, which adds a shift "
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. Its unit is whatever makes "
+            "such as a calibration curve in `two_theta`. The equation may call a "
+            "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
+            "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
             "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
@@ -1124,7 +1141,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "width or a shift, deg² for `gauss_fwhm_squared`, and none for an "
             "intensity factor. An expression may read `wavelength`, the emission "
             "line's λ in Å, so a size term written as `y*wavelength/cos(theta)` is "
-            "one coefficient, in degrees per Å, at every wavelength. No preset plan "
+            "one coefficient, in degrees per Å, at every wavelength. It may call a "
+            "table from `Phase.tables` by name, as in `w*W(d)`. No preset plan "
             "frees it, so a stage names "
             "`phases.*.peak_equations.*` itself. A coefficient that is very small in "
             "its own unit refines better rescaled near 1, by writing its factor into "
@@ -1228,7 +1246,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few hundredths of an Å of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.angle": HelpEntry(
         title="Z-matrix bond angle",
@@ -1239,7 +1257,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="within a few degrees of the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.rigid_bodies.*.zmatrix.*.dihedral": HelpEntry(
         title="Z-matrix dihedral angle",
@@ -1251,7 +1269,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         ),
         unit=None, default=None,
         typical="a few degrees to a few tens of degrees from the template",
-        anchor="theory/parameterisation.html#rigid-bodies",
+        anchor="theory/parameterisation.html#z-matrix-bodies",
     ),
     "phases.*.distortion_modes.modes.*.amplitude": HelpEntry(
         title="Distortion-mode amplitude",
@@ -1390,8 +1408,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. Under `solver=\"trf\"`, `STEPHENS_STRAIN_NOT_POSITIVE` "
-            "reports it instead. Read that flag as 'these coefficients are not quotable, and the "
+            "joint fit too. It holds a block only from a start inside the cone. Under "
+            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
+            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
             "fit leaned on the clamp'. It is no evidence of anisotropy."
         ),
         unit=None, default=None,
@@ -2094,16 +2113,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "ATOM_LABELS_RENAMED": HelpEntry(
-        title="Repeated atom label renamed on reading",
+        title="Atom label renamed on reading",
         description=(
             "Each atom of a phase needs its own label, because restraints, rigid "
-            "bodies, a series and an edit find an atom by its label. The file "
-            "states one label for two or more atoms of a phase. GSAS-II, GSAS and "
-            "FullProf name an atom by its number, and TOPAS writes a mixed site as "
-            "two sites with one name, so their files may do this. A CIF may not, "
-            "but nothing else in it named the label. The first atom keeps the "
-            "label, the second takes the suffix _2 and the third _3. No position, "
-            "occupancy or displacement changes."
+            "bodies, a series and an edit find an atom by its label. A label is "
+            "also one segment of a parameter path, so it may not be empty, hold "
+            "'.', '*', '?', '[' or ']', or be digits only. The file broke one of "
+            "these rules. GSAS-II, GSAS and FullProf name an atom by its number, "
+            "and TOPAS writes a mixed site as two sites with one name, so their "
+            "files may repeat a label. A CIF may not, but nothing else in it "
+            "named the label. Of a repeated label, the first atom keeps it, the "
+            "second takes the suffix _2 and the third _3. A label that cannot be "
+            "a segment has each of those characters replaced by _, and a "
+            "digits-only label takes its element in front (3 on an iron site "
+            "becomes Fe3). No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ABSORPTION": HelpEntry(
@@ -2665,7 +2688,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "first); below it, the reference misfits them. The bound, "
             "1/√2 (at most half of the net weighted power unexplained), was measured on "
             "synthetic Si and P 2₁/c, 11-BM NAC, the GSAS-II fluorapatite and PbSO₄ "
-            "patterns and SRM 676a corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
+            "patterns and the round-robin corundum; every right cell of the four real patterns reads 0.12-0.19 on the default path "
             "(cell refined; ≤ 0.36 was measured with the cell held), "
             "and cells outside the refinable basin read 1.0-2.3 (corundum at ×1.02, "
             "fluorapatite at ×0.99, NAC at ×0.99 and ×1.02, PbSO₄ at ×1.02, Si at ×1.01) "
@@ -2677,7 +2700,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "range can read above the bound: GSAS-II's own fit of the PbSO₄ X-ray pattern "
             "reads 0.436 against the envelope and 0.245 against its fitted background over "
             "110-160°. The gate does "
-            "not reach a local misfit: on certified SRM 676a corundum "
+            "not reach a local misfit: on the round-robin corundum at the SRM 676a cell "
             "(`R -3 c`) the shared profile fit's `profile_rwp` is 0.149 over 20–90°, where "
             "`R - c -` wins, and 0.227 over 5–150° with declared widths, where `R - - -` "
             "wins, with this code silent in both (measured on that one pattern)."
@@ -2735,8 +2758,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The data cannot tell some combinations of parameters apart, and the list "
             "shows only the strongest of these flat directions. This entry counts the "
-            "weaker ones left out. Nothing was dropped from the fit. The identifiability "
-            "record on the result holds the full set."
+            "weaker ones left out. Nothing was dropped from the fit or from the stored "
+            "diagnostics: result.diagnostics holds every row."
         ),
     ),
     "FLOOR_HIT": HelpEntry(
@@ -2907,6 +2930,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "message names the call."
         ),
     ),
+    "GEOMETRY_UNSTATED": HelpEntry(
+        title="The instrument states no geometry",
+        description=(
+            "The instrument was built without saying whether it is a flat plate in "
+            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "its own peak-position errors and its own absorption, so with none stated "
+            "the fit applied and refined none of them, and the default plan freed "
+            "nothing a geometry would add. An unmodelled specimen displacement on a "
+            "flat plate moves the cell. Set the geometry, or build the instrument with "
+            "one of the three presets."
+        ),
+    ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
         title="Deuterium was written as D for GSAS-II",
         description=(
@@ -3072,6 +3107,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Others are terms with no published law. The reader accepts these only at "
             "zero, so dropping them changes no calculated pattern. A non-zero value of "
             "such a term stops the read with an error."
+        ),
+    ),
+    "GSAS2_INSTPRM_LORENTZ_READ": HelpEntry(
+        title="The Lorentzian width terms were read by a measured law",
+        description=(
+            "GSAS-II's documentation names the time-of-flight keys Z, X and Y but gives "
+            "no law for them. Run against GSAS-II's own simulation, they are the bank "
+            "profile's Lorentzian width γ = gam0 + gam1·d + gam2·d² in µs, so Z, X and "
+            "Y were read as gam0, gam1 and gam2. The widths match GSAS-II's. The peak "
+            "shapes built from them differ from GSAS-II's by up to 0.33 % of peak height "
+            "where the Lorentzian is 40 % of the width, and by more where it is larger. "
+            "A fit beside a GSAS-II one differs by that much for this reason alone."
         ),
     ),
     "GSAS2_INSTPRM_FIELD_NOT_READ": HelpEntry(
@@ -3394,8 +3441,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some pairs of parameters are correlated so strongly that their separate "
             "values are less reliable. The list shows only the strongest pairs, to stay "
             "readable. This entry counts the weaker pairs left out. The fit used all of "
-            "them. The identifiability record on the result holds the full correlation "
-            "matrix."
+            "them, and result.diagnostics holds every row."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -3606,8 +3652,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not using, and M₂₀ cannot see it. The code caps the grade and never "
             "refutes: a correct cell's weak general reflections below detection count "
             "too. Glides and screws are left out of the count, so a correct cell reads "
-            "near 0: 0 on synthetic Si, a synthetic tetragonal set and SRM 676a "
-            "corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
+            "near 0: 0 on synthetic Si, a synthetic tetragonal set and the "
+            "round-robin corundum, 2 on the round-robin magnetite and PbSO₄, against 7 to 79 for "
             "the wrong cells tested (Si's cubic I √2·a₀ 11–12, cubic P 2a₀ 76–79); "
             "measured on those patterns, untested beyond them. Do not check it with "
             "Rwp: a converged fit of a cell that predicts every reflection of another "
@@ -4065,6 +4111,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the form holds."
         ),
     ),
+    "PARAMETRIC_GLOB_SKIPPED": HelpEntry(
+        title="Equation glob skipped paths",
+        description=(
+            "A parametric equation whose target is a glob was expanded into one "
+            "equation per matched path, each with its own coefficients. A path the "
+            "glob matched was held for the floating origin, which no stage frees, so "
+            "it was skipped and left out of the equation. Paths the space group "
+            "ties or locks are skipped without a message, since the symmetry that "
+            "fixes them is no news to whoever wrote the glob. Nothing needs doing "
+            "unless the skipped path was meant to be driven: then declare it on its "
+            "own."
+        ),
+    ),
     "PARAMETRIC_OUT_OF_RANGE": HelpEntry(
         title="An equation put a parameter outside its bounds",
         description=(
@@ -4182,15 +4241,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fall back to Poisson statistics. Those suit counts and are wrong by the "
             "square root of the counting time for a rate. The fit runs, but quote no "
             "esds or χ² from it unless you re-export in counts or supply the esds."
-        ),
-    ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4567,7 +4617,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "those patterns the structure rows keep the values the stage started from "
             "and carry no esd, and a held scale keeps the value handed in, so the "
             "pattern measures no fraction of the phase. The patterns that see the "
-            "phase refine their own. This "
+            "phase refine their own. A pattern that sees no phase at all also holds "
+            "its own instrument parameters that reach it only through phase peaks, "
+            "such as its zero shift and profile widths, and one finding names them "
+            "with those patterns. This "
             "records what the fit did and asks for nothing. PHASE_UNCONSTRAINED "
             "covers a phase that no pattern sees."
         ),
@@ -5364,7 +5417,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That "
+            "a joint fit too. That driver holds it only from a start inside the "
+            "physical set. Under it, this finding means a stage started the block "
+            "outside, so restart the block from inside, such as "
+            "`StephensStrain.isotropic`. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -5388,7 +5444,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the physical set. You cannot quote them as a pole density. The result is no "
             "evidence that the specimen is textured. Lower the order, or hold the "
             "highest terms. The default solver keeps the density positive at the "
-            "reflections."
+            "reflections, from a start where it is positive there."
         ),
     ),
     "TOF_CHANNEL_WIDTH_APPLIED": HelpEntry(
@@ -6573,6 +6629,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "outside Rietveld mode."
         ),
     ),
+    "RefinementResult.instrument_at_defaults": HelpEntry(
+        title="Instrument values at package defaults",
+        description=(
+            "The instrument values this fit held at a value equal to a package default, "
+            "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
+            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
+            "that equals one of these is listed too. A refined value is measured and "
+            "never listed. Empty when no held value equals a default; `None` when not "
+            "recorded: a result stored before the field, or a joint fit's, which does "
+            "not record it yet."
+        ),
+    ),
     "RefinementResult.restraints": HelpEntry(
         title="Restraint deviations",
         description=(
@@ -6635,7 +6703,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
             "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. Empty when "
+            "constant used, and whether size and strain could be told apart. A width "
+            "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
+            "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."
         ),
     ),
@@ -7260,6 +7330,26 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "differs from its neighbours' was set for this pattern by a hook, or the "
             "path was free on the pattern before. `None` where nothing was held, and "
             "in a series saved before the field."
+        ),
+    ),
+    "SeriesEntry.held_shift_over_esd": HelpEntry(
+        title="Held shift/esd",
+        description=(
+            "How many esds this pattern's data would move each path you held, if you "
+            "freed it alone with the fit's free parameters, keyed by held path as "
+            "`held_values` is, site coordinate DOFs included. It "
+            "is the shift/esd of that refit's first cycle, signed, with the esd read as "
+            "the convergence test reads it. Every esd on the pattern assumes the held "
+            "values are right, and this says whether the data agree. Where they do it "
+            "scatters about zero by about √χ²_red from pattern to pattern, more where "
+            "the residuals are serially correlated. A value far beyond that scatter, "
+            "with one sign on every pattern, says the data want the held value moved. "
+            "Either the calibration no longer fits, or another misfit (peak asymmetry, "
+            "displacement) projects onto the held column, so check the fit before "
+            "freeing it. A trend along the series can be a drifting calibration. No "
+            "threshold is applied. `None` where nothing was held; a path reads `None` "
+            "where no fit could free it, the data cannot see it, or the measurement "
+            "itself failed."
         ),
     ),
     "SeriesEntry.pattern_paths": HelpEntry(

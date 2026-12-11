@@ -72,7 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
-from ..schemas.common import phase_modes
+from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -100,6 +100,7 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    scan_facts,
     scrub,
     unknown_species,
 )
@@ -421,10 +422,7 @@ class GuiSession:
 
         try:
             staged = self.uploads.get(token, "pattern")
-            return {"scans": [
-                {"index": s.index, "label": s.label, "n_points": s.n_points,
-                 "two_theta_range": list(s.two_theta_range)}
-                for s in list_scans(staged.path)]}
+            return {"scans": [scan_facts(s) for s in list_scans(staged.path)]}
         except UploadRefused as exc:
             raise GuiError(str(exc), code=exc.code, status=exc.status,
                            where=exc.where) from None
@@ -1292,7 +1290,8 @@ class GuiSession:
         effective = PlanSpec.from_plan(self._effective_plan())
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
-                "preset": effective.preset_name(),
+                "preset": effective.preset_name(
+                    p.doc.mode, p.refinement.instrument.geometry.kind),
                 "mode": p.doc.mode}
 
     def plan_put(self, body: dict) -> dict:
@@ -1306,7 +1305,8 @@ class GuiSession:
             # profile_only's stages — the same mapping ``fit`` would apply, made
             # visible in the editor instead of happening at run time
             spec = PlanSpec.from_plan(
-                resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode))
+                resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode,
+                             p.refinement.instrument.geometry.kind))
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
         else:
@@ -1874,8 +1874,13 @@ class GuiSession:
                 "structure of a project in rietveld mode; set the mode to "
                 "'lebail' or 'pawley' first (POST /api/project)",
                 where=["mode"])
+        # the body is written in the working structure's atom numbering, which
+        # ``Refinement.edit`` reads its restraints from; so their indices are
+        # checked there, after the carry, and a removed restrained atom's
+        # restraint is dropped as the python verb drops it (WP-2140)
         node = self._edit(
-            structure=_as_structure(_need(body, "structure"), self.uploads),
+            structure=_as_structure(_need(body, "structure"), self.uploads,
+                                    context=EDIT_CANDIDATE),
             label=body.get("label") or "structure edited")
         return {"node_id": node, **self.structure()}
 
@@ -2283,6 +2288,13 @@ class GuiSession:
                 # own, so writing them into it would leave orphans no document
                 # can interpret on the next open (see gui/series.py)
                 history=True)
+            # the groups left unticked under "Refined in each pattern" (task
+            # 10), held on every pattern at the value the series starts from;
+            # none held passes no declaration, the series call's default
+            from ..schemas.declaration import Declaration
+
+            held, _ = self._series_held(p)
+            declare = Declaration(held=held) if held else None
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -2301,6 +2313,7 @@ class GuiSession:
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         refit=setup.refit, direction=setup.direction,
+                        declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
@@ -3279,9 +3292,31 @@ class GuiSession:
             **payload["protocol"],
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
             "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        # what each later pattern refines, by group (WP-2243 task 10)
+        payload["refined"] = series_mod.refined_groups(
+            p.parameters(), [ph.name for ph in p.refinement.structure.phases],
+            [g for stage in plan.run_stages() for g in stage.turn_on],
+            self._series.held)
+        # a held glob this model has no parameter for, which the run drops
+        payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note()}
+
+    def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
+        """The staged held globs the run declares, and those it drops.
+
+        A glob matching no parameter of the working model (an unticked group
+        of a phase since deleted) is dropped rather than passed, since the
+        series call raises on an unknown literal path and one stale glob
+        would refuse the whole run.  :meth:`series` names the dropped ones
+        (``held_unmatched``), so the call the Console shows is the one made.
+        """
+        paths = [row.path for row in p.parameters()]
+        kept, dropped = [], []
+        for glob in self._series.held:
+            (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
+        return kept, dropped
 
     def _series_agreement(self, p: Project) -> dict | None:
         """Where the staged members disagree on 2θ range, step or wavelength,
@@ -3455,7 +3490,8 @@ class GuiSession:
         """
         self._require_idle()
         self._need_project()
-        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label"}
+        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label",
+                               "held"}
         if unknown:
             raise GuiError(f"unknown series setting(s): {sorted(unknown)}; the "
                            "mode, plan, limits and excluded regions are the "
@@ -3465,8 +3501,9 @@ class GuiSession:
         carry = body.get("carry", setup.carry)
         refit = body.get("refit", setup.refit)
         direction = body.get("direction", setup.direction)
+        held = body.get("held", setup.held)
         try:
-            series_mod.check_settings(carry, refit, direction)
+            series_mod.check_settings(carry, refit, direction, held)
             members = (series_mod.members_from(body["patterns"], self.uploads,
                                               setup.members)
                        if "patterns" in body else setup.members)
@@ -3480,7 +3517,7 @@ class GuiSession:
             list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
             members=members, carry=[str(g) for g in carry], refit=refit,
-            direction=direction, x_label=x_label)
+            direction=direction, x_label=x_label, held=[str(g) for g in held])
         return self.series()
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
@@ -4326,10 +4363,12 @@ class GuiSession:
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
         if override is not None:
-            return resolve_plan(_as_plan_argument(override), p.doc.mode)
+            return resolve_plan(_as_plan_argument(override), p.doc.mode,
+                                p.refinement.instrument.geometry.kind)
         if p.doc.plan is not None:
             return p.doc.plan.to_plan()
-        return resolve_plan("mccusker_default", p.doc.mode)
+        return resolve_plan("mccusker_default", p.doc.mode,
+                            p.refinement.instrument.geometry.kind)
 
 
 # ----------------------------------------------------------------------
@@ -4711,14 +4750,14 @@ def _need(body: dict, key: str):
     return value
 
 
-def _validate(model, payload, where: str):
+def _validate(model, payload, where: str, context=None):
     """``model.model_validate`` with pydantic's complaint kept addressable."""
     from pydantic import ValidationError
 
     if not isinstance(payload, dict):
         raise GuiError(f"{where} must be an object", where=[where])
     try:
-        return model.model_validate(payload)
+        return model.model_validate(payload, context=context)
     except ValidationError as exc:
         # a model-level error has an empty loc; ``"structure."`` would be a
         # dot-path to nothing, and the GUI highlights fields by this string
@@ -5245,7 +5284,7 @@ def _typed_cell_structure(payload: dict) -> Structure:
                            name=name or "phase")
 
 
-def _as_structure(payload, uploads=None) -> Structure:
+def _as_structure(payload, uploads=None, context=None) -> Structure:
     """A :class:`Structure` from ``None``, an inline dict, a typed cell, a CIF,
     an upload, or a list of those.
 
@@ -5271,6 +5310,10 @@ def _as_structure(payload, uploads=None) -> Structure:
     themselves — ``project_new`` does — because the absence of a key and a
     ``null`` value are the same thing to ``dict.get`` and only one of them is a
     deliberate answer.
+
+    ``context`` is the validation context of the inline form:
+    :data:`~rietx.schemas.common.EDIT_CANDIDATE` for a structure handed to
+    ``Refinement.edit``, whose restraints are checked there.
     """
     if payload is None:
         return Structure(phases=[])
@@ -5302,7 +5345,7 @@ def _as_structure(payload, uploads=None) -> Structure:
             phases.extend(member.phases)
         structure = Structure(phases=phases)
     else:
-        structure = _structure_form(payload, uploads)
+        structure = _structure_form(payload, uploads, context)
     unknown = unknown_species(structure)
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
@@ -5316,7 +5359,7 @@ def _as_structure(payload, uploads=None) -> Structure:
     return structure
 
 
-def _structure_form(payload, uploads=None) -> Structure:
+def _structure_form(payload, uploads=None, context=None) -> Structure:
     """One non-list ``structure`` form read as a :class:`Structure`, unchecked.
 
     :func:`_as_structure` is the boundary and runs the species check; this is
@@ -5355,7 +5398,7 @@ def _structure_form(payload, uploads=None) -> Structure:
             raise GuiError(f"could not read structure from {name}: {message}",
                            where=["structure.cif"]) from None
     else:
-        structure = _validate(Structure, payload, "structure")
+        structure = _validate(Structure, payload, "structure", context=context)
     return structure
 
 

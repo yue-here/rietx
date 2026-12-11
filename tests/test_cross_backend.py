@@ -1640,6 +1640,52 @@ def _state_peak_equations_wavelength():
     return model, table, {}
 
 
+def _state_peak_equation_tables():
+    """Tables in peak equations (WP-2155): the instrument's shift in the
+    one-pass form, which reads its table at the displaced angle, and a phase
+    width reading a second table in d.
+
+    The instrument's coefficient takes the exact branch
+    (``least_squares._instrument_equation_column``), since no phase equation
+    reads ``two_theta``; the phase's takes ``_peak_equation_column``.  Both
+    carry the segment slope.  The tables are synthetic: a smooth factor on
+    190 nodes at 0.5°, and a width factor on 40 nodes in d.
+    """
+    from rietx.schemas.peak_equation import PeakEquation, Table1D
+
+    p = Parameter
+    nodes = np.arange(10.0, 105.0, 0.5)
+    structure = make_lab6()
+    phase = structure.phases[0]
+    d_nodes = np.linspace(0.5, 4.5, 40)
+    phase.tables = {"W": Table1D(nodes=d_nodes.tolist(),
+                                 values=(1.0 + 0.2 * d_nodes ** 0.5).tolist())}
+    phase.peak_equations = [PeakEquation(target="lor_fwhm", expression="w*W(d)",
+                                         coefficients={"w": p(value=0.02)})]
+    ins = Instrument.bragg_brentano()
+    ins.source.dispersion = None
+    ins.tables = {"G": Table1D(
+        nodes=nodes.tolist(),
+        values=(1.0 + 0.3 * np.cos(np.radians(nodes)) ** 2).tolist())}
+    ins.peak_equations = [PeakEquation(
+        target="shift",
+        expression="c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))",
+        coefficients={"c": p(value=0.054), "z": p(value=2.0)})]
+    tt = np.arange(15.0, 95.0, 0.02)
+    rng = np.random.default_rng(2155)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.scale", "phases.0.cell.a", "phases.0.peak_equations.0.w",
+                 "instrument.peak_equations.0.z"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table, {}
+
+
 def _state_pawley_merged():
     """WP-2315: a Pawley block with lattice-merged columns, whose traced
     residual spreads a column over its members through a frozen dense map,
@@ -1706,6 +1752,7 @@ CONFIGS = {"families": _state_families,
            "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
+           "peak_equation_tables": _state_peak_equation_tables,
            "distortion_modes": _state_distortion_modes,
            "site_scalars": _state_site_scalars,
            "site_cross_atom": _state_site_cross_atom,
@@ -1762,6 +1809,7 @@ CONFIG_PARAMS = [
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),
+    _config("peak_equation_tables"),
     _config("axial_one_zero"),
     _config("sharp_widths"),
     _config("families_tied"),
@@ -2261,8 +2309,53 @@ _MULTI_CACHE: dict[str, tuple] = {}
 
 #: the joint modes, each its own state: Pawley's free set is the Rietveld one
 #: less the scales it force-fixes, and its θ carries each pattern's
-#: intensity block after the table's columns (WP-2104)
-MULTI_MODES = ("rietveld", "pawley")
+#: intensity block after the table's columns (WP-2104); ``centroid`` is a
+#: Rietveld state whose shared polar structure carries its origin rows once,
+#: on the first pattern (WP-2029)
+MULTI_MODES = ("rietveld", "pawley", "centroid")
+
+
+def _multi_centroid_state():
+    """Two zincite patterns of one ``"centroid"`` structure over two
+    ranges, weighted unequally: the origin rows ride on pattern 0 as
+    aₙ/√w₀, so every backend's stacked row is aₙ·Δ (WP-2029).  Both z DOFs,
+    the shared cell and Biso and each pattern's scale are free."""
+    from rietx import Refinement
+    from rietx.model.origin import compile_joint_origin
+    from rietx.params.multi import MultiParameterTable
+    from rietx.schemas.structure import Structure
+    from tests.test_floating_origin import Z_O, _zincite, _zincite_instrument
+
+    instruments, data = [], []
+    for lo, hi, step in ((20.0, 100.0, 0.03), (30.0, 110.0, 0.04)):
+        ins = _zincite_instrument()
+        grid = np.arange(lo, hi, step)
+        truth = Refinement(Structure(phases=[_zincite(Z_O)]), ins, history=False)
+        y = np.asarray(truth.predict(grid)) + 50.0
+        data.append(PatternData(two_theta=grid.tolist(), intensity=y.tolist()))
+        instruments.append(ins)
+    mtable = MultiParameterTable(Structure(phases=[_zincite(Z_O + 0.01, "centroid")]),
+                                 instruments)
+    mtable.set_vary(["*"], False)
+    assert mtable.set_vary(["phases.0.scale", "phases.0.cell.a", "phases.0.cell.c",
+                            "phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"], True)
+    mtable.apply_to_models()
+    models = [compile_model(s, ins, d, mode="rietveld",
+                            moving_paths=set(t.moving_paths),
+                            window_area_tol=WINDOW_AREA_TOL)
+              for s, ins, d, t in zip(mtable.structures, mtable.instruments,
+                                      data, mtable.tables, strict=True)]
+    origins = compile_joint_origin(models, mtable.tables, mtable._canonical,
+                                   MULTI_CENTROID_WEIGHTS)
+    assert origins[0].n_rows == 1 and origins[1] is None
+    for model, origin in zip(models, origins, strict=True):
+        model.origin = origin
+    return models, mtable, mtable.x0(), list(mtable.free_paths)
+
+
+#: the centroid state's pattern weights: unequal, so a row the stacking
+#: weighted twice, or not at all, shows
+MULTI_CENTROID_WEIGHTS = [2.0, 0.5]
 
 
 def _multi_state(mode: str = "rietveld"):
@@ -2270,6 +2363,8 @@ def _multi_state(mode: str = "rietveld"):
     compiled per pattern and wired through a ``MultiParameterTable``:
     ``(models, mtable, theta, labels)``."""
     key = f"state:{mode}"
+    if key not in _MULTI_CACHE and mode == "centroid":
+        _MULTI_CACHE[key] = _multi_centroid_state()
     if key not in _MULTI_CACHE:
         from rietx.optimize.least_squares import _joint_aux_paths
         from rietx.params.multi import MultiParameterTable
@@ -2302,11 +2397,16 @@ def _multi_state(mode: str = "rietveld"):
     return _MULTI_CACHE[key]
 
 
+def _multi_weights(mode: str) -> list[float] | None:
+    return MULTI_CENTROID_WEIGHTS if mode == "centroid" else None
+
+
 def _multi_jacobian(backend: str, mode: str = "rietveld"):
     key = f"jac:{backend}:{mode}"
     if key not in _MULTI_CACHE:
         models, mtable, _theta, _labels = _multi_state(mode)
-        _MULTI_CACHE[key] = _multi_closures(models, mtable, backend=backend)[1]
+        _MULTI_CACHE[key] = _multi_closures(models, mtable, backend=backend,
+                                            weights=_multi_weights(mode))[1]
     return _MULTI_CACHE[key]
 
 
@@ -2315,7 +2415,8 @@ def _multi_jacobian(backend: str, mode: str = "rietveld"):
 def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
     """The same matrix over the stacked ``run_multi_least_squares`` layout.
 
-    Rietveld and Pawley (WP-2104).  Le Bail is not a joint mode:
+    Rietveld and Pawley (WP-2104), and a centroid origin's rows on one
+    pattern (WP-2029).  Le Bail is not a joint mode:
     ``joint.py`` refuses it, its partition having no seam in the joint solve.
     """
     models, mtable, theta, labels = _multi_state(mode)
@@ -2323,7 +2424,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
     _build, rel_max, cos_min = METHODS[method]
 
     if method == "fd":
-        residual = _multi_closures(models, mtable)[0]
+        residual = _multi_closures(models, mtable, weights=_multi_weights(mode))[0]
         cols = []
         for c in range(len(theta)):
             h = FD_STEP * max(1.0, abs(theta[c]))

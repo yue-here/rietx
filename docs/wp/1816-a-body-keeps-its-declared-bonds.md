@@ -1,6 +1,6 @@
 # WP-1816 — a rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds
 
-Milestone: rigid-bodies · Status: 🔄 2026-12-06 — the #1987 task landed (PR #2059); the declared-bonds half waits on Mike's view on #1507 and the stored-format approval
+Milestone: rigid-bodies · Status: 🔄 2026-12-07 — the #1987 task merged (PR #2059, `deeeaac4b`); the declared-bonds half waits on Mike's view on #1507 and the stored-format approval
 Depends on: 2144 (the warning this narrows); 1814 soft (its torsion test, PR #1510, and its Z-matrix reach)
 Priority: P3 2026-12-06 — was P2 for #1987, which PR #2059 lands; the declared-bonds half has WP-2144's warning as its workaround
 
@@ -212,6 +212,13 @@ bonds across these images.
   Distribution Bias).
 
 ## Handover log
+
+- **2026-12-07** — PR #2059 merged (a ghostshift runner, close-only PR #2065). The
+  entry below is now on `main` as written: a rigid body whose origin sits on a special
+  position is read as one molecule. Nothing else in the WP moved.
+  *Done.* Merged on 2026-12-07 as `deeeaac4b`, with the 2026-12-06 session's six commits.
+  Status line dated. *Next.* Unchanged: the declared-bonds half waits on Mike's view on
+  #1507 and the stored-format approval.
 
 - **2026-12-06** — ghostshift runner, PR #2059. A rigid body whose origin
   sits on a special position is now one molecule everywhere the package asks.
