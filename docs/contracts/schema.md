@@ -955,6 +955,14 @@ Also in 0.63 (WP-1340): ``PhaseQuantity.mole_fraction``,
 defaulted to ``None``, the 0.25 → 0.26 rule: a result stored before reads
 as "not computed"; an older build refuses a document carrying any of them.
 
+Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
+default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
+document that omits the key (or the whole geometry) reads at the old
+``"debye_scherrer"`` through the same readers.  Every writer here writes
+the key, so only a hand-written file meets this.  The new field
+``RefinementResult.instrument_at_defaults`` is additive and defaults to
+``None``, "a result stored before the field".
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
