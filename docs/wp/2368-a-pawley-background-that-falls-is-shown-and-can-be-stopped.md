@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; decision 4 ruled (fetch); decision 5 waits on the maintainer, who asked for figures of every case first (given 12-11)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; decisions 4 (fetch) and 5 (a: the data-only esd, promised as precision only) ruled 12-11; task 2 builds the field; decision 2 (names) open
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -253,7 +253,7 @@ Each comes with its measurement, at the task that needs it.
    the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
    maintainer's permission. The handover entry of 2026-12-11 names candidates.
-5. **What Part A promises** (asked 2026-12-11; figures asked for and sent, 2026-12-11), after the PbSO₄ X-ray rerun: a number for a
+5. **What Part A promises** (asked 2026-12-11; ruled (a) 2026-12-11, see the third entry of that date), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
 
@@ -320,6 +320,20 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-11 (3) — decision 5 ruled: (a)
+
+Recorded by a cloud session, docs only. Yue found "the data pin the background" unclear. Put
+again: the data-only esd measures how far the background curve would move over a refit to the
+same specimen with fresh counting noise, which is its *precision*, not whether it is right. The
+simulated crowded falls are imprecise and read 12-7800 %. PbSO₄ X-ray is precise and wrong:
+it reads 1.6-7 % while sitting 16-17 % low. **Ruled by Yue, 2026-12-11: "5a".** Task 2 builds
+the data-only esd as a field on every Pawley result, documented as how firmly the data fix the
+background and never as a check that it is right. The manual names its two blind spots: a
+background fixed in the wrong place (PbSO₄ X-ray, the figure of `decision5_plot.py`) and one
+too stiff to follow the data (a P-spline on fluorapatite, 27 % low). It is `None` where nothing
+was measured and "undetermined" on a flat direction, and it reuses the solver's factorisation.
+*Next:* task 2. Decision 2 (the public names) is still open.
 
 ### 2026-12-11 (2) — decision 4 ruled, two patterns fetched; figures for decision 5
 
