@@ -588,18 +588,32 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
     (:func:`~rietx.crystallography.symmetry.site_orbit`): every operation on a
     general position, one per coset of the stabiliser on a special one.  An
     edit that moves the atom onto or off a special position, or changes the
-    phase's group, changes that list, and the same number then names another
-    image, or none.  A restraint is checked where it names the same atoms by
-    label and the same ``op_index`` at the same place in both lists, so one
-    written for the new structure in the same edit is read as written.  An
-    edit that mutates ``ref.structure`` in place has no old structure to
-    compare, and is not seen here.  ``new`` is in its own numbering, as
+    phase's group, changes that list, and the same number can then name
+    another operation, and so another image, or none.  Only that case is
+    reported: a number naming the same operation in both lists names the
+    same image.  A restraint is checked where the old phase held one of the
+    same kind naming the same atoms by label with the same images, wherever
+    in the list (a dropped restraint moves the later ones up), so one written
+    for the new structure in the same edit is read as written.  An edit that
+    mutates ``ref.structure`` in place has no old structure to compare, and
+    is not seen here.  ``new`` is in its own numbering, as
     :func:`carry_restraints` leaves it.
     """
     so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
     out: list[str] = []
+
+    def signature(phase, r):
+        labels = [phase.atoms[j].label if j < len(phase.atoms) else None
+                  for j in _restraint_atoms(r)]
+        images = [(phase.atoms[j].label if j < len(phase.atoms) else None, op)
+                  for j, op in _restraint_images(r)]
+        return type(r).__name__, tuple(labels), tuple(images)
+
     for io, pn in _phase_pairs(so, sn):
         po, pnew = old.phases[io], new.phases[pn]
+        carried = {signature(po, r) for r in po.restraints}
+        before = {a.label: a for a in po.atoms}
+        after = {a.label: a for a in pnew.atoms}
         groups: dict[str, object] = {}
 
         def split(phase, key: str, atom):
@@ -609,26 +623,22 @@ def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
             return orbit.rot, orbit.tran
 
         for k, r in enumerate(pnew.restraints):
-            if k >= len(po.restraints) or type(po.restraints[k]) is not type(r):
+            sig = signature(pnew, r)
+            if not sig[2] or sig not in carried:
                 continue
-            labels_new = [(pnew.atoms[j].label, op) for j, op in _restraint_images(r)
-                          if j < len(pnew.atoms)]
-            labels_old = [(po.atoms[j].label, op) for j, op in _restraint_images(po.restraints[k])
-                          if j < len(po.atoms)]
-            if not labels_new or labels_new != labels_old:
-                continue
-            before = {a.label: a for a in po.atoms}
-            after = {a.label: a for a in pnew.atoms}
-            for label, op in labels_new:
-                (ro, to), (rn, tn) = split(po, "old", before[label]), split(pnew, "new", after[label])
-                if ro.shape == rn.shape and np.array_equal(ro, rn) and np.allclose(to, tn):
+            for label, op in sig[2]:
+                if label not in before or label not in after:
                     continue
+                (ro, to), (rn, tn) = split(po, "old", before[label]), split(pnew, "new", after[label])
+                if (op < len(ro) and op < len(rn) and np.array_equal(ro[op], rn[op])
+                        and np.allclose(to[op], tn[op])):
+                    continue          # the number names the operation it named
                 kind = _RESTRAINT_KIND.get(type(r).__name__, type(r).__name__)
                 out.append(
                     f"phase {pnew.name!r}'s {kind} restraint {k} names image "
                     f"op_index={op} of atom {label!r}, whose orbit split the edit "
                     f"changed from {len(ro)} to {len(rn)} operation(s), so that "
-                    f"number now names another image")
+                    f"number now names another operation, or none")
     return out
 
 

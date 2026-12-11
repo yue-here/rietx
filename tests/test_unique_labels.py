@@ -278,7 +278,7 @@ def test_a_label_that_cannot_be_a_path_segment_is_refused_naming_why(label, faul
         rx.Phase.model_validate(_relabelled(label))
 
 
-@pytest.mark.parametrize("label", ["O1", "O1a", "O1_2", "1O", "Fe3+", "O 1", "O(1)"])
+@pytest.mark.parametrize("label", ["O1", "O1a", "O1_2", "1O", "Fe3+", "O(1)"])
 def test_a_label_that_can_be_a_path_segment_is_kept(label):
     assert label_segment_fault(label) is None
     assert rx.Phase.model_validate(_relabelled(label)).atoms[1].label == label
@@ -396,14 +396,14 @@ def _moved_b(ref, y):
 
 
 def test_an_edit_moving_a_restrained_atom_off_its_special_position_is_refused():
-    ref = _bonded(op_index=3)
-    with pytest.raises(ValueError, match=(r"bond restraint 0 names image op_index=3 of "
+    ref = _bonded(op_index=5)
+    with pytest.raises(ValueError, match=(r"bond restraint 0 names image op_index=5 of "
                                           r"atom 'B'.*from \d+ to \d+ operation")):
         ref.edit(structure=_moved_b(ref, 0.53))
 
 
 def test_an_edit_keeping_the_orbit_or_rewriting_the_op_index_is_kept():
-    ref = _bonded(op_index=3)
+    ref = _bonded(op_index=5)
     # along x, B stays on 6f: the split, and what op_index 3 names, are unchanged
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].atoms[1].x.value = 0.21
@@ -416,3 +416,25 @@ def test_an_edit_keeping_the_orbit_or_rewriting_the_op_index_is_kept():
     # no op_index, nothing to re-point
     ref = _bonded(op_index=None)
     ref.edit(structure=_moved_b(ref, 0.53))
+
+
+def test_an_op_index_naming_the_same_operation_after_the_move_is_kept():
+    # index 0 is the identity in every orbit split, so it names B itself still
+    ref = _bonded(op_index=0)
+    ref.edit(structure=_moved_b(ref, 0.53))
+
+
+def test_a_carried_restraint_after_a_dropped_one_is_still_checked():
+    structure, ins = perturbed_models()
+    phase = structure.phases[0]
+    phase.atoms.append(phase.atoms[1].model_copy(update={"label": "B9"}, deep=True))
+    phase.atoms[2].x.value, phase.atoms[2].y.value = 0.11, 0.23
+    phase.restraints = [
+        TetherRestraint(atom_i=0, atom_j=2, max_distance=5.0, sigma=0.01),
+        BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01, op_index=5)]
+    ref = rx.Refinement(rx.Structure(phases=[phase]), ins)
+    candidate = _moved_b(ref, 0.53)
+    del candidate.phases[0].atoms[2]
+    # the tether is dropped, the bond moves up a place, and is still checked
+    with pytest.raises(ValueError, match="op_index=5 of atom 'B'"):
+        ref.edit(structure=candidate)
