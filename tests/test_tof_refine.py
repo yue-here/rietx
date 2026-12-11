@@ -871,7 +871,7 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     # …and the key really is absent, so the control cannot go inert by a rename
     assert ref._model.geometry_kind not in POSITION_TEMPLATES
     assert set(POSITION_TEMPLATES) == {"bragg_brentano", "debye_scherrer",
-                                       "flat_plate_transmission"}
+                                       "flat_plate_transmission", "unstated"}
 
 
 def test_the_result_plots_on_its_own_axis(tof_fit):
