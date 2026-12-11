@@ -21,8 +21,7 @@ hand, with public verbs only (``branch``, ``set_vary``, ``set_values``,
 ``run_stage``), at a sharp width, a barrier width and a hump-sized width, so
 the fixture's two basins are established independently of the probe that the
 second half of the module tests (``Refinement.profile_fraction``).  The
-numbers ``docs/skill/rietx/references/judging.md`` § "a trace phase's esd
-describes one basin" and the manual's QPA chapter quote are this module's.
+numbers the manual's QPA chapter quotes are this module's.
 """
 
 from pathlib import Path

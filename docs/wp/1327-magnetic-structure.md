@@ -671,6 +671,11 @@ rule above applies to the form factors.
 
 ## Handover log
 
+- **2026-12-09** — contributor PR #1983 (Mike) merged; no work on the moment this session.
+  `lattice_cosets` now lists every class of a fractional `P`, and
+  `magnetic_supercell(nuclear_group="magnetic")` refuses a child axis that is off the parent
+  lattice by name. Two notes stay with Mike: the ruling comment for this on #1826, and #612.
+
 - **2026-12-07** — PRs #1908 and #1731 merged (a ghostshift runner, close-only PR
   #2065). Two magnetic fixes are now on `main`. A fit that lets a stage move a cell angle
   now keeps the flat-moment hold, so the reporter's synthetic NiO reports its modulus with
