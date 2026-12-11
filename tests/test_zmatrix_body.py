@@ -652,6 +652,61 @@ def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
         joint.fit(data, plan=plan)
 
 
+def _branched_with(k: int, slot: int, value: float):
+    """``BRANCHED`` with line ``k``'s tuple entry ``slot`` set to ``value``."""
+    out = [list(ln) for ln in BRANCHED]
+    out[k][slot] = value
+    return [tuple(ln) for ln in out]
+
+
+POSE = ["phases.*.scale", "instrument.background.*", "phases.*.rigid_bodies.*.origin.dof.*",
+        "phases.*.rigid_bodies.*.rotation.*"]
+
+
+@pytest.mark.parametrize("k, name, slot, truth, start", [
+    (3, "dihedral", 6, 122.5, 112.5),      # turns C3, H6 and H7
+    (2, "r", 2, 1.43, 1.38),               # moves O2 alone
+])
+def test_a_z_body_in_a_joint_fit_reaches_the_single_patterns_answer(k, name, slot, truth,
+                                                                    start):
+    """R11 (rigid-body audit, F8): a Z body seen by Cu Kα1 and Mo Kα1, one
+    internal started off its truth.  The joint fit lands within 3σ of the
+    truth and of each single pattern's own answer, its esd below either single
+    fit's.  The joint estimate holds that pattern's data, so the two are not
+    independent: for efficient estimates the joint one's error is uncorrelated
+    with the difference, whose variance is then σ_single² − σ_joint² (0.0016 Å
+    on the length's Cu fit, where Δ = 0.0017 Å is 0.96 σ_single: a bar of one
+    single esd would sit at the noise).  Every pattern's structure holds the same
+    body and every table the same anchor (``test_rigid_body``'s plain-body
+    case, WP-2332, with an internal beside the pose)."""
+    from rietx.joint import JointRefinement
+    from tests.test_rigid_body import MO, _body_anchors_agree, _two_radiations
+
+    path = f"{B0}.zmatrix.{k}.{name}"
+    data = _two_radiations(zbody_structure(_branched_with(k, slot, truth)))
+
+    def begin():
+        s = zbody_structure(_branched_with(k, slot, start), origin=(0.32, 0.41, 0.28))
+        getattr(s.phases[0].rigid_bodies[0].zmatrix[k], name).vary = True
+        return s
+    plan = RefinementPlan(stages=[Stage("body", [*POSE, path], max_iter=200)])
+    joint = JointRefinement(begin(), [INS, MO])
+    rj = joint.fit(data, plan=plan, telemetry=False)
+    assert rj.status == "converged"
+    pj = rj.parameter(path)
+    assert pj.stderr is not None and abs(pj.value - truth) < 3 * pj.stderr
+    bodies = [s.phases[0].rigid_bodies[0].model_dump() for s in joint.fitted_structures]
+    assert bodies[0] == bodies[1]
+    assert _body_anchors_agree(joint.mtable)
+    for pattern, ins in zip(data, (INS, MO), strict=True):
+        single = Refinement(begin(), ins, history=False).fit(pattern, plan=plan,
+                                                            telemetry=False)
+        ps = single.parameter(path)
+        assert single.status == "converged"
+        assert pj.stderr < ps.stderr
+        assert abs(pj.value - ps.value) < 3 * math.sqrt(ps.stderr**2 - pj.stderr**2), (pj, ps)
+
+
 def test_the_refusals_run_at_stage_start_for_a_glob():
     """M18: a plan glob frees the internals by name only inside ``_run_stage``,
     so a build-time check of ``vary`` would never see it."""
