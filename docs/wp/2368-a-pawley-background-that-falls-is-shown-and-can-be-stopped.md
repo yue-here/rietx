@@ -1,0 +1,237 @@
+# WP-2368 — a Pawley background that falls is shown, and a caller can stop it
+
+Milestone: unscheduled · Status: ⬜
+Track: What fires, and what stays silent
+Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
+Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
+
+## Goal
+
+**Part A, the check.** A Pawley result carries a number that says whether the data fix its
+background at each angle, so that a background that has fallen can be seen without drawing it.
+Two candidates are measured below. Neither is proven, and task 1 chooses.
+
+**Part B, the remedy.** A caller can ask for Wright's (2004) penalty on the size of the Pawley
+intensities, which keeps the background up. It is off unless asked for, and the weight is the
+caller's.
+
+## Context
+
+**Where it comes from.** The maintainer, 2026-12-10: Pawley must work on patterns with many
+peaks up to high angle, and "at the very least" a diverging background must be easy to see.
+
+**The mechanism.** A Pawley intensity is free and bounded at zero. Where reflections are dense,
+their sum can imitate a smooth curve lying above the background, so the background can fall at
+almost no cost in χ². Wright (2004, p.794) describes it: with a hard limit on negative
+intensities the program lowers the background to get more flexible peaks, and fits the noise.
+
+**What rietx says today.** `FitReport.background.absorption` is `None` in Pawley, since its
+targets are all force-fixed (WP-1465). The GUI's Background tab draws an esd band
+(`gui/background.py::band_esd`, WP-2129) that no API result carries. It marginalises the
+intensities, but it includes the P-spline's penalty rows, so it reads 3.6 % on a P-spline
+background that is 85 % low. `HIGH_CORRELATION` fires on 73 of the 75 crowded fits below and
+names pairs.
+
+### What was measured
+
+2026-12-10 at `68512ac12`, macOS arm64, `[dev]`. [`2368-probe/`](2368-probe/) holds the scripts
+and their output. `background_band.py` simulates Poisson patterns whose true background is known:
+Nb₁₈W₁₆O₉₃ (COD 2107344) for five crowded cases and LaB₆ for a sparse one, λ 0.7 Å, 3-32° 2θ,
+five seeds each, for 75 crowded and 15 sparse fits with a free background. **The limit of it:** one crowded
+structure, from rietx's own forward model, with the right profile shape. It shows that the
+mechanism exists. It cannot set a threshold or a weight. `stress.py` adds harder cases, a second
+crowded structure (H-Nb₂O₅, COD 2107337) among them. No real crowded pattern has been run.
+
+**The harm is in the intensities.** Median of five seeds over the last 3°, in % of the truth.
+Every fit converged and was `usable`:
+
+| Case | Background error: Chebyshev 4 / Chebyshev 13 / `auto_background` P-spline | Net Bragg intensity error, same three | … with the true background held |
+|---|---|---|---|
+| crowded | −29 / −33 / −85 | +240 / +272 / +708 | −1 |
+| very crowded (3× the strain width) | −112 / −1050 / −91 | +599 / +5607 / +486 | −1 |
+| tall peaks (50× background) | −44 / −87 / −72 | +37 / +73 / +59 | 0 |
+| low counts (15 a point) | −65 / −120 / −87 | +524 / +948 / +672 | −20 |
+| broad hump | −25 / −38 / −87 | +219 / +324 / +755 | 0 |
+| few peaks (LaB₆) | −2 / −0.4 / −8 | +6 / −1 / +35 | −3 |
+
+The cell is not harmed: |error|/esd over the crowded cases has median 0.6-1.0 and worst 3.4-6.0
+with a free background, against 0.8 and 4.1 with the true one. Rwp does not tell the fits apart
+(crowded: 5.73 % with the true background, 5.68-5.79 % with the fallen ones).
+
+### Part A: two candidates
+
+**1. The esd of the background curve, from the data rows alone.** Every other free column is
+marginalised, and the smoothness penalty's rows are left out. The probe's version holds the cell
+and widths and uses unit χ². The GUI band keeps the penalty rows ("kept" below) and is scaled by
+χ² and the Bérar-Lelann factor.
+
+**2. The shift.** Refit once with part B's penalty at a fixed weight w, and read how far the
+background moves.
+
+Ranges over the end of the pattern (last 3° simulated, last 10 % real), in % of the true or
+Rietveld background. The stress rows have three seeds:
+
+| Fits | Background error | esd, data only | esd, kept | Shift, w = 0.3 |
+|---|---|---|---|---|
+| 75 crowded | −11 to −1140 | 8.8 to 7600 | 3.6 to 3300 | 4.3 to 1134 |
+| Nb₁₈W₁₆O₉₃, Biso + 8, peaks 50×, P-spline | −68 to −76 | 235 to 305 | 3.5 | **2.7 to 3.5** |
+| the same, peaks 500×, Chebyshev 4 | −74 to −91 | 31 to 33 | 41 | **−0.2 to +0.05** |
+| H-Nb₂O₅, three backgrounds | −82 to −446 | 45 to 2970 | 4.8 to 792 | 24 to 433 |
+| fluorapatite (77 lines), P-spline | −26 to −28 | **3.7 to 4.0** | 1.8 to 1.9 | 6.7 to 7.2 |
+| fluorapatite, strain width 0.9, Chebyshev 13 | −1 to −8 | **29 to 34** | 11 to 12 | 1.3 to 5.2 |
+| LaB₆, strain width 2, Chebyshev 13 | −1 to +2 | 2.9 to 3.0 | 3.4 to 3.6 | **4.5 to 5.3** |
+| 15 sparse (LaB₆) | −8 to +0.4 | 0.5 to 1.7 | 0.6 to 1.3 | 0.6 to 1.2 |
+| seven real standards, recipe Chebyshev | −14 to +2 | 0.2 to 2.3 | 2.2 to 11 | −0.03 to 0.6 |
+| the same, P-spline | −11 to +5 | 0.2 to **20** | 1.4 to 11 | −0.04 to 0.95 |
+
+Bold marks a reading that misleads. The standards are SRM 660c, corundum, zincite, fluorite,
+fluorapatite, 11-BM NAC and a LaB₆ capillary. Their "error" is against a Rietveld background, which
+is a reference and not a truth.
+
+- **The data-only esd leads.** It is 8.8 % or more on every fallen niobate fit and costs milliseconds
+  (3-233 ms on the standards). Its weakness is false alarms: it follows the flexibility of the
+  background as well as the data, so a healthy P-spline on corundum reads 20 %. On "crowded", 4
+  terms are 29 % low at 12 %, and 13 terms are 33 % low at 388 %.
+- **The kept esd fails on a P-spline**, where the penalty's confidence hides the fall.
+- **The shift misses a fall where a few reflections hold most of ΣI².** It costs a refit and needs
+  a weight of its own, which is a chosen number.
+- **Neither sees a background that is too stiff.** The fluorapatite P-spline row is 26-28 % low with
+  the net intensity +371 to +418 %, on a pattern that is not crowded.
+- **Both need a level to be quoted against.** A user has neither the truth nor a Rietveld fit, and
+  a fallen background is a bad denominator. Counts, or the observed intensity, are candidates.
+
+**A level read off the pattern alone is not a reference.** WP-1130 (🛑) measured arPLS +4 to
++57 % high as peaks crowd.
+
+**Kind.** Rule 1's third kind: report the number and stop. A verdict on it would need a
+threshold, which is a trigger (`docs/rulings.md`).
+
+### Part B: which remedy
+
+**Form** (Wright 2004, p.794): χ² = χ²_R + w·χ²_R·ΣI²/ΣI₀². The weight w is dimensionless.
+As in Wright, the sums that scale it are computed by the program. In the probe I₀ is each stage's
+starting intensities and χ²_R comes from a free fit run first. The paper calls the weight λ, which
+is rietx's wavelength, so nothing here does. `band.csv` calls the penalty "ridge".
+
+Net intensity error at the end / over 15-29°, median of five seeds, in %, from a 13-term
+Chebyshev (`intensities.py`). "Then held" fixes the background the penalised fit found and refits
+without the penalty:
+
+| | crowded | very crowded | tall peaks | low counts | hump | few peaks |
+|---|---|---|---|---|---|---|
+| nothing | +272 / +32 | +5607 / +256 | +73 / +3 | +948 / +151 | +324 / +32 | −1 / −3 |
+| w = 0.1, then held | +89 / +9 | +52 / −1 | +58 / +2 | +101 / +33 | +71 / +12 | −2 / −4 |
+| w = 0.3, then held | +30 / −4 | −4 / −17 | +34 / 0 | +19 / −8 | +29 / −2 | −4 / −5 |
+| w = 1, then held | −15 / −21 | −39 / −31 | +9 / −3 | −35 / −35 | −12 / −21 | −10 / −8 |
+| arPLS curve held + a line | +20 / +38 | +33 / +46 | −4 / 0 | +288 / +140 | +25 / +97 | −5 / −1 |
+
+1. **The penalty cannot stay on for the answer.** Kept on at w = 0.3 it moves the cell by a
+   median 3.2 and at worst 17.7 of its esds. Held and refitted: 0.9 and 4.5, like the truth.
+2. **No one weight serves every case**, and these weights were scored on the patterns they were
+   scanned on. Wright gives no rule (p.798). TOPAS's wiki calls its own 0.01 "a little
+   arbitrary".
+3. **It does little where it is not needed.** On the seven standards, w = 0.3 then held leaves the
+   end of the background within 0.6 points of the plain Pawley one and Rwp unchanged.
+4. **Holding an estimated curve is the common defence elsewhere**
+   ([practice](../practice.md#the-background-in-a-structure-free-fit)) **and is worse here.** On
+   corundum a held arPLS curve ends 48 % above the Rietveld background, and on fluorapatite 20 %
+   (Rwp 8.1 → 14.4). The manual already advises against holding an estimate.
+5. **It leans on the background underneath.** On the crowded cases at w = 0.3 a P-spline recovers
+   5-70 points of a 72-91 point fall (`penalty_shift.txt`, medians).
+
+**Esds are open.** Holding departs from Wright, who reports the penalised intensities with the
+*unpenalised* weight matrix (p.795). Esds from a refit at a held background are conditional on
+it, so too small where the two trade. The unpenalised matrix belongs to a different estimator.
+Coverage over noise seeds decides.
+
+**Two things it does not repair.** With the *true* background held, the cases whose high-angle
+peaks are weak still return peaks too narrow: 0.51-0.53 of the true Lorentzian width at 30° on
+"crowded", 0.41-0.43 on "very crowded", 0.94-0.97 on "tall peaks", 0.95-1.00 on LaB₆
+(`width_at_true_background.py`). Not traced. Wright (p.796) advises taking the cell and peak
+shape from low-angle data, which costs no code. And at 15 counts a point the true background
+itself gives −20 %, as weights from observed counts would (suspected).
+
+**Seams.** `CompiledModel.build_pawley_restraint` (`model/forward.py`) builds the Pawley rows
+every backend assembles through `model/rows.py`. The probe appends a dense n × n identity, which
+a 5000-reflection cell cannot afford.
+
+**Data.** Only simulated and public patterns enter the repo.
+
+### Inherited
+
+## Decisions for the maintainer
+
+Each comes with its measurement, at the task that needs it.
+
+1. **What a user sees without asking.** A field on every Pawley result is the plan if the esd wins,
+   since it is cheap. A field is read only by someone who looks. A printed line reaches everyone
+   and needs a threshold, which the table above cannot give. If the shift wins, whether every
+   Pawley fit pays its refit, and its fixed weight, join this decision.
+2. **The public names** of the check and of the penalty. The field has no standard term.
+3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws.
+
+## Non-goals
+
+- A default penalty on the answer, or a weight chosen from the data.
+- A change to `auto_background`'s default. That its P-spline ends 85 % low on "crowded" and 26 %
+  low on fluorapatite in Pawley is evidence for WP-2339.
+- Le Bail. A finding for a Le Bail background left low was ruled out (WP-1542 Q1, 2026-11-03),
+  and WP-2352 owns its false minimum.
+- Cutting the range where reflections stop being separable (WP-2344 reports that).
+- The narrow widths above.
+
+## Tasks
+
+- [ ] Name two real, public, crowded patterns and one low-count one, none used above, each with its
+      source and the structure for a Rietveld reference, before running anything (`tests/data` was
+      not screened for one). Then run both candidates and both remedies on them. Choose the number,
+      or bring the table if neither separates
+- [ ] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
+      against a brute-force inverse, and against the scatter over seeds where no intensity is on its
+      bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
+      nothing was measured. Decisions 1 and 2, then the surface
+- [ ] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
+      number is bit-identical; each backend has its row in `tests/test_cross_backend.py`
+- [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
+      coverage of cell and intensity over at least 50 seeds
+- [ ] Decision 3
+- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row
+
+## Acceptance
+
+- Part A: the chosen number is larger on every crowded probe fit and every new crowded pattern than
+  on the standards fitted with the same kind of background. What it misses is stated in the manual,
+  the too-stiff background first.
+- Part B, simulated, on a structure not used above: the net intensity error is smaller with the
+  remedy than without, and the cell's |error|/esd no worse than with the true background held. On
+  the real patterns, the background moves towards the Rietveld one, and the standards stay put.
+- The penalty not asked for: every fitted number is bit-identical.
+
+```sh
+.venv/bin/python docs/wp/2368-probe/background_band.py . /tmp/band.csv
+.venv/bin/python docs/wp/2368-probe/stress.py .
+.venv/bin/python docs/wp/2368-probe/penalty_shift.py .
+.venv/bin/python docs/wp/2368-probe/standards_band.py .
+.venv/bin/python docs/wp/2368-probe/intensities.py .
+.venv/bin/python -m pytest tests/test_pawley.py tests/test_cross_backend.py
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Wright, J. P. (2004), *Z. Kristallogr.* 219, 791-802, pp.793-798 and Fig. 4.
+- Murphy, K. M. & Topel, R. H. (1985), *J. Bus. Econ. Stat.* 3, 370-379 (abstract read): errors of
+  a second step that holds a first step's estimate.
+- To ask for: Sivia & David (1994), *Acta Cryst.* A50, 703; David & Sivia (2001), *J. Appl.
+  Cryst.* 34, 318; Margiolaki & Wright (2008), *Acta Cryst.* A64, 169.
+- `docs/practice.md` § The background in a structure-free fit.
+
+## Handover log
+
+- **2026-12-10** — created, with both parts in one file at the maintainer's request. No open WP
+  owns it: 2074 reads the residual, 2344 the overlap, 2339 the P-spline's stiffness, and 2062's
+  remaining tasks are names and constants. Two independent reviews changed the draft. The first
+  found that the GUI already draws the kept esd, and that a held arPLS curve, then the proposed
+  remedy, fails on real standards. The second broke the shift, then the proposed check, with the
+  cases now in `stress.py`. Next: task 1, since nothing here has met a real crowded pattern.
