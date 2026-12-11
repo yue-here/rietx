@@ -78,7 +78,15 @@ INCONSISTENT_SIGMA = 3.0
 #: ordinarily reduced GEM development banks (2026-11-09).  Poisson synthetic
 #: banks read 0.88-1.11 in 240 fits.  A badly fitted WISH set (CaFeFeNbO6
 #: 300 K, χ²_red 26-63, DataShare 10.7488/ds/7460) reads 1.17-2.08: the band
-#: reads misfit as σ when the fit is poor.  ISIS only, untested beyond it.
+#: reads misfit as σ when the fit is poor.  Beyond ISIS (2026-12-10): J-PARC
+#: SuperHRPD (doi:10.1107/S1600576723002133, the authors' fits) 0.93-1.03;
+#: POLARIS (doi:10.1021/acs.chemmater.2c00320, the authors' fits) 0.82-0.85,
+#: and 0.66 on bank 5 at 448 K, whose σ is about 1.5× its scatter; SNS POWGEN
+#: and LANSCE NPDF development banks (rietx fits) inside it when well fitted,
+#: while NPDF long-d banks with unmodelled lines between the reflections cross
+#: the upper edge, rising with lag.  σ := √y on normalised data reads 0.02-0.06
+#: on SuperHRPD and POLARIS.  Measured on ISIS, SNS (POWGEN), LANSCE (NPDF)
+#: and J-PARC (SuperHRPD) banks; development data.
 SIGMA_RATIO_BAND = (0.7, 1.25)
 #: The lags of the σ test, in channels.  Short, because the difference is of
 #: y − y_calc and a fitted model misfits between peaks: on the HRPD Si banks
@@ -87,13 +95,19 @@ SIGMA_RATIO_BAND = (0.7, 1.25)
 #: Not lag 1, the neighbour correlation that rebinning leaves, not a σ error:
 #: chosen on the GEM development banks and the public WISH banks (2026-11-09),
 #: where on WISH (DataShare 10.7488/ds/1408) lag 1 reads 0.66-0.71 against
-#: 0.78-0.89 at lags 2-3 (2026-12-09).
+#: 0.78-0.89 at lags 2-3 (2026-12-09).  Lag 1 is not depressed on SNS POWGEN,
+#: LANSCE NPDF or J-PARC SuperHRPD banks (the authors' fits: 0.90-1.04 against
+#: 0.92-1.04); it is on POLARIS (0.48-0.77 against 0.64-0.86), and where it
+#: is, lags 2-20 read flat (2026-12-10).
 SIGMA_LAGS = (2, 3)
 #: Pairs a lag needs before it is read.  A coverage gap, not only a guard: on
 #: POLARIS Li7Zn0.5SiS6 448 K with its sample can (four phases, the open data
 #: of doi:10.1021/acs.chemmater.2c00320) every bank offers fewer than 10
 #: peak-free pairs per lag, so the test is silent there by construction, as on
-#: a dense GEM development pattern.
+#: a dense GEM development pattern.  Honest white noise falls outside the band
+#: 10.5 % / 5.1 % / 1.3 % of the time at 20 / 30 / 50 pairs (0.1 % at 100);
+#: the silent banks measured offer under 40 pairs, a window-width gap a lower
+#: floor does not reach (2026-12-10).
 SIGMA_MIN_PAIRS = 50
 #: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
 DIFC_STEP = 1e-5
@@ -552,14 +566,14 @@ def scale_inconsistent(models, mtable, per_values, esd_of) -> list[Diagnostic]:
     return out
 
 
-def sigma_ratio(model, y_calc) -> float | None:
-    """Lag-difference scatter over the propagated σ, off every reflection window.
+def sigma_lag_ratios(model, y_calc) -> dict[int, float]:
+    """Lag-difference scatter over the propagated σ, per lag, off every window.
 
     For each lag k in :data:`SIGMA_LAGS`, the standard deviation of
     ((y − y_calc)[i+k] − (y − y_calc)[i]) / √(σ_i² + σ_{i+k}²) over pairs both
-    outside every frozen reflection window; the median over the lags.  1 when
-    σ is the channel-to-channel scatter.  ``None`` without a measured σ or
-    with too few peak-free pairs.
+    outside every frozen reflection window.  1 when σ is the channel-to-channel
+    scatter; a reading that grows with lag is signal between the reflections.
+    A lag with fewer than :data:`SIGMA_MIN_PAIRS` peak-free pairs is left out.
     """
     n = model.n_points
     inside = np.zeros(n, dtype=bool)
@@ -568,7 +582,7 @@ def sigma_ratio(model, y_calc) -> float | None:
     free = ~inside
     d = model.y_obs - np.asarray(y_calc, dtype=np.float64)
     s = model.sigma
-    ratios = []
+    ratios: dict[int, float] = {}
     for k in SIGMA_LAGS:
         if k >= n:
             continue
@@ -576,8 +590,15 @@ def sigma_ratio(model, y_calc) -> float | None:
         if int(m.sum()) < SIGMA_MIN_PAIRS:
             continue
         z = (d[k:] - d[:-k])[m] / np.sqrt(s[k:] ** 2 + s[:-k] ** 2)[m]
-        ratios.append(float(np.std(z)))
-    return float(np.median(ratios)) if ratios else None
+        ratios[k] = float(np.std(z))
+    return ratios
+
+
+def sigma_ratio(model, y_calc) -> float | None:
+    """The median over :data:`SIGMA_LAGS` of :func:`sigma_lag_ratios`, or
+    ``None`` with too few peak-free pairs at every lag."""
+    ratios = sigma_lag_ratios(model, y_calc)
+    return float(np.median(list(ratios.values()))) if ratios else None
 
 
 def sigma_suspect(h: int, model, y_calc, *, measured: bool) -> list[Diagnostic]:
@@ -585,19 +606,22 @@ def sigma_suspect(h: int, model, y_calc, *, measured: bool) -> list[Diagnostic]:
 
     ``measured``: whether the σ is the file's; a √y fallback is not tested.
     """
-    ratio = sigma_ratio(model, y_calc) if measured else None
+    lags = sigma_lag_ratios(model, y_calc) if measured else {}
+    ratio = float(np.median(list(lags.values()))) if lags else None
     lo, hi = SIGMA_RATIO_BAND
     if ratio is None or lo <= ratio <= hi:
         return []
+    readings = ", ".join(f"lag {k}: {r:.3g}" for k, r in lags.items())
     return [Diagnostic(
         level="warning", code="BANK_SIGMA_SUSPECT", where=[f"pattern.{h}"], value=ratio,
         message=(f"Pattern {h}'s channel-to-channel scatter off the reflections is "
-                 f"{ratio:.3g} × its esd column (lags {SIGMA_LAGS[0]}-{SIGMA_LAGS[-1]} "
-                 f"channels). A joint fit weights each point by 1/σ², so this bank "
-                 f"carries {ratio ** 2:.2g} × the weight its counts justify "
-                 f"against the others. Measured 0.92-1.28 on HRPD banks and "
-                 f"0.78-0.87 on public WISH banks, with GEM development banks inside "
-                 f"the band too; untested beyond ISIS."),
+                 f"{ratio:.3g} × its esd column ({readings}, in channels). A joint "
+                 f"fit weights each point by 1/σ²: if this scatter is counting noise, "
+                 f"the bank carries {ratio ** 2:.2g} × the weight its counts justify "
+                 f"against the others. A reading that grows with lag is unmodelled "
+                 f"signal between the reflections, not σ. Measured on ISIS, SNS and "
+                 f"LANSCE banks; J-PARC read on published fits."),
         suggestion=("check how the bank's σ was propagated through reduction "
                     "(rebinning, smoothing, a σ written as √y on normalised data) "
-                    "before quoting the joint esds"))]
+                    "before quoting the joint esds; if the scatter grows with lag, "
+                    "model the extra lines first"))]

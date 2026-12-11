@@ -2240,9 +2240,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Away from the reflections, the bank's channel-to-channel scatter is "
             "not the esd column it was read with. A joint fit weights each point "
-            "by 1/σ², so this bank carries the wrong share of the weight against "
-            "the others. Check how σ was propagated through reduction before you "
-            "quote the joint esds."
+            "by 1/σ², so if the scatter is counting noise this bank carries the "
+            "wrong share of the weight against the others. The message prints the "
+            "lag-2 and lag-3 readings: a reading that grows with lag is unmodelled "
+            "signal between the reflections, not σ, so model the extra lines first. "
+            "Otherwise check how σ was propagated through reduction before you "
+            "quote the joint esds. Measured on ISIS (HRPD, WISH, POLARIS), SNS "
+            "(POWGEN) and LANSCE (NPDF) banks fitted by rietx; J-PARC SuperHRPD "
+            "and POLARIS read on the authors' published fits."
         ),
     ),
     "BANK_WEIGHT_SHARES": HelpEntry(

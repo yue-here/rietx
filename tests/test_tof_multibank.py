@@ -1272,6 +1272,45 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
     assert d.value ** 2 < 0.3
 
 
+def test_the_sigma_message_prints_each_lag_and_reads_growth_as_misfit():
+    """D162 cards 13-16: the message prints the lag-2 and lag-3 readings, states
+    the weight only if the scatter is counting noise, and reads growth with lag
+    as unmodelled signal; the suggestion says to model the extra lines first.
+    The bank: σ = 10 noise that the file's σ states correctly, plus a smooth
+    signal of amplitude 15 and period 12 channels the model lacks, so the
+    lag-k reading is √(1 + 15² (1 − cos 2πk/12) / (2 · 10²)): 1.25 at lag 2
+    and 1.46 at lag 3.  The four
+    rows are dated and name the facilities, not "ISIS only"."""
+    import re
+    from types import SimpleNamespace
+
+    from rietx._audit import ROWS
+    from rietx.report.tof_banks import sigma_suspect
+
+    rng = np.random.default_rng(5)
+    n = 6000
+    signal = 15.0 * np.sin(2 * np.pi * np.arange(n) / 12)
+    y = 100.0 + signal + 10.0 * rng.standard_normal(n)
+    model = SimpleNamespace(n_points=n, flat_windows=[], y_obs=y, sigma=np.full(n, 10.0))
+    (d,) = sigma_suspect(0, model, np.full(n, 100.0), measured=True)
+    lags = re.search(r"lag 2: ([0-9.]+), lag 3: ([0-9.]+)", d.message)
+    assert lags, d.message
+    lag2, lag3 = (float(g) for g in lags.groups())
+    assert lag2 == pytest.approx(1.25, abs=0.04) and lag3 == pytest.approx(1.46, abs=0.04)
+    assert d.value == pytest.approx((lag2 + lag3) / 2, abs=2e-3)
+    assert "if this scatter is counting noise" in d.message
+    assert "grows with lag is unmodelled signal between the reflections" in d.message
+    assert "J-PARC" in d.message and "untested beyond ISIS" not in d.message
+    assert d.suggestion.endswith("if the scatter grows with lag, model the extra lines first")
+    dated = {r.name: r for r in ROWS if r.name in (
+        "rietx.report.tof_banks.SIGMA_LAGS", "rietx.report.tof_banks.SIGMA_MIN_PAIRS",
+        "rietx.report.tof_banks.SIGMA_RATIO_BAND", "BANK_SIGMA_SUSPECT")}
+    assert len(dated) == 4
+    for r in dated.values():
+        assert r.approved == "2026-12-11" and "Ruled by Mike on PR #2018." in r.grounds
+        assert "ISIS only" not in r.evidence and "J-PARC" in r.evidence
+
+
 def _misfit_stub(red: float, *, axis: str, n: int = 1000):
     """A compiled pattern as ``dominates_misfit`` reads it, its residual set so
     that χ²/N is ``red`` exactly against a y_calc of 10 on a zero background."""

@@ -752,9 +752,18 @@ ROWS: tuple[Row, ...] = (
                   "LaTaO4 (2026-11-06), 1.00-1.01 on the synthetic Poisson pair; "
                   "0.78-0.87 on the five public WISH bank pairs (MnNdMnSbO6, DataShare "
                   "10.7488/ds/1408) and inside the band on ordinarily reduced GEM "
-                  "development banks (2026-11-09); ISIS only"),
+                  "development banks (2026-11-09); beyond ISIS (2026-12-10): J-PARC "
+                  "SuperHRPD 0.93-1.03 and POLARIS 0.82-0.85 on the authors' fits, SNS "
+                  "POWGEN and LANSCE NPDF development banks inside the band when well "
+                  "fitted, NPDF long-d banks with unmodelled lines firing through the joint "
+                  "fit, rising with lag; the message prints the lag-2 and lag-3 readings, "
+                  "the weight sentence conditional on the scatter being counting noise; "
+                  "measured on ISIS, SNS (POWGEN) and LANSCE (NPDF) banks by rietx fits, and on J-PARC and POLARIS banks from the authors' fit files; development data"),
         grounds=("A joint fit's inter-bank balance is the sigma column; a sigma that is not "
-                 "the scatter misweights a bank silently."),
+                 "the scatter misweights a bank silently. Dissenter: none found (searched: "
+                 "GSAS-II and TOPAS per-histogram weights; a refiner who knows sigma is "
+                 "wrong still wants to be told). Ruled by Mike on PR #2018."),
+        approved="2026-12-11",
         response="warning",
         responds=("quote no joint esd of a shared cell, adp or scale until the bank's sigma "
                   "propagation is checked")),
@@ -7781,17 +7790,30 @@ ROWS: tuple[Row, ...] = (
                   "GEM development banks and the public WISH banks (2026-11-09), where it "
                   "reads the neighbour correlation rebinning leaves: on WISH (DataShare "
                   "10.7488/ds/1408) 0.66-0.71 at lag 1 against 0.78-0.89 at lags 2-3 "
-                  "(2026-12-09)"),
+                  "(2026-12-09); lag 1 is not depressed on SNS POWGEN, LANSCE NPDF "
+                  "development banks (rietx fits) or J-PARC SuperHRPD "
+                  "(doi:10.1107/S1600576723002133, the authors' fits: 0.90-1.04 against "
+                  "0.92-1.04); it is on POLARIS (doi:10.1021/acs.chemmater.2c00320, 0.48-0.77 "
+                  "against 0.64-0.86), and where it is, lags 2-20 read flat (2026-12-10); "
+                  "ISIS, SNS, LANSCE and J-PARC"),
         grounds=("Short lags cancel a smooth misfit; lag 1 reads the correlation "
                  "rebinning puts between neighbouring channels, which is not a sigma "
-                 "error.")),
+                 "error. Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
     Row("rietx.report.tof_banks.SIGMA_MIN_PAIRS", "constant", tier=3, value=50,
         evidence=("our floor, under which a lag is not read; a coverage gap on dense "
                   "patterns: POLARIS Li7Zn0.5SiS6 448 K with its sample can (four phases, "
                   "rietx fit, the open data of doi:10.1021/acs.chemmater.2c00320) offers fewer "
                   "than 10 peak-free pairs per lag in all five banks, so the code is silent "
-                  "there by construction, as on a dense GEM development pattern"),
-        grounds=("Fewer pairs give a ratio whose own scatter (~1/sqrt(2n)) exceeds the band.")),
+                  "there by construction, as on a dense GEM development pattern; honest "
+                  "white noise falls outside the band 10.5 % / 5.1 % / 1.3 % of the time at "
+                  "20 / 30 / 50 pairs (0.1 % at 100); resampled peak-free gaps of public "
+                  "POWGEN, SuperHRPD and POLARIS banks spread wider still at 20-30 pairs; the "
+                  "silent banks measured offer under 40 pairs, a window-width gap a lower "
+                  "floor does not reach (2026-12-10); ISIS, SNS, LANSCE and J-PARC"),
+        grounds=("Fewer pairs give a ratio whose own scatter (~1/sqrt(2n)) exceeds the band. "
+                 "Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
     Row("rietx.report.tof_banks.SIGMA_RATIO_BAND", "constant", tier=3, value=(0.7, 1.25),
         evidence=("HRPD Si 0.92-1.04, LaTaO4 1.0-1.28 (2026-11-06); WISH, five public bank "
                   "pairs (MnNdMnSbO6, DataShare 10.7488/ds/1408), 0.78-0.87 at lags 2-3, "
@@ -7801,9 +7823,22 @@ ROWS: tuple[Row, ...] = (
                   "fitted WISH set (CaFeFeNbO6 300 K, chi2_red 26-63, DataShare "
                   "10.7488/ds/7460) reads 1.17-2.08 and fires on three banks, the ratio "
                   "rising from lag 1 to 20: the band reads misfit as sigma when the fit is "
-                  "poor (2026-12-09); ISIS only"),
-        grounds=("Outside it a bank carries more than about 1.5x, or less than about half, "
-                 "the 1/sigma^2 weight its scatter justifies.")),
+                  "poor (2026-12-09); beyond ISIS (2026-12-10): J-PARC SuperHRPD "
+                  "Sr(Co,Zn)2Fe16O27 (doi:10.1107/S1600576723002133, the authors' fits, "
+                  "curvature mask) 0.93-1.03; POLARIS Li7Zn0.5SiS6 "
+                  "(doi:10.1021/acs.chemmater.2c00320, the authors' fits, curvature mask) "
+                  "0.82-0.85 and bank 5 at 448 K 0.66; SNS POWGEN and LANSCE NPDF "
+                  "development banks inside the band when well fitted; sigma := sqrt(y) on "
+                  "normalised data reads 0.02-0.06 on SuperHRPD and POLARIS and fires on "
+                  "every well-fitted bank but one POWGEN frame; the upper edge is reached by "
+                  "unmodelled signal between reflections on NPDF long-d banks; honest white "
+                  "noise leaves the band 1.3 % of the time at 50 pairs; measured on ISIS, SNS (POWGEN) and LANSCE (NPDF) banks by rietx fits, and on J-PARC and POLARIS banks from the authors' fit files; development data"),
+        grounds=("Outside it, if the scatter is the counting noise, a bank carries more "
+                 "than about 1.5x, or less than about half, the 1/sigma^2 weight its counts "
+                 "justify; above the band a reading that grows from lag 2 to lag 3 is "
+                 "misfit between the reflections, which also crosses the upper edge "
+                 "(LANSCE NPDF development banks). Ruled by Mike on PR #2018."),
+        approved="2026-12-11"),
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
         evidence="Answer-invariant by construction: a memory bound that only partitions "
                  "the r grid (WP-1335); "
@@ -9543,7 +9578,8 @@ ROWS: tuple[Row, ...] = (
     Row("BANK_SCALE_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names absorption and normalisation to check; moves nothing")),
     Row("BANK_SIGMA_SUSPECT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names the reduction steps that change sigma; moves nothing")),
+        evidence=("names the reduction steps that change sigma, and modelling the extra "
+                  "lines first when the scatter grows with lag; moves nothing")),
     Row("BISO_NEGATIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: lists the usual causes and holding B with a note; picks none"),
     Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
