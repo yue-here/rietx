@@ -107,6 +107,7 @@ import numpy as np
 
 from ..crystallography.dispersion import dispersion
 from ..crystallography.lattice import cell_volume
+from ..crystallography.twins import labels_renamed, renamed_labels
 from ..model.forward import seed_phase_scales
 from ..model.profiles.caglioti import (
     GAUSSIAN_VARIANCE_TO_FWHM_SQUARED,
@@ -1051,8 +1052,8 @@ def _read_phases(payload: dict, instrument: Instrument,
     lam = instrument.source.lines[0].wavelength.value
     built: list[Phase] = []
     names: list[str] = []
-    for key, block in phases.items():
-        phase, name = _read_phase(key, block, lam, diags)
+    for index, (key, block) in enumerate(phases.items()):
+        phase, name = _read_phase(key, block, lam, diags, index)
         built.append(phase)
         names.append(name)
     structure = Structure(phases=built)
@@ -1060,7 +1061,7 @@ def _read_phases(payload: dict, instrument: Instrument,
 
 
 def _read_phase(key: str, block: dict, lam: float,
-                diags: list[Diagnostic]) -> tuple[Phase, str]:
+                diags: list[Diagnostic], index: int = 0) -> tuple[Phase, str]:
     st = (block or {}).get("structure")
     if not isinstance(st, dict):
         raise RecipeError(f"payload.phases.{key}.structure: missing")
@@ -1083,7 +1084,7 @@ def _read_phase(key: str, block: dict, lam: float,
                f"payload.phases.{key}.parameterization.unit_cell.{axis}",
                diagnostics=diags)
 
-    atoms = _read_atoms(key, st, par, diags)
+    atoms = _read_atoms(key, st, par, diags, index)
     phase = Phase(name=name, space_group=str(sg), cell=cell, atoms=atoms)
     from ..crystallography.symmetry import check_phase_cell_ties
     try:
@@ -1101,7 +1102,7 @@ def _read_phase(key: str, block: dict, lam: float,
 
 
 def _read_atoms(key: str, st: dict, par: dict,
-                diags: list[Diagnostic]) -> list[Atom]:
+                diags: list[Diagnostic], index: int = 0) -> list[Atom]:
     sites = st.get("atoms")
     if not isinstance(sites, dict) or not sites:
         raise RecipeError(f"payload.phases.{key}.structure.atoms: missing")
@@ -1148,6 +1149,15 @@ def _read_atoms(key: str, st: dict, par: dict,
                 f"{pbase}.Uaniso: anisotropic displacement through a recipe is "
                 f"not read yet — see the ADP refusal above")
         out.append(atom)
+    # a recipe keys a site by its label, and json keeps one key per object
+    # (``_refuse_repeated_keys``), so only a label that cannot be a path
+    # segment is renamed here; a phase refuses one (WP-2140)
+    renames = renamed_labels([a.label for a in out], [a.species for a in out])
+    for k, _, new in renames:
+        out[k].label = new
+    if renames:
+        diags.append(labels_renamed(f"payload.phases.{key}", key, renames,
+                                    prefix=f"phases.{index}"))
     return out
 
 

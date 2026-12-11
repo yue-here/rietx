@@ -24,11 +24,13 @@ import numpy as np
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
+    LABEL_FORBIDDEN_CHARACTERS,
     AngleRestraint,
     PlanarityRestraint,
     Structure,
     TorsionRestraint,
     ValueRestraint,
+    label_segment_fault,
 )
 from .adp import U_NAMES, tensor_from_voigt, voigt_from_tensor
 from .symmetry import (
@@ -1113,26 +1115,52 @@ def merge_site_twins(structure: Structure, *,
     return structure.model_copy(update={"phases": phases})
 
 
-def renamed_repeats(labels: Sequence[str]) -> list[tuple[int, str, str]]:
-    """How a reader renames a repeated label: ``(index, old, new)`` per rename.
+def _label_stem(label: str, species: str | None, k: int) -> str:
+    """A label that can be a path segment, before a clash is resolved.
 
-    The first atom keeps its label; each later one takes ``_2``, ``_3`` and so
-    on, skipping a name any atom already holds.  Empty when no label repeats.
-    A phase refuses a repeated label (``Phase._labels_are_unique``), so a reader
-    renames where nothing it reads names the label again, and a rename then
-    moves no number (WP-2140).
+    Each character of :data:`LABEL_FORBIDDEN_CHARACTERS` becomes ``_``.  A
+    label of digits only takes its element in front (``3`` on an Fe site is
+    ``Fe3``), the form a structure file's labels take; an empty one is the
+    element and the site's place in the list.  ``X`` stands in for an element
+    where the species names none.
+    """
+    for c in LABEL_FORBIDDEN_CHARACTERS:
+        label = label.replace(c, "_")
+    element = re.match(r"[A-Za-z]+", species or "")
+    prefix = element.group(0) if element else "X"
+    if not label:
+        return f"{prefix}{k + 1}"
+    if label_segment_fault(label) is not None:   # digits only
+        return f"{prefix}{label}"
+    return label
+
+
+def renamed_labels(labels: Sequence[str],
+                   species: Sequence[str] | None = None,
+                   ) -> list[tuple[int, str, str]]:
+    """How a reader renames atom labels a phase refuses: ``(index, old, new)``.
+
+    A phase refuses a repeated label and one that cannot be a dot-path
+    segment (``Phase._labels_are_unique``, :func:`label_segment_fault`), so a
+    reader renames them where nothing it reads names the label again, and a
+    rename then moves no number (WP-2140).  A label that cannot be a segment
+    is spelled as one first (:func:`_label_stem`).  Of several atoms sharing
+    a label, the first keeps it and each later one takes ``_2``, ``_3`` and so
+    on.  A new label never takes a name any atom already holds.  ``species``,
+    parallel to ``labels``, gives a digits-only label its element.  Empty
+    when every label is unique and a segment.
     """
     taken = set(labels)
-    seen: dict[str, int] = {}
+    kept: set[str] = set()
     out: list[tuple[int, str, str]] = []
     for k, label in enumerate(labels):
-        n = seen.get(label, 0) + 1
-        seen[label] = n
-        if n == 1:
+        if label not in kept and label_segment_fault(label) is None:
+            kept.add(label)
             continue
-        while f"{label}_{n}" in taken:
-            n += 1
-        new = f"{label}_{n}"
+        stem = _label_stem(label, species[k] if species else None, k)
+        new, n = stem, 2
+        while new in taken:
+            new, n = f"{stem}_{n}", n + 1
         taken.add(new)
         out.append((k, label, new))
     return out
@@ -1141,7 +1169,7 @@ def renamed_repeats(labels: Sequence[str]) -> list[tuple[int, str, str]]:
 def labels_renamed(source: str, phase: str,
                    renames: Sequence[tuple[int, str, str]],
                    prefix: str = "phases.0") -> Diagnostic:
-    """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_repeats`.
+    """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_labels`.
 
     ``info``: the rename moves no number, and the note is how a caller learns
     the new labels.
@@ -1149,9 +1177,9 @@ def labels_renamed(source: str, phase: str,
     said = ", ".join(f"atom {k + 1} {old!r} → {new!r}" for k, old, new in renames)
     return Diagnostic(
         level="info", code="ATOM_LABELS_RENAMED",
-        message=(f"{source}: phase {phase!r} uses an atom label more than once, "
-                 f"and a label names one atom here, so each repeat after the "
-                 f"first is renamed: {said}."),
+        message=(f"{source}: phase {phase!r} names atoms with labels a phase "
+                 f"cannot hold (one used more than once, or one that cannot "
+                 f"be a parameter path segment), so each is renamed: {said}."),
         suggestion=("Refer to these atoms by their new labels, or give each "
                     "atom its own label in the file and read it again."),
         where=[f"{prefix}.atoms.{k}.label" for k, _, _ in renames],

@@ -254,10 +254,12 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       a stored history skips it and says so as `HISTORY_ATOM_REFERENCES_KEPT`.) A `Phase` with a
       repeated label is refused, naming the labels, as `sequential._refuse_duplicate_names` does
       today.
-- [ ] **A label that cannot be a path segment** (`.`, `*`, `?`, `[`, `]`, or digits only) is refused
+- [x] **A label that cannot be a path segment** (`.`, `*`, `?`, `[`, `]`, or digits only) is refused
       at construction, as a repeated one is, and renamed at read with a `Diagnostic` naming each
       rename. Split from the task above on 2026-12-02; unblocked by the (A) ruling the same day
-      (§ Findings, 2026-12-02).
+      (§ Findings, 2026-12-02). (2026-12-11: `structure.label_segment_fault`, an empty label
+      included; `twins.renamed_labels` for the five readers and the recipe, a CIF renaming in
+      every loop that names the label; `ATOM_LABELS_RENAMED` widened.)
 - [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
       `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
       moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)
