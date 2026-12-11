@@ -21,7 +21,7 @@ import numpy as np
 
 import rietx as rx
 import rietx.model.forward as F
-from rietx.io.projects.gsas2 import _read_tree, read_gsas2_gpx, to_structure
+from rietx.io.projects.gsas2 import _read_tree, instprm_factor, read_gsas2_gpx, to_structure
 from rietx.optimize.statistics import _reflection_peaks
 from rietx.schemas.common import Parameter
 
@@ -67,10 +67,12 @@ def pbso4(which):
     if which == "xray":
         ins = rx.Instrument.bragg_brentano()
         ins.source.lines[0].wavelength, ins.source.lines[1].wavelength = h.wavelengths
+        ins.source.lines[1].weight.value = terms["I(L2)/I(L1)"].value
+        ins.source.polarization.value = terms["Polariz."].value    # GSAS-II's K, rietx's convention
     else:
         ins = rx.Instrument.constant_wavelength_neutron(h.wavelengths[0])
-    for k in "uvw":
-        getattr(ins.profile, k).value = terms[k.upper()].value / 1e4
+    for k in "uvw":                    # a Gaussian variance in centidegrees² to a FWHM² in degrees²
+        getattr(ins.profile, k).value = terms[k.upper()].value / instprm_factor(k.upper())
     return data, s, ins, ybkg[keep]
 
 
@@ -190,7 +192,8 @@ def rietveld(name):
     _, _, _, gsas = inputs(name)
     tt = np.asarray(res.two_theta)
     end = tt >= tt[-1] - 0.1 * (tt[-1] - tt[0])
-    vs_gsas = None if gsas is None else 100 * (np.asarray(res.y_background) / gsas[:len(tt)] - 1)[end].mean()
+    assert gsas is None or len(gsas) == len(tt), (len(gsas), len(tt))      # one grid, or no comparison
+    vs_gsas = None if gsas is None else 100 * (np.asarray(res.y_background) / gsas - 1)[end].mean()
     y = np.asarray(res.y_obs)
     yb = np.asarray(res.y_background)
     data, *_ = inputs(name)

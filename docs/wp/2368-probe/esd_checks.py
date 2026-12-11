@@ -122,7 +122,7 @@ if __name__ == "__main__":
                 print(f"coverage {name:10s} {arm:13s} {label:9s} {len(keep):2d} seeds: esd / scatter "
                       f"median {np.median(ratio):.2f} [{np.percentile(ratio, 5):.2f}, {np.percentile(ratio, 95):.2f}]"
                       f" end {np.median(ratio[end]):.2f}; intensities on the bound per fit, median "
-                      f"{np.median([x[3] for x in runs]):.0f}", flush=True)
+                      f"{np.median([x[3] for x in keep]):.0f}", flush=True)
     for lam in (0.7, 0.55, 0.45):          # one at a time, so the timings do not share the cores
         lam, n, npts, fit_s, esd_s = cost(lam)
         print(f"cost at {lam} A: {n} intensity columns, {npts} points: one-step Pawley fit {fit_s:.1f} s,"

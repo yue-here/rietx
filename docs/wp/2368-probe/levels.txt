@@ -16,9 +16,9 @@ hump             auto p-spline  esd at the end, % of: true or Rietveld backgroun
 few peaks        chebyshev 4    esd at the end, % of: true or Rietveld background      0.5  observed      0.5  fitted background      0.5   in sigma    0.07
 few peaks        chebyshev 13   esd at the end, % of: true or Rietveld background      1.7  observed      1.6  fitted background      1.7   in sigma    0.23
 few peaks        auto p-spline  esd at the end, % of: true or Rietveld background      0.8  observed      0.7  fitted background      0.8   in sigma    0.11
-pbso4 xray       chebyshev 6    esd at the end, % of: true or Rietveld background      1.8  observed      1.3  fitted background      2.0   in sigma    0.23
-pbso4 xray       chebyshev 13   esd at the end, % of: true or Rietveld background      2.7  observed      1.9  fitted background      3.0   in sigma    0.34
-pbso4 xray       auto p-spline  esd at the end, % of: true or Rietveld background      8.4  observed      5.7  fitted background      9.1   in sigma    1.03
+pbso4 xray       chebyshev 6    esd at the end, % of: true or Rietveld background      1.6  observed      1.3  fitted background      2.0   in sigma    0.23
+pbso4 xray       chebyshev 13   esd at the end, % of: true or Rietveld background      2.4  observed      1.9  fitted background      3.0   in sigma    0.34
+pbso4 xray       auto p-spline  esd at the end, % of: true or Rietveld background      7.5  observed      5.7  fitted background      9.1   in sigma    1.03
 pbso4 neutron    chebyshev 6    esd at the end, % of: true or Rietveld background      1.6  observed      1.3  fitted background      1.7   in sigma    0.27
 pbso4 neutron    chebyshev 13   esd at the end, % of: true or Rietveld background      2.7  observed      2.1  fitted background      2.8   in sigma    0.42
 pbso4 neutron    auto p-spline  esd at the end, % of: true or Rietveld background     29.0  observed     20.6  fitted background     29.0   in sigma    3.88
