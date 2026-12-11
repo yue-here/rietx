@@ -1,6 +1,6 @@
 # WP-2366 — A tied cell value on its band's edge is read alike on either side of its source
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — the decimal comparison and its tests landed; PR #2166
+Milestone: unscheduled · Status: ✅ 2026-12-11 — a tied cell value exactly on its band's edge is read as its source on either side, compared in decimal on the printed numbers (PR #2166)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -65,6 +65,10 @@ committed). Every comparison at a band edge in the reader's correction paths:
 - Issue #2132; WP-2150 (the tie repair, issue #1669); WP-2037 (`CIF_PRINTED_ROUNDING`).
 
 ## Handover log
+
+- **2026-12-11** — PR #2166 merged on 2026-12-10, and the WP closes. Every task was done
+  in that PR, and nothing landed after it. This entry only closes the record (ghostshift
+  runner, close-only batch, PR #2179).
 
 - **2026-12-10** — A CIF whose symmetry-tied cell value sits exactly on the edge of the band
   the reader repairs within is now read the same way whichever side of its source it lies.
