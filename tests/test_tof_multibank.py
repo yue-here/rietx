@@ -1292,6 +1292,42 @@ def test_one_bank_beside_a_scan_is_below_the_minimum_bank_count():
     assert _dominates([(1.0, "tof"), (9.0, "two_theta")]) == []
 
 
+def test_a_bank_warning_is_a_warning_to_a_reader_quoting_shared_numbers():
+    """Both per-bank warnings name the bank as a whole (``where=["pattern.h"]``)
+    and their rows' ``responds`` tell a reader to quote no shared cell, ADP or
+    scale before reading the bank.  Read as no path, a bare ``pattern.h``
+    made each ``info`` under every deliverable but ``series`` (#2018, step-back
+    sb2018r3 P2), so a reader quoting a cell or a structure was never warned.
+    Positive arm: ``BANK_CELL_INCONSISTENT``, whose ``where`` is a path inside
+    the bank, already reads ``warning`` under ``cell`` and ``calibration``."""
+    from types import SimpleNamespace
+
+    from rietx.purposes import PURPOSES
+    from rietx.report.tof_banks import sigma_suspect
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.results import level_under
+
+    (misfit,) = _dominates([(1.0, "tof"), (1.0, "tof"), (9.0, "tof")])
+    rng = np.random.default_rng(3)
+    n = 4000
+    model = SimpleNamespace(n_points=n, flat_windows=[],
+                            y_obs=100.0 + 0.5 * 10.0 * rng.standard_normal(n),
+                            sigma=np.full(n, 10.0))
+    (sigma,) = sigma_suspect(1, model, np.full(n, 100.0), measured=True)
+    assert misfit.where == ["pattern.2"] and sigma.where == ["pattern.1"]
+    for d in (misfit, sigma):
+        assert d.level == "warning"
+        for purpose in ("cell", "structure", "qpa"):
+            assert level_under(d, purpose) == "warning", (d.code, purpose)
+        assert {level_under(d, p) for p in PURPOSES} == {"warning"}, d.code
+
+    cell = Diagnostic(level="warning", code="BANK_CELL_INCONSISTENT",
+                      where=["pattern.1.instrument.source.difc"], value=1e-3,
+                      message="positive arm")
+    assert level_under(cell, "cell") == "warning"
+    assert level_under(cell, "calibration") == "warning"
+
+
 def test_one_extinction_means_the_same_block_on_banks_at_any_angle():
     """TOF-X1 across banks.  Extinction is shared in a joint fit, so
     ``phases.*.extinction`` (D², µm²) must be one quantity on every bank.

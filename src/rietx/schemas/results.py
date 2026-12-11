@@ -2017,9 +2017,15 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     an object holding one: ``phases.0.atoms.0`` is the whole site, so a glob
     over its coordinates matches it once cut to the path's own depth.  A
     ``vars.`` name bears on every purpose, because which paths it drives is
-    a fact of the table, not of the record (WP-1342's blind spot)."""
+    a fact of the table, not of the record (WP-1342's blind spot).  A bare
+    ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
+    whose misfit or σ is suspect), and every shared number is fitted to its
+    points, so it bears on every purpose too: read as no path at all, it
+    read ``info`` under each (#2018)."""
     from fnmatch import fnmatchcase
 
+    if re.fullmatch(r"pattern\.\d+", path):
+        return True
     if path.startswith("pattern."):
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
     if path.startswith("vars."):
