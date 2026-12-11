@@ -885,6 +885,13 @@ by name — the twin of the σ²(d) check.
 **No constant-wavelength number moves**: every new field is read by the
 flight-time forward model and by nothing else.
 
+Also in 0.63 (WP-2155): ``Table1D`` added, and ``Instrument.tables`` and
+``Phase.tables``, each a mapping from a name to a ``Table1D``, defaulting to
+empty.  A peak equation calls a table by that name.  Additive: a document
+written before has no tables and loads as it did, and an empty mapping builds
+the model it always built.  A document that holds a table is refused by a
+release before this one (``extra="forbid"``).
+
 Also in 0.63 (issue #193, the staged Lorentzian window tolerance):
 ``PlanSpec.intermediate_lorentz_window_tol``, defaulting to 1e-2, and
 ``StageSpec.lorentz_window_tol``, defaulting to ``None`` ("take the plan's"):
@@ -945,6 +952,14 @@ Also in 0.63 (WP-2080):
 attempt's GoF over its seed pattern's, a record that triggers nothing.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an older build
 refuses an entry carrying the key.
+
+Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
+default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
+document that omits the key (or the whole geometry) reads at the old
+``"debye_scherrer"`` through the same readers.  Every writer here writes
+the key, so only a hand-written file meets this.  The new field
+``RefinementResult.instrument_at_defaults`` is additive and defaults to
+``None``, "a result stored before the field".
 
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern

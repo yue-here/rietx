@@ -185,8 +185,9 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
 def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
-    Construction refuses a repeated atom label within a phase and a restraint
-    naming an atom the phase lacks (WP-2140).  A history written before either
+    Construction refuses a repeated atom label within a phase, a label that
+    cannot be a path segment, and a restraint naming an atom the phase lacks
+    (WP-2140).  A history written before either
     rule may hold one, and an old file always opens, so its reader skips both
     checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
@@ -211,7 +212,8 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
             suggestion=("To edit this structure, first give each atom of a "
-                        "phase its own label and point each restraint at an "
+                        "phase its own label, one that can be a path segment, "
+                        "and point each restraint at an "
                         "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
             value=float(len(nodes))))
