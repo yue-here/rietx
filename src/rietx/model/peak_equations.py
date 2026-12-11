@@ -91,11 +91,24 @@ def evaluate_angle(eq: CompiledPeakEquation, values, *, theta, two_theta):
     return v
 
 
-def compile_equation(eq: PeakEquation, base: str, index: int) -> CompiledPeakEquation:
-    """``eq`` at ``{base}.peak_equations.{index}``."""
+def compile_equation(eq: PeakEquation, base: str, index: int,
+                     tables=None) -> CompiledPeakEquation:
+    """``eq`` at ``{base}.peak_equations.{index}``, reading the holder's
+    ``tables`` (WP-2155)."""
     prefix = f"{base}.peak_equations.{index}"
+    tables = tables or {}
+    missing = [name for name in eq.table_names() if name not in tables]
+    if missing:
+        # the holder's validator refuses this; a table deleted from the
+        # mapping in place reaches here without it
+        raise ValueError(
+            f"{prefix} ({eq.target}): {missing[0]}() names no table the "
+            f"{base.split('.')[0].rstrip('s')} holds; its tables are "
+            + (", ".join(map(repr, tables)) or "none"))
+    used = {name: tables[name] for name in eq.table_names()}
     return CompiledPeakEquation(
-        target=eq.target, expression=Expression(eq.expression, reflection=True),
+        target=eq.target,
+        expression=Expression(eq.expression, reflection=True, tables=used or None),
         paths=tuple((name, f"{prefix}.{name}") for name in eq.coefficients),
         prefix=prefix)
 

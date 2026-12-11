@@ -173,6 +173,8 @@ from .crystallography.twins import (
     merge_site_twins,
     numbering_moves,
     renumber_path,
+    restraint_images_moved,
+    restraint_images_moved_message,
     restraints_dropped_message,
 )
 from .history.events import EventStream, _attach_progress, as_event_stream
@@ -1571,7 +1573,7 @@ class SequentialRefinement:
         xs = [None] * len(patterns) if x is None else [float(v) for v in x]
         if x is not None and x_label == "index":
             x_label = "x"
-        base_plan = resolve_plan(plan, mode)
+        base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
         if (pawley_any and self.carry_hkl_intensities
@@ -2205,6 +2207,9 @@ class SequentialRefinement:
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry)
         if prepare is not None:
+            # the images are judged against the warm start, so a site the
+            # previous fit landed on a mirror is not blamed on the hook
+            warm = structure.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -2216,6 +2221,9 @@ class SequentialRefinement:
             try:
                 structure, dropped = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
+                moved = restraint_images_moved(warm, structure)
+                if moved:
+                    raise ValueError(restraint_images_moved_message(moved))
             except ValueError as exc:
                 raise ValueError(
                     f"pattern {index} ({label!r}), after prepare: {exc}") from None

@@ -5983,3 +5983,31 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert status == 200
     assert _wait_idle(client)["run"]["how"] is None
     assert client.get("/api/result")[1]["result"]["how"] is None
+
+
+def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
+        blank, tmp_path, pattern_file):
+    """The upload is in the working structure's numbering, so its restraint
+    indices are checked by ``Refinement.edit`` after the carry (WP-2140): the
+    GUI accepts the removal of a restrained atom the python verb accepts, and
+    still refuses a restraint on an atom the structure never had."""
+    from rietx.schemas.structure import TetherRestraint
+
+    session, client = blank
+    _open(session, tmp_path / "restrained.rex", pattern_file)
+    structure = client.get("/api/structure")[1]["structure"]
+    last = len(structure["phases"][0]["atoms"]) - 1
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    # the front end's removal: the atom goes, the restraint stays as written
+    structure["phases"][0]["atoms"].pop(last)
+    with pytest.warns(UserWarning, match="restraint"):
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    assert session.project.refinement.structure.phases[0].restraints == []
+    # a restraint written past the end is refused, by edit's own check
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload

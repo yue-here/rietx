@@ -134,6 +134,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
 
@@ -1148,6 +1149,21 @@ def _read_atoms(key: str, st: dict, par: dict,
                 f"{pbase}.Uaniso: anisotropic displacement through a recipe is "
                 f"not read yet — see the ADP refusal above")
         out.append(atom)
+    # A phase refuses a label that cannot be a path segment (WP-2140).  A
+    # recipe's site key is also the ``atom_name`` the output tables join on
+    # (``_describe``), so a renamed key would write rows no reference
+    # engine's table joins with; the key is refused instead, as a key
+    # stated twice is (``_refuse_repeated_keys``).
+    for atom in out:
+        fault = label_segment_fault(atom.label)
+        if fault is not None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.atoms: the site key "
+                f"{atom.label!r} {fault}. A site's key is its atom label, and a "
+                f"label is a segment of a parameter path here, so it may not be "
+                f"empty, hold '.', '*', '?', '[' or ']', or be digits only. "
+                f"Rename the site, in structure.atoms and parameterization.atoms "
+                f"alike, and read the recipe again")
     return out
 
 
