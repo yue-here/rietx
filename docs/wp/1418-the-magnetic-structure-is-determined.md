@@ -1010,6 +1010,10 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       classes; ≥ 10 MAGNDATA parents recover their published group.
 - [ ] M-8: the zone's special points and lines as a generator for 1326's
       arm (`generator=`, already pluggable), labelled.
+      Scope (decision 4 of #795, ruled by the maintainer 2026-12-10): this WP
+      takes K3 (real k, least-squares refinement, rational partners); K4
+      (powder class over Fourier components), K6 (unknown parent) and K7 (a
+      second k) are out of it.
 - [ ] M-9: the verb, the ranking, the abstention, the magCIF per candidate;
       `capabilities()` feature flag; `help.py` entries.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
@@ -1248,8 +1252,12 @@ the maintainer's `approved`).
 
 *Next.* K2 passes the fitted residue, sorted three ways, from the satellite arm, and is
 where a pick can open (a k is confirmed by refinement). K3 replaces the 1/64 grid. The
-maintainer's questions (the schema's home, decision 4, the radius default's home, the
-tier-3 approvals, the window's constant) are in the PR body.
+maintainer's questions were the schema's home, decision 4, the radius default's home, the
+tier-3 approvals and the window's constant. Ruled on 2026-12-10 (Yue's round 2 on #1912, from the
+maintainer's answers to his two questions): decision 3, `KSearchResult` and `KCrowding` become
+pydantic schemas, with an "Also in 0.63" note in `docs/contracts/schema.md`; decision 4, K3 is
+in this WP and K4, K6 and K7 are out. The nine dated tier-3 rows name the ruling on #1912. The
+`radius` and `budget` rows and the window's constant are still open.
 
 ### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
 
