@@ -151,7 +151,8 @@ def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
     direction, and the template is rewritten from the Z-matrix.  An H another
     line is placed from in a way that new length would move (``_moved_by``)
     is refused before any line is rewritten, naming the H and each line, since
-    a riding length that moves a heavy atom is not a riding H.
+    a riding length that moves another line's point (an atom or a dummy) is
+    not a riding H.
     """
     from ..schemas.structure import RigidBody, ZLine, zmatrix_template
 

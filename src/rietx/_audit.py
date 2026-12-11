@@ -2764,7 +2764,7 @@ ROWS: tuple[Row, ...] = (
                   "(its stored atoms and their images under the origin's site group, #1987) "
                   "(model.restraints.anti_bump_restraints, exclude_same_body=True), the "
                   "end-of-run search (stale_anti_bump_pairs) skips them always, and a declared "
-                  "torsion moves such a pair (WP-1808), as does a freed Z-matrix internal (WP-1814, "
+                  "torsion moves such a pair (WP-1808), as does a Z-matrix internal that moved (WP-1814, "
                   "R2: six-atom chain folded 6.204 -> 0.228 A by its dihedrals), so a fold no row holds is never reported "
                   "(#1507: a chain folded to 1.498 A under a 3.0 A minimum).  Fires where the "
                   "phase has an anti-bump row and a declared torsion's angle or a Z-matrix "
