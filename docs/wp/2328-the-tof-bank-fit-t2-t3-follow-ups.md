@@ -87,6 +87,26 @@ pull `alpha1` down.
   re-measure the memory at the limit. Folded here because the bank half is this WP's
   surface and one session writes both halves of one message. A task, so the item is ticked
   or declined at handover.
+- **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
+  draft PR #2141.** The proposal answers the 2026-12-08 WP-2347 line below (a bank's Jacobian
+  is a whole-model finite difference per column). It gives a bank the constant-wavelength
+  arm's derivative form: per-reflection unit profiles and their partials from one
+  expansion, then chained columns, then compiled kernels. Rungs R0 (`scaled_exp1` evaluates
+  each branch only on its own elements, bit-identical), R1 (a bank's derivative bases with
+  named peak-tuple slots), R1b (a σ² face at the profile's floor), R2 (analytic columns,
+  numpy), R2b (atom columns) and R3 (kernels on the compiled tier). Draft PR #2141 files them
+  as WP-2359 to WP-2364; R4 onward stays with #1067's pulse-kind registry. **Checked against
+  the tree at `1306c65ac`:** `CompiledTOFModel.analytic_jacobian` is `False` and its
+  `derivative_bases` raises (`model/forward_tof.py`); `back_to_back_gaussian_derivs`,
+  `_lorentz_derivs` and `back_to_back_pseudovoigt_derivs` (`model/profiles/tof.py`) are
+  called only by `tests/test_profile_tof.py`. The timings (67-104 s per five-bank FD
+  Jacobian, 4.5-7.3 s chained on numpy planes) are the reporter's, on his fork's prototype
+  branch, not re-run. No open WP on `main` owns the work, so nothing is filed here: the WP
+  numbers are #2141's. The issue's eight decisions are time-of-flight calls, Mike's since
+  2026-12-09 (`docs/rulings.md` § Triggers). Two reach past that by Claude's reading, and
+  are in the 2026-12-11 triage batch: R3's new `rietx-kernels` minor release (a release, so
+  Yue's), and decision 7, which asks to open R0 beside #2018 as an exception to Yue's
+  2026-11-11 one-TOF-PR-at-a-time order (ROADMAP § v2+).
 - **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
   refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
   output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
