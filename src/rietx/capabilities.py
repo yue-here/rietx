@@ -595,6 +595,10 @@ def _features() -> dict[str, bool]:
         # instrument's and an hkl term the phase's
         "peak_equations": ("peak_equations" in Phase.model_fields
                            and "peak_equations" in Instrument.model_fields),
+        # a table of one variable a peak equation calls by name (WP-2155),
+        # held at both levels like the equations
+        "peak_equation_tables": ("tables" in Phase.model_fields
+                                 and "tables" in Instrument.model_fields),
         # a commensurate propagation vector, hence satellites at G ± k
         # (WP-1326).  Derived from the field, so it flips on its own
         # exactly as the rest of this arm does.

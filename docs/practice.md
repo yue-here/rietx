@@ -1137,6 +1137,55 @@ solution. FullProf and RIETAN-FP build the range up from low angle as a way to c
 end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
 useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
 
+### The background in a structure-free fit
+
+Surveyed 2026-12-10 for WP-2368, one agent each on TOPAS, GSAS-II and FullProf, on the other
+programs, and on the literature; the marked lines † were re-read by the lead. Where
+reflections are dense, free intensities can imitate the background, so a flexible background
+can fall at almost no cost in χ². The questions: what each program does to stop it, and
+what it tells the user.
+
+| Program | Background, and advice for a structure-free fit | What acts on the intensities | What the user is told |
+|---|---|---|---|
+| rietx | the caller's: Chebyshev, P-spline, or a held curve plus Chebyshev | bounded at 0; a ridge on reflections centred off the data only | per-coefficient esds; the GUI's Background tab draws the curve's esd band, penalty rows included (`gui/background.py`, WP-2129); `background.absorption` is `None` in Pawley. checked (source) |
+| TOPAS (Technical Reference) | Chebyshev `bkg`, the user types the terms. § 20.21 † says it "can sometimes misbehave during Pawley, Le Bail or deconvolution refinements" and offers penalties pinning `Bkg_at(x)` to values read off the plot, two or three usually enough | each `I` ≥ 1e-11. A wiki macro `I_Penalty` (Coelho, 2011, crediting Wright) adds a penalty in I² with `penalties_weighting_K1` 0.01, "a little arbitrary": anything that brings the high-angle background up to something reasonable. Off unless written; not in the Technical Reference | no esd of the curve and no warning found. The curve is off until ticked (inferred from the wiki). checked (manual) |
+| GSAS-II 5.8.4 | `chebyschev-1`, 3 terms, refined (`GSASIIdataGUI.py:2207` †); fixed points and an arPLS auto background on request | `Pawley neg wt` adds wt·I² for I < 0 only (`GSASIIstrMath.py:884-891` †), 0 by default; no bound | no esd of the curve found. Names highly correlated and dropped variables after a singular matrix. Draws the background by default. checked (source) |
+| FullProf | polynomial, interpolated points, splines or a file. No Pawley. For any poor background, better to fix it by interpolation between user points (PDF p.14 †, Rietveld advice) | a Le Bail intensity is floored at 1e-6 of the largest since June 2024 (News 2024) | no esd of the curve found; the correlation matrix on request. checked (manual) |
+| RIETAN-FP 3.12 | Legendre, up to 12 terms, or a file. The hybrid step first fixes a background from picked points (§ 11.2) | `WNEG`, a penalty on negative intensities only, in a step whose background is already fixed (PDF pp.96-97) | none found. checked (manual) |
+| BGMN / Profex | Lagrange polynomial, order set from the angular range (`RU`) or a measured blank (`UNT`) | none found | the curve is plotted; no esd of it found. checked (manual, 2009 text) |
+| MAUD 3.07 | polynomial, 3 coefficients on a new dataset | bounds 0 to 1e9 | background curve off by default (`PlotDataFile.java:77`). checked (source) |
+| EasyDiffraction 0.21.1 | no structure-free mode | n/a | n/a. checked (source) |
+| DASH (source, 2026-11-23) | an estimate (Brückner 2000) is subtracted first. The Pawley fit then refines 2 Chebyshev terms, or 10 if nothing was subtracted (`Pawley.f90:76-86` †) | near reflections merged or slack-linked; no size penalty or positivity found | none found. checked (source) |
+| EXPO2014 | automatic degree, at most 10; `SMOO` holds a Brückner background | not found | not found. checked (manual) |
+| GSAS-I / EXPGUI | Toby's Le Bail slides: refining the background is a problem where peaks group; fit a polynomial to fixed points, then fix it | not found | not found. checked (manual) |
+| Jana2006 | Legendre; a cookbook Le Bail fit uses 60 manual points plus 30 refined terms | not found (its manual needs a login) | not found |
+
+**Wright (2004)**, *Z. Kristallogr.* 219, 791 † (checked (paper)). P.794 describes the failure
+and its cause, the hard limit at zero plus noise, and adds a term in ΣI² whose weight the user
+gives in units of χ²_R. P.796, Fig. 4: on myoglobin, with twice as many peaks as points, the
+weight was shown from 0.001 to 0.5 and changes the high-angle background drastically. P.795: the
+program writes out the weight matrix *without* that term, and p.796 says that results carrying
+the background's correlations do not suffer from a poor weight. P.798 gives no rule for it.
+P.793 advises a linear background function, with its parameters propagated, and p.796 taking cell
+and peak shape from low-angle data. No later paper
+using the penalty was found.
+
+**Other fields.** A band on one smooth component with the others marginalised is ordinary in
+additive models (Gu & Wahba 1993, pp.98-99, checked (paper)). Its coverage holds on average
+over the curve and not at each point. A penalised smoother's band also carries the penalty's
+assumption. A second step that holds a first step's estimate understates its errors (Murphy &
+Topel 1985, checked (abstract)). Smoothing weights are mostly chosen by REML (recall), which
+WP-2339 records reading profile misfit as background.
+
+**What practice adds up to.** The common defence is to fix the background or to leave it very
+little freedom: a subtracted or held estimate with a low-order remainder (DASH, EXPO, RIETAN-FP's
+hybrid step, the GSAS slides). Penalising the size of the intensities is Wright's, and a TOPAS
+user's macro. No program does it by default and no source gives a rule for the weight. Apart from
+rietx's GUI, no program surveyed reports the uncertainty of the background curve or warns that it has fallen.
+
+Not determined: Sivia & David (1994), David & Sivia (2001) and Margiolaki & Wright (2008) are
+not held. None of the programs was run.
+
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
 Surveyed 2026-11-05 for WP-2076, from the GSAS-II source and a web search. The paper corpus
@@ -1771,6 +1820,34 @@ TOPAS's own examples are `If(L==0, a Tan(Th) + 0.2, b Tan(Th))` on `gauss_fwhm`,
 Stinton & Evans (2007) use both shapes: a second-order 2θ calibration polynomial on the whole pattern (§§ 4.1, 4.2) and two terms of extra broadening on 0kl reflections (§ 4.3). They also give each phase its own TCHZ terms, shared across patterns. Their first example fits a sample holder by Pawley beside two Rietveld phases, and their second refines one temperature offset per data set through every phase's cell equation (checked (manual)).
 
 Of the Durham tutorials, ZrP₂O₇ writes a two-coefficient curve in `Xo` on `th2_offset`, and ZrMo₂O₈ writes a tanθ width scaled by `spherical_harmonics_hkl` with fixed coefficients. WO₃'s two lines need neither: one is an overall B and one a sample height. Incidence over a larger set is not measured, since the private archive was not on the machine that ran this, and since 2026-11-04 it decides nothing here.
+
+## A table a peak equation reads
+
+Surveyed 2026-12-09 for WP-2155, on a factor another program computes on a grid, such as a
+line shift on an area-detector pattern, and how a peak calculation reads it. The questions were
+where the table is stored, how it is interpolated, and whether an equation can call it at an
+argument of its own. The lead read GSAS-II's source. The rest is the WP-1512 survey above
+(§ A curve computed by another program) and recall, marked as such.
+
+| Program | Where the table lives | How it is read | Callable in an equation | Status |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | a time-of-flight `.instprm` may carry `pdabc`, a table of d against α, β and σ, read as one string (`GSASIIfiles.py:174`, `makePdabcDict`) | `np.interp` in d, so linear with the end values held, in place of the α, β and σ equations when present (`GSASIIpwd.py:1798-1814`) | no: the table replaces three built-in terms | checked (source) |
+| TOPAS | `user_y NAME file` loads a tabulated curve (Technical Reference v5 §7.10) | a function of X, mapped onto its own axis by `fo_transform_X` | in any equation that is a function of X; whether one can be read at another argument inside a peak term was not established | checked (manual) for `user_y`, the rest not checked |
+| FullProf | an instrumental resolution file named in the `.pcr` (`IRESO` in EdPCR's geometry dialog) | interpolated per reflection (recall) | no: a fixed input to the width | recall |
+| BGMN | the instrument's profile is computed by its geometry ray-tracing step and stored as a file the refinement reads | tabulated over 2θ (recall) | no | recall |
+| RIETAN-FP, MAUD, EasyDiffraction | | | | not checked |
+
+What they agree on.
+
+- **Storage.** The two programs read here store an instrument's table with the instrument's
+  other parameters, as GSAS-II's `.instprm` does, or as a file the instrument names, as
+  FullProf's does. None hashes or versions it apart from that file.
+- **Interpolation.** GSAS-II's is linear with the end values held, which is `np.interp`'s
+  definition. No program read here uses a spline for such a table.
+- **An equation calling a table.** TOPAS's `user_y` is the nearest. Every other table found
+  replaces a built-in term and is not called from a user equation. So a peak equation calling a
+  table at an argument the user writes, as `G(two_theta + shift)`, departs from what was found,
+  and the request that asked for it (WP-2155) is the reason.
 
 ## The window layout of a GUI
 

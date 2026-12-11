@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-09 — nine rows tiered (PR #2109); the summary counts and names none, as ruled; the suggestion cut-offs wait on #1383, the two width floors and the microabsorption advice on their open items
+Milestone: generality · Status: 🔄 2026-12-11 — nine rows tiered (PR #2109); the summary counts and names none, as ruled, its NAC golden re-pinned (PR #2178); the suggestion cut-offs wait on #1383, the two width floors and the microabsorption advice on their open items
 Track: The audits
 Depends on: 2002
 
@@ -199,6 +199,19 @@ as strongly correlated with the free ones.
 ```
 
 ## Handover log
+
+- **2026-12-11** — the nightly full suite is green on this WP's summary change again (PR #2178,
+  a ghostshift runner). The ruled summary text had reached every fast test but not the NAC
+  acceptance golden, which still held the old "next: free …" line. That golden now carries the
+  two-line count block, and nothing else in it moved.
+  *Done.* `tests/data/nac_termination_golden.txt` re-pinned; no source file changed.
+  *Measured* (`.venv` cpython 3.12, macOS arm64). `tests/test_acceptance_nac.py` on main
+  1306c65ac: 1 failed, 2 passed; on this branch: 3 passed. The 12-10 nightly (run 48652598942,
+  68512ac12, Linux full suite) failed this test alone: 1 failed, 18899 passed, 307 skipped,
+  51 xfailed, 1 xpassed. The 12-09 nightly's log had expired, so its cause is unread; main has
+  moved since 12-10 only by docs. `tests.reader_output`: unchanged. No fast or full suite run,
+  since the changed file is read by the one slow test above. `/code-review` skipped: no code.
+  *Next*: the two open tasks, as before.
 
 - **2026-12-09 (fourth)** — Yue ruled that the summary counts and names none (§ Ruled), and it is
   built: `ParameterCandidate.delta_bic`, `Refinement._held_parameter_lines`, the manual and the
