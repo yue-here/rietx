@@ -277,8 +277,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
 - [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
       reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
       `ValueRestraint` path at `Structure`; `HISTORY_ATOM_REFERENCES_KEPT` on load.)
-- [ ] **The GUI upload and `edit()` agree** on a removed restrained atom. Split from the task
-      above on 2026-12-02 and still open: see the 2026-12-02 handover entry.
+- [x] **The GUI upload and `edit()` agree** on a removed restrained atom. Split from the task
+      above on 2026-12-02 and still open: see the 2026-12-02 handover entry. (2026-12-11:
+      `PATCH /api/structure` validates under `schemas.common.EDIT_CANDIDATE`, which leaves the
+      restraint indices to `edit()`'s check after the carry.)
 - [ ] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint.
 - [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
