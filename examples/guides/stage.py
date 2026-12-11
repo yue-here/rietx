@@ -20,12 +20,12 @@ ref = rx.Refinement(structure, instrument)
 
 stages = [
     rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
-    rx.Stage("cell", ["instrument.zero_shift", "phases.*.cell.*"]),
+    rx.Stage("cell", ["instrument.geometry.sample_displacement", "phases.*.cell.*"]),
     rx.Stage("profile", ["instrument.profile.*"]),
 ]
 for stage in stages:
     result = ref.run_stage(data, stage, two_theta_limits=(15, 130))
-    print(f"{stage.name:<10} {result.status}  Rwp {result.statistics.rwp:.4f}")
+    print(f"{stage.name:<12} {result.status}  Rwp {result.statistics.rwp:.4f}")
 # guide: end
 
 # guide: reports start
@@ -34,30 +34,27 @@ plan_ref = rx.Refinement(structure, instrument)
 plan_ref.fit(data, plan="mccusker_default", two_theta_limits=(15, 130), stage_reports=True)
 
 for report in plan_ref.stage_reports_:
-    print(f"{report.stage:<10} Rwp {report.rwp:.4f}")
+    print(f"{report.stage:<12} Rwp {report.rwp:.4f}")
 # guide: reports end
 
 assert [s.name for s in result.stages] == ["profile"]
 assert [r.stage for r in plan_ref.stage_reports_] == [
-    "scale_bkg", "zero", "cell", "profile_w", "profile"]
+    "scale_bkg", "displacement", "cell", "profile_w", "profile"]
 # The page quotes each Rwp, and compares the two ends: the hand-run plan frees
-# all five widths in one stage, the preset frees `w` first.  The gap is where
-# each stage fixed its windows: the hand-run result is stale, and a stage
-# freeing nothing new, started from its answer, ends lower than either.
-# Moved with WP-2222 (closing stage off by default, 2026-11-19): the preset
-# ends at its `profile` stage, 0.0945 -> 0.0988, the hand-run `profile` stage
-# 0.0970 -> 0.1022 and the extra stage 0.0945 -> 0.0940.  Moved with WP-2317 R7
-# (a stage past its window fraction re-solves on fresh windows, and a stage a later
-# one refits sizes its slack from what it frees, 2026-11-27): the hand-run `profile`
-# stage 0.1022 -> 0.0940, the preset's stages 0.6050, 0.4921, 0.4920, 0.1932, 0.0988
-# -> 0.6063, 0.4926, 0.4923, 0.1944, 0.0939.
-assert f"{result.statistics.rwp:.4f}" == "0.0940"
+# all five widths in one stage, the preset frees `w` first.  Each stage fixes its
+# windows at the values it starts from; a stage past its window fraction solves
+# again on windows sized at its answer (WP-2317 R7, 2026-11-27), so the hand-run
+# `profile` stage and the preset's end at the same Rwp, and the preset's earlier
+# stages read a little higher because a stage a later one refits sizes its
+# slack from what it frees.  The preset ends at its `profile` stage (WP-2222,
+# closing stage off by default, 2026-11-19) and frees the displacement, not the
+# zero shift, on this Bragg-Brentano instrument (WP-2015).
+assert f"{result.statistics.rwp:.4f}" == "0.0946"
 assert [f"{r.rwp:.4f}" for r in plan_ref.stage_reports_] == [
-    "0.6063", "0.4926", "0.4923", "0.1944", "0.0939"]
+    "0.6063", "0.4945", "0.4924", "0.1948", "0.0946"]
 # "4.4 %" and "3.4 %"
 assert f"{100 * result.stages[-1].window_refit_loss:.1f}" == "4.4"
 assert f"{100 * plan_ref.result_.stages[-1].window_refit_loss:.1f}" == "3.4"
-
 assert [s.name for s in plan_ref.result_.stages][-1] == "profile"
 assert result.stages[-1].window_area_tol == 0.02  # `run_stage`'s default windows
 assert plan_ref.result_.stages[-1].window_area_tol is None  # a declared stage records none
@@ -65,4 +62,4 @@ assert sorted(p.path for p in result.parameters) == sorted(
     p.path for p in plan_ref.result_.parameters)
 assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
 again = ref.branch().run_stage(data, rx.Stage("again", []), two_theta_limits=(15, 130))
-assert f"{again.statistics.rwp:.4f}" == "0.0940"
+assert f"{again.statistics.rwp:.4f}" == "0.0946"
