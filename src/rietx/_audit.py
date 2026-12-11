@@ -637,8 +637,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when a reader meets an atom label stated twice "
                   "in one phase of a format that names atoms by number or reads no later "
                   "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
-                  "moment row naming it); renaming a repeat after the first changes no "
-                  "number, and a phase refuses the repeat otherwise (WP-2140)")),
+                  "moment row naming it), or a label that cannot be a dot-path segment "
+                  "(empty, holding . * ? [ ], or digits only; those readers and a CIF, renamed "
+                  "in every loop naming it); renaming changes no number, and "
+                  "a phase refuses either label otherwise (WP-2140; label paths "
+                  "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
+                  "day under that ruling)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -1786,7 +1790,8 @@ ROWS: tuple[Row, ...] = (
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
-                  "(a repeated label, or a restraint naming an atom the phase lacks); the "
+                  "(a repeated label, a label that cannot be a path segment, or a "
+                  "restraint naming an atom the phase lacks); the "
                   "node is read as stored and nothing moves (WP-2140)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",

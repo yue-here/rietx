@@ -73,7 +73,7 @@ from ..refine import (
     settle_wavelength_fence,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
-from ..schemas.common import phase_modes
+from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -1878,8 +1878,13 @@ class GuiSession:
                 "structure of a project in rietveld mode; set the mode to "
                 "'lebail' or 'pawley' first (POST /api/project)",
                 where=["mode"])
+        # the body is written in the working structure's atom numbering, which
+        # ``Refinement.edit`` reads its restraints from; so their indices are
+        # checked there, after the carry, and a removed restrained atom's
+        # restraint is dropped as the python verb drops it (WP-2140)
         node = self._edit(
-            structure=_as_structure(_need(body, "structure"), self.uploads),
+            structure=_as_structure(_need(body, "structure"), self.uploads,
+                                    context=EDIT_CANDIDATE),
             label=body.get("label") or "structure edited")
         return {"node_id": node, **self.structure()}
 
@@ -4747,14 +4752,14 @@ def _need(body: dict, key: str):
     return value
 
 
-def _validate(model, payload, where: str):
+def _validate(model, payload, where: str, context=None):
     """``model.model_validate`` with pydantic's complaint kept addressable."""
     from pydantic import ValidationError
 
     if not isinstance(payload, dict):
         raise GuiError(f"{where} must be an object", where=[where])
     try:
-        return model.model_validate(payload)
+        return model.model_validate(payload, context=context)
     except ValidationError as exc:
         # a model-level error has an empty loc; ``"structure."`` would be a
         # dot-path to nothing, and the GUI highlights fields by this string
@@ -5281,7 +5286,7 @@ def _typed_cell_structure(payload: dict) -> Structure:
                            name=name or "phase")
 
 
-def _as_structure(payload, uploads=None) -> Structure:
+def _as_structure(payload, uploads=None, context=None) -> Structure:
     """A :class:`Structure` from ``None``, an inline dict, a typed cell, a CIF,
     an upload, or a list of those.
 
@@ -5305,6 +5310,10 @@ def _as_structure(payload, uploads=None) -> Structure:
     themselves — ``project_new`` does — because the absence of a key and a
     ``null`` value are the same thing to ``dict.get`` and only one of them is a
     deliberate answer.
+
+    ``context`` is the validation context of the inline form:
+    :data:`~rietx.schemas.common.EDIT_CANDIDATE` for a structure handed to
+    ``Refinement.edit``, whose restraints are checked there.
     """
     if payload is None:
         return Structure(phases=[])
@@ -5321,7 +5330,7 @@ def _as_structure(payload, uploads=None) -> Structure:
             phases.extend(_structure_form(item, uploads).phases)
         structure = Structure(phases=phases)
     else:
-        structure = _structure_form(payload, uploads)
+        structure = _structure_form(payload, uploads, context)
     unknown = unknown_species(structure)
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
@@ -5335,7 +5344,7 @@ def _as_structure(payload, uploads=None) -> Structure:
     return structure
 
 
-def _structure_form(payload, uploads=None) -> Structure:
+def _structure_form(payload, uploads=None, context=None) -> Structure:
     """One non-list ``structure`` form read as a :class:`Structure`, unchecked.
 
     :func:`_as_structure` is the boundary and runs the species check; this is
@@ -5374,7 +5383,7 @@ def _structure_form(payload, uploads=None) -> Structure:
             raise GuiError(f"could not read structure from {name}: {message}",
                            where=["structure.cif"]) from None
     else:
-        structure = _validate(Structure, payload, "structure")
+        structure = _validate(Structure, payload, "structure", context=context)
     return structure
 
 

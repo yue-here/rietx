@@ -885,6 +885,13 @@ by name — the twin of the σ²(d) check.
 **No constant-wavelength number moves**: every new field is read by the
 flight-time forward model and by nothing else.
 
+Also in 0.63 (WP-2155): ``Table1D`` added, and ``Instrument.tables`` and
+``Phase.tables``, each a mapping from a name to a ``Table1D``, defaulting to
+empty.  A peak equation calls a table by that name.  Additive: a document
+written before has no tables and loads as it did, and an empty mapping builds
+the model it always built.  A document that holds a table is refused by a
+release before this one (``extra="forbid"``).
+
 Also in 0.63 (issue #193, the staged Lorentzian window tolerance):
 ``PlanSpec.intermediate_lorentz_window_tol``, defaulting to 1e-2, and
 ``StageSpec.lorentz_window_tol``, defaulting to ``None`` ("take the plan's"):

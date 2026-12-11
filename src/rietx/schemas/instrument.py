@@ -20,7 +20,7 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from ..model.profiles.caglioti import _MIN_GAMMA_G2
 from .common import Base, Parameter, _InheritsDeclaredDefaults, reading_stored_document
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 if TYPE_CHECKING:  # the blank a measured background is built from
     from .pattern import PatternData
@@ -2420,10 +2420,17 @@ class Instrument(_InheritsDeclaredDefaults):
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    #: Tables of one variable the peak equations call by name (WP-2155), as
+    #: in ``G(two_theta)``: a line-shift factor another program computed on
+    #: an angle grid, say.  Fixed data, saved with the instrument
+    #: (``save_instrument_profile``) and part of the provenance hash.  Empty
+    #: is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_instrument(self) -> "Instrument":
         check_level(self.peak_equations, "instrument")
+        check_tables(self.peak_equations, self.tables, "instrument")
         return self
 
     @model_validator(mode="before")
