@@ -281,8 +281,9 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       above on 2026-12-02 and still open: see the 2026-12-02 handover entry. (2026-12-11:
       `PATCH /api/structure` validates under `schemas.common.EDIT_CANDIDATE`, which leaves the
       restraint indices to `edit()`'s check after the carry.)
-- [ ] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
-      position, or a refusal that names the restraint.
+- [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
+      position, or a refusal that names the restraint. (2026-12-11: the refusal,
+      `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
 - [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
       and at read, an old project opening.

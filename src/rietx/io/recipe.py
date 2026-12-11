@@ -107,7 +107,6 @@ import numpy as np
 
 from ..crystallography.dispersion import dispersion
 from ..crystallography.lattice import cell_volume
-from ..crystallography.twins import labels_renamed, renamed_labels
 from ..model.forward import seed_phase_scales
 from ..model.profiles.caglioti import (
     GAUSSIAN_VARIANCE_TO_FWHM_SQUARED,
@@ -135,6 +134,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
 
@@ -1052,8 +1052,8 @@ def _read_phases(payload: dict, instrument: Instrument,
     lam = instrument.source.lines[0].wavelength.value
     built: list[Phase] = []
     names: list[str] = []
-    for index, (key, block) in enumerate(phases.items()):
-        phase, name = _read_phase(key, block, lam, diags, index)
+    for key, block in phases.items():
+        phase, name = _read_phase(key, block, lam, diags)
         built.append(phase)
         names.append(name)
     structure = Structure(phases=built)
@@ -1061,7 +1061,7 @@ def _read_phases(payload: dict, instrument: Instrument,
 
 
 def _read_phase(key: str, block: dict, lam: float,
-                diags: list[Diagnostic], index: int = 0) -> tuple[Phase, str]:
+                diags: list[Diagnostic]) -> tuple[Phase, str]:
     st = (block or {}).get("structure")
     if not isinstance(st, dict):
         raise RecipeError(f"payload.phases.{key}.structure: missing")
@@ -1084,7 +1084,7 @@ def _read_phase(key: str, block: dict, lam: float,
                f"payload.phases.{key}.parameterization.unit_cell.{axis}",
                diagnostics=diags)
 
-    atoms = _read_atoms(key, st, par, diags, index)
+    atoms = _read_atoms(key, st, par, diags)
     phase = Phase(name=name, space_group=str(sg), cell=cell, atoms=atoms)
     from ..crystallography.symmetry import check_phase_cell_ties
     try:
@@ -1102,7 +1102,7 @@ def _read_phase(key: str, block: dict, lam: float,
 
 
 def _read_atoms(key: str, st: dict, par: dict,
-                diags: list[Diagnostic], index: int = 0) -> list[Atom]:
+                diags: list[Diagnostic]) -> list[Atom]:
     sites = st.get("atoms")
     if not isinstance(sites, dict) or not sites:
         raise RecipeError(f"payload.phases.{key}.structure.atoms: missing")
@@ -1149,15 +1149,21 @@ def _read_atoms(key: str, st: dict, par: dict,
                 f"{pbase}.Uaniso: anisotropic displacement through a recipe is "
                 f"not read yet — see the ADP refusal above")
         out.append(atom)
-    # a recipe keys a site by its label, and json keeps one key per object
-    # (``_refuse_repeated_keys``), so only a label that cannot be a path
-    # segment is renamed here; a phase refuses one (WP-2140)
-    renames = renamed_labels([a.label for a in out], [a.species for a in out])
-    for k, _, new in renames:
-        out[k].label = new
-    if renames:
-        diags.append(labels_renamed(f"payload.phases.{key}", key, renames,
-                                    prefix=f"phases.{index}"))
+    # A phase refuses a label that cannot be a path segment (WP-2140).  A
+    # recipe's site key is also the ``atom_name`` the output tables join on
+    # (``_describe``), so a renamed key would write rows no reference
+    # engine's table joins with; the key is refused instead, as a key
+    # stated twice is (``_refuse_repeated_keys``).
+    for atom in out:
+        fault = label_segment_fault(atom.label)
+        if fault is not None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.atoms: the site key "
+                f"{atom.label!r} {fault}. A site's key is its atom label, and a "
+                f"label is a segment of a parameter path here, so it may not be "
+                f"empty, hold '.', '*', '?', '[' or ']', or be digits only. "
+                f"Rename the site, in structure.atoms and parameterization.atoms "
+                f"alike, and read the recipe again")
     return out
 
 

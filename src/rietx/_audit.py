@@ -638,8 +638,8 @@ ROWS: tuple[Row, ...] = (
                   "in one phase of a format that names atoms by number or reads no later "
                   "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
                   "moment row naming it), or a label that cannot be a dot-path segment "
-                  "(empty, holding . * ? [ ], or digits only; those readers, a CIF, renamed "
-                  "in every loop naming it, and a recipe); renaming changes no number, and "
+                  "(empty, holding . * ? [ ], or digits only; those readers and a CIF, renamed "
+                  "in every loop naming it); renaming changes no number, and "
                   "a phase refuses either label otherwise (WP-2140; Yue's ruling "
                   "2026-12-02, rename at read)")),
     Row("BACKGROUND_ABSORPTION", "code"),

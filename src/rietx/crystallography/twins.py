@@ -568,6 +568,77 @@ def restraints_dropped_message(dropped: Sequence[str]) -> str:
             f"were dropped: {'; '.join(dropped)}.")
 
 
+def _restraint_images(r) -> list[tuple[int, int]]:
+    """``(atom, op_index)`` for each symmetry image restraint ``r`` names explicitly."""
+    if isinstance(r, AngleRestraint):
+        pairs = [(r.atom_i, r.op_index_i), (r.atom_k, r.op_index_k)]
+    elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
+        pairs = list(zip(r.atoms, r.op_indices or [], strict=False))
+    elif isinstance(r, ValueRestraint):
+        pairs = []
+    else:   # bond, tether, anti-bump: the image is atom_j's
+        pairs = [(r.atom_j, r.op_index)]
+    return [(j, op) for j, op in pairs if op is not None]
+
+
+def restraint_images_moved(old: Structure, new: Structure) -> list[str]:
+    """Each carried restraint whose ``op_index`` an edit re-pointed, named (WP-2140).
+
+    An ``op_index`` picks an operation from its atom's orbit split
+    (:func:`~rietx.crystallography.symmetry.site_orbit`): every operation on a
+    general position, one per coset of the stabiliser on a special one.  An
+    edit that moves the atom onto or off a special position, or changes the
+    phase's group, changes that list, and the same number then names another
+    image, or none.  A restraint is checked where it names the same atoms by
+    label and the same ``op_index`` at the same place in both lists, so one
+    written for the new structure in the same edit is read as written.  An
+    edit that mutates ``ref.structure`` in place has no old structure to
+    compare, and is not seen here.  ``new`` is in its own numbering, as
+    :func:`carry_restraints` leaves it.
+    """
+    so, sn = coordinate_snapshot(old), coordinate_snapshot(new)
+    out: list[str] = []
+    for io, pn in _phase_pairs(so, sn):
+        po, pnew = old.phases[io], new.phases[pn]
+        groups: dict[str, object] = {}
+
+        def split(phase, key: str, atom):
+            if key not in groups:
+                groups[key] = resolve_group(phase.space_group, phase.symmetry_operations)
+            orbit = site_orbit(groups[key], np.array([atom.x.value, atom.y.value, atom.z.value]))
+            return orbit.rot, orbit.tran
+
+        for k, r in enumerate(pnew.restraints):
+            if k >= len(po.restraints) or type(po.restraints[k]) is not type(r):
+                continue
+            labels_new = [(pnew.atoms[j].label, op) for j, op in _restraint_images(r)
+                          if j < len(pnew.atoms)]
+            labels_old = [(po.atoms[j].label, op) for j, op in _restraint_images(po.restraints[k])
+                          if j < len(po.atoms)]
+            if not labels_new or labels_new != labels_old:
+                continue
+            before = {a.label: a for a in po.atoms}
+            after = {a.label: a for a in pnew.atoms}
+            for label, op in labels_new:
+                (ro, to), (rn, tn) = split(po, "old", before[label]), split(pnew, "new", after[label])
+                if ro.shape == rn.shape and np.array_equal(ro, rn) and np.allclose(to, tn):
+                    continue
+                kind = _RESTRAINT_KIND.get(type(r).__name__, type(r).__name__)
+                out.append(
+                    f"phase {pnew.name!r}'s {kind} restraint {k} names image "
+                    f"op_index={op} of atom {label!r}, whose orbit split the edit "
+                    f"changed from {len(ro)} to {len(rn)} operation(s), so that "
+                    f"number now names another image")
+    return out
+
+
+def restraint_images_moved_message(moved: Sequence[str]) -> str:
+    """The refusal for :func:`restraint_images_moved`, naming each restraint."""
+    return (f"{'; '.join(moved)}. The atom moved onto or off a special position, "
+            f"or the group changed. Set that op_index to None, for the nearest "
+            f"image, or pick it again against the new orbit, and edit again")
+
+
 def coordinate_snapshot(structure: Structure) -> CoordinateSnapshot:
     """The coordinates and the labels, groups and operation lists they are read against."""
     return CoordinateSnapshot(tuple(

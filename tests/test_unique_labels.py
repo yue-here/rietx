@@ -363,18 +363,56 @@ def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():
     assert note.where == ["phases.0.atoms.1.label"]
 
 
-def test_a_recipe_site_key_that_cannot_be_a_segment_is_renamed():
+def test_a_recipe_site_key_that_cannot_be_a_segment_is_refused():
+    """A site key is the ``atom_name`` the output tables join on, so it is
+    refused rather than renamed."""
     import copy
 
-    from rietx.io.recipe import read_recipe
+    from rietx.io.recipe import RecipeError, read_recipe
     doc = json.loads((DATA / "powderline" / "example_LaB6" / "input.json")
                      .read_text(encoding="utf-8"))
     doc = copy.deepcopy(doc)
     phase = doc["payload"]["phases"]["LaB6"]
     for block in (phase["structure"]["atoms"], phase["parameterization"]["atoms"]):
         block["B.1"] = block.pop("B")
-    recipe = read_recipe(doc)
-    labels = [a.label for a in recipe.structure.phases[0].atoms]
-    assert "B_1" in labels and "B.1" not in labels
-    (note,) = _renamed(recipe.diagnostics)
-    assert note.where == [f"phases.0.atoms.{labels.index('B_1')}.label"]
+    with pytest.raises(RecipeError, match=r"site key 'B\.1' holds '\.'"):
+        read_recipe(doc)
+
+
+# ------------------------------- an op_index across a special position (WP-2140)
+def _bonded(op_index):
+    """LaB6 with a La–B bond to B's image ``op_index``; B sits on 6f (x, ½, ½)."""
+    structure, ins = perturbed_models()
+    phase = structure.phases[0]
+    phase.restraints = [BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01,
+                                      op_index=op_index)]
+    return rx.Refinement(rx.Structure(phases=[phase]), ins)
+
+
+def _moved_b(ref, y):
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[1].y.value = y
+    return candidate
+
+
+def test_an_edit_moving_a_restrained_atom_off_its_special_position_is_refused():
+    ref = _bonded(op_index=3)
+    with pytest.raises(ValueError, match=(r"bond restraint 0 names image op_index=3 of "
+                                          r"atom 'B'.*from \d+ to \d+ operation")):
+        ref.edit(structure=_moved_b(ref, 0.53))
+
+
+def test_an_edit_keeping_the_orbit_or_rewriting_the_op_index_is_kept():
+    ref = _bonded(op_index=3)
+    # along x, B stays on 6f: the split, and what op_index 3 names, are unchanged
+    candidate = ref.structure.model_copy(deep=True)
+    candidate.phases[0].atoms[1].x.value = 0.21
+    ref.edit(structure=candidate)
+    # a restraint written for the new orbit in the same edit is read as written
+    candidate = _moved_b(ref, 0.53)
+    candidate.phases[0].restraints[0].op_index = None
+    ref.edit(structure=candidate)
+    assert ref.structure.phases[0].restraints[0].op_index is None
+    # no op_index, nothing to re-point
+    ref = _bonded(op_index=None)
+    ref.edit(structure=_moved_b(ref, 0.53))
