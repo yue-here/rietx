@@ -60,6 +60,8 @@ from .crystallography.twins import (
     coordinate_snapshot,
     merge_site_twins,
     numbering_moves,
+    restraint_images_moved,
+    restraint_images_moved_message,
     restraints_dropped_message,
     site_of,
 )
@@ -181,7 +183,12 @@ from .schemas.history import (
     RefinementState,
     ReflectionState,
 )
-from .schemas.instrument import CAPILLARY_OFFSETS, Instrument
+from .schemas.instrument import (
+    CAPILLARY_OFFSETS,
+    DEBYE_SCHERRER_POLARIZATION,
+    KA2_RATIO,
+    Instrument,
+)
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
@@ -3720,6 +3727,10 @@ class Refinement:
         dropped, and a warning names it.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
         refuses the edit, since a list changed in place re-ran no check.
+        A carried restraint whose ``op_index`` numbers an orbit the edit
+        changed, by moving its atom onto or off a special position, refuses
+        the edit too and names the restraint
+        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
         """
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
@@ -3745,6 +3756,14 @@ class Refinement:
                 raise ValueError(
                     f"this model names its atoms in a way a structure may not, "
                     f"so the edit is refused rather than recorded: {exc}") from None
+            # a restraint's op_index numbers its atom's orbit split, which an
+            # edit moving the atom onto or off a special position changes
+            # (WP-2140)
+            moved = restraint_images_moved(self.structure, candidate)
+            if moved:
+                raise ValueError(
+                    f"the edit is refused rather than recorded: "
+                    f"{restraint_images_moved_message(moved)}")
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -3886,8 +3905,17 @@ class Refinement:
             check_mode(mode)
         esd = ({p.path: p.stderr for p in self.result_.parameters}
                if self.result_ is not None else {})
-        mode = mode or self._mode
-        table = self._working_table()
+        return self._table_rows(self._working_table(), mode or self._mode, esd)
+
+    def _table_rows(self, table: ParameterTable, mode: Mode,
+                    esd: dict[str, float]) -> list[ParameterRow]:
+        """``table`` as :meth:`parameters` lists it, every row's
+        ``held_because`` answered.  The restore in :meth:`_prepare_table`
+        reads the same rows to say why it declined a path (WP-2357), so the
+        warning and the listing cannot give two reasons for one row.  The
+        restore answers under the carried ``_mode``: a listing asked with
+        ``parameters(mode=...)`` can differ from it only where ``mode_fixed``
+        outranks a reason (a rigid body's rows)."""
         # Whether a wavelength could be freed depends on the cell's *current*
         # state, so it is read here rather than stored on the entry.
         blocked = (table._wavelength_paths()
@@ -5700,11 +5728,11 @@ class Refinement:
         self._declare_variables(table)
         table.set_vary(["*"], False)
         # before the free set, not after: a tied entry never matches set_vary,
-        # so restoring first would report every tied path as "no longer exists"
+        # so restoring first would report every tied path as one it declined
         self._apply_ties(table)
         # and before it for the same reason: a held entry does not match
         # set_vary either, so a hold declared over a path that was free at the
-        # time would otherwise be reported as a vanished parameter
+        # time would otherwise be reported as a declined parameter
         self._apply_holds(table)
         if restore and self._free_paths:
             # a held path is declined, whoever holds it (``held_by``: the
@@ -5718,14 +5746,31 @@ class Refinement:
                      and table.held_by(p) is None]
             hits = set(table.set_vary(asked, True)) if asked else set()
             missing = [p for p in asked if p not in hits]
-            if missing:
-                # set_vary reports no hits for a path that no longer exists
-                # (e.g. a phase was removed); dropping it silently would lose
-                # refinement state without a trace.
+            # set_vary reports no hits for two different things, and dropping
+            # either silently would lose refinement state without a trace.  A
+            # path the model no longer has (a phase was removed) has vanished.
+            # A path it still has was *declined*: tied or locked by a later
+            # edit, or λ beside a free cell (``ParameterTable._cell_is_free``).
+            # Calling the second kind vanished told a caller that λ did not
+            # exist (WP-2357), so each is said as what it is.
+            known = {e.path for e in table.entries}
+            vanished = [p for p in missing if p not in known]
+            declined = [p for p in missing if p in known]
+            if vanished:
                 warnings.warn(
-                    f"{len(missing)} restored parameter path(s) no longer exist "
-                    f"and were dropped: {missing[:5]}"
-                    f"{'…' if len(missing) > 5 else ''}",
+                    f"{len(vanished)} restored parameter path(s) no longer exist "
+                    f"and were dropped: {vanished[:5]}"
+                    f"{'…' if len(vanished) > 5 else ''}",
+                    UserWarning, stacklevel=3)
+            if declined:
+                why = {r.path: r.held_because
+                       for r in self._table_rows(table, self._mode, {})}
+                said = "; ".join(f"{p} ({why.get(p) or 'declined by the table'})"
+                                 for p in declined[:5])
+                warnings.warn(
+                    f"{len(declined)} restored parameter path(s) are in this "
+                    f"model but cannot be freed in it, and stay fixed: {said}"
+                    f"{'…' if len(declined) > 5 else ''}",
                     UserWarning, stacklevel=3)
         return table
 
@@ -6735,7 +6780,7 @@ class Refinement:
         reproduced stage 1's report to three decimals.)
         """
         check_mode(mode)
-        plan = resolve_plan(plan, mode)
+        plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         check_choice("refit", refit, REFIT_MODES)
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
@@ -8249,7 +8294,8 @@ class Refinement:
         so Layers 1-2 (misfit attribution and typed suggested actions) are
         computed — subject to their gates.  ``plan`` supplies the Layer-2
         strategy veto; pass the plan you ran, its ``PlanSpec`` or its preset
-        name.  A name is read for the result's mode, as the fit read it, so
+        name.  A name is read for the result's mode and the geometry it
+        ran under, as the fit read it (``resolve_plan``, WP-2015), so
         ``"mccusker_default"`` on a Le Bail result is ``profile_only``.
         """
         from .report import build_report
@@ -8259,8 +8305,10 @@ class Refinement:
         if plan is not None:
             # read as the fit that made the result read it: a preset name
             # through the mode's substitution, a ``PlanSpec`` converted
-            # (WP-2102)
-            plan = resolve_plan(plan, self.result_.mode)
+            # (WP-2102); the geometry is the compiled model's kind, the one the
+            # fit ran under, never the live instrument a later edit restated
+            plan = resolve_plan(plan, self.result_.mode,
+                                self._model.geometry_kind)
         # the answer frozen with the result, never the live models: a later
         # cancelled fit keeps its completed stages and this result (WP-1421)
         answer = self._answer
@@ -11248,6 +11296,69 @@ def _capillary_offset_diagnostics(model: CompiledModel,
                     "know the diffractometer's."))]
 
 
+def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """Ask for the geometry when the instrument states none (WP-2015, B9).
+
+    Under ``"unstated"`` the package applies no geometry-specific correction
+    and the default plan frees none, which is the maintainer's B7 ruling: a
+    specimen displacement left out on a Bragg-Brentano pattern moves the
+    cell (on NIST SRM 660c, 70 ppm above its reference against 12 below with
+    the displacement freed in place of the zero; WP-2015, issue #1233) with nothing else in
+    the result saying why.  A warning, because the cell is what it costs.
+    """
+    if model.geometry_kind != "unstated":
+        return []
+    return [Diagnostic(
+        level="warning", code="GEOMETRY_UNSTATED",
+        # the held displacement is what moves the cell, and naming it is
+        # what keeps this a warning under the cell and phase_id purposes
+        # (``purposes.PURPOSES``), not only under calibration
+        where=["instrument.geometry.kind",
+               "instrument.geometry.sample_displacement"],
+        message=("The instrument states no geometry, so no displacement, "
+                 "transparency, capillary offset or absorption correction "
+                 "was applied or refined."),
+        suggestion=("Set instrument.geometry.kind, or build the instrument "
+                    "with Instrument.bragg_brentano, "
+                    "Instrument.debye_scherrer or "
+                    "Instrument.flat_plate_transmission."))]
+
+
+#: The package's default values for the instrument facts
+#: ``RefinementResult.instrument_at_defaults`` lists (WP-2015).  Imported
+#: constants, so a preset that changes its number changes this with it.
+_SUPPLIED_POLARIZATION = (0.5, DEBYE_SCHERRER_POLARIZATION)
+
+
+def _instrument_at_defaults(model: CompiledModel,
+                            table: ParameterTable) -> dict[str, float | str]:
+    """The instrument values a fit held at a value equal to a package default.
+
+    Only the value is compared, so a caller who typed the same number is
+    listed too.
+
+    Read off the table's entries rather than off the instrument, so a value
+    the plan refined is not listed (it was measured), and a locked entry (a
+    neutron source's polarisation, force-fixed at 1) is not either.
+    """
+    out: dict[str, float | str] = {}
+    if model.geometry_kind == "unstated":
+        out["instrument.geometry.kind"] = "unstated"
+    free = set(table.free_paths)
+    for e in table.entries:
+        if e.locked or e.path in free:
+            continue
+        if (e.path == "instrument.polarization"
+                and e.value in _SUPPLIED_POLARIZATION):
+            out[e.path] = float(e.value)
+        elif (e.path.startswith("instrument.source.lines.")
+              and e.path.endswith(".weight")
+              and e.path != "instrument.source.lines.0.weight"
+              and e.value == KA2_RATIO):
+            out[e.path] = float(e.value)
+    return out
+
+
 def _absorption_diagnostics(record) -> list[Diagnostic]:
     """Surface the ways a specimen absorption correction can mislead."""
     out: list[Diagnostic] = []
@@ -11744,6 +11855,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # same reason as above: nothing else in the result says it was unavailable
     # rather than measured at zero.
     diagnostics = diagnostics + _capillary_offset_diagnostics(model, table)
+    # WP-2015: no geometry stated, so none of its corrections was available
+    diagnostics = diagnostics + _geometry_unstated_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.
@@ -11914,6 +12027,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         absorption=absorption, identifiability=identifiability,
+        instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
         # guard above: every caller of this function has a compiled model, which
         # is the whole authority for the count, so ``replay`` reports it too.

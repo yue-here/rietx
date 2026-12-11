@@ -129,6 +129,9 @@ moved = rx.geometry_table(structure, coordinates=xyz)
 ```
 
 The limits are the table's, and each writes a note where it applies.
+The search time grows a little slower than the square of the atom count.
+Measured on structures expanded to a P 1 supercell, the call took 1-2 s for 220-250 atoms, 3.5-4 s for 384 atoms and 6-8 s for 576 atoms, on an Apple M4 laptop under other load (2026-12-11).
+A search loop that calls it on every trial move pays that each time, so it suits a check on a candidate rather than an inner cost term.
 The orbit of each atom is decided at the coordinates given, so an atom moved off a special position has its whole orbit.
 Before measuring, it does to the model what a fit does first.
 A space group that fixes an angle the cell disagrees with is refused, as a fit refuses it.

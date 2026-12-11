@@ -1376,7 +1376,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     Each value comes with its bounds and unit and none with its ``vary`` flag,
     since which parameters a fit frees is its plan's call.  Refused, naming
     the block and what to do: ``texture``, ``rigid_bodies``, ``restraints``,
-    ``peak_equations``, ``distortion_modes``, a magnetic statement already on
+    ``peak_equations``, ``tables``, ``distortion_modes``, a magnetic statement already on
     the parent, the parent's own ``parent_cell``, a structure-free
     ``intensities`` setting, and a bound the transform cannot carry (on a
     coordinate, or on a cell parameter of a child that states its own cell
