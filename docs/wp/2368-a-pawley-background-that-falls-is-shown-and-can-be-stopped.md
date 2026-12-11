@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; waits on the maintainer for real crowded data (decision 4) and for what Part A promises (decision 5)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; decision 4 ruled (fetch); decision 5 waits on the maintainer, who asked for figures of every case first (given 12-11)
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -249,10 +249,11 @@ Each comes with its measurement, at the task that needs it.
    cost on a large cell breaks the per-fit budget, the field becomes a method the caller asks.
 2. **The public names** of the check and of the penalty. The field has no standard term.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws.
-4. **Real crowded data** (asked 2026-12-11). Two real crowded patterns and one low-count one,
+4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
+   the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
    maintainer's permission. The handover entry of 2026-12-11 names candidates.
-5. **What Part A promises** (asked 2026-12-11), after the PbSO₄ X-ray rerun: a number for a
+5. **What Part A promises** (asked 2026-12-11; figures asked for and sent, 2026-12-11), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
 
@@ -319,6 +320,37 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-11 (2) — decision 4 ruled, two patterns fetched; figures for decision 5
+
+Recorded by a cloud session, docs and probe scripts only. **Decision 4 ruled by Yue,
+2026-12-11: "go"**, the fetch of the two GSAS-II tutorial patterns. On decision 5 Yue asked
+first for the evidence drawn: "I'd like to see figures for each case (different candidates,
+different fits and the metric that fit gives." Yue also asked whether "the trough" is still in
+discussion. The session read it as the level read off the minima between peaks, closed by
+WP-1130, and appearing here only as a reason option (b) is hard. That reading went back to Yue
+unconfirmed.
+
+**Fetched**, from `AdvancedPhotonSource/GSAS-II-tutorials` (not committed):
+`CWNeutron/data/garnet.raw` (Y₃Fe₂(AlO₄)₃, D1A, 1.909 Å, with `inst_d1a.prm`) and
+`MCsimanneal/data/x3lactos.xye` (α-lactose monohydrate, NSLS X3b1). **Neither is crowded.**
+Garnet is cubic (I a -3 d, a = 12.179 Å after the fit): one other reflection within ±2 FWHM at
+the end, a healthy real control. Its rietx Rietveld fit with a hand-built structure (Y 24c,
+Fe 16a, Al 24d, O 96h, from the formula) reaches Rwp 11.3 %. Lactose was dropped. The tutorial
+ships no cell or structure, a Pawley fit on Fries, Rao & Sundaralingam's (1971) P 2₁ cell
+reached only Rwp 25 % at either of the tutorial's wavelengths, and the quick indexing preset
+searched only cubic, hexagonal and trigonal. A real crowded pattern is still missing.
+
+**Figures** (`2368-probe/decision5_fits.py`, `decision5_plot.py`, numbers in `decision5.txt`;
+the PNGs were sent to Yue and not committed): seven cases (the three simulated ones at seed 1,
+PbSO₄ X-ray and neutron, Ba₂FeSbSe₅, garnet). Each case has three backgrounds, the data-only
+esd band, and a table of the error against the reference, the data-only esd (as % of the
+reference and of the observed intensity) and the dropped shift. A summary plots the error
+against each candidate number. The reference for the real patterns is rietx's Rietveld fit
+with Chebyshev 13, not 6 as in task 1, so PbSO₄ X-ray reads −16.0 to −17.4 % here against
+−17.1 to −18.7 % there. Garnet adds three healthy real fits: error +0.8 to +2.7 %, data-only
+esd 0.7 to 1.3 %. 21 Pawley fits, all converged. The crowded cases dominate the wall clock.
+*Next:* Yue's decision 5, then decision 2 (the names).
 
 ### 2026-12-11 — task 1 on three real patterns; what the check promises goes to the maintainer
 
