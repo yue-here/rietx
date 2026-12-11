@@ -1,6 +1,6 @@
 # WP-2352 — a Le Bail fit stalled in a false minimum reaches the right one or says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — fixture and trace landed (PR #2145); the fix waits on the maintainer's ruling (2026-12-09 entry)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — ruled D: Le Bail stays as practice has it, and the docs steer a user to Pawley (2026-12-11 entry); left: the steer, and the goal tests' fate
 Track: What fires, and what stays silent
 Depends on: 2062 soft (Pawley as the structure-free default shrinks who meets this)
 Priority: P2 2026-12-08 — a fit six to nine times worse than the reference comes back `usable`, on two documented starts; Le Bail is leaving the default path (2062), so it is a path fewer fits run
@@ -103,9 +103,10 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
       *Measured 2026-12-09, all but the goldens, which need the built option.*
 - [ ] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
       nothing (2062 moves the default to Pawley), with how it sits beside WP-1542's Q1
-      ruling. Record the ruling here. *Brief in the 2026-12-09 entry; the ruling waits.*
-- [ ] Build the ruled option, its `_audit` rows, `help.py` and skill rows, and the
-      reader-output check if Le Bail numbers move.
+      ruling. Record the ruling here. *Ruled 2026-12-11: D (2026-12-11 entry).*
+- [ ] Build the ruled option: the skill (through WP-2008's caps) and the manual steer a
+      user with Lorentzian-rich lab data to Pawley. No Le Bail code changes. Decide the
+      two strict-`xfail` goal tests, which no fix will now flip.
 - [ ] Regression tests on the synthetic fixture, with obs/calc/diff PNGs to
       `tests/output/`.
 - [ ] Run the reporter's harness locally: `pytest -m "today or falseminimum" -rxX` shows
@@ -131,6 +132,35 @@ or each `usable == False`.
 - The outside request of 2026-12-08, held locally (see Context).
 
 ## Handover log
+
+- **2026-12-11** — **Ruled D by the maintainer: "D, steer to Pawley".** Le Bail keeps the
+  established programs' behaviour and gets no rival fit or warm-up. The docs send a user
+  with Lorentzian-rich lab data to Pawley, which reached the reference from every start.
+  The brief was re-presented first, because the 2026-12-09 brief missed Rule 5's
+  *Structure-free fitting* clause (ruled 2026-11-27): Le Bail follows the established
+  programs' practice, and every surveyed program re-extracts once per least-squares cycle.
+
+  *Measured before the ruling* (macOS arm64, `[dev]`, one run each, Rwp over the
+  Gaussian start's). Practice's schedule, emulated with existing settings (every stage at
+  `max_iter` 1 or 3, up to 300 or 100 passes):
+
+  | Run | Today, 8 passes | One iteration a pass | Three a pass |
+  |---|---|---|---|
+  | Fixture, skill start | 34× | 1.00× | 1.00× |
+  | Fixture, profile held | 7.2× | 1.02× | 1.02× |
+  | Reporter's A1 | 6.0× | 5.8× | 6.0× |
+  | Reporter's A2 | 9.0× (3.5× at 100 passes) | 3.5× | 3.5× |
+
+  So on real data the stall is a fixed point of the method, which the 2026-11-29 record
+  in WP-2316 names as practice's target too. Running GSAS-II on the fixture was not done.
+  On the reporter's pattern with the cell freed, the stalled fits' cell errors against
+  the certificate stay inside the reporter's own TOPAS figure (values kept with the data,
+  which are not for redistribution). The cell barely suffers. The widths and the
+  extracted intensities carry the error. Probes are outside the tree with the data.
+
+  *Next.* The steer in the skill and manual. Then the goal tests: they stay strict
+  `xfail` only while a fix could flip them, so they become a record of the stall or go.
+  The reporter's A1 and A2 will stay XFAIL, and the answer to the lab names Pawley.
 
 - **2026-12-09** — The stall now reproduces on synthetic data in the tree, and its
   cause is traced. A Le Bail fit whose background starts low hands the missing counts to
