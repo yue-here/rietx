@@ -12,8 +12,9 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
 * ``BANK_WEIGHT_SHARES`` (info): per pattern, the shares of points, χ²,
   Bragg weight Σ((y_calc − y_bkg)/σ)² and, per shared column, Fisher
   information diag(J_hᵀJ_h)/diag(JᵀJ).
-* ``BANK_DOMINATES_MISFIT`` (warning): one bank holds most of the banks'
-  excess χ², with a reduced χ² well above the other banks'.
+* ``BANK_DOMINATES_MISFIT`` (warning): a bank whose reduced χ² stands well
+  above the other banks' median, with its shares of the banks' excess χ² and
+  of the Bragg weight.
 * ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
   shared cell at a different d-scale from the reference bank.
 * ``BANK_SCALE_INCONSISTENT`` (info): vanadium-normalised banks whose
@@ -273,8 +274,11 @@ def dominates_misfit(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagn
                          f"on J-PARC SuperHRPD's published fits it fires on the 172° "
                          f"bank with no known truth; untested beyond these."),
                 suggestion=(f"look at pattern {h}'s difference curve: crop its "
-                            f"window, free its profile or background, or drop it; "
-                            f"a smaller weight still biases the shared parameters")))
+                            f"window, free its profile or background, add a phase "
+                            f"or term missing from the model (an impurity, a "
+                            f"sample-environment line, a magnetic phase), or drop "
+                            f"it; a smaller weight still biases the shared "
+                            f"parameters")))
     return out
 
 

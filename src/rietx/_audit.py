@@ -711,7 +711,9 @@ ROWS: tuple[Row, ...] = (
                   "doi:10.1021/acs.chemmater.2c00320); synthetic offset pair 83 vs 37 "
                   "fires, clean pair 1.03/1.06 silent"),
         grounds=("A pooled chi2 hides which bank carries a systematic misfit; the code "
-                 "locates it and acts on nothing."),
+                 "locates it and acts on nothing. Dissenter: a refiner who judges a bank "
+                 "by its weight on the answer rather than its per-point misfit would not "
+                 "chase a 400-point bank (POLARIS bank 1)."),
         response="warning",
         responds=("quote no shared cell, adp or scale before reading the named pattern's "
                   "difference curve: crop, free its profile or background, or drop it")),
@@ -9532,8 +9534,9 @@ ROWS: tuple[Row, ...] = (
                   "beside the plain recipe (the bank's DIFC or TZERO free, the "
                   "reference's held); picks neither; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names crop, profile, background or drop, and says a smaller weight still "
-                  "biases; ranks none, moves nothing")),
+        evidence=("names crop, profile, background, a phase or term missing from the model "
+                  "(impurity, sample-environment line, magnetic phase) or drop, and says a "
+                  "smaller weight still biases; ranks none, moves nothing")),
     Row("BANK_REFERENCE_NOT_HIGHEST_ANGLE.suggestion", "suggestion", tier=2, ambiguity=1,
         value=1,
         evidence=("McCusker et al. 1999 p. 45's rule, named; moves nothing")),

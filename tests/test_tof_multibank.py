@@ -1334,6 +1334,25 @@ def test_the_misfit_warning_names_the_families_it_was_measured_on():
     names_the_families(d.message)
 
 
+def test_two_banks_misfitting_together_both_fire_and_the_fix_names_a_missing_phase():
+    """D160 card 8: four banks with two at 3.5x the others'
+    median, each holding half the excess and so neither a majority: both
+    fire (the head as built stayed silent).  The suggestion and the help
+    name a phase or term missing from the model besides window, profile and
+    background, and the help says "most" of the excess nowhere."""
+    from rietx.help import explain
+
+    text = explain("BANK_DOMINATES_MISFIT").description
+    assert "missing phase or term" in text and "magnetic phase" in text
+    assert "Most of" not in text and "Bragg weight" in text
+    pair = _dominates([(r, "tof") for r in (1.0, 1.0, 3.5, 3.5)])
+    assert [d.where for d in pair] == [["pattern.2"], ["pattern.3"]]
+    for d in pair:
+        assert d.value == pytest.approx(0.5)
+        assert "a phase or term missing from the model" in d.suggestion
+        assert "a smaller weight still biases" in d.suggestion
+
+
 def test_a_scan_holding_the_excess_beside_clean_banks_is_not_ranked():
     """Two clean banks and an X-ray scan at χ²_red 50: the scan holds nearly all
     the excess (as the I11 scan of a published POLARIS + I11 fit does), but

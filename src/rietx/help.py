@@ -2191,13 +2191,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "BANK_DOMINATES_MISFIT": HelpEntry(
         title="One pattern dominates",
         description=(
-            "Most of the joint fit's excess χ² is in one pattern, whose reduced χ² "
-            "is well above the others'. Its misfit is systematic, so it pulls the "
-            "shared parameters toward a compromise. A sharper or better-counted bank "
+            "One pattern's reduced χ² is well above the other banks' median: its "
+            "misfit is systematic. It pulls the shared scale, ADPs and occupancies "
+            "by its share of the Bragg weight, printed with its share of the excess "
+            "χ², and each shared column by its Fisher share (BANK_WEIGHT_SHARES). "
+            "A sharper or better-counted bank "
             "shows a larger reduced χ² legitimately, so this says where to look, "
             "not that the bank is wrong. Crop its window, free its profile or "
-            "background, or drop it. A smaller weight still biases the answer. "
-            "Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
+            "background, add a missing phase or term (an impurity, a "
+            "sample-environment line, a magnetic phase), or drop it. A smaller "
+            "weight still biases the answer. Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
             "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
             "bank with no known truth. Untested beyond these."
         ),
