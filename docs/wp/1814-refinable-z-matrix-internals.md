@@ -151,8 +151,8 @@ entry was written by a headless runner.
   `a2edab6e9`: 1006 passed, 20 skipped, 20 xfailed, 1 xpassed, 0 failed (junit 1047 tests).
   Fast at `204db687a`: 17975 passed, 343 skipped, 31 xfailed, 0 failed (junit 18349 tests);
   at `a2edab6e9` the same total with M31's pin the one failure.
-*Generality*: two `_audit.py` rows changed in their evidence and response, none added; the
 
+*Generality*: two `_audit.py` rows changed in their evidence and response, none added; the
 `generality-review` agent judged them (report in the PR body).
 
 *Next*
