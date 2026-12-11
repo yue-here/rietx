@@ -396,6 +396,37 @@ def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):
     assert (area * np.abs(after - before)).sum() <= TOL * (area * after).sum()
 
 
+@pytest.mark.parametrize("compiled_on", [False, True])
+@pytest.mark.parametrize("family", ["issue-740", "fap"])
+def test_the_batched_profiles_are_the_per_reflection_loops(monkeypatch, family, compiled_on):
+    """WP-2316: ``_partition_terms`` builds its profiles batched, a regrouping
+    verified at fixed parameters against the loop it replaced.  ``issue-740``'s
+    rows are all symmetric and ``fap``'s nearly all FCJ.  The indices agree
+    exactly.  A profile and its sum agree to the compiled ``exp``'s 1e-13
+    relative bound (``model/compiled.py`` rule 3), and bit for bit on a
+    symmetric row with the kernels off.  On macOS arm64 the FCJ rows measured
+    7e-17 of the row's sum for a profile point and 3e-16 for a sum, and the
+    symmetric rows bit for bit with the kernels on as well."""
+    from rietx.model import compiled
+
+    monkeypatch.setattr(compiled, "_ENABLED", compiled_on)
+    model, values = _family_model(family)
+    batched = model._partition_terms(values)
+    monkeypatch.setattr(model, "_partition_profiles", model._partition_profiles_scalar)
+    looped = model._partition_terms(values)
+    assert [len(lines) for lines in batched] == [len(lines) for lines in looped]
+    for new, old in zip(sum(batched, []), sum(looped, []), strict=True):
+        for field in ("weight", "channel", "owner", "start", "first"):
+            assert np.array_equal(getattr(new, field), getattr(old, field)), field
+        assert (new.spans, new.w_line) == (old.spans, old.w_line)
+        assert np.abs(new.mass - old.mass).max() <= 1e-13 * old.mass.min()
+        row_mass = np.repeat(old.mass, [b - a for a, b in old.spans])
+        assert (np.abs(new.omega - old.omega) <= 1e-13 * row_mass).all()
+        if family == "issue-740" and not compiled_on:
+            assert np.array_equal(new.omega, old.omega)
+            assert np.array_equal(new.mass, old.mass)
+
+
 @pytest.mark.parametrize("cycles", [0, 1, 3, 7])
 def test_tolerance_zero_runs_exactly_the_count(pattern, cycles):
     model, values = _model(pattern)

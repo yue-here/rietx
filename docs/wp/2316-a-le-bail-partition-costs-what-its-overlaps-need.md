@@ -250,12 +250,14 @@ None open: the three entries were folded into Context on 2026-12-09.
       entry for `lebail_tol` changes with it (`help.py`). *Angle 5 changed
       what `lebail_tol` measures, so its help, the schema text and the skill's
       `LEBAIL_CYCLES_AT_CAP` row were reworded 2026-11-29.*
-- [ ] Build `_partition_terms` batched. Its per-reflection loop through
+- [x] Build `_partition_terms` batched. Its per-reflection loop through
       `_reflection_profile` builds 31 376 profiles per update on the bench case
       at 2θ ≤ 120°: 1.43 s of a 4.52 s profiled fit, the largest partition cost
       left. The route is `_omega_batch` with the spelling the scalar profile
       uses passed in (root CLAUDE.md, the two Ω builders), verified at fixed
-      parameters and re-pinned under R0 (a). *Added 2026-12-10.*
+      parameters and re-pinned under R0 (a). *Added 2026-12-10. Built
+      2026-12-11: verified at fixed parameters against the loop, which stays
+      as the oracle; the bit goldens held, so nothing was re-pinned.*
 
 ## Acceptance
 
