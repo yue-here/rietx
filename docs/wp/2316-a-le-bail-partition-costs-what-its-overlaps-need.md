@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — angle 5 (a Newton partition) recorded as meeting the 10× acceptance, seven of nine interleaved pairs clearing it; angles 1-4, 6 and 7 declined on the numbers, angle 8 held by ruling; left: build the partition's profile terms batched (a third of the bench fit)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — claimed by ghostshift runner (wp2316-partition-terms-batched); angle 5 (a Newton partition) recorded as meeting the 10× acceptance, seven of nine interleaved pairs clearing it; angles 1-4, 6 and 7 declined on the numbers, angle 8 held by ruling; left: build the partition's profile terms batched (a third of the bench fit)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
