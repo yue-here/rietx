@@ -7725,7 +7725,9 @@ ROWS: tuple[Row, ...] = (
                   "the squared peak width, so a sharper bank reads a larger one"),
         grounds=("A step small enough that the truncation error stays well under the "
                  "10 % the one-step screen is read to, and large enough that rounding "
-                 "(about 1e-9 at 1e-8) stays under it; the screen is confirmed by a refit.")),
+                 "(about 1e-9 at 1e-8) stays under it; the screen is confirmed by a refit. "
+                 "Ruled by Mike on PR #2018."),
+        approved="2026-12-10"),
     Row("rietx.report.tof_banks.CELL_REFIT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION). The refit frees the answer's "
@@ -7740,7 +7742,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
                   "PEAK_MASK_SIGMA; no source for 3 here"),
-        grounds=("Two consistency codes read a difference only past three esds.")),
+        grounds=("Two consistency codes read a difference only past three esds: the "
+                 "package's three-esd convention (PHASE_SUPPORT_SIGMA, PEAK_MASK_SIGMA). "
+                 "Ruled by Mike on PR #2018."),
+        approved="2026-12-10"),
     Row("rietx.report.tof_banks.MISFIT_CHI2_RATIO", "constant", tier=3, value=2.0,
         evidence=("our proposal, set on ISIS development data (HRPD Si chi2_red 1.0-1.3 "
                   "across banks, and GEM); public readings: WISH 1.38 (MnNdMnSbO6, DataShare "
