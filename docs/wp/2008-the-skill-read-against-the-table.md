@@ -201,7 +201,7 @@ and goes through the harness.
       against no skill with the manual installed, counting manual reads, calls to a
       correct answer and outcomes per task shape; the spend approved per session. Its
       table is the evidence every cut below is judged on.
-- [ ] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
+- [x] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
       with, for (b), the source; for (c), the table row it rests on and the audit's
       ruling; for (d), the number the package states. Word count per file and per kind.
 - [ ] Kind (c) cut, and where the package should act on it, entered in the audit table
