@@ -90,7 +90,7 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
 ## Handover log
 
 - **2026-12-11** — a repair, and one question for the maintainer (ghostshift runner,
-  close-only batch, PR #NNNN). Two commits landed on PR #2164's branch after the last entry,
+  close-only batch, PR #2179). Two commits landed on PR #2164's branch after the last entry,
   and no entry recorded them, so the status still said tutorial 03 waited on a rebuild. It
   does not: the second entry below reconstructs both commits. Every task is now done. The WP
   stays open on the landing page alone, whose words are the maintainer's. This repair changed

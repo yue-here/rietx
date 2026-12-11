@@ -68,7 +68,7 @@ committed). Every comparison at a band edge in the reader's correction paths:
 
 - **2026-12-11** — PR #2166 merged on 2026-12-10, and the WP closes. Every task was done
   in that PR, and nothing landed after it. This entry only closes the record (ghostshift
-  runner, close-only batch, PR #NNNN).
+  runner, close-only batch, PR #2179).
 
 - **2026-12-10** — A CIF whose symmetry-tied cell value sits exactly on the edge of the band
   the reader repairs within is now read the same way whichever side of its source it lies.

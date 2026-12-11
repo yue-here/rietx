@@ -528,7 +528,7 @@ session-start scan flagged the WP. The ruling and the status line were written
 on 2026-12-09 inside a merge of main into WP-2006's branch (`cda8ef5ab`), which
 PR #2066 landed. The review page itself was rebuilt on 2026-12-08, reconstructed
 in the entry below. This repair changed only this file and the index
-(ghostshift runner, close-only batch, PR #NNNN).
+(ghostshift runner, close-only batch, PR #2179).
 
 *Open.* Task 11 waits on Q7 alone (§ Open questions): what counts as a pattern
 with no signal. Its lean is unchanged: no verdict on a blank frame, and the Map

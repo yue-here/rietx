@@ -213,8 +213,8 @@ One commit landed on PR #2170's branch after the entry of 2026-12-10, and no
 entry recorded it, so the session-start scan flagged the WP. The commit fixed a
 test, not the package: the new evaluation counter read 0 on Python 3.11, so
 CI's 3.11 leg failed on it. The entry below reconstructs it. This repair
-changed only this file and the index (ghostshift runner, close-only batch, PR
-#NNNN). The WP stays open: C1a is unbuilt, C1b is Mike's to decide on #1075,
+changed only this file and the index (ghostshift runner, close-only batch,
+PR #2179). The WP stays open: C1a is unbuilt, C1b is Mike's to decide on #1075,
 and C3, C4 and the live view's Pawley degrees of freedom stay as the entry of
 2026-12-10 left them.
 
