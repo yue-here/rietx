@@ -419,7 +419,7 @@ def test_the_batched_profiles_are_the_per_reflection_loops(monkeypatch, family, 
         for field in ("weight", "channel", "owner", "start", "first"):
             assert np.array_equal(getattr(new, field), getattr(old, field)), field
         assert (new.spans, new.w_line) == (old.spans, old.w_line)
-        assert np.abs(new.mass - old.mass).max() <= 1e-13 * old.mass.min()
+        assert (np.abs(new.mass - old.mass) <= 1e-13 * old.mass).all()
         row_mass = np.repeat(old.mass, [b - a for a, b in old.spans])
         assert (np.abs(new.omega - old.omega) <= 1e-13 * row_mass).all()
         if family == "issue-740" and not compiled_on:

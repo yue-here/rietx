@@ -4382,7 +4382,7 @@ class CompiledModel:
         """Per emission line, the reflections with a profile, batched.
 
         One ``(first, width, mass, omega, channel)`` per line: the reflections
-        whose profile sums above zero, in reflection order, each window's
+        whose profile sum is not at or below zero, in reflection order, each window's
         width and profile sum, and the profiles and their points run
         together.  ``first``, ``width`` and ``channel`` are ``intp``.
         """
@@ -4399,7 +4399,8 @@ class CompiledModel:
         out = []
         for il in range(len(peaks)):
             a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
-            rows = a + np.flatnonzero(mass[a:b] > 0.0)
+            # the loop's test, ``not sum <= 0``, so a NaN sum is kept in both
+            rows = a + np.flatnonzero(~(mass[a:b] <= 0.0))
             keep = inside[rows]
             out.append((lay.k[rows].astype(np.intp), lay.width[rows].astype(np.intp),
                         mass[rows], omega[rows][keep],
