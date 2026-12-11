@@ -84,7 +84,11 @@ pull `alpha1` down.
   there is no result for a code to ride on. The alternative was a code with a
   `suggestion=` row. (2) The limit stays at 3 × 10⁷: WP-2006 kept the row at tier 3
   `checked`, and the generality judge found it holds on 2026-12-07. The alternative was to
-  re-measure the memory at the limit. Folded here because the bank half is this WP's
+  re-measure the memory at the limit. One part of that row is stale: its evidence says "No
+  dataset family reaches it" and names only a 200 Å cell at d_min 1 Å
+  (`_audit.py`), while the issue's case is a 30 Å cell at d_min 0.19 Å, which a
+  backscattering bank reaches. The session adds that case to the row's competent-caller
+  line, and the edit goes to the `generality-review` agent. Folded here because the bank half is this WP's
   surface and one session writes both halves of one message. A task, so the item is ticked
   or declined at handover.
 - **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
