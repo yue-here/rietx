@@ -469,8 +469,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   to the table enters at `unaudited` (CI's `tests/audit_delta.py`, against the base), and the
   shrink-only `UNAUDITED_BASELINE` holds rows awaiting audit. `/wp-handover` step 7 and `/pr-review`
   send a table change, or one adding what the table cannot see, to the `generality-review` agent.
-  A skill row is prose the table cannot see, so `test_skill.py` caps per file the rows stating a
-  rule with no outside source (shrink-only `UNSOURCED_CLAIMS`, WP-2008).
+  The table cannot see a skill row, so `test_skill.py` caps per file rows whose rule has no outside
+  source (shrink-only `UNSOURCED_CLAIMS`, WP-2008).
 - **A choice argument is refused at the call, before any work** (WP-2302): `_nearmiss.check_choice`, a
   live registry; `tests/test_api_choices.py` finds the choices.
 - **Licensing**: port code only from permissive sources, with ATTRIBUTION.md updates.
