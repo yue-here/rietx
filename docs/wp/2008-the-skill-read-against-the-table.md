@@ -302,7 +302,7 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   *Next*: your answer above. Then task 3 by kind, starting with the kind (d) code-table rows
   of `abstention.md`, which the round's answer decides. `diagnostics.md`'s trim waits on
   your yes, and `magnetic.md` is Mike's.
-  PR: PR_NUMBER.
+  PR: #2185.
 
 - **2026-12-10** — the skill now tells an agent to stop when the fit answers the experiment's
   question, and a person without neutron data no longer reads neutron advice.
