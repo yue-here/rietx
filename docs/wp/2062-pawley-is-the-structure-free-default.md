@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-10 — site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -396,6 +396,14 @@ above, which come from lab and synchrotron single-phase patterns
   change, settled by Claude under Yue's delegation of 2026-11-05. The grounds: the
   change moves every Le Bail fit for a method leaving the default.
 
+- **From WP-2316, 2026-12-10: a staged Le Bail fit's passes do not reach a fixed
+  point.** On tutorial 03's aragonite pattern the Lorentzian width Y still creeps at
+  pass 6, in the true group Pmcn as in Pmmm (WP-2316's handover entry of 2026-11-29,
+  2nd session, has the table). So how many solve-partition passes a Le Bail fit runs
+  changes its answer. WP-1323 owned the pass count and closed on 2026-10-03 without
+  this finding. Decide it with the re-partition question above, or retire it with
+  this move.
+
 - **From WP-1542, 2026-11-05: under TRF a Pawley fit reads its seed on FAP.** With
   `solver="trf"` a 3-cycle seed stops at Rwp 8.17 % and a 300-cycle seed reaches 7.87 %
   (LM 7.86 % from either), 8.8 esd apart. LM reads nothing of the seed on the four
@@ -789,9 +797,11 @@ ruling.
 - [x] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
       *(2026-12-04, 10th session: no exact way found. GSAS-II's 1e-4 tie is fast but changes
       the model and reports β 2.2 esd from 90°. Nothing landed.)*
-- [ ] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
+- [x] Site C's three texts that still send a first fit past Pawley (#2100, § Inherited
       2026-12-08): the skill's §2 `mccusker_default` row, `PLAN_INFO`'s two
       `when_to_use` texts, and the manual's front card. Re-sync the skill's copies.
+      *(2026-12-10, 13th session: all three moved; the loaded-profile case goes to
+      `lab_sample_refine`, as the blind check found.)*
 
 ## Acceptance
 
@@ -813,6 +823,72 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-10 (13th session) — site C's last three texts send a known structure's first fit to Pawley
+
+An agent that loads the skill, reads `rx.PLAN_INFO` or opens the manual's front page is no
+longer told that a known structure's first fit is the profile-only McCusker plan. All three now
+say to fit the profile by Pawley first and hold it, as the skill's rule 4 and the manual's first
+fit already did. The skill's body is 10 bytes smaller. The comment on #2100 had promised that
+the plan would also be "for after a loaded instrument profile". The blind check found that this
+would send a calibrated user to the wrong plan, because `lab_sample_refine` is the plan for that
+case. So that clause was dropped.
+
+*Done.* `cc610cf2c`: the skill's §2 row for `mccusker_default` reads "after a held Pawley
+profile (rule 4), and to reset a fit gone wrong", paid for by three words of the Pawley
+paragraph ("without one", which repeated the sentence before); both copies re-synced.
+`f9665ff14`: `PLAN_INFO["mccusker_default"].when_to_use` says a Pawley fit of the same data sets
+the profile, `Refinement.hold` keeps it, or the plan frees the widths and zero shift again, and
+a calibrated instrument goes to `lab_sample_refine`; the reset sentence stays.
+`mccusker_structural`'s second sentence is "Set and hold the profile first, as for
+`mccusker_default`." `4950619a0`: the front card says "Start with a Pawley fit of a standard".
+WP-2341 § Inherited gains a note: its task C4 rewrites the `Refinement.hold` sentence when
+`hold` retires.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). Fast suite through `serial.py`: 17594 passed, 497 skipped, 31 xfailed; the session adds no test.
+ruff, `ruff format --check examples/tutorials`, `write_bodies`, tutorials `--prose`, Vale
+(`--minAlertLevel=warning`), skill_caps (`SKILL.md` 16 997 → 16 987 B, budget 17 000),
+skill_surface, audit_delta, code_references `--delta`, rulebook_limits and `reader_output
+--cap` exit 0. `tests.reader_output`: unchanged against the merge-base `bf3f21d2d`, exit 0. No
+full suite: nothing here moves a measured number.
+
+*Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
+Six findings, none applied; the status-line one was already fixed. Two are out of this task's
+scope and go to *Next*: the manual's minimal call (`start/first-fit.md` § The minimal call) is
+`rx.refine` with no Pawley fit, and `examples/nac_11bm.py` runs Pawley, then `mccusker_default`
+with no hold, so the walkthrough refits the profile. Declined: `pawley_default`'s text (Settled
+4); `lab_bragg_brentano`'s "free the zero shift alone", which still holds of the two plans;
+the reset sentence, whose held entries `HOLD_BLOCKED_PLAN` already names.
+
+*Settled by Claude* (a `decision-check` agent judged the four calls from the evidence and the
+options. It was not fully blind, because the edits were already in the worktree when it read
+it).
+1. The loaded-profile case points to `lab_sample_refine`, and the `mccusker_default` texts say
+   Pawley only. The checker's reason was a fact the first draft missed. With a loaded
+   calibration, `mccusker_default` frees no size or strain term, and unheld it refits the
+   calibration's widths. So the author adopted its pick under `docs/rulings.md` step 3. The
+   loaded-profile wording was Claude's, in the #2100 comment, not a ruling of Yue's.
+   Alternative: keep the comment's wording.
+2. The `PLAN_INFO` text names `Refinement.hold` and says what happens without it. Grounds:
+   without it an agent runs Pawley and the plan frees the widths again, which is #2100's
+   failure; rule 4 of the skill names the same call. Alternative: no verb, a shorter text.
+3. `mccusker_structural` refers to `mccusker_default` instead of repeating it (checker: clear).
+4. Not generalised: `pawley_default`'s text, which sends no fit past Pawley, and the GUI vitest
+   fixture's invented `when_to_use` (`gui/src/App.test.ts:204`), which no reader sees and which
+   would stale the committed dist. The checker picked the same.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and the
+session added no heuristic. The row and the help texts point at rule 4's existing order.
+
+*Next.* Nothing owed by this session. Two texts the review found are a candidate task, not
+taken here because the brief held this session to #2100's three: the manual's minimal call, and
+whether the NAC walkthrough should hold its Pawley profile. The second moves the printed numbers
+`first-fit.md` quotes, so it needs a re-run and a re-pin. The rest of WP-2062 is unchanged: the
+pseudo-symmetric cell field waits on Yue (the 8th session's ruling: "wait on the
+lattice-symmetry field"). Reopen a one-preset Pawley-then-Rietveld plan only if an agent that has read the corrected §2
+still starts at `mccusker_default` (§ Inherited 2026-12-08).
+
+PR: #2160.
 
 ### 2026-12-05 (12th session) — the cell check is labelled Pawley validation, and tutorial 03's old address redirects
 

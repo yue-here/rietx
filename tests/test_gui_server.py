@@ -938,7 +938,7 @@ def test_a_typed_cell_takes_only_what_the_symmetry_leaves_free(blank, tmp_path,
     layers down by ``ParameterTable`` (WP-1206, WP-1014's coordinate-DOF rule).
     """
     session, client = blank
-    # SRM 676a corundum, from tests/data/README.md's cell anchor
+    # corundum, near SRM 676a's certified cell (tests/data/README.md)
     cell = {"a": 4.759091, "c": 12.991779}
     status, payload = client.post("/api/project/new", {
         "path": str(tmp_path / "corundum.rex"), "pattern": str(pattern_file),
@@ -1852,8 +1852,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real
@@ -4070,6 +4070,54 @@ def test_the_series_setup_answers_before_anything_is_staged(blank, tmp_path,
     assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT"
 
 
+def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_file):
+    """WP-2243 task 10: "Refined in each pattern" lists a group per phase
+    scale and cell, the background, the zero shift and the profile, each
+    only where the project's plan frees it, every one ticked: the series
+    call's default holds nothing (ruled 2026-11-16).  An untick sends the
+    held globs, which the run declares; a scoped glob is refused as
+    ``Declaration`` refuses it."""
+    session, client = blank
+    _open(session, tmp_path / "groups.rex", pattern_file)
+    setup = client.get("/api/series")[1]
+    assert setup["settings"]["held"] == [] and setup["held_unmatched"] == []
+    phase = session.project.refinement.structure.phases[0].name
+    groups = {g["glob"]: g for g in setup["refined"]}
+    assert list(groups) == ["phases.0.scale", "phases.0.cell.*", "instrument.background.*",
+                            "instrument.zero_shift", "instrument.profile.*"]
+    assert groups["phases.0.scale"]["label"] == f"{phase} scale"
+    assert not any(g["held"] for g in setup["refined"])
+    # a cubic cell has one free length; its ties are no member
+    assert groups["phases.0.cell.*"]["members"] == ["a"]
+    assert "w" in groups["instrument.profile.*"]["members"]
+
+    status, setup = client.put("/api/series", {"held": ["instrument.profile.*"]})
+    assert status == 200, setup
+    assert [g["glob"] for g in setup["refined"] if g["held"]] == ["instrument.profile.*"]
+    for bad in (["pattern.0.instrument.zero_shift"], "instrument.zero_shift", [""]):
+        status, payload = client.put("/api/series", {"held": bad})
+        assert status == 400 and payload["error"]["where"] == ["held"], payload
+    # the validator's own sentence, without pydantic's wrapper
+    message = client.put("/api/series", {"held": ["pattern.0.instrument.zero_shift"]})[1]
+    assert message["error"]["message"].startswith("'pattern.0.instrument.zero_shift' starts"), message
+    assert client.get("/api/series")[1]["settings"]["held"] == ["instrument.profile.*"]
+    # a wider glob a client sent holds a group too, and the row says so
+    setup = client.put("/api/series", {"held": ["instrument.*"]})[1]
+    assert [g["glob"] for g in setup["refined"] if g["held"]] == [
+        "instrument.background.*", "instrument.zero_shift", "instrument.profile.*"]
+    assert client.put("/api/series", {"held": ["instrument.profile.*"]})[0] == 200
+
+    # a plan that frees no instrument path lists no instrument group to hold
+    assert client.put("/api/plan", {"plan": {"stages": [
+        {"name": "s", "turn_on": ["phases.*.scale"]}]}})[0] == 200
+    assert [g["glob"] for g in client.get("/api/series")[1]["refined"]] == ["phases.0.scale"]
+
+    # a held glob no parameter answers is named as the one the run drops
+    assert client.put("/api/series", {"held": ["instrument.profile.*",
+                                               "phases.1.cell.*"]})[0] == 200
+    assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""
@@ -4486,6 +4534,36 @@ def test_a_series_runs_and_its_trajectories_are_the_series_result(series):
     assert cell["value"][0] < cell["value"][1] < cell["value"][2]
     assert payload["n_iterations"] == live.n_iterations
     assert payload["curves"] == [True, True, True]
+
+
+def test_by_default_a_series_holds_nothing(series):
+    """WP-2243 task 10: every group starts ticked, so the run passes no
+    declaration and holds nothing, the series call's default (ruled
+    2026-11-16).  ``test_an_unticked_group_is_held_on_every_pattern`` is the
+    other side."""
+    session, client, _ = series
+    assert all(entry.held_values is None or not entry.held_values
+               for entry in session._series_run["result"].entries)
+
+
+def test_an_unticked_group_is_held_on_every_pattern(blank, tmp_path, series_files):
+    """WP-2243 task 10: an unticked zero shift is declared held although the
+    plan's stage frees it, and every pattern keeps the value the series
+    started from."""
+    session, client = blank
+    _open(session, tmp_path / "held.rex", series_files[0])
+    tokens = [client.upload("pattern", f.read_bytes(), filename=f.name)[1]["upload"]
+              for f in series_files]
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i} for i, t in enumerate(tokens)],
+        "held": ["instrument.zero_shift"]})[0] == 200
+    status, run = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200, run
+    _wait_idle(client)
+    assert client.get("/api/run/state")[1]["run"]["status"] == "completed"
+    zero = session.project.refinement.instrument.zero_shift.value
+    for entry in session._series_run["result"].entries:
+        assert entry.held_values == {"instrument.zero_shift": zero}, entry.label
 
 
 def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, pattern_file):
@@ -4993,7 +5071,7 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     upload of a 60 MB file."""
     _, client = blank
     body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
-    status, payload = client.upload("pattern", body, filename="two.ras")
+    status, payload = client.upload("pattern", body, filename="two.ras", scan=1)
     assert status == 200, payload
     assert payload["metadata"]["scan_count"] == "2"
 
@@ -5003,6 +5081,45 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     assert [s["index"] for s in listing["scans"]] == [0, 1]
     # a label a picker can show: never "scan 1", which tells nobody anything
     assert all(s["label"] and s["n_points"] for s in listing["scans"])
+
+
+def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
+    """The reader refuses a multi-scan file read with no ``scan=`` (WP-2006,
+    § Rulings 23), so the preview reads nothing and hands the wizard the scans
+    to offer.  Re-reading the staged file with one named gives the pattern."""
+    _, client = blank
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    status, payload = client.upload("pattern", body, filename="two.ras")
+    assert status == 200, payload
+    assert payload["scan_required"] is True
+    assert [(s["index"], s["label"]) for s in payload["scans"]] == [
+        (0, "Low angle scan"), (1, "High angle scan")]
+    assert "curve" not in payload and "n_points" not in payload
+    assert payload["reader_options"] == {}
+
+    status, chosen = client.upload("pattern", token=payload["upload"], scan=1)
+    assert status == 200, chosen
+    assert chosen["scan_required"] is False
+    assert chosen["reader_options"] == {"scan": "1"}
+    assert chosen["two_theta_range"] == [20.0, 21.0]
+
+
+def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
+    """A series list has no scan control, so a multi-scan member with no
+    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    from rietx.gui.imports import UploadStore
+    from rietx.gui.series import SeriesRefused, members_from
+
+    store = UploadStore(tmp_path / "uploads")
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    staged = store.stage("pattern", "two.ras", body)
+    with pytest.raises(SeriesRefused, match="holds 2 scans") as refused:
+        members_from([{"upload": staged.token}], store)
+    assert refused.value.where == "patterns.0.reader_options"
+
+    [member] = members_from([{"upload": staged.token,
+                              "reader_options": {"scan": "1"}}], store)
+    assert member.two_theta_range == (20.0, 21.0)
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):
@@ -5866,3 +5983,31 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert status == 200
     assert _wait_idle(client)["run"]["how"] is None
     assert client.get("/api/result")[1]["result"]["how"] is None
+
+
+def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
+        blank, tmp_path, pattern_file):
+    """The upload is in the working structure's numbering, so its restraint
+    indices are checked by ``Refinement.edit`` after the carry (WP-2140): the
+    GUI accepts the removal of a restrained atom the python verb accepts, and
+    still refuses a restraint on an atom the structure never had."""
+    from rietx.schemas.structure import TetherRestraint
+
+    session, client = blank
+    _open(session, tmp_path / "restrained.rex", pattern_file)
+    structure = client.get("/api/structure")[1]["structure"]
+    last = len(structure["phases"][0]["atoms"]) - 1
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    # the front end's removal: the atom goes, the restraint stays as written
+    structure["phases"][0]["atoms"].pop(last)
+    with pytest.warns(UserWarning, match="restraint"):
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    assert session.project.refinement.structure.phases[0].restraints == []
+    # a restraint written past the end is refused, by edit's own check
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload

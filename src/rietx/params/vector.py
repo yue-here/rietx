@@ -1409,6 +1409,79 @@ def _refuse_fixed_but_free(bases: list[str]) -> None:
         f"allows no positional freedom — {fix}")
 
 
+def parent_cell_basis(base: str, sg, declared, parent_sg):
+    """``(P, Γ strain basis)`` of a phase that states its cell through
+    ``declared`` (a ``ParentCell``) under the phase's group ``sg``: the
+    transform's matrix, and the strains the child's group allows that the
+    parent's does not.  Refused by name: a group that is no subgroup of the
+    parent's under the transform, and a strain list of the wrong length.  The
+    one reading of ``ParameterTable._collect_parent_cell`` and of
+    :func:`~rietx.geometry_table` (WP-1513), so the census refuses what the
+    table refuses."""
+    from ..crystallography import metric
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _origin = parse_transform(declared.transform)
+    try:
+        basis = metric.strain_basis(
+            metric.rotations_of(parent_sg),
+            metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
+            cell_constraints(parent_sg).fixed_angles)
+    except ValueError as exc:
+        raise ValueError(
+            f"{base}.parent_cell: the phase's group under the transform "
+            f"{declared.transform!r} against the parent "
+            f"{declared.space_group!r}: {exc}") from exc
+    if len(declared.strain) != len(basis):
+        raise ValueError(
+            f"{base}.parent_cell.strain has {len(declared.strain)} "
+            f"amplitude(s); the phase's group allows {len(basis)} Γ "
+            f"strain(s) that the parent {declared.space_group!r} does not, "
+            f"so it needs exactly {len(basis)} (zero and held is the "
+            f"parent's metric carried through the transform)")
+    return p_matrix, basis
+
+
+def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
+                     strains: list[str]):
+    """The ``ParentCellBlock`` of ``phase``, refused when its stored child cell
+    is not the one the parent's cell and strains give, beyond
+    :data:`PARENT_CELL_DRIFT_TOL` (``ParameterTable._collect_parent_cell``'s
+    drift test, which says why)."""
+    from .parent_cell import ParentCellBlock
+
+    declared = phase.parent_cell
+    block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
+                            strains, [[float(v) for v in row] for row in p_matrix],
+                            basis)
+    # the parent's tied entries hold their source's value only after the
+    # rebuild, so the drift test reads the sources through the constraints
+    cons = cell_constraints(parent_sg)
+    parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
+    for name, src in cons.ties.items():
+        parent_values[name] = parent_values[src]
+    x = np.array([parent_values[n] for n in _CELL_NAMES]
+                 + [p.value for p in declared.strain], dtype=np.float64)
+    derived = block.evaluate(x)
+    stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
+    drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
+    if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
+        worst = int(np.argmax(drift))
+        raise ValueError(
+            f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
+            f"{float(stored[worst])!r}, but the parent's cell and strains "
+            f"give {float(derived[worst])!r}: the child's cell is derived "
+            f"(Phase.parent_cell), so the two sides disagree and the table "
+            f"cannot tell which was edited.  An edit of the child's cell "
+            f"would be overwritten; an edit of the parent's cell or a "
+            f"strain in the model leaves the child's stored cell behind.  "
+            f"Move the parent through a verb that re-derives it "
+            f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
+            f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
+            f"the six parameters directly")
+    return block
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1769,9 +1842,6 @@ class ParameterTable:
         edit of the child's cell would otherwise be overwritten silently, as a
         body atom's would (``_check_body_drift``).
         """
-        from ..crystallography import metric
-        from ..crystallography.magnetic.operators import parse_transform
-        from .parent_cell import ParentCellBlock
 
         declared = phase.parent_cell
         try:
@@ -1781,24 +1851,7 @@ class ParameterTable:
                 f"{base}.parent_cell.space_group {declared.space_group!r} is not "
                 f"a space group this package resolves ({exc})") from exc
         self._collect_cell(f"{base}.parent_cell.cell", parent_sg, declared.cell)
-        p_matrix, _origin = parse_transform(declared.transform)
-        try:
-            basis = metric.strain_basis(
-                metric.rotations_of(parent_sg),
-                metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
-                cell_constraints(parent_sg).fixed_angles)
-        except ValueError as exc:
-            raise ValueError(
-                f"{base}.parent_cell: the phase's group under the transform "
-                f"{declared.transform!r} against the parent "
-                f"{declared.space_group!r}: {exc}") from exc
-        if len(declared.strain) != len(basis):
-            raise ValueError(
-                f"{base}.parent_cell.strain has {len(declared.strain)} "
-                f"amplitude(s); the phase's group allows {len(basis)} Γ "
-                f"strain(s) that the parent {declared.space_group!r} does not, "
-                f"so it needs exactly {len(basis)} (zero and held is the "
-                f"parent's metric carried through the transform)")
+        p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
         strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
         for path, p in zip(strains, declared.strain, strict=True):
             self._add(path, p)
@@ -1806,34 +1859,7 @@ class ParameterTable:
             self._add(f"{base}.cell.{name}", getattr(phase.cell, name),
                       force_fixed=True)
         self._guard_strain_domain(base, declared, parent_sg, strains, basis)
-        block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
-                                strains, [[float(v) for v in row] for row in p_matrix],
-                                basis)
-        # the parent's tied entries hold their source's value only after the
-        # rebuild, so the drift test reads the sources through the constraints
-        cons = cell_constraints(parent_sg)
-        parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
-        for name, src in cons.ties.items():
-            parent_values[name] = parent_values[src]
-        x = np.array([parent_values[n] for n in _CELL_NAMES]
-                     + [p.value for p in declared.strain], dtype=np.float64)
-        derived = block.evaluate(x)
-        stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
-        drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
-        if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
-            worst = int(np.argmax(drift))
-            raise ValueError(
-                f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
-                f"{float(stored[worst])!r}, but the parent's cell and strains "
-                f"give {float(derived[worst])!r}: the child's cell is derived "
-                f"(Phase.parent_cell), so the two sides disagree and the table "
-                f"cannot tell which was edited.  An edit of the child's cell "
-                f"would be overwritten; an edit of the parent's cell or a "
-                f"strain in the model leaves the child's stored cell behind.  "
-                f"Move the parent through a verb that re-derives it "
-                f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
-                f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
-                f"the six parameters directly")
+        block = child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
         self._cell_blocks.append(block)
 
     def _guard_strain_domain(self, base: str, declared, parent_sg, strains: list[str],
@@ -4611,6 +4637,25 @@ class ParameterTable:
             found.append(i)
         return [self.entries[i] for i in sorted(found)]
 
+    def _lift_holds(self, paths: set[str]) -> list[Entry]:
+        """Clear the hold on each held entry at ``paths``, returning them.
+
+        For a measurement that frees a held row and fixes it again before it
+        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
+        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
+        reads the flag.
+        """
+        lifted = [e for e in self.entries if e.path in paths and e.held]
+        for e in lifted:
+            e.held = False
+        return lifted
+
+    @staticmethod
+    def _restore_holds(lifted: list[Entry]) -> None:
+        """Put back the holds :meth:`_lift_holds` cleared."""
+        for e in lifted:
+            e.held = True
+
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
 
@@ -5294,6 +5339,9 @@ class ParameterTable:
         carry; every direction free, A square and invertible; one, a turn
         about one fixed axis a, where composing is addition — J_l(t·a)·a = a,
         so the chart is the identity on that column and the block is left so.
+        Bodies sharing columns write their blocks in turn onto the same ones,
+        so a stage admits only the two shapes where those blocks agree
+        (:meth:`_refuse_shared_turns`, WP-2114).
 
         Two free directions of three are refused at stage start rather than
         approximated: two turns compose into the third, so no matrix maps the
@@ -5350,6 +5398,8 @@ class ParameterTable:
 
         ``joint`` words the remedies for ``JointRefinement``, whose
         ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
+        Then, at the same point, bodies whose turns share a free column
+        (:meth:`_refuse_shared_turns`, ``RIGID_BODY_SHARED_TURN``, WP-2114).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -5378,6 +5428,81 @@ class ParameterTable:
                 "A commit composes the turn into the body's orientation, and two "
                 "turns compose into the third, so the stage cannot keep the "
                 f"directions it was given. {remedy}")
+        self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
+
+    def _refuse_shared_turns(self, who: str) -> None:
+        """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
+
+        A rotation DOF may follow another body's (:meth:`_refuse_body_increment_tie`),
+        so one free column can turn two bodies.  A commit composes each body's
+        turn into its own orientation and restarts it at zero, so the tie then
+        relates the next stage's turns about the new orientations.  Bodies
+        joined by shared columns keep one family of poses through that in two
+        shapes, and :meth:`_chart_matrix` re-charts both exactly:
+
+        * every body turns about one axis (one free direction each): composing
+          about a fixed axis is addition, so each column's chart is the
+          identity, whatever the tie's scales;
+        * every body is a three-direction body off a special position, with
+          rows of C identical over the shared columns (each rotation DOF tied
+          at scale 1 to the same column): one turn applied to each, and each
+          body's block is the same J_l(ω)⁻¹.
+
+        Any other sharing is refused: a scale other than 1, a sign, a body
+        following one direction of a three-direction turn, a linear body
+        (its E moves with its anchor).  WP-2114 measured the re-charted esds
+        1.5 % to 13 % off a fresh solve after a 10° turn, against 3e-7 in the
+        two shapes kept.  A tie mapping one turn onto the other by a proper
+        rotation R is exact too, since J_l(R·ω) = R·J_l(ω)·Rᵀ (3e-7 measured),
+        and is refused with the rest: telling R from a near-rotation needs a
+        rounding bound on the tie's coefficients.  Both shapes survive a later support hold (WP-1301),
+        which holds a column only when nothing it moves is seen: in the second
+        every column moves every body, so all three go or none does.
+        """
+        rows: dict[str, tuple[str, object, np.ndarray, set[int]]] = {}
+        for bbase, name, block in self._bodies:
+            paths = block.rotation_paths(bbase)
+            if not paths:
+                continue
+            a = self._C[[self._paths[q] for q in paths]].toarray()
+            cols = set(np.flatnonzero(np.abs(a).sum(axis=0) > 0.0).tolist())
+            if cols:
+                rows[bbase] = (name, block, a, cols)
+        groups: list[list[str]] = []
+        for bbase in rows:
+            joined = [g for g in groups if any(rows[b][3] & rows[bbase][3] for b in g)]
+            groups = [g for g in groups if g not in joined]
+            groups.append([b for g in joined for b in g] + [bbase])
+        for group in groups:
+            if len(group) < 2:
+                continue
+            mats = [rows[b][2] for b in group]
+            if all(_matrix_rank(a) == 1 for a in mats):
+                continue
+            if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
+                   and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
+                continue
+            group = sorted(group)
+            names = ", ".join(repr(rows[b][0]) for b in group)
+            shared = sorted(set.intersection(*(rows[b][3] for b in group))
+                            or set.union(*(rows[b][3] for b in group)))
+            tied = [q for b in group for q in rows[b][1].rotation_paths(b)
+                    if self.entries[self._paths[q]].tie is not None]
+            each = [f"{b}.rotation.0" for b in group]
+            raise ValueError(
+                f"RIGID_BODY_SHARED_TURN: rigid bodies {names} share free turn "
+                f"columns ({', '.join(self.free_paths[c] for c in shared)}) in a "
+                "form a commit cannot carry. A commit composes each body's turn "
+                "into its own orientation, so after it the tie no longer holds "
+                "about the orientations it was declared on, and the turn's esds "
+                f"cannot be restated. Release the ties with {who}.untie({tied!r}) "
+                "to refine the turns apart. Or, after that, tie them in one of "
+                "the two shared turns a stage accepts. One turn on every body, "
+                "for bodies off a special position with all three directions "
+                f"free: {who}.tie_equal({each!r}), and the same for rotation.1 "
+                "and rotation.2. Or one axis per body: "
+                + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
+                + ".")
 
     def refuse_free_internals(self, *, joint: bool = False) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).

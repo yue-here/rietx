@@ -70,10 +70,12 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
   so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
-- **2026-12-04, Yue.** The intensity basis a GSAS `ESD` bank implies (#1980) is Mike's
-  call, because the reader is a time-of-flight one: "send this to mike if it's ToF". This
-  case alone goes to Mike. Other time-of-flight calls still go to Yue, who ruled #1978 and
-  #1982 himself the same day. Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+- **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
+  Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
+  issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
+  anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
+  reading, for Yue to correct. Source:
+  [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -131,6 +133,14 @@ Claude, and listed under **Settled for you**.
 - **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
+  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
+  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
+  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
+  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
+  people never use neutron data. So does series work: "the core refinement concepts are in the
+  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
@@ -148,6 +158,10 @@ Claude, and listed under **Settled for you**.
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+- **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
+  with it: "By intent, it's not really possible to refine the profile in rietveld properly
+  without including the scale." Given on `profile_only`, which froze the scale in Rietveld
+  mode. Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
@@ -164,7 +178,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
   they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,

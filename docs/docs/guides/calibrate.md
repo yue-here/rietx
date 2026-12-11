@@ -5,7 +5,9 @@ Refine a line-profile standard under `lab_calibrate` with its certified cell hel
 
 A sample's peak width is the instrument's width combined with the sample's own.
 Over angle, each sample term follows the same shape as an instrument term, so a fit to the sample alone cannot tell them apart.
-A standard with no size or strain broadening of its own, such as NIST SRM 660c LaB₆, measures the instrument's half.
+A standard with little broadening of its own, such as NIST SRM 660c LaB₆, measures the instrument's half.
+Its certificate gives a domain size of about 0.8 µm, and `lab_calibrate` counts that broadening as the instrument's.
+A Lorentzian size read against that profile comes out too large, by about 4 % at 300 Å and 14 % at 1000 Å.
 [The instrument ⊕ sample width split](../theory/profiles.md#the-instrument--sample-width-split) gives the equations.
 Tutorial 04 walks through the same steps one cell at a time.
 

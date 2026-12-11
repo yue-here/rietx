@@ -661,7 +661,7 @@ def test_a_raw_log_sum_weights_each_member_by_its_dynamic_range():
 
     Summing raw logs spends influence in proportion to how far a member's values
     spread across the candidate set, and the panel's members do not spread alike.
-    This is certified corundum's shape, in the small: one candidate wins four
+    This is the round-robin corundum's shape, in the small: one candidate wins four
     members by the ~1.2-1.5× a bounded fraction can move, the other wins one
     wide-range member by 12×, and the wide member takes it — there on a subcell
     that could not index 12 of the observed lines.
