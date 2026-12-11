@@ -793,8 +793,10 @@ def geometry_table(structure, coordinates=None):
     :data:`MAX_CONTACTS_PER_ATOM` nearest per atom, torsions at
     :data:`MAX_TORSIONS_PER_ATOM`.  A phase of more than
     :data:`MAX_ASYM_ATOMS` asymmetric-unit atoms is searched all the same,
-    since this call is asked for (the fit-close table skips it): the search is
-    about O(n²), a few seconds for a few hundred atoms.
+    since this call is asked for (the fit-close table skips it).  The search is
+    a little under O(n²): on P 1 supercells it took 1-2 s for 220-250 atoms,
+    3.5-4 s for 384 and 6-8 s for 576 (Apple M4 under other load, 2026-12-11;
+    WP-1513 task 4), so a search loop calls it on a candidate, not per move.
     Occupancy is read once, by the twin merge below; after it every site is
     present, and each pair, at any distance, is a bond or a contact by the
     covalent radii alone.
