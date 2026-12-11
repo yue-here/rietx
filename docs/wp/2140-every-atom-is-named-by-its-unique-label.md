@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — Yue ruled (A), label dot-paths; uniqueness and restraint checks landed (#1956); tasks 4-7 and the path-segment task are unblocked
+Milestone: unscheduled · Status: 🔄 2026-12-11 — claimed by ghostshift runner (path-segment labels, GUI/edit agreement, op_index)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
