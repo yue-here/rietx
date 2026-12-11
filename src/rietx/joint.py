@@ -2330,8 +2330,7 @@ class JointRefinement:
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits=None, weights: list[float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
-            progress=None, leave_one_out: bool = False,
-            confirm_cell_offsets: bool = False) -> RefinementResult:
+            progress=None, leave_one_out: bool = False) -> RefinementResult:
         """Run a staged joint refinement.
 
         ``leave_one_out=True`` (T-5, off by default: it costs one refit per
@@ -2341,24 +2340,11 @@ class JointRefinement:
         joint answer compromises with (Fujioka et al. 2014's "compromises").
         Each refit is capped, its events reach ``events`` and ``progress``
         stamped ``refit="leave_one_out"``, and ``cancel`` stops it and the
-        ones after it, keeping the answer, as for the confirming refit.
+        ones after it, keeping the answer.
 
-        ``confirm_cell_offsets=True`` (off by default for the same reason: it
-        is a second joint fit, 114 evaluations on POLARIS) measures each
-        ``BANK_CELL_INCONSISTENT`` screen by one refit from the answer, the
-        answer's free set plus each flagged bank's DIFC, capped at
-        ``tof_banks.refit_cap()`` residual evaluations.  A profile
-        rate the answer freed stays free and can trade against the DIFC: on
-        POLARIS that walk reaches the cap, and the row says the refit settled
-        nothing.  Its events reach
-        ``events`` and ``progress`` stamped ``refit="cell_offsets"``, and
-        ``cancel`` stops it, keeping the answer.  Each row then says the
-        refit's status and evaluation count; a flag the refit does not confirm
-        stays as a ``BANK_CELL_UNCONFIRMED`` info row with both readings.
-        Off, a fired screen is reported as the screen, its Δd/d labelled a
-        linearised estimate.  Its likeliest misuse is passing it to every fit
-        of a batch, where it can cost hours a pattern: confirm the fit whose
-        cell you will quote.
+        A fired ``BANK_CELL_INCONSISTENT`` is reported as the screen it is,
+        its Δd/d labelled a linearised estimate; no refit measures it here
+        (#2018, D158).
 
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
@@ -2511,11 +2497,6 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
-            if confirm_cell_offsets and any(
-                    d.code == "BANK_CELL_INCONSISTENT" for d in self.result_.diagnostics):
-                self.result_ = self.result_.model_copy(update={
-                    "diagnostics": self._confirm_cell_offsets(
-                        data, limits, weights, stream, cancel)})
             if leave_one_out and n > 1:
                 self.result_ = self.result_.model_copy(update={
                     "diagnostics": self.result_.diagnostics
@@ -3974,71 +3955,6 @@ class JointRefinement:
                         equations=equations.get(row, [])))
         return params
 
-    def _confirm_cell_offsets(self, data, limits, weights, stream,
-                              cancel) -> list[Diagnostic]:
-        """The result's diagnostics with each ``BANK_CELL_INCONSISTENT`` screen
-        measured by a refit (``fit(confirm_cell_offsets=True)``).
-
-        One refit, from the joint answer (every table holds it), of the answer's
-        free set plus each flagged bank's DIFC, the reference bank's held: the
-        T-5b recipe the suggestion names.  A profile rate the answer freed
-        stays free: held at the answer's value it would keep the part of the
-        offset that value absorbed (a third to a half of a planted offset on a
-        synthetic pair).  One
-        stage, no closing stage, capped at ``tof_banks.CELL_REFIT_MAX_ITER``
-        iterations, which the driver counts as ``tof_banks.refit_cap()``
-        residual evaluations, the unit of ``StageResult.n_iterations``.  Its
-        events go to ``stream`` stamped
-        ``refit="cell_offsets"``, so a recorder reads its ``fit_end`` as the
-        end of a pass and not of the run; ``cancel`` abandons it and keeps the
-        answer.  Each row is :func:`tof_banks.cell_refit_diagnostic`'s: no
-        screen is deleted.  The refit's esd is ``stderr_uncorrected``, the
-        screen's own basis, so the firing test reads one esd.
-        """
-        res = self.result_
-        mt = self.mtable
-        flagged = {int(d.where[0].split(".")[1]): d for d in res.diagnostics
-                   if d.code == "BANK_CELL_INCONSISTENT"}
-        ref = tof_banks.reference_bank(self._models, mt)
-        turn_on = list(mt.free_paths) + [f"pattern.{h}.instrument.source.difc"
-                                         for h in sorted(flagged)]
-        sub = JointRefinement(
-            _column_starts(mt, list(range(mt.n_patterns))),
-            [copy.deepcopy(i) for i in mt.instruments],
-            declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
-        plan = RefinementPlan(stages=[Stage("bank_offsets", turn_on,
-                                            max_iter=tof_banks.CELL_REFIT_MAX_ITER)],
-                              closing_window_tol=None)
-        r = None
-        try:
-            r = sub.fit(data, plan=plan, two_theta_limits=limits, weights=weights,
-                        # the series' stamped view: a recorder reads a stamped
-                        # fit_end as the end of a pass, not of the run
-                        events=None if stream is None else _SeriesStream(
-                            stream, refit="cell_offsets"),
-                        cancel=cancel, telemetry=False)
-            status, n_evals = r.status, sum(s.n_iterations for s in r.stages)
-        except RefinementCancelled:
-            status, n_evals = "cancelled", None
-        except (ValueError, NotImplementedError) as exc:
-            status, n_evals = f"not run: {exc}", None
-        rows: dict[int, Diagnostic] = {}
-        for h, screen in flagged.items():
-            eps = esd = None
-            # a DIFC the refit held (a hold leaves no row) gave no reading
-            row = None if r is None else next(
-                (p for p in r.parameters
-                 if p.path == f"pattern.{h}.instrument.source.difc"), None)
-            if row is not None:
-                held = mt.instruments[h].source.difc.value
-                eps = row.value / held - 1.0
-                if row.stderr_uncorrected is not None:
-                    esd = row.stderr_uncorrected / held
-            rows[h] = tof_banks.cell_refit_diagnostic(
-                mt, h, ref, screen, eps=eps, esd=esd, status=status, n_evals=n_evals)
-        return [rows[int(d.where[0].split(".")[1])]
-                if d.code == "BANK_CELL_INCONSISTENT" else d for d in res.diagnostics]
-
     def _leave_one_out(self, data, limits, weights, stream,
                        cancel) -> list[Diagnostic]:
         """``BANK_LEAVE_ONE_OUT``: each pattern's pull on the shared answer.
@@ -4047,13 +3963,13 @@ class JointRefinement:
         table holds it), freeing the answer's free set with each per-pattern
         row re-addressed to its pattern's new index; ``telemetry=False``, an
         internal trial.  A shared parameter's shift is read in units of its
-        joint esd.  Each refit is the confirming refit's sibling: one stage,
-        no closing stage, capped at ``tof_banks.CELL_REFIT_MAX_ITER``; its
+        joint esd.  Each refit is one stage, no closing stage, capped at
+        ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``; its
         events go to ``stream`` stamped ``refit="leave_one_out"`` and
         ``left_out``, the dropped pattern's index; ``cancel`` stops it and
         every refit after it, keeping the answer, each such pattern's row
         saying so.  A refit that stops short of convergence (its cap, or a
-        divergence) settles nothing, as the confirming refit's does: the row
+        divergence) settles nothing: the row
         carries ``value=None`` and says so, its shifts quoted as where it
         stopped (#2018 round 2).
         """
@@ -4077,7 +3993,7 @@ class JointRefinement:
                 [copy.deepcopy(mt.instruments[h]) for h in keep],
                 declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
             plan = RefinementPlan(stages=[Stage(
-                "leave_one_out", turn_on, max_iter=tof_banks.CELL_REFIT_MAX_ITER)],
+                "leave_one_out", turn_on, max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
                 closing_window_tol=None)
             cancelled = Diagnostic(
                 level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
@@ -4117,9 +4033,8 @@ class JointRefinement:
                    f"{tof_banks.refit_cap()} evaluations")
             if r.status != "converged":
                 # a refit stopped short of its minimum (the cap, or a
-                # divergence) settles nothing, as the confirming refit's
-                # does (tof_banks.cell_refit_diagnostic): its shift follows
-                # where it stopped, so it is no reading of the pull
+                # divergence) settles nothing: its shift follows where it
+                # stopped, so it is no reading of the pull
                 out.append(Diagnostic(
                     level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
                     value=None,

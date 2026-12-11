@@ -672,32 +672,14 @@ ROWS: tuple[Row, ...] = (
                   "the 2e-4 from the HRPD era-to-era calibration scatter 2-6e-4 and the "
                   "furnace offset -1.65e-3 (HRPD only); synthetic 90/150 deg pair offset "
                   "-1.5e-3 reads -1.45e-3 (tests/test_tof_multibank.py), silent unoffset. "
-                  "The number is the linearised screen's, worded as one; the opt-in "
-                  "fit(confirm_cell_offsets=True) replaces it by a refit's (-1.50e-3 on "
-                  "that pair), never by default (a second joint fit: 114 evaluations on "
-                  "POLARIS Li7Zn0.5SiS6)"),
+                  "The number is the linearised screen's, worded as one; no refit "
+                  "measures it in the fit (#2018, D158)"),
         grounds=("The banks' disagreement is invisible in a joint fit with every DIFC held, "
                  "since the cell absorbs it; the recipe it names (free the bank's DIFC, hold "
                  "the backscattering bank's) is T-5b's rule and is measurable."),
         response="warning",
         responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
                   "with the reference bank's held and refit")),
-    Row("BANK_CELL_UNCONFIRMED", "code", tier="caller", ambiguity=1,
-        evidence=("opt-in: fit(confirm_cell_offsets=False) by default; a converged "
-                  "refit from the joint answer of its free set plus the flagged bank's "
-                  "DIFC, capped at 40 evaluations, reads it below BANK_CELL_INCONSISTENT's "
-                  "own firing test, on the screen's esd basis (stderr_uncorrected); "
-                  "reports both readings, applies no threshold of its own. A free profile "
-                  "rate can trade against the DIFC (POLARIS Li7Zn0.5SiS6, 114 "
-                  "evaluations); held, the reading follows the values held (POLARIS bank "
-                  "1: +1.7e-5 at the joint answer, +4.0e-3 at the instrument file's; a "
-                  "synthetic pair's joint answer keeps a third to a half of a planted "
-                  "offset; #2018 round 2)"),
-        response="info",
-        responds=("read the screen and the refit side by side before quoting the "
-                  "shared cell; refit with the bank's profile rates held at two sets of "
-                  "values, and read a DIFC that moves with them as the rate-DIFC trade"),
-        scope=("all",)),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
                   "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
@@ -7773,20 +7755,19 @@ ROWS: tuple[Row, ...] = (
                   "the squared peak width, so a sharper bank reads a larger one"),
         grounds=("A step small enough that the truncation error stays well under the "
                  "10 % the one-step screen is read to, and large enough that rounding "
-                 "(about 1e-9 at 1e-8) stays under it; the screen is confirmed by a refit. "
+                 "(about 1e-9 at 1e-8) stays under it; a refit the caller runs measures it. "
                  "Ruled by Mike on PR #2018."),
         approved="2026-12-10"),
-    Row("rietx.report.tof_banks.CELL_REFIT_MAX_ITER", "constant", tier=3, value=10,
+    Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
-                  "evaluations (10 x NFEV_PER_ITERATION). The refit frees the answer's "
-                  "free set: on the synthetic 90/150 deg pair it converges in 4 "
-                  "evaluations, 13-15 with a rise rate free; on POLARIS Li7Zn0.5SiS6 that "
-                  "free set took 114, the last 111 trading a rise rate against the DIFC "
-                  "(2026-12-09), so there it ends at the cap. A test sets the cap to 1 "
-                  "iteration and reads max_iter, 4 evaluations, the screen standing "
-                  "(tests/test_tof_multibank.py)"),
-        grounds=("A refit that reaches the cap reports max_iter and leaves the screen "
-                 "standing, so the cap bounds the wait and decides no finding.")),
+                  "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
+                  "synthetic 90/150 deg pair the refits converge in 3 and 4 evaluations; "
+                  "on HRPD LaTaO4 (furnace and room-temperature runs, both DIFCs held) "
+                  "in 6-11, and 7-36 with a bank's rise and decay rates free "
+                  "(2026-12-10). A test sets the cap to 1 iteration and reads max_iter, "
+                  "4 evaluations, no value (tests/test_tof_multibank.py)"),
+        grounds=("A refit that reaches the cap reports max_iter and its row carries no "
+                 "value, so the cap bounds the wait and decides no finding.")),
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
                   "PEAK_MASK_SIGMA; no source for 3 here"),
@@ -9639,11 +9620,6 @@ ROWS: tuple[Row, ...] = (
     Row("BANK_CELL_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
                   "T-5b's measurable recipe; moves nothing")),
-    Row("BANK_CELL_UNCONFIRMED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
-        evidence=("names the rate-DIFC trade and the refit with this bank's profile rates "
-                  "held (at the joint answer and at the calibration values, compared) "
-                  "beside the plain recipe (the bank's DIFC or TZERO free, the "
-                  "reference's held); picks neither; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background, a phase or term missing from the model "
                   "(impurity, sample-environment line, magnetic phase) or drop, and says a "

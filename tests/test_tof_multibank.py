@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import functools
 import re
-import sys
 
 import numpy as np
 import pytest
@@ -678,7 +677,7 @@ def test_the_weight_shares_name_each_bank_and_each_shared_column(two_bank_fit):
 def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
     """Both DIFCs held over a 90° bank offset by −1.5e-3: the one-step reading
     of that bank's d-scale against the 150° reference is the offset to 10 %,
-    reported as the screen it is, with the keyword that measures it named."""
+    reported as the screen it is, with the refit that measures it named."""
     result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
@@ -687,7 +686,7 @@ def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
     assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
     assert "Linearised" in cell.message and "not a measurement" in cell.message
     assert "Measured by a refit" not in cell.message
-    assert "confirm_cell_offsets=True" in cell.suggestion
+    assert "keep pattern.1.instrument.source.difc held, then refit" in cell.suggestion
     assert "BANK_DOMINATES_MISFIT" in _codes(result)
 
 
@@ -706,10 +705,9 @@ def _counted_fits(monkeypatch) -> list[int]:
     return calls
 
 
-def test_a_default_fit_runs_no_confirming_refit(offset_patterns, monkeypatch):
-    """The screen fires, and ``fit()`` still makes no nested fit unasked: the
-    confirming refit is a second joint fit (114 evaluations on POLARIS), so it
-    is opt-in, as ``leave_one_out`` is."""
+def test_a_fired_screen_runs_no_refit(offset_patterns, monkeypatch):
+    """The screen fires, and ``fit()`` makes no nested fit: the refit that
+    measures it is the caller's to run (#2018, D158)."""
     calls = _counted_fits(monkeypatch)
     result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
@@ -718,119 +716,25 @@ def test_a_default_fit_runs_no_confirming_refit(offset_patterns, monkeypatch):
     assert len(calls) == 1
 
 
-def test_confirm_cell_offsets_runs_the_refit_visibly_and_reports_it(
-        offset_patterns, monkeypatch):
-    """The positive arm: asked for, the refit runs (one nested fit), its events
-    reach the caller's stream stamped ``refit``, and the row reports the
-    refit's Δd/d, the screen's reading beside it, its status and evaluations."""
-    calls = _counted_fits(monkeypatch)
-    events: list[dict] = []
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
-          events=events.append, confirm_cell_offsets=True)
-    assert len(calls) == 2
-    refit = [e for e in events if e["data"].get("refit") == "cell_offsets"]
-    stamped = [e["kind"] for e in refit]
-    assert stamped[0] == "fit_start" and stamped[-1] == "fit_end"
-    # one stage and no closing stage (#2018 round 2, finding 1): the cap is
-    # one stage's, CELL_REFIT_MAX_ITER x 4 residual evaluations
-    assert [e["data"]["stage"] for e in refit if e["kind"] == "stage_start"] == [
-        "bank_offsets"]
-    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
-    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.02)
-    assert "Measured by a refit" in cell.message
-    assert "the one-step screen read" in cell.message
-    # the count and the cap in one unit (finding 2)
-    m = re.search(r"refit converged, (\d+) evaluations, cap 40 evaluations",
-                  cell.message)
-    assert m and int(m.group(1)) <= 40
-
-
-def test_a_confirming_refit_that_reaches_its_cap_leaves_the_screen_standing(
-        offset_patterns, monkeypatch):
-    """The runaway guard reached (#2018 round 2, finding 1): with the cap at
-    one iteration the refit stops at 4 residual evaluations, says
-    ``max_iter`` with its count and cap in evaluations, and the screen's
-    warning stands with the refit's reading beside it, "settled nothing"."""
+def test_the_confirming_refit_is_gone_and_its_keyword_is_unknown(offset_patterns):
+    """The opt-in confirming refit left #2018 (D158): ``confirm_cell_offsets``
+    meets the usual unknown-keyword error, and its constant, its helpers and
+    its info code are gone from the package, the help and the audit table."""
+    from rietx import _audit
+    from rietx import help as rx_help
     from rietx.report import tof_banks
 
-    monkeypatch.setattr(tof_banks, "CELL_REFIT_MAX_ITER", 1)
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
-          confirm_cell_offsets=True)
-    codes = _codes(result)
-    assert "BANK_CELL_UNCONFIRMED" not in codes
-    (cell,) = codes["BANK_CELL_INCONSISTENT"]
-    assert cell.level == "warning"
-    assert "The confirming refit settled nothing" in cell.message
-    m = re.search(r"refit max_iter, (\d+) evaluations, cap 4 evaluations", cell.message)
-    assert m and int(m.group(1)) <= 4
-
-
-def test_a_flag_the_refit_does_not_confirm_stays_as_an_info_row(
-        offset_patterns, monkeypatch):
-    """A refit that reads the bank inside the firing test deletes nothing:
-    the screen stays as ``BANK_CELL_UNCONFIRMED`` with both readings.  The
-    refit's verdict is stubbed to "not confirmed"; the screen's is the real one."""
-    from rietx.report import tof_banks
-
-    confirmed = tof_banks.cell_confirmed
-
-    def stub(eps, esd):
-        if sys._getframe(1).f_code.co_name == "cell_refit_diagnostic":
-            return False
-        return confirmed(eps, esd)
-
-    monkeypatch.setattr(tof_banks, "cell_confirmed", stub)
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
-          confirm_cell_offsets=True)
-    codes = _codes(result)
-    assert "BANK_CELL_INCONSISTENT" not in codes
-    (row,) = codes["BANK_CELL_UNCONFIRMED"]
-    assert row.level == "info"
-    assert row.where == ["pattern.0.instrument.source.difc"]
-    assert row.value == pytest.approx(POSITION_OFFSET, rel=0.02)
-    assert "the one-step screen read Δd/d = -0.00145" in row.message
-    assert "refit converged" in row.message
-    # what happened, not "inside the firing test" (finding 5)
-    assert "below the bar (|Δd/d| above 3 esd and above 2e-4)" in row.message
-    # the refit that just ran, and the one that could measure it (finding 3)
-    assert "pattern.1.instrument.source.difc held, then refit" in row.suggestion
-    assert ("refit with pattern 0's rates (profile_tof.alpha*, beta*) held, once at "
-            "the joint answer and once at the bank's calibration values") in row.suggestion
-
-
-def test_a_cancelled_confirming_refit_keeps_the_answer_and_the_screen(
-        offset_patterns):
-    """``cancel`` reaches the refit: set when the refit starts, it stops it,
-    the fit still returns its answer, and the screen's warning stands, saying
-    the refit was cancelled."""
-    from rietx.optimize.cancel import CancelToken
-
-    token = CancelToken()
-
-    def on_event(event):
-        if event["kind"] == "fit_start" and event["data"].get("refit"):
-            token.cancel()
-
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False,
-          events=on_event, cancel=token, confirm_cell_offsets=True)
-    assert token.is_set()
-    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
-    assert cell.level == "warning"
-    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
-    assert "Linearised" in cell.message
-    # (finding 5) the screen's caveat keeps its subject
-    assert "where the fit is far from linear, one step can be several times off" in (
-        cell.message)
-    assert "The confirming refit settled nothing" in cell.message
-    assert "refit cancelled" in cell.message
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    with pytest.raises(TypeError, match="confirm_cell_offsets"):
+        ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                confirm_cell_offsets=True)
+    for name in ("CELL_REFIT_MAX_ITER", "cell_confirmed", "cell_refit_diagnostic",
+                 "_unconfirmed_fix"):
+        assert not hasattr(tof_banks, name), name
+    assert "BANK_CELL_UNCONFIRMED" not in rx_help.DIAGNOSTIC_HELP
+    assert not [r.name for r in _audit.ROWS
+                if "BANK_CELL_UNCONFIRMED" in r.name or "CELL_REFIT_MAX_ITER" in r.name]
 
 
 def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
@@ -852,13 +756,12 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
 def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypatch):
     """A refit stopped at its cap has not reached the answer without the
     pattern, so its shift follows where it stopped and names nothing: the row
-    carries no value and says it settled nothing, as the confirming refit's
-    does (#2018 round 2, card 4).  At cap 1 (4 evaluations) pattern 1's refit
+    carries no value and says it settled nothing (#2018 round 2, card 4).  At cap 1 (4 evaluations) pattern 1's refit
     stops there and, as built, read 38.98σ.  Positive arm: pattern 0's refit
     converges inside the same cap and still reads its shift."""
     from rietx.report import tof_banks
 
-    monkeypatch.setattr(tof_banks, "CELL_REFIT_MAX_ITER", 1)
+    monkeypatch.setattr(tof_banks, "LEAVE_ONE_OUT_MAX_ITER", 1)
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
@@ -875,7 +778,7 @@ def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypat
 
 
 def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):
-    """The confirming refit's sibling (#2018 round 2, finding 4): each
+    """#2018 round 2, finding 4: each
     leave-one-out refit reaches ``events`` stamped ``refit="leave_one_out"``
     and ``left_out``, one capped stage each, and ``cancel`` stops it and every
     refit after it, the answer kept and each row saying so."""
@@ -930,7 +833,7 @@ def test_the_refits_take_a_shared_size_beside_a_scan(patterns):
 def test_column_starts_rebuild_the_joint_table_it_came_from():
     """``joint._column_starts`` over every pattern, in either list order,
     gives starts whose joint table holds the copies it was read from: what
-    the confirming refit is built from."""
+    the leave-one-out refits are built from."""
     from rietx.joint import JointRefinement, _column_starts
 
     for order in ((0, 1), (1, 0)):

@@ -315,8 +315,7 @@ The pooled statistics cannot say which bank determined which number, so these co
   On HRPD Si the 168.6° bank carried 83 % of the cell's information and 28 % of the Bragg weight.
 - `BANK_CELL_INCONSISTENT` fires when, with every DIFC held, a bank reads the shared cell at another d-scale than the reference bank, by more than three esds and more than 2 × 10⁻⁴.
   Its number is a linearised screen, one Gauss-Newton step from the joint answer, and far from linear it can be several times off.
-  `fit(confirm_cell_offsets=True)` measures it by a refit from the answer with that bank's DIFC free, capped, its events and `cancel` forwarded, and reports the refit's status and evaluation count; a flag the refit does not confirm stays as `BANK_CELL_UNCONFIRMED`, with both readings.
-  It is opt-in, as `leave_one_out` is, because the refit is a second joint fit: on POLARIS Li7Zn0.5SiS6 it ran 114 evaluations.
+  A refit from the answer with that bank's DIFC free, the reference's held, measures it; the fit does not run that refit for you.
 - `BANK_DOMINATES_MISFIT` names a bank whose reduced χ² is more than twice the other banks' median, and prints its shares of the banks' excess χ² and of the Bragg weight.
   It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
   A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
