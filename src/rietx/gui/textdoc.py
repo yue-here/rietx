@@ -592,7 +592,13 @@ def _equation_comment(owner, local: str) -> str:
         eq = owner.peak_equations[int(local.split(".")[1])]
     except (AttributeError, IndexError, ValueError):
         return ""
-    return f"{eq.target} = {eq.expression}"
+    # a table the equation calls (WP-2155) is data, not a row: the comment
+    # says which, with its node count and range, and the grammar is unchanged
+    tables = getattr(owner, "tables", {}) or {}
+    held = [f"{name}: {len(tables[name].nodes)} nodes "
+            f"{tables[name].nodes[0]:.6g}-{tables[name].nodes[-1]:.6g}"
+            for name in eq.table_names() if name in tables]
+    return f"{eq.target} = {eq.expression}" + "".join(f" · {h}" for h in held)
 
 
 def _atom_comment(phase, local: str) -> str:
