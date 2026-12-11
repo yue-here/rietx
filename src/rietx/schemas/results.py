@@ -2548,6 +2548,23 @@ class RefinementResult(Base):
     # what the correction buys.
     absorption: AbsorptionCorrection | None = None
 
+    #: The instrument values this fit held at a value equal to a package
+    #: default (WP-2015, the B9 ruling; named by the maintainer's ruling of
+    #: 2026-12-09): dot-path → the value.  Three can appear.
+    #: ``instrument.geometry.kind`` when it is ``"unstated"``;
+    #: ``instrument.polarization`` when held at 0.5 (the unpolarised beam
+    #: every preset but the capillary one seeds) or at 0.99
+    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); and each
+    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``.
+    #: Only the values are checked, not who supplied them: a caller who
+    #: typed the same number is listed too.  A refined value is measured
+    #: and never listed.  An empty dict is "no held value equals a
+    #: default"; ``None`` is "not recorded": a
+    #: result stored before the field, or a joint fit's, since
+    #: ``JointRefinement`` does not write it yet.  Written by
+    #: ``refine._build_result``.
+    instrument_at_defaults: dict[str, float | str] | None = None
+
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
     # otherwise.  Deviations in units of σ surface an over-tight restraint
