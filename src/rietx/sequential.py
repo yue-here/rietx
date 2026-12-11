@@ -173,6 +173,8 @@ from .crystallography.twins import (
     merge_site_twins,
     numbering_moves,
     renumber_path,
+    restraint_images_moved,
+    restraint_images_moved_message,
     restraints_dropped_message,
 )
 from .history.events import EventStream, _attach_progress, as_event_stream
@@ -1006,6 +1008,38 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
+
+
+def _held_shift_over_esd(ref: Refinement, data: PatternData,
+                         moves: dict[str, str | None]
+                         ) -> dict[str, float | None] | None:
+    """Each held path's shift/esd were it freed, in the series numbering.
+
+    The writer of :attr:`SeriesEntry.held_shift_over_esd` (WP-2336): the
+    pattern's own :meth:`~rietx.refine.Refinement._held_shift_over_esd` at its
+    kept answer, renumbered as :func:`_held_values` renumbers.  The fit is
+    finished, so a probe the model refuses (a ``ValueError``, which a singular
+    solve's ``LinAlgError`` is) costs the pattern nothing: each held path in
+    the model then reads ``None``, unmeasured, and a warning names the
+    exception, as
+    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
+    catches the same class and says no interval was computed.  Anything else
+    is a defect and raises.
+    """
+    try:
+        shifts = ref._held_shift_over_esd(data)
+    except ValueError as exc:
+        holds = getattr(ref, "_user_holds", None) or set()
+        # the paths the measurement would have keyed: a held path absent
+        # from this model is left out either way
+        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        warnings.warn(
+            f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
+            f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
+        shifts = dict.fromkeys(present) if present else None
+    if shifts is None:
+        return None
+    return {renumber_path(path, moves) or path: v for path, v in shifts.items()}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -2043,6 +2077,7 @@ class SequentialRefinement:
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
             entry.held_values = _held_values(best_ref, moves)
+            entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
                 # only the *cold* rung breaks the chain — a staged refit from
@@ -2162,6 +2197,9 @@ class SequentialRefinement:
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry)
         if prepare is not None:
+            # the images are judged against the warm start, so a site the
+            # previous fit landed on a mirror is not blamed on the hook
+            warm = structure.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -2173,6 +2211,9 @@ class SequentialRefinement:
             try:
                 structure, dropped = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
+                moved = restraint_images_moved(warm, structure)
+                if moved:
+                    raise ValueError(restraint_images_moved_message(moved))
             except ValueError as exc:
                 raise ValueError(
                     f"pattern {index} ({label!r}), after prepare: {exc}") from None

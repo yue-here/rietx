@@ -126,6 +126,22 @@ GSAS-II 5.8.4 sources: the floor at `GSASIIstrMath.py:3980` (profile) and `:4309
 (`GSASIIpwd.py:811-832`) widens its low-angle side by 50·SH/L·|cos 2θ|; the zero branch and its
 stand-in derivative in `sources/powsubs/psvfcjo.for:139` and `:288-299`.
 
+## A one-sided tail on a constant-wavelength line
+
+Surveyed 2026-12-09 for WP-2351. The question is how a program draws the low-angle tail that a
+flat specimen's transparency or beam footprint adds to a monochromatic line, beyond the peak
+shift those effects also cause.
+
+| Program | One-sided tail on a CW line | The shift alone |
+|---|---|---|
+| rietx | none; FCJ axial asymmetry only | displacement (cosθ) and transparency (sin 2θ) shifts on `bragg_brentano` |
+| TOPAS | `exp_conv_const` and `circles_conv`, each with an extent written as an equation (Technical Reference, as WP-2351's Context records it; not re-read this session) | yes, by equation |
+| GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
+| FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
+
+Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+fundamental-parameters route. GSAS-II models only the shift that transparency causes.
+
 ## Reflections past the fitted range
 
 | Program | Margin |
@@ -726,6 +742,20 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## A GSAS-II time-of-flight `.instprm`'s width terms
+
+Measured 2026-12-08 for WP-2331 (issues #1979, #1067). The question: what d-law
+does GSAS-II give `X`, `Y`, `Z`, `beta-q` and `sig-q` on a time-of-flight bank?
+Its documentation names the keys and gives no law. GSAS-II 5.8.4 was run, never
+read: each key alone at two values on a simulated LaB6 bank, d from 0.91 to 2.94 Å,
+against GSAS-II's own reflection list (`docs/wp/2331-measure/`).
+
+| Program | What it does |
+|---|---|
+| rietx | Reads `Z`, `X`, `Y` as `gam0`, `gam1`, `gam2` and reports it with the shape difference below (`GSAS2_INSTPRM_LORENTZ_READ`; settled 2026-12-08, WP-2331). `beta-q` and `sig-q` are refused naming the measured law and the missing bank-profile term (`io/instrument_tof.py`, checked (source)) |
+| GSAS-II 5.8.4 | γ = Z + X·d + Y·d² in µs, exactly rietx's `gam0 + gam1·d + gam2·d²`; β gains beta-q/d²; σ² gains sig-q·d (γ to 8.6e-6 µs, GSAS-II's own residual size term; β and σ² to ≤ 2e-14 relative; checked (run)). Its function-3 profile and rietx's differ by up to 3.3e-3 of peak height where γ carries about 40 % of the width, at 0.27 Γ on the rising edge, with every width equal (checked (run)) |
+| FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
 ## A magCIF in a non-standard orientation
 
 Surveyed 2026-11-01 for WP-1918's decision on the 91 untabulated orientations, by a research
@@ -1034,6 +1064,55 @@ places only. TOPAS drops a Pawley fit's low-d intensities before using them for 
 solution. FullProf and RIETAN-FP build the range up from low angle as a way to converge, and
 end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
 useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
+
+### The background in a structure-free fit
+
+Surveyed 2026-12-10 for WP-2368, one agent each on TOPAS, GSAS-II and FullProf, on the other
+programs, and on the literature; the marked lines † were re-read by the lead. Where
+reflections are dense, free intensities can imitate the background, so a flexible background
+can fall at almost no cost in χ². The questions: what each program does to stop it, and
+what it tells the user.
+
+| Program | Background, and advice for a structure-free fit | What acts on the intensities | What the user is told |
+|---|---|---|---|
+| rietx | the caller's: Chebyshev, P-spline, or a held curve plus Chebyshev | bounded at 0; a ridge on reflections centred off the data only | per-coefficient esds; the GUI's Background tab draws the curve's esd band, penalty rows included (`gui/background.py`, WP-2129); `background.absorption` is `None` in Pawley. checked (source) |
+| TOPAS (Technical Reference) | Chebyshev `bkg`, the user types the terms. § 20.21 † says it "can sometimes misbehave during Pawley, Le Bail or deconvolution refinements" and offers penalties pinning `Bkg_at(x)` to values read off the plot, two or three usually enough | each `I` ≥ 1e-11. A wiki macro `I_Penalty` (Coelho, 2011, crediting Wright) adds a penalty in I² with `penalties_weighting_K1` 0.01, "a little arbitrary": anything that brings the high-angle background up to something reasonable. Off unless written; not in the Technical Reference | no esd of the curve and no warning found. The curve is off until ticked (inferred from the wiki). checked (manual) |
+| GSAS-II 5.8.4 | `chebyschev-1`, 3 terms, refined (`GSASIIdataGUI.py:2207` †); fixed points and an arPLS auto background on request | `Pawley neg wt` adds wt·I² for I < 0 only (`GSASIIstrMath.py:884-891` †), 0 by default; no bound | no esd of the curve found. Names highly correlated and dropped variables after a singular matrix. Draws the background by default. checked (source) |
+| FullProf | polynomial, interpolated points, splines or a file. No Pawley. For any poor background, better to fix it by interpolation between user points (PDF p.14 †, Rietveld advice) | a Le Bail intensity is floored at 1e-6 of the largest since June 2024 (News 2024) | no esd of the curve found; the correlation matrix on request. checked (manual) |
+| RIETAN-FP 3.12 | Legendre, up to 12 terms, or a file. The hybrid step first fixes a background from picked points (§ 11.2) | `WNEG`, a penalty on negative intensities only, in a step whose background is already fixed (PDF pp.96-97) | none found. checked (manual) |
+| BGMN / Profex | Lagrange polynomial, order set from the angular range (`RU`) or a measured blank (`UNT`) | none found | the curve is plotted; no esd of it found. checked (manual, 2009 text) |
+| MAUD 3.07 | polynomial, 3 coefficients on a new dataset | bounds 0 to 1e9 | background curve off by default (`PlotDataFile.java:77`). checked (source) |
+| EasyDiffraction 0.21.1 | no structure-free mode | n/a | n/a. checked (source) |
+| DASH (source, 2026-11-23) | an estimate (Brückner 2000) is subtracted first. The Pawley fit then refines 2 Chebyshev terms, or 10 if nothing was subtracted (`Pawley.f90:76-86` †) | near reflections merged or slack-linked; no size penalty or positivity found | none found. checked (source) |
+| EXPO2014 | automatic degree, at most 10; `SMOO` holds a Brückner background | not found | not found. checked (manual) |
+| GSAS-I / EXPGUI | Toby's Le Bail slides: refining the background is a problem where peaks group; fit a polynomial to fixed points, then fix it | not found | not found. checked (manual) |
+| Jana2006 | Legendre; a cookbook Le Bail fit uses 60 manual points plus 30 refined terms | not found (its manual needs a login) | not found |
+
+**Wright (2004)**, *Z. Kristallogr.* 219, 791 † (checked (paper)). P.794 describes the failure
+and its cause, the hard limit at zero plus noise, and adds a term in ΣI² whose weight the user
+gives in units of χ²_R. P.796, Fig. 4: on myoglobin, with twice as many peaks as points, the
+weight was shown from 0.001 to 0.5 and changes the high-angle background drastically. P.795: the
+program writes out the weight matrix *without* that term, and p.796 says that results carrying
+the background's correlations do not suffer from a poor weight. P.798 gives no rule for it.
+P.793 advises a linear background function, with its parameters propagated, and p.796 taking cell
+and peak shape from low-angle data. No later paper
+using the penalty was found.
+
+**Other fields.** A band on one smooth component with the others marginalised is ordinary in
+additive models (Gu & Wahba 1993, pp.98-99, checked (paper)). Its coverage holds on average
+over the curve and not at each point. A penalised smoother's band also carries the penalty's
+assumption. A second step that holds a first step's estimate understates its errors (Murphy &
+Topel 1985, checked (abstract)). Smoothing weights are mostly chosen by REML (recall), which
+WP-2339 records reading profile misfit as background.
+
+**What practice adds up to.** The common defence is to fix the background or to leave it very
+little freedom: a subtracted or held estimate with a low-order remainder (DASH, EXPO, RIETAN-FP's
+hybrid step, the GSAS slides). Penalising the size of the intensities is Wright's, and a TOPAS
+user's macro. No program does it by default and no source gives a rule for the weight. Apart from
+rietx's GUI, no program surveyed reports the uncertainty of the background curve or warns that it has fallen.
+
+Not determined: Sivia & David (1994), David & Sivia (2001) and Margiolaki & Wright (2008) are
+not held. None of the programs was run.
 
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
@@ -1669,6 +1748,34 @@ TOPAS's own examples are `If(L==0, a Tan(Th) + 0.2, b Tan(Th))` on `gauss_fwhm`,
 Stinton & Evans (2007) use both shapes: a second-order 2θ calibration polynomial on the whole pattern (§§ 4.1, 4.2) and two terms of extra broadening on 0kl reflections (§ 4.3). They also give each phase its own TCHZ terms, shared across patterns. Their first example fits a sample holder by Pawley beside two Rietveld phases, and their second refines one temperature offset per data set through every phase's cell equation (checked (manual)).
 
 Of the Durham tutorials, ZrP₂O₇ writes a two-coefficient curve in `Xo` on `th2_offset`, and ZrMo₂O₈ writes a tanθ width scaled by `spherical_harmonics_hkl` with fixed coefficients. WO₃'s two lines need neither: one is an overall B and one a sample height. Incidence over a larger set is not measured, since the private archive was not on the machine that ran this, and since 2026-11-04 it decides nothing here.
+
+## A table a peak equation reads
+
+Surveyed 2026-12-09 for WP-2155, on a factor another program computes on a grid, such as a
+line shift on an area-detector pattern, and how a peak calculation reads it. The questions were
+where the table is stored, how it is interpolated, and whether an equation can call it at an
+argument of its own. The lead read GSAS-II's source. The rest is the WP-1512 survey above
+(§ A curve computed by another program) and recall, marked as such.
+
+| Program | Where the table lives | How it is read | Callable in an equation | Status |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | a time-of-flight `.instprm` may carry `pdabc`, a table of d against α, β and σ, read as one string (`GSASIIfiles.py:174`, `makePdabcDict`) | `np.interp` in d, so linear with the end values held, in place of the α, β and σ equations when present (`GSASIIpwd.py:1798-1814`) | no: the table replaces three built-in terms | checked (source) |
+| TOPAS | `user_y NAME file` loads a tabulated curve (Technical Reference v5 §7.10) | a function of X, mapped onto its own axis by `fo_transform_X` | in any equation that is a function of X; whether one can be read at another argument inside a peak term was not established | checked (manual) for `user_y`, the rest not checked |
+| FullProf | an instrumental resolution file named in the `.pcr` (`IRESO` in EdPCR's geometry dialog) | interpolated per reflection (recall) | no: a fixed input to the width | recall |
+| BGMN | the instrument's profile is computed by its geometry ray-tracing step and stored as a file the refinement reads | tabulated over 2θ (recall) | no | recall |
+| RIETAN-FP, MAUD, EasyDiffraction | | | | not checked |
+
+What they agree on.
+
+- **Storage.** The two programs read here store an instrument's table with the instrument's
+  other parameters, as GSAS-II's `.instprm` does, or as a file the instrument names, as
+  FullProf's does. None hashes or versions it apart from that file.
+- **Interpolation.** GSAS-II's is linear with the end values held, which is `np.interp`'s
+  definition. No program read here uses a spline for such a table.
+- **An equation calling a table.** TOPAS's `user_y` is the nearest. Every other table found
+  replaces a built-in term and is not called from a user equation. So a peak equation calling a
+  table at an argument the user writes, as `G(two_theta + shift)`, departs from what was found,
+  and the request that asked for it (WP-2155) is the reason.
 
 ## The window layout of a GUI
 
@@ -2740,6 +2847,37 @@ Custom entries are easy. GSAS-II takes a Python file with a cell. pyFAI takes a 
 No program checked corrects a certified cell for temperature. GSAS-II writes the temperature into the key text. pyFAI has an equation-of-state field only for high-pressure materials.
 
 No program checked marks an entry as a line-position or a line-profile standard, and none records the certificate edition in a result beyond a name string.
+
+## Calibrating λ, zero and the resolution on a synchrotron standard
+
+Surveyed 2026-12-09 for WP-2358. The question: how an established program or beamline calibrates a synchrotron (or monochromated constant-wavelength) powder diffractometer on a line-position standard such as SRM 640c Si or SRM 660a LaB6. For each: what it frees together, in what order, whether the standard's cell is held at its certified value, which standard serves λ and which the resolution, whether λ and zero (or displacement) are noted as correlated, and who decides that λ is refinable. Sources read: GSAS-II 5.8.4 source (`GSASIIpwd.py`, `GSASIIpwdGUI.py`, `defaultIparms.py`) and its bundled help page `help/powderinst.html`, with the CW and TOF calibration tutorials on the GSAS-II tutorial site; the TOPAS 9 Technical Reference text and the 11-BM TOPAS LaB6 input printed on the 11-BM wiki; the FullProf 8.x manual with its shipped `IRF_Files/`; the RIETAN-FP 3.12 manual; the 11-BM web pages (data formats, calibration sample, standards data); the NIST SRM 660c certification paper; Fitch (2004, open access at NIST); Thompson, Cox & Hastings (1987, from the local corpus). Not held: Wang et al. 2008, Lee et al. 2008, Thompson et al. 2009 (Diamond I11), Wallwork et al. 2007 (record in Zotero, no file). Not checked: BGMN, MAUD, a GSAS-II synchrotron calibration tutorial (none found), I11 and ESRF calibration procedures.
+
+| Program | What a calibration frees together | The standard's cell | Which standard serves λ, which the resolution | λ against zero or displacement | Who decides λ is refinable |
+|---|---|---|---|---|---|
+| rietx (today) | `lab_calibrate` frees, stage by stage: scale and background; zero and sample displacement; W; U, V, X, Y; emission-line weights and S/L; Biso. It never frees λ. The capillary offsets stay fixed unless a goniometer radius is declared and a plan frees them (checked (source), `strategy/staged.py`, `schemas/instrument.py`) | Never freed by the preset; a free λ beside a free cell is refused (checked (source), `ParameterTable.check_wavelength_against_cell`) | One plan for both jobs, with every Lorentzian width given to the instrument (checked (source)) | `HIGH_CORRELATION` and `FLAT_DIRECTION` report a pair the data cannot separate (checked (source)) | The user's plan. No preset frees λ (checked (source)) |
+| GSAS-II 5.8.4 | Calibrate fits peak positions first: Lam, Zero and Shift (Bragg-Brentano) or DisplaceX/Y (Debye-Scherrer), each only if its flag is on. Then Gaussian U, V, W alone. Alpha and beta only for types A and B. X, Y and SH/L are not in this routine (checked (source), `GSASIIpwd.py:2279-2330, 2557-2600`) | Fixed. Peaks are indexed against the standard's cell and the d-spacings are held (checked (source), `:2235-2240`). The CW tutorial starts with the certified a = 4.15689 Å (SRM 660b) and later refines the lattice, saying this "should not be needed for a standard" (checked (web page)) | The help page says to fit the instrument terms "only to calibration materials" and not to refit them on samples (checked (manual), `help/powderinst.html:1605`). The tutorial uses LaB6 for the profile. No λ standard is named (checked (web page)) | A warning in the help only: "combining refinement of Lam (wavelength) and lattice parameter" may be unstable (checked (manual), `powderinst.html:1647`). `DoCalibInst` has no check (checked (source)). The Lam and Shift derivatives are different functions of 2θ, so the pair is separable on a wide range (inferred) | The user's flag. A single `Lam` gets a Refine box. A Kα1/Kα2 pair (`Lam1`, `Lam2`) has none. Every flag is False on load (checked (source), `GSASIIpwdGUI.py:2980-3009`, `GSASIIstrIO.py:3851`) |
+| TOPAS 9 | No calibration routine. The user writes an INP. `lo` is an equation, so `@` makes it refinable. `calculate_Lam` refits the reference wavelength to the peak of the emission profile (checked (manual), `lam` keyword, § 6) | The user's choice. The only calibration INP found, 11-BM's LaB6 fit, holds `cell_a` and `cell_volume` without `@` (checked (web page)) | Not stated in the manual. 11-BM's example fits LaB6 for the profile (checked (web page)) | Not discussed in the manual (not found: `Zero_Error`, `Specimen_Displacement` are listed in § 22.1.7 with no caveat) | The user. The 11-BM LaB6 INP holds `lo 0.413850` and refines `Zero_Error(@)`, `Strain_L/G`, `CS_L/G`, `beq`, scale; the page calls the file outdated (checked (web page)) |
+| FullProf | Zero, Sycos (displacement), Sysin (transparency), Lambda, each with its own codeword on one line; U, V, W, X, Y, Z; asymmetry. No sequence is prescribed (checked (manual), p. 83 of the PDF) | "Cell parameters should be fixed if wavelength is to be refined" (checked (manual), p. 83) | The manual says to refine "a standard pattern with no sample broadening" first and keep the result in a resolution file (checked (manual), p. 15). `readme_irf.inf` repeats this. Shipped IRFs for ID31, SNBL and SLS carry LaB6 profiles and the λ they were measured at (checked (shipped files)) | Cell versus λ only, as above. Zero against Sycos is not discussed (not found) | The user's codeword. "Only a single wavelength can be refined" (checked (manual), p. 83) |
+| RIETAN-FP 3.12 | Peak-shift terms t0 to t3 refined with the standard's lattice fixed at its certified value. In a sample refinement only t0 is refined (checked (manual), § 3.11.3, p. 41) | Fixed at the certified value (checked (manual), p. 41) | Si SRM 640 or LaB6 SRM 660 serve as the instrument standard for profile terms (checked (manual), § 13.4.1, p. 111) | "t0 to t3 and lattice parameters are highly correlated"; refine them "very carefully, e.g., by mixing standard reference materials such as Si" (checked (manual), p. 41) | Wavelength refinement: not found |
+| APS 11-BM | The beamline, not the user, calibrates. A Rietveld refinement "performed regularly" on an Si (SRM 640c) and Al2O3 (SRM 676) mix gives, per detector, offset, sensitivity and λ; the Si lattice constant sets λ (checked (web page)). The merged pattern has a zero offset of exactly 0° and one λ in the header (checked (web page)) | Si held at its certificate value (a = 5.431230 Å after the 2013 revision of 640d, per the wiki's calibration-sample page, which names 640d where the data page names 640c) (checked (web page)) | Si/Al2O3 for λ and zero. LaB6 660a (and NAC, Na2Ca3Al2F14) for the profile. The wiki says 676a is "*not* the primary SRM for lattice and peak profile analysis" (checked (web page)) | Not discussed. The beamline removes the pair by fixing both before the user sees the data (inferred) | The beamline. A user holds λ and zero and refines the profile. The shipped GSAS-II set is Lam 0.413263, Zero 0, U 1.163, V -0.126, W 0.063, X 0, Y 0, SH/L 0.002 (checked (source), `defaultIparms.py:39-45`) |
+| ESRF BM16/ID31 and Diamond I11 | The procedure is not stated in the sources reached. Fitch (2004) says peak positions are "accurate and reproducible to a few tenths of a millidegree" and uses Na2Ca3Al2F14 for the FWHM (checked (paper)). The I11 abstract names Si, quartz and LaB6 as the standards (checked (web page)) | Not found | LaB6 for the profile (ID31 IRF headers) (checked (shipped files)). λ: not found | Not found | Not found |
+| BGMN, MAUD | not checked | not checked | not checked | not checked | not checked |
+
+### Practice adds up to
+
+Calibration is a separate run on a standard, and its output is a set of values the sample run then holds. GSAS-II says so in its help, FullProf in its IRF note, RIETAN-FP in § 3.11.3, and 11-BM does it for the user. Thompson, Cox & Hastings (1987, p. 2) did the same by hand: λ = 1.4885 Å came from a Ni standard just before the run.
+
+The standard's cell is held at its certified value in every procedure found. Two programs say why. FullProf says to fix the cell when λ is refined (PDF p. 83). RIETAN-FP says the shift terms and the lattice are "highly correlated" (PDF p. 41). The GSAS-II CW tutorial frees the lattice late and notes it should not be needed.
+
+Programs leave λ to the user's flag. GSAS-II, TOPAS and FullProf do not decide from the radiation type whether λ is refinable. The one place the type matters is GSAS-II's Kα pair, which has no Lam flag. No program found frees λ on its own for a synchrotron.
+
+The beamline route removes the question. 11-BM fixes λ and zero in the merged data (zero offset 0°, one λ in the header) from a Si/Al2O3 refinement, and the user refines the profile. Wavelength drift is real at this level: 11-BM quotes about 0.003 % between detectors, and Thompson et al. saw 0.0005 Å over one storage-ring fill (1987, pp. 3-4). They absorbed it with small zero-point steps.
+
+λ and zero are not warned against each other by any source found. The warnings are about λ with the cell, and shift terms with the cell. For a standard with the cell held, that leaves λ, zero and displacement or capillary offset as three terms that all move peaks, with different 2θ dependences: zero constant, displacement as cosθ (GSAS-II) or cos 2θ and sin 2θ (FullProf Sycos, Sysin), λ as tanθ (inferred from `GSASIIpwd.py:2443-2447`).
+
+The resolution is fitted second and fixed after. GSAS-II fits positions, then U, V, W (X, Y and SH/L are outside its Calibrate). The NIST SRM 660c certification fits instrument terms in a global fit, fixes them, then fits the certified lattice (checked (paper)). In both, the cell stays at its certified value while the instrument terms are fitted.
+
+Line-position and line-profile standards are one family in NIST's own words: SRM 660c is "used primarily for calibrating powder diffractometers with respect to line position and line shape". Si and LaB6 are both used for λ and for the profile. 11-BM splits the jobs: Si/Al2O3 for λ, LaB6 and NAC for the profile.
 
 ## Sources
 

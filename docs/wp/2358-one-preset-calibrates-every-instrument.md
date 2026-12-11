@@ -1,6 +1,6 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — survey and design measurements landed (PR #2146); R3, R4 and the LaB6 gate wait on the maintainer, the build on them, WP-2012's tie and WP-2341
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
 Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 wait on the maintainer, after measurements this WP makes first
@@ -50,7 +50,7 @@ follow:
   where λ is a physical constant.
 - A free λ beside a held cell is admissible in a single-pattern fit since
   commit `f8e213e38` (`ParameterTable.check_wavelength_against_cell`,
-  `params/vector.py:3589`). WP-1134 gave it the `WAVELENGTH_CALIBRATION`
+  `params/vector.py:3615` at `a8988d7b0`). WP-1134 gave it the `WAVELENGTH_CALIBRATION`
   record. `save_instrument_profile` stores the source, so a refined λ travels
   with the profile.
 - `tests/test_acceptance_si640c.py` already calibrates λ on real synchrotron
@@ -113,8 +113,14 @@ families below before the preset is written.
 3. *The standard's own broadening.* `lab_calibrate` gives every width to the
    instrument, which is right for a line-profile standard (SRM 660 series).
    The acceptance plan frees Si's own `lor_size` and `lor_strain`, because
-   SRM 640c is a line-position standard with real broadening. At synchrotron
-   resolution the standard's share is larger than on a lab instrument. The
+   SRM 640c is a line-position standard with real broadening. *Corrected
+   2026-12-09:* the SRM 660 series is not free of broadening. 660c's
+   certificate gives a domain size of about 0.8 µm (information value). On
+   the lab 660c pattern, holding that size during calibration lowers the
+   instrument's X from 0.0280° to 0.0183° (WP-2232). Giving it all to the
+   instrument makes a 1000 Å sample read 14 % too large. A third option is
+   to hold the standard's stated size while the instrument is fitted.
+   At synchrotron resolution the standard's share is larger than on a lab instrument. The
    bundled 11-BM `.prm` files give every width to the instrument from an
    SRM 660a fit (`tests/data/11bm_gsas.prm`, `11bm_lab6_gsas.prm`), so the
    beamline follows `lab_calibrate`'s convention.
@@ -245,6 +251,11 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
   `lab_sample_refine` takes a new name are names on the main user
   surface. Bring them together, after the calibrant survey, with each
   entry's fields.
+- **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
+  maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
+  height is declared, a declared one held. The build waits on WP-2012's tie channel.
+- **The LaB6 acceptance gate (open).** Brought 2026-12-09 with the measurements; see the
+  handover entry.
 
 ## Non-goals
 
@@ -260,17 +271,18 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
 
 ## Tasks
 
-- [ ] Practice survey: how TOPAS, FullProf and GSAS-II calibrate λ, zero and
+- [x] Practice survey: how TOPAS, FullProf and GSAS-II calibrate λ, zero and
       the resolution on a synchrotron standard; which parameters each frees
       together; which standard serves λ and which the resolution. Add 11-BM's
       and one other beamline's published procedure. Save it to
-      `docs/practice.md` under its own heading.
+      `docs/practice.md` under its own heading. Done 2026-12-09:
+      § Calibrating λ, zero and the resolution on a synchrotron standard.
 - [x] Calibrant survey (2026-12-09, at filing): `docs/practice.md`
       § Named calibration standards, and a user's own.
-- [ ] Measure design points 1-3 on both families. Record ρ, esds and λ
-      against each reference in this file's handover.
-- [ ] Bring R3 (how λ is known to be a constant) and R4 (the names) with
-      those numbers and the survey.
+- [x] Measure design points 1-3 on both families. Record ρ, esds and λ
+      against each reference in this file's handover. Done 2026-12-09 (2nd session).
+- [x] Bring R3 (how λ is known to be a constant) and R4 (the names) with
+      those numbers and the survey. Briefed 2026-12-09 (2nd session); rulings pending.
 - [ ] The calibrant library: entries for the NIST SRMs a user is likeliest to
       hold (the 640, 660, 674 and 676 series), each with its certified cell,
       temperature, uncertainty, certificate and certified uses (line
@@ -339,6 +351,270 @@ npm --prefix gui test   # the GUI mentions the plan
   calibration frees).
 
 ## Handover log
+
+### 2026-12-09 (2nd session) — the survey and the three design measurements; R3 and R4 brought
+
+We now know what a synchrotron calibration on these two 11-BM scans can and cannot
+pin down. Refining λ beside the certified cell works on both, with λ determined to
+1-6 ppm. Which value it lands on depends more on the low-angle asymmetry model than on
+anything else: the choices in practice move λ by 26 ppm on LaB6 and 40 ppm on Si. The
+capillary offsets cannot be freed beside λ, since λ's esd grows 10 to 80 times and the
+diagnostics fire. Silicon SRM 640c carries about six times the tan θ Lorentzian width of
+LaB6 660a on the same beamline, so a line-position standard would hand its own strain to
+the instrument under today's convention. Nothing of the preset is built yet: its λ
+decision, its names and its library wait on R3 and R4, briefed below. PR #2146.
+
+**Done.**
+- Practice survey: `docs/practice.md` § Calibrating λ, zero and the resolution on a
+  synchrotron standard (GSAS-II 5.8.4 source, TOPAS 9 reference, FullProf and RIETAN-FP
+  manuals, the 11-BM pages, a rietx row). The papers by Wang 2008, Lee 2008, Thompson 2009
+  (Diamond I11) and Wallwork 2007 are not in the corpus. The ESRF and I11 procedures are
+  therefore "not found". Its findings that bear on R3: no program decides from the
+  radiation whether λ refines; GSAS-II gives a Kα doublet no λ flag at all and a single λ a
+  flag that is off on load (`GSASIIpwdGUI.py:2980-3009`); 11-BM calibrates λ and zero
+  itself on a Si + Al2O3 mix and serves the profile from LaB6 660a.
+- Design points 1-3, measured on both families (below). Tasks 3 and 4 ticked.
+
+**Measured** (worktree venv `[dev]`, darwin/arm64, CPython 3.12.10, compiled tier on; the
+scripts and per-fit JSON are scratch, `~/.cache/ghostshift/rietx/wp-2358/`). Each fit is
+`lab_calibrate`'s stages with λ added to its zero stage, unless the row says otherwise.
+Models: the acceptance files' own `_structure()` and `_instrument()`, dispersion off,
+Si 2-50° with a P-spline background, LaB6 2-60° with Chebyshev 8 and the cell set to the
+SRM 660a certificate 4.1569162 Å. λ is in ppm against the scan's own λ (the Si header
+0.412359 Å, the LaB6 `.prm` 0.4131280 Å), with its esd. Obs/calc/diff PNGs:
+`tests/output/wp2358/`.
+
+| fit | Si λ (ppm) | Si Rwp | LaB6 λ (ppm) | LaB6 Rwp |
+|---|---|---|---|---|
+| `lab_calibrate`, λ held | held | 0.0830 | held | 0.0820 |
+| + λ, S/L free, H/L at 0 | +18.7(5.8) | 0.0814 | −10.0(1.3) | 0.0812 |
+| + λ, S/L = H/L tied | +30.4(4.7) | 0.0823 | −7.1(1.1) | 0.0814 |
+| + λ, no axial term | +58.5(3.2) | 0.0866 | +16.0(0.8) | 0.0881 |
+| ≥ 8° only, S/L free | +11.8(2.2) | 0.0714 | −4.6(1.4) | 0.0774 |
+| ≥ 8° only, tied | +21.7(1.7) | 0.0716 | −7.2(1.3) | 0.0772 |
+| ≥ 8° only, no axial term | +41.0(0.9) | 0.0724 | +9.3(0.7) | 0.0786 |
+| + λ + along-beam offset | −197(101) | 0.0807 | +69(12) | 0.0806 |
+| + λ + both offsets | −652(454) | 0.0806 | +66(60) | 0.0806 |
+
+The references: on Si, the header (0) and XND 1.42 with its A_T2 asymmetry (+41.4(0.9)).
+On LaB6, the `.prm` (0) and the filing's prediction of +16 from the cell arithmetic. The
+prediction holds exactly, but only for the fit with no axial term (+16.0). With FCJ the
+LaB6 λ lands 7 to 10 ppm below the `.prm`. So the Acceptance line "λ inside the envelope of
+its references" holds on Si for either FCJ form and fails on LaB6 for both.
+
+- *Design point 1, the capillary offsets.* With the along-beam offset free, ρ(λ, offset) is
+  +0.998 (Si) and +0.995 (LaB6), and `HIGH_CORRELATION` fires. With both, ρ(zero,
+  across-beam offset) is −0.9998 and `FLAT_DIRECTION` fires. λ's esd grows from 5.8 to 101
+  ppm on Si and from 1.3 to 12 ppm on LaB6. ρ(λ, zero) without offsets is −0.92 to −0.95.
+  The radius declared was 1000 mm; ρ and λ do not depend on it.
+- *Design point 2, the axial ratios.* Tying S/L = H/L instead of holding H/L at 0 moves λ by
+  +11.7 ppm on Si and +2.9 ppm on LaB6. Dropping the axial term moves it +40 and +26 ppm
+  further. ρ(zero, S/L) is +0.91 to +0.95 in every fit. GSAS-II's single SH/L is the tie:
+  `pypowder.for:146` passes SH/L/2 as both S/L and H/L. `lab_calibrate`'s docstring says
+  H/L held at 0 is "close to GSAS-II's single SH/L"; the source says otherwise.
+- *Design point 3, the standard's own broadening.* Giving the Lorentzian to the standard
+  (Si `lor_size`, `lor_strain`; instrument X, Y at 0) reproduces the instrument-owned fit to
+  the last printed digit, on both families. The data cannot say who owns it. The widths:
+  Si X 0.00234(16)°, Y 0.0147(12)°; LaB6 X 0.00249(4)°, Y 0.00225(26)°. Si's tan θ term is
+  6.5 times LaB6's. NIST's information value for SRM 640c's own strain is 0.0086(6)° tan θ,
+  so most of the difference is the standard. Handed to the instrument, about 0.012° tan θ
+  (a microstrain near 5 × 10⁻⁵) would be subtracted from every sample fitted later.
+- *The likeliest misuse, the cell free with λ held.* It is the exact mirror of the λ fit:
+  a −18.7(5.8) ppm against the Si certificate, +10.0(1.3) on LaB6, zero unchanged.
+  ρ(a, zero) is +0.95 and +0.94, below the 0.98 guard. The fit is well determined.
+- Fit times on a machine shared with three other runners: 9 to 140 s per fit.
+
+**Gotchas.**
+- `RESOLUTION_UNCONSTRAINED` fires on every Si fit that gives the Lorentzian to the
+  instrument and stays silent when the same fit gives it to the standard, with identical
+  U, V, W. The code reads which owner holds the width. Not chased here.
+- `test_acceptance_si640c.py`'s plan (tied, Si's own Lorentzian, no instrument X, Y)
+  lands +30.4 ppm. The tied row above reproduces it, so the instrument-or-standard choice
+  does not move λ.
+
+**Settled by Claude.** A blind `decision-check` agent, given the evidence without the
+pick, chose the same for 1, 2 and 4 and called each a clear call. It was not shown the
+ruling on #1910 and sent the axial question to the maintainer; item 3 rests on that
+ruling.
+1. The preset never frees the capillary offsets beside λ. Grounds: the measurement above,
+   and practice (McCusker et al. 1999 § 5: an analyser removes displacement error; 11-BM
+   merges with zero at exactly 0°; GSAS-II's flags are off on load). Alternative: free the
+   along-beam offset when a radius is declared.
+2. A hand plan that frees the standard's cell with λ held gets no refusal and no warning.
+   Grounds: the measurement (well determined, and the mirror of the λ fit), and practice
+   (refining a standard's cell against a known λ is how a calibration is checked). The
+   blind check added a third ground: the same fit is `lab_sample_refine`'s cell stage, so
+   a refusal or a warning would fire on every sample refinement. Alternative: warn that λ
+   was left uncalibrated.
+3. The preset ties S/L = H/L where no slit height is declared, and holds a declared one.
+   Grounds: the maintainer's 2026-11-30 ruling on #1910 (WP-2012's Priority line), which
+   covers an analyser instrument because it declares no height. Building the tie in a plan
+   is WP-2012's open task; this preset waits on it. Alternative: hold H/L at 0 as
+   `lab_calibrate` does today.
+4. Nothing of the preset, the library, the deprecation or the renames was built. A preset
+   without the λ decision would repeat the defect this WP exists for, under a name that
+   promises every instrument. Alternative: ship a λ-less `instrument_calibrate` now.
+
+**R3. How the preset knows λ is a constant, and where it reads that.**
+
+**The decision.** How `instrument_calibrate` tells a λ that is a physical constant (an
+anode's emission line) from one a monochromator sets, and at which point in a fit it reads
+the answer. Sent to you because the WP reserves it, and because one option is a
+stored-format change.
+
+**Why it matters.** The preset must refine λ on a synchrotron and hold it on a lab tube.
+Held on a synchrotron, λ's calibration error passes unchanged into every cell refined
+later against the saved profile. On the Si scan that error is 19 to 58 ppm depending on
+the asymmetry model (above), and this header already carries the beamline's own
+calibration. Freed on a lab tube, λ absorbs the goniometer's position errors and the saved
+profile carries a wrong constant. Today `Source` records the lines and nothing about where
+they came from, so a plan cannot tell the two apart. Importance: moderate (a silent cell
+error of tens of ppm, on every sample calibrated this way).
+
+**Aim.** Your 2026-12-09 aim for this WP: one preset that calibrates correctly in few
+calls, with the radiation read from the instrument and stated once.
+
+**Options for the fact.**
+- *(a) A field on `Source`* naming where λ came from, written by each constructor and
+  reader. `Instrument.bragg_brentano(radiation="CuKa")` writes "anode",
+  `Instrument.debye_scherrer(wavelength=…)` writes "monochromator", a hand-built `Source`
+  without it is refused by name. Cost: a stored-format change (project files, saved
+  instrument profiles and history nodes carry `Source`). Old files read; an older rietx
+  refuses a new file. The readers cannot fill it from the file: 11-BM's `.prm` says
+  `HTYPE PXCR`, the same as a lab file, so a reader would need option (b)'s rule anyway.
+  Undoable with a migration.
+- *(b) Read it off the lines.* Two lines (a Kα doublet) mean an anode, as GSAS-II has it. One
+  line within about 100 ppm of a tabulated anode line (Cr to Ag Kα1) means an anode. Any
+  other single line means a monochromator. Neutron CW sources say so by their kind already.
+  No stored change. Measured: it classifies every instrument file in `tests/data` the
+  readers open (four 11-BM files, each 26 % from the nearest anode line; two neutron).
+  Its failure is a hand-typed λ. Rounded values pass (1.5406 Å is 4.6 ppm from Cu Kα1,
+  0.7093 Å is −24 ppm). A Kα *average* typed as one line (1.5418 Å, +784 ppm; 0.7107 Å,
+  +1950 ppm) reads as a monochromator and λ would be freed. That instrument is already
+  mis-modelled, since one line stands for a doublet. A synchrotron tuned onto an anode line
+  would read as an anode; how often that happens is not measured.
+- *(c) Both*: the field, filled by (b)'s rule where a reader or a user does not state it.
+  (a)'s cost plus (b)'s failure cases for every file.
+- *(d) Do nothing*: hold λ always and add a code saying it was held. The silent case
+  becomes loud, but a synchrotron user still writes their own plan.
+
+Dropped: a radiation argument on the preset (your R2 rules it out).
+
+**Options for the seam.** A plan is a static list today, and `resolve_plan(plan, mode)`
+turns a preset name into it at twelve call sites without seeing the instrument (`refine`
+twice, `sequential`, `joint` twice, `project`, `report`, the GUI's session three times and
+text document once, indexing's extinction screen).
+- *(i)* `resolve_plan` takes the instrument and every caller passes it. A plan built by
+  calling `RefinementPlan.instrument_calibrate()` directly would need the instrument as an
+  argument too. No stored change; twelve edits.
+- *(ii)* The preset always lists λ in its position stage, and a plan-level flag (a new
+  field on `RefinementPlan` and its stored mirror `PlanSpec`) tells the stage runner to drop
+  λ where the fact says it is a constant, and to record that. No caller changes; the GUI
+  preview shows the λ stage with its condition. A stored-format addition to plans.
+- *(iii)* Lock λ in the parameter table for every anode source. Rejected by your "changes
+  nothing else" limit: it would stop any hand plan that frees λ on a lab source today.
+
+**Practice.** No program decides from the radiation whether λ refines (survey above,
+checked in GSAS-II's source and the TOPAS, FullProf and RIETAN-FP manuals). GSAS-II comes
+closest: a Kα doublet structurally has no λ flag, and a single λ has a flag that starts off.
+Option (b)'s doublet rule is GSAS-II's practice. Its single-line rule and any automatic
+freeing go beyond practice, as your R2 ruling asks.
+
+**Recommendation.** (b) with seam (ii). A lean. The crux is whether a stored field earns
+its cost when no file format the readers open can fill it: (a) still needs (b)'s rule at
+every reader, so (b) alone is one rule applied in one place, and the fit records which way
+it went (`WAVELENGTH_CALIBRATION` when freed, a new code when held, naming the rule's
+reason). Between the seams, (ii) changes no caller and keeps the decision where the
+instrument is known. (i) loses on twelve edits and on the classmethod needing an argument.
+What would flip it: evidence that users often type a Kα average as one line, or that a
+beamline runs at an anode energy. Either favours (a), where the user states it.
+
+**R4. The calibrant names, and each entry's fields.**
+
+**The decision.** The names of the calibrant library's call, of a user's own calibrant, and
+whether `lab_sample_refine` is renamed. Sent to you because these are names on the main
+user surface and the field has no standard term.
+
+**Why it matters.** Today a user builds the standard by hand and holds its cell
+(`examples/guides/calibrate.py`). The library makes that one call, and its entries carry
+the certificate. A name an agent cannot guess costs it a search on every calibration. A
+rename later is cheap, since rietx's users are few and in direct contact. Importance: minor
+for the names. The entry's use class is moderate, because it decides design point 3.
+
+**Aim.** A thin interface for agents: a calibration in few calls, few skill tokens.
+
+**Options for the call** (each shown as the call a user writes):
+- `rx.calibrant("SRM 640c")` returns the standard as a `Structure` with its cell held;
+  `rx.calibrants()` lists the entries. pyFAI's shape (`get_calibrant`, a factory of names).
+- `rx.Structure.calibrant("SRM 640c")`, beside `Structure.from_cif`. Keeps the top level
+  small.
+- `rx.Calibrant.named("SRM 640c")` returning an entry object (`.structure()`,
+  `.certificate`, `.uses`), with `rx.Calibrant(cell=…, space_group=…, atoms=None)` as a
+  user's own. pyFAI's `Calibrant` class and GSAS-II's `UserCalibrants.py` hold both kinds in
+  one shape.
+
+**The user's own calibrant.** Your working name is "custom calibrant". The third option
+gives it the same type as a library entry. The first two would need a second call, for
+example `rx.calibrant(cell=…, space_group=…)` with keywords instead of a name.
+
+**Entry keys.** The certificate's own spelling, "SRM 640c", with no aliases (Rule 5).
+GSAS-II writes `'Si    SRM640c'`, pyFAI `Si_SRM640e`.
+
+**`lab_sample_refine`.** Keep it, or rename it to pair with `instrument_calibrate`
+(for example `sample_refine`). No program checked has a preset of this kind.
+
+**Each entry's fields**, with the values read from GSAS-II 5.8.4's `ImageCalibrants.py`
+(the certificates themselves checked only for 640c, 660a and 660c):
+
+| entry | material, group | a (Å) | expanded uncertainty | certified for |
+|---|---|---|---|---|
+| SRM 640c | Si, Fd-3m | 5.4311946 | 0.0000092 (checked) | line position (recall) |
+| SRM 640d / 640e / 640f | Si, Fd-3m | 5.43123 / 5.431179 / 5.431144 | not checked | line position (recall) |
+| SRM 660 / 660a / 660b / 660c | LaB6, Pm-3m | 4.15695 / 4.1569162 / 4.15689 / 4.156826 | 660a 0.0000097, 660c 0.000008 (checked) | line position and line shape (660c checked) |
+| SRM 674b | CeO2, Fm-3m | 5.411651 | not checked | quantitative analysis (recall) |
+| SRM 676a | Al2O3, R-3c | a 4.759091, c 12.991779 | not checked | quantitative analysis (recall) |
+
+Every NIST value is certified at 22.5 °C (checked for 660c, recalled for the rest). Fields:
+name, material, space group, cell, its uncertainty, temperature, certificate reference,
+certified uses, and atoms for a Rietveld fit. The certificates are public NIST PDFs; the
+build session fetches the five unchecked rows.
+
+**Design point 3 rides on the use class.** On a line-profile standard (the 660 series)
+the instrument takes every width, as `lab_calibrate` and 11-BM's `.prm` do. On a
+line-position-only standard (640, 674b, 676a) the measurement above says its own
+Lorentzian cannot be told from the instrument's. Practice keeps such a standard out of the
+profile: FullProf builds its resolution file from "a standard pattern with no sample
+broadening", and 11-BM calibrates λ on Si and the profile on LaB6. A lean: on a
+line-position standard the preset refines the standard's own Lorentzian, holds the
+instrument's X and Y at their declared values, and says the Lorentzian resolution was not
+calibrated. It changes what the new preset does on half the library, so it is yours.
+
+**A held cell needs WP-2341.** A hold lives on the `Refinement` today, so a `Structure`
+handed back by the library cannot carry it. WP-2341 is changing `vary` to refine, fixed or
+left to the plan; a cell marked fixed would survive any plan. The library waits on it, or
+on a `Refinement`-side helper.
+
+**Recommendation.** The third option, `rx.Calibrant.named("SRM 640c")` with
+`rx.Calibrant(cell=…, space_group=…)` for a user's own; keep `lab_sample_refine`. A lean.
+The crux: one type for both kinds of calibrant, as pyFAI and GSAS-II have it, against
+the smallest call. An agent learns one constructor for both, and the entry object carries
+the certificate and the use class where the preset can read them. The first option loses
+on needing two shapes for the two kinds. A value judgement on naming remains yours.
+
+**The acceptance gate on LaB6.**
+
+The Acceptance line says λ lands "inside the envelope of its references". On LaB6 the
+references are the `.prm` λ and a prediction that holds only for a fit without an axial
+term. Under the tied FCJ the preset lands at −7.1(1.1) ppm, 6 esd outside. A proposal for
+the build session: the LaB6 row checks λ against the `.prm` with a tolerance of 10 ppm,
+stated with the asymmetry convention, and records the no-axial-term fit beside it. Yours
+because it sets how close a calibrated λ must be.
+
+**Next.** (1) The maintainer rules R3, R4 and the LaB6 gate. (2) WP-2012's tie channel
+lands, or this WP builds it there. (3) WP-2341 lands, for the held cell. (4) Then the
+build: library, the user's own calibrant, the preset with the λ rule and its record, the
+deprecation, the renames, the guide, the validation rows and the tests, in the order of
+the Tasks list.
 
 - **2026-12-09** — created at the maintainer's request (synchrotron users
   need a calibration route). No open WP owns it: WP-2148 owns the wavelength

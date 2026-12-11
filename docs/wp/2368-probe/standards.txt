@@ -1,0 +1,42 @@
+srm660c        recipe chebyshev       Rwp  7.90  against Rietveld: end  -11.6% mean |.|   3.9%  kept esd end  3.17%  data-only end  0.73% max   3.06%  fit 0.29 s esd 4 ms
+srm660c        auto p-spline          Rwp  7.84  against Rietveld: end  -11.1% mean |.|   6.6%  kept esd end  4.62%  data-only end  2.07% max  12.39%  fit 0.48 s esd 9 ms
+srm660c        arpls + line           Rwp  7.93  against Rietveld: end  -13.3% mean |.|   6.3%
+srm660c        penalty 0.1, then held Rwp  7.90  against Rietveld: end  -11.7% mean |.|   3.8%
+srm660c        penalty 0.3, then held Rwp  7.90  against Rietveld: end  -11.7% mean |.|   3.7%
+srm660c        penalty 1.0, then held Rwp  7.91  against Rietveld: end  -11.7% mean |.|   4.0%
+corundum       recipe chebyshev       Rwp 13.65  against Rietveld: end  -14.4% mean |.|   3.0%  kept esd end 11.05%  data-only end  2.29% max   5.72%  fit 0.57 s esd 11 ms
+corundum       auto p-spline          Rwp 12.82  against Rietveld: end   -3.3% mean |.|   9.2%  kept esd end 10.53%  data-only end 20.50% max 269.98%  fit 1.03 s esd 20 ms
+corundum       arpls + line           Rwp 15.72  against Rietveld: end  +48.5% mean |.|  19.0%
+corundum       penalty 0.1, then held Rwp 13.65  against Rietveld: end  -14.2% mean |.|   3.1%
+corundum       penalty 0.3, then held Rwp 13.65  against Rietveld: end  -13.8% mean |.|   3.5%
+corundum       penalty 1.0, then held Rwp 13.68  against Rietveld: end  -11.9% mean |.|   5.2%
+zincite        recipe chebyshev       Rwp  9.88  against Rietveld: end   +1.6% mean |.|   0.8%  kept esd end  2.46%  data-only end  0.60% max   1.09%  fit 1.33 s esd 5 ms
+zincite        auto p-spline          Rwp  8.85  against Rietveld: end   +0.5% mean |.|   8.4%  kept esd end  2.41%  data-only end  1.66% max   3.85%  fit 0.64 s esd 13 ms
+zincite        arpls + line           Rwp  9.87  against Rietveld: end   +3.1% mean |.|   9.1%
+zincite        penalty 0.1, then held Rwp  9.88  against Rietveld: end   +1.6% mean |.|   0.8%
+zincite        penalty 0.3, then held Rwp  9.88  against Rietveld: end   +1.6% mean |.|   0.8%
+zincite        penalty 1.0, then held Rwp  9.88  against Rietveld: end   +1.7% mean |.|   1.0%
+fluorite       recipe chebyshev       Rwp 17.50  against Rietveld: end   +1.1% mean |.|   0.4%  kept esd end  5.79%  data-only end  1.21% max   2.79%  fit 0.24 s esd 3 ms
+fluorite       auto p-spline          Rwp 15.50  against Rietveld: end   -0.9% mean |.|  13.9%  kept esd end  3.32%  data-only end  2.91% max  10.77%  fit 0.45 s esd 12 ms
+fluorite       arpls + line           Rwp 19.48  against Rietveld: end   +5.7% mean |.|  14.4%
+fluorite       penalty 0.1, then held Rwp 17.50  against Rietveld: end   +1.1% mean |.|   0.4%
+fluorite       penalty 0.3, then held Rwp 17.50  against Rietveld: end   +1.1% mean |.|   0.5%
+fluorite       penalty 1.0, then held Rwp 17.51  against Rietveld: end   +1.4% mean |.|   1.5%
+fap            recipe chebyshev       Rwp  8.13  against Rietveld: end   +0.5% mean |.|   2.8%  kept esd end  5.67%  data-only end  2.15% max   4.76%  fit 0.94 s esd 39 ms
+fap            auto p-spline          Rwp  7.81  against Rietveld: end   +5.2% mean |.|   5.9%  kept esd end  6.19%  data-only end 12.66% max 114.15%  fit 1.02 s esd 44 ms
+fap            arpls + line           Rwp 14.41  against Rietveld: end  +19.6% mean |.|  23.5%
+fap            penalty 0.1, then held Rwp  8.13  against Rietveld: end   +0.5% mean |.|   2.8%
+fap            penalty 0.3, then held Rwp  8.13  against Rietveld: end   +0.5% mean |.|   2.7%
+fap            penalty 1.0, then held Rwp  8.14  against Rietveld: end   +0.5% mean |.|   2.7%
+nac            recipe chebyshev       Rwp  7.52  against Rietveld: end   -0.7% mean |.|   0.4%  kept esd end  4.08%  data-only end  0.19% max   0.38%  fit 0.41 s esd 22 ms
+nac            auto p-spline          Rwp  7.60  against Rietveld: end   +2.0% mean |.|   2.3%  kept esd end  1.90%  data-only end  0.19% max   0.38%  fit 0.45 s esd 22 ms
+nac            arpls + line           Rwp  6.62  against Rietveld: end   -1.9% mean |.|   6.6%
+nac            penalty 0.1, then held Rwp  7.52  against Rietveld: end   -0.7% mean |.|   0.4%
+nac            penalty 0.3, then held Rwp  7.52  against Rietveld: end   -0.7% mean |.|   0.4%
+nac            penalty 1.0, then held Rwp  7.52  against Rietveld: end   -0.7% mean |.|   0.4%
+lab6_capillary recipe chebyshev       Rwp  8.58  against Rietveld: end   +0.2% mean |.|   0.2%  kept esd end  2.22%  data-only end  0.27% max   0.66%  fit 1.69 s esd 233 ms
+lab6_capillary auto p-spline          Rwp  8.77  against Rietveld: end   +3.8% mean |.|   3.1%  kept esd end  1.38%  data-only end  0.46% max   4.40%  fit 1.81 s esd 193 ms
+lab6_capillary arpls + line           Rwp  8.75  against Rietveld: end   +2.1% mean |.|   3.2%
+lab6_capillary penalty 0.1, then held Rwp  8.58  against Rietveld: end   +0.2% mean |.|   0.2%
+lab6_capillary penalty 0.3, then held Rwp  8.58  against Rietveld: end   +0.2% mean |.|   0.1%
+lab6_capillary penalty 1.0, then held Rwp  8.58  against Rietveld: end   +0.2% mean |.|   0.2%

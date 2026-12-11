@@ -245,7 +245,7 @@ const SYMMETRY = [{
   setting: "P m -3 m is cubic",
   ties: { b: "a", c: "a" },
   fixed_angles: { alpha: 90, beta: 90, gamma: 90 },
-  tie_error: "", constraints: "b = a, c = a · α = β = γ = 90°",
+  tie_error: "", constraints: "b = a, c = a, α = β = γ = 90°",
 }];
 
 const CAUSES = {
@@ -276,7 +276,7 @@ const PREVIEW_OK = {
   phase: 0, from: SYMMETRY[0],
   to: { ...SYMMETRY[0], xhm: "P 4/m m m", number: 123,
         crystal_system: "tetragonal", ties: { b: "a" },
-        constraints: "b = a · α = β = γ = 90°" },
+        constraints: "b = a, α = β = γ = 90°" },
   changed: true, blocked: false, refusals: [], notes: [],
   entries: { added: [], removed: [], tied: [], untied: ["phases.0.cell.c"],
              locked: [], unlocked: [] },
@@ -917,7 +917,7 @@ describe("the shell", () => {
     await flush();
 
     expect(host.textContent).toContain("synth.xye");
-    expect(host.textContent).toContain("4200 pts");
+    expect(host.textContent).toContain("4200 points");
     expect(host.textContent).toContain("σ from file");     // which weights the fit used
     expect(host.textContent).toContain("No fitted curves yet");
     // the panels still owed — empty since WP-1016 built the series panel, which
@@ -1387,8 +1387,8 @@ describe("the plan editor", () => {
     // mode-fixed or degenerate with a free cell
     await openPlan();
     expect(summaries()).toEqual([
-      "+2 → 2 free · Rwp 95.35%",
-      "+1 → 3 free · 1 held · Rwp 44.57%",
+      "+2 → 2 free, Rwp 95.35%",
+      "+1 → 3 free, 1 held, Rwp 44.57%",
     ]);
     // the held row carries the server's own sentence, never one written here
     expect(host.textContent).toContain("phases.0.cell.b");
@@ -1420,7 +1420,7 @@ describe("the plan editor", () => {
     await flush();
 
     // a plan is cumulative, so stage 1's facts still hold and stage 2 has none
-    expect(summaries()).toEqual(["+2 → 2 free · Rwp 95.35%", "not applied"]);
+    expect(summaries()).toEqual(["+2 → 2 free, Rwp 95.35%", "not applied"]);
     expect(host.querySelector(".actions .pending")?.textContent).toBe("1 pending edit");
     expect(bar("Apply and refine")).toBeTruthy();
     const select = host.querySelector<HTMLSelectElement>("section[aria-label=plan] select")!;
@@ -1846,7 +1846,7 @@ describe("the report panel", () => {
     // mid-run the observed value is *absent*, not zero: `chi2` is still the one
     // the action was applied at, and subtracting it would print a confident
     // "observed 0.000" for a measurement nobody has made
-    expect(host.textContent).toContain("observed running…");
+    expect(host.textContent).toContain("Observedrunning…");
     expect(host.textContent).toContain("applied refine_cell");
     // …and Undo waits for the stage: a checkout mid-run is what the server 409s
     expect(button("Undo")?.disabled).toBe(true);
@@ -1884,8 +1884,8 @@ describe("the report panel", () => {
     await new Promise((resolve) => setTimeout(resolve, 800)); // one poll interval
     await flush();
 
-    expect(host.textContent).toContain("predicted Δχ² 16.19");
-    expect(host.textContent).toContain("observed 16.33");
+    expect(host.textContent).toContain("Predicted Δχ²16.19");
+    expect(host.textContent).toContain("Observed16.33");
 
     // undo needs no inverse verb: the head before the apply is a history node
     button("Undo")!.click();
@@ -2757,7 +2757,9 @@ describe("the start screen and the New project dialog", () => {
     await stagePattern();
     // the reader that claimed it, in its own words — not the extension
     expect(dialog()!.textContent).toContain("GSAS raw powder data");
-    expect(dialog()!.textContent).toContain("esd from the file");
+    expect([...dialog()!.querySelectorAll(".facts dt")].map((d) => d.textContent))
+      .toEqual(["2θ range", "Step", "Points", "Esds"]);
+    expect(dialog()!.querySelector(".facts dd:last-of-type")!.textContent).toBe("from the file");
     const sniff = [...dialog()!.querySelectorAll<HTMLElement>(".help")]
       .find((el) => el.textContent?.trim() === "gsas")!;
     sniff.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -3737,8 +3739,8 @@ describe("the model editor", () => {
     const route = () => stub.calls.filter((c) => c.path === "/api/structure/symmetry");
     expect(route().length).toBeGreaterThan(0);
     expect(button("Wyckoff letters…")).toBeUndefined();
-    expect(host.textContent).toContain("1a · m-3m");
-    expect(host.textContent).toContain("6f · 4m.m");
+    expect(host.textContent).toContain("1a, m-3m");
+    expect(host.textContent).toContain("6f, 4m.m");
     // the sentences it brought back are read before the free tier's counting
     // ones - held in their own field, since the two fetches are concurrent
     const site = host.querySelector<HTMLElement>("table.atoms td.site")!;
@@ -3755,7 +3757,7 @@ describe("the model editor", () => {
     });
     expect(host.textContent).toContain("site symmetry:");
     expect(host.textContent).toContain("spglib said no");
-    expect(host.textContent).not.toContain("6f · 4m.m");
+    expect(host.textContent).not.toContain("6f, 4m.m");
     // ...and the rest of the panel is there
     expect(field("phases.0.name").value).toBe("LaB6");
     expect(host.querySelectorAll("table.atoms tbody tr").length).toBeGreaterThan(0);
@@ -5549,7 +5551,7 @@ describe("the hover readout (WP-1213)", () => {
 
     // the peak table's own spellings (WP-1209): four places with the esd in
     // the last of them, and I relative to the strongest *measured* line
-    expect(Object.fromEntries(strip()).peak).toBe("#0 9.4000(11)° · I 100.0");
+    expect(Object.fromEntries(strip()).peak).toBe("#0 9.4000(11)°, I 100.0");
     // …and the hit is `nearestPeak` at the radius a click obeys, which is also
     // what lights the table row — one hit test, not a second opinion
     expect(host.querySelector("tbody tr.lit")).toBeTruthy();
@@ -5585,7 +5587,7 @@ describe("the hover readout (WP-1213)", () => {
     const fields = Object.fromEntries(strip());
     // the hkl WP-1211 serves and plotly's unified box would have put in a row
     // at every pointer position
-    expect(fields.candidate).toBe("(1 0 −4) · λ 1.5444 Å");
+    expect(fields.candidate).toBe("(1 0 −4), λ 1.5444 Å");
     // selecting a candidate presses `data only`, and the strip follows what is
     // drawn — so the model's rows are gone rather than quoting hidden curves
     expect(strip().map(([k]) => k)).toEqual(["2θ", "d", "obs", "candidate"]);

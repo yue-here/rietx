@@ -1,0 +1,709 @@
+file	line	words	kind	ref	note	opening
+SKILL.md	22	36	a	intro	+c-src: Rwp ranks only (Toby 2006)	How to drive `rietx` on real data: the order of work, and the checks before you believe a 
+SKILL.md	26	55	a	routing	grep for a name	**A name in front of you is its own index.** A `Diagnostic` code, a field or a verb has it
+SKILL.md	30	12	a	routing		| before any call; § Out CIF and tables | [api](references/api.md) |
+SKILL.md	31	14	a	routing		| another program's file (`.EXP`, `.prm`, `.gpx`, `.pcr`, `.inp`) to read | [api-io](refer
+SKILL.md	32	11	a	routing		| a structure figure or a pattern plot | [api-figure](references/api-figure.md) |
+SKILL.md	33	12	a	routing		| §5 quoting or comparing a number; Layer 0/1/2 | [numbers](references/numbers.md) |
+SKILL.md	34	10	a	routing		| §7b-7f unknown phase: peaks, indexing, extinction | [indexing](references/diagnostics-in
+SKILL.md	35	13	a	routing		| §7j a magnetic code, a satellite, a moment | [magnetic](references/magnetic.md), [api-ma
+SKILL.md	36	10	a	routing		| §7l neutron data | [neutron](references/neutron.md); TOF: [tof](references/tof.md), [api
+SKILL.md	37	14	a	routing		| §4/4b how to read the fields a judging rule names | [judging](references/judging.md) |
+SKILL.md	38	9	a	routing		| §6 something declined to answer | [abstention](references/abstention.md) |
+SKILL.md	39	11	a	routing		| §8 a result that makes no sense | [surprises](references/surprises.md) |
+SKILL.md	40	18	a	routing		| §9 a converged fit whose report suggests nothing, or several branches to choose between 
+SKILL.md	41	17	a	routing		| §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series
+SKILL.md	42	20	a	routing		| §9c a screen, a tray of specimens or a pool of fits, before launch | [batch](references/
+SKILL.md	43	14	a	routing		| §9d a human watching, or a finished run on disk | [watching](references/watching.md) |
+SKILL.md	45	11	a	generated? rx.capabilities, help_for		Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(pat
+SKILL.md	47	1	a	separator		---
+SKILL.md	51	14	a	checklist intro		Rietveld refinement locally fits a model you already believe. Check each row before `fit()
+SKILL.md	55	23	a	routing to Structure.from_cif; report.unmatched	+d: unmatched_obs means missing phase	| Every crystalline phase is modelled | `rx.Structure.from_cif` per phase, joined as `rx.S
+SKILL.md	56	34	c	none	~1 % cell tolerance is own figure; +a routing	| The starting cell is within ~1 % | the CIF, or `rx.index_pattern` (§7d). Peak windows ar
+SKILL.md	57	39	a	Instrument.bragg_brentano radiation presets	+b: wavelength scale (surprises 8.11)	| The wavelength is right | the file header, an instrument file (api-io), or `rx.Instrumen
+SKILL.md	58	21	a	Instrument.bragg_brentano, debye_scherrer		| The geometry is right | `rx.Instrument.bragg_brentano`, or `rx.Instrument.debye_scherrer
+SKILL.md	59	19	a	read_pattern esd column		| Intensities are raw counts | `rx.read_pattern` reads the file's esd column. Wrong weight
+SKILL.md	60	63	c	none	0.6·H width seed is own heuristic; +b: Caglioti form	| The starting width is within ×2 | `W` is the squared Gaussian FWHM at low angle (Γ_G² = 
+SKILL.md	61	19	a	two_theta_limits, excluded_regions		| The fitted range is yours | `fit(two_theta_limits=(lo, hi))`, and the same tuple to `rx.
+SKILL.md	63	28	c-src	Young 1993 / McCusker 1999: background is co-refined	+a: auto_background verbs	Never subtract a background, because that breaks the weights. Co-refine one: `rx.auto_back
+SKILL.md	65	1	a	separator		---
+SKILL.md	69	98	c-src	McCusker 1999: physical sense of parameters	+a: ref.suggest	**Before you free a parameter, and before you keep it, ask whether it is physically meanin
+SKILL.md	71	41	b	McCusker et al. 1999, J. Appl. Cryst. 32, 36	+a: PLAN_INFO	Free parameters in groups, cumulatively, each group converged before the next (McCusker et
+SKILL.md	75	23	a	generated? PLAN_INFO		| `mccusker_default` | after a held Pawley profile (rule 4), and to reset a fit gone wrong
+SKILL.md	76	19	a	generated? PLAN_INFO		| `mccusker_structural` | the same, then coordinates, Biso and ADPs, declared PO, extincti
+SKILL.md	77	29	a	generated? PLAN_INFO		| `lab_bragg_brentano` | zero and sample displacement free together (rule 5), with Kα2 rat
+SKILL.md	78	12	a	generated? PLAN_INFO		| `lab_calibrate` | a standard, its certified cell held; then `rx.save_instrument_profile`
+SKILL.md	79	18	a	generated? PLAN_INFO		| `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose
+SKILL.md	80	14	a	generated? PLAN_INFO		| `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflec
+SKILL.md	82	37	a	mode="pawley" description	+b: Peterson 2005 via judging.md	**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error ca
+SKILL.md	84	39	c-src	Le Bail/Pawley profile then Rietveld, McCusker 1999	+a: hold verb	4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietve
+SKILL.md	86	1	a	separator		---
+SKILL.md	92	25	b	McCusker 1999 eq 3/4 angular dependences	zero, displacement, cell collinearity	| zero · displacement · cell | const · cosθ · tanθ | refine zero or displacement, not both
+SKILL.md	93	25	b	McCusker 1999 eq 4 capillary offsets		| zero · capillary offsets · cell | const · sin2θ · cos2θ · tanθ | the Debye-Scherrer vers
+SKILL.md	94	16	b	Scherrer / Stokes-Wilson 1/cosθ vs tanθ	short-range collinearity	| size · strain | 1/cosθ · tanθ | one parameter over a short range |
+SKILL.md	95	24	c-src	McCusker 1999 correlations among scale, ADP, background		| scale · ADPs · background · absorption · roughness · extinction | smooth in Q | each abs
+SKILL.md	96	20	b	Rouse 1970: µR is an identity with scale and Biso		| capillary µR · scale · Biso | exactly | compute µR from the specimen, never refine it (§
+SKILL.md	97	17	b	ITC Table 6.3.3.1 flat-plate absorption		| flat-plate µt · scale · Biso | mostly | compute µt, never refine it (§8.12) |
+SKILL.md	98	16	c-src	McCusker 1999 on preferred orientation and occupancy		| PO · occupancy | specific hkl | correct texture before you refine an occupancy |
+SKILL.md	99	25	b	identity: overlapped intensities fix only their sum		| overlapped intensities (Pawley) | identical | quote the sum; the split is undetermined. 
+SKILL.md	100	21	b	identity: coincident components	+a: EXTRA_PEAK_ON_REFLECTION	| extra peak · the reflection under it | identical | `EXTRA_PEAK_ON_REFLECTION`; declare o
+SKILL.md	102	15	c-src	McCusker 1999 zero and displacement		5. **Free a group's second member only when something outside the fit pins the first.**
+SKILL.md	103	19	c	_audit HIGH_CORRELATION unaudited (no tier)	0.98 threshold	6. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.
+SKILL.md	104	40	a	Refinement.tie, tie_equal, untie	+c: tie within combined esds	7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(pat
+SKILL.md	106	29	a	Refinement.hold, set_vary		To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replaces `vary` f
+SKILL.md	108	1	a	separator		---
+SKILL.md	112	19	a	ref.summary(deliverable)		Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then
+SKILL.md	114	46	d	result.usable; statistics.max_shift_over_esd; diagnostics	+c: 0.1 threshold	8. **Status and guards first.** `result.usable` is false when the fit did not converge or 
+SKILL.md	115	14	a	report.regions; cumulative_chi2_breakpoints		9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cu
+SKILL.md	116	34	d	report.unmatched; UnmatchedPeak.flank	+a: tick_hkl	10. **Read `report.unmatched`.** `unmatched_obs` is a missing phase, unless `flank.on_flan
+SKILL.md	117	51	c-src	McCusker 1999: physically sensible values	+a: None esd meaning	11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cel
+SKILL.md	118	23	a	statistics.esd_inflation; report.identifiability	+b: Bérar-Lelann 1991	12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`
+SKILL.md	119	98	d	statistics.identifiability_clause; RIVAL_DECISIVE_MIN_CHI2_RATIO	+c: 1.10 constant untiered	13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiabilit
+SKILL.md	120	31	a	report.background fields	+d: absorption reading	14. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `wo
+SKILL.md	121	15	a	background.rwp_background_subtracted		15. **Then Rwp and GoF**, beside `background.rwp_background_subtracted`, which separates t
+SKILL.md	122	39	b	I(obs) partitioned by I(calc) identity (Toby 2006)		16. **Read R factors last.** `result.phase_agreement` (`r_bragg`, `r_f`) flatters any mode
+SKILL.md	124	35	a	report.compare_freed; compare_rivals	+c-src: adopt other code's protocol	**Adding a parameter**: §2's question first. Then `rx.report.compare_freed(restricted, ful
+SKILL.md	126	1	a	separator		---
+SKILL.md	130	35	c-src	McCusker 1999 fit-for-purpose stopping		**Stop when the fit is good enough to answer the question the experiment was designed to a
+SKILL.md	132	10	a	ref.summary(deliverable)		`ref.summary(deliverable=…)` prints these rows. A series has its own (§9b).
+SKILL.md	136	39	d	report.unmatched; report.lebail_gap.ratio		| Phase ID | `report.unmatched` (`unmatched_obs`); `report.lebail_gap.ratio`, Rietveld Rwp
+SKILL.md	137	53	d	result.qpa; report.background; PHASE_UNCONSTRAINED	+b: Madsen 2001 esd is precision	| QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption fir
+SKILL.md	138	42	d	result.microstructure; separable; size_agreement		| Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's
+SKILL.md	139	28	d	report.texture; identifiability.exchanges; stop conditions		| Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP po
+SKILL.md	140	19	d	report.identifiability.exchanges		| Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (r
+SKILL.md	141	18	c-src	certified-standard calibration practice (NIST SRM)		| Calibration | instrument terms; the certified cell held | the cell never freed (`lab_cal
+SKILL.md	143	32	a	predict_then_verify	+d: capped confidence	Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_th
+SKILL.md	145	1	a	separator		---
+SKILL.md	149	20	d	report.abstained_reason; abstained_kind		17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abs
+SKILL.md	150	38	d	IndexingResult.best_or_none; confidence_caveats		18. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the 
+SKILL.md	151	17	d	region.gates_passed; gate_failures		19. **A failed gate names no cause.** With `region.gates_passed` false, read `region.gate_
+SKILL.md	152	28	d	non-separable flag; PAWLEY_OVERLAP_UNRESOLVED; INDEX_GEOMETRIC_AMBIGUITY		20. **Report collinear answers as unresolved.** A non-separable trend, `PAWLEY_OVERLAP_UNR
+SKILL.md	153	24	d	PHASE_UNCONSTRAINED; BOUND_HIT; FLOOR_HIT messages		21. **Quote no held or unquotable value as measured.** `PHASE_UNCONSTRAINED`, `STEPHENS_ST
+SKILL.md	155	1	a	separator		---
+SKILL.md	159	151	a	worked example code		A Bragg-Brentano lab pattern and a CIF. Adapt the plan, and keep the checks. To reproduce 
+SKILL.md	191	25	c	none	own three stop conditions	**Stop when the question is answered (§4b).** For a structure, check three stop conditions
+SKILL.md	193	9	d	result.diagnostics		22. every diagnostic is resolved, or understood and reported;
+SKILL.md	194	15	d	report.abstained_reason; report.attribution		23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining re
+SKILL.md	195	24	c	none	own stop rule on next parameter group	24. the next parameter group has no physical reason to be free (§2), is not measured by th
+SKILL.md	197	31	a	write_refinement_cif; write_qpa_table	+c-src: McCusker §10 reporting	**Report** the refined values with their esds, the unresolved diagnostics as systematics, 
+SKILL.md	199	7	a	manual links		Manual: <https://rietx.org/docs/>; its pages as markdown: <https://rietx.org/llms.txt>.
+references/abstention.md	9	177	d	report.abstained_kind; reindex_or_recheck_cell	+c: R² 0.9 band	| `report.abstained_reason` is set | The global maturity gate refused Layer 1: the model i
+references/abstention.md	10	127	c	none	Measured on one standard; UnmatchedPeak.flank help.explain	| An `unmatched_obs` row has `flank.on_flank` | The observed curve climbs from it into a d
+references/abstention.md	11	64	d	TextureAnalysis.caveat		| `TextureAnalysis.caveat` is set | Strong unmatched observed peaks coexist with the textu
+references/abstention.md	12	32	d	region.gates_passed; gate_failures		| `region.gates_passed is False` | This region's coefficients failed resolvability / valid
+references/abstention.md	13	31	d	non-separable trend flag		| A trend is reported non-separable | Two angular templates (e.g. size vs strain) are coll
+references/abstention.md	14	15	d	PAWLEY_OVERLAP_UNRESOLVED suggestion	+a	| `PAWLEY_OVERLAP_UNRESOLVED` | See the explanation. | Treat the group sum as the datum |
+references/abstention.md	15	155	d	_audit STEPHENS_STRAIN_NOT_POSITIVE tier 1	+c: brucite Measured counts	| `STEPHENS_STRAIN_NOT_POSITIVE` | Fires under `solver="trf"`, or under `lm` when a stage 
+references/abstention.md	16	62	d	_audit STEPHENS_ESD_UNAVAILABLE tier 1	+c: 0.74 ratio	| `STEPHENS_ESD_UNAVAILABLE` | A reflection's strain variance sits on the cone's face, whe
+references/abstention.md	17	44	d	_audit STEPHENS_ESD_FACE_DEPENDENT tier 1		| `STEPHENS_ESD_FACE_DEPENDENT` | (info) The same floor moved the named esd by more than 5
+references/abstention.md	18	95	d	_audit TEXTURE_NOT_POSITIVE tier 1	+c: Measured March-Dollase run	| `TEXTURE_NOT_POSITIVE` | The guard samples the whole sphere; the default `lm` driver hol
+references/abstention.md	19	14	d	ADP_NOT_POSITIVE_DEFINITE suggestion		| `ADP_NOT_POSITIVE_DEFINITE` | See the explanation. | Revert the site to isotropic `biso`
+references/abstention.md	20	72	d	_audit RIGID_BODY_UNSUPPORTED tier 1	+c: Hypothesis, one synthetic	| `RIGID_BODY_UNSUPPORTED` | `where` names the DOFs, one finding per body | Its value and 
+references/abstention.md	21	86	d	RIGID_BODY_PARTIAL_TURN message		| `RIGID_BODY_PARTIAL_TURN` | A stage refused to start: after its globs, holds and ties, a
+references/abstention.md	22	81	d	RIGID_BODY_SHARED_TURN message		| `RIGID_BODY_SHARED_TURN` | A stage refused to start: a free column turns two bodies in a
+references/abstention.md	23	115	d	RIGID_BODY_TORSION_REACH family messages		| `RIGID_BODY_TORSION_REACH`, `RIGID_BODY_INERT_DIHEDRAL`, `RIGID_BODY_RIDING_INTERNAL`, `
+references/abstention.md	24	267	d	RIGID_BODY_NOT_INVARIANT; RIGID_BODY_IMAGE_OVERLAP messages	+b: ITC Vol A Wyckoff multiplicity	| `RIGID_BODY_NOT_INVARIANT`, `RIGID_BODY_IMAGE_OVERLAP` | The table refused a body on or 
+references/abstention.md	25	135	d	_audit RIGID_BODY_MISFIT unaudited	+c: Measured synthetic body	| `RIGID_BODY_MISFIT` | `ref.check_rigid_bodies(data)` (not run inside `fit()`; needs a fi
+references/abstention.md	26	18	d	_audit ROUGHNESS_UNCONSTRAINED unaudited		| `ROUGHNESS_UNCONSTRAINED` | The refined correction depresses no modelled reflection by >
+references/abstention.md	27	132	a	NO_PHASES; index_pattern	+d: do not retry	| `NO_PHASES` | The model carries **no phase at all** — the fit was refused before it star
+references/abstention.md	28	92	d	_audit STRAIN_UNUSUALLY_LARGE unaudited	+c: 1.5 deg threshold	| `STRAIN_UNUSUALLY_LARGE` | A phase's sample strain refined past 1.5 deg (the FWHM coeffi
+references/abstention.md	29	144	d	_audit SIZE_UNUSUALLY_SMALL unaudited	+b: Debye function below 2 nm	| `SIZE_UNUSUALLY_SMALL` | A phase's sample size broadening refined to an apparent crystal
+references/abstention.md	30	396	d	_audit PHASE_UNCONSTRAINED unaudited; phase_support_sigma tier 3	+c: 3σ, Measured	| `PHASE_UNCONSTRAINED` | This phase's scale is under the plan's `phase_support_sigma` (3σ
+references/abstention.md	31	82	a	qpa.structure_free_phases	+b: PONKCS; +c: Measured	| `qpa.structure_free_phases` | Nothing gives the phase a Z·M·V, so its `weight_fraction` 
+references/abstention.md	32	54	a	PhaseQuantity.cell_mass_calibration		| `PhaseQuantity.cell_mass_calibration` | The phase's Z·M·V is a calibrated constant times
+references/abstention.md	33	55	d	_audit SCALE_B_INSEPARABLE tier 1		| `SCALE_B_INSEPARABLE` | `where` is the held B; the message gives the weight-fraction cha
+references/abstention.md	34	130	c	_audit BACKGROUND_ORDER_AT_CAP tier 1	Measured on one pattern	| `BACKGROUND_ORDER_AT_CAP` | (info — on `select_chebyshev_order(...).diagnostics`, and a 
+references/abstention.md	35	84	c	_audit BACKGROUND_SMOOTHING_AT_FLEXIBLE_END tier 1	Measured: WP-1931	| `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` | (info — on `select_arpls_lambda(...).diagnostic
+references/abstention.md	36	106	d	IndexingResult.best_or_none	+c: WP-1046 ordering	| `IndexingResult.best_or_none()` returns `None` | No candidate cell reached the confidenc
+references/abstention.md	37	28	d	INDEX_ABSTAINED		| `INDEX_ABSTAINED` | See the explanation. | Propagate the abstention. The candidates are 
+references/abstention.md	38	34	b	Mighell & Santoro 1975	+d: INDEX_GEOMETRIC_AMBIGUITY	| `INDEX_GEOMETRIC_AMBIGUITY` | Two distinct lattices explain the positions equally well (
+references/abstention.md	39	54	d	INDEX_MULTIPLE_SOLUTIONS		| `INDEX_MULTIPLE_SOLUTIONS` | See the explanation. | Compare the panels, and each `lebail
+references/abstention.md	40	101	d	_audit INDEX_SEARCH_INCOMPLETE unaudited	+c: Measured WP-1449	| `INDEX_SEARCH_INCOMPLETE` | The per-system budget, a size cap on the grid or trial set, 
+references/abstention.md	41	164	c	_audit INDEX_BUDGET_EXHAUSTED unaudited	Measured timings, one synthetic pattern	| `INDEX_BUDGET_EXHAUSTED` | The declared whole-run ceiling (`total_budget_seconds`) bound
+references/abstention.md	42	75	d	_audit INDEX_INLIER_RETRY unaudited	+c: 60 % rule	| `INDEX_INLIER_RETRY` | No lattice two engines agree on came back while a cell could leav
+references/abstention.md	43	74	d	_audit INDEX_WEAK_LINE_RETRY tier 2	+c: 5 % rule	| `INDEX_WEAK_LINE_RETRY` | Still no agreement after the inlier retry, so the lines under 
+references/abstention.md	44	16	d	INDEX_SYSTEMS_NOT_COVERED		| `INDEX_SYSTEMS_NOT_COVERED` | See the explanation. | Never read a failure as "this is mu
+references/abstention.md	45	129	d	_audit EXTINCTION_SCREEN_UNRELIABLE tier 3	+c: Hypothesis one pattern	| `EXTINCTION_SCREEN_UNRELIABLE` | The screen's reference fit (the absence-free class) lea
+references/abstention.md	46	62	d	ExtinctionScreen.best_or_none		| `ExtinctionScreen.best_or_none()` returns `None` | No extinction class is separated from
+references/abstention.md	47	18	d	EXTINCTION_GROUPS_NOT_SEPARABLE		| `EXTINCTION_GROUPS_NOT_SEPARABLE` | See the explanation. | Carry the whole list forward 
+references/abstention.md	48	151	a	EXTINCTION_PRIOR_APPLIED; ExtinctionPrior	+d	| `EXTINCTION_PRIOR_APPLIED` | A declared `restrict=` (`ExtinctionPrior`: `sohncke`, `cent
+references/abstention.md	49	53	d	LAUE_CLASS_NOT_SEPARABLE	+b: Laue-class equivalence	| `LAUE_CLASS_NOT_SEPARABLE` | The leading class's members fall in more than one Laue clas
+references/abstention.md	51	69	a	Layer 1 gates	generated? GateCode	`Layer 1`'s gates, for reference, are: resolvability on the **scale-normalised** / Gram ma
+references/abstention.md	59	66	a	GateFailure; GateCode		The per-region refusals arrive typed — `region.gate_failures` is a list of / `GateFailure(
+references/abstention.md	69	53	d	GateCode no_significant_misfit		| `no_significant_misfit` | this region's local χ²_red is at the noise floor — there is no
+references/abstention.md	70	49	d	GateCode local_r2		| `local_r2` | the region's misfit is real but the basis explained too little of it (low l
+references/abstention.md	71	62	d	GateCode gram_condition		| `gram_condition` | the templates' scale-normalised Gram matrix is ill-conditioned here: 
+references/abstention.md	72	57	d	GateCode outside_validity_radius		| `outside_validity_radius` | the fitted offset exceeds the 0.4·FWHM linearisation radius,
+references/batch-operating.md	15	145	c	_audit SeriesEntry first_rung_factor tier caller	+a: runs.job_summary; Measured WP tag	**9c.5 Budget a job from what a converged job costs on this batch, and read a / job past i
+references/batch-operating.md	27	38	a	stage_report_seconds on fit_end; timing fields	+c: Measured campaign figure	**9c.11 Sum `fit_start`→`fit_end` for a fit's cost; never sum its stage / durations.** Sta
+references/batch-operating.md	33	72	a	rietx events; summarize_events	+c: Measured campaign figure	**9c.13 Read a re-used event log per run: `rietx events <log>`.** `EventStream` / appends,
+references/batch-operating.md	40	118	c	none	pilot-before-batch rule from campaign; names SPACE_GROUP_SETTING_ASSUMED	**9c.14 Pilot the model on a dozen patterns before multiplying it by N.** The / costly fai
+references/batch-operating.md	50	55	c-src	BLAS thread count and package version reproducibility practice	+c: Measured 42 % slower campaign figure	**9c.31 Pin the compute environment for the whole batch and check it on every / fit.** Thr
+references/batch-operating.md	56	84	a	label= on fit, run_stage, refine, refine_sequential	Hypothesis tag; runs --label gather	**9c.32 Name every run with `label=`, after the thing that fit is about.** / Unnamed, a ru
+references/batch-operating.md	64	91	c-src	CPython GIL; process-based parallelism	+c: Measured WP-1325, WP-1464 timings	**9c.33 Run separate fits side by side in processes, never threads, and / leave each proce
+references/batch-operating.md	72	129	c	_audit PlanSpec:closing_window_tol tier 2; CLOSING_WINDOW_TOL tier 1	+a: how to request the closing stage	**9c.36 A screening batch runs without a closing stage, the default since / 1.13; ask for 
+references/batch.md	17	34	c-src	fair model comparison; underfitted baseline	names split_localisation	- **Fit the simpler model as hard as the candidate.** Against an underfitted / baseline, a
+references/batch.md	20	23	c-src	negative and positive controls, experimental practice	threshold from control scatter	- **Run a negative control through the same steps, and a case known to be real.** / Set a 
+references/batch.md	22	22	c-src	controlled-variable practice	trend artefact	- **Hold the configuration constant before you read a trend along the batch.** A / trend t
+references/batch.md	24	22	c	none	rule of thumb: effect that switches on shows no slope	- **Compare the fits a diagnostic fired on with the rest, as two groups.** An effect / tha
+references/batch.md	26	14	c-src	reporting practice: state n of comparisons	none	- **Quote an agreement with the number of fits that had a reference value.**
+references/batch.md	27	17	c-src	multi-start practice; independent starts	none	- **Check that several starts began at different physical values** before you read / their
+references/batch.md	29	9	c-src	one-factor-at-a-time comparison	none	- **Change one thing between two rounds you compare.**
+references/batch.md	30	11	c-src	reproducible reporting from saved rows	none	- **Recompute each number you publish from the saved per-fit rows.**
+references/batch.md	34	112	c	none	stop-rule rule; Measured WP-1307 round counts	**9c.1 Declare each job's deliverable and stop rule before the batch starts, / and read th
+references/batch.md	43	145	d	PHASE_UNCONSTRAINED message	+c: Measured WP-1301 wall-clock figures	**9c.2 A candidate the data cannot see is unseen, not refuted.** / `PHASE_UNCONSTRAINED` s
+references/batch.md	55	137	c-src	McCusker 1999; Rwp defined over same channels	Hypothesis tag; +a worst_absorption	**9c.3 Rank candidates only on fits of the same channels, the same excluded / regions and 
+references/batch.md	68	97	d	rx.diagnostics_summary; BOUND_HIT	+c: Measured 178 of 215 count	**9c.18 Read a code that fires on most fits as a statement about the model or the / plan.*
+references/batch.md	77	52	c	_audit PHASE_UNCONSTRAINED unaudited; BOUND_HIT tier 1	Measured tag; screening rule	**9c.19 Drop undetermined values before you compute a summary statistic, and state / the s
+references/batch.md	83	66	b	weight fractions normalise to 100 % over modelled phases	+c: Measured 12-14x tag	**9c.20 Put both sides' weight fractions on the phases they share before / differencing th
+references/batch.md	90	53	a	result.stages fields status, termination; STAGE_SLOW_DESCENT	Hypothesis tag	**9c.34 Keep the best stage by reading `result.stages`, never the event log.** / Compare `
+references/batch.md	96	151	c	_audit CELL_RUNAWAY tier 3	+d: candidate not identified; Measured WP-1464	**9c.35 Read each candidate's cell against its template before ranking it: / a candidate t
+references/diagnostics-gsas.md	7	71	a	routing	channel note for GSAS reader codes	These are the codes of `rietx.io.projects.gsas` and `rietx.io.projects.gsas2`, / together 
+references/diagnostics-gsas.md	18	103	a	routing	why GSAS and GSAS-II share a file	The two programs share a file because their row sets are parallel and a / migration reads 
+references/diagnostics-gsas.md	27	103	a	reader repair-or-refuse convention (WP-1047 rule)	+routing; coverage module pointer	Each row states, as the others do, what you must *not* assume once it fires. / Two convent
+references/diagnostics-gsas.md	38	59	a	GSAS_EXP_HISTOGRAM_NOT_READ	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_HISTOGRAM_NOT_READ` | (warning — from the GSAS `.EXP` reader: pass `read_gsas_
+references/diagnostics-gsas.md	39	40	a	GSAS_EXP_BACKGROUND_NOT_CARRIED	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_BACKGROUND_NOT_CARRIED` | (info — from the GSAS `.EXP` reader, same channel) A
+references/diagnostics-gsas.md	40	43	a	GSAS_EXP_PHASE_MAGNETIC	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_PHASE_MAGNETIC` | (warning — from the GSAS `.EXP` reader, same channel) Assume
+references/diagnostics-gsas.md	41	43	a	GSAS_EXP_SPECIES_NORMALISED	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_SPECIES_NORMALISED` | (info — from the GSAS `.EXP` reader, reported at **build
+references/diagnostics-gsas.md	42	38	a	GSAS_EXP_COORDINATES_SYMMETRY_FIXED	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_COORDINATES_SYMMETRY_FIXED` | (info — from the GSAS `.EXP` reader, reported at
+references/diagnostics-gsas.md	43	47	a	GSAS_EXP_SCALE_NOT_COMPARABLE	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_SCALE_NOT_COMPARABLE` | (info — from the GSAS `.EXP` reader, reported at build
+references/diagnostics-gsas.md	44	62	a	GSAS_EXP_VALUE_NARROWED	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_VALUE_NARROWED` | (info — from the GSAS `.EXP` **writer**: pass `write_gsas_ex
+references/diagnostics-gsas.md	45	53	a	GSAS_EXP_REFINE_FLAG_MERGED	generated? Diagnostic explanation/suggestion	| `GSAS_EXP_REFINE_FLAG_MERGED` | (warning — from the GSAS `.EXP` writer, same channel) Do
+references/diagnostics-gsas.md	46	59	a	GSAS_EXP_SPECIES_WRITTEN_NEUTRAL	generated? Diagnostic explanation/suggestion; +b: GSAS format spelling	| `GSAS_EXP_SPECIES_WRITTEN_NEUTRAL` | (warning — from the GSAS `.EXP` writer, same channe
+references/diagnostics-gsas.md	47	59	a	GSAS2_GPX_ITEM_NOT_READ	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_ITEM_NOT_READ` | (warning — from the GSAS-II `.gpx` reader: pass `read_gsas2_
+references/diagnostics-gsas.md	48	53	a	GSAS2_GPX_BACKGROUND_NOT_CARRIED	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_BACKGROUND_NOT_CARRIED` | (info — from the GSAS-II `.gpx` reader, same channe
+references/diagnostics-gsas.md	49	131	a	GSAS2_GPX_PHASE_MAGNETIC	+c: Measured #606 count on public projects	| `GSAS2_GPX_PHASE_MAGNETIC` | (warning or info — from the GSAS-II `.gpx` reader, same cha
+references/diagnostics-gsas.md	50	63	a	GSAS2_GPX_CONSTRAINT_NOT_CARRIED	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_CONSTRAINT_NOT_CARRIED` | (warning — from the GSAS-II `.gpx` reader, same cha
+references/diagnostics-gsas.md	51	42	a	GSAS2_GPX_SPECIES_NORMALISED	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_SPECIES_NORMALISED` | (info — from the GSAS-II `.gpx` reader, reported at **b
+references/diagnostics-gsas.md	52	34	a	GSAS2_GPX_COORDINATES_SYMMETRY_FIXED	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_COORDINATES_SYMMETRY_FIXED` | (info — from the GSAS-II `.gpx` reader, reporte
+references/diagnostics-gsas.md	53	46	a	GSAS2_GPX_SCALE_NOT_COMPARABLE	generated? Diagnostic explanation/suggestion	| `GSAS2_GPX_SCALE_NOT_COMPARABLE` | (info — from the GSAS-II `.gpx` reader, reported at b
+references/diagnostics-gsas.md	54	70	a	GSAS2_GPX_TEXTURE_CONVERTED	+b: checked against GSAS-II 5.8.4 output	| `GSAS2_GPX_TEXTURE_CONVERTED` | (info — from the GSAS-II `.gpx` reader, reported at buil
+references/diagnostics-gsas.md	55	85	a	GSAS2_GPX_TEXTURE_NOT_CARRIED	+b: GSAS-II texture terms evaluated wrongly, uncited	| `GSAS2_GPX_TEXTURE_NOT_CARRIED` | (warning, or info where nothing is lost: a cubic class
+references/diagnostics-gsas.md	56	99	a	GSAS2_GPX_SETTING_FROM_OPERATORS	+c: Measured on four tutorial phases	| `GSAS2_GPX_SETTING_FROM_OPERATORS` | (info — from the GSAS-II `.gpx` reader: pass `read_
+references/diagnostics-gsas.md	57	78	a	GSAS_FIELD_OVERFLOW	generated? Diagnostic explanation/suggestion	| `GSAS_FIELD_OVERFLOW` | (warning — from `rx.read_gsas_exp` and `rx.read_gsas_prm`, same 
+references/diagnostics-gsas.md	58	132	a	GSAS_PRM_FIELD_DROPPED	+c: two Measured WP tags	| `GSAS_PRM_FIELD_DROPPED` | (info — from `rx.read_gsas_prm`, same channel) One fires per 
+references/diagnostics-gsas.md	59	110	a	GSAS_PRM_GEOMETRY_ASSUMED	+b: absorption off states differ; format spans both	| `GSAS_PRM_GEOMETRY_ASSUMED` | (warning — from `rx.read_gsas_prm`, same channel) **Do not
+references/diagnostics-gsas.md	60	59	a	GSAS_PRM_PROFILE_SET_DEFAULTED; _audit tier 2	generated? Diagnostic explanation/suggestion	| `GSAS_PRM_PROFILE_SET_DEFAULTED` | (warning — from `rx.read_gsas_prm`, same channel) The
+references/diagnostics-gsas.md	61	66	a	GSAS_PRM_FIELD_NOT_WRITTEN	generated? Diagnostic explanation/suggestion	| `GSAS_PRM_FIELD_NOT_WRITTEN` | (warning — from `rx.write_gsas_prm`: pass `diagnostics=[]
+references/diagnostics-gsas.md	62	52	a	GSAS_PRM_VALUE_NARROWED	generated? Diagnostic explanation/suggestion	| `GSAS_PRM_VALUE_NARROWED` | (info — from `rx.write_gsas_prm`: pass `diagnostics=[]`) The
+references/diagnostics-gsas.md	63	43	a	GSAS2_INSTPRM_CONVENTION_ASSUMED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_CONVENTION_ASSUMED` | (info — from `rx.read_gsas2_instprm`: pass `diagnos
+references/diagnostics-gsas.md	64	70	a	GSAS2_INSTPRM_GEOMETRY_ASSUMED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_GEOMETRY_ASSUMED` | (warning — same reader) **Do not assume the geometry 
+references/diagnostics-gsas.md	65	36	a	GSAS2_INSTPRM_VALUE_DEFAULTED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_VALUE_DEFAULTED` | (warning — same reader) Assume every coefficient came 
+references/diagnostics-gsas.md	66	42	a	GSAS2_INSTPRM_FIELD_NOT_READ	+b: GSAS-II polarization applies to X-ray types only	| `GSAS2_INSTPRM_FIELD_NOT_READ` | (info — same reader) Assume the whole file crossed. On 
+references/diagnostics-gsas.md	67	33	a	GSAS2_INSTPRM_VALUE_MERGED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_VALUE_MERGED` | (warning — from `rx.write_gsas2_instprm`: pass `diagnosti
+references/diagnostics-gsas.md	68	30	a	GSAS2_INSTPRM_VALUE_FLOORED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_VALUE_FLOORED` | (warning — same writer) The floor is 0.002. No round tri
+references/diagnostics-gsas.md	69	53	a	GSAS2_INSTPRM_FIELD_NOT_WRITTEN	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_FIELD_NOT_WRITTEN` | (warning — same writer) Assume an exported `.instprm
+references/diagnostics-gsas.md	70	80	b	GSAS-II CIF import resolves bare two-origin symbol to origin 2	other program's behaviour vs gemmi origin 1	| `GSAS2_CIF_SETTING_IN_OPERATORS` | (info — from `rx.write_gsas2_phase_cif`: pass `diagno
+references/diagnostics-gsas.md	71	42	b	Sears neutron scattering lengths; GSAS-II D import	D b-value differs 0.15 percent	| `GSAS2_CIF_DEUTERIUM_AS_D` | (info — same writer) `2H` is respelled `D`, the one isotope
+references/diagnostics-gsas.md	72	30	a	GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL	+b: GSAS-II importer reads bare Cu+ as carbon	| `GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL` | (warning — same writer) The phase-CIF twin of `GSA
+references/diagnostics-gsas.md	73	56	a	GSAS2_CIF_RHOMBOHEDRAL_RESTATED	+b: GSAS-II CIF import refuses rhombohedral axes	| `GSAS2_CIF_RHOMBOHEDRAL_RESTATED` | (warning — from `write_gsas2_phase_cif`: pass `diagn
+references/diagnostics-gsas.md	74	56	a	GSAS2_CIF_FIELD_NOT_WRITTEN	generated? Diagnostic explanation/suggestion	| `GSAS2_CIF_FIELD_NOT_WRITTEN` | (warning — same writer) Assume a GSAS-II project built f
+references/diagnostics-gsas.md	78	67	a	routing	TOF bank readers sit beside GSAS rows	`rietx.io.instrument_tof`'s two readers open a bank's *calibration*, never a / model — no 
+references/diagnostics-gsas.md	86	121	a	GSAS_IPARM_PROFILE_DECLINED	generated? Diagnostic explanation/suggestion	| `GSAS_IPARM_PROFILE_DECLINED` | (warning for a bank left with no profile, info for a ski
+references/diagnostics-gsas.md	87	74	a	GSAS_IPARM_PROFILE_READ	+b: GSAS manual does not state record order	| `GSAS_IPARM_PROFILE_READ` | (info — from `rx.read_gsas_tof_iparm`, same channel) **Check
+references/diagnostics-gsas.md	88	44	a	GSAS_IPARM_SET_NUMBER_ASSUMED	generated? Diagnostic explanation/suggestion	| `GSAS_IPARM_SET_NUMBER_ASSUMED` | (info — from `rx.read_gsas_tof_iparm`, same channel) A
+references/diagnostics-gsas.md	89	40	a	GSAS_IPARM_TRAILING_ZEROS_READ	generated? Diagnostic explanation/suggestion	| `GSAS_IPARM_TRAILING_ZEROS_READ` | (info — from `rx.read_gsas_tof_iparm`, same channel) 
+references/diagnostics-gsas.md	90	54	a	GSAS_IPARM_FIELD_DROPPED	generated? Diagnostic explanation/suggestion	| `GSAS_IPARM_FIELD_DROPPED` | (info — from `rx.read_gsas_tof_iparm`, same channel) Assume
+references/diagnostics-gsas.md	91	142	a	GSAS_IPARM_LEGACY_LAYOUT; _audit tier 2	generated? Diagnostic explanation/suggestion	| `GSAS_IPARM_LEGACY_LAYOUT` | (info — from `rietx.io.legacy.read_lansce_iparm`, same chan
+references/diagnostics-gsas.md	92	96	a	GSAS2_INSTPRM_FIELD_DROPPED	generated? Diagnostic explanation/suggestion	| `GSAS2_INSTPRM_FIELD_DROPPED` | (info — from `rx.read_gsas2_instprm` on a `Type: PNT` ba
+references/diagnostics-gsas.md	93	64	c	_audit GSAS2_INSTPRM_LORENTZ_READ tier 1	+a; 0.3 percent and 40 percent figures unsourced	| `GSAS2_INSTPRM_LORENTZ_READ` | (info — from `rx.read_gsas2_instprm` on a `Type: PNT` ban
+references/diagnostics-indexing.md	9	23	a	routing	where the peak-list codes arrive	These arrive from `rietx.pick_peaks` and / `rietx.indexing.assess_peak_list`, *before* any
+references/diagnostics-indexing.md	15	23	d	PEAK_LIST_TOO_SHORT		| `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published thresh
+references/diagnostics-indexing.md	16	22	d	INDEX_DATA_INSUFFICIENT		| `INDEX_DATA_INSUFFICIENT` | Spend a search budget. The gate has decided for every system
+references/diagnostics-indexing.md	17	43	d	INDEX_PANEL_REDUCED	+a: quality.fom_undefined location	| `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer l
+references/diagnostics-indexing.md	18	35	d	PEAK_SIGMA_ASSUMED		| `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the patt
+references/diagnostics-indexing.md	19	44	d	PEAK_NOT_SEPARABLE	+b: axial divergence reproduces it, unsourced	| `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it fro
+references/diagnostics-indexing.md	20	16	d	PEAK_POSITION_PRECISION		| `PEAK_POSITION_PRECISION` | (info/warning) Ignore it when choosing a tolerance: it bound
+references/diagnostics-indexing.md	21	22	d	INDEX_SHIFT_DETECTED	+a: names zero_shift and displacement templates	| `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter t
+references/diagnostics-indexing.md	22	16	d	INDEX_SHIFT_MODEL_AMBIGUOUS		| `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `pred
+references/diagnostics-indexing.md	23	21	d	PEAK_KALPHA2_ALIAS		| `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell
+references/diagnostics-indexing.md	24	41	d	PEAK_AXIAL_TAIL	+c: Measured tag on a standard's numbers	| `PEAK_AXIAL_TAIL` | (info) Read the flagged components as lattice lines, or exclude them
+references/diagnostics-indexing.md	25	24	d	PEAK_KALPHA2_RESIDUAL		| `PEAK_KALPHA2_RESIDUAL` | (info) Treat it as a line of anything. Exclude it before index
+references/diagnostics-indexing.md	26	14	d	PEAK_UNRESOLVED_SHOULDER, PEAK_UNRESOLVED_SPLIT		| `PEAK_UNRESOLVED_SHOULDER`, `PEAK_UNRESOLVED_SPLIT` | Quote one of a pair as an independ
+references/diagnostics-indexing.md	27	61	a	PEAK_WIDTH_CAPPED, PEAK_NO_INTENSITY	+d: index on them; generated?	| `PEAK_WIDTH_CAPPED`, `PEAK_NO_INTENSITY` | (info) Index on them: a width at 5× the width
+references/diagnostics-indexing.md	28	55	d	PEAK_POSITION_AT_BOUND; _audit tier 1	+a: what value counts	| `PEAK_POSITION_AT_BOUND` | (info) Trust the flagged 2θ or its σ(2θ) as a measurement: th
+references/diagnostics-indexing.md	29	55	c	_audit PEAK_CONTAMINATION_LINE unaudited	Measured tag; 0.14 leak and five-of-eight rule	| `PEAK_CONTAMINATION_LINE` | Subtract it, or read one flag as the evidence. The finding i
+references/diagnostics-indexing.md	30	27	d	PEAK_ASYMMETRY_UNMODELLED		| `PEAK_ASYMMETRY_UNMODELLED` | Trust the *positions* of the flagged lines. σ cannot see t
+references/diagnostics-indexing.md	31	27	d	PEAK_WIDTH_LAW_MISMATCH	+a: ProfileTCHZ default values	| `PEAK_WIDTH_LAW_MISMATCH` | Leave `instrument.profile` as declared. A factor near 13 is 
+references/diagnostics-indexing.md	32	17	d	PEAK_SHOULDER_SEEDED		| `PEAK_SHOULDER_SEEDED` | (info) Read a shoulder-seeded line as a detection. Survival was
+references/diagnostics-indexing.md	33	23	d	PEAK_EXPECTED_FALSE_LINES	+a: what value is	| `PEAK_EXPECTED_FALSE_LINES` | (info) Read the kept list as noise-free. `value` is its ex
+references/diagnostics-indexing.md	34	32	d	INDEX_SEARCH_INCOMPLETE	+c: Measured tag; search_complete field named	| `INDEX_SEARCH_INCOMPLETE` | Read "no cell found" as "no cell exists". `search_complete[s
+references/diagnostics-indexing.md	35	10	d	INDEX_DOMINANT_ZONE		| `INDEX_DOMINANT_ZONE` | Conclude the pattern cannot be indexed. |
+references/diagnostics-indexing.md	36	26	c	_audit INDEX_SHIFT_ALLOWANCE unaudited	Measured +1400 ppm; +d	| `INDEX_SHIFT_ALLOWANCE` | (info) Quote the winning cell as it stands (Measured: +1400 pp
+references/diagnostics-indexing.md	37	36	b	constant and cos-theta shift templates collinear over ordinary range	identity stated, no citation; +d	| `INDEX_SHIFT_FROM_PAIRS` | (info) Read the reported amplitude as naming a *cause*: `cons
+references/diagnostics-indexing.md	41	67	a	fit_peaks API	what the call fits	`pick_peaks` decides what the lines are; `fit_peaks(data, instrument, positions)` / fits e
+references/diagnostics-indexing.md	48	28	a	fit_peaks API	four rules intro	The answer is an ordinary `PeakList`, so §7b's flags and the `usable()`/`peaks` / split re
+references/diagnostics-indexing.md	52	73	a	no_intensity flag	+c: 7e+17 degree esd on bundled pattern	* **A position with no peak comes back flagged, not dropped.** It carries / `no_intensity`
+references/diagnostics-indexing.md	58	109	c	none	Measured on bundled pattern; +a: unnamed_neighbour meaning	* **`unnamed_neighbour` means your list is incomplete, and the bias is real.** / It fires 
+references/diagnostics-indexing.md	67	98	b	Williamson-Hall; instrument-convolved widths; Scherrer K, FWHM vs integral breadth	+c: 1355 A measured example	* **Widths are the pattern's, not the specimen's.** `ObservedPeak.fwhm` is what / was meas
+references/diagnostics-indexing.md	76	76	a	fit_peaks ValueError refusals		* **Refusals are by name, not by silence.** A position off the end of the / pattern, or in
+references/diagnostics-indexing.md	83	33	a	fit_peaks API	cluster in one call	Positions sharing a window are fitted together in one solve, so pass the whole / cluster a
+references/diagnostics-indexing.md	89	46	a	routing	where candidate versus result diagnostics live	These arrive from `rietx.index_pattern`. **Statements about one candidate live / on that c
+references/diagnostics-indexing.md	97	68	d	INDEX_PREDICTED_BUT_ABSENT; supercell_refuted	_audit tier 3	| `INDEX_PREDICTED_BUT_ABSENT` | Keep this candidate; it caps, never refutes, and at `info
+references/diagnostics-indexing.md	98	44	c	_audit INDEX_IMPURITY_LINES unaudited	Measured count on a standard; +d	| `INDEX_IMPURITY_LINES` | Read it as one thing. The count says which (Measured: 23 unmatc
+references/diagnostics-indexing.md	99	37	d	INDEX_BRAVAIS_AMBIGUOUS		| `INDEX_BRAVAIS_AMBIGUOUS` | Refine in the higher symmetry because it was reported. Refin
+references/diagnostics-indexing.md	100	41	d	INDEX_VOLUME_TOO_SMALL; _audit tier 3	+b: primitive-cell volume of fcc Cu	| `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and `min_volume
+references/diagnostics-indexing.md	101	39	d	INDEX_VOLUME_TOO_LARGE; _audit tier 3	+c: half-the-lines rule	| `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak 
+references/diagnostics-indexing.md	102	115	d	INDEX_SUPERCELL_REFUTED; _audit tier 3	+a: supercell_checks fields	| `INDEX_SUPERCELL_REFUTED` | Quote the larger cell, or read its old rank as evidence for 
+references/diagnostics-indexing.md	103	14	d	INDEX_NOT_VALIDATED	+a: data= and instrument=	| `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`. Pass `data=` and `instrument=`
+references/diagnostics-indexing.md	104	46	d	INDEX_VALIDATION_FAILED		| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `lebail.diagnostics`) Read thi
+references/diagnostics-indexing.md	105	78	a	INDEX_BUDGET_EXHAUSTED; systems_searched, search_complete	+d; field states; _audit unaudited	| `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_se
+references/diagnostics-indexing.md	106	19	d	INDEX_SINGLE_ENGINE		| `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine s
+references/diagnostics-indexing.md	107	37	c	_audit INDEX_CELL_SYSTEMATIC_UNQUANTIFIED unaudited	Measured ppm and Rwp spread; +d	| `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured
+references/diagnostics-indexing.md	108	38	a	INDEX_CANDIDATES_TRUNCATED; max_candidates	+d	| `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search pr
+references/diagnostics-indexing.md	109	49	d	INDEX_PRIOR_USED	+a: found_by field	| `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the 
+references/diagnostics-indexing.md	113	9	a	routing	links index_pattern to refine	This section closes the loop between `index_pattern` and `refine`.
+references/diagnostics-indexing.md	115	134	c	none	Measured cases, ratios, volumes; +a: SearchSpec.from_formula	**Before the first search, ask for the cell or infer it** (Measured: solution / case 1: th
+references/diagnostics-indexing.md	128	92	a	provisional status; indexing_thresholds_version		**These names are provisional, and the answers they return are versioned.** / Indexing is 
+references/diagnostics-indexing.md	138	198	a	SEARCH_PRESETS quick; estimate_ceiling	+c: six point measurements on budgets	**How long will this take?** The default answers this itself: / `index_pattern` resolves t
+references/diagnostics-indexing.md	158	234	a	SearchSpec.prior_cells, prior_spacegroups		**State what you know.** You often hold something the search does not: an / isostructural 
+references/diagnostics-indexing.md	186	149	a	index_pattern workflow code		If the analogue is right, the truth arrives in the *first* streamed / per-system shortlist
+references/diagnostics-indexing.md	213	7	a	routing	intro to six load-bearing points	Six things about that sequence are load-bearing:
+references/diagnostics-indexing.md	215	40	a	index_pattern data= argument	+d	1. **Pass the pattern, not only the peaks.** It is what turns the Pawley / validation on, 
+references/diagnostics-indexing.md	219	57	d	best_or_none()	+c: unreachable-high claim on lab data	2. **`best_or_none()` returning `None` is the normal first outcome.** With no / measured s
+references/diagnostics-indexing.md	224	37	a	structure_from_candidate		3. **Go through `structure_from_candidate`.** It supplies the mandatory dummy / atom and, 
+references/diagnostics-indexing.md	228	50	c-src	ITC Vol A extinction symbol versus space group	+a: determine_extinction_symbol	4. **The extinction screen answers the next question, and answers it as a / class.** `dete
+references/diagnostics-indexing.md	233	52	c-src	ITC Vol A: groups in one extinction class	same reflections; +d	5. **Choosing inside the class is chemistry, not diffraction.** Any member can be / handed
+references/diagnostics-indexing.md	238	21	a	cell, engine_cell, same_lattice		6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse); / the search's
+references/diagnostics-indexing.md	241	125	a	reindex_or_recheck_cell action	+d: re-index first	The reverse direction closes too. When a refinement's Layer 2 emits / `reindex_or_recheck_
+references/diagnostics-indexing.md	254	1	a	separator	no content	---
+references/diagnostics-indexing.md	258	36	a	routing	determine_extinction_symbol codes	These arrive from `rietx.determine_extinction_symbol`, which runs *after* a cell / is in h
+references/diagnostics-indexing.md	264	25	d	EXTINCTION_GROUPS_NOT_SEPARABLE	+a	| `EXTINCTION_GROUPS_NOT_SEPARABLE` | (info) Pick one of the listed space groups and call 
+references/diagnostics-indexing.md	265	35	d	EXTINCTION_SYMBOL_AMBIGUOUS		| `EXTINCTION_SYMBOL_AMBIGUOUS` | Read the ranked first class as the answer. The message s
+references/diagnostics-indexing.md	266	92	d	EXTINCTION_FORBIDDEN_INTENSITY	_audit unaudited; +a: unmatched_observed	| `EXTINCTION_FORBIDDEN_INTENSITY` | Keep this class. A position it forbids carries intens
+references/diagnostics-indexing.md	267	17	d	EXTINCTION_CONDITIONS_PARTIAL		| `EXTINCTION_CONDITIONS_PARTIAL` | (info) Read `conditions` as the complete condition lis
+references/diagnostics-indexing.md	268	32	d	EXTINCTION_SCREEN_FAILED		| `EXTINCTION_SCREEN_FAILED` | (error) Read the empty ranking, or any class's absence from
+references/diagnostics-indexing.md	270	12	a	routing	intro to three screen notes	Three things about the screen that change how you use its answer:
+references/diagnostics-indexing.md	272	79	b	nested-model comparison by BIC: fewer absences fit at least as well	+c: Measured synthetic P21/c numbers	1. **The score is a nested comparison, not Rwp.** A class with fewer absences has / more r
+references/diagnostics-indexing.md	279	117	a	n_added, n_testable, n_absent	+c: Measured 40-50 percent sham probes	2. **`n_added` counts only *testable* absences**, so a class whose extra absences / all hi
+references/diagnostics-indexing.md	288	83	c-src	ITC Vol A: I-centring extinguishes 2_1 screw reflections	+d: ExtinctionScreen.profile_rwp	3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3) / it is t
+references/diagnostics-indexing.md	296	42	a	Diagnostic.where	generated?	**`where` names the paths on every guard code, `HIGH_CORRELATION` included** / (WP-1007). 
+references/diagnostics-indexing.md	305	78	a	capabilities()	generated?	And ask the package what it can do rather than assuming: `rietx.capabilities()` / returns 
+references/diagnostics-indexing.md	315	106	a	capabilities().features compiled_kernels	+d: both true is not an explanation	Two of those flags are about **speed rather than capability**, and they are the / ones to 
+references/diagnostics-indexing.md	326	1	a	separator	no content	---
+references/diagnostics-indexing.md	330	91	c	none	design rationale, no source	The gate exists for **unattended** use: a machine that cannot weigh evidence / must never 
+references/diagnostics-indexing.md	338	146	a	result.evidence()	+c: magnetite example; generated?	**What a reasoning consumer reads**: `result.evidence()`, the companion to dump / beside t
+references/diagnostics-indexing.md	354	151	c	none	worked example on certified CaF2; +d	**Worked example — fluorite, why the two reads differ.** Seventeen usable / lines on certi
+references/diagnostics-indexing.md	368	112	c	none	worked benchmark example, Measured 2026-08-06; +d	**Worked example — bethanechol set F, the truth already at rank 1.** On the / one external
+references/diagnostics-indexing.md	379	49	c	none	corpus count qualifier; private corpus	One qualifier on everything above, and on any scoreboard number you quote: / nine of ten r
+references/diagnostics-projects.md	7	243	a	routing	which reader codes belong here	These are the codes of `rietx.io.projects` — one module per foreign format, / governed by 
+references/diagnostics-projects.md	32	34	a	routing	magnetic reader codes live elsewhere	The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`, `TOPAS_MOMENT_CONVEN
+references/diagnostics-projects.md	38	103	a	reader repair versus refuse convention		Each row states, as the others do, what you must *not* assume once it fires. / Two convent
+references/diagnostics-projects.md	49	51	a	TOPAS_SPECIES_NORMALISED	generated?	| `TOPAS_SPECIES_NORMALISED` | (info — from the TOPAS `.inp` reader: pass `read_topas_inp(
+references/diagnostics-projects.md	50	52	a	TOPAS_ORIGIN_TRANSLATED	+b: dropped suffix selects other origin	| `TOPAS_ORIGIN_TRANSLATED` | (info — from the TOPAS `.inp` reader, same channel) Assume t
+references/diagnostics-projects.md	51	68	a	TOPAS_BLOCK_SKIPPED	generated?	| `TOPAS_BLOCK_SKIPPED` | (warning — from the TOPAS `.inp` reader, same channel) A `str` b
+references/diagnostics-projects.md	52	106	a	TOPAS_CELL_COUPLING_DROPPED	generated?	| `TOPAS_CELL_COUPLING_DROPPED` | (warning — from the TOPAS `.inp` reader, same channel) T
+references/diagnostics-projects.md	53	84	a	TOPAS_FIRST_RUN_READ	+d	| `TOPAS_FIRST_RUN_READ` | (warning — from the TOPAS `.inp` reader, same channel) Assume t
+references/diagnostics-projects.md	54	133	a	TOPAS_FEATURES_NOT_IMPORTED	generated?	| `TOPAS_FEATURES_NOT_IMPORTED` | (warning — from the TOPAS `.inp` reader, same channel) *
+references/diagnostics-projects.md	55	98	a	TOPAS_FEATURE_REFUSED	generated?	| `TOPAS_FEATURE_REFUSED` | (warning — from the TOPAS `.inp` reader, same channel) `read_t
+references/diagnostics-projects.md	56	88	a	TOPAS_TOF_FLAG_HELD	generated?	| `TOPAS_TOF_FLAG_HELD` | (warning — from the TOPAS `.inp` time-of-flight build: pass `top
+references/diagnostics-projects.md	57	67	a	TOPAS_SPECIES_WRITTEN_NEUTRAL	generated?	| `TOPAS_SPECIES_WRITTEN_NEUTRAL` | (warning — from the TOPAS `.inp` **writer**: pass `wri
+references/diagnostics-projects.md	58	85	a	TOPAS_FIELD_NOT_WRITTEN	generated?	| `TOPAS_FIELD_NOT_WRITTEN` | (warning — from the TOPAS `.inp` **writer**, same channel as
+references/diagnostics-projects.md	59	52	a	TOPAS_PHASE_RESTATED_IN_P1		| `TOPAS_PHASE_RESTATED_IN_P1` | (info — from the TOPAS `.inp` **writer** with `p1_expand=
+references/diagnostics-projects.md	60	94	a	FULLPROF_SPECIES_NORMALISED	generated?	| `FULLPROF_SPECIES_NORMALISED` | (info — from the FullProf project reader: pass `rietx.io
+references/diagnostics-projects.md	61	77	b	FullProf writes no origin suffix; spinel F d -3 m origin choice 2		| `FULLPROF_ORIGIN_CHOICE` | (info — from the FullProf project reader, same channel) Assum
+references/diagnostics-projects.md	62	95	b	FullProf reads bare R symbol on hexagonal axes; _audit tier 3	+c: Measured FullProf.2k	| `FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED` | (warning — from the FullProf project reader, same
+references/diagnostics-projects.md	63	61	b	FullProf Occ carries one arbitrary per-phase factor	one equation, two unknowns	| `FULLPROF_OCCUPANCY_UNCHECKED` | (warning — from the FullProf project reader, same chann
+references/diagnostics-projects.md	64	228	a	FULLPROF_TIE_DROPPED; tie_equal spellings		| `FULLPROF_TIE_DROPPED` | (warning — from the FullProf project reader, same channel) Assu
+references/diagnostics-projects.md	65	104	a	FULLPROF_LIMITS_NOT_APPLIED	+b: FullProf Nre limit mapping	| `FULLPROF_LIMITS_NOT_APPLIED` | (info — from the FullProf project reader, same channel) 
+references/diagnostics-projects.md	66	79	b	FullProf clamps parameters on limit in least squares		| `FULLPROF_BINDING_LIMIT_NOT_APPLIED` | (warning — same reader, same channel) The same, b
+references/diagnostics-projects.md	67	49	a	FULLPROF_SPECIES_WRITTEN_NEUTRAL		| `FULLPROF_SPECIES_WRITTEN_NEUTRAL` | (warning — from the FullProf `.pcr` **writer**, X-r
+references/diagnostics-projects.md	68	70	b	FullProf reads R -3 c as hexagonal; scale divided by 9		| `FULLPROF_RHOMBOHEDRAL_RESTATED` | (warning — from the `.pcr` **writer**: pass `write_fu
+references/diagnostics-projects.md	69	65	a	FULLPROF_LIMITS_NOT_WRITTEN		| `FULLPROF_LIMITS_NOT_WRITTEN` | (info — from the `.pcr` **writer**: pass `write_fullprof
+references/diagnostics-projects.md	71	102	a	routing	RECIPE family intro	The `RECIPE_*` family is the reader of the **PowderLine interchange format** / (`read_reci
+references/diagnostics-projects.md	83	91	a	RECIPE_FLAG_DROPPED; _audit tier 1		| `RECIPE_FLAG_DROPPED` | (warning) Compare this fit's free-parameter count, esds or χ² ag
+references/diagnostics-projects.md	84	73	a	RECIPE_FIELD_DROPPED; _audit tier 1		| `RECIPE_FIELD_DROPPED` | (info) Assume every field of the recipe reached the model. A **
+references/diagnostics-projects.md	85	25	a	RECIPE_FLAG_TRANSLATED; _audit tier 1		| `RECIPE_FLAG_TRANSLATED` | (info) Look for a mixing parameter in the result. There is no
+references/diagnostics-projects.md	86	98	c	_audit RECIPE_ENGINE_DEFAULT_DECLINED tier 3	Measured off committed output; +b: GSAS-II defaults	| `RECIPE_ENGINE_DEFAULT_DECLINED` | (info) Read a difference from the reference engine's 
+references/diagnostics-projects.md	87	85	a	RECIPE_BACKGROUND_RESEEDED, RECIPE_SCALE_RESEEDED; _audit tier 1	+c: Measured scales; +d	| `RECIPE_BACKGROUND_RESEEDED` / `RECIPE_SCALE_RESEEDED` | (info) Compare a background coe
+references/diagnostics-projects.md	88	84	c	_audit RECIPE_BACKGROUND_PEAK_DEGENERATE tier 3	Measured on one fixture; +b: rho=1 collinearity	| `RECIPE_BACKGROUND_PEAK_DEGENERATE` | (warning) Quote the background-peak parameters, or
+references/diagnostics-projects.md	89	28	a	RECIPE_CONVENTION_ASSUMED; _audit tier 2	axial_sl, axial_hl names	| `RECIPE_CONVENTION_ASSUMED` | (info) Treat the split as measured. If your specimen's sli
+references/diagnostics-projects.md	90	56	c	_audit RECIPE_PLAN_STAGED tier 3	Measured one fixture; +d	| `RECIPE_PLAN_STAGED` | (info) Read the stage list as a change to what the recipe asked t
+references/diagnostics-projects.md	91	53	b	Cromer-Liberman table band 3-70 keV; f = f0 at high energy	_audit tier 1	| `RECIPE_DISPERSION_DECLINED` | (info) Read it as an approximation you are choosing. A PD
+references/diagnostics-projects.md	92	58	c	_audit RECIPE_FIT_RANGE_CHANNELS tier 1	Measured against GSAS-II fit_profile output; +d	| `RECIPE_FIT_RANGE_CHANNELS` | (info) Compare an Rwp against another engine's before chec
+references/diagnostics-projects.md	93	20	a	RECIPE_ZERO_WEIGHT_EXCLUDED; _audit tier 1		| `RECIPE_ZERO_WEIGHT_EXCLUDED` | (info) Assume the pattern's channel count is the fitted 
+references/diagnostics-projects.md	94	41	b	PowderLine documents min/max as not implemented in GSAS-II	_audit tier 1	| `RECIPE_BOUND_HONOURED` | (info) Read a `BOUND_HIT` on this path as a bug. PowderLine do
+references/diagnostics-projects.md	95	37	a	RECIPE_SCHEMA_UNTESTED; _audit tier 1		| `RECIPE_SCHEMA_UNTESTED` | (warning) Trust a field whose meaning may have moved. It is r
+references/diagnostics-projects.md	96	30	d	RECIPE_NOTHING_REFINED; _audit tier 1		| `RECIPE_NOTHING_REFINED` | (warning) Read the answer as a refinement. The plan has one s
+references/diagnostics-reading.md	7	111	a	routing	why reader codes have their own file	These fire on **your own** data and structure files, at the read, and each one / is condit
+references/diagnostics-reading.md	16	57	a	reader repair rule (WP-1047)	every repair reported on a channel	They share the readers' rule. A reader may repair a stranger's file only where / it can sa
+references/diagnostics-reading.md	21	24	a	routing	points to projects and gsas files	Two families sit elsewhere. Another program's project or recipe file is §7g, / [`diagnosti
+references/diagnostics-reading.md	27	61	a	ATOM_LABELS_RENAMED	generated? Diagnostic explanation/suggestion	| `ATOM_LABELS_RENAMED` | (info — from `Structure.from_cif` and each project reader's `to_
+references/diagnostics-reading.md	28	42	a	CIF_SPECIES_NORMALISED	generated? Diagnostic explanation/suggestion	| `CIF_SPECIES_NORMALISED` | (info — from the reader: pass `Structure.from_cif(..., diagno
+references/diagnostics-reading.md	29	60	a	CIF_CELL_ANGLE_CORRECTED; _audit tier 2	generated? Diagnostic explanation/suggestion	| `CIF_CELL_ANGLE_CORRECTED` | (warning — from the reader, same channel as `CIF_SPECIES_NO
+references/diagnostics-reading.md	30	69	a	CIF_CELL_TIE_CORRECTED	generated? Diagnostic explanation/suggestion	| `CIF_CELL_TIE_CORRECTED` | (warning — same reader, same channel) Assume the tied cell va
+references/diagnostics-reading.md	31	52	a	CIF_ANISO_COLLAPSED	generated? Diagnostic explanation/suggestion	| `CIF_ANISO_COLLAPSED` | (info — same reader, same channel) Assume the structure keeps th
+references/diagnostics-reading.md	32	94	a	CIF_ADP_SYMMETRY_PROJECTED	generated? Diagnostic explanation/suggestion	| `CIF_ADP_SYMMETRY_PROJECTED` | (info — same reader, same channel) Assume the U^ij you re
+references/diagnostics-reading.md	33	72	a	CIF_EMPTY_BLOCK_SKIPPED	generated? Diagnostic explanation/suggestion	| `CIF_EMPTY_BLOCK_SKIPPED` | (info — same reader, same channel) Assume every data block o
+references/diagnostics-reading.md	34	52	a	CIF_SITE_MULTIPLICITY_DISAGREES	generated? Diagnostic explanation/suggestion	| `CIF_SITE_MULTIPLICITY_DISAGREES` | (warning — from the reader, same channel) Assume the
+references/diagnostics-reading.md	35	76	a	CIF_SITE_TWINS_MERGED	generated? Diagnostic explanation/suggestion	| `CIF_SITE_TWINS_MERGED` | (warning — from the reader, same channel as `CIF_SPECIES_NORMA
+references/diagnostics-reading.md	36	191	a	SITE_TWINS_MERGED	generated? Diagnostic explanation/suggestion	| `SITE_TWINS_MERGED` | (warning — on a project reader's or `RefinementTree.load`'s `diagn
+references/diagnostics-reading.md	37	122	a	SITE_DOFS_RENUMBERED	generated? Diagnostic explanation/suggestion	| `SITE_DOFS_RENUMBERED` | (warning — on the next `result.diagnostics`) A site's coordinat
+references/diagnostics-reading.md	38	129	a	SITE_MULTIPLICITY_KEPT	generated? Diagnostic explanation/suggestion; +d: restate-site remedy	| `SITE_MULTIPLICITY_KEPT` | (warning — on `result.diagnostics` after `fit` or `run_stage`
+references/diagnostics-reading.md	39	100	a	SITE_TWINS_KEPT	generated? Diagnostic explanation/suggestion	| `SITE_TWINS_KEPT` | (warning — same channels as `SITE_TWINS_MERGED`, from a reader, `Ref
+references/diagnostics-reading.md	40	35	a	CIF_SITE_LISTED_TWICE	generated? Diagnostic explanation/suggestion	| `CIF_SITE_LISTED_TWICE` | (warning — same reader, same channel) Assume every listed site
+references/diagnostics-reading.md	41	68	a	DECLARED_RANGE_RESTORED	+c: issue anecdote of Biso -165	| `DECLARED_RANGE_RESTORED` | (warning, or info when only a unit came back — from the hist
+references/diagnostics-reading.md	42	76	a	DECLARED_RANGE_NOT_RESTORED	generated? Diagnostic explanation/suggestion	| `DECLARED_RANGE_NOT_RESTORED` | (warning — the same channel as `DECLARED_RANGE_RESTORED`
+references/diagnostics-reading.md	43	57	a	HISTORY_ATOM_REFERENCES_KEPT	generated? Diagnostic explanation/suggestion	| `HISTORY_ATOM_REFERENCES_KEPT` | (info — same channel as `HISTORY_EARLIER_TREE_SKIPPED`)
+references/diagnostics-reading.md	44	42	a	HISTORY_CELL_TIE_CORRECTED	generated? Diagnostic explanation/suggestion	| `HISTORY_CELL_TIE_CORRECTED` | (info — same channel as `HISTORY_EARLIER_TREE_SKIPPED`) N
+references/diagnostics-reading.md	45	75	a	HISTORY_EARLIER_TREE_SKIPPED	generated? Diagnostic explanation/suggestion	| `HISTORY_EARLIER_TREE_SKIPPED` | (warning — from the history reader: pass `diagnostics=[
+references/diagnostics-reading.md	46	43	a	PATTERN_SCAN_REVERSED	generated? Diagnostic explanation/suggestion	| `PATTERN_SCAN_REVERSED` | (info — on `PatternData.diagnostics` only; a fit does not repe
+references/diagnostics-reading.md	47	40	a	PATTERN_DUPLICATE_POINTS	generated? Diagnostic explanation/suggestion	| `PATTERN_DUPLICATE_POINTS` | (info — from the reader) Quote the file's point count as th
+references/diagnostics-reading.md	48	114	a	PATTERN_ROWS_DROPPED; _audit tier 3	+c: Measured one NaN point diverged every stage	| `PATTERN_ROWS_DROPPED` | (warning — from the reader) Quote the file's line count as its 
+references/diagnostics-reading.md	49	61	a	PATTERN_COLUMNS_IGNORED	generated? Diagnostic explanation/suggestion	| `PATTERN_COLUMNS_IGNORED` | (warning — from the reader) Assume the third column is σ. Th
+references/diagnostics-reading.md	50	115	a	PATTERN_X_AXIS_ASSUMED; _audit tier 2	+c: Measured 4 of 5 uxd files not powder	| `PATTERN_X_AXIS_ASSUMED` | (warning — from the reader) Trust the 2θ scale. It fires when
+references/diagnostics-reading.md	51	90	a	PATTERN_X_AXIS_IMPLAUSIBLE	generated? Diagnostic explanation/suggestion	| `PATTERN_X_AXIS_IMPLAUSIBLE` | (warning — from the reader) Fit the interval it names; `w
+references/diagnostics-reading.md	52	106	a	PATTERN_TOTAL_SCATTERING; _audit tier 3	generated? Diagnostic explanation/suggestion	| `PATTERN_TOTAL_SCATTERING` | (error — from the pattern reader, which then raises; the re
+references/diagnostics-reading.md	53	67	a	PATTERN_INTENSITY_NET	+b: pdCIF dictionary defines intensity_net	| `PATTERN_INTENSITY_NET` | (info — from the pdCIF reader) Hold the background at zero bec
+references/diagnostics-reading.md	54	160	c	_audit PATTERN_NET_HAS_BACKGROUND tier 3	+a; remedy procedure rests on rietx judgement	| `PATTERN_NET_HAS_BACKGROUND` | (warning — from the pdCIF reader) Do not choose the backg
+references/diagnostics-reading.md	55	37	a	PATTERN_ZERO_WEIGHT_EXCLUDED	+b: pdCIF dictionary, ls_weight zero	| `PATTERN_ZERO_WEIGHT_EXCLUDED` | (info — from the pdCIF reader) Assume the pattern's cha
+references/diagnostics-reading.md	56	95	a	PATTERN_WEIGHT_UNUSABLE	generated? Diagnostic explanation/suggestion	| `PATTERN_WEIGHT_UNUSABLE` | (info — from the pdCIF reader) Quote χ² and esds as for a pa
+references/diagnostics-reading.md	57	45	a	GSAS_BANK_COMMENTED	generated? Diagnostic explanation/suggestion	| `GSAS_BANK_COMMENTED` | (info — from the reader) Nothing, if the file is the measurement
+references/diagnostics-reading.md	58	57	d	PATTERN_INTENSITY_SCALED	tells agent which uncertainties are quotable	| `PATTERN_INTENSITY_SCALED` | (warning — from the reader) Quote esds, χ² or a σ-normalise
+references/diagnostics-reading.md	59	80	a	PATTERN_INTENSITY_NOT_COUNTS	+d: do not quote chi2 or esds	| `PATTERN_INTENSITY_NOT_COUNTS` | (warning — from the reader) Quote χ² or esds from this 
+references/diagnostics-reading.md	60	122	a	PATTERN_INTENSITY_BASIS_UNKNOWN	generated? Diagnostic explanation/suggestion; +b: W(T) channel width identity	| `PATTERN_INTENSITY_BASIS_UNKNOWN` | (warning — from the reader) Assume the y column's ba
+references/diagnostics-reading.md	61	71	a	PATTERN_SIGMA_CONSTANT	+d: do not quote chi2	| `PATTERN_SIGMA_CONSTANT` | (warning — from the reader) Quote χ², GoF or a σ-normalised r
+references/diagnostics-reading.md	62	84	a	PATTERN_SIGMA_NONPOSITIVE	generated? Diagnostic explanation/suggestion	| `PATTERN_SIGMA_NONPOSITIVE` | (warning — from the reader) Quote χ² and esds as a fit of 
+references/diagnostics-reading.md	63	147	c	_audit PATTERN_DEAD_CHANNELS unaudited	+a; Measured numbers from one neutron file	| `PATTERN_DEAD_CHANNELS` | (warning) Fit a range that contains them, or read the paramete
+references/diagnostics-reading.md	64	35	a	RAS_ATTENUATOR_PRESENT; _audit tier 2	generated? Diagnostic explanation/suggestion	| `RAS_ATTENUATOR_PRESENT` | (warning — from the reader) Compare intensities across the 2θ
+references/diagnostics-reading.md	65	57	a	XRDML_ATTENUATOR_APPLIED	+b: GSAS-II weights 1/y regardless; +c Measured	| `XRDML_ATTENUATOR_APPLIED` | (info — from the reader) Nothing. σ = √counts·factor, **not
+references/diagnostics-reading.md	66	55	a	BRML_ABSORBER_ENGAGED	+c: Measured on one file	| `BRML_ABSORBER_ENGAGED` | (info — from the reader) Nothing to the intensities. σ was der
+references/diagnostics-reading.md	67	74	b	FullProf manual XYDATA INTER multipliers	+c: Measured FullProf 8.20 black box	| `XYDATA_INTER_APPLIED` | (info — from the reader) Nothing. The file's FullProf `XYDATA` 
+references/diagnostics-reading.md	68	35	a	READER_OPTION_IGNORED	generated? Diagnostic explanation/suggestion	| `READER_OPTION_IGNORED` | (info — from the reader) Assume a reader option you passed too
+references/diagnostics.md	7	59	a	Diagnostic fields; help.explain	generated? Diagnostic explanation/suggestion	Every code below is a structured `Diagnostic` on `result.diagnostics` with a / `level`, a 
+references/diagnostics.md	12	86	c	none	+a: d.view; Measured token costs and picture judgement	`d.view` names the panel of `rx.viz.plot_for_vlm(result, path=...)` that shows the finding
+references/diagnostics.md	16	50	a	namespace note: engine codes vs GUI session codes	vocabulary	One namespace note, because two vocabularies share the same UPPER_SNAKE shape: / every cod
+references/diagnostics.md	24	39	a	HIGH_CORRELATION	+d: cap and dedup mechanics, quote both members	| `HIGH_CORRELATION` | Quote both members of the pair as independently measured. Deduplica
+references/diagnostics.md	25	47	d	FLAT_DIRECTION	+a: rank statement; rho prints 1.000	| `FLAT_DIRECTION` | Quote **either** member as measured, and do not read the esds. It fir
+references/diagnostics.md	26	28	a	FLAT_DIRECTION_OMITTED	generated? Diagnostic explanation/suggestion	| `FLAT_DIRECTION_OMITTED` | (info) Read it as "only these pairs are degenerate". Capped a
+references/diagnostics.md	27	74	a	COVARIANCE_DIRECTION_DISCARDED	+d: hold known paths and refit	| `COVARIANCE_DIRECTION_DISCARDED` | Every path in `where` has no esd (`None`; `?` in the 
+references/diagnostics.md	28	25	a	HIGH_CORRELATION_OMITTED	generated? Diagnostic explanation/suggestion	| `HIGH_CORRELATION_OMITTED` | (info) Nothing was dropped from the fit, only from this mes
+references/diagnostics.md	29	158	a	BOUND_HIT; RefinedParameter.at_bound	+d: widen the dependent not the source	| `BOUND_HIT` | Quote a parameter whose bound **carried load** as a measurement. `Diagnost
+references/diagnostics.md	30	48	d	FLOOR_HIT	+a profile_interval; +c Measured WP-1929	| `FLOOR_HIT` | Report the parameter as absent, or as exactly zero. Its value and esd stay
+references/diagnostics.md	31	109	a	BACKGROUND_ABSORPTION; report.background.absorption	+c: Measured WP-1130 finding; +d	| `BACKGROUND_ABSORPTION` | Quote ADPs, scales or QPA fractions from this fit. Read the nu
+references/diagnostics.md	32	65	d	HUMP_TOO_NARROW	+a: value meaning, 20x case	| `HUMP_TOO_NARROW` | Quote **anything** from this fit: the peak parameters, the displacem
+references/diagnostics.md	33	70	d	EXTRA_PEAK_ON_REFLECTION	quote split as measured	| `EXTRA_PEAK_ON_REFLECTION` | Quote the intensity split between the phase and the declare
+references/diagnostics.md	34	36	d	EXTRA_PEAK_NO_INTENSITY	quote centre or esd	| `EXTRA_PEAK_NO_INTENSITY` | Quote the declared peak's **centre**, or its esd. The centre
+references/diagnostics.md	35	14	d	ROUGHNESS_ABSORPTION	quote as two results	| `ROUGHNESS_ABSORPTION` | Quote roughness and the displacement parameters as two separate
+references/diagnostics.md	36	101	b	McCusker 1999 synchrotron resolution; calibrate-then-hold practice	+d: do not quote widths	| `RESOLUTION_UNCONSTRAINED` | Quote the profile widths, or anything read off them: the cr
+references/diagnostics.md	37	99	d	INSTRUMENT_WIDTH_HELD	+c: Measured WP-2225 on 4 of 8 standards	| `INSTRUMENT_WIDTH_HELD` | Quote the specimen widths in `where` (size, strain, `result.mi
+references/diagnostics.md	38	11	d	ROUGHNESS_UNCONSTRAINED / ROUGHNESS_OUTSIDE_REGIME	interpret roughness physically	| `ROUGHNESS_UNCONSTRAINED` / `ROUGHNESS_OUTSIDE_REGIME` | Interpret the roughness paramet
+references/diagnostics.md	39	78	d	PHASE_UNCONSTRAINED	quote nothing about the phase	| `PHASE_UNCONSTRAINED` | Quote **anything** about this phase (cell, coordinates, ADPs, we
+references/diagnostics.md	40	9	d	ADP_NOT_POSITIVE_DEFINITE	report tensor as measured	| `ADP_NOT_POSITIVE_DEFINITE` | Report the tensor as measured |
+references/diagnostics.md	41	110	b	Gilvarry 1956 Debye-Waller bound; B-check order	+d: read B as displacement	| `BISO_UNUSUALLY_LARGE` | Read this B as a displacement. Check in this order: a wrong spe
+references/diagnostics.md	42	52	c-src	absorption, roughness, extinction bias B low (textbook physics)	+a: Atom.biso has no floor	| `BISO_NEGATIVE` | Do not quote this B as a displacement. `Atom.biso` has no default floo
+references/diagnostics.md	43	103	d	OCCUPANCY_ABOVE_ONE	+c: Measured synthetic 1.032 refinement	| `OCCUPANCY_ABOVE_ONE` | Quote the value as more atoms of the declared species than the s
+references/diagnostics.md	44	34	d	STEPHENS_STRAIN_NOT_POSITIVE	quote chi2 with the intensity share	| `STEPHENS_STRAIN_NOT_POSITIVE` | Report any S_HKL. Quote this fit's χ², cells or fractio
+references/diagnostics.md	45	60	b	Scherrer identity: size term scales with wavelength, strain does not	joint fit; +a Declaration	| `PEAK_EQUATION_SHARED_ACROSS_WAVELENGTHS` | (joint fits) Quote the named peak equation's
+references/diagnostics.md	46	81	d	PEAK_WIDTH_NOT_POSITIVE	+c: Measured WP-2151 TCHZ values unmoved	| `PEAK_WIDTH_NOT_POSITIVE` | Quote the named peak equation's coefficients or the widths i
+references/diagnostics.md	47	106	a	RESOLUTION_NOT_POSITIVE	+d: do not trust width judgements	| `RESOLUTION_NOT_POSITIVE` | Quote the profile widths or anything read off them, and do n
+references/diagnostics.md	48	45	d	STRAIN_UNUSUALLY_LARGE; abstention.md	adjudicate, do not withhold	| `STRAIN_UNUSUALLY_LARGE` | Quote the strain, the crystallite size derived from the same 
+references/diagnostics.md	49	37	d	SIZE_UNUSUALLY_SMALL	adjudicate, do not withhold	| `SIZE_UNUSUALLY_SMALL` | Quote the crystallite size, the strain, or that phase's weight 
+references/diagnostics.md	50	75	a	SIZE_NORMALISED_ACROSS_WAVELENGTHS	JointRefinement.fitted_structures; apparent_size function	| `SIZE_NORMALISED_ACROSS_WAVELENGTHS` | (info) Read a shared `phases.N.lor_size` / `gauss
+references/diagnostics.md	51	23	d	DISPERSION_NEGLECTED	+c: Measured RMS 2.30 to 0.69 wt percent	| `DISPERSION_NEGLECTED` | Quote QPA weight fractions. X-ray sources only. (Measured: RMS 
+references/diagnostics.md	52	55	a	SPECIES_FALLBACK_NEUTRAL	+d: absolute wt percent wrong, ratio may survive	| `SPECIES_FALLBACK_NEUTRAL` | Assume the model scatters like the ion its species label na
+references/diagnostics.md	53	16	d	ABSORPTION_ESTIMATE_UNAVAILABLE	do not assume correction ran	| `ABSORPTION_ESTIMATE_UNAVAILABLE` | Assume the absorption correction ran. The fit has **
+references/diagnostics.md	54	17	b	Rouse 1970 fit range, mu R above 1	+d: do not trust magnitude	| `ABSORPTION_MU_R_OUT_OF_RANGE` | Trust the magnitude of the correction: µR > 1 extrapola
+references/diagnostics.md	55	13	d	ABSORPTION_THICKNESS_MATTERS	check flat specimen thickness	| `ABSORPTION_THICKNESS_MATTERS` | Quote displacement parameters without checking the flat
+references/diagnostics.md	56	23	c-src	transmission-plate optimum mu t near 1 (ITC 6.3.3.1)	info row; costs counts not accuracy	| `ABSORPTION_PLATE_THICKNESS` | (info) Read it as a fit problem. A transmission plate far
+references/diagnostics.md	57	134	a	WAVELENGTH_CALIBRATION; _audit tier 1	+d: read move against esd	| `WAVELENGTH_CALIBRATION` | (info) Quote the cell without saying what pinned the scale th
+references/diagnostics.md	58	77	d	CAPILLARY_OFFSET_UNAVAILABLE	+c: Measured 143 ppm on a neutron fit	| `CAPILLARY_OFFSET_UNAVAILABLE` | (info) Read a cell from this fit as free of position sy
+references/diagnostics.md	59	35	b	Madsen 2001; Scarlett 2002 QPA round robin	past mu R 0.05 correction can worsen	| `BRINDLEY_OUTSIDE_REGIME` | Prefer the corrected fractions: past µR ≈ 0.05 the "correcti
+references/diagnostics.md	60	8	d	MICROABSORPTION_SKIPPED	do not assume it was handled	| `MICROABSORPTION_SKIPPED` | Assume microabsorption was handled |
+references/diagnostics.md	61	27	a	PAWLEY_OVERLAP_UNRESOLVED	ReflectionState.merged_groups	| `PAWLEY_OVERLAP_UNRESOLVED` | Use an individual reflection intensity from the group. Gro
+references/diagnostics.md	62	15	a	PAWLEY_OFF_DATA_RIDGED	generated? Diagnostic explanation/suggestion	| `PAWLEY_OFF_DATA_RIDGED` | (info) Export or use a named intensity. One row per phase |
+references/diagnostics.md	63	45	c-src	McCusker 1999 observation counts; Altomare 1995 effective observations	+a: result.data_support; 3 and 5 per parameter	| `DATA_SUPPORT_LOW` | Read the esds as the whole story. `warning` below three effective o
+references/diagnostics.md	64	64	c-src	McCusker 1999 section 2: 5 to 10 steps per FWHM	+a: steps_per_fwhm; +d	| `PATTERN_UNDERSAMPLED` | Quote integrated intensities, ADPs or QPA fractions and expect 
+references/diagnostics.md	65	106	c	_audit LOW_ANGLE_UNMODELLED unaudited	+a; 3 sigma and 3x chi2 rules unsourced	| `LOW_ANGLE_UNMODELLED` | (warning) Trust the background below the first reflection becau
+references/diagnostics.md	66	53	c	_audit AIR_SCATTER_UNDECLARED unaudited	0.5 percent and 25x thresholds unsourced	| `AIR_SCATTER_UNDECLARED` | (warning) Read a P-spline fit's χ² as the background's best w
+references/diagnostics.md	67	17	d	RESTRAINT_TENSION	do not accept averaged compromise	| `RESTRAINT_TENSION` | Silently accept the averaged compromise: the data and your prior d
+references/diagnostics.md	68	131	a	RESTRAINT_BODY_CONTACTS_UNCHECKED; _audit tier 1	+d: read geometry.distances	| `RESTRAINT_BODY_CONTACTS_UNCHECKED` | (warning, plan end; same `deliverable=` levels as 
+references/diagnostics.md	69	98	a	RESTRAINT_ON_FIXED_BODY_GEOMETRY; _audit tier 1	+d: read as no evidence	| `RESTRAINT_ON_FIXED_BODY_GEOMETRY` | (warning, at compile, kept on `result.diagnostics`;
+references/diagnostics.md	70	74	a	RESTRAINT_PAIRS_STALE; _audit tier 1	anti_bump_restraints built once	| `RESTRAINT_PAIRS_STALE` | (warning, plan end; `info` under `summary(deliverable=…)` of `
+references/diagnostics.md	71	19	a	routing	SEQUENTIAL_* codes live in series.md	| `SEQUENTIAL_*`, `SERIES_PATTERN_FAILED` | Look for them here: they arrive on a `SeriesRe
+references/diagnostics.md	72	53	d	CONSTRAINT_ACTIVE	read coefficients as constrained; vary start	| `CONSTRAINT_ACTIVE` | (info, the default `lm` driver only; never `trf`) Read the constra
+references/diagnostics.md	73	35	d	CELL_DEGENERATE_PROBE	not a statement about values	| `CELL_DEGENERATE_PROBE` | (info) Read this as anything about the reported values. `value
+references/diagnostics.md	74	65	d	COVARIANCE_UNAVAILABLE	quote values and esds from one fit	| `COVARIANCE_UNAVAILABLE` | (warning) Read an absent esd on this result as "that paramete
+references/diagnostics.md	75	99	a	StageResult.cell_reset; _audit CELL_RUNAWAY tier 3	+c: plus or minus 15 percent and 6 degree thresholds	| `CELL_RUNAWAY` | (warning) A free cell parameter left ±15% (`a`/`b`/`c`, so any length ≤
+references/diagnostics.md	76	75	d	STAGE_NOT_FINITE	+c: Measured nudged-start trf case	| `STAGE_NOT_FINITE` | (warning) Read the stage it names as having refined anything: its v
+references/diagnostics.md	77	56	a	StageResult.blocked_by_hold; _audit HOLD_BLOCKED_PLAN tier caller	+d	| `HOLD_BLOCKED_PLAN` | (info) Read it as a fault, or the paths it names as measurements. 
+references/diagnostics.md	78	60	a	PARENT_STRAIN_HELD; _audit tier 3	how to free the strain	| `PARENT_STRAIN_HELD` | (info) A stage freed a `Phase.parent_cell` phase's cell edges and
+references/diagnostics.md	79	30	a	StageResult.unknown_paths	+d: fix plan and refit	| `STAGE_PATH_UNKNOWN`, `STAGE_PATH_NOT_FREE` | Read the stage it names as having refined 
+references/diagnostics.md	80	59	a	PARAMETRIC_* codes	joint fits; where names the target	| `PARAMETRIC_OUT_OF_RANGE`, `PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN`, `PARA
+references/diagnostics.md	81	86	a	VARIABLE_NOT_FREED	+c: Measured WP-2101 slope case	| `VARIABLE_NOT_FREED` | No stage freed the `vars.` rows in `where`, so they and every par
+references/diagnostics.md	82	55	a	PHASE_HELD_IN_PATTERNS	joint fits; +d	| `PHASE_HELD_IN_PATTERNS` | (info, joint fits) Quote the rows `where` names as measured: 
+references/diagnostics.md	83	48	a	StageResult.unreached_patterns	joint fits; +d	| `STAGE_FREED_NOTHING` | (info, joint fits) Read pattern `value`'s instrument parameters 
+references/diagnostics.md	84	62	b	arithmetic identity: scale absorbs mean intensity_factor	fraction off by 1/mean	| `QPA_INTENSITY_FACTOR` | Quote the named phase's `weight_fraction` as it stands. Its sca
+references/diagnostics.md	85	45	d	QPA_UNAVAILABLE	result.qpa None is not single-phase	| `QPA_UNAVAILABLE` | Read `result.qpa is None` as "this specimen is single-phase" or as a
+references/diagnostics.md	86	106	a	FractionProfile.diagnostics; profile_fraction	+b: Delta chi2 3.84 profile interval	| `QPA_FRACTION_RANGE` | (info, on every `FractionProfile.diagnostics` whose fit has an es
+references/diagnostics.md	87	55	a	MODEL_FAR_FROM_DATA	+d: result.usable False	| `MODEL_FAR_FROM_DATA` | (error) Read `status`, the parameter values or their esds at all
+references/diagnostics.md	88	42	a	COMPARISON_UNCONVERGED	+d: run fit on and compare again	| `COMPARISON_UNCONVERGED` | (warning, on `FreedComparison.diagnostics` and `rigid_body_mi
+references/diagnostics.md	89	59	d	STAGE_MAX_ITER	+c: Measured three-mixture timings	| `STAGE_MAX_ITER` | Read the result's `status` as covering every stage: it is the *last* 
+references/diagnostics.md	90	92	a	WARM_REFIT_REJECTED; _audit tier 3	+c: Measured no firing on 8 standards	| `WARM_REFIT_REJECTED` | (info) Read the answer as a one-stage re-fit's. A second `fit` o
+references/diagnostics.md	91	30	d	LEBAIL_ALTERNATION_STOPPED	routes to Pawley; SKILL section 2	| `LEBAIL_ALTERNATION_STOPPED` | (info at a fixed point, else warning) Under a warning, do
+references/diagnostics.md	92	44	a	LEBAIL_CYCLES_AT_CAP; _audit tier 1	+d: raise the cap	| `LEBAIL_CYCLES_AT_CAP` | (warning) Do not quote the intensities, or a width that leans o
+references/diagnostics.md	93	94	a	STAGE_SLOW_DESCENT; StageResult.termination	+c: Hypothesis tag	| `STAGE_SLOW_DESCENT` | (info) Read the stage it names as stopped on the solver's own tes
+references/diagnostics.md	94	130	a	FROZEN_COMPILE_STALE; _audit unaudited	+d; 1 percent threshold	| `FROZEN_COMPILE_STALE` | (info) Quote the history node's Rwp as the result's, or read a 
+references/diagnostics.md	95	153	c	_audit STAGE_WINDOWS_STALE tier 3	+a; several Measured loss figures	| `STAGE_WINDOWS_STALE` | (warning) Quote the result as fitted to the data. The last stage
+references/diagnostics.md	96	131	a	SPACE_GROUP_SETTING_ASSUMED	+b: ITC origin choices; spinel example	| `SPACE_GROUP_SETTING_ASSUMED` | (warning) Read the composition, ZMV or any weight fracti
+references/diagnostics.md	97	97	a	SITE_SNAPPED_TO_SPECIAL_POSITION; _audit tier 2	+d	| `SITE_SNAPPED_TO_SPECIAL_POSITION` | (warning, on `result.diagnostics` and on the reader
+references/diagnostics.md	99	74	a	routing	TOPAS and FullProf codes in projects file	The `TOPAS_*` and `FULLPROF_*` families are **not here**: they belong to / `rietx.io.proje
+references/diagnostics.md	107	34	a	routing	reader codes in diagnostics-reading.md	The reader's own family — the `PATTERN_*`, `CIF_*` and vendor-attenuator / rows — is in §7
+references/diagnostics.md	112	185	a	report.background; report.action	+routing; code example, RECIPE_* pointer	The `RECIPE_*` family belongs to the PowderLine / recipe reader (`read_recipe`, `Recipe.di
+references/diagnostics.md	138	74	c	_audit action cap: none found	cap rationale is rietx judgement; +a	`increase_background_flexibility` is capped however strong its evidence, / because an amor
+references/history.md	9	64	a	fit(stage_reports=True)	+c: WP-1064 measured	**The first thing to do with a fit is read the report at every stage it passed / through, 
+references/history.md	20	66	a	FitReport.for_stage		Each rung is the same three-layer report, projected (`FitReport.for_stage`) to / the numbe
+references/history.md	26	6	a	stage report intro		What to look for, in order:
+references/history.md	28	40	c	none	compensation signature heuristic	1. **A rung that names a cause the final report does not.** That is the / compensation sig
+references/history.md	32	45	c	none	run-based example, no tag	2. **A confidence that climbs across rungs.** On real 11-BM data with an / unmodelled CaF₂
+references/history.md	36	27	d	report.abstained_kind		3. **`abstained_kind` changing.** `immature` early is ordinary. Ending at / `resolution_li
+references/history.md	39	28	d	n_actions_vetoed		4. **`n_actions_vetoed`.** These are the suggestions your own plan already / answers; a ru
+references/history.md	43	80	a	history verbs		The rungs deliberately carry no regions, curves or per-region attribution: a / rung is a p
+references/history.md	52	49	a	history verbs		This is the part of the API that exists because the operator might be a search / process r
+references/history.md	57	65	a	ref.branch; history.compare; compare_freed		The canonical agent loop: / ```python / ref = rx.Refinement(structure, instrument, history
+references/history.md	74	43	a	predict_then_verify	+c: 1 % rule	To test whether a suggestion improves χ² (whether it is physical is yours to judge): / ```
+references/history.md	83	59	a	expected_delta_chi2	+d	Note `expected_delta_chi2` on a suggested action is the *linear model's* / prediction — an
+references/history.md	90	75	a	compare_rivals		The same shape answers the other question the report asks and does not / settle — **which 
+references/history.md	101	193	d	compare_rivals chi2_ratio; RIVAL_DECISIVE_MIN_CHI2_RATIO	+a	Three things about it, and each is deliberate. It runs each rival **alone** / with the oth
+references/history.md	119	5	a	intro		Two properties worth relying on:
+references/history.md	121	43	a	replay; node metrics		- **Node metrics are as-optimised**, measured on a model frozen at the values / each stage
+references/history.md	125	34	a	history nodes; cherry_pick		- **Each node carries the API call that produced it**, so a session doubles as / a reprodu
+references/judging.md	11	13	a	STAGE_MAX_ITER		After `STAGE_MAX_ITER` it says how far the solve was still moving, in esds.
+references/judging.md	15	114	d	_audit PEAK_WIDTH_LAW_MISMATCH unaudited	+c: 3x band	`PEAK_WIDTH_LAW_MISMATCH` also fires on a refinement. The indexing census (the / median FW
+references/judging.md	27	18	a	stderr vs stderr_diagonal		`stderr` uses the whole covariance. `stderr_diagonal` ignores the correlations / and can b
+references/judging.md	30	25	a	write_refinement_cif geometry loops		`write_refinement_cif` writes the whole table as `_geom_bond_*`, / `_geom_contact_*`, `_ge
+references/judging.md	37	60	b	Peterson 2005, Powder Diffr. 20, 14		**Where reflections crowd, check the Pawley cell against a structure.** A structure-free f
+references/judging.md	39	88	c-src	Pawley overlap limits (Pawley 1981)	+a: PAWLEY_OVERLAP_UNRESOLVED	**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the tw
+references/judging.md	43	35	c-src	standard significance test on a difference of esds		Compare the free values first. A pair that differs by more than about two / combined esds,
+references/judging.md	47	62	a	set_tie history nodes		Every tie is recorded as a `set_tie` history node and restored by a checkout, so / a const
+references/judging.md	55	36	a	esd_inflation; delta_r_slope	+b: Bérar-Lelann 1991	`esd_inflation` (Bérar-Lelann) is one scalar on every esd, and is about 1.13 / even for wh
+references/judging.md	61	56	a	exchangeable; identifiability_clause		An `exchangeable=True` row says a held parameter's signature lies inside the / fitted span
+references/judging.md	69	38	a	write_refinement_cif R-factor items	+b: McCusker §10	`write_refinement_cif` writes them as `_refine_ls_R_I_factor` and / `_refine_ls_R_factor_a
+references/judging.md	75	27	c	none	BIC at N/f² is own correction	BIC counts independent observations. A powder residual is serially correlated, / so at raw
+references/judging.md	79	36	a	ref.suggest; compare_freed		`suggest()` predicts ΔBIC at N/f² before you free anything. After the fit, / compare the t
+references/judging.md	89	73	d	compare_freed COMPARISON_UNCONVERGED; t_ratio; delta_bic		Read `c.diagnostics` first: after `COMPARISON_UNCONVERGED`, quote neither / number. Then t
+references/judging.md	96	41	a	rx.report.delta_bic	+b: arithmetic identity	By hand, for a pair `compare_freed` refuses as not nested, remember that / `result.statist
+references/judging.md	103	41	a	PawleyValidation.predicted_but_absent	+c	Le Bail and Pawley clip each intensity at zero, so a predicted line with / nothing under i
+references/judging.md	110	79	a	report.background.absorption	+d	`report.background.absorption` gives, per parameter, the share of its column / the backgro
+references/judging.md	118	18	b	Madsen 2001; Scarlett 2002		Madsen et al., 2001, *J. Appl. Cryst.* **34**, 409; Scarlett et al., 2002, *J. / Appl. Cry
+references/judging.md	121	31	b	Madsen 2001 QPA round robin		- A Rietveld σ(W) reflects only the fit's mathematical precision and is "not / necessarily
+references/judging.md	124	36	b	Madsen 2001; Brindley correction	+a: BRINDLEY_OUTSIDE_REGIME	- Microabsorption is the largest physical obstacle to X-ray QPA and "may prove to be insur
+references/judging.md	130	64	b	identity: one d-spacing makes scale and B degenerate	+d: SCALE_B_INSEPARABLE	Where a phase's reflections sit at one d-spacing, or it has fewer reflections / than scale
+references/judging.md	138	73	a	weight_fraction_stderr	+c-src: esd is precision only	`weight_fraction_stderr` is the curvature of χ² at the converged point, so it / describes 
+references/judging.md	145	124	d	_audit QPA_ESD_UNAVAILABLE tier 1	+c: campaign count 16 of 48	`QPA_ESD_UNAVAILABLE` (warning) is a different `None`: every / `weight_fraction_stderr` is
+references/judging.md	156	51	a	ref.profile_fraction		`profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=` / names
+references/judging.md	165	85	a	QPA_FRACTION_RANGE; fit_admissible	+d; _audit tier 2	`range_low` to `range_high` spans the fractions the data accept at 95 %, on the scale / of
+references/judging.md	171	27	b	identity: wrong multiplicity is a fixed offset on scale	+a: codes	A width profile cannot see the ZMV family. A wrong multiplicity or setting (`SITE_SNAPPED_
+references/judging.md	175	63	c	none	run-based LaB6 case	A LaB₆ pattern with an unmodelled guest atom converges at GoF 2.97, and the report / sugge
+references/judging.md	181	78	b	McCusker et al. 1999 section 6	+a: hold, unhold	Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the h
+references/judging.md	185	72	a	result.microstructure fields	+d: 1.645 esd bound	`result.microstructure` reads each of a phase's four sample-broadening / coefficients as t
+references/judging.md	192	49	c-src	Langford & Wilson 1978 on Scherrer	domain vs particle size	**A domain size is not a particle size.** `Phase.particle_radius_um` is a / different quan
+references/judging.md	198	101	b	GSAS-II and FullProf documented Scherrer conventions		**It is not a two-figure number either.** The Scherrer constant moves 10-20 % / with cryst
+references/judging.md	207	72	b	Williamson-Hall collinearity over narrow 2θ	+d: separable	**Read `separable` before either number.** Over a short 2θ range 1/cosθ and / tanθ are one
+references/judging.md	214	49	a	size_agreement	+b: GSAS-II comparison	**Then read `size_agreement`.** rietx registers the Gaussian and Lorentzian / halves of ea
+references/judging.md	220	60	b	Scherrer: size coefficient proportional to λ	SIZE_LAMBDA_POWER	**In a joint fit, read the size and never the degrees.** The Lorentzian size coefficient i
+references/judging.md	226	49	d	SIZE_UNUSUALLY_SMALL; STRAIN_UNUSUALLY_LARGE; BOUND_HIT; FLOOR_HIT		**`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient / outside its usu
+references/magnetic.md	7	34	a	routing	file-structure paragraph	The magnetic diagnostic family lives in this one file rather than in §7's tables (`referen
+references/magnetic.md	9	25	a	MomentEvidence, magnetic-width codes channels	none	* **Moment codes** are about a refined moment (WP-1327) and ride on the report's `MomentEv
+references/magnetic.md	10	47	a	SupercellStatement; magnetic_supercell	none	* **Candidate codes** are not on `result.diagnostics` at all: they are on the `SupercellSt
+references/magnetic.md	11	18	a	FitReport.satellites; no code	none	* The **satellite arm** (WP-1326, `FitReport.satellites`) emits no code at all; its readin
+references/magnetic.md	12	22	a	SeriesResult magnetic codes channel	none	* **Series codes** (WP-1329) ride on a `SeriesResult`, from a series of patterns with a re
+references/magnetic.md	13	18	a	solve_magnetic MagneticSolution	none	* The **determination verb** (WP-1418, `solve_magnetic`) answers on the `MagneticSolution`
+references/magnetic.md	14	30	a	reader diagnostics=[] channel for interchange codes	none	* **Interchange codes** are about a magnetic structure read from a file (WP-1328) and fire
+references/magnetic.md	20	101	c	none	rule from tutorial set; chance baseline measured on own data	| `SatelliteCandidate.matched` at the top of `SatelliteEvidence.candidates` | Read the top
+references/magnetic.md	21	79	c-src	neutron magnetic scattering; lambda/2 contamination	X-ray magnetism not a cause	| `SatelliteEvidence.excess_on_absent_lattice_lines` > 0 | Read it as a k = 0 magnetic str
+references/magnetic.md	22	38	c-src	paramagnetic reference pattern above T_N	none	| `SatelliteEvidence.excess_on_nuclear_lines` > 0 | Call it magnetic or nuclear from this 
+references/magnetic.md	23	20	c-src	X-ray magnetic scattering negligible	none	| `SatelliteEvidence.radiation == "xray"` | Call intensity at G ± k magnetic. On X-rays it
+references/magnetic.md	27	60	a	rietx.indexing.kvector	none	`rietx.indexing.kvector` (WP-1418 M-8, K1a) scores any k you name against the unexplained 
+references/magnetic.md	31	77	a	K_SEARCH_PARTNER; KEquivalents.rows	_audit tier 1; generated? suggestion	| `K_SEARCH_PARTNER` | (info; on `KEquivalents.diagnostics` from `kvector_equivalents`) Ch
+references/magnetic.md	35	36	a	solve_magnetic; MagneticSolution.diagnostics	none	`rx.solve_magnetic` (signatures: [`api-magnetic.md`](api-magnetic.md)) answers with a `Mag
+references/magnetic.md	39	95	d	MagneticSolution.verdict, reason, tied	+a: tie_width	| `MagneticSolution.verdict == "abstained"` | Pick a class from `trials` yourself, or wide
+references/magnetic.md	40	113	d	MagneticSolution.verdict, reason	+c: Measured WP-2002 tutorial figures	| `MagneticSolution.verdict == "nothing to solve"` | Read it as a search that failed. No r
+references/magnetic.md	41	30	d	MagneticTrial.members; MagneticSolution.d_min	none	| `MagneticTrial.members` longer than one | Report the representative as the structure. Th
+references/magnetic.md	42	47	a	MagneticSolution.margin; trials order	none	| `MagneticSolution.margin` | Diff `trials[0].delta_bic` against `trials[1]` by hand. `tri
+references/magnetic.md	43	38	a	MomentRow.paired_with, supported, pair_supported	+d: quote magnitude	| `MomentRow.paired_with` non-empty | Quote `MomentRow.magnitude` or judge the row by `Mom
+references/magnetic.md	44	21	a	SOLVE_B_TIED_PER_PARENT_SITE; _audit tier caller	generated? message	| `SOLVE_B_TIED_PER_PARENT_SITE` | (info; only with `solve_magnetic(tie_to_parent=True)`) 
+references/magnetic.md	45	46	a	K_VECTOR_UNSEPARATED; _audit tier 3	generated? message; +d: not settled	| `K_VECTOR_UNSEPARATED` | (info) Treat the winning propagation vector as settled. `k_tria
+references/magnetic.md	46	53	a	MAGNETIC_SUBGROUP_PREFERRED; _audit tier 3	generated? message	| `MAGNETIC_SUBGROUP_PREFERRED` | (**warning**) Trust the ranked list's top row without re
+references/magnetic.md	50	53	a	distortion_totals; distortion_block_tests	none	A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep block on `R
+references/magnetic.md	54	57	c-src	Chernoff 1954 boundary likelihood ratio	Measured 400-seed figure; T2 vs chi2	| `DistortionTotal.t2` | Turn it into a p against χ²_m. χ² is even in a symmetry-breaking 
+references/magnetic.md	55	39	b	Rice-biased amplitude estimate (Rice distribution)	no citation named; None means unmeasured	| `DistortionTotal.esd` | Quote A_τ ± esd as a measurement of zero, or read a missing esd 
+references/magnetic.md	56	49	a	DistortionTotal fields; basis invariance	none	| `DistortionTotal` between modes of one block | Read a correlation inside one block as ph
+references/magnetic.md	57	42	c	none	Hypothesis tag; Lambda misfit argument	| `DistortionBlockTest.lambda_p` small | Read it as "the block is present". Λ holds its si
+references/magnetic.md	58	34	a	DistortionBlockTest.delta_bic; hold set	none	| `DistortionBlockTest.delta_bic` | Hold several blocks one at a time and add the answers.
+references/magnetic.md	59	95	c	none	Measured offsets; bar 6 calibration	| `DistortionBlockTest.a_det` | Read it as calibrated. On LaMnO₃ white noise it was +2 % (
+references/magnetic.md	60	47	b	Kerman et al. 2012 Acta Cryst A68 222 p231	restricted refit bound	| `DistortionRestart.tests_before` | Read a row there as evidence about its block. It stan
+references/magnetic.md	61	44	b	Kerman et al. 2012 Acta Cryst A68 222 sec 3.5	+c: lambda_p 0.05 cut	| `DistortionBlockTest.delta_bic` ≤ 0 with `lambda_p` ≥ 0.05 | Drop those blocks. Other bl
+references/magnetic.md	62	33	a	DistortionTotal.driving	none	| `DistortionTotal.driving` `None` | Read it as "not driving". The record's parent operati
+references/magnetic.md	63	31	a	DistortionBlockTests.restarts, restarted_result	none	| `DistortionBlockTests.restarts` non-empty | Read the rows against the fit you passed in.
+references/magnetic.md	69	33	a	LOW_ANGLE_ASYMMETRY_UNCALIBRATED; _audit tier 3	generated? message; Measured tag	| `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` | (warning) No nuclear-only line lies below the lowes
+references/magnetic.md	70	65	a	MOMENT_PAIR_DEGENERATE; _audit unaudited	generated? message	| `MOMENT_PAIR_DEGENERATE` | (info — from `report.magnetic.moment_pair_diagnostics` over `
+references/magnetic.md	71	119	a	PLAN_FREES_NO_MOMENT; _audit tier 1	generated? message	| `PLAN_FREES_NO_MOMENT` | (**warning**, from the *plan*, before the first stage runs; `wh
+references/magnetic.md	72	165	a	MOMENT_ANGLE_STATIONARY; _audit tier 3	+c: Measured esd and timing figures	| `MOMENT_ANGLE_STATIONARY` | (info — on `result.diagnostics`, from the last stage's `Stag
+references/magnetic.md	73	70	d	MOMENT_UNSUPPORTED; MomentEvidence.supported	+c: Measured m = -8.5e-8 example	| `MOMENT_UNSUPPORTED` | (**warning**, on `result.diagnostics`; the FitReport's `MomentEvi
+references/magnetic.md	75	62	a	RefinedParameter.interval on a modulus	+c: Measured seeds, WP-2060	**`RefinedParameter.interval` on a modulus keeps the modulus's sign** where the data canno
+references/magnetic.md	77	122	b	Shirane 1959 Acta Cryst 12 282	flat rotation of uniaxial moment	**A held moment direction is not a code.** It is in `StageResult.held` (`…moment.dof1`/`do
+references/magnetic.md	79	102	c	none	Measured WP-1938, WP-1953 history; +a SOLVE_STAGE_NAMES	**A small moment's angles may be freed in the stage that frees its modulus.** They barely 
+references/magnetic.md	83	37	a	plan magnetic_width; magnetic_lor_size	none	On `result.diagnostics`, from a fit (WP-1343). The terms are `Phase.magnetic_lor_size`/`_s
+references/magnetic.md	87	56	a	MAGNETIC_WIDTH_UNMODELLED; _audit unaudited	generated? message	| `MAGNETIC_WIDTH_UNMODELLED` | (**warning**) Quote the refined moment. `value` is the res
+references/magnetic.md	88	36	a	STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT; _audit unaudited	generated? message	| `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` | (**warning**, from the *plan*, before the fir
+references/magnetic.md	89	65	a	MAGNETIC_WIDTH_UNMEASURED; _audit unaudited	generated? message	| `MAGNETIC_WIDTH_UNMEASURED` | (info) Quote a freed width as a magnetic coherence length.
+references/magnetic.md	90	34	a	MAGNETIC_WIDTH_MOVED_MOMENT; _audit unaudited	+d: give upper bound	| `MAGNETIC_WIDTH_MOVED_MOMENT` | (**warning**, from the plan's step-1 and step-3 rungs) D
+references/magnetic.md	94	54	a	routing	series codes channel	On a `SeriesResult` (the series' own `diagnostics`, or a pattern's entry), from a series o
+references/magnetic.md	98	52	a	SEQUENTIAL_MOMENT_HOLD; _audit unaudited	+d: held points not small moments	| `SEQUENTIAL_MOMENT_HOLD` | Read the held patterns as small moments, or plot them as zero
+references/magnetic.md	99	84	a	SEQUENTIAL_MOMENT_ONSET; MagneticOnset; _audit unaudited	+d: bracket not Tc	| `SEQUENTIAL_MOMENT_ONSET` | Quote the midpoint as a critical temperature with that ± as 
+references/magnetic.md	105	113	a	CHILD_GROUP_UNNAMED; _audit tier 1	generated? message	| `CHILD_GROUP_UNNAMED` | (info — from `magnetic_supercell`, on the returned statement rat
+references/magnetic.md	106	83	a	CHILD_VARY_RESET; _audit tier 1	generated? message	| `CHILD_VARY_RESET` | (info — from `displacive_statement`, on the returned statement; `wh
+references/magnetic.md	110	104	a	nuclear_group arg; CIF_MAGNETIC_NUCLEAR_GROUP tier 3	none	A magCIF's atom **positions** refine under the highest tabulated group the file's atoms sa
+references/magnetic.md	112	148	a	to_cif; write_topas_inp; ReflectionRow.f_squared	+b: GSAS-II drops magCIF loops	**Exporting** a magnetic phase: `Structure.to_cif` writes the magCIF. `rx.write_topas_inp`
+references/magnetic.md	114	54	a	FULLPROF_MAGNETIC_PHASE_READ; _audit tier 1	none	**A `.pcr`'s `Jbt = ±1` phase** builds only as the moments of the nuclear phase it restate
+references/magnetic.md	118	67	a	CIF_MAGNETIC_ION_UNCHARGED; _audit tier 1	generated? suggestion	| `CIF_MAGNETIC_ION_UNCHARGED` | (info — from `Structure.from_cif`, pass `diagnostics=[]` 
+references/magnetic.md	119	88	a	MAGNETIC_ION_ASSUMED; _audit tier 1	+b: Brown ITC Vol C	| `MAGNETIC_ION_ASSUMED` | (info — same reader, same channel) A stronger substitution than
+references/magnetic.md	120	95	a	LANDE_G_ASSUMED; _audit tier 1	+b: Ashcroft and Mermin ch 31	| `LANDE_G_ASSUMED` | (info — same reader, same channel; only ever alongside `MAGNETIC_ION
+references/magnetic.md	121	83	a	CIF_MAGNETIC_SYMMFORM; _audit tier 1	generated? message	| `CIF_MAGNETIC_SYMMFORM` | (info, or **warning** — same reader, same channel) Assume the 
+references/magnetic.md	122	93	a	CIF_MAGNETIC_MOMENT_ON_ALLOWED; _audit tier 1	generated? message	| `CIF_MAGNETIC_MOMENT_ON_ALLOWED` | (info — same reader, same channel) Assume the moment 
+references/magnetic.md	123	26	a	CIF_MAGNETIC_UNIDENTIFIED; _audit tier 1	generated? message	| `CIF_MAGNETIC_UNIDENTIFIED` | (info — same reader, same channel) Assume `MagneticSymmetr
+references/magnetic.md	124	50	a	CIF_MAGNETIC_CENTERING_ASSUMED; _audit tier 2	generated? message	| `CIF_MAGNETIC_CENTERING_ASSUMED` | (info — same reader, same channel) MAGNDATA always wr
+references/magnetic.md	125	46	a	CIF_MAGNETIC_NUMBER_MISMATCH; _audit tier 1	generated? message	| `CIF_MAGNETIC_NUMBER_MISMATCH` | (error — the read raises `MagCifError`) The stated BNS/
+references/magnetic.md	126	57	a	CIF_MAGNETIC_PARENT_TAG_UNDEFINED; _audit tier 1	+b: cif_mag.dic	| `CIF_MAGNETIC_PARENT_TAG_UNDEFINED` | (info — same reader, same channel) The parent symb
+references/magnetic.md	127	116	a	CIF_MAGNETIC_NUCLEAR_GROUP; _audit tier 3	generated? message	| `CIF_MAGNETIC_NUCLEAR_GROUP` | (info — same reader, same channel; fires on every magCIF 
+references/magnetic.md	128	188	a	CIF_MAGNETIC_NUCLEAR_SETTING; _audit tier 1	generated? message	| `CIF_MAGNETIC_NUCLEAR_SETTING` | (info — same reader, same channel) Assume `Phase.space_
+references/magnetic.md	129	42	a	CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED; _audit tier 1	generated? message	| `CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED` | (info — same reader, same channel) Assume a `S
+references/magnetic.md	130	57	a	CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED; _audit tier 1	generated? message	| `CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED` | (info — same reader, same channel) Assume a mo
+references/magnetic.md	134	52	a	routing	import-channel codes grouping	These fire at *import*, from `rietx.io.projects` — the same channel §7g's / `TOPAS_*`/`FUL
+references/magnetic.md	142	154	a	FULLPROF_MAGNETIC_PHASE_OMITTED; _audit tier caller	generated? message	| `FULLPROF_MAGNETIC_PHASE_OMITTED` | (warning — from `rietx.io.projects.fullprof.to_struc
+references/magnetic.md	143	106	a	FULLPROF_MAGNETIC_PHASE_READ; _audit tier 1	generated? message	| `FULLPROF_MAGNETIC_PHASE_READ` | (info — same channel, without `nuclear_only`) Assume th
+references/magnetic.md	144	136	a	TOPAS_MAGNETIC_GROUP_READ; _audit tier 1	generated? message	| `TOPAS_MAGNETIC_GROUP_READ` | (info — from `rietx.io.projects.topas.to_structure(..., di
+references/magnetic.md	145	98	b	TOPAS 6 Technical Reference sec 9, p. 65	+c: Measured TOPAS output comparison	| `TOPAS_MOMENT_CONVENTION` | (info — same channel) Assume `mlx mly mlz` are μ_B. They are
+references/magnetic.md	146	36	a	TOPAS_MOMENT_ION_UNCHARGED; _audit tier 1	generated? suggestion	| `TOPAS_MOMENT_ION_UNCHARGED` | (info — same channel) Write the charge into the site's `o
+references/magnetic.md	147	91	a	TOPAS_MAGNETIC_PART_MERGED; _audit tier 1	generated? message	| `TOPAS_MAGNETIC_PART_MERGED` | (info — same channel) Assume the file's two strs are two 
+references/magnetic.md	148	53	a	TOPAS_PHASE_TERM_READ; _audit tier 3	generated? message	| `TOPAS_PHASE_TERM_READ` | (info — same channel) Assume the phase's extinction or magneti
+references/magnetic.md	149	75	a	TOPAS_MOMENT_G_HELD; _audit tier 1	+b: TOPAS Technical Reference sec 9	| `TOPAS_MOMENT_G_HELD` | (warning — same channel) Assume the built model frees what the f
+references/neutron.md	9	22	a	Instrument.constant_wavelength_neutron	+c: ten-times-too-narrow default	**Build a one-wavelength instrument with / `rx.Instrument.constant_wavelength_neutron(wave
+references/neutron.md	13	31	c	none	GoF 5 to 10 acceptance, no source	**A GoF of 5 to 10 can be correct on monitor-normalised data, where the / difference curve
+references/neutron.md	17	50	a	JointRefinement fitted_instruments; DISPERSION_NEGLECTED		**A joint X-ray and neutron fit keys every correction to its own pattern**: f₀ / with f′/f
+references/neutron.md	24	25	a	moment.dof0, StageResult.held, moment_turned	+d: stop rule	**For a moment, stop when no direction you quote was held or turned by a stage**: / read t
+references/neutron.md	32	84	c-src	Sears neutron cross-sections; Cd, Eu, Sm, Gd resonances	_audit NEUTRON_RESONANT_ABSORBER unaudited; +d	| `NEUTRON_RESONANT_ABSORBER` | Quote an occupancy or a displacement parameter on that sit
+references/neutron.md	33	50	d	HARMONIC_FRACTION	+c: 15 percent level; unaudited	| `HARMONIC_FRACTION` | Transfer the fitted per cent to another pattern, or read it as a p
+references/neutron.md	34	16	d	HARMONIC_ABSENT		| `HARMONIC_ABSENT` | Read it as a failure of the correction. It is a *result* |
+references/neutron.md	35	23	d	HARMONIC_HELD		| `HARMONIC_HELD` | Quote the harmonic fraction at all. Free `instrument.source.lines.*.we
+references/numbers.md	11	22	a	Layer 0		- **Layer 0** — model-free, always trustworthy: regions, per-region χ² share, / cumulative
+references/numbers.md	13	40	a	Layer 1		- **Layer 1** — gated linear attribution: per region, how much of the misfit is / a positi
+references/numbers.md	16	20	a	Layer 2		- **Layer 2** — typed suggested actions from a closed enum, each with a / confidence, a ra
+references/numbers.md	19	23	a	generated? ActionKind		The action vocabulary is closed (`ActionKind`). Each action's `rationale` gives its / evid
+references/numbers.md	22	20	a	generated? ActionKind		- **stage**, one `run_stage` over its globs: `refine_zero_shift`, / `refine_sample_displac
+references/numbers.md	28	13	a	generated? ActionKind		- **index**, a search over cells, not a stage over its `parameter_paths`: / `reindex_or_re
+references/numbers.md	30	16	a	generated? ActionKind		- **advice**, an edit that is yours, with `parameter_paths` empty by design: / `add_impuri
+references/numbers.md	34	51	a	refine_preferred_orientation; Phase.texture		`refine_preferred_orientation` names its path even when the phase declares no such / block
+references/numbers.md	40	15	c	none	own judgement on plot_for_vlm	Use `plot_for_vlm()` to check a conclusion you already reached from numbers, / never to re
+references/numbers.md	43	210	b	Flack & Schwarzenbach 1988; polar groups	+c: Measured zincite	**A polar group's origin along its axis is not measured.** In P 6₃ m c, P 4 m m, / Pna2₁ a
+references/numbers.md	60	131	c	none	Measured synthetic cases; +a: split_localisation verb	**A symmetry-lowering can win ΔBIC and gain nothing where it splits.** Two fits / of one p
+references/numbers.md	72	33	c-src	instrument profile transfer; McCusker 1999	trap about setup mismatch	**Ask which setup an instrument profile came from before you quote a size from / it.** A p
+references/numbers.md	76	40	d	WAVELENGTH_CALIBRATION on result.patterns[1].diagnostics		**Before a joint fit, fit each pattern alone and compare the cells.** A wrong / wavelength
+references/numbers.md	82	130	a	result.geometry.torsions; ref.geometry	+b: Klyne-Prelog; +c	**Ask for a torsion before you change the model.** `result.geometry.torsions` / holds the 
+references/numbers.md	95	95	a	zmatrix_body_from_atoms; geometry stderr	+c: Measured WP-1814	**A bond inside a rigid body has no esd until the body refines it.** Its row / in `result.
+references/series.md	8	57	a	SequentialRefinement; refine_sequential; SeriesResult	none	An in-situ ramp or a parametric sweep is / `rx.SequentialRefinement` / `rx.refine_sequenti
+references/series.md	22	19	a	series_sample_refine plan	+practice: calibrate then hold	`series_sample_refine` frees no instrument path but background and displacement: calibrate
+references/series.md	25	110	a	to_table, write_csv derived paths	+c: Measured WP-1310 tag	`to_table`/`write_csv` take the **derived** paths too, resolved the same way / the plots a
+references/series.md	36	85	a	data.metadata temperature_k; list_scans	none	`x` is the series coordinate, and where it comes from is the file: a reader / puts a scan'
+references/series.md	44	5	a	routing	heading line	What an operator must know:
+references/series.md	46	32	c	none	chain-only-physical-continuity rule; v1.1 record	- **Chain only patterns with physical continuity.**  A chain saves iterations, / never acc
+references/series.md	49	119	a	rx.refine_joint; Declaration(parametric=); result.parametric	+c: Measured WP-1325 esd ratios	- **An equation across the patterns is a joint fit, not a line through a / chain**: / `rx.
+references/series.md	64	156	a	refit="single"; entry.rung; _audit Fit:refit tier 2	none	- **The default `refit="single"` collapses the plan into one stage** for every / pattern a
+references/series.md	77	48	a	SEQUENTIAL_UNRECOVERED; _audit tier 3	none	- **A pattern that no rung recovers is quarantined, not merely flagged** / (`SEQUENTIAL_UN
+references/series.md	81	89	a	declare=Declaration(held=); held_shift_over_esd tier caller	none	- **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.** / `vary
+references/series.md	89	141	a	constrain= hook; carry globs	+c: Measured WP-1441	- **A tie, a named variable or a hold from some patterns on reaches a chain only / through
+references/series.md	102	135	a	series.steps, direction_gaps; dof vs coordinate rows	+c: Measured WP-1333	- **Chart a chained coordinate by its `x`/`y`/`z` rows, never by its `dof`.** / `carry` mo
+references/series.md	113	88	a	carry_hkl_intensities; _audit tier 3	+c: Measured WP-1459 figures	- **A Pawley chain carries its per-hkl intensities too.** No `carry` glob / reaches them. 
+references/series.md	121	73	a	direction="both"; series.direction_gaps	+d: run on any published trajectory	- **A sequential trajectory is path-dependent by construction**, so a smooth / curve is ex
+references/series.md	128	62	c	_audit SEQUENTIAL_RESEED tier 3	rule: refit sample cold; no source	- **Agreement between the two directions is not correctness.**  Both chains can / sit in o
+references/series.md	133	10	a	SeriesResult.diagnostics vs entry.diagnostics	none	- **The `SEQUENTIAL_*` codes are on `SeriesResult.diagnostics`, never on / `entry.diagnost
+references/series.md	135	86	a	SERIES_PATTERN_FAILED; _audit tier 1	none	- **One pattern that cannot be fitted costs that pattern, not the chain.**  A rung / that 
+references/series.md	143	90	a	verify_steps; cold_ratio; _audit tier caller	+d: None is a finding	- **A step can check itself.**  `verify_steps=k` refits both patterns of each of the / *k*
+references/series.md	150	59	a	events=EventStream; rietx events	routing to 9c.13	- **Pass `events=EventStream(path)` when you need a run record**: one log for / the chain,
+references/series.md	156	47	c-src	McCusker 1999 background flexibility biases scale and Biso	+a: worst_absorption access	- **Check the background at every quoted point of a fraction trajectory.**  One too / flex
+references/series.md	162	100	a	qpa_trajectory; basis_changes; unmeasured	+c: Measured WP-1958 numbers	- **A step in a `qpa_trajectory` curve may be a change of basis, not of the / specimen: ch
+references/series.md	172	12	a	on_result callback	none	**Wire `on_result=(index, result)` before starting anything long, and persist each / resul
+references/series.md	175	72	a	on_result; results_; .backward_	+c: 53-pattern count	**`on_result` fires on the forward pass only, and so does `results_`.**  With / `direction
+references/series.md	183	26	a	history= defaults	none	**Pass `history=` explicitly.**  `Refinement` defaults to `True` and / `SequentialRefineme
+references/series.md	187	57	c	none	carry heuristic tested on own series	`carry` (dot-path globs) restricts what crosses a pattern boundary.  Reach for / it when a
+references/series.md	193	199	a	prepare=, progress=, labels=, label=, stage_reports	+c: 637-payload count	`prepare=(index, data, structure, instrument)` is the other half of that, and / the case a
+references/series.md	211	18	a	stage_reports; routing to 9c.11	none	`stage_reports=True` on a single `fit()` costs several times the fit, outside the / stage 
+references/series.md	216	75	c	none	stop-rule heuristic; +a series.summary(deliverable)	Stop when the trajectory answers the question the experiment was designed to ask / (§4b): 
+references/series.md	226	73	c-src	calibrate once, hold instrument profile (McCusker 1999)	none	Hold the **instrument** profile after calibrating it once, and let the per-phase / widths 
+references/series.md	235	30	c-src	BIC model selection; negative control	none	A lower symmetry has more freedom, so a ΔBIC that prefers it shows flexibility / until the
+references/series.md	240	44	b	first-order versus continuous transition (phase coexistence)	no citation; +a HIGH_CORRELATION	**Establish the order before you read a phase fraction across the transition.** A / first-
+references/series.md	247	59	a	series.magnetic_trajectory; MagneticOnset	none	Each entry carries `SeriesEntry.magnetic` (`MomentEvidence` rows); / `series.magnetic_traj
+references/series.md	256	16	a	routing	code location pointer	These arrive only on a `SeriesResult` or its entries.  `SEQUENTIAL_MOMENT_HOLD` and / `SEQ
+references/series.md	261	36	a	SEQUENTIAL_RESEED; _audit tier 3	+d: not evidence of continuity	| `SEQUENTIAL_RESEED` | Read this point of a series as evidence that the trajectory is con
+references/series.md	262	63	a	entry.rwp_over_median; _audit tier 1	+d: GoF reading	| `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or 
+references/series.md	263	42	a	series.code_counts	+d: per-pattern code reading	| `series.code_counts` | Read a per-pattern code as one pattern's problem before reading i
+references/series.md	264	43	a	series.steps; verify_steps	+d: steps not physics	| `series.steps` | Report a large step as physics without opening that pattern's own fit: 
+references/series.md	265	80	a	series.direction_gaps; gap_esd	+d: gap reading	| `series.direction_gaps` | Read a top row as "the per-pattern esd is enough", or small ga
+references/series.md	266	12	a	SEQUENTIAL_CANCELLED; _audit tier caller	none	| `SEQUENTIAL_CANCELLED` | Read the shortened `entries` list as the series |
+references/series.md	267	38	a	SEQUENTIAL_UNRECOVERED; _audit tier 3	+d: not a measurement	| `SEQUENTIAL_UNRECOVERED` | Read that point's values as a measurement, or its failure as 
+references/series.md	268	47	a	SERIES_PATTERN_FAILED; _audit tier 1	none	| `SERIES_PATTERN_FAILED` | Read a missing index in `SeriesResult.entries` as a pattern no
+references/series.md	269	22	a	SEQUENTIAL_PATH_CHECK_NOT_RUN; _audit tier caller	none	| `SEQUENTIAL_PATH_CHECK_NOT_RUN` | Read an empty or missing gap list as agreement. The co
+references/series.md	270	29	a	SEQUENTIAL_PATH_CHECK_INCOMPLETE; _audit tier caller	none	| `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | Read the gap list as covering the whole series. `wh
+references/surprises.md	7	51	b	Rouse 1970 capillary absorption identity		**8.1 A correction that cannot improve Rwp can still be essential.** Capillary / absorptio
+references/surprises.md	13	44	a	Stage.strain_seed	+b: Stephens 1999	**8.6 A Stephens block at zero cannot start**, because its slope there is / unbounded: giv
+references/surprises.md	19	42	a	Source.dispersion; overrides	generated? help.py	**8.7 Anisotropic ADPs, Stephens strain, extinction, roughness and preferred orientation a
+references/surprises.md	24	27	b	Stephens 1999 S_HKL; other codes' conventions		**8.8 S_HKL values do not transfer between programs.** rietx multiplies the / literal mono
+references/surprises.md	28	78	b	GSAS and FullProf X/Y swap; ITC absorption A*		**8.10 Conventions are documented by physics, never by letter.** GSAS and / FullProf swap 
+references/surprises.md	36	69	b	NIST SRD 128; Bearden values	+a: radiation preset	**8.11 Take a laboratory tube's wavelength from the `radiation=` preset.** All six / anode
+references/surprises.md	43	85	b	ITC Table 6.3.3.1 flat-plate absorption	+a: Geometry.mu_t	**8.12 Say nothing and a flat plate is infinitely thick.** Declare / `Geometry.mu_t` (or `
+references/surprises.md	52	36	c	none	degenerate-stage heuristic	**8.13 A stage that takes minutes is usually degenerate.** Look at what it freed / before 
+references/surprises.md	56	40	a	shift_template; shift_allowance_deg	+c	**8.16 A cell found under a widened matching window has absorbed the specimen's / shift.**
+references/surprises.md	61	37	c	none	own trap on raw-minus-background test	**8.17 Never test for an absent line on the raw pattern minus a background.** A / stronger
+references/surprises.md	65	64	b	McCusker 1999 eq 4 geometry-specific offsets		**8.18 Each position correction exists in one geometry.** `sample_displacement` / is held 
+references/surprises.md	73	59	b	McCusker 1999 eq 7 restraint weight c_w	+a: Stage field	**8.19 `Stage.restraint_weight_scale` weights the restraints per stage** (c_w of / McCuske
+references/surprises.md	78	13	a	intermediate_ftol	+c: _audit PlanSpec:intermediate_ftol tier 3	**8.20 Only the last declared stage converges fully.** Earlier ones stop at / `RefinementP
+references/surprises.md	81	43	d	PHASE_UNCONSTRAINED; StageResult.held		**8.21 A better fit can cost a minority phase its support.** A flexible width / model on t
+references/surprises.md	86	48	a	ParameterTable tie bound semantics		**8.22 A tie hands its dependent's bounds to its source.** A `BOUND_HIT` on a / source far
+references/surprises.md	91	44	a	PeakComponent; excluded_regions	+c	**8.23 For an intruding line, declare a `PeakComponent` or exclude its region.** / Either 
+references/surprises.md	96	16	a	save_instrument_profile		**8.24 `save_instrument_profile` drops `extra_components`, a holder line / included, and n
+references/surprises.md	100	39	a	Refinement.hold		**8.25 `vary=False` does not keep a parameter fixed.** A plan replaces the vary / flags, a
+references/surprises.md	104	29	c	none	Kβ leak 10 % figure; +a: ContaminationFlag.leak_ratio	**8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak / under about
+references/surprises.md	108	59	a	STAGE_PATH_UNKNOWN; StageResult.freed		**8.28 A glob that matches nothing is silent, because a plan names components a / model ma
+references/surprises.md	114	112	c	none	Measured WP-1309 backgrounds; +a: hold	**8.29 More background terms make a measured blank's scale worse while Rwp / improves.** `
+references/surprises.md	126	78	a	result.patterns[h].diagnostics	+c: Measured tags	**8.30 A joint fit puts each pattern's findings on its own pattern.** Read every / `result
+references/tof.md	7	90	a	Refinement.fit TOF bank; result.axis	+b: GSAS TOF position equation	**A bank is one histogram on its own axis.** The abscissa is a flight time in µs, and ever
+references/tof.md	9	57	a	read_gsas_tof_iparm; tof_neutron_bank	+b: DIFC and cell flat direction	**The calibration is never in the data file.** Read it (`rx.read_gsas_tof_iparm`, or `rx.r
+references/tof.md	11	100	a	STAGE_FREED_NOTHING; profile_tof paths		**A bank has no constant-wavelength rows.** `instrument.profile.*`, `instrument.zero_shift
+references/tof.md	13	77	a	pattern.intensity_basis	+b: GSAS channel width W(T)	**What one channel holds is a declaration.** `pattern.intensity_basis` is `"counts"`, `"de
+references/tof.md	15	49	a	intermediate_lorentz_window_tol; StageResult.lorentz_window_tol	+c: 1e-2, 1e-4 tolerances	**A coarse stage is not the answer.** On a pseudo-Voigt bank every declared stage but the 
+references/tof.md	17	92	a	bank refusals list	+b: absorption at lambda = 2 d sin theta	**Refused on a bank, by name:** Le Bail and Pawley extraction, several banks as one joint 
+references/tof.md	23	97	a	TOF_CHANNEL_WIDTH_APPLIED	+b: GSAS I_o = I'_o/(W I_i)	| `TOF_CHANNEL_WIDTH_APPLIED` | (info) Read a displacement parameter without knowing wheth
+references/tof.md	24	86	a	SPECIMEN_ABSORPTION_TOF	+b: Sears cross-sections	| `SPECIMEN_ABSORPTION_TOF` | (info) Read a displacement parameter from a flight-time fit 
+references/tof.md	25	51	b	1/v absorption law; Rouse domain for mu R		| `ABSORPTION_MU_R_OUT_OF_RANGE` | (on a bank) Read the **pair** the message quotes: µ fol
+references/tof.md	26	74	a	HUMP_TOO_NARROW on a bank		| `HUMP_TOO_NARROW` | (on a bank) Quote a declared hump's parameters. A bank's hump is in 
+references/watching.md	16	69	a	telemetry default		**9d.1 You did not have to arrange any of this, and you cannot forget to.** / Every `fit`,
+references/watching.md	22	52	c	none	Measured WP run sizes	*(Measured: WP-1403's acceptance — a plain `fit()` in an empty directory leaves / one run 
+references/watching.md	28	85	a	rietx watch command		**9d.2 Hand a human `rietx watch`, run from the directory you are working in.** / It serve
+references/watching.md	35	66	a	rietx watch; label=		Give them the command and the port, and say which run is yours if the directory / holds se
+references/watching.md	41	38	c	none	Measured zoom check	*(Measured: WP-1402 checked the zoom in chromium — the axis range is identical / before an
+references/watching.md	45	50	a	events.jsonl, snapshot.json contents		**9d.3 What the run holds is the parameter trajectory, and it is not yours to / leak.** `e
+references/watching.md	51	28	a	RIETX_TELEMETRY=0		On a shared filesystem that trajectory is a disclosure nobody opted into. If the / work is
+references/watching.md	55	57	c	none	Measured event fields and decimation budget	*(Measured: WP-1406, `[dev]` venv, macOS arm64 — an `eval` event carries / `stage`, `n_eva
+references/watching.md	62	74	a	runs.discover, read_run, tail_events, liveness_of		**9d.4 Read a finished run back with the reader, and never by opening the / project.** `ru
+references/watching.md	70	37	a	Project.open appends an annotation		The reader constructs nothing on purpose. `Project.open` appends an annotation / to a proj
+references/watching.md	74	33	c	none	Measured run reader output	*(Measured: WP-1406, against rietx 1.4.0 — `discover` returned the / run, `read_run` its i
+references/watching.md	78	85	a	runs.liveness_of states; abandoned	+d	**9d.5 `abandoned` is a real answer and the one you act on.** A run's liveness / is `runni
+references/watching.md	85	30	a	runs.liveness_of unknown		`unknown` is not evidence that nothing is happening. It covers a run written on / another 
+references/watching.md	89	46	c	none	Measured test coverage of liveness ladder	*(Measured: WP-1401 built the ladder and `tests/test_runs.py` drives every rung / of it — 
+references/watching.md	94	63	a	RIETX_TELEMETRY, telemetry=		**9d.6 Switching recording off is one line, and the environment outranks you.** / `RIETX_T
+references/watching.md	101	29	c	none	cost claim without source	Do not switch it off to save time. The cost is small and measured, and a run you / did not
+references/watching.md	104	38	c	none	Measured; subagent switch-off count	*(Measured: WP-1403 — `RIETX_TELEMETRY=0` and `telemetry=False` each left / nothing at all
+references/watching.md	109	124	c	none	Measured overhead ratios; +a: retention rule	**9d.7 Recording costs a few per cent and changes no answer.** The event log / alone runs 
+references/watching.md	119	52	c	none	Measured timings	*(Measured: WP-1401, WP-1402, WP-1404 and WP-1413 on `nac` (22 003 points), / `cpd-2` (725
+references/watching.md	125	58	a	recorder failure behaviour		**9d.8 A failure to record is not a failure to fit.** If the recorder cannot / write, it s
+references/watching.md	131	45	a	events= callback behaviour		A callback you passed through `events=` is the opposite case. It is yours, it / runs outsi
+references/watching.md	136	29	c	none	Measured test assertions	*(Measured: WP-1403 — a read-only directory latches the recorder off with a / warning and 
+references/watching.md	140	69	a	RefinementCancelled		**9d.9 The human watching can stop you, and it arrives as an exception.** The / window you
+references/watching.md	147	69	a	RefinementCancelled.completed_stages, node_id		What survives is stated on the exception. `.completed_stages` are the stages / that finish
+references/watching.md	154	39	a	status.json cancelled_by		You cannot tell a human's stop from your own `token.cancel()` by looking at the / exceptio
+references/watching.md	158	19	a	SEQUENTIAL_CANCELLED		In a series a stop ends the whole chain. The call returns what completed, with / `SEQUENTI
+references/watching.md	161	46	a	telemetry=False	+d	Report where you got to and hand back the node id. If a fit genuinely must be / uninterrup
+references/watching.md	166	53	c	none	Measured cancel timings	*(Measured: WP-1405 — a second process writes the request and the fit exits / 0.117-0.126 
+references/watching.md	172	93	a	JointRefinement events, stage_end patterns		**9d.10 A joint fit is one run, with no picture and a row per pattern.** / `JointRefinemen
+references/watching.md	181	37	c	none	Measured joint-fit event counts	*(Measured: WP-1341, `[dev]` venv, macOS arm64. The two-wavelength LaB6 pair / logged one 
