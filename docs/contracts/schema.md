@@ -1059,3 +1059,16 @@ resolved, since a stored condition is re-evaluated at every resolution and the
 coordinate table is not stored.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule: ``None`` for an intermediate and in a result written before
 the field.  An older build refuses a result carrying the key.
+
+Also in 0.63 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
+``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
+(``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
+The result is the answer to one ``search_kvector`` call, so a client passes it
+on through ``model_dump(mode="json")``, as it does an ``IndexingResult``; a
+``KSearchResult`` loads back from that dump.  It is not stored in a project.
+The K1a records it holds (``KParent``, ``KPeaks``, ``KGridRow``, ``KBound``,
+``KEquivalents``) stay frozen dataclasses, which pydantic validates and dumps
+as nested objects, a k's three Fractions as strings (``"1/3"``).  No field is
+added or renamed, so a reader of the attributes sees nothing move; what
+changes is ``dataclasses.replace(result, ...)``, which becomes
+``result.model_copy(update={...})``.

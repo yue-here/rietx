@@ -32,11 +32,12 @@ Interpretation, written before the runs:
 
 from __future__ import annotations
 
-import dataclasses
+import json
 from fractions import Fraction as F
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 from scipy.stats import ksone
 
 from rietx.crystallography.satellites import lattice_two_theta, satellite_d_spacings
@@ -54,6 +55,7 @@ from rietx.indexing.kvector import (
     kvector_equivalents,
     score_kgrid,
 )
+from rietx.schemas.common import Base
 
 CELL = (5.74, 7.70, 5.54, 90.0, 90.0, 90.0)
 LAMBDA = 2.41
@@ -155,8 +157,21 @@ def test_a_planted_k_ranks_first_and_clears_but_is_not_picked(planted16, random1
 def test_no_pick_path_opens_when_nothing_is_withheld(planted16):
     """``best_or_none`` is ``None`` whatever ``withheld`` holds: emptying the
     field opens no pick, since no ruling names a rule to pick by (issue #795)."""
-    assert dataclasses.replace(planted16, withheld=()).best_or_none() is None
-    assert dataclasses.replace(planted16, withheld=("search_cut",)).best_or_none() is None
+    assert planted16.model_copy(update={"withheld": ()}).best_or_none() is None
+    assert planted16.model_copy(update={"withheld": ("search_cut",)}).best_or_none() is None
+
+
+def test_the_result_is_a_schema_and_round_trips_through_json(planted16, random16):
+    """Decision 3 of #795 (ruled 2026-12-10): a client passes the answer on through
+    model_dump(mode="json"), as with IndexingResult, and it loads back equal."""
+    for result in (planted16, random16):
+        assert isinstance(result, Base)
+        dump = result.model_dump(mode="json")
+        assert json.loads(json.dumps(dump)) == dump
+        assert dump["rows"][0]["k"] == [str(c) for c in result.rows[0].k]
+        assert KSearchResult.model_validate(dump) == result
+        with pytest.raises(ValidationError):
+            result.withheld = ()  # frozen, as the dataclass was
 
 
 # ============================================================ the bound

@@ -74,11 +74,11 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from functools import lru_cache
 from typing import get_args
 
 import numpy as np
+from pydantic import ConfigDict
 from scipy.stats import kstest
 
 from .._nearmiss import check_choice
@@ -90,7 +90,7 @@ from ..crystallography.satellites import (
 )
 from ..crystallography.symmetry import get_spacegroup
 from ..report.schemas import VALIDITY_RADIUS_FWHM
-from ..schemas.common import Diagnostic
+from ..schemas.common import Base, Diagnostic
 from .engines import DEFAULT_SEARCH_PRESET, SEARCH_PRESETS, Budget, Deadline
 from .fom import RESOLUTION_FWHM
 from .kvector import (
@@ -175,8 +175,7 @@ _WITHHELD: dict[str, str] = {
 # the result
 # --------------------------------------------------------------------------
 
-@dataclass(frozen=True, repr=False)
-class KCrowding:
+class KCrowding(Base):
     """How strongly the kept peaks crowd the nuclear lines (:func:`search_kvector`).
 
     ``p_value`` is the one-sided Kolmogorov-Smirnov p of the peaks' distances to
@@ -191,6 +190,8 @@ class KCrowding:
     not a verdict.
     """
 
+    model_config = ConfigDict(frozen=True)
+
     p_value: float
     statistic: float
     n_peaks: int
@@ -202,8 +203,7 @@ class KCrowding:
         return f"KCrowding(p={self.p_value:.3g}, N={self.n_peaks}{near})"
 
 
-@dataclass(frozen=True, repr=False)
-class KSearchResult:
+class KSearchResult(Base):
     """The ranked k-search (:func:`search_kvector`).  **No** ``k``, **no** ``best``.
 
     ``rows`` are K1a's :class:`~rietx.indexing.kvector.KGridRow` records,
@@ -265,6 +265,8 @@ class KSearchResult:
     ``weighting`` as passed), ``crowding``, ``partners`` and ``partner_tie``
     are ``None``, and ``coverage`` says that nothing was scored and why.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     parent: KParent
     peaks: KPeaks
