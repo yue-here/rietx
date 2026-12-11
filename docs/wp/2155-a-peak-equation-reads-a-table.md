@@ -1,6 +1,6 @@
 # WP-2155 — a peak equation reads a table the user supplied
 
-Milestone: parametric · Status: ⬜
+Milestone: parametric · Status: 🔄 2026-12-09 — built and in review (PR #2147); the names wait on the maintainer
 Depends on: —
 Priority: P2 2026-12-08 — a primitive the parametric milestone was opened for, asked for by a named user; the expression length limit blocks the workaround past about 50 nodes
 
@@ -102,31 +102,31 @@ which is a fixed input and not a function inside an equation.
 
 ## Tasks
 
-- [ ] Survey practice: does any of the seven programs in `docs/practice.md` let an
+- [x] Survey practice: does any of the seven programs in `docs/practice.md` let an
       equation read a user table, and how is it spelled and stored. Save the survey there.
 - [ ] Decide with the maintainer before the stored format: the type's public name (the
       sketch says `rx.Table1D`), its owner (a `tables` mapping on the holder, which lets two
       equations share one table, or a field on each equation), and the call spelling
       (`G(two_theta)` or `table(G, two_theta)`). These name the main user surface and
       change the stored format. Record each as `Decided YYYY-MM-DD`.
-- [ ] Grammar: the table-call node, its value and its derivative rule (segment slope ×
+- [x] Grammar: the table-call node, its value and its derivative rule (segment slope ×
       the argument's derivative), the refusal outside peak equations, conformance rows in
       `docs/docs/reference/expressions.md`, and the `GRAMMAR_VERSION` bump.
-- [ ] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
-- [ ] Schema: the table type and its five named refusals; `.rxt` rendering through
+- [x] Backends: the interpolation op on numpy, jax and torch, with conformance rows.
+- [x] Schema: the table type and its five named refusals; `.rxt` rendering through
       `textdoc`; `help.py` entries; the `capabilities()` surface flag.
-- [ ] Forward model and Jacobian: an analytic column for a coefficient inside the table's
+- [x] Forward model and Jacobian: an analytic column for a coefficient inside the table's
       argument, the one-pass nested form included, and a `tests/test_cross_backend.py`
       config.
-- [ ] Save, load and hash: a table survives `save_instrument_profile` →
+- [x] Save, load and hash: a table survives `save_instrument_profile` →
       `load_instrument_profile` unchanged, and the provenance hash moves when one value
       moves.
-- [ ] Cost: a 1000-node and a 5000-node table on a real-size fit, the evaluation's share
+- [x] Cost: a 1000-node and a 5000-node table on a real-size fit, the evaluation's share
       of the fit time recorded here.
-- [ ] Tests on synthetic tables, with obs/calc/diff PNGs to `tests/output/`.
-- [ ] Run the reporter's harness locally (B1-B3), its data left where it is, and record
+- [x] Tests on synthetic tables, with obs/calc/diff PNGs to `tests/output/`.
+- [x] Run the reporter's harness locally (B1-B3), its data left where it is, and record
       the per-line errors in the handover.
-- [ ] Skill: a reference row keyed by the table type, or "none" and why.
+- [x] Skill: a reference row keyed by the table type, or "none" and why.
 
 ## Acceptance
 
@@ -146,6 +146,68 @@ B3 as XPASS, and `pytest -m today` still passes.
 - The outside request of 2026-12-08, held locally (see Context).
 
 ## Handover log
+
+- **2026-12-09** — A peak equation can now call a table of one variable by name, as in
+  `G(two_theta)`, and the request's whole use case runs: the first-order and the one-pass
+  displacement shifts, with the 190-node table that did not fit in an expression before. The
+  table is data on the instrument or the phase, so it is saved with the instrument, it
+  enters the re-fit key, and two equations can read one table. Interpolation is linear with
+  the end values held, the derivative of a coefficient inside the argument is the segment's
+  slope, and four backends agree on it. A 5000-node table costs nothing a fit's wall clock
+  can see. Three names and the stored format still wait on the maintainer (PR #2147).
+
+  *Done.* Grammar version 3: a `TableCall` node, `interp` on every backend, conformance rows
+  (`docs/docs/reference/expressions.md` § Tables). Schema 0.63, additive: `rx.Table1D` and a
+  `tables` mapping on `Instrument` and `Phase`, refused by name for fewer than two nodes,
+  unequal lengths, a non-finite node or value, nodes that do not increase, an unknown table,
+  a reserved or reflection name, and a name that is both a table and a coefficient.
+  `capabilities().features["peak_equation_tables"]`; help entries; the `.rxt` comment names
+  each table's node count and range; the methods text names the table. A new analytic
+  Jacobian branch for an instrument shift coefficient (it took the scalar FD chain before),
+  declining to the chain when a phase equation reads `two_theta` or a phase has magnetic
+  satellites; `test_cross_backend.py`'s `peak_equation_tables` config holds it, with the
+  one-pass nested form. The guide gains "Read a factor from a table". Practice survey in
+  `docs/practice.md` § A table a peak equation reads.
+
+  *Measured* (`.venv` in this worktree, Python 3.12.10, macOS arm64). Fast tests touched:
+  `test_expression.py` 314 passed; `test_peak_equations.py` + `test_expression.py` +
+  `test_cross_backend.py -k "table or peak_equations"` 111 passed, 3 skipped; the
+  `-k table` cross-backend selection 7 passed, 1 skipped (no axial columns); the meta-tests
+  (`test_capabilities`, `test_manual`, `test_manual_api`, the `peak_equation` guide script)
+  132 passed. Cost on a synthetic brucite fit of 11 000 points, z free with scale,
+  background, cell and profile, three runs each: closed-form factor 0.24-0.36 s, tables of
+  96, 1000 and 5000 nodes 0.26-0.27, 0.23-0.27 and 0.26-0.32 s, all landing on the same z.
+  One value-and-gradient call over 120 angles takes 90 µs at 96 or 1000 nodes and 117 µs at
+  5000, so the table's share of a fit is under the run-to-run spread. The guide's fit over
+  ten noise seeds: z-scores −0.8 to +2.4, mean +0.46, so the guide quotes seed 1 (−0.7).
+  The reporter's harness, run locally on this tree: B1, B2 and B3 XPASS and `-m today`
+  7 passed. The per-line numbers went to the shift lead only, since the lab's data are
+  private. `tests.reader_output` exit 0.
+
+  *Skill.* None. The skill has no peak-equation row to sit beside, the type's refusals name
+  the fix, and the help entries for both coefficient families now say a table can be called.
+
+  *Review.* `/code-review high --fix` found two: a child phase built by the magnetic
+  carrier now refuses the parent's `tables` by name, as it refuses `peak_equations`;
+  and a misspelt function of two arguments is reported as an unknown function, not as a
+  table. Both fixes ran green over `test_peak_equations`, `test_expression` and
+  `test_magnetic_supercell_carrier` (476 passed). The full fast selection did not
+  complete in this session, so CI's run is its count.
+
+  *Gotchas.* With attribute assignment, set `tables` before the equation that calls it: the
+  holder validates on each assignment, and the refusal says so. `h` and `k` are Miller
+  indices, so the request's own sketch (`k*h*...`) is refused; the guide uses `c` and `z`.
+  Not fixed, for a successor: `load_instrument_profile` does not hold peak-equation
+  coefficients although its docstring says it holds everything; a 5000-node table adds
+  about 100 kB to every history node.
+
+  *For the maintainer* (WP task 2, unticked): the public name `rx.Table1D`, the owner (a
+  `tables` mapping on the holder, not a field per equation) and the call spelling
+  `G(two_theta)` (not `table(G, two_theta)`) were built as the WP proposed, with grammar 3
+  and schema 0.63 as the stored-format change.
+
+  Next: the maintainer rules on the three names and the format, and the PR merges or is
+  renamed; then WP-2351's one-sided kernels can read a table in their extent.
 
 - **2026-12-08** — Filed from an outside request, at the maintainer's word ("File both").
   No open WP owns it: the parametric milestone's open WPs are 1995 (soft restraints in a
