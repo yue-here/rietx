@@ -7755,13 +7755,22 @@ ROWS: tuple[Row, ...] = (
                   "10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 1.12 (rietx, the open data of "
                   "doi:10.1021/acs.chemmater.2c00320), 1.24 and 1.65 (the authors' TOPAS "
                   "fits); SuperHRPD (J-PARC) 2.65-4.02 on the 172 deg bank of three published "
-                  "GSAS-II fits (doi:10.1107/S1600576723002133), which fire: the silent domain "
-                  "is ISIS-type resolution spreads, untested on a J-PARC-class backscattering "
-                  "bank. Synthetic WISH, a 90 deg bank's DIFC offset: 3e-3 reads 2.3-4.96 and "
+                  "GSAS-II fits (doi:10.1107/S1600576723002133), which fire with no known "
+                  "truth. Synthetic WISH, a 90 deg bank's DIFC offset: 3e-3 reads 2.3-4.96 and "
                   "fires 60/60; 1e-3 reads 1.08-1.48 and fires 0/60; clean <= 1.09, 0/60 "
-                  "false alarms (2026-12-09)"),
+                  "false alarms (2026-12-09). The only gate since the share retired (D160): "
+                  "LANSCE NPDF development runs (rietx fits), the two long-d banks of two "
+                  "runs fire and carry unmodelled lines between the reflections; the public "
+                  "WISH fit with one bank's DIFC planted x(1 + 5e-3) reads 1.54 there and is "
+                  "missed, BANK_CELL_INCONSISTENT flags it (-3.28e-3); on a GEM development "
+                  "pattern two banks above the ratio with no single-bank cause fire "
+                  "(2026-12-10); the families: ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF "
+                  "as rietx fits, J-PARC SuperHRPD on the authors' fits; untested beyond "
+                  "these"),
         grounds=("Keeps the ordinary spread of reduced chi2 across banks (Toby 2006 p. 69) "
-                 "out of a warning.")),
+                 "out of a warning. Dissenter: a refiner who knows the backscattering bank "
+                 "is the sharpest reads a high chi2_red there as resolution, not misfit "
+                 "(Toby 2006 p. 69).")),
     Row("rietx.report.tof_banks.SIGMA_LAGS", "constant", tier=3, value=(2, 3),
         evidence=("the shortest lags of a 1-20 scan on peak-free stretches after removing a "
                   "smoothed baseline; here the difference is of y - y_calc, and on the HRPD "

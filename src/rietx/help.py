@@ -2196,7 +2196,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "shared parameters toward a compromise. A sharper or better-counted bank "
             "shows a larger reduced χ² legitimately, so this says where to look, "
             "not that the bank is wrong. Crop its window, free its profile or "
-            "background, or drop it. A smaller weight still biases the answer."
+            "background, or drop it. A smaller weight still biases the answer. "
+            "Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
+            "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
+            "bank with no known truth. Untested beyond these."
         ),
     ),
     "BANK_LEAVE_ONE_OUT": HelpEntry(

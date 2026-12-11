@@ -49,12 +49,17 @@ from ..schemas.common import Diagnostic
 #: of reduced χ² across banks out.  Set on ISIS development data (the HRPD Si
 #: fits, 1.0-1.3 on 2026-11-06, and GEM); public ISIS readings stay under it:
 #: WISH 1.38 (MnNdMnSbO6), POLARIS Li7Zn0.5SiS6 1.12 (rietx) and 1.24 and 1.65
-#: (the authors' TOPAS fits).  Untested beyond ISIS-type resolution spreads:
-#: the authors' GSAS-II fits of three hexaferrites on SuperHRPD (J-PARC,
-#: doi:10.1107/S1600576723002133) read 2.65-4.02 on the 172° backscattering
-#: bank and would fire.  On synthetic WISH banks a 90° bank's DIFC offset by
-#: 3e-3 reads 2.3-4.96 and fires in 60 of 60 fits, 1e-3 reads 1.08-1.48 and
-#: fires in none, and clean fits read at most 1.09 (2026-12-09).
+#: (the authors' TOPAS fits).  On LANSCE NPDF development runs (rietx fits)
+#: the two long-d banks of two runs fire, and they carry unmodelled lines
+#: between the reflections (2026-12-10).  The authors' GSAS-II fits of three
+#: hexaferrites on SuperHRPD (J-PARC, doi:10.1107/S1600576723002133) read
+#: 2.65-4.02 on the 172° backscattering bank and fire, with no known truth.
+#: On synthetic WISH banks a 90° bank's DIFC offset by 3e-3 reads 2.3-4.96 and
+#: fires in 60 of 60 fits, 1e-3 reads 1.08-1.48 and fires in none, and clean
+#: fits read at most 1.09 (2026-12-09).  A real fault the shared cell absorbs
+#: can stay under it: the public WISH fit with one bank's DIFC planted
+#: ×(1 + 5e-3) reads 1.54 there, and ``BANK_CELL_INCONSISTENT`` flags it
+#: (2026-12-10).  Untested beyond ISIS, LANSCE and J-PARC banks.
 MISFIT_CHI2_RATIO = 2.0
 #: ``BANK_CELL_INCONSISTENT`` fires above this |Δd/d| as well as above
 #: :data:`INCONSISTENT_SIGMA` esds: the HRPD era-to-era calibration scatter is
@@ -264,7 +269,9 @@ def dominates_misfit(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagn
                          f"column its Fisher share (BANK_WEIGHT_SHARES). A sharper or "
                          f"better-counted bank legitimately shows a larger χ²_red "
                          f"(Toby 2006, p. 69): this locates the misfit, it does not "
-                         f"condemn the bank."),
+                         f"condemn the bank. Measured on ISIS and LANSCE NPDF banks; "
+                         f"on J-PARC SuperHRPD's published fits it fires on the 172° "
+                         f"bank with no known truth; untested beyond these."),
                 suggestion=(f"look at pattern {h}'s difference curve: crop its "
                             f"window, free its profile or background, or drop it; "
                             f"a smaller weight still biases the shared parameters")))

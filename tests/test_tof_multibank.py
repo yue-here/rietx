@@ -1317,6 +1317,23 @@ def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
     assert not hasattr(tof_banks, "MISFIT_SHARE")
 
 
+def test_the_misfit_warning_names_the_families_it_was_measured_on():
+    """D160 card 6: with the ratio as the only gate, the warning and its help
+    say where it was measured (ISIS and LANSCE NPDF banks as rietx fits,
+    J-PARC SuperHRPD on the authors' fits, firing there with no known truth)
+    and that it is untested beyond them.  The head as built says neither."""
+    from rietx.help import explain
+
+    def names_the_families(text):
+        assert "LANSCE NPDF" in text
+        assert "SuperHRPD" in text and "no known truth" in text
+        assert "ntested beyond these" in text
+
+    names_the_families(explain("BANK_DOMINATES_MISFIT").description)
+    (d,) = _dominates([(1.0, "tof"), (1.0, "tof"), (4.0, "tof")])
+    names_the_families(d.message)
+
+
 def test_a_scan_holding_the_excess_beside_clean_banks_is_not_ranked():
     """Two clean banks and an X-ray scan at χ²_red 50: the scan holds nearly all
     the excess (as the I11 scan of a published POLARIS + I11 fit does), but
