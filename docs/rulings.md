@@ -178,7 +178,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
   they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,
