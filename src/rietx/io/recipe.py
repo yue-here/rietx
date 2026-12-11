@@ -1607,10 +1607,14 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
     this package is a ``.rex`` directory (:class:`rietx.Project`).
     """
+    from ..schemas.results import require_two_theta_grid
+
     result = getattr(refinement, "result_", None)
     if result is None:
         raise RuntimeError(
             "write_recipe_tables needs a finished refinement: call fit() first")
+    # before any file is written: a bank's peak list has no 2θ to write
+    require_two_theta_grid(result, "write_recipe_tables()")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     names = phase_names or {}

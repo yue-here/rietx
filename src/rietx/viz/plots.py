@@ -792,7 +792,7 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
                 two_theta_limits: tuple[float, float] | None = None,
                 show_background: bool = True, weighted: bool = False,
                 style: str = "light", wavelength: float | None = None,
-                x_axis: str = "two_theta", y_scale: str = "linear",
+                x_axis: str | None = None, y_scale: str = "linear",
                 label_align: str = "bottom",
                 figsize: tuple[float, float] | None = None,
                 font_size: float = BASE, dpi: int = 300,
@@ -820,9 +820,11 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     its own panel too, because an offset raw difference is negative by
     construction and a nonlinear intensity axis cannot draw it — that panel is
     linear and in the intensity's own units, so nothing is rescaled, only
-    moved.  ``x_axis="q"``/``"d"`` redraws against Q or d-spacing, which need
-    ``wavelength=``; a *d* axis is drawn ascending, so the pattern is mirrored
-    rather than the axis reversed.
+    moved.  ``x_axis`` defaults to the result's own abscissa
+    (:attr:`RefinementResult.axis`): ``"two_theta"`` for a scan, ``"tof"`` for
+    a time-of-flight bank (issue #1985).  ``x_axis="q"``/``"d"`` redraws a
+    scan against Q or d-spacing, which need ``wavelength=``; a *d* axis is
+    drawn ascending, so the pattern is mirrored rather than the axis reversed.
 
     ``label_align="bottom"`` (the default) puts the curve names in the gutter as
     one block, bottom-aligned with the data they name, which is what keeps them
@@ -861,6 +863,10 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     a report takes its title from the caption, and the fit statistics stay a
     corner annotation either way.
     """
+    if x_axis is None:
+        # a result with no curve has no abscissa to follow, and keeps the
+        # scan's default
+        x_axis = result.axis or "two_theta"
     _check_panel_args(style, x_axis, y_scale, wavelength)
     if label_align not in ("bottom", "curve"):
         raise ValueError("label_align must be 'bottom' or 'curve', not "

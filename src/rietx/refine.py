@@ -8691,6 +8691,8 @@ class Refinement:
 
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
+        On a time-of-flight bank there is one row per reflection, placed by
+        ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
         """
         from .io.exporters import reflection_table
 

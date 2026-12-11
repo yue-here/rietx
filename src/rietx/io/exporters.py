@@ -102,16 +102,31 @@ class ReflectionRow:
     the representative reflection's own |F(h)|² — the two differ in a
     non-centrosymmetric group, and only the average is observable in a powder
     (see ``crystallography.structure_factor``).
+
+    **On a time-of-flight bank** (issue #1985) a row is one reflection in the
+    bank's own terms, as :class:`~rietx.RefinementResult` is: ``tof`` is the
+    flight time in µs the model draws the peak at (the four-term calibration,
+    TZERO included, matching the tick list), and ``wavelength`` and
+    ``two_theta`` are ``None``, since a white beam has no emission line and
+    every reflection reaches the bank's one angle.  ``line`` is 0, the one
+    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is
+    scale·multiplicity·|F|²·L·absorption·extinction, the factor the unit-area
+    profile is multiplied by.  The incident spectrum and the channel-width
+    factor are per *channel* rather than per reflection
+    (:meth:`CompiledTOFModel.phase_component`), so they are not in it: on a
+    bank declared ``"density"`` with no spectrum, the common reduced case, it
+    is the peak's area in the pattern, and otherwise it is that area before
+    the two channel factors.
     """
 
     phase: str
     line: int              # emission-line index (0 = primary)
-    wavelength: float      # Å
+    wavelength: float | None  # Å; None on a time-of-flight bank
     h: int
     k: int
     l: int  # noqa: E741 - the crystallographic Miller index
     d: float               # Å
-    two_theta: float       # deg, apparent position
+    two_theta: float | None  # deg, apparent position; None on a bank
     multiplicity: int
     f_squared: float | None
     intensity: float
@@ -137,6 +152,11 @@ class ReflectionRow:
     #: ``intensity`` is measured; each row's own is its share by multiplicity
     #: (equal F²) and is **not** a measurement.  ``None`` for every other row.
     merged_group: int | None = None
+    #: the flight time in µs the model draws the peak at, on a time-of-flight
+    #: bank; ``None`` on a constant-wavelength row, whose position is
+    #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
+    #: bank branch.
+    tof: float | None = None
 
 
 REFLECTION_COLUMNS = (
@@ -145,10 +165,21 @@ REFLECTION_COLUMNS = (
     "component", "merged_group",
 )
 
+#: A bank's table: the flight time where a scan has its line, wavelength and
+#: 2θ, which a bank has none of (issue #1985).  Every other column is
+#: :data:`REFLECTION_COLUMNS`', in its order.
+BANK_REFLECTION_COLUMNS = (
+    "phase", "h", "k", "l", "d", "tof", "multiplicity", "f_squared",
+    "intensity", "satellite_order", "component", "merged_group",
+)
+
 
 def reflection_table(model: CompiledModel, values: dict[str, float],
                      structure: Structure) -> list[ReflectionRow]:
     """Reflection rows for every (emission line, reflection) of every phase.
+
+    On a time-of-flight bank, one row per reflection placed by its flight
+    time, with no wavelength or 2θ (:class:`ReflectionRow`, issue #1985).
 
     ``model`` is the compiled model of the finished refinement,
     ``values = ParameterTable(structure, instrument).decode(x0())`` its refined
@@ -177,6 +208,21 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # must be computed from
         order = cp.reflections.satellite_order
         d = d_spacings(cp.reflections.index, *cell)
+        if model.axis == "tof":
+            # a bank (#1985): one row per reflection, placed in µs.  Rietveld
+            # with structure intensities is the only mode a bank compiles, and
+            # it refuses a propagation vector and a moment, so every row is a
+            # "total" row carrying |F|² and no satellite order or group.
+            (pos, *_widths, intensity), = model.phase_peaks(ip, values)
+            f2 = model._nuclear_f2(ip, d, values, cell)
+            rows.extend(ReflectionRow(
+                phase=name, line=0, wavelength=None,
+                h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
+                d=float(d[j]), two_theta=None, multiplicity=int(mult[j]),
+                f_squared=float(f2[j]), intensity=float(intensity[j]),
+                phase_index=ip, tof=float(pos[j]),
+            ) for j in range(len(hkl)))
+            continue
         group_of = _merged_group_numbers(model, ip, len(hkl))
 
         def _emit(peaks, f2, component: str) -> None:
@@ -240,14 +286,32 @@ def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | N
 
 def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                            delimiter: str | None = None) -> None:
-    """Write reflection rows to CSV/TSV (delimiter inferred from suffix)."""
+    """Write reflection rows to CSV/TSV (delimiter inferred from suffix).
+
+    A bank's rows are written under :data:`BANK_REFLECTION_COLUMNS`, with the
+    flight time where a scan's table has its line, wavelength and 2θ."""
     p = Path(path)
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
+    bank = bool(rows) and rows[0].tof is not None
+    if any((r.tof is not None) != bank for r in rows):
+        raise ValueError(
+            "write_reflection_table(): the rows mix a time-of-flight bank's "
+            "(placed by tof) with a scan's (placed by two_theta), and one file "
+            "has one set of columns. Write each refinement's rows to its own "
+            "file.")
     with p.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=delimiter)
-        w.writerow(REFLECTION_COLUMNS)
+        w.writerow(BANK_REFLECTION_COLUMNS if bank else REFLECTION_COLUMNS)
         for r in rows:
+            if bank:
+                w.writerow([
+                    r.phase, r.h, r.k, r.l, _g(r.d), _g(r.tof), r.multiplicity,
+                    "" if r.f_squared is None else _g(r.f_squared),
+                    _g(r.intensity), r.satellite_order, r.component,
+                    "" if r.merged_group is None else r.merged_group,
+                ])
+                continue
             w.writerow([
                 r.phase, r.line, _g(r.wavelength), r.h, r.k, r.l, _g(r.d),
                 _g(r.two_theta), r.multiplicity,
@@ -633,8 +697,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_pd_calc_method", text("_pd_calc_method", _CALC_METHOD[result.mode])),
         ("_pd_instr_geometry",
          text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
-        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
-         else "x-ray"),
+        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind
+         in ("neutron_cw", "neutron_tof") else "x-ray"),
     ]
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
@@ -945,7 +1009,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
     agreement = {row.name: row for row in result.phase_agreement}
-    probe = "neutron" if instrument.source.kind == "neutron_cw" else "xray"
+    probe = ("neutron" if instrument.source.kind in ("neutron_cw", "neutron_tof")
+             else "xray")
     taken: set[str] = set()
     volume_su = {row.phase_index: row.stderr for row in result.cell_volumes or []}
     # every row of ``parameters`` refined (WP-1999), so one with no esd is a

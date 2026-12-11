@@ -11,7 +11,7 @@ This page gives the three export writers, the calculated pattern and tick positi
 | Call | Writes |
 |---|---|
 | `write_refinement_cif` | the refined structure, the fit and the pattern, as a CIF |
-| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ, \|F\|² and intensity |
+| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ or a bank's flight time, \|F\|² and intensity |
 | `write_qpa_table` | the quantitative phase analysis |
 
 `Refinement.write_cif`, `Refinement.write_reflection_table` and `Refinement.write_qpa_table` write the same files from the last fit.
@@ -128,9 +128,16 @@ It takes the compiled model, the decoded parameter values and the structure, for
 | `ReflectionRow.component` | `"total"`, or `"nuclear"` and `"magnetic"` where a magnetic peak width is active |
 | `ReflectionRow.phase_index` | the phase's index in the structure, which holds where two phases share a name |
 | `ReflectionRow.merged_group` | after a Pawley fit, the group number of a reflection whose d-spacing equals others' in every cell of its space group, or `None` |
+| `ReflectionRow.tof` | on a time-of-flight bank, the flight time in µs the model draws the peak at; `None` on a scan |
 
 `ReflectionRow.two_theta` is the Bragg angle plus the zero shift plus the geometry's own position correction, so it matches `RefinementResult.ticks` rather than the ideal Bragg angle.
 A reflection whose 2θ is non-physical at one line's wavelength (sin θ > 1) is dropped for that line only, so a row missing from one line may be present in another.
+
+On a time-of-flight bank each reflection has one row, placed by `ReflectionRow.tof`.
+`ReflectionRow.wavelength` and `ReflectionRow.two_theta` are `None` there, because a white beam has no emission line, and `ReflectionRow.line` is 0.
+The written table has a `tof` column in place of `line`, `wavelength` and `two_theta`.
+`ReflectionRow.intensity` on a bank is scale × multiplicity × \|F\|² × d⁴ sin θ × absorption × extinction.
+The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.
