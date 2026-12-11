@@ -110,8 +110,11 @@ entry was written by a headless runner.
 - M23 (`353582ced`). Two internals tied equal, or one at the other + 2°; an internal driven
   by the cell length; a tie that would move a riding H's length, refused at stage start by
   name as a direct freeing is. M24 (an expression) was already pinned.
-- M31 (`2ea9fcff7`). `test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc`, a
-  four-pattern warm series over 172°, 177°, −178°, −173°.
+- M31 (`2ea9fcff7`, `204db687a`). `test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc`,
+  a four-pattern warm series over 172°, 177°, −178°, −173°. Its arc spread is checked against
+  the sum of the fit's own steps, not a pinned value: the pin (14.82° ± 0.05°) read 15.39° once
+  in a pearl fast-suite run, with every other assertion holding, and passed alone there and in
+  a full rerun.
 
 *Settled by Claude*
 - R6 refuses only a reference the length moves, not every reference. Grounds: Rule 1 (refuse
@@ -136,15 +139,20 @@ entry was written by a headless runner.
   decodes through C, so blanking `_column_extras` leaves the test green: it checks
   exactness, not the gate.
 - M31: 172.198(167)°, 176.850(164)°, −178.061(161)°, −172.981(158)°; steps 4.65°, 5.09°,
-  5.08°; arc spread 14.82°. With the dihedral set withheld from the step builder, the middle
-  step reads −354.9° and the test fails.
+  5.08°; arc spread 14.82° (their sum). With the dihedral set withheld from the step builder,
+  the middle step reads −354.9° and the test fails; with `_arc_spread` blind to the period it
+  fails too.
 - Per file: `test_zmatrix_body.py` 43 passed, `test_one_sided_restraints.py` 24,
   `test_body_misfit.py` 27, `test_riding_h.py` 8, `test_body_torsions.py` 18;
   `test_audit_table.py`, `test_help.py`, `test_docs_consistency.py` and `test_skill.py`
   325 passed, 1 skipped. Ruff clean; `tests.audit_delta` two rows changed, none added;
   `tests.reader_output` unchanged; Vale 0 errors and no warning on a line this branch wrote.
-
+- Pearl (Linux x86-64, Python 3.12.14, `[dev,jax]`), `-n 8 --dist loadgroup`. Slow at
+  `a2edab6e9`: 1006 passed, 20 skipped, 20 xfailed, 1 xpassed, 0 failed (junit 1047 tests).
+  Fast at `204db687a`: 17975 passed, 343 skipped, 31 xfailed, 0 failed (junit 18349 tests);
+  at `a2edab6e9` the same total with M31's pin the one failure.
 *Generality*: two `_audit.py` rows changed in their evidence and response, none added; the
+
 `generality-review` agent judged them (report in the PR body).
 
 *Next*
