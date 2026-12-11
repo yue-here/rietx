@@ -410,25 +410,60 @@ def difc_column(model, values, step: float = DIFC_STEP) -> np.ndarray:
 
 def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float) -> Diagnostic:
     """One ``BANK_CELL_INCONSISTENT`` warning: ``eps`` is the one-step
-    reading, a linearised estimate and not a measurement."""
+    reading, a linearised estimate and not a measurement.
+
+    Two repairs fit one reading, and the row names both and picks neither
+    (#2018, D159 card 7, ambiguity kind 3): the bank's DIFC or TZERO is off,
+    or its ``profile_tof`` rise and decay rates are, which trade against
+    DIFC.  A rise rate α = α₀ + α₁/d moves each peak by about −d/α₁, in
+    proportion to d as DIFC does; on HRPD LaTaO4 α₁ ×3 fired the screen
+    at −2.47e-4 with the DIFC true (2026-12-10).  The reading depends on which
+    of those rates the fit frees (three free sets read 0, −9.3e-4 and
+    −1.75e-3 on the HRPD furnace run), so the row names the rates it was read
+    with (:func:`_free_rates`).
+    """
     how = ("Linearised at the joint answer (one Gauss-Newton step with this bank's "
            "DIFC added): a screen, not a measurement, and where the fit is far from "
            "linear, one step can be several times off.")
-    fix = _cell_fix(h, ref)
+    rates = _free_rates(mtable, (h, ref))
+    read = (f"these rise and decay rates free: {', '.join(rates)}" if rates else
+            f"every rise and decay rate of patterns {h} and {ref} held")
     return Diagnostic(
         level="warning", code="BANK_CELL_INCONSISTENT",
         where=[f"pattern.{h}.instrument.source.difc"], value=eps,
         message=(f"Pattern {h} (2θ = {_bank_angle(mtable, h):g}°) reads the shared "
                  f"cell at Δd/d = {eps:+.3g} ± {esd:.2g} against pattern {ref} "
                  f"(2θ = {_bank_angle(mtable, ref):g}°, the reference), with every "
-                 f"DIFC held. That is a sample-position or calibration offset of the "
-                 f"bank, and the joint cell splits it between the banks. {how}"),
-        suggestion=fix)
+                 f"DIFC held and {read}. Two repairs fit this and the reading cannot "
+                 f"tell them apart: the bank's DIFC or TZERO is off (a sample-position "
+                 f"or calibration offset, which the joint cell splits between the "
+                 f"banks), or its profile_tof rise and decay rates are, which trade "
+                 f"against DIFC. The reading depends on which of those rates the fit "
+                 f"frees. {how}"),
+        suggestion=_cell_fix(h, ref))
+
+
+def _free_rates(mtable, banks) -> list[str]:
+    """The fit's free ``profile_tof`` rise and decay rates (``alpha*``,
+    ``beta*``) that bear on ``banks``: each bank's own, and any shared."""
+    out = []
+    for p in mtable.free_paths:
+        name = p.rsplit(".", 1)[-1]
+        if ".profile_tof." not in p or not name.startswith(("alpha", "beta")):
+            continue
+        if not p.startswith("pattern."):
+            out.append(f"every bank's {name}")
+        elif int(p.split(".")[1]) in banks:
+            out.append(f"pattern {p.split('.')[1]} {name}")
+    return out
 
 
 def _cell_fix(h: int, ref: int) -> str:
     return (f"free pattern.{h}.instrument.source.difc (or its TZERO) and keep "
-            f"pattern.{ref}.instrument.source.difc held, then refit")
+            f"pattern.{ref}.instrument.source.difc held, then refit; or check "
+            f"pattern {h}'s profile_tof rates (alpha*, beta*) against the bank's "
+            f"calibration: a Δd/d that moves with the rates is the rate trade, not "
+            f"an offset")
 
 
 def cell_fires(eps: float, esd: float) -> bool:

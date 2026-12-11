@@ -2167,10 +2167,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "With every bank's DIFC held, this bank alone would put the shared cell "
             "at a different scale from the reference bank, by more than the stated "
-            "esds and more than a delivered calibration promises. That is a "
-            "sample-position or calibration offset, and the joint cell splits it "
-            "between the banks. Free this bank's DIFC (or its TZERO), keep the "
-            "highest-angle bank's held, and refit. The number is a linearised "
+            "esds and more than a delivered calibration promises. Two repairs fit "
+            "it and the reading cannot tell them apart: a sample-position or "
+            "calibration offset, which the joint cell splits between the banks, or "
+            "the bank's `profile_tof` rise and decay rates, which trade against DIFC; "
+            "the message names the rates the fit freed. Free this bank's DIFC (or "
+            "its TZERO), keep the highest-angle bank's held, and refit, or check "
+            "the bank's rates against its calibration. The number is a linearised "
             "screen, one step from the joint answer, and can be several times off: "
             "that refit measures it."
         ),

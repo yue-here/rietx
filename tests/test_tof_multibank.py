@@ -690,6 +690,43 @@ def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
     assert "BANK_DOMINATES_MISFIT" in _codes(result)
 
 
+def test_the_cell_screen_names_both_repairs_and_the_rates_it_read_under(
+        offset_patterns):
+    """Card 7 (#2018, D159): an offset and a rise/decay-rate error read alike,
+    so the fired screen names both repairs, picks neither, and says which
+    profile_tof rates were free when it read (here none)."""
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
+    assert "every rise and decay rate of patterns 0 and 1 held" in cell.message
+    assert "DIFC or TZERO is off" in cell.message
+    assert "profile_tof rise and decay rates" in cell.message
+    assert "cannot tell them apart" in cell.message
+    assert "pattern 0's profile_tof rates" in cell.suggestion
+    assert "pattern.0.instrument.source.difc (or its TZERO)" in cell.suggestion
+
+
+def test_the_cell_screen_lists_the_free_rates_of_its_banks_only():
+    """The free set the screen names: the two banks' own rise and decay rates
+    and any shared one, not a third bank's, nor other profile terms."""
+    from types import SimpleNamespace
+
+    from rietx.report import tof_banks
+
+    mtable = SimpleNamespace(free_paths=[
+        "phases.0.cell.a",
+        "pattern.0.instrument.source.profile_tof.alpha1",
+        "pattern.1.instrument.source.profile_tof.beta0",
+        "pattern.2.instrument.source.profile_tof.alpha1",
+        "pattern.0.instrument.source.profile_tof.sig1",
+        "instrument.source.profile_tof.beta1",
+    ])
+    assert tof_banks._free_rates(mtable, (0, 1)) == [
+        "pattern 0 alpha1", "pattern 1 beta0", "every bank's beta1"]
+    assert tof_banks._free_rates(SimpleNamespace(free_paths=[]), (0, 1)) == []
+
+
 def _counted_fits(monkeypatch) -> list[int]:
     """A spy on ``JointRefinement.fit``: one entry per call, nested ones included."""
     from rietx import joint

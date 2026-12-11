@@ -665,7 +665,7 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the baseline's smoothing strength is the grid's end and not "
                   "the scan's choice, before holding that baseline fixed"),
         scope=("all",)),
-    Row("BANK_CELL_INCONSISTENT", "code", tier=3, ambiguity=2,
+    Row("BANK_CELL_INCONSISTENT", "code", tier=3, ambiguity=3,
         evidence=("statistic: one Gauss-Newton step at the joint answer with a DIFC column "
                   "added per held non-reference bank, its esd from the extended covariance "
                   "(report/tof_banks.cell_inconsistent); threshold > 3 esd and > 2e-4 in d, "
@@ -673,13 +673,18 @@ ROWS: tuple[Row, ...] = (
                   "furnace offset -1.65e-3 (HRPD only); synthetic 90/150 deg pair offset "
                   "-1.5e-3 reads -1.45e-3 (tests/test_tof_multibank.py), silent unoffset. "
                   "The number is the linearised screen's, worded as one; no refit "
-                  "measures it in the fit (#2018, D158)"),
+                  "measures it in the fit (#2018, D158). The message names both repairs, "
+                  "the bank's DIFC/TZERO or its profile_tof rise and decay rates, which "
+                  "trade against DIFC (HRPD LaTaO4 room temperature, bank 2 alpha1 x3 with "
+                  "the DIFC true, fires at -2.47e-4; three free sets read the furnace run "
+                  "0, -9.3e-4, -1.75e-3), and the free rate set it read under (D159)"),
         grounds=("The banks' disagreement is invisible in a joint fit with every DIFC held, "
                  "since the cell absorbs it; the recipe it names (free the bank's DIFC, hold "
                  "the backscattering bank's) is T-5b's rule and is measurable."),
         response="warning",
         responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
-                  "with the reference bank's held and refit")),
+                  "with the reference bank's held and refit, or check its profile rates "
+                  "against the bank's calibration")),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
                   "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
@@ -9617,9 +9622,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the argument that overrides the fallback and the "
                   "package's other background forms, and ranks none of them, so no dissenter is "
                   "left (a held SNIP under a broad hump is one, references/abstention.md)")),
-    Row("BANK_CELL_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
-        evidence=("names the bank's DIFC (or TZERO) to free and the reference's to hold, "
-                  "T-5b's measurable recipe; moves nothing")),
+    Row("BANK_CELL_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names both repairs, the bank's DIFC (or TZERO) to free with the "
+                  "reference's held (T-5b's measurable recipe) or its profile_tof rates "
+                  "to check against the calibration, and picks neither; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background, a phase or term missing from the model "
                   "(impurity, sample-environment line, magnetic phase) or drop, and says a "

@@ -316,6 +316,8 @@ The pooled statistics cannot say which bank determined which number, so these co
 - `BANK_CELL_INCONSISTENT` fires when, with every DIFC held, a bank reads the shared cell at another d-scale than the reference bank, by more than three esds and more than 2 × 10⁻⁴.
   Its number is a linearised screen, one Gauss-Newton step from the joint answer, and far from linear it can be several times off.
   A refit from the answer with that bank's DIFC free, the reference's held, measures it; the fit does not run that refit for you.
+  Two repairs fit the reading and it cannot tell them apart: the bank's DIFC or TZERO is off, or its `profile_tof` rise and decay rates are, since they trade against DIFC.
+  The message names the rates that were free when it read, and the suggestion names both repairs.
 - `BANK_DOMINATES_MISFIT` names a bank whose reduced χ² is more than twice the other banks' median, and prints its shares of the banks' excess χ² and of the Bragg weight.
   It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
   A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
