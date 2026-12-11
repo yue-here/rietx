@@ -111,7 +111,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.peak_equation import PeakEquation
+from .schemas.peak_equation import PeakEquation, Table1D
 from .schemas.plan import PlanSpec, StageSpec
 from .schemas.project import DataRef, ProjectDoc
 from .schemas.sequential import (
@@ -183,6 +183,7 @@ __all__ = [
     "ParametricCoefficient",
     "ParametricEquation",
     "PeakEquation",
+    "Table1D",
     "ParametricFormReading",
     "ParametricFormTest",
     "ParametricValue",
