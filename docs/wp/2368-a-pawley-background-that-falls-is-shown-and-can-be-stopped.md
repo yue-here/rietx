@@ -347,6 +347,9 @@ esd is 7.5 to 29 % on the three real patterns.
   7.8 s for one solver step.
 - Quoted against the observed intensity, the esd keeps the order between fallen and healthy
   fits. In counting-esd units it does not.
+- Fast selection on this branch at `26e99b4bf`: 17681 passed, 501 skipped, 31 xfailed in
+  12.6 min, under a load average above 100 from other jobs. No test added. Lint and Vale clean
+  as CI runs them (Vale: 0 errors, warnings only on lines this branch did not write).
 
 **Settled by Claude** (checked blind by the `decision-check` agent, which agreed with both
 before the X-ray rerun):
