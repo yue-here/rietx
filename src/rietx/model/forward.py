@@ -4391,44 +4391,96 @@ class CompiledModel:
                          ) -> list[list[_PartitionLine]]:
         """Per phase, per emission line, what a Le Bail cycle does not change.
 
-        ``owners`` are the phases partitioned (every phase when ``None``)."""
+        ``owners`` are the phases partitioned (every phase when ``None``).
+
+        On numpy the profiles are the planes the forward model draws,
+        :meth:`_omega_batch` in the forward's spelling, so a partition reads
+        the Ω of the residual it alternates with (WP-2316).  Any other backend
+        runs :meth:`_partition_profiles_scalar`, the per-reflection loop and
+        the oracle the batched path is measured against.  The two agree to
+        rounding: bit for bit on a symmetric row with the compiled kernels
+        off, and to the kernels' bound or the node mix's rounding elsewhere
+        (:meth:`_omega_batch`).  Each window's sum is taken alone, as the loop
+        takes it, so the sums add nothing to that difference.
+        """
         sl = values["instrument.geometry.axial_sl"]
         hl = values["instrument.geometry.axial_hl"]
+        batched = get_backend().name == "numpy"
         terms: list[list[_PartitionLine]] = []
         for ip in (range(len(self.phases)) if owners is None else owners):
             cp = self.phases[ip]
             # a unit intensity through the chain leaves what multiplies it: the
             # line weight, zero at a reflection with no finite position
             peaks = self.phase_peaks(ip, values, np.ones(len(cp.reflections)))
+            profiles = (self._partition_profiles(cp, peaks, sl, hl) if batched
+                        else self._partition_profiles_scalar(cp, peaks, sl, hl))
             lines: list[_PartitionLine] = []
-            for il, (pos, gamma, eta, weight) in enumerate(peaks):
-                omegas, channels, owners, spans, firsts, masses = [], [], [], [], [], []
-                at = 0
-                for k in range(len(cp.reflections)):
-                    om = self._reflection_profile(cp, il, k, pos[k], gamma[k], eta[k], sl, hl)
-                    if om is None or om.sum() <= 0:
-                        continue
-                    om = np.asarray(om, dtype=np.float64)
-                    masses.append(om.sum())
-                    i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
-                    omegas.append(om)
-                    channels.append(np.arange(i0, i1, dtype=np.intp))
-                    owners.append(np.full(om.size, k, dtype=np.intp))
-                    spans.append((at, at + om.size))
-                    firsts.append(k)
-                    at += om.size
-                if not omegas:
+            for il, (first, width, mass, omega, channel) in enumerate(profiles):
+                if not first.size:
                     continue
+                stop = np.cumsum(width)
+                start = stop - width
                 lines.append(_PartitionLine(
-                    weight=np.asarray(weight, dtype=np.float64),
+                    weight=np.asarray(peaks[il][3], dtype=np.float64),
                     w_line=float(values[f"instrument.source.lines.{il}.weight"]),
-                    omega=np.concatenate(omegas), channel=np.concatenate(channels),
-                    owner=np.concatenate(owners), spans=spans,
-                    start=np.array([i0 for i0, _ in spans], dtype=np.intp),
-                    first=np.array(firsts, dtype=np.intp),
-                    mass=np.array(masses, dtype=np.float64)))
+                    omega=omega, channel=channel, owner=np.repeat(first, width),
+                    spans=list(zip(start.tolist(), stop.tolist(), strict=True)),
+                    start=start, first=first, mass=mass))
             terms.append(lines)
         return terms
+
+    def _partition_profiles(self, cp: CompiledPhase, peaks: list[tuple],
+                            sl: float, hl: float) -> list[tuple[np.ndarray, ...]]:
+        """Per emission line, the reflections with a profile, batched.
+
+        One ``(first, width, mass, omega, channel)`` per line: the reflections
+        whose profile sum is not at or below zero, in reflection order, each window's
+        width and profile sum, and the profiles and their points run
+        together.  ``first``, ``width`` and ``channel`` are ``intp``.
+        """
+        lay = cp.batch
+        pos = lay.gather(peaks, 0)
+        omega = self._omega_batch(
+            lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
+            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD)
+        # each window summed alone, as the loop sums it: a sum over the padded
+        # row regroups the additions and moved the Le Bail goldens by an ulp
+        mass = np.array([row[:w].sum() for row, w in
+                         zip(omega, lay.width.tolist(), strict=True)], dtype=np.float64)
+        inside = lay.mask > 0.0
+        out = []
+        for il in range(len(peaks)):
+            a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+            # the loop's test, ``not sum <= 0``, so a NaN sum is kept in both
+            rows = a + np.flatnonzero(~(mass[a:b] <= 0.0))
+            keep = inside[rows]
+            out.append((lay.k[rows].astype(np.intp), lay.width[rows].astype(np.intp),
+                        mass[rows], omega[rows][keep],
+                        lay.idx[rows][keep].astype(np.intp)))
+        return out
+
+    def _partition_profiles_scalar(self, cp: CompiledPhase, peaks: list[tuple],
+                                   sl: float, hl: float
+                                   ) -> list[tuple[np.ndarray, ...]]:
+        """:meth:`_partition_profiles` through :meth:`_reflection_profile`,
+        one (line, reflection) at a time."""
+        out = []
+        for il, (pos, gamma, eta, _weight) in enumerate(peaks):
+            first, omegas, channels = [], [], []
+            for k in range(len(cp.reflections)):
+                om = self._reflection_profile(cp, il, k, pos[k], gamma[k], eta[k], sl, hl)
+                if om is None or om.sum() <= 0:
+                    continue
+                first.append(k)
+                omegas.append(np.asarray(om, dtype=np.float64))
+                channels.append(np.arange(int(cp.win[il, k, 0]), int(cp.win[il, k, 1]),
+                                          dtype=np.intp))
+            out.append((np.array(first, dtype=np.intp),
+                        np.array([om.size for om in omegas], dtype=np.intp),
+                        np.array([om.sum() for om in omegas], dtype=np.float64),
+                        np.concatenate(omegas) if omegas else np.zeros(0),
+                        np.concatenate(channels) if channels else np.zeros(0, dtype=np.intp)))
+        return out
 
     def structure_intensity_partition(
             self, values: dict[str, float]
