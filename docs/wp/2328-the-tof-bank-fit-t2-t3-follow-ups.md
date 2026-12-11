@@ -59,6 +59,34 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-11, from the issue triage: #2173, the hkl-grid refusal names only input errors,
+  and on a bank it prints a wavelength nobody set.** `generate_reflections`
+  (`crystallography/symmetry.py`) refuses before allocating when the hkl grid would pass
+  `MAX_HKL_GRID_POINTS` (3 × 10⁷). Its message gives two causes, a collapsed or mis-scaled
+  cell and a wavelength or 2θ range implying an unphysical resolution. Both say the input is
+  wrong. A genuinely large cell fitted to a high resolution is refused too, and the way on
+  is a narrower range (`PatternData.crop` or `excluded_regions`), which raises d_min. On a
+  bank, `compile_tof_model` calls the generator with a stand-in `lam_gen = 2.0 * d_lo` and
+  `two_theta_max=180.0` (`model/forward_tof.py`), so the message prints a λ and a 2θ_max the
+  bank does not have. Only its d_min is real. Reproduced at `1306c65ac` (macOS arm64,
+  `[dev]`): a 30 Å cubic `P m -3 m` cell is accepted at d_min 0.20 Å and refused at 0.19 Å
+  (3.19e7 points), and the refusal prints "λ=0.38 Å, 2θ_max=180°". The issue's fix is
+  message-only: add the third cause and name the lever, print λ and 2θ_max only for a
+  constant-wavelength caller and the d range otherwise, and keep the prefix
+  "refusing to enumerate reflections for cell" that `tests/test_cell_runaway_safety.py` and
+  `tests/test_series_error_policy.py` match. Its tests: a large legitimate cell asserting
+  the new clause, a refused bank asserting no "λ=", each made to fail once against today's
+  text. **A sibling on the same class:** `crystallography/satellites.py` raises the same
+  refusal for the satellite reciprocal lattice, naming no cause and no lever; the session
+  reads it beside the first. *Settled by Claude* (checked blind), the issue's two questions
+  for Yue. (1) Wording, not a diagnostic code: the refusal raises before any work, and
+  DESIGN-RULES Rule 4 (*A new API*) asks such a raise to name the argument and the fix;
+  there is no result for a code to ride on. The alternative was a code with a
+  `suggestion=` row. (2) The limit stays at 3 × 10⁷: WP-2006 kept the row at tier 3
+  `checked`, and the generality judge found it holds on 2026-12-07. The alternative was to
+  re-measure the memory at the limit. Folded here because the bank half is this WP's
+  surface and one session writes both halves of one message. A task, so the item is ticked
+  or declined at handover.
 - **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
   refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
   output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
