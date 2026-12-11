@@ -1749,6 +1749,34 @@ Stinton & Evans (2007) use both shapes: a second-order 2θ calibration polynomia
 
 Of the Durham tutorials, ZrP₂O₇ writes a two-coefficient curve in `Xo` on `th2_offset`, and ZrMo₂O₈ writes a tanθ width scaled by `spherical_harmonics_hkl` with fixed coefficients. WO₃'s two lines need neither: one is an overall B and one a sample height. Incidence over a larger set is not measured, since the private archive was not on the machine that ran this, and since 2026-11-04 it decides nothing here.
 
+## A table a peak equation reads
+
+Surveyed 2026-12-09 for WP-2155, on a factor another program computes on a grid, such as a
+line shift on an area-detector pattern, and how a peak calculation reads it. The questions were
+where the table is stored, how it is interpolated, and whether an equation can call it at an
+argument of its own. The lead read GSAS-II's source. The rest is the WP-1512 survey above
+(§ A curve computed by another program) and recall, marked as such.
+
+| Program | Where the table lives | How it is read | Callable in an equation | Status |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | a time-of-flight `.instprm` may carry `pdabc`, a table of d against α, β and σ, read as one string (`GSASIIfiles.py:174`, `makePdabcDict`) | `np.interp` in d, so linear with the end values held, in place of the α, β and σ equations when present (`GSASIIpwd.py:1798-1814`) | no: the table replaces three built-in terms | checked (source) |
+| TOPAS | `user_y NAME file` loads a tabulated curve (Technical Reference v5 §7.10) | a function of X, mapped onto its own axis by `fo_transform_X` | in any equation that is a function of X; whether one can be read at another argument inside a peak term was not established | checked (manual) for `user_y`, the rest not checked |
+| FullProf | an instrumental resolution file named in the `.pcr` (`IRESO` in EdPCR's geometry dialog) | interpolated per reflection (recall) | no: a fixed input to the width | recall |
+| BGMN | the instrument's profile is computed by its geometry ray-tracing step and stored as a file the refinement reads | tabulated over 2θ (recall) | no | recall |
+| RIETAN-FP, MAUD, EasyDiffraction | | | | not checked |
+
+What they agree on.
+
+- **Storage.** The two programs read here store an instrument's table with the instrument's
+  other parameters, as GSAS-II's `.instprm` does, or as a file the instrument names, as
+  FullProf's does. None hashes or versions it apart from that file.
+- **Interpolation.** GSAS-II's is linear with the end values held, which is `np.interp`'s
+  definition. No program read here uses a spline for such a table.
+- **An equation calling a table.** TOPAS's `user_y` is the nearest. Every other table found
+  replaces a built-in term and is not called from a user equation. So a peak equation calling a
+  table at an argument the user writes, as `G(two_theta + shift)`, departs from what was found,
+  and the request that asked for it (WP-2155) is the reason.
+
 ## The window layout of a GUI
 
 Surveyed 2026-11-06 to 2026-11-08 for the gui-overhaul milestone, and restated 2026-11-08 for
