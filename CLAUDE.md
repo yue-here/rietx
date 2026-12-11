@@ -908,6 +908,6 @@ is held to per-column agreement with the analytic Jacobian in `tests/test_cross_
 **whose configs must grow whenever a new derivative path does**, or no backend row covers it.
 Apple-GPU execution is slower than numpy (launch-latency-bound), so `torch-mps` buys precision
 verification, not speed (v0.4 record). Also since v0.4: true Voigt (`shape="voigt"`, TCHZ still
-the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA, multi-bank and magnetic TOF —
+the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA (bar the opt-in exponential tail, WP-2351), multi-bank and magnetic TOF —
 and the peaks buffer with FPA, never before, since shape reuse needs more than 2.8-4.2 FCJ
 images a window point (WP-1122).
