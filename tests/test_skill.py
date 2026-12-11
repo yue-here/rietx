@@ -1406,6 +1406,14 @@ def test_no_file_grows_its_unsourced_claims():
         f"{sorted(set(UNSOURCED_CLAIMS) - set(counts))}")
 
 
+def test_every_per_file_budget_names_a_reference_and_sits_under_the_shared_one():
+    names = {p.name for p in REFERENCES}
+    stale = sorted(set(skill_caps.REFERENCE_BUDGETS) - names)
+    assert not stale, f"REFERENCE_BUDGETS names files the skill no longer has: {stale}"
+    assert all(b <= skill_caps.REFERENCE_BUDGET_BYTES
+               for b in skill_caps.REFERENCE_BUDGETS.values())
+
+
 def test_the_source_test_reads_every_hand_written_file():
     """Collector liveness: the split finds rows in every file it reads."""
     for p in _TAG_FILES:

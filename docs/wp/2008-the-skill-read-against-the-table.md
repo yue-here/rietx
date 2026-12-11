@@ -220,7 +220,7 @@ and goes through the harness.
       land each cut with the pointer or package-side route its round showed it needs.
 - [x] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
       § Rules, 4 places the mechanisms that enforce its tests there.
-- [ ] The body re-measured against its 5 000-token budget and the caps in
+- [x] The body re-measured against its 5 000-token budget and the caps in
       `tests/skill_caps.py` re-landed at the new sizes with their diary lines, so growth
       back toward today's size fails; `rietx skill --install . --copy` and the copies' test.
 - [ ] Tests; the fast count moved by exactly the tests added.
