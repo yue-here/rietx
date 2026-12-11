@@ -93,7 +93,7 @@ neither pattern.
       tolerance, the source cited). Code named at review, with its `help.py`
       entry and a `Diagnostic.suggestion`.
 - [ ] Partial occupancy handled as above, with a test on a split site.
-- [ ] Cost stated for a large cell: the census on a few-hundred-atom P1
+- [x] Cost stated for a large cell: the census on a few-hundred-atom P1
       supercell, timed as a range.
 - [ ] Manual Part 1 and the api surface partition.
 - [ ] Skill: a reference row for the shape "writing your own search loop":
