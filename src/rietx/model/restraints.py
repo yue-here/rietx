@@ -1135,8 +1135,10 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
     the pair's distance is the template's, which holds for a pair no declared
     torsion moves.  A torsion turns its ``moves`` about its axis, so two atoms
     on opposite sides of it change distance, and such a pair is skipped too:
-    **contacts inside the molecule are not checked** (WP-2144, #1507).  A fit
-    that turns a torsion of such a body warns ``RESTRAINT_BODY_CONTACTS_UNCHECKED``
+    **contacts inside the molecule are not checked** (WP-2144, #1507); a
+    Z-matrix body's freed internals do the same (WP-1814).  A fit
+    that turns a torsion or moves a Z-matrix internal of such a body warns
+    ``RESTRAINT_BODY_CONTACTS_UNCHECKED``
     (:func:`body_own_rows`).  ``exclude_same_body=False``
     lists the body's own pairs like any other, the bonded ones included, each
     held to the same intermolecular minimum; as for every pair, only those
@@ -1217,7 +1219,7 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
 
 
 def body_own_rows(phase) -> dict[str, int]:
-    """Per rigid body with a torsion, its anti-bump rows inside its molecule (WP-2144).
+    """Per rigid body with a torsion or a Z-matrix, its anti-bump rows inside its molecule (WP-2144).
 
     A row is inside the body's own molecule when both atoms are the body's and
     the image is the stored atom or one of its images under the origin's site
@@ -1225,14 +1227,16 @@ def body_own_rows(phase) -> dict[str, int]:
     ``exclude_same_body=True`` (the default) the count is 0.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
-    listed with any count.  A body without torsions keeps its template
-    distances and is left out.  Empty when the phase has no anti-bump row.
+    listed with any count.  A Z-matrix body is listed for the same reason,
+    since a freed internal moves most of its pairs (WP-1814).  A body with
+    neither keeps its template distances and is left out.  Empty when the
+    phase has no anti-bump row.
     Keys come in ``Phase.rigid_bodies`` order.
     """
     from ..crystallography.structure_factor import compile_phase_sites
 
     listed = [r for r in phase.restraints if isinstance(r, AntiBumpRestraint)]
-    bodies = [b for b in getattr(phase, "rigid_bodies", []) if b.torsions]
+    bodies = [b for b in getattr(phase, "rigid_bodies", []) if b.torsions or b.zmatrix]
     if not listed or not bodies:
         return {}
     index = {a.label: k for k, a in enumerate(phase.atoms)}

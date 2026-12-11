@@ -14840,23 +14840,31 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
 
 def _body_contacts_unchecked_diagnostics(structure: Structure,
                                           since: list) -> list[Diagnostic]:
-    """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned inside a body
-    whose own contacts the anti-bump checks do not search (WP-2144, #1507).
+    """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned, or a Z-matrix
+    internal moved, inside a body whose own contacts the anti-bump checks do
+    not search (WP-2144, #1507; Z-matrix internals WP-1814).
 
     The anti-bump builder skips two atoms of one rigid body in the body's own
     molecule (:func:`rietx.model.restraints.body_molecules`) by default, and :func:`_restraint_pairs_stale_diagnostics` skips
     them always, so a torsion that folds the molecule onto itself is
     restrained only by a row the caller wrote for that pair, and is never
-    named.  One warning per body with a torsion whose ``angle`` moved during
-    the run, in a phase with an anti-bump row; the message counts the rows
-    the list holds inside the body
-    (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each phase
-    as the run started (:func:`_anti_bump_start_phases`), so a phase without
-    an anti-bump row is never searched, and a torsion that did not move
-    cannot have folded anything the caller did not start from.
+    named.  A Z-matrix body's freed length, angle or dihedral moves its pairs
+    the same way.  One warning per body with a torsion whose ``angle`` moved,
+    or a Z-matrix internal whose value moved, during the run, in a phase with
+    an anti-bump row; the message counts the rows the list holds inside the
+    body (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each
+    phase as the run started (:func:`_anti_bump_start_phases`), so a phase
+    without an anti-bump row is never searched, and a torsion or internal
+    that did not move cannot have folded anything the caller did not start
+    from.  Dihedrals are compared wrapped, as torsion angles are.
     """
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
+
+    def internals(body) -> dict:
+        # every internal by (line, name), a dihedral wrapped like a torsion
+        return {(k, n): (wrap_degrees(p.value) if n == "dihedral" else p.value)
+                for k, line in enumerate(body.zmatrix) for n, p in line.internals()}
 
     out: list[Diagnostic] = []
     for phase, start in zip(structure.phases, since, strict=True):
@@ -14866,23 +14874,45 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         # wrapped, held or not, so a declared −180 comes back 180 unturned
         before = {b.name: {t.name: wrap_degrees(t.angle) for t in b.torsions}
                   for b in start.rigid_bodies}
+        before_z = {b.name: internals(b) for b in start.rigid_bodies}
         turned_in: dict[str, list] = {}
+        moved_in: dict[str, list] = {}
         for body in phase.rigid_bodies:
             was = before.get(body.name, {})
             moved = [(t.name, was[t.name], t.angle) for t in body.torsions
                      if t.name in was and wrap_degrees(t.angle) != was[t.name]]
             if moved:
                 turned_in[body.name] = moved
+            was_z = before_z.get(body.name, {})
+            moved_z = [(key, was_z[key], v) for key, v in internals(body).items()
+                       if key in was_z and v != was_z[key]]
+            if moved_z:
+                moved_in[body.name] = moved_z
         # the row count reads every row's image, so it runs only where a
-        # torsion turned
-        if not turned_in:
+        # torsion turned or an internal moved
+        if not turned_in and not moved_in:
             continue
         for name, rows in body_own_rows(phase).items():
-            if name not in turned_in:
+            if name not in turned_in and name not in moved_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
-            moved = turned_in[name]
-            turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
+            moved = turned_in.get(name, [])
+            moved_z = moved_in.get(name, [])
+            said = []
+            if moved:
+                turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
+                said.append(f"{len(moved)} torsion(s) turned during the run ({turned})")
+            if moved_z:
+                shifted = ", ".join(
+                    f"line {k} ({body.zmatrix[k].atom or 'dummy'}) {n} "
+                    + (f"{a:.3f} Å → {b:.3f} Å" if n == "r" else f"{a:.1f}° → {b:.1f}°")
+                    for (k, n), a, b in moved_z)
+                said.append(f"{len(moved_z)} Z-matrix internal(s) moved during the run "
+                            f"({shifted})")
+            # a body with torsions only keeps the words it had before Z bodies
+            what = ("torsion" if not moved_z else "Z-matrix internal" if not moved
+                    else "torsion or Z-matrix internal")
+            ends = "a torsion's" if moved else "a dihedral's"
             held = ("the anti-bump list has no row between two atoms of the "
                     "body's own molecule" if rows == 0 else
                     f"the anti-bump list holds {rows} row(s) inside the body's "
@@ -14891,19 +14921,18 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
                 where=[f"{phase.name} {label}" for label in body.atoms],
-                value=float(len(moved)),
+                value=float(len(moved) + len(moved_z)),
                 message=(f"phase {phase.name!r}, rigid body {name!r}: "
-                         f"{len(moved)} torsion(s) turned during the run "
-                         f"({turned}), and {held}, so contacts inside the "
+                         f"{' and '.join(said)}, and {held}, so contacts inside the "
                          "molecule are not checked."),
                 suggestion=("read the distances between the body's own atoms "
                             "in result.geometry.distances, bonds included (a "
                             "folded pair can be short enough to be listed as a "
-                            "bond); where a torsion brought "
+                            f"bond); where a {what} brought "
                             "two of its atoms closer than you allow, add an "
                             "AntiBumpRestraint row for that pair with its own "
-                            "minimum, or restrain or hold the torsion; a floor "
-                            "on a torsion's own two ends pushes it towards anti")))
+                            f"minimum, or restrain or hold the {what}; a floor "
+                            f"on {ends} own two ends pushes it towards anti")))
     return out
 
 
