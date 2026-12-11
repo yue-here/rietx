@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 (spaces, commas, `#`) is open
+Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 ruled 12-11: labels are ASCII letters, digits and `_` only
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -306,6 +306,16 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-11** — question 2 ruled, docs only, recorded by a cloud session. Asked whether to
+  refuse spaces, commas and `#` too, Yue asked "should we just limit to alphanumeric?". Claude
+  recommended an allow-list of ASCII letters, digits and `_` (the readers' renames write `_`),
+  digits-only still refused. **Ruled by Yue, 2026-12-11: "2 confirm".** So a label is ASCII
+  letters, digits and `_`, not digits only, and not empty. A file from another program that
+  holds any other character, such as `O(1)`, `C1'`, a space or a non-ASCII letter, is renamed at
+  read with `ATOM_LABELS_RENAMED`, as now. The allow-list replaces the refuse-list
+  (`.`, `*`, `?`, `[`, `]`) of `structure.label_segment_fault`. Measured: the 300 atom-site
+  labels of the 22 CIFs in `tests/data` and `src/rietx/data` already pass. *Next:* land the
+  allow-list before the label paths, so stored histories meet one round of renames.
 - **2026-12-11** — rulings on the 12-11 handover's questions, docs only, recorded by a cloud
   session. **Question 1 ruled by Yue, 2026-12-11: (a)** ("1. a."). The 2026-12-02 label ruling
   covers the four format bumps (history schema, project settings, `.rxt`, GUI recovery copy) and
