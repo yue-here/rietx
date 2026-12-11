@@ -202,6 +202,58 @@ def test_a_riding_h_rides_on_its_lines_b():
         RigidBody.model_validate(doc)
 
 
+# the rigid-body audit's probe 3 (2026-12-03): C3 is placed from O1's H as c
+REF_H = [("C",), ("O", 0, 1.43), ("H", 1, 0.90, 0, 109.0),
+         ("C", 0, 1.52, 2, 100.0, 1, 60.0)]
+
+
+def _zpos(body) -> dict[str, np.ndarray]:
+    return dict(zip(body.atoms, np.asarray(zmatrix_template(body.zmatrix, (0.0, 0.0, 0.0))),
+                    strict=True))
+
+
+@pytest.mark.parametrize("lines, refs", [
+    (REF_H, "'H2' is the c of line 3 (C3)"),
+    # as b, the line's length is measured from the H
+    ([*REF_H[:3], ("C", 2, 1.52, 1, 100.0, 0, 60.0)], "'H2' is the b of line 3 (C3)"),
+    # as d with its parent O1 neither the line's b nor its c, and a dummy so placed
+    ([*REF_H[:3], ("C", 0, 1.52, 1, 100.0, 2, 60.0), ("X", 3, 1.0, 0, 90.0, 2, 30.0),
+      ("C", 4, 1.2, 3, 110.0, 0, 120.0)],
+     "'H2' is the d of line 4 (a dummy)"),
+])
+def test_a_riding_length_on_an_h_another_line_is_placed_from_is_refused(lines, refs):
+    """R6 (rigid-body audit, probe 3): a riding length on an H that another
+    line is placed from would move that line's atom (C3 by 0.0188 Å on
+    probe 3, neutron OH), so it is refused before any line is rewritten,
+    naming the H and the line, with the way out."""
+    body = zbody_structure(lines, dummies=(4,) if len(lines) == 6 else ()
+                           ).phases[0].rigid_bodies[0]
+    with pytest.raises(ValueError) as err:
+        set_riding_lengths(body, {"H2": "OH"}, "neutron")
+    assert refs in str(err.value)
+    assert "a riding length on it would move that atom too" in str(err.value)
+    assert "Place each such line from heavy atoms (its b, c and d)" in str(err.value)
+
+
+def test_an_h_placed_from_without_its_length_mattering_still_rides():
+    """R6's negative control.  As c with the line's b its own parent, or as d
+    with its parent the line's b or c, an H's length moves no other atom (the
+    builder makes both: 48 such references over 6 of 10 molecules of the held
+    structures, none of the moving kind), so its riding length is set and
+    every other atom stays where it was."""
+    lines = [("C",), ("H", 0, 1.00), ("C", 0, 1.50, 1, 109.5),
+             ("C", 2, 1.50, 0, 112.0, 1, 60.0), ("O", 0, 1.43, 2, 109.5, 1, 120.0),
+             ("H", 4, 0.90, 0, 109.0, 2, 180.0)]
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    rode = set_riding_lengths(body, {"H1": "CH", "H5": "OH"}, "neutron")
+    before, after = _zpos(body), _zpos(rode)
+    for lab in ("C0", "C2", "C3", "O4"):
+        assert np.abs(after[lab] - before[lab]).max() < 1e-12, lab
+    assert np.linalg.norm(after["H1"] - after["C0"]) == pytest.approx(
+        rode.zmatrix[1].r.value, abs=1e-12)
+    assert rode.riding == ["H1", "H5"]
+
+
 def test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused():
     """WP-2330's pair on a Z body: H6 and H7 ride on C3, their lines' b.  A
     torsion about C0–C1 turning C3 and not its H is refused, naming both; with
