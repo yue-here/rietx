@@ -21,7 +21,10 @@ The WP's four kinds, with kind (c) split in two:
   code. A note `generated?` marks a row that may restate `help.py` or a diagnostic's own
   text.
 - **b**: a trap, exception or practice whose source outside rietx's runs is named in the
-  row. `ref` is that source.
+  row, or a physics or arithmetic identity the row states. `ref` is that source. The
+  review found 31 of the 55 name no source in their text: the sorter took it from the
+  row's subject. The source test counts those rows as unsourced, so they are kind (c-src)
+  until a source is written in.
 - **c-src**: a row that would be kind (b) if it named its source. One plainly exists. `ref`
   is the candidate. The WP counts these as kind (c) until the source is written in.
 - **c**: a heuristic resting on rietx's own runs or judgement. `ref` is the audit-table row
@@ -37,30 +40,30 @@ Words, with rows in parentheses.
 
 | file | a | b | c-src | c | d | total |
 |---|---:|---:|---:|---:|---:|---:|
-| `SKILL.md` | 1043 (50) | 229 (9) | 324 (9) | 165 (5) | 510 (15) | 2271 (88) |
-| `abstention.md` | 566 (6) | 34 (1) | 0 (0) | 505 (4) | 3087 (36) | 4192 (47) |
-| `batch-operating.md` | 209 (3) | 0 (0) | 156 (2) | 420 (3) | 0 (0) | 785 (8) |
-| `batch.md` | 57 (1) | 71 (1) | 283 (8) | 359 (4) | 259 (2) | 1029 (16) |
-| `diagnostics-gsas.md` | 3014 (46) | 122 (2) | 0 (0) | 64 (1) | 0 (0) | 3200 (49) |
-| `diagnostics-indexing.md` | 2136 (29) | 227 (3) | 199 (3) | 857 (10) | 1202 (34) | 4621 (79) |
-| `diagnostics-projects.md` | 2307 (27) | 476 (7) | 0 (0) | 296 (4) | 30 (1) | 3109 (39) |
-| `diagnostics-reading.md` | 3029 (41) | 74 (1) | 0 (0) | 307 (2) | 57 (1) | 3467 (45) |
-| `diagnostics.md` | 2891 (38) | 385 (6) | 184 (4) | 480 (5) | 1293 (28) | 5233 (81) |
-| `history.md` | 645 (12) | 0 (0) | 0 (0) | 91 (2) | 268 (3) | 1004 (17) |
-| `judging.md` | 832 (16) | 572 (10) | 178 (3) | 96 (2) | 385 (4) | 2063 (35) |
-| `magnetic.md` | 3851 (59) | 350 (5) | 194 (4) | 340 (4) | 308 (4) | 5043 (76) |
-| `neutron.md` | 106 (3) | 0 (0) | 84 (1) | 33 (1) | 89 (3) | 312 (8) |
-| `numbers.md` | 466 (10) | 225 (1) | 35 (1) | 157 (2) | 44 (1) | 927 (15) |
-| `series.md` | 2441 (35) | 47 (1) | 161 (3) | 242 (4) | 0 (0) | 2891 (43) |
-| `surprises.md` | 455 (10) | 466 (7) | 0 (0) | 230 (4) | 46 (1) | 1197 (22) |
+| `SKILL.md` | 1018 (50) | 229 (9) | 324 (9) | 165 (5) | 510 (15) | 2246 (88) |
+| `abstention.md` | 554 (6) | 34 (1) | 0 (0) | 505 (4) | 3087 (36) | 4180 (47) |
+| `batch-operating.md` | 194 (3) | 0 (0) | 146 (2) | 392 (3) | 0 (0) | 732 (8) |
+| `batch.md` | 53 (1) | 66 (1) | 267 (8) | 337 (4) | 242 (2) | 965 (16) |
+| `diagnostics-gsas.md` | 2987 (46) | 122 (2) | 0 (0) | 64 (1) | 0 (0) | 3173 (49) |
+| `diagnostics-indexing.md` | 1974 (29) | 213 (3) | 185 (3) | 808 (10) | 1198 (34) | 4378 (79) |
+| `diagnostics-projects.md` | 2265 (27) | 476 (7) | 0 (0) | 296 (4) | 30 (1) | 3067 (39) |
+| `diagnostics-reading.md` | 3017 (41) | 74 (1) | 0 (0) | 307 (2) | 57 (1) | 3455 (45) |
+| `diagnostics.md` | 2853 (38) | 385 (6) | 184 (4) | 472 (5) | 1293 (28) | 5187 (81) |
+| `history.md` | 589 (12) | 0 (0) | 0 (0) | 85 (2) | 248 (3) | 922 (17) |
+| `judging.md` | 775 (16) | 547 (10) | 172 (3) | 90 (2) | 360 (4) | 1944 (35) |
+| `magnetic.md` | 3847 (59) | 350 (5) | 194 (4) | 340 (4) | 308 (4) | 5039 (76) |
+| `neutron.md` | 97 (3) | 0 (0) | 84 (1) | 31 (1) | 89 (3) | 301 (8) |
+| `numbers.md` | 430 (10) | 210 (1) | 33 (1) | 146 (2) | 40 (1) | 859 (15) |
+| `series.md` | 2284 (35) | 44 (1) | 150 (3) | 226 (4) | 0 (0) | 2704 (43) |
+| `surprises.md` | 423 (10) | 433 (7) | 0 (0) | 214 (4) | 43 (1) | 1113 (22) |
 | `tof.md` | 722 (9) | 51 (1) | 0 (0) | 0 (0) | 0 (0) | 773 (10) |
-| `watching.md` | 1094 (18) | 0 (0) | 0 (0) | 629 (12) | 0 (0) | 1723 (30) |
-| **all** | 25864 (413) | 3329 (55) | 1798 (38) | 5271 (69) | 7578 (133) | 43840 (708) |
+| `watching.md` | 1025 (18) | 0 (0) | 0 (0) | 588 (12) | 0 (0) | 1613 (30) |
+| **all** | 25107 (413) | 3234 (55) | 1739 (38) | 5066 (69) | 7505 (133) | 42651 (708) |
 
 Kind (a) is 59 % of the words. Kinds (c) and (c-src) together are 16 %, and kind (d) is
-17 %. Kind (d) sits mostly in code tables: 3 087 of `abstention.md`'s 4 192 words, and
+18 %. Kind (d) sits mostly in code tables: 3 087 of `abstention.md`'s 4 180 words, and
 about a quarter of `diagnostics.md` and `diagnostics-indexing.md`. Kind (c) sits mostly in
-`watching.md` (629 words in 12 rows) and `diagnostics-indexing.md` (857 in 10).
+`watching.md` (588 words in 12 rows) and `diagnostics-indexing.md` (808 in 10).
 
 ## How it was sorted, and how far to trust it
 

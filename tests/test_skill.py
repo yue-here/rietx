@@ -1302,34 +1302,44 @@ def test_no_code_is_listed_twice_in_one_reference(path: Path):
 # outside the generated `api*.md` that states a threshold or a rule names a
 # source token (an author and year, another program, the International Tables)
 # or it counts against its file's entry in `UNSOURCED_CLAIMS`, which may not
-# grow.  A `*(Measured: …)*` tag is no source and is read past.  The test reads
+# grow.  A `(Measured: …)` tag, italic or plain, is no source and is read past.
+# The test reads
 # tokens and cannot judge meaning, so it is weaker than the audit table's guard
 # over `src/`: a row can dodge it by wording, and a vocabulary row that says
 # "never" counts.  Its job is to stop the overfit growing back
 # (docs/wp/2008-inventory/inventory.md has every row sorted by kind).
 
 #: Rows per file that state a threshold or a rule and name no source, measured
-#: 2026-12-11 at f7fb36bd7.  Shrink-only: lower a number when a cut takes rows
-#: out.  A file not listed is held to zero.
+#: 2026-12-11 at f7fb36bd7.  Shrink-only, and held equal: a cut that takes rows
+#: out lowers its number, or the slack would let new rows in unseen.  A file not
+#: listed is held to zero.
 UNSOURCED_CLAIMS: dict[str, int] = {
-    "SKILL.md": 15, "abstention.md": 30, "batch-operating.md": 3, "batch.md": 3,
+    "SKILL.md": 15, "abstention.md": 31, "batch-operating.md": 3, "batch.md": 3,
     "diagnostics-gsas.md": 4, "diagnostics-indexing.md": 22,
     "diagnostics-projects.md": 4, "diagnostics-reading.md": 11,
-    "diagnostics.md": 27, "history.md": 2, "judging.md": 8, "magnetic.md": 23,
-    "neutron.md": 2, "numbers.md": 3, "series.md": 12, "surprises.md": 7,
+    "diagnostics.md": 28, "history.md": 2, "judging.md": 8, "magnetic.md": 21,
+    "neutron.md": 2, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
     "tof.md": 3, "watching.md": 8,
 }
 _SEPARATOR_ROW = re.compile(r"^\|[\s:|-]+\|?$")
 _LIST_ITEM = re.compile(r"^\s{0,3}(?:[-*]|\d+\.)\s")
 _CODE_SPAN = re.compile(r"`[^`]*`")
+#: An evidence tag in either form: italic in a numbered row, plain in a table
+#: cell.  One level of parentheses inside it is allowed.
+_CLAIM_TAG = re.compile(r"\*?\((?:Measured|Hypothesis): (?:[^()]|\([^()]*\))*\)\*?")
 _THRESHOLD = re.compile(
     r"[<>≤≥]\s*=?\s*\d|\b(?:above|below|under|over|past|exceeds?|beyond|at least|"
     r"at most|more than|less than|fewer than)\s+(?:about\s+)?\d", re.I)
 _RULE = re.compile(r"\b(?:never|always|must|do not|don't|should|prefer|trust|ignore)\b",
                    re.I)
+#: An author and year ("Rouse 1970", "Hill & Flack (1987)", "Shirane, *Acta
+#: Cryst.* **12**, 282, 1959"), never a threshold word before a number ("Above
+#: 2000 counts").
 _SOURCE = re.compile(
-    r"\b[A-Z][A-Za-zÀ-ÿ'-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-zÀ-ÿ'-]+|\s+et al\.?)?,?\s+"
-    r"\(?(?:1[89]|20)\d\d[a-z]?\b"
+    r"\b(?!(?:Above|Below|Under|Over|Past|Beyond|Since|Until|From|To|In|At|About|"
+    r"Than|Of|By|After|Before)\b)"
+    r"[A-Z][A-Za-zÀ-ÿ'-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-zÀ-ÿ'-]+|\s+et al\.?)?"
+    r"(?:,?\s+\(?|,\s+\*[^*]+\*[^()]{0,30}?)(?:1[89]|20)\d\d[a-z]?\b"
     r"|\b(?:TOPAS|GSAS-II|GSAS|EXPGUI|FullProf|RIETAN(?:-FP)?|BGMN|MAUD|EasyDiffraction|"
     r"Jana\d*|Mantid|cctbx|ISODISTORT|Bilbao|International Tables|ITC|IUCr|NIST|"
     r"SRM\s*\d+|agentskills)\b")
@@ -1380,7 +1390,7 @@ def _skill_rows(text: str) -> list[tuple[int, str]]:
 
 
 def _unsourced_claim(row: str) -> bool:
-    text = _ANY_TAG.sub(" ", row)
+    text = _CLAIM_TAG.sub(" ", row)
     prose = _CODE_SPAN.sub(" ", text)
     claims = _THRESHOLD.search(prose) or _RULE.search(prose)
     return bool(claims) and not _SOURCE.search(text)
@@ -1404,10 +1414,16 @@ def test_no_file_grows_its_unsourced_claims():
     assert set(UNSOURCED_CLAIMS) <= set(counts), (
         f"UNSOURCED_CLAIMS names files the skill no longer has: "
         f"{sorted(set(UNSOURCED_CLAIMS) - set(counts))}")
+    shrunk = {f: (counts.get(f, 0), n) for f, n in UNSOURCED_CLAIMS.items()
+              if counts.get(f, 0) < n}
+    assert not shrunk, (
+        f"UNSOURCED_CLAIMS allows more than the files hold, (now, allowed): {shrunk}. "
+        "Lower each number to the count now, so the rows a cut took out cannot come "
+        "back unseen")
 
 
 def test_every_per_file_budget_names_a_reference_and_sits_under_the_shared_one():
-    names = {p.name for p in REFERENCES}
+    names = {p.name for p in REFERENCES if p not in API_INDEXES}
     stale = sorted(set(skill_caps.REFERENCE_BUDGETS) - names)
     assert not stale, f"REFERENCE_BUDGETS names files the skill no longer has: {stale}"
     assert all(b <= skill_caps.REFERENCE_BUDGET_BYTES
@@ -1429,6 +1445,10 @@ def test_the_source_test_fails_each_broken_shape():
     assert not _unsourced_claim("`never_free` is the keyword that holds a path.")
     assert not _unsourced_claim("`result.rwp` is the weighted profile R factor.")
     assert _unsourced_claim("Always hold it. *(Measured: WP-1500, Smith 2020 corpus)*")
+    assert _unsourced_claim("| `X` | Always hold it (Measured: WP-1500, a TOPAS fit) |")
+    assert _unsourced_claim("Above 2000 counts, never bin the pattern.")
+    assert not _unsourced_claim(
+        "Do not quote it as measured (Shirane, *Acta Cryst.* **12**, 282, 1959).")
     rows = _skill_rows("---\nname: x\n---\n# T\n\nA para\nline two.\n\n- item\n"
                        "```\ncode\n```\n\n| h | h |\n|---|---|\n| r | r |\n")
     assert [t for _, t in rows] == ["A para line two.", "- item ``` code ```", "| r | r |"]

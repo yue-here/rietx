@@ -67,8 +67,9 @@ def units(path):
     close()
     rows = []
     for start, ls in out:
-        text = " / ".join(x.strip() for x in ls if x.strip())
-        rows.append((start, len(text.split()), text))
+        kept = [x.strip() for x in ls if x.strip()]
+        # count before joining: each " / " separator would count as a word
+        rows.append((start, len(" ".join(kept).split()), " / ".join(kept)))
     if path.parent.name == "references":
         # drop the load line and provenance paragraph (first two paragraphs)
         rows = [r for r in rows if not (r[2].startswith("Load it ") or
