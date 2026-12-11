@@ -157,18 +157,89 @@ a 5000-reflection cell cannot afford.
 
 **Data.** Only simulated and public patterns enter the repo.
 
+### Task 1, measured 2026-12-11
+
+At `cdeecfd51`, macOS arm64, `[dev]`. Scripts and output in [`2368-probe/`](2368-probe/):
+`real_patterns.py`, `esd_checks.py`, `levels.py`, each with its `.txt`.
+
+**No real crowded pattern is on this machine.** `tests/data`, `rietx-bench` and the local disk
+were searched. Three real public patterns the filing did not use were run instead: PbSO₄ from
+GSAS-II's CIF tutorial (its lab Cu Kα doublet, 14.5-160°, and its neutron histogram at
+1.909 Å, both inside `gsas2_pbso4.gpx`) and Ba₂FeSbSe₅ at 200 K (LLB G4.1, 2.426 Å). The
+structure of each is in the repo. "Crowding" below counts the other reflections inside each
+reflection's ±2 FWHM interval (Altomare 1995), median over the last 10 % of the range. It is
+13 on the probe's "crowded" case, 21 on "very crowded" and 1 on LaB₆. The three real patterns
+read 5 to 6, so they are overlapped but not crowded. None is low-count: the background at the
+end holds 220 to 2300 counts a point, against 15 in the probe's low-count case.
+
+Pawley, end of the pattern, % of rietx's Rietveld background of the same pattern:
+
+| Pattern, background | Error | esd, data only | esd, kept | Shift, w = 0.3 | w = 0.3, then held |
+|---|---|---|---|---|---|
+| PbSO₄ X-ray, Chebyshev 6 / 13 / P-spline | −8.8 / −8.6 / −7.1 | 1.8 / 2.7 / 8.4 | 6.2 / 8.8 / 6.5 | +1.1 / +0.8 / +0.7 | −7.8 / −7.8 / −6.4 |
+| PbSO₄ neutron, same | −3.2 / −4.4 / −2.4 | 1.7 / 2.7 / 29 | 3.7 / 6.7 / 3.7 | +0.6 / +0.7 / +0.9 | −2.6 / −3.6 / −1.5 |
+| Ba₂FeSbSe₅ 200 K, same | −1.2 / −4.6 / +0.4 | 1.4 / 4.6 / 14 | 8.6 / 25 / 6.9 | **+5.4** / +1.7 / +4.5 | **+4.1** / −2.8 / +4.9 |
+
+- **The reference is no finer than these errors.** rietx's Rietveld background ends 8.7 %
+  below GSAS-II's own converged one on the PbSO₄ X-ray pattern and 2.7 % below on the neutron
+  one. So none of these Pawley backgrounds can be called fallen.
+- **The shift fails the acceptance.** On Ba₂FeSbSe₅ with Chebyshev 6 it reads 5.4 %, above
+  the 4.3 % of the lowest fallen fit in the filing's table. A false alarm on one real pattern
+  already breaks "larger on every crowded fit than on the standards", and no later pattern can
+  mend that.
+- **The data-only esd passes it on what is here.** With a Chebyshev background it reads at
+  most 4.6 % on these patterns and 2.3 % on the standards, against at least 8.8 % on every
+  fallen fit in `band.csv`. With a P-spline it reads at most 29 % (PbSO₄ neutron) and 20 % on the
+  standards, against at least 113 %. Settled by Claude under the measurement, checked blind:
+  the check is the data-only esd. Whether it holds on a real crowded pattern is still open
+  (Decisions, item 4).
+- **Its level is the observed intensity** (`levels.txt`). A user has neither the truth nor a
+  Rietveld fit. As a % of the observed intensity at the end the order holds: at most 3.4 %
+  (Chebyshev) and 20.6 % (P-spline) on the real patterns, against at least 11.1 % and 124 % on
+  seed 1 of every fallen case. In units of the counting esd it does not hold: "low counts" with
+  Chebyshev 4 reads 0.9 σ, Ba₂FeSbSe₅ with a P-spline 5.9 σ. The fitted background is the
+  denominator the WP warned against: on "very crowded" it gives 184 to 262 000 %. Settled by
+  Claude under the measurement, between the two levels the WP named.
+- **The remedy can overshoot where nothing fell.** On Ba₂FeSbSe₅ with Chebyshev 6, w = 0.3
+  then held puts the background 4.1 % above the Rietveld one (from −1.2 %), and Rwp rises
+  4.55 → 4.79 %. With the P-spline it goes from +0.4 % to +4.9 %. On the other six it moves the
+  background 0.6 to 1.8 points towards Rietveld.
+
+**The esd itself** (`esd_checks.txt`):
+
+- Against a brute-force inverse of the data rows' normal matrix: equal to 1e-13 where that
+  matrix is well conditioned (LaB₆, condition number 8 to 420). On "crowded" the condition
+  number is 1e15, so the matrix has directions the data do not fix. There the esd depends on
+  where the pseudo-inverse cuts, and the two disagree by up to 15 %. That regime is the one the
+  number exists to flag, and it should read "undetermined" there rather than a value.
+- Against the scatter of the fitted background over 40 noise seeds, on LaB₆ where no intensity
+  sits on its zero bound: esd/scatter 0.96 to 1.09 in the median, 0.79 to 1.35 between the 5th
+  and 95th percentiles of the channels. On "crowded" about 270 of 558 intensities sit on the
+  zero bound in every fit, and no seed is free of one. The esd there is 1.3 to 6 times the
+  scatter, as the bound cuts the scatter off.
+- Cost, on Nb₁₈W₁₆O₉₃ over 5800 points: 0.46 s at 585 intensity columns, 0.78 s at 1151 and
+  3.8 s at 2046, against 1.3, 1.6 and 7.8 s for a single solver step. The probe's dense SVD grows
+  as the square of the columns. A converged fit at 0.4 Å, with several thousand columns, was
+  still running after 25 minutes, so the esd is a small part of any fit that size. A shipped
+  version should reuse the factorisation the solver already holds rather than a second SVD.
+  On the real patterns above it took 6 to 645 ms.
+
 ### Inherited
 
 ## Decisions for the maintainer
 
 Each comes with its measurement, at the task that needs it.
 
-1. **What a user sees without asking.** A field on every Pawley result is the plan if the esd wins,
-   since it is cheap. A field is read only by someone who looks. A printed line reaches everyone
-   and needs a threshold, which the table above cannot give. If the shift wins, whether every
-   Pawley fit pays its refit, and its fixed weight, join this decision.
+1. **What a user sees without asking.** Settled by Claude 2026-12-11 under the rulings of
+   2026-10-23 ("A number is a record field") and 2026-11-16 (a tuned-threshold verdict becomes
+   a field), checked blind: a field on every Pawley result, and no printed line. No threshold
+   separates healthy from fallen readings (fluorapatite with Chebyshev 13 reads 29-34 %). If the
+   cost on a large cell breaks the per-fit budget, the field becomes a method the caller asks.
 2. **The public names** of the check and of the penalty. The field has no standard term.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws.
+4. **Real crowded data** (asked 2026-12-11). Two real crowded patterns and one low-count one,
+   public, each with a structure. None is on this machine, and fetching one needs the
+   maintainer's permission. The handover entry of 2026-12-11 names candidates.
 
 ## Non-goals
 
@@ -182,10 +253,11 @@ Each comes with its measurement, at the task that needs it.
 
 ## Tasks
 
-- [ ] Name two real, public, crowded patterns and one low-count one, none used above, each with its
-      source and the structure for a Rietveld reference, before running anything (`tests/data` was
-      not screened for one). Then run both candidates and both remedies on them. Choose the number,
-      or bring the table if neither separates
+- [x] Run both candidates and both remedies on real public patterns not used above, and choose
+      the number: the data-only esd, quoted against the observed intensity (2026-12-11, § Task 1)
+- [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
+      source and the structure for a Rietveld reference, named before running anything. Run
+      `real_patterns.py`'s measurements on them. Waits on Decisions, item 4
 - [ ] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
@@ -213,6 +285,9 @@ Each comes with its measurement, at the task that needs it.
 .venv/bin/python docs/wp/2368-probe/penalty_shift.py .
 .venv/bin/python docs/wp/2368-probe/standards_band.py .
 .venv/bin/python docs/wp/2368-probe/intensities.py .
+.venv/bin/python docs/wp/2368-probe/real_patterns.py . /tmp/plots
+.venv/bin/python docs/wp/2368-probe/esd_checks.py .
+.venv/bin/python docs/wp/2368-probe/levels.py .
 .venv/bin/python -m pytest tests/test_pawley.py tests/test_cross_backend.py
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
