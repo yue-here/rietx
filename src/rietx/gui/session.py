@@ -100,6 +100,7 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    scan_facts,
     scrub,
     unknown_species,
 )
@@ -421,10 +422,7 @@ class GuiSession:
 
         try:
             staged = self.uploads.get(token, "pattern")
-            return {"scans": [
-                {"index": s.index, "label": s.label, "n_points": s.n_points,
-                 "two_theta_range": list(s.two_theta_range)}
-                for s in list_scans(staged.path)]}
+            return {"scans": [scan_facts(s) for s in list_scans(staged.path)]}
         except UploadRefused as exc:
             raise GuiError(str(exc), code=exc.code, status=exc.status,
                            where=exc.where) from None

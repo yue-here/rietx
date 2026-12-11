@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-07 — task 10 built (Refined in each pattern, every group ticked); task 11 open on Q7; two affordances for Yue's look (PR #2064)
+Milestone: gui-overhaul · Status: 🔄 2026-12-11 — task 10 built and its two affordances ruled (PR #2064 merged 12-09); task 11 open on Q7, the maintainer's
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -180,6 +180,13 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
   cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
   curves have their route (task 7), the coordinate is read from file headers (task 11), and
   WP-1952's PR #1659 merged 2026-12-02.
+- **2026-12-07, from WP-2006 (PR #2066): a series member of several scans is refused.**
+  The readers now refuse a multi-scan file read with no `scan=` (Yue, 2026-11-21). The
+  series list has no scan control, so adding such a file says it holds N scans and stops
+  (`Series.svelte` `addFiles`; `gui/series.py` `members_from` names
+  `patterns.N.reader_options`). Before, the member silently read scan 0. An in-situ reel
+  stored as one file of N scans cannot yet become a series of its scans. A per-member scan
+  picker, or one file expanding to N members, is this WP's to design.
 
 ## Rulings
 
@@ -308,6 +315,9 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   under the 2026-11-16 ruling**, after the generality judge found the first build (zero
   shift and profile unticked) contradicted it. The alternative was call 28's two unticked
   rows. Pictures: `2243-screenshots/gui-10-refined-*`.
+- **Task 10's two affordances (2026-12-09). Ruled by Yue on the review page: "no row", "no
+  tooltip".** A group the plan never frees has no row, and the "Refined in each pattern"
+  heading has no tooltip. Both are as built. PR #2064 merged on them.
 - **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
   varies?** His words (2026-12-04, on the same review page): "the baseline machinery
   shouldn't just be temperature, it should be robust to a range of different parameters.
@@ -507,6 +517,43 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-11 — a repair: task 10's review page, ruling and merge recorded
+
+Task 10 is done and merged. PR #2064 merged on 2026-12-09. Yue ruled its two
+affordances on the review page the same day, both as built: a group the plan
+never frees has no row, and the "Refined in each pattern" heading has no
+tooltip (§ Rulings). No handover entry recorded either step, so the
+session-start scan flagged the WP. The ruling and the status line were written
+on 2026-12-09 inside a merge of main into WP-2006's branch (`cda8ef5ab`), which
+PR #2066 landed. The review page itself was rebuilt on 2026-12-08, reconstructed
+in the entry below. This repair changed only this file and the index
+(ghostshift runner, close-only batch, PR #2179).
+
+*Open.* Task 11 waits on Q7 alone (§ Open questions): what counts as a pattern
+with no signal. Its lean is unchanged: no verdict on a blank frame, and the Map
+is the check. It is the maintainer's question. One item also waits in
+§ Inherited, from WP-2006 (2026-12-07): a file of several scans is refused as a
+series member, so an in-situ run stored as one file of N scans cannot yet become
+a series. A per-member scan picker, or one file expanding to N members, is this
+WP's to design.
+
+*Next.* The maintainer's answer to Q7, then task 11 closes on it. Then the
+whole-piece review beside the prototype (§ Acceptance). The several-scans
+design can go before or after; nothing else waits on it.
+
+### 2026-12-08 — the review page asks task 10's two questions (reconstructed post hoc)
+
+Reconstructed from the commit's stat and message, and dated by it.
+`44123a3c9` (23:35 UTC) changed `docs/wp/2243-screenshots/README.md` and
+`docs/wp/2243-screenshots/task8a/README.md` alone (109 lines added and 34
+removed between them). Its message says the page had named its pictures as
+backtick globs and drawn none. It now opens with a "What to decide" section
+holding task 10's two questions: whether a group the plan never frees has no
+row or a disabled one, and whether the heading keeps no tooltip. Each light
+picture sits under the item it shows, with the dark theme in a fold. It follows
+`29d58e0ec` of the same evening, which made every screenshots README a page that
+embeds its pictures. No code changed.
 
 ### 2026-12-07 — task 10 built: Refined in each pattern, every group ticked (PR #2064)
 

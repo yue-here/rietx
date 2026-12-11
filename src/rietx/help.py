@@ -1408,8 +1408,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
             "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. Under `solver=\"trf\"`, `STEPHENS_STRAIN_NOT_POSITIVE` "
-            "reports it instead. Read that flag as 'these coefficients are not quotable, and the "
+            "joint fit too. It holds a block only from a start inside the cone. Under "
+            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
+            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
             "fit leaned on the clamp'. It is no evidence of anisotropy."
         ),
         unit=None, default=None,
@@ -4226,15 +4227,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "esds or χ² from it unless you re-export in counts or supply the esds."
         ),
     ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
-        ),
-    ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
         title="A net intensity column still carries background",
         description=(
@@ -4609,7 +4601,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "those patterns the structure rows keep the values the stage started from "
             "and carry no esd, and a held scale keeps the value handed in, so the "
             "pattern measures no fraction of the phase. The patterns that see the "
-            "phase refine their own. This "
+            "phase refine their own. A pattern that sees no phase at all also holds "
+            "its own instrument parameters that reach it only through phase peaks, "
+            "such as its zero shift and profile widths, and one finding names them "
+            "with those patterns. This "
             "records what the fit did and asks for nothing. PHASE_UNCONSTRAINED "
             "covers a phase that no pattern sees."
         ),
@@ -5395,7 +5390,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "on those reflections too. A negative value is not evidence of large "
             "anisotropy. Under `solver=\"trf\"`, refit with the default "
             "Levenberg-Marquardt driver, which holds the variance at or above zero, in "
-            "a joint fit too. That "
+            "a joint fit too. That driver holds it only from a start inside the "
+            "physical set. Under it, this finding means a stage started the block "
+            "outside, so restart the block from inside, such as "
+            "`StephensStrain.isotropic`. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
         ),
@@ -5419,7 +5417,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the physical set. You cannot quote them as a pole density. The result is no "
             "evidence that the specimen is textured. Lower the order, or hold the "
             "highest terms. The default solver keeps the density positive at the "
-            "reflections."
+            "reflections, from a start where it is positive there."
         ),
     ),
     "TOF_CHANNEL_WIDTH_APPLIED": HelpEntry(
@@ -6666,7 +6664,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each phase's coherent domain size and microstrain as physical numbers, "
             "with the Gaussian and Lorentzian readings given separately, the Scherrer "
-            "constant used, and whether size and strain could be told apart. Empty when "
+            "constant used, and whether size and strain could be told apart. A width "
+            "within 1.645 esds of zero reads as a one-sided 95 % bound instead, a size's "
+            "`lower` or a strain's `upper`, read off the esd with no refit. Empty when "
             "the fit had no compiled model to read a wavelength from."
         ),
     ),

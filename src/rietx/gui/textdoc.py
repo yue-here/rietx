@@ -9,7 +9,7 @@ protocols by eye.
 
     rxt 1
     project "nac"
-    pattern "11BM_NAC.fxye"          # fxye · sha256 9f3ac2… · 45001 pts · 3–155° · σ from file
+    pattern "11BM_NAC.fxye"          # fxye, sha256 9f3ac2…, 45001 pts, 3–155°, σ from file
     mode rietveld
     limits 3 60
     excluded 7.5 8  24 25.2
@@ -19,7 +19,7 @@ protocols by eye.
     stage scale_bkg   free phases.*.scale, instrument.background.*
     stage cell        free phases.*.cell.*
 
-    phase 0 "NAC"                    # I 21 3 · No. 199 · cubic · Laue m-3
+    phase 0 "NAC"                    # I 21 3 (No. 199), cubic, Laue m-3
       cell.a        @ 10.251285      min 10.1  max 10.4  esd 3.1e-05
       cell.b          10.251285      = cell.a
       scale         @ 1.234e-06      min 0
@@ -382,12 +382,12 @@ def render(project) -> str:
     sigma = "σ from file" if data_ref.has_sigma else "σ = √max(y,1) fallback"
     # every recorded reader keyword, not just ``block``: this is inside a ``#``
     # comment, so widening it is not a grammar change and FORMAT_VERSION holds
-    extra = "".join(f" · {k} {v}" for k, v in sorted(data_ref.options.items()))
+    extra = "".join(f", {k} {v}" for k, v in sorted(data_ref.options.items()))
     lo, hi = data_ref.two_theta_range
     lines.append(
         f'pattern "{data_ref.filename}"'.ljust(34)
-        + f"# {data_ref.reader} · sha256 {data_ref.sha256[:6]}… · "
-          f"{data_ref.n_points} pts · {_fmt(lo)}–{_fmt(hi)}° · {sigma}{extra}")
+        + f"# {data_ref.reader}, sha256 {data_ref.sha256[:6]}…, "
+          f"{data_ref.n_points} pts, {_fmt(lo)}–{_fmt(hi)}°, {sigma}{extra}")
     lines.append(f"mode {doc.mode}")
     lines.append("limits none" if doc.two_theta_limits is None
                  else f"limits {_fmt(doc.two_theta_limits[0])} "
@@ -544,7 +544,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
 
 
 def _phase_comment(phase) -> str:
-    """``# I a -3 d · cubic · Laue m-3m`` on a phase header (WP-1035).
+    """``# I a -3 d (No. 230), cubic, Laue m-3m`` on a phase header (WP-1035).
 
     The space group is the one fact about a phase that this document could not
     say, and it is **rendered, never editable**: the ``.rxt`` surface is
@@ -569,15 +569,15 @@ def _phase_comment(phase) -> str:
 
     facts = phase_facts(phase, 0)
     if "error" in facts:
-        return f"{phase.space_group} · unresolvable symbol"
+        return f"{phase.space_group}: unresolvable symbol"
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it
-        return (f"{facts['xhm']} · {facts['n_operations']} operations · closest"
-                f" type No. {facts['number']} · {facts['crystal_system']}"
-                f" · Laue {facts['laue_class']}")
-    return (f"{facts['xhm']} · No. {facts['number']} · {facts['crystal_system']}"
-            f" · Laue {facts['laue_class']}")
+        return (f"{facts['xhm']}: {facts['n_operations']} operations, closest"
+                f" type No. {facts['number']}, {facts['crystal_system']}"
+                f", Laue {facts['laue_class']}")
+    return (f"{facts['xhm']} (No. {facts['number']}), {facts['crystal_system']}"
+            f", Laue {facts['laue_class']}")
 
 
 def _equation_comment(owner, local: str) -> str:

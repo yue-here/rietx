@@ -180,7 +180,7 @@
   const fitting = $derived(busy && run?.run?.kind === "series_first");
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
-      + (span ? ` · ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
+      + (span ? `, ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
 
   onMount(() => {
     void load();
@@ -379,6 +379,12 @@
       reading = file.name;
       try {
         const preview = await api.uploadFile("pattern", file);
+        if (preview.scan_required) {
+          // the reader read nothing (WP-2006), and this list has no scan control
+          failure = `${file.name} holds ${preview.scans.length} scans, and a `
+            + "series member reads one. A scan cannot be chosen here yet.";
+          break;
+        }
         added.push({
           upload: preview.upload, filename: preview.filename,
           label: preview.filename.replace(/\.[^.]+$/, ""), x: null,
@@ -392,9 +398,14 @@
       }
     }
     reading = "";
+    // put() clears the line, so the file the loop stopped at is said again
+    const stopped = failure;
     if (added.length) {
       patterns = [...patterns, ...added];
-      if (await put()) say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+      if (await put()) {
+        say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+        if (stopped) failure = stopped;
+      }
     }
   }
 
@@ -526,8 +537,8 @@
   const nConverged = $derived(entries ? entries.filter((e) => e.status === "converged").length : 0);
   const status = $derived.by(() => {
     if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x);
-    if (cancelled) return `Stopped · ${nDone} of ${nFits} fits`;
-    if (entries) return `Finished · ${nConverged} of ${rows.length} converged`;
+    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
+    if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
   });
   // -- the selected pattern (seriespattern.ts) ---------------------------
@@ -788,14 +799,14 @@
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
           : "Run without a first fit: the first pattern starts from the model"}>Run series</button>
-      <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns · {walks === 2 ? "two walks" : "one walk"}{/if}</span>
+      <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
   {:else if step === 1}
     <div class="body">
       {#if !ffPattern || few}
         <p class="muted empty">Needs two patterns.</p>
       {:else}
-        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" · "}{ffPattern.x}{/if}</span></h3>
+        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {ffPattern.x}{/if}</span></h3>
         <dl class="kv">
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld")}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
@@ -852,7 +863,7 @@
       </div>
     {:else}
       <div class="body">
-        <p class="status">{status}{#if running && !follow}{" · "}<button class="link"
+        <p class="status">{status}{#if running && !follow}<button class="link follow"
             title="Move the selection with the pattern being fitted"
             onclick={() => (follow = true)}>Follow the run</button>{/if}</p>
         <div class="gauge" role="progressbar" aria-label="Series progress" aria-valuemin="0"
@@ -862,7 +873,7 @@
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
-              {#if secondPass}<th class="r">Second walk Rwp (%) · gap</th>{/if}
+              {#if secondPass}<th class="r">Second walk Rwp (%)<span class="gap">gap</span></th>{/if}
               <th>Started from</th></tr>
           </thead>
           <tbody>
@@ -883,8 +894,8 @@
                        second-walk fits. Once the record is read, the largest
                        walk gap at the pattern follows (Q1's ruling (b)). -->
                   <td class="r num">{back ? rwpText(back.rwp) || "✓" : backDone.has(i) ? "✓"
-                    : cur === secondPass ? "…" : ""}{walkGap === null ? ""
-                    : ` · ${esdText(walkGap)} esd`}</td>
+                    : cur === secondPass ? "…" : ""}{#if walkGap !== null}<span
+                    class="gap">{esdText(walkGap)} esd</span>{/if}</td>
                 {/if}
                 <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
               </tr>
@@ -919,14 +930,14 @@
           <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
           {#if gap}
             <dt>Largest walk gap</dt>
-            <dd>{pathName(gap.path, a)} · {xAt(gap.index)} · <span class="num">{esdText(gap.gap_esd!)}</span> esd
+            <dd>{pathName(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(gap.path, gap.index)}>Plot</button></dd>
           {/if}
           {#if bigSteps[0]}
             {@const s = bigSteps[0]}
             <dt>Largest step</dt>
-            <dd>{pathName(s.path, a)} · {xAt(s.indices[0])} → {xAt(s.indices[1])} · <span class="num">{esdText(s.size_esd!)}</span> esd
+            <dd>{pathName(s.path, a)} from {xAt(s.indices[0])} to {xAt(s.indices[1])}, <span class="num">{esdText(s.size_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(s.path, s.indices[1])}>Plot</button></dd>
           {/if}
@@ -1229,8 +1240,16 @@
     margin: 0;
     vertical-align: middle;
   }
-  .kv dd .link {
+  .kv dd .link,
+  .status .follow {
     margin-left: 8px;
+  }
+
+  /* the walk gap beside the second walk's Rwp, in one cell (ruled 2026-12-01) */
+  .rows .gap {
+    margin-left: 12px;
+    font-weight: normal;
+    color: var(--muted);
   }
 
   .rows .nt {

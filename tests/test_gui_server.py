@@ -938,7 +938,7 @@ def test_a_typed_cell_takes_only_what_the_symmetry_leaves_free(blank, tmp_path,
     layers down by ``ParameterTable`` (WP-1206, WP-1014's coordinate-DOF rule).
     """
     session, client = blank
-    # SRM 676a corundum, from tests/data/README.md's cell anchor
+    # corundum, near SRM 676a's certified cell (tests/data/README.md)
     cell = {"a": 4.759091, "c": 12.991779}
     status, payload = client.post("/api/project/new", {
         "path": str(tmp_path / "corundum.rex"), "pattern": str(pattern_file),
@@ -1852,8 +1852,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real
@@ -5071,7 +5071,7 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     upload of a 60 MB file."""
     _, client = blank
     body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
-    status, payload = client.upload("pattern", body, filename="two.ras")
+    status, payload = client.upload("pattern", body, filename="two.ras", scan=1)
     assert status == 200, payload
     assert payload["metadata"]["scan_count"] == "2"
 
@@ -5081,6 +5081,45 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     assert [s["index"] for s in listing["scans"]] == [0, 1]
     # a label a picker can show: never "scan 1", which tells nobody anything
     assert all(s["label"] and s["n_points"] for s in listing["scans"])
+
+
+def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
+    """The reader refuses a multi-scan file read with no ``scan=`` (WP-2006,
+    § Rulings 23), so the preview reads nothing and hands the wizard the scans
+    to offer.  Re-reading the staged file with one named gives the pattern."""
+    _, client = blank
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    status, payload = client.upload("pattern", body, filename="two.ras")
+    assert status == 200, payload
+    assert payload["scan_required"] is True
+    assert [(s["index"], s["label"]) for s in payload["scans"]] == [
+        (0, "Low angle scan"), (1, "High angle scan")]
+    assert "curve" not in payload and "n_points" not in payload
+    assert payload["reader_options"] == {}
+
+    status, chosen = client.upload("pattern", token=payload["upload"], scan=1)
+    assert status == 200, chosen
+    assert chosen["scan_required"] is False
+    assert chosen["reader_options"] == {"scan": "1"}
+    assert chosen["two_theta_range"] == [20.0, 21.0]
+
+
+def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
+    """A series list has no scan control, so a multi-scan member with no
+    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    from rietx.gui.imports import UploadStore
+    from rietx.gui.series import SeriesRefused, members_from
+
+    store = UploadStore(tmp_path / "uploads")
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    staged = store.stage("pattern", "two.ras", body)
+    with pytest.raises(SeriesRefused, match="holds 2 scans") as refused:
+        members_from([{"upload": staged.token}], store)
+    assert refused.value.where == "patterns.0.reader_options"
+
+    [member] = members_from([{"upload": staged.token,
+                              "reader_options": {"scan": "1"}}], store)
+    assert member.two_theta_range == (20.0, 21.0)
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):

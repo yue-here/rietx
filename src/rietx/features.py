@@ -154,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
@@ -357,6 +358,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
