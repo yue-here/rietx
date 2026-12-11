@@ -51,6 +51,15 @@ PAGE = (pathlib.Path(__file__).resolve().parents[1]
 EVALUATORS = ("numpy", "jax", "torch")
 
 
+def _tables(bindings: dict) -> dict:
+    """The table bindings of a row, ``G=[0 1 2 : 0 10 40]`` (WP-2155)."""
+    return {k: v for k, v in bindings.items() if isinstance(v, tuple)}
+
+
+def _expr(text: str, bindings: dict) -> Expression:
+    return Expression(text, tables=_tables(bindings) or None)
+
+
 def _rows() -> list[tuple[str, dict[str, float], str]]:
     text = PAGE.read_text(encoding="utf-8")
     table = text.split("## Conformance table", 1)[1]
@@ -64,7 +73,13 @@ def _rows() -> list[tuple[str, dict[str, float], str]]:
         if binds != "none":
             for part in binds.split(","):
                 k, v = part.split("=")
-                bindings[k.strip()] = float(v)
+                v = v.strip()
+                if v.startswith("["):
+                    nodes, values = v.strip("[]").split(":")
+                    bindings[k.strip()] = (tuple(map(float, nodes.split())),
+                                           tuple(map(float, values.split())))
+                else:
+                    bindings[k.strip()] = float(v)
         rows.append((expr, bindings, expected.strip()))
     return rows
 
@@ -111,11 +126,13 @@ def test_conformance_row(backend, row):
         code = expected.split("`")[1]
         with pytest.raises(ExpressionError) as info:
             with active(xp):
-                Expression(expr).evaluate(bindings, xp)
+                _expr(expr, bindings).evaluate(
+                    {k: v for k, v in bindings.items() if k not in _tables(bindings)}, xp)
         assert info.value.code == code, (expr, info.value)
         return
     with active(xp):
-        got = _host(Expression(expr).evaluate(bindings, xp))
+        got = _host(_expr(expr, bindings).evaluate(
+            {k: v for k, v in bindings.items() if k not in _tables(bindings)}, xp))
     want = float(expected)
     if math.isnan(want):
         assert math.isnan(got), (expr, got)
@@ -126,11 +143,12 @@ def test_conformance_row(backend, row):
 
 
 def test_print_round_trips_every_table_row():
-    for expr, _, expected in ROWS:
+    for expr, bindings, expected in ROWS:
         if expected.startswith("error:"):
             continue
-        tree = parse(expr)
-        assert parse(to_text(tree)) == tree, expr
+        tables = frozenset(_tables(bindings)) or None
+        tree = parse(expr, tables=tables)
+        assert parse(to_text(tree), tables=tables) == tree, expr
 
 
 def test_limits_on_length_and_depth():
@@ -327,3 +345,75 @@ def test_one_expression_feeds_another_by_inlining():
     # a power base or a sign keeps its meaning once the definition is a sum
     sq = Expression("-u^2").inline({"u": Expression("x + 1")})
     assert float(sq.evaluate({"x": 1.0})) == -4.0
+
+
+# --- tables (WP-2155) ----------------------------------------------------------
+
+#: a smooth line-shift factor on 1000 nodes from 15° to 115° 2θ, synthetic
+_NODES = np.linspace(15.0, 115.0, 1000)
+_G = {"G": (_NODES, 1.0 + 0.3 * np.cos(np.radians(_NODES)) ** 2)}
+_ONE_PASS = "k*h*sin(2*theta)*G(two_theta + k*h*sin(2*theta)*G(two_theta))"
+
+
+def test_a_table_is_np_interp_with_its_ends_held():
+    x = np.concatenate([[0.0, 15.0, 115.0, 200.0], np.linspace(10.0, 120.0, 997)])
+    got = Expression("G(x)", tables=_G).evaluate({"x": x})
+    assert np.array_equal(got, np.interp(x, *_G["G"]))
+    assert got[0] == _G["G"][1][0] and got[3] == _G["G"][1][-1]
+
+
+def test_a_table_derivative_is_its_segment_slope():
+    """Linear on a segment, so a difference quotient inside one segment is
+    exact up to rounding (root CLAUDE.md, "A branch's oracle must be
+    exact"); the step moves the inner argument by under 1e-5°, so no point
+    crosses a node."""
+    e = Expression(_ONE_PASS, tables=_G)
+    two_theta = np.array([20.03, 47.71, 88.88, 113.2])
+    point = {"k": 5.4, "h": 0.2, "theta": np.radians(two_theta / 2),
+             "two_theta": two_theta}
+    _, (d_h,) = e.gradient(point, ["h"])
+    step = 1e-6
+    up = e.evaluate({**point, "h": 0.2 + step})
+    down = e.evaluate({**point, "h": 0.2 - step})
+    assert np.allclose(d_h, (up - down) / (2 * step), rtol=1e-8, atol=0.0)
+    inner = Expression("G(x)", tables=_G)
+    _, (slope,) = inner.gradient({"x": np.array([10.0, 120.0])}, ["x"])
+    assert np.array_equal(slope, [0.0, 0.0])
+
+
+@pytest.mark.parametrize("backend", ["jax", "torch"])
+@pytest.mark.parametrize("x", [37.25, 15.0, 115.0, float(_NODES[500])])
+def test_autodiff_through_a_table_takes_the_numpy_segment(backend, x):
+    """At a node, the first node and the last, every backend takes the same
+    segment (``table_slope``'s docstring), so a table's column is one number
+    on every backend."""
+    xp = _xp(backend)
+    e = Expression(_ONE_PASS, tables=_G)
+    names = ["h", "two_theta"]
+    base = {"k": 5.4, "theta": math.radians(x / 2)}
+    point = {"h": 0.01, "two_theta": x}
+    _, want = e.gradient({**base, **point}, names)
+    theta = np.array([point[k] for k in names], dtype=np.float64)
+
+    def f(t):
+        return e.evaluate({**base, **{k: t[i] for i, k in enumerate(names)}}, xp)
+
+    if backend == "jax":
+        import jax
+
+        with active(xp):
+            got = np.asarray(jax.jacfwd(f)(xp.asarray(theta)))
+    else:
+        import torch
+
+        with active(xp):
+            got = torch.func.jacfwd(f)(torch.tensor(theta, dtype=torch.float64)
+                                       ).detach().numpy()
+    for k, g, w in zip(names, got, want, strict=True):
+        assert float(g) == pytest.approx(float(w), rel=1e-12, abs=1e-15), (k, x)
+
+
+def test_a_table_call_outside_a_peak_equation_names_where_tables_live():
+    with pytest.raises(ExpressionError, match="only inside a peak equation") as info:
+        Expression("a*G(T)")
+    assert info.value.code == "unknown_function"

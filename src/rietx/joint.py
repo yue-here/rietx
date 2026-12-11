@@ -48,6 +48,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
+from .model.origin import check_joint_origin_sharing
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
 from .optimize.identifiability import soft_modes, top_correlations
@@ -122,6 +123,7 @@ from .refine import (
     _fixed_literal_diagnostics,
     _flat_moment_scan,
     _frozen_compile_diagnostics,
+    _geometry_unstated_diagnostics,
     _guard_diagnostics,
     _harmonic_diagnostics,
     _held_scale_phases,
@@ -293,6 +295,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (PATTERN,), "µR/µt is per wavelength and geometry"),
     "_capillary_offset_diagnostics": (
         (PATTERN,), "each pattern has its own geometry and locked entries"),
+    "_geometry_unstated_diagnostics": (
+        (PATTERN,), "each pattern's instrument states its own geometry, "
+                      "or none (WP-2015)"),
     "_roughness_regime_diagnostics": (
         (PATTERN,), "a roughness model is declared on one instrument and "
                       "judged over that pattern's range"),
@@ -1615,31 +1620,6 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
-def _refuse_centroid_origin(structure: Structure) -> None:
-    """A joint fit refuses ``Phase.floating_origin = "centroid"`` (WP-1912).
-
-    The restraint is one row per direction **per structure** (Flack &
-    Schwarzenbach 1988, eq 9), weighted by the curvature of all the data along
-    it.  The joint residual is per-pattern residuals stacked, each with its
-    own row blocks, so built here it would land once per pattern, weighted
-    by one pattern's curvature each, and nothing is built to place it once.
-    ``"hold"`` works in a joint fit, every pattern holding the same atom.
-    A non-polar phase declaring it is not refused: nothing floats there, so
-    the declaration builds nothing in a single fit either.
-    """
-    from .crystallography.wyckoff import floating_origin_basis
-
-    for ip, phase in enumerate(structure.phases):
-        if (phase.floating_origin == "centroid"
-                and len(floating_origin_basis(phase.space_group))):
-            raise ValueError(
-                f"phase {ip} ({phase.name!r}) declares floating_origin="
-                "'centroid', which a joint fit does not build yet: the "
-                "restraint is one row per structure and the joint residual "
-                "would carry it once per pattern. Use floating_origin='hold' "
-                "for a joint fit")
-
-
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -1770,7 +1750,6 @@ class JointRefinement:
         structure = starts[0] if isinstance(structure, Structure) else starts
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
-            _refuse_centroid_origin(start)
         for i, ins in enumerate(instruments):
             # Same reason as ``Refinement.__init__``: MultiParameterTable is
             # built on the next line and reaches for a wavelength a TOF bank
@@ -1784,6 +1763,9 @@ class JointRefinement:
             parametric=list(declare.parametric) or None,
             coordinates=coordinates, variables=variables)
         _hold_declared(self.mtable, declare)
+        # a "centroid" phase shared in part has no one origin restraint:
+        # refused here, before any stage runs (WP-2029)
+        check_joint_origin_sharing(self.mtable.tables, self.mtable._canonical)
         # Resolve each pattern's specimen absorption (capillary µR or
         # flat-plate µt) from composition, exactly as the single-pattern path
         # does.  Without this a user who set ``capillary_radius_mm`` or
@@ -1814,6 +1796,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
+        #: (stage name, each pattern's ``model.origin``) per stage of the last
+        #: run, the centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words
+        self._origin_stages: list[tuple[str, list]] = []
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The ``SITE_TWINS_MERGED`` findings of construction, said once."""
@@ -2276,7 +2261,10 @@ class JointRefinement:
         _refuse_joint_mode(self.mtable, mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
-        plan = resolve_plan(plan, mode)
+        # the geometry the patterns share; none where they differ, which
+        # claims nothing and swaps nothing (WP-2015)
+        kinds = {ins.geometry.kind for ins in self.mtable.instruments}
+        plan = resolve_plan(plan, mode, kinds.pop() if len(kinds) == 1 else None)
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
@@ -2321,7 +2309,8 @@ class JointRefinement:
                                         for h, d in enumerate(data)])
             try:
                 (models, outcome, stage_results, cell_runaway_diags,
-                 answer_runaway, opening_diags, significance) = self._run_plan(
+                 answer_runaway, opening_diags, significance,
+                 curves) = self._run_plan(
                     plan, mode, data, limits, weights, stream, cancel)
             except RefinementCancelled as exc:
                 if stream is not None:
@@ -2338,7 +2327,8 @@ class JointRefinement:
                                                stage_results, cell_runaway_diags,
                                                answer_runaway, opening_diags,
                                                plan.phase_support_sigma,
-                                               significance=significance)
+                                               significance=significance,
+                                               curves=curves)
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -2439,7 +2429,9 @@ class JointRefinement:
             raise IndexError(f"pattern {pattern} of a {n}-pattern fit")
         if plan is not None:
             # read as the fit that made the result read it (WP-2102)
-            plan = resolve_plan(plan, self.result_.mode)
+            kinds = {m.geometry_kind for m in self._models}
+            plan = resolve_plan(plan, self.result_.mode,
+                                kinds.pop() if len(kinds) == 1 else None)
         answer = self._answer[pattern]
         return build_report(
             self.result_.for_pattern(pattern),
@@ -2508,8 +2500,11 @@ class JointRefinement:
                                         for h in range(self.n_patterns)])
             raise
 
-    def _stage_end_rows(self, models, theta) -> tuple[float, list[dict]]:
-        """The pooled Rwp and each pattern's, at the values a stage ended on.
+    def _stage_end_rows(self, models, theta, *, braggs=None
+                        ) -> tuple[float, list[dict],
+                                   list[tuple[np.ndarray, np.ndarray]]]:
+        """The pooled Rwp and each pattern's, at the values a stage ended on,
+        and each pattern's ``(y_calc, y_bkg)`` they were read from.
 
         Computed the way :meth:`_build_result` computes the answer's, from the
         outcome's θ, but on the stage's own compile: the answer is measured on
@@ -2519,12 +2514,19 @@ class JointRefinement:
         ``mtable.x0()``: the combined vector is
         cached, and a commit that re-charts nothing leaves it at the stage's
         start.
+
+        ``braggs`` is each pattern's frozen Bragg curve at ``theta`` where the
+        caller already holds it (the stage's ``window_loss``), and the curves
+        returned are what :meth:`_final_compiles` reads for the frozen χ²
+        (WP-2354, C2): each compile is evaluated at an answer once.
         """
         per = self.mtable.decode(theta)
+        braggs = [None] * len(models) if braggs is None else braggs
         # one background pass a pattern: paid on every stage since
         # ``StageResult.rwp`` (WP-1334), not only when a stream listens
-        y_calc, y_bkg = (list(c) for c in zip(*(
-            m.evaluate_with_background(v) for m, v in zip(models, per, strict=True))))
+        curves = [m.evaluate_with_background(v, bragg=b)
+                  for m, v, b in zip(models, per, braggs, strict=True)]
+        y_calc, y_bkg = (list(c) for c in zip(*curves))
         rows = [{"pattern_index": h,
                  "rwp": compute_statistics(m.y_obs, yc, m.sigma, n_free=0,
                                            y_background=yb).rwp}
@@ -2533,7 +2535,7 @@ class JointRefinement:
             np.concatenate([m.y_obs for m in models]), np.concatenate(y_calc),
             np.concatenate([m.sigma for m in models]), n_free=0,
             y_background=np.concatenate(y_bkg)).rwp
-        return pooled, rows
+        return pooled, rows, curves
 
     def _run_plan(self, plan, mode, data, limits, weights, stream, cancel):
         """The stage loop, cumulative like the single-pattern runner's."""
@@ -2559,6 +2561,9 @@ class JointRefinement:
         orbit_splits = [[phase_orbit_split(p) for p in s.phases]
                         for s in self.mtable.structures]
         stage_results: list[StageResult] = []
+        # (stage name, each pattern's origin rows) per stage, for
+        # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
+        self._origin_stages = []
         # one CELL_RUNAWAY diagnostic per stage that fired, exactly as the
         # single-pattern runner builds one per _run_stage call (review of
         # #385 finding 2) — collected here and folded into the run-level
@@ -2575,6 +2580,10 @@ class JointRefinement:
         # the next stage's support hold reads it beside the screen (WP-1523's
         # prior, the single runner's ``prior_significance``; WP-2003 C10)
         answer_significance: list[np.ndarray] | None = None
+        #: each pattern's ``(y_calc, y_bkg)`` at the last stage's answer, on
+        #: its own compile (:meth:`_stage_end_rows`), which
+        #: :meth:`_final_compiles` reads rather than evaluates again (WP-2354)
+        answer_curves: list[tuple[np.ndarray, np.ndarray]] | None = None
         # what PHASE_UNCONSTRAINED and that significance are read against
         report_sigma = _reported_support_sigma(phase_support_sigma)
         # the declared stages and the closing one, the single runner's
@@ -2746,6 +2755,10 @@ class JointRefinement:
                 # and the frames its moment DOFs are numbers in, which the
                 # answer can rebuild (``_reframe_at_answer_multi``)
                 start_frames = [t.moment_frames() for t in self.mtable.tables]
+                # a "centroid" phase's origin rows, once per structure (WP-2029):
+                # built here, where the holds above have decided the free set,
+                # as the single runner builds them (``_run_stage``)
+                stage_origin = self._attach_joint_origin(models, weights)
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2859,6 +2872,9 @@ class JointRefinement:
                                            released=list(released),
                                            unknown_paths=unknown_paths,
                                            unreached=unreached)
+                    # the origin rows follow the free set the release or the
+                    # collapse has just changed (the single runner's rule)
+                    stage_origin = self._attach_joint_origin(models, weights)
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -2956,13 +2972,20 @@ class JointRefinement:
                 # joint result spells a row)
                 still = set(held)
                 # what each pattern's frozen windows drop at the answer
-                # (WP-2047); the record keeps the worst
-                losses = [x for x in (window_loss(m, v) for m, v in zip(
-                    models, self.mtable.decode(outcome.theta), strict=True))
+                # (WP-2047); the record keeps the worst.  Each frozen Bragg
+                # curve is computed once, for the loss and the Rwp below
+                # (WP-2354, C2)
+                answer = self.mtable.decode(outcome.theta)
+                braggs = [m.bragg_component(v) for m, v in zip(models, answer,
+                                                               strict=True)]
+                losses = [x for x in (window_loss(m, v, frozen=b) for m, v, b in zip(
+                    models, answer, braggs, strict=True))
                     if x is not None]
                 # the pooled Rwp at the answer, on the stage's own compile: the
                 # record's and the ``stage_end`` event's one number (WP-1334)
-                rwp, rows = self._stage_end_rows(models, outcome.theta)
+                rwp, rows, answer_curves = self._stage_end_rows(
+                    models, outcome.theta, braggs=braggs)
+                self._origin_stages.append((stage.name, stage_origin))
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
@@ -2998,17 +3021,18 @@ class JointRefinement:
         assert models is not None and outcome is not None
         # the result's curves and statistics from a compile at the values it
         # returns, never the last stage's start-of-stage one (#272, WP-1421)
-        models, recompiled = self._final_compiles(models, outcome, data, limits,
-                                                  window_tol)
+        models, recompiled, curves = self._final_compiles(
+            models, outcome, data, limits, window_tol, frozen=answer_curves)
         opening_diags = [*opening_diags, *recompiled]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)
         return (models, outcome, stage_results, cell_runaway_diags,
                 answer_runaway, opening_diags,
-                answer_significance if mode == "rietveld" else None)
+                answer_significance if mode == "rietveld" else None, curves)
 
-    def _final_compiles(self, models, outcome, data, limits, window_tol):
+    def _final_compiles(self, models, outcome, data, limits, window_tol, *,
+                        frozen=None):
         """One compile per pattern at the values the result returns.
 
         ``Refinement._final_compile``'s rule, one runner over (WP-1421): each
@@ -3025,9 +3049,15 @@ class JointRefinement:
         A Pawley fit returns its models as the solve left them, the single
         fit's rule (``Refinement._final_compile``): the intensity blocks and
         their esds belong to the solve, and a compile does not carry them.
+
+        Each compile is evaluated at the answer once (WP-2354, C2):
+        ``frozen`` is the last stage's per-pattern ``(y_calc, y_bkg)``
+        (:meth:`_stage_end_rows`), and the third element returned is the
+        reported models' own, which :meth:`_build_result` reads.  ``None``
+        where a curve is not held, and the model is evaluated as before.
         """
         if any(m.mode == "pawley" for m in models):
-            return models, []
+            return models, [], frozen
         values = [t.decode(th) for t, th in zip(
             self.mtable.tables, self.mtable.split(outcome.theta), strict=True)]
         # each at the solve's orbit split, as the single runner's (WP-2052)
@@ -3042,12 +3072,15 @@ class JointRefinement:
         # the solve's moment frames, never the fresh compiles' (#598)
         self.mtable.push_moment_frames(fresh)
         pairs = []
-        for old, new, v in zip(models, fresh, values, strict=True):
+        curves = []
+        for h, (old, new, v) in enumerate(zip(models, fresh, values, strict=True)):
             new.sigma = old.sigma
             new.origin = old.origin
+            y_old = old.evaluate(v) if frozen is None else frozen[h][0]
+            curves.append(new.evaluate_with_background(v))
             pairs.append((
-                float(np.sum(((old.y_obs - old.evaluate(v)) / old.sigma) ** 2)),
-                float(np.sum(((new.y_obs - new.evaluate(v)) / new.sigma) ** 2))))
+                float(np.sum(((old.y_obs - y_old) / old.sigma) ** 2)),
+                float(np.sum(((new.y_obs - curves[-1][0]) / new.sigma) ** 2))))
         # each pattern's own gap, never the sum: a pooled χ² hides one pattern
         # (MODEL_FAR_FROM_DATA's reason), and a pattern's private parameters
         # are fitted by its χ² alone; one finding, naming the worst
@@ -3058,7 +3091,23 @@ class JointRefinement:
         kept = _multiplicity_kept_diagnostics(self.mtable.structures[0],
                                               orbit_split_of(fresh[0]))
         return fresh, kept + _frozen_compile_diagnostics(*pairs[worst],
-                                                         pattern=worst)
+                                                         pattern=worst), curves
+
+    def _attach_joint_origin(self, models, weights) -> list:
+        """Each pattern's ``model.origin`` for the solve about to run (WP-2029).
+
+        A ``"centroid"`` phase's rows go in once per structure, weighted by
+        every pattern's curvature (``model.origin.compile_joint_origin``):
+        the first pattern that slides it carries them, and the others none.
+        Returns what it attached, one entry per pattern.
+        """
+        from .model.origin import compile_joint_origin
+
+        mt = self.mtable
+        origins = compile_joint_origin(models, mt.tables, mt._canonical, weights)
+        for model, origin in zip(models, origins, strict=True):
+            model.origin = origin
+        return origins
 
     def _emit_stage_start(self, stream, stage, index, n_stages, models, *,
                           freed, held, unknown_paths, unreached, **extra) -> None:
@@ -3081,7 +3130,8 @@ class JointRefinement:
                       stage_results, cell_runaway_diags=(),
                       answer_runaway=(), opening_diags=(),
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
-                      significance: list[np.ndarray] | None = None
+                      significance: list[np.ndarray] | None = None,
+                      curves: list[tuple[np.ndarray, np.ndarray]] | None = None
                       ) -> RefinementResult:
         mt = self.mtable
         # the threshold PHASE_UNCONSTRAINED and the parametric screen report
@@ -3156,8 +3206,13 @@ class JointRefinement:
             model = models[h]
             struct = mt.structures[h]
             values = table.decode(thetas[h])
-            y_calc = model.evaluate(values)
-            y_bkg = model.background(values)
+            # each model's own curves at the answer, evaluated once by
+            # ``_final_compiles`` (WP-2354, C2)
+            if curves is None:
+                y_calc = model.evaluate(values)
+                y_bkg = model.background(values)
+            else:
+                y_calc, y_bkg = curves[h]
             per_values.append(values)
             per_ycalc.append(y_calc)
             per_ybkg.append(y_bkg)
@@ -3245,6 +3300,9 @@ class JointRefinement:
             # Per pattern, like the absorption and wavelength diagnostics
             # above: each has its own geometry and locked-entry table.
             diags.extend(_capillary_offset_diagnostics(model, table))
+            # an instrument stating no geometry has every geometry-specific
+            # correction off, per pattern like the line above (WP-2015)
+            diags.extend(_geometry_unstated_diagnostics(model))
             # A declared background peak narrowing toward the resolution is a
             # disguised Bragg peak here exactly as in a single fit — and the
             # joint path is the only one that never ran the check.  Per
@@ -3398,8 +3456,8 @@ class JointRefinement:
         diagnostics = diagnostics + _window_loss_diagnostics(stage_results)
         # the floating-origin hold every pattern's table derives from its
         # copy of the one structure (WP-1912): asked of each and told once
-        diagnostics = diagnostics + _joint_origin_findings(stage_results,
-                                                              mt)
+        diagnostics = diagnostics + _joint_origin_findings(
+            stage_results, mt, self._origin_stages)
         # a glob the caller's hold outranked, said once for the fit (WP-2103)
         diagnostics = diagnostics + _hold_diagnostics(
             stage_results, origin={mt._canonical(h, p)
@@ -5010,7 +5068,7 @@ def _joint_site_globs(stages, mtable) -> list[Diagnostic]:
     return out
 
 
-def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
+def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic]:
     """``ORIGIN_FIXED_ON_POLAR_AXIS``/``ORIGIN_NOT_FIXED`` for a joint fit (WP-1912).
 
     ``refine._origin_diagnostics`` asked of each pattern's table, with each
@@ -5020,6 +5078,11 @@ def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
     keyed by code and ``where``, as :func:`_joint_fixed_literals` keys a shared
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
+
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
+    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    one pattern, the one that carried them, so that pattern's table words
+    the finding, with the weights read off every pattern's data.
     """
     found: dict[tuple[str, tuple[str, ...]], Diagnostic] = {}
     for h, table in enumerate(mtable.tables):
@@ -5033,7 +5096,8 @@ def _joint_origin_findings(stage_results, mtable) -> list[Diagnostic]:
                                       "blocked_by_hold": own(sr.blocked_by_hold)})
                 for sr in stage_results]
         for d in _origin_diagnostics(
-                table, view, canonical=lambda p, h=h: mtable._canonical(h, p)):
+                table, view, canonical=lambda p, h=h: mtable._canonical(h, p),
+                origins=[(name, per[h]) for name, per in origins]):
             found.setdefault((d.code, tuple(d.where)), d)
     return list(found.values())
 
