@@ -766,6 +766,104 @@ def test_the_propagated_esd_matches_monte_carlo():
     assert np.std(spread) == pytest.approx(tor.stderr, rel=0.05)
 
 
+def _tied_table(ref, free) -> ParameterTable:
+    """``ref``'s working table with its ties, ``free`` the free globs."""
+    table = ParameterTable(ref.structure, ref.instrument)
+    table.set_vary(["*"], False)
+    ref._apply_ties(table)
+    for g in free:
+        assert table.set_vary([g], True), g
+    return table
+
+
+def _column_error(ref, table, path, h=1e-5) -> tuple[float, np.ndarray]:
+    """The analytic column of ``path`` against central differences of the
+    residual (relative L2), and the column."""
+    from rietx.optimize.least_squares import _make_jacobian, _make_residual
+
+    model = compile_model(ref.structure, INS, synthesize(ref.structure), mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    theta = table.x0()
+    c = table.free_paths.index(path)
+    col = _make_jacobian(model, table)(theta)[:, c]
+    res = _make_residual(model, table)
+    tp, tm = theta.copy(), theta.copy()
+    tp[c] += h
+    tm[c] -= h
+    fd = (res(tp) - res(tm)) / (2 * h)
+    return float(np.linalg.norm(col - fd) / np.linalg.norm(fd)), col
+
+
+@pytest.mark.parametrize("kind", ["equal", "affine"])
+def test_tied_internals_refine_as_one_column(kind):
+    """M23 (C2b: built by construction, never tested): O4's and O5's angles
+    tied equal, or O5's at O4's + 2°.  The source's column, which moves both
+    lines, matches central differences, and a fit from 4° off lands both on
+    the truth with the tie kept exactly (measured: 118.980(60)° and the pair
+    equal to the bit; 117.967(60)° and +2° to the bit)."""
+    a4, a5 = (119.0, 119.0) if kind == "equal" else (118.0, 120.0)
+    a = f"{B0}.zmatrix.4.angle"
+    b = f"{B0}.zmatrix.5.angle"
+
+    def at(v4, v5):
+        return zbody_structure(_branched_with(5, 4, v5)[:4] + [
+            tuple(v4 if j == 4 else x for j, x in enumerate(BRANCHED[4])),
+            _branched_with(5, 4, v5)[5], *BRANCHED[6:]])
+    ref = Refinement(at(a4 - 4.0, a5 - 4.0), INS, history=False)
+    if kind == "equal":
+        ref.tie_equal([a, b])
+    else:
+        ref.tie(b, a, offset=2.0)
+    err, _ = _column_error(ref, _tied_table(ref, [*POSE, a]), a)
+    assert err < 1e-6, err
+    result = ref.fit(synthesize(at(a4, a5)), plan=RefinementPlan(stages=[
+        Stage("body", [*POSE, a], max_iter=200)]), telemetry=False)
+    assert result.status == "converged"
+    z = ref.structure.phases[0].rigid_bodies[0].zmatrix
+    pa = result.parameter(a)
+    assert abs(pa.value - a4) < 3 * pa.stderr
+    assert z[5].angle.value == z[4].angle.value + (a5 - a4)
+    assert {p.path for p in result.parameters} >= {a, b}
+
+
+def test_an_internal_tied_to_the_cell_takes_its_column_through_the_tie():
+    """M23: an internal driven by a cell length (C2b: passed by
+    ``_refuse_body_increment_tie``, never tested).  The cell's column is the
+    peak chain's, which perturbs θ and decodes, so the body's rows the tie
+    adds must ride with it (blanking ``_column_extras`` leaves this green:
+    the decode carries them, not the gate).  The column matches central
+    differences (error falling as h², 1.2e-6 at h = 1e-5, as the untied
+    cell's does), far below the share the tie adds to it (the untied column
+    at the same geometry differs by 2.6e-3)."""
+    path = f"{B0}.zmatrix.3.r"
+    ref = Refinement(zbody_structure(), INS, history=False)
+    ref.tie(path, "phases.0.cell.a", scale=0.15)
+    err, col = _column_error(ref, _tied_table(ref, [*POSE, "phases.0.cell.a"]),
+                             "phases.0.cell.a")
+    untied = Refinement(ref.structure, INS, history=False)
+    _, alone = _column_error(untied, _tied_table(untied, [*POSE, "phases.0.cell.a"]),
+                             "phases.0.cell.a")
+    share = np.linalg.norm(col - alone) / np.linalg.norm(alone)   # measured 2.6e-3
+    assert share > 1e-3
+    assert err < 0.02 * share, (err, share)    # a column short of the tie's rows fails
+
+
+def test_a_tie_that_would_move_a_riding_internal_is_refused_at_stage_start():
+    """M23: H6 rides on C3, so its line's length adds no parameter.  Tied to
+    C3's free length, it moves with a column (``moving_paths``), and the
+    stage refuses it by name, as it refuses the length freed directly; the
+    same tie with the source held is no refusal."""
+    s = zbody_structure()
+    s.phases[0].rigid_bodies[0] = set_riding_lengths(
+        s.phases[0].rigid_bodies[0], {"H6": "CH3", "H7": "CH3"}, "xray")
+    ref = Refinement(s, INS, history=False)
+    ref.tie(f"{B0}.zmatrix.6.r", f"{B0}.zmatrix.3.r", scale=0.64)
+    with pytest.raises(ValueError, match=r"RIGID_BODY_RIDING_INTERNAL: rigid body 'zb': "
+                       r"Z-matrix line 6 \(H6\)'s r"):
+        _tied_table(ref, [*POSE, f"{B0}.zmatrix.3.r"]).refuse_free_internals()
+    _tied_table(ref, POSE).refuse_free_internals()
+
+
 def test_an_expression_on_an_internal_is_refused_by_name():
     """M24: a tie by expression on an internal is a derived block writing an
     input of the body's block, declared after it, so ``add_derived`` refuses it
