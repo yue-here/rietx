@@ -1000,7 +1000,8 @@ def test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc():
     four-pattern warm-started series whose line-3 dihedral walks 172°, 177°,
     −178°, −173°.  Each fit lands within 3σ of its truth modulo 360°, the
     stored values do cross the cut, every step is the short arc (about 5°,
-    never 355°), and ``moved_paths`` spreads it over 14.8°, not 345°."""
+    never 355°), and ``moved_paths`` spreads it over the sum of those
+    steps (about 15°), not 345°."""
     from rietx.schemas.sequential import _arc_spread
     from rietx.sequential import refine_sequential
 
@@ -1021,7 +1022,13 @@ def test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc():
     steps = {s.indices: s.step for s in series.steps if s.path == path}
     assert set(steps) == {(0, 1), (1, 2), (2, 3)}
     assert all(3.0 < st < 7.0 for st in steps.values()), steps
-    assert _arc_spread(list(traj.value), 360.0) == pytest.approx(14.82, abs=0.05)
+    # The walk is monotone (truths 5° apart, esds 0.16°), so the arc spread is
+    # exactly the sum of its short-arc steps -- checked against the fit's own
+    # values rather than a pinned converged number, which moved from 14.82° to
+    # 15.39° in one Linux suite run and not in a rerun (a termination sensor).
+    spread = _arc_spread(list(traj.value), 360.0)
+    assert spread == pytest.approx(sum(steps.values()), abs=1e-9)
+    assert 9.0 < spread < 21.0, spread
     esd = float(np.median(traj.stderr))       # measured 0.162°: 91 esds wrapped, 2130 not
-    assert path in series.moved_paths(n=100, min_sigma=15.0 / esd - 10.0)
+    assert path in series.moved_paths(n=100, min_sigma=spread / esd - 10.0)
     assert path not in series.moved_paths(n=100, min_sigma=300.0 / esd)
