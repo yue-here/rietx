@@ -1274,19 +1274,47 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
 
 def _misfit_stub(red: float, *, axis: str, n: int = 1000):
     """A compiled pattern as ``dominates_misfit`` reads it, its residual set so
-    that χ²/N is ``red`` exactly against a zero y_calc."""
+    that χ²/N is ``red`` exactly against a y_calc of 10 on a zero background."""
     from types import SimpleNamespace
 
-    return SimpleNamespace(axis=axis, n_points=n, y_obs=np.full(n, np.sqrt(red)),
+    return SimpleNamespace(axis=axis, n_points=n, y_obs=np.full(n, 10.0 + np.sqrt(red)),
                            sigma=np.ones(n))
 
 
 def _dominates(reds_axes):
+    """``dominates_misfit`` on stubs given as (χ²_red, axis) or (χ²_red, axis, N)."""
     from rietx.report.tof_banks import dominates_misfit
 
-    models = [_misfit_stub(r, axis=a) for r, a in reds_axes]
-    return dominates_misfit(models, [np.zeros(m.n_points) for m in models],
+    models = [_misfit_stub(spec[0], axis=spec[1], n=spec[2] if len(spec) > 2 else 1000)
+              for spec in reds_axes]
+    return dominates_misfit(models, [np.full(m.n_points, 10.0) for m in models],
+                            [np.zeros(m.n_points) for m in models],
                             [0] * len(models), [1.0] * len(models))
+
+
+def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
+    """D160 (iii): the ratio alone gates the warning, and the bank's shares of
+    the excess and of the Bragg weight are numbers in it.  Six banks at
+    χ²_red 1, 1, 1, 4, 4, 4: each bad bank holds a third of the excess, so a
+    majority-share gate kept all three silent (the arm that must fail: the
+    head as built), while each stands 4x above the others' median of 1.
+    Two banks at N 5000/1000, χ²_red 1.5/3.2: the second holds 47 % of the
+    excess, silent under the share, 2.1x the first's, so it fires."""
+    from rietx.report import tof_banks
+
+    six = _dominates([(r, "tof") for r in (1.0, 1.0, 1.0, 4.0, 4.0, 4.0)])
+    assert [d.where for d in six] == [["pattern.3"], ["pattern.4"], ["pattern.5"]]
+    for d in six:
+        assert d.value == pytest.approx(1 / 3)
+        assert "holds 33 % of the banks' excess χ²" in d.message
+        assert "and 17 % of the Bragg weight" in d.message
+        assert "BANK_WEIGHT_SHARES" in d.message
+    (two,) = _dominates([(1.5, "tof", 5000), (3.2, "tof", 1000)])
+    assert two.where == ["pattern.1"]
+    assert two.value == pytest.approx(2200 / 4700)
+    # the ratio still gates: a bank under 2x the others' median stays silent
+    assert _dominates([(1.0, "tof"), (1.0, "tof"), (1.9, "tof")]) == []
+    assert not hasattr(tof_banks, "MISFIT_SHARE")
 
 
 def test_a_scan_holding_the_excess_beside_clean_banks_is_not_ranked():

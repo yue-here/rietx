@@ -700,8 +700,11 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
-                  "fires on a bank holding a majority of the banks' summed positive excess "
-                  "with chi2_red above 2x the other banks' median (Toby 2006 p. 69 on why "
+                  "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
+                  "banks' median, and reports its share of the banks' positive excess and its "
+                  "Bragg-weight share, gating on neither (a share gate, retired 2026-12-11, "
+                  "silenced a bank among three at 4x and low-count banks; #2018, D160) "
+                  "(Toby 2006 p. 69 on why "
                   "chi2_red alone condemns nothing); a constant-wavelength or X-ray scan in "
                   "the list is not ranked (the authors' TOPAS fits with five POLARIS banks "
                   "and an I11 scan put 0.95-0.98 of the excess on the scan, "
@@ -7759,21 +7762,6 @@ ROWS: tuple[Row, ...] = (
                   "false alarms (2026-12-09)"),
         grounds=("Keeps the ordinary spread of reduced chi2 across banks (Toby 2006 p. 69) "
                  "out of a warning.")),
-    Row("rietx.report.tof_banks.MISFIT_SHARE", "constant", tier=3, value=0.5,
-        evidence=("a majority of the banks' summed positive excess chi2 is our chosen "
-                  "cut-off, not arithmetic. Public readings, gate silent: WISH MnNdMnSbO6 "
-                  "200 K, five banks, largest share 0.32 (rietx joint fit; DataShare "
-                  "10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 448 K, five banks, 0.37 (rietx; "
-                  "the open data of doi:10.1021/acs.chemmater.2c00320) and the authors' TOPAS fits "
-                  "of the same compound at 448 and 300 K, 0.31 and 0.36. On SuperHRPD "
-                  "(J-PARC) the authors' GSAS-II fits of three W-type hexaferrites "
-                  "(doi:10.1107/S1600576723002133) put 0.62-0.71 on the 172 deg bank and "
-                  "fire. On synthetic WISH banks the share separates nothing by itself: in "
-                  "42 of 60 clean fits a bank held more than half the positive excess, and "
-                  "the ratio set every outcome (2026-12-09)"),
-        grounds=("One bank holding more than half the excess is concentrated misfit; with "
-                 "several banks a smaller share is spread across them, which the code does "
-                 "not call domination.")),
     Row("rietx.report.tof_banks.SIGMA_LAGS", "constant", tier=3, value=(2, 3),
         evidence=("the shortest lags of a 1-20 scan on peak-free stretches after removing a "
                   "smoothed baseline; here the difference is of y - y_calc, and on the HRPD "

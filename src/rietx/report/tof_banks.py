@@ -41,18 +41,9 @@ from ..optimize import lapack
 from ..optimize.least_squares import NFEV_PER_ITERATION
 from ..schemas.common import Diagnostic
 
-#: ``BANK_DOMINATES_MISFIT``: a bank "dominates" when it holds more than this
-#: fraction of the banks' summed excess χ² (a majority, our chosen cut-off) …
-#: Public readings, all silent: WISH MnNdMnSbO6, five banks, largest share 0.32
-#: (rietx joint fit; DataShare 10.7488/ds/1408); POLARIS Li7Zn0.5SiS6 448 K,
-#: five banks, 0.37 (rietx; the open data of doi:10.1021/acs.chemmater.2c00320),
-#: and the authors' TOPAS fits of the same compound at 448 and 300 K, 0.31 and
-#: 0.36.
-#: On synthetic WISH banks the share separates nothing by itself: in 42 of 60
-#: clean fits one bank held more than half the positive excess, and
-#: :data:`MISFIT_CHI2_RATIO` set every outcome (2026-12-09).
-MISFIT_SHARE = 0.5
-#: … and its reduced χ² is more than this factor above the other banks' median.
+#: ``BANK_DOMINATES_MISFIT`` fires on a bank whose reduced χ² is more than this
+#: factor above the other banks' median; the bank's share of the excess χ² and
+#: of the Bragg weight are reported, and gate nothing (#2018, D160).
 #: A sharper or better-counted bank legitimately shows a larger χ²_red (Toby
 #: 2006, *Powder Diffr.* 21, 67, p. 69), so the factor keeps the ordinary spread
 #: of reduced χ² across banks out.  Set on ISIS development data (the HRPD Si
@@ -227,8 +218,14 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
         suggestion=None)]
 
 
-def dominates_misfit(models, per_ycalc, n_free, weights) -> list[Diagnostic]:
-    """``BANK_DOMINATES_MISFIT``: excess χ² concentrated in one bank.
+def dominates_misfit(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagnostic]:
+    """``BANK_DOMINATES_MISFIT``: a bank whose per-point misfit stands out.
+
+    Fires on a time-of-flight bank with excess χ² whose reduced χ² is above
+    :data:`MISFIT_CHI2_RATIO` times the other banks' median.  Its share of the
+    banks' positive excess χ² and its share of every pattern's Bragg weight are
+    reported as numbers and gate nothing: a share follows point count, so a
+    share gate silenced two banks misfitting together and low-count banks.
 
     Ranks the time-of-flight banks against each other only.  A constant-
     wavelength or X-ray scan in the same list is left out of the excess, the
@@ -248,21 +245,26 @@ def dominates_misfit(models, per_ycalc, n_free, weights) -> list[Diagnostic]:
     excess = {h: chi2[h] - dof[h] for h in banks}
     red = {h: chi2[h] / dof[h] for h in banks}
     positive = sum(e for e in excess.values() if e > 0.0)
+    bragg = _shares([w * float(np.sum(((yc - yb) / m.sigma) ** 2))
+                     for m, yc, yb, w in zip(models, per_ycalc, per_ybkg, weights,
+                                             strict=True)])
     out = []
     for h in banks:
         med = float(np.median([red[k] for k in banks if k != h]))
-        if (positive > 0.0 and excess[h] > MISFIT_SHARE * positive
-                and red[h] > MISFIT_CHI2_RATIO * med):
+        if excess[h] > 0.0 and red[h] > MISFIT_CHI2_RATIO * med:
             out.append(Diagnostic(
                 level="warning", code="BANK_DOMINATES_MISFIT", where=[f"pattern.{h}"],
                 value=excess[h] / positive,
-                message=(f"Pattern {h} holds {_pct(excess[h] / positive)} % of the "
-                         f"banks' excess χ² (χ² − (N − p)), at χ²_red "
-                         f"{red[h]:.3g} against the other banks' median {med:.3g}. Its "
-                         f"misfit is systematic and it pulls the shared parameters "
-                         f"toward a compromise. A sharper or better-counted bank "
-                         f"legitimately shows a larger χ²_red (Toby 2006, p. 69): "
-                         f"this locates the misfit, it does not condemn the bank."),
+                message=(f"Pattern {h}'s χ²_red is {red[h]:.3g}, above "
+                         f"{MISFIT_CHI2_RATIO:g} × the other banks' median {med:.3g}. "
+                         f"It holds {_pct(excess[h] / positive)} % of the banks' "
+                         f"excess χ² (χ² − (N − p)) and {_pct(bragg[h])} % of the "
+                         f"Bragg weight: its pull on the shared scale, ADPs and "
+                         f"occupancies is that Bragg-weight share, and on each shared "
+                         f"column its Fisher share (BANK_WEIGHT_SHARES). A sharper or "
+                         f"better-counted bank legitimately shows a larger χ²_red "
+                         f"(Toby 2006, p. 69): this locates the misfit, it does not "
+                         f"condemn the bank."),
                 suggestion=(f"look at pattern {h}'s difference curve: crop its "
                             f"window, free its profile or background, or drop it; "
                             f"a smaller weight still biases the shared parameters")))

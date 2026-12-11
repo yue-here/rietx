@@ -4137,7 +4137,8 @@ class JointRefinement:
         n_free = [mt.n_shared + len(mt.per_hist_paths[h]) for h in range(len(models))]
         return (tof_banks.weight_shares(models, mt, per_ycalc, per_ybkg,
                                         outcome.jac, weights)
-                + tof_banks.dominates_misfit(models, per_ycalc, n_free, weights)
+                + tof_banks.dominates_misfit(models, per_ycalc, per_ybkg, n_free,
+                                             weights)
                 + tof_banks.reference_not_highest(models, mt)
                 + tof_banks.cell_inconsistent(models, mt, per_values, outcome.jac,
                                               weights)

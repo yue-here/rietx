@@ -1489,7 +1489,8 @@ def _misfit(red0: float, red1: float) -> list:
 
     n = 1000
     models = [_BankStub(np.full(n, np.sqrt(red)), np.ones(n)) for red in (red0, red1)]
-    return dominates_misfit(models, [np.zeros(n), np.zeros(n)], [5, 5], [1.0, 1.0])
+    return dominates_misfit(models, [np.zeros(n), np.zeros(n)], [np.zeros(n), np.zeros(n)],
+                            [5, 5], [1.0, 1.0])
 
 
 def _sigma_scatter(ratio: float) -> list:
