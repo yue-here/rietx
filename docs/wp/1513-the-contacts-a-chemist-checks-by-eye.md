@@ -233,8 +233,13 @@ with a planted clash and on none of the bundled acceptance structures.
        warning buys little over the listed distances. B loses there; it
        would win if a user hit a clash that a full-occupancy warning would
        have caught. That observation would flip the pick.
-  - *Gates* (this machine): see the PR body for the fast selection and lint
-    counts.
+  - *Gates* (Apple M4, macOS arm64, `.[dev]` venv, on `8f0851354`). Fast
+    selection: 17681 passed, 501 skipped, 31 xfailed, 0 failed, in 737 s.
+    No test was added, so no count should move. `test_docs_consistency`:
+    64 passed, 1 skipped. CI's four vale steps: 0 errors, no warning on a
+    line this branch wrote. Ruff clean. `tests.reader_output`: unchanged.
+    `/code-review` skipped: the only `.py` change is four docstring lines.
+    No audit row or heuristic was added, so no generality review.
   - *Next.* Yue's answer decides the rest. Under A: close tasks 2 and 3 with
     the reason above, close task 5 (nothing new to document), and close the
     WP. Under B or C: build task 2 with the settled choices above, then task
