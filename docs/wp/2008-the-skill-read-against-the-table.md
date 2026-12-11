@@ -218,7 +218,7 @@ and goes through the harness.
       session believes agents still need, whatever their kind), and the structure
       question with the token count per call under each shape; run what is approved;
       land each cut with the pointer or package-side route its round showed it needs.
-- [ ] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
+- [x] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
       § Rules, 4 places the mechanisms that enforce its tests there.
 - [ ] The body re-measured against its 5 000-token budget and the caps in
       `tests/skill_caps.py` re-landed at the new sizes with their diary lines, so growth
