@@ -10150,7 +10150,7 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
                   "row the printed view left out, and result.identifiability.correlation, "
-                  "the full matrix with top_correlations (schemas/results.py _cap_one_code; "
+                  "the full matrix, None where the data leave a pair undetermined (schemas/results.py _cap_one_code; "
                   "tests/test_high_correlation_dedup.py, tests/test_correlation_matrix.py)")),
 )
 

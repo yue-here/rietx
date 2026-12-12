@@ -136,6 +136,9 @@ def test_the_omitted_rows_suggestion_names_a_field_that_exists():
         assert "result.identifiability.correlation" in named, row.suggestion
         # a joint fit carries the top list too, so it is not "a single fit's"
         assert "single fit" not in row.suggestion, row.suggestion
+        # the matrix holds None against a direction the data do not determine,
+        # which is what a FLAT_DIRECTION_OMITTED reader needs to be told
+        assert "None where the data leave a pair undetermined" in row.suggestion
         for dotted in named:
             _resolve(dotted)
 

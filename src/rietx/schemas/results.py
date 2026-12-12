@@ -2046,7 +2046,7 @@ def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
         # every name here is a declared field (WP-1990's test resolves them)
         suggestion="Read result.diagnostics for every row: only this printed "
                    "list is capped. result.identifiability.correlation is the "
-                   "full matrix, with top_correlations beside it.",
+                   "full matrix, None where the data leave a pair undetermined.",
     )]
     return out
 
