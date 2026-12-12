@@ -1980,13 +1980,17 @@ class TrajectoryFit(Base):
             if not v.vary:
                 lines.append(f"  {v.name} = {_number(v.value)} (held)")
                 continue
-            esd = "n/a" if v.esd is None else f"{v.esd:.1e}"
-            raw = "n/a" if v.esd_unscaled is None else f"{v.esd_unscaled:.1e}"
-            # the value to the digits of the smaller of its two esds, as the
-            # other views print a number (WP-2039)
-            smaller = [e for e in (v.esd, v.esd_unscaled)
-                       if e is not None and math.isfinite(e) and e > 0]
-            shown = _number(v.value, min(smaller) if smaller else None)
-            lines.append(f"  {v.name} = {shown} ± {esd} (unscaled ± {raw})"
+            # the parenthesis is the value's standard uncertainty, so it carries
+            # the package's (scaled) esd; the unscaled one is printed once beside
+            # it, and stands in the parenthesis only where the scaled one is absent
+            def _ok(e):
+                return e is not None and math.isfinite(e) and e > 0
+
+            su = v.esd if _ok(v.esd) else (v.esd_unscaled if _ok(v.esd_unscaled) else None)
+            shown = _number(v.value, su)
+            raw = (f" (unscaled ± {v.esd_unscaled:.1e})"
+                   if _ok(v.esd) and v.esd_unscaled is not None else
+                   "" if su is not None else " (esd n/a)")
+            lines.append(f"  {v.name} = {shown}{raw}"
                          + (" at its bound" if v.at_bound else ""))
         return "\n".join(lines)

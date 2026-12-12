@@ -144,12 +144,15 @@ def test_the_fit_round_trips_through_json_and_prints_its_chain():
 
 def test_the_printed_value_stops_at_the_digits_its_esd_carries():
     """Every view prints a number to the digits that carry meaning (WP-2039): the
-    value to the smaller of its two esds, a held value through ``_number``."""
+    value to its own esd (the parenthesis is that esd), the unscaled esd printed
+    once beside it, a held value through ``_number``."""
     fit = rx.fit_trajectory(_series(), PATH, "a0 + k*(x - 600)",
                             {"a0": _free(4.16), "k": _free(0.0)})
     for v, line in zip(fit.variables, str(fit).splitlines()[2:]):
-        shown = line.split(" = ")[1].split(" ± ")[0]
-        assert shown == format_su(v.value, min(v.esd, v.esd_unscaled))
+        shown = line.split(" = ")[1].split(" (unscaled")[0]
+        assert shown == format_su(v.value, v.esd)
+        assert line.count("unscaled") == 1 and line.count("±") == 1
+        assert f"(unscaled ± {v.esd_unscaled:.1e})" in line
     held = rx.fit_trajectory(_series(), PATH, "a0 + k*(x - x0)",
                              {"a0": _free(4.16), "k": _free(0.0),
                               "x0": rx.Parameter(value=600.0)})
