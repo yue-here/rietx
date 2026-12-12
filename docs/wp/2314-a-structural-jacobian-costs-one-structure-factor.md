@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed, the rigid-body columns last (PR #2131); the ≥ 10× target waits on WP-1945's cell columns, then one acceptance measurement and the close
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
-Priority: P2 2026-12-12 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; WP-1945's cell columns landed (PR #PRNUM), so only the acceptance measurement against main and the close remain
+Priority: P2 2026-12-12 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; WP-1945's cell columns landed (PR #2202), so only the acceptance measurement against main and the close remain
 
 ## Goal
 
@@ -181,7 +181,7 @@ is held, and rebuilt per evaluation where the cell is free.
 
 ### Inherited
 
-- **From WP-1945, 2026-12-12 (its tasks 2-10, PR #PRNUM).** The cell
+- **From WP-1945, 2026-12-12 (its tasks 2-10, PR #2202).** The cell
   columns are batched: one `phase_peaks` call per phase for a Jacobian's
   cell columns, their orbit sums built once. Every column is bit-identical.
   The peak-chain columns gain 1.58× on `bigcell-structural` (one run,

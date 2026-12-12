@@ -1,6 +1,6 @@
 # WP-1945 — the peak-chain columns of a Jacobian built in one pass per phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — every task landed, bit-identical (PR #PRNUM); the speed acceptance is not met (fit 1.07× on trigger and 1.06-1.12× on cpd-1a against 1.2×), so what is left is finding the rest of the column cost
+Milestone: unscheduled · Status: 🔄 2026-12-12 — every task landed, bit-identical (PR #2202); the speed acceptance is not met (fit 1.07× on trigger and 1.06-1.12× on cpd-1a against 1.2×), so what is left is finding the rest of the column cost
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1938 soft (it rewrites `decode` and the FD step that tasks 3-5 batch; task 1 needs nothing)
 Priority: P3 2026-12-12 — cost only, no user at the wall: the batch landed bit-identical at 1.06-1.12× on the fit, short of the 1.2× this WP set; WP-2314's acceptance measurement no longer waits on it
@@ -344,7 +344,7 @@ main's own range.
 
 ## Handover log
 
-### 2026-12-12 — tasks 2-10: width, shift and cell columns built per phase in one pass (PR #PRNUM)
+### 2026-12-12 — tasks 2-10: width, shift and cell columns built per phase in one pass (PR #2202)
 
 A Jacobian now builds its width, position-shift and cell columns together.
 It decodes them once and calls `phase_peaks` at most twice per phase. Each
