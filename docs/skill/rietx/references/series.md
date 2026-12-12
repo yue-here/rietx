@@ -253,8 +253,7 @@ gives no verdict (`MagneticTrajectory.measured` False), outside the bracket.
 
 ## The series codes: what each one means you must not do
 
-These arrive only on a `SeriesResult` or its entries.  `SEQUENTIAL_MOMENT_HOLD` and
-`SEQUENTIAL_MOMENT_ONSET` are in §7j, [magnetic](magnetic.md).
+These arrive only on a `SeriesResult` or its entries.  The moment codes (`SEQUENTIAL_MOMENT_*`) are in §7j, [magnetic](magnetic.md).
 
 | Code | What it means you must not do |
 |---|---|
