@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; waits on the maintainer for real crowded data (decision 4) and for what Part A promises (decision 5)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — Part A built as `y_background_esd`; decision 2 ruled 2026-12-12 (`y_background_esd`, `pawley_intensity_penalty`); Part B next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -12,7 +12,7 @@ background at each angle, so that a background that has fallen can be seen witho
 Two candidates are measured below. Neither is proven, and task 1 chooses.
 
 **Part B, the remedy.** A caller can ask for Wright's (2004) penalty on the size of the Pawley
-intensities, which keeps the background up. It is off unless asked for, and the weight is the
+intensities, `pawley_intensity_penalty`, which keeps the background up. It is off unless asked for, and the weight is the
 caller's.
 
 ## Context
@@ -236,6 +236,53 @@ Pawley, end of the pattern, % of rietx's Rietveld background of the same pattern
   version should reuse the factorisation the solver already holds rather than a second SVD.
   On the real patterns above it took 4 to 156 ms.
 
+### Task 2, built 2026-12-12
+
+Part A shipped as `RefinementResult.y_background_esd` (name ruled 2026-12-12, decision 2): the esd
+of `y_background` at each fitted channel, in counts, `None` per channel where a direction the
+data do not fix reaches it, and `None` whole outside Pawley. `optimize/background_band.py`
+holds the one function; the GUI band calls it with every row kept and draws what it drew
+(its 23 tests unchanged), and `run_least_squares` calls it with the data rows alone on every
+Pawley solve, from the Jacobian the covariance was built from. Manual: equation
+`est-background` (`theory/esds.md`) and `reference/derived.md` § The background of a Pawley
+fit, with the two blind spots.
+
+**It follows the package's esd convention, not the probe's** (settled, see the handover
+entry). The field carries χ²_red and the Bérar-Lelann factor f, as every reported esd and the
+GUI band do; the probe used unit χ². Marginalising the cell and widths, which the probe held,
+moves nothing: 0.17 % against 0.17 % on NAC, 3.55 against 3.39 on Ba₂FeSbSe₅. The two factors
+move a lot on real data and nothing on simulated: f = 8.9 and √χ²_red = 2.85 on NAC, f = 1.07
+and 1.09 on "crowded" (`field_check.py`, macOS arm64, `[dev]`).
+
+Over the last tenth of the range, % of the observed intensity (`field_check.py`):
+
+| Fits | Chebyshev | P-spline |
+|---|---|---|
+| 75 crowded (5 cases × 5 seeds), background 11 to 1160 % low | 11.3 to 11 700 | 163 to 8 250 |
+| 15 few peaks (LaB₆) | 0.6 to 2.0 | 1.1 to 1.4 |
+| seven standards (recipe background) | 1.4 to 4.9 | 3.3 to 17.2 |
+| PbSO₄ X-ray (16-17 % low), PbSO₄ neutron, Ba₂FeSbSe₅ | 4.5 to 18.7 | 18.3 to 64.9 |
+
+Part A's acceptance holds: every crowded fit reads above every standard with the same kind of
+background. No real crowded pattern exists to test its second half. No channel came back
+undetermined in any of the 114 fits.
+
+**Cost.** One solve pays an eigensolve of its own, since the off-data ridge puts rows below
+the data and the data-only matrix differs from the covariance's. On Nb₁₈W₁₆O₉₃ over 5800
+points (`field_cost.py`, one LM step): 0.10 s at 585 intensity columns against 0.08 s for the
+covariance; 0.71 s against 0.92 s at 1532; 6.0 s against 6.2 s at 2895 (that run overlapped a
+test run, so its fit time is not quotable). Computed on every stage it cost 1.1 to 8.9 % of a
+standard's Pawley fit, 0.70 s of 7.9 s on the LaB₆ capillary (116 001 points). So `refine`
+asks for it on the plan's last stage alone, the solve a result is built from: 0.1 to 1.1 % on
+the seven standards, 4.4 % on "crowded" with 13 Chebyshev terms (one run each, macOS arm64).
+
+**Coverage** (`field_coverage.py`, 40 seeds of "few peaks"): the field over the scatter of the
+fitted background, per channel, 5th / median / 95th percentile: 1.06 / 1.27 / 1.59 with four
+Chebyshev terms (no intensity on its bound), 0.90 / 1.09 / 1.36 with thirteen (18 intensities
+on the bound over the 40 fits). The probe's unit-χ² version read 0.96 to 1.09 in the median.
+The field carries χ²_red and f, which the probe left out; that they explain the 1.27 is not
+measured.
+
 ### Inherited
 
 ## Decisions for the maintainer
@@ -247,12 +294,15 @@ Each comes with its measurement, at the task that needs it.
    a field), checked blind: a field on every Pawley result, and no printed line. No threshold
    separates healthy from fallen readings (fluorapatite with Chebyshev 13 reads 29-34 %). If the
    cost on a large cell breaks the per-fit budget, the field becomes a method the caller asks.
-2. **The public names** of the check and of the penalty. The field has no standard term.
+2. **The public names** of the check and of the penalty (asked 2026-12-12; ruled 2026-12-12, see
+   the second entry of that date): the field is `y_background_esd`, the penalty's argument
+   `pawley_intensity_penalty`.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws.
-4. **Real crowded data** (asked 2026-12-11). Two real crowded patterns and one low-count one,
+4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
+   the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
    public, each with a structure. None is on this machine, and fetching one needs the
    maintainer's permission. The handover entry of 2026-12-11 names candidates.
-5. **What Part A promises** (asked 2026-12-11), after the PbSO₄ X-ray rerun: a number for a
+5. **What Part A promises** (asked 2026-12-11; ruled (a) 2026-12-11, see the third entry of that date), after the PbSO₄ X-ray rerun: a number for a
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
 
@@ -274,16 +324,21 @@ Each comes with its measurement, at the task that needs it.
 - [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
       source and the structure for a Rietveld reference, named before running anything. Run
       `real_patterns.py`'s measurements on them. Waits on Decisions, item 4
-- [ ] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
+- [x] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
-      nothing was measured. Decisions 1 and 2, then the surface
+      nothing was measured. Decisions 1 and 2, then the surface: built 2026-12-12 as
+      `RefinementResult.y_background_esd`, its name ruled 2026-12-12 (§ Task 2)
 - [ ] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
       number is bit-identical; each backend has its row in `tests/test_cross_backend.py`
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
 - [ ] Decision 3
-- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row
+- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
+      Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
+      its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
+      the skill's `judging.md` § 2 rule 4. The field adds no `_audit` row, being a measurement with
+      no threshold. Part B's half waits on Part B
 
 ## Acceptance
 
@@ -319,6 +374,163 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-12 (2) — decision 2 ruled: the names
+
+Docs and markers only. **Ruled by Yue, 2026-12-12:** the field stays `y_background_esd`, as
+built, and Part B's penalty argument will be `pawley_intensity_penalty`. His reason for the
+penalty: "Intensity is good. And including the pawley, that will make it easier for agents
+probably." The provisional marking is gone from the schema note, the manual, the field's
+docstring and this file. *Next:* Part B, under that argument name.
+
+### 2026-12-12 — Part A built: the background's esd on every Pawley result
+
+Every Pawley result now says how firmly the data fix its background, channel by channel, so a
+background that has fallen under crowded peaks shows up as a large number without drawing the
+curve. On 75 simulated crowded fits whose background fell, the number at the high-angle end is
+at least 11 % of the observed intensity with a Chebyshev background and 160 % with a P-spline.
+On seven healthy standards it is at most 4.9 % and 17 %. It cannot tell a healthy imprecise fit
+from a fallen one, and it misses a background fixed in the wrong place, as the ruling of
+2026-12-11 expected; the manual says both. Part B, the penalty that stops the fall, is not
+started.
+
+**Done.** `optimize/background_band.py` (the GUI band's function, moved, with a rows switch);
+`RefinementResult.y_background_esd` written from the last stage's solve; schema note under
+0.63; help entry; `OTHER_RECORD_FIELDS` row; manual equation `est-background` and
+`reference/derived.md` § The background of a Pawley fit; skill `judging.md` § 2 rule 4;
+`tests/test_background_esd.py` (8 tests); probes `field_check.py`, `field_cost.py`,
+`field_coverage.py` with their numbers in § Task 2.
+
+**Measured** (macOS arm64, `[dev]`): § Task 2's tables. Cost after restricting the field to
+the last stage: 0.1-1.1 % of a standard's Pawley fit. Coverage on LaB₆: field over scatter,
+median 1.27 (Chebyshev 4) and 1.09 (Chebyshev 13). The GUI's 23 band tests pass unchanged.
+`tests.reader_output`: printed text unchanged (exit 0). Fast selection (macOS arm64, worktree
+`[dev]` venv): 17803 passed, 536 skipped, 31 xfailed, 3 failed. The three were one omission: the
+new Theory heading belonged to no entry in `features.py` (added to `esds`), and the GUI's help-key
+fixture lacked the new field (regenerated; vitest 1185 passed). All three pass on rerun. The 8
+added tests take 0.84 s together.
+
+**Review.** `/code-review high --fix` found that the field needed an audit-table entry and a
+help entry (two tests failed without them), that the GUI's result route should exclude the
+array, and that a joint fit's `None` was undocumented; all fixed. I then cleared the field
+where a cell reset or a collapse restore moves the values after the solve. Declined: the
+first solve of a re-solved last stage still pays the eigensolve (cost only), and the GUI band
+keeps its whole-band rule (decision 3). The generality judge held the audit entry, the
+convention and the last-stage restriction. It found the skill row's minima check misleading
+under crowding and the P-spline reading overstated; both reworded.
+
+**Settled by Claude** (checked blind by the `decision-check` agent, which picked the same in
+each case):
+1. The field carries χ²_red and the Bérar-Lelann factor, as every rietx esd and the GUI band
+   do, not the probe's unit χ². Grounds: DESIGN-RULES Rule 5 *Convention*. The alternative
+   reads 3-25× smaller on real data (NAC: f = 8.9, √χ²_red = 2.85) and separates healthy real
+   patterns from crowded falls more cleanly (3.4 % against 8.0 %, Chebyshev). Under the
+   convention healthy real overlapped patterns read up to 18.7 %, above the lowest fall, 11.3 %.
+   No threshold is promised, so nothing reads that overlap.
+2. Data rows only: the P-spline penalty and the Pawley restraint rows both left out. Grounds:
+   ruling 5a's "data rows alone", the probe that was measured. Alternative: keep the Pawley
+   restraint rows (unmeasured; they act on splits inside a group, not on sums).
+3. A per-channel list, `None` per undetermined channel. Grounds: ruling 5a, Rule 4.
+   Alternative: one scalar over a chosen window.
+4. Computed on the plan's last stage alone. Grounds: measured cost, 1.1-8.9 % → 0.1-1.1 %.
+5. The provisional name `y_background_esd` while decision 2 is open. It blocks a release.
+
+**Not built.** A joint Pawley fit returns `None` (`joint.py` has its own solve); it can fall the
+same way. Part B: the penalty rows, the remedy, its record and coverage.
+
+**Decision 2 for the maintainer: the public names.**
+
+1. *The decision.* What the new background-precision field is called, and what the penalty that
+   keeps a Pawley background up will be called. It comes to you because both name things on the
+   top-level API where the field has no standard term.
+2. *Why it matters.* The field is a list on every Pawley result, one number per channel: the esd
+   of the fitted background at that channel, computed from the data alone. A large value says
+   the background and the high-angle intensities are not pinned down by the data. The penalty
+   (Part B, not built) adds a cost on the size of the intensities, after Wright (2004), so that
+   free intensities cannot stand in for the background. A user meets both names in code and in
+   the manual. A misleading name would make users read the field as "my background is right",
+   which the ruling of 2026-12-11 forbids. Minor: it is a name, renaming is free until a release,
+   and no release may carry the provisional one.
+3. *Aim.* A name that says what the number is, so that a person or an agent reads it correctly
+   without the manual.
+4. *Options for the field.*
+   - (a) `y_background_esd`, as built. It sits beside `y_background` and reads as "the esd of
+     that curve". Like every rietx esd it carries χ²_red and the Bérar-Lelann factor.
+   - (b) `background_esd`. Shorter, but it drops the link to the `y_*` curve family.
+   - (c) `y_background_su`, "su" the IUCr's term for standard uncertainty. rietx says esd
+     everywhere else, so this alone would break the package's convention.
+   - (d) A word for precision, such as `background_precision`. It hides that the unit is
+     counts, and "precision" names no quantity in the field.
+   Dropped: any name with "check", "confidence" or "reliability", which claims the curve is
+   right.
+5. *Options for the penalty* (an argument a caller passes; its shape is Part B's).
+   - (a) `intensity_penalty=w`. It says what is penalised.
+   - (b) `ridge=w`. This is the statistics term (Hoerl & Kennard 1970, recall). But
+     `build_pawley_restraint` already uses `ridge` for the off-data rows, so the word is taken.
+   - (c) `pawley_size_penalty=w`. This is more specific, but longer.
+   Wright calls the weight λ, which is rietx's wavelength, so no option uses it.
+6. *Practice* (`docs/practice.md` § The background in a structure-free fit, surveyed
+   2026-12-10, plus recall). No program shows an esd of the background curve, so the field has
+   no standard name. For the penalty, Wright (2004) writes a term in ΣI² with weight λ, and
+   TOPAS's wiki macro is `I_Penalty` with `penalties_weighting_K1`. GSAS-II's `Pawley neg wt` and
+   RIETAN-FP's `WNEG` penalise negative intensities only, a different penalty.
+7. *Recommendation.* Field: (a) `y_background_esd`, a lean. The crux is whether a reader
+   expects `*_esd` to mean the package's esd, which it does. The runner-up (b) loses the tie to
+   `y_background`. Penalty: (a) `intensity_penalty`, a lean, since `ridge` is taken inside the
+   package. What would flip either pick: a name you have seen users of TOPAS or GSAS-II reach
+   for.
+
+*Next.* Part B in a new session: (1) the penalty rows as a diagonal block in `model/rows.py`
+(one row per on-data intensity, √(w·χ²_R/ΣI₀²)·I_k), frozen per stage, bit-identical when
+absent, with a `tests/test_cross_backend.py` row; (2) the remedy as a caller's option, fit with
+the penalty, hold the background, refit without it, recorded on the result; (3) its esds by
+coverage over 50 seeds; (4) `_audit` rows for its default. The argument is
+`pawley_intensity_penalty` (decision 2, ruled 2026-12-12). PR #2191.
+
+### 2026-12-11 (3) — decision 5 ruled: (a)
+
+Recorded by a cloud session, docs only. Yue found "the data pin the background" unclear. Put
+again: the data-only esd measures how far the background curve would move over a refit to the
+same specimen with fresh counting noise, which is its *precision*, not whether it is right. The
+simulated crowded falls are imprecise and read 12-7800 %. PbSO₄ X-ray is precise and wrong:
+it reads 1.6-7 % while sitting 16-17 % low. **Ruled by Yue, 2026-12-11: "5a".** Task 2 builds
+the data-only esd as a field on every Pawley result, documented as how firmly the data fix the
+background and never as a check that it is right. The manual names its two blind spots: a
+background fixed in the wrong place (PbSO₄ X-ray, the figure of `decision5_plot.py`) and one
+too stiff to follow the data (a P-spline on fluorapatite, 27 % low). It is `None` where nothing
+was measured and "undetermined" on a flat direction, and it reuses the solver's factorisation.
+*Next:* task 2. Decision 2 (the public names) is still open.
+
+### 2026-12-11 (2) — decision 4 ruled, two patterns fetched; figures for decision 5
+
+Recorded by a cloud session, docs and probe scripts only. **Decision 4 ruled by Yue,
+2026-12-11: "go"**, the fetch of the two GSAS-II tutorial patterns. On decision 5 Yue asked
+first for the evidence drawn: "I'd like to see figures for each case (different candidates,
+different fits and the metric that fit gives." Yue also asked whether "the trough" is still in
+discussion. The session read it as the level read off the minima between peaks, closed by
+WP-1130, and appearing here only as a reason option (b) is hard. That reading went back to Yue
+unconfirmed.
+
+**Fetched**, from `AdvancedPhotonSource/GSAS-II-tutorials` (not committed):
+`CWNeutron/data/garnet.raw` (Y₃Fe₂(AlO₄)₃, D1A, 1.909 Å, with `inst_d1a.prm`) and
+`MCsimanneal/data/x3lactos.xye` (α-lactose monohydrate, NSLS X3b1). **Neither is crowded.**
+Garnet is cubic (I a -3 d, a = 12.179 Å after the fit): one other reflection within ±2 FWHM at
+the end, a healthy real control. Its rietx Rietveld fit with a hand-built structure (Y 24c,
+Fe 16a, Al 24d, O 96h, from the formula) reaches Rwp 11.3 %. Lactose was dropped. The tutorial
+ships no cell or structure, a Pawley fit on Fries, Rao & Sundaralingam's (1971) P 2₁ cell
+reached only Rwp 25 % at either of the tutorial's wavelengths, and the quick indexing preset
+searched only cubic, hexagonal and trigonal. A real crowded pattern is still missing.
+
+**Figures** (`2368-probe/decision5_fits.py`, `decision5_plot.py`, numbers in `decision5.txt`;
+the PNGs were sent to Yue and not committed): seven cases (the three simulated ones at seed 1,
+PbSO₄ X-ray and neutron, Ba₂FeSbSe₅, garnet). Each case has three backgrounds, the data-only
+esd band, and a table of the error against the reference, the data-only esd (as % of the
+reference and of the observed intensity) and the dropped shift. A summary plots the error
+against each candidate number. The reference for the real patterns is rietx's Rietveld fit
+with Chebyshev 13, not 6 as in task 1, so PbSO₄ X-ray reads −16.0 to −17.4 % here against
+−17.1 to −18.7 % there. Garnet adds three healthy real fits: error +0.8 to +2.7 %, data-only
+esd 0.7 to 1.3 %. 21 Pawley fits, all converged. The crowded cases dominate the wall clock.
+*Next:* Yue's decision 5, then decision 2 (the names).
 
 ### 2026-12-11 — task 1 on three real patterns; what the check promises goes to the maintainer
 
