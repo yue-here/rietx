@@ -117,13 +117,47 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
 - [x] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
       Commands block's rebuild line updated to say whose obligation
       freshness now is.
-- [ ] The by-hand instruction: exactly which branch-protection settings the
+- [x] The by-hand instruction: exactly which branch-protection settings the
       maintainer must change, written next to the workflow file; land the
       workflow disabled-or-inert until that is done.
-- [ ] Tests where they can exist (workflow lint/dry-run; the check's
+- [x] Tests where they can exist (workflow lint/dry-run; the check's
       advisory output asserted in CI config review) + a full local
       `npm --prefix gui ci && npm --prefix gui run build` proving the
       committed dist reproduces.
+
+## By hand
+
+The workflow landed inert. The repository variable `GUI_DIST_PUBLISH` is the
+switch, and `.github/workflows/gui.yml`'s header is the authority for the
+steps. They are copied here so the maintainer can act from this file.
+
+1. Create a fine-grained personal access token as the repository's admin
+   (github.com/settings/personal-access-tokens/new): resource owner
+   yue-here, repository access "Only select repositories" set to rietx,
+   repository permission Contents: Read and write, the longest expiry offered.
+   Main requires `lint` and `ci-ok`. A commit pushed straight to main carries
+   neither, and only an admin may push past them (`enforce_admins` is off).
+   No branch-protection setting changes.
+2. Create the environment and give it the token, so that only a job running
+   on a protected branch can read it:
+   ```sh
+   gh api -X PUT repos/yue-here/rietx/environments/gui-dist \
+     --input - <<< '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}'
+   gh secret set GUI_DIST_TOKEN --env gui-dist --repo yue-here/rietx   # prompts for the token
+   ```
+3. Turn the switch on and run the workflow once:
+   ```sh
+   gh variable set GUI_DIST_PUBLISH --body on --repo yue-here/rietx
+   gh workflow run gui.yml --ref main --repo yue-here/rietx
+   ```
+   The `publish` job then reports that main's dist is current, or pushes one
+   commit, "Rebuild the GUI dist from main". If its push is refused with
+   GH006, the fine-grained token did not carry the admin's bypass. Replace it
+   with a classic token with the `repo` scope, by step 2's second command.
+
+To turn it off, `gh variable delete GUI_DIST_PUBLISH --repo yue-here/rietx`.
+A branch then rebuilds the dist itself again, and the checks fail on a stale
+one.
 
 ## Acceptance
 
