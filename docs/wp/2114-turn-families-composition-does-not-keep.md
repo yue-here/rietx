@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
 Depends on: 1805 (PR #1388 lands the refusal these items extend)
-Priority: P3 2026-12-06 — a re-charted esd is approximate on shapes few fits reach, nothing here moves a value, and two of the three items left are read and not measured (item 1 folded into 1811)
+Priority: P4 2026-12-10 — was P3: items 2-4 landed or settled; one wording task on a profile's stop reason is left
 
 ## Goal
 
@@ -51,6 +51,29 @@ the refusal, or ask a turn's interval another way. WP-2060 owned `profile_interv
 **The instrument.** `tests/test_rigid_body.py`'s `_recharted_and_fresh` measures a re-chart against a fresh
 solve at the committed values. Items 2 and 3 need it before anything changes.
 
+**Measured 2026-12-10 (items 2 and 3).** Two c6br bodies in one P-1 phase, body B's turn tied to body A's
+as B.rotation = L·A.rotation, the pair started 10° off a truth inside the tied family; 3100 points, so an
+esd is itself good to about 1/√(2(N − P)) = 1.3 %. The number is the largest relative error of a
+re-charted rotation esd against a fresh solve at the committed values (scratch script, `[dev]` venv,
+darwin/arm64):
+
+| L | esd error | correlation error |
+|---|---|---|
+| I (equal turns) | 2.8e-7 | 4.6e-7 |
+| 2·I | 1.5 % (0.46 % from 3° off, 0.15 % from 1°) | 0.030 |
+| 0.5·I | 3.6 % | 0.050 |
+| −I | 4.5 % | 0.13 |
+| R, a proper rotation (90° about z) | 2.9e-7 | 7.6e-7 |
+| −R (improper) | 13 % | 0.18 |
+| one axis each (A's rotation.0 alone, B's rotation.0 = 2·A's) | 1.5e-8 | 4.9e-8 |
+| A all three, B's rotation.0 = A's alone | 4.9 % | 0.072 |
+
+The error grows linearly with the turn the stage made, and every inexact row but the 3° and 1° ones exceeds
+the esd's own precision, so item 2 is a defect and not a note. The exact rows follow from the algebra: a turn
+about one fixed axis composes by addition, and J_l(R·ω) = R·J_l(ω)·Rᵀ for a proper rotation R, so its block
+equals A's. Anything else changes the family of poses the next stage explores, which no matrix restates. The
+same classes as #801's partial turn, which the maintainer answered by refusing (answer (c)).
+
 **Tier.** A refusal states what the arithmetic cannot do, so it is tier 1 and carries no threshold.
 
 ## Non-goals
@@ -60,11 +83,12 @@ solve at the committed values. Items 2 and 3 need it before anything changes.
 
 ## Tasks
 
-- [ ] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note.
-- [ ] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds.
-- [ ] Item 4: decide and land the profile's route, with its test replacing or keeping `test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends`.
-- [ ] Tests for each shape in `tests/test_rigid_body.py`.
-- [ ] Skill: a row for any new refusal in the diagnostics reference, or "none" if the code stays `RIGID_BODY_PARTIAL_TURN`.
+- [x] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note. *(2026-12-10: 1.5 % to 13 % after a 10° turn against an esd precision of 1.3 %, so a defect; the table is in Context.)*
+- [x] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds. *(2026-12-10: `RIGID_BODY_SHARED_TURN`, raised by `refuse_partial_turns` after the per-body check. Kept: every body turning about one axis, and equal turns on three-direction bodies off a special position. Both survive the support hold, so the check stays before it.)*
+- [x] Item 4: decide and land the profile's route, with its test replacing or keeping `test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends`. *(2026-12-10, settled by Claude under the maintainer's answer (c) on #801 and DESIGN-RULES Rule 5 *Direction*: the profile keeps stopping on `"error"` and the test stays. Exempting a profile refit would amend that ruling, so it is his; a chart-free profile is built for no case.)*
+- [x] Tests for each shape in `tests/test_rigid_body.py`. *(2026-12-10: `test_a_shared_turn_*` and `test_a_fit_refuses_a_shared_turn_before_writing_anything`; item 4's test is kept as it was.)*
+- [ ] Item 4's stop reason: a profile point that hits `RIGID_BODY_PARTIAL_TURN` quotes the refusal's remedies (free all three, hold all three, tie to one axis), which a profile's caller cannot act on. Weigh a one-line reason naming the pinned direction instead. It is reader output, so it takes the blind check. From the 2026-12-10 decision check.
+- [x] Skill: a row for any new refusal in the diagnostics reference, or "none" if the code stays `RIGID_BODY_PARTIAL_TURN`. *(2026-12-10: `RIGID_BODY_SHARED_TURN`'s row in `references/abstention.md`.)*
 
 ## Acceptance
 
@@ -78,6 +102,66 @@ solve at the committed values. Items 2 and 3 need it before anything changes.
 - Issue #1390; WP-1805, WP-1811, WP-2060; PR #1388.
 
 ## Handover log
+
+- **2026-12-10** — Two rigid bodies can no longer share a turn in a form
+  that makes their esds wrong. Before, tying one body's rotation to another's
+  at a scale, with a sign, or to part of a three-direction turn ran, and the
+  rotation esds came back 1.5 % to 13 % off after a 10° stage turn. That is
+  above the 1.3 % to which an esd is itself known. Such a stage now refuses
+  at its start, as a turn free in two directions of three already does, and
+  names the calls that fix it. The two shared turns that stay exact still run.
+  The late-hold problem (item 3) closes with it, and the profile question
+  (item 4) is settled as it stands. PR #2168.
+
+  *Done.* `ParameterTable._refuse_shared_turns`, called at the end of
+  `refuse_partial_turns`, so both runners (`Refinement._run_stage`,
+  `JointRefinement`) reach it. Bodies whose rotation rows of C share a free
+  column form a group. A group passes when every body has rank 1 (a turn
+  about one axis, composing by addition, chart the identity), or when every
+  body is a three-direction body off a special position with identical rows
+  (each block J_l(ω)⁻¹). Anything else raises `RIGID_BODY_SHARED_TURN`
+  naming the bodies, the shared columns, the `untie` call on the tied paths
+  and the two `tie_equal` remedies. Item 3: both kept shapes survive the
+  support hold, since it holds a column only when nothing it moves is seen;
+  in the identical-rows shape every column moves every body, so all three go
+  or none does. `test_a_shared_turn_a_late_hold_could_split_is_refused_at_stage_start`
+  pins that reach. Review fix: `RIGID_BODY_UNSUPPORTED`'s advice named
+  `<body>.rotation.*`, which holds none of a shared turn's columns owned by
+  another body; it now lists every free column reaching the turn. Theory
+  page, joint reference, skill row (`references/abstention.md`), release
+  note `2168.code-to-check.md`.
+
+  *Measured.* The table in Context (scratch script, `[dev]` venv,
+  darwin/arm64). The error grows linearly with the stage's turn (2·I: 1.5 %,
+  0.46 %, 0.15 % from 10°, 3°, 1°). Fast selection on the final tree
+  (`[dev]`, darwin/arm64, main unmoved since the branch): 17602 passed, 497
+  skipped, 31 xfailed in 12 min 43 s. The branch adds 8 cases in 5 tests,
+  all passing, 3.1 s together in one run here, the slowest 1.6 s, so none
+  joins the slow tail. `tests/test_rigid_body.py` alone: 76 passed.
+  `tests.reader_output`: unchanged (exit 0); the new text is a refusal and an
+  advice line, which the standard fit never prints.
+
+  *Settled* (blind `decision-check`, which agreed on calls 1-3 and 5 and
+  revised 4). (1) Refuse the inexact shapes, rather than approximate, report
+  or leave them: Rule 4, and `RIGID_BODY_PARTIAL_TURN`'s convention (Rule 5).
+  (2) Keep the two exact shapes reached by `tie_equal`; refuse a
+  proper-rotation map, which is exact but needs a rounding bound on the tie's
+  coefficients that nothing supplies (a lean, on Rule 5 *Direction*).
+  (3) No second check after the holds: the kept shapes are hold-stable.
+  (4) The refusal's text names runnable calls on the real paths and says the
+  tie stops holding (the checker's revision, adopted). (5) Item 4 stays as it
+  is: exempting a profile refit would amend the maintainer's answer (c) on
+  #801, and a chart-free profile is built for no case.
+
+  *Gotchas.* `tie_equal` refuses a path that already follows another, so
+  every remedy starts with `untie`. `untie` returns the paths refinable, not
+  held, so the plan's globs free them again. #1390 stays open: its item 1
+  is WP-1811's series carry.
+
+  *Generality.* Not dispatched: no `_audit.py` change, and a refusal of what
+  the arithmetic cannot do is tier 1 with no threshold.
+
+  Next: the wording task on a profile's stop reason, or nothing; it is P4.
 
 - **2026-12-06** — Item 1, the series carry, folded into WP-1811 as a task,
   with its mechanism in 1811's `### Inherited`: the carry is 1811's seam and

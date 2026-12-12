@@ -44,6 +44,7 @@ from ._nearmiss import check_choice
 from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
 from .history.tree import RefinementTree
+from .io.formats.base import ScanNotChosen
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
@@ -206,7 +207,7 @@ class Project:
                 tuple(r) for r in excluded_regions
                 if tuple(r) not in data.excluded_regions]
 
-        plan_spec = _as_plan_spec(plan, mode)
+        plan_spec = _as_plan_spec(plan, mode, instrument.geometry.kind)
         doc = ProjectDoc(
             package_version=_VERSION,
             created_utc=_utcnow(),
@@ -296,6 +297,7 @@ class Project:
         notes: list[Diagnostic] = []
         options = _reader_options(ref_doc)
         chosen_bank: str | None = None
+        chosen_scan: str | None = None
         if ref_doc.reader == "gsas" and "bank" not in options:
             # A project written before read_gsas refused a multi-bank file
             # recorded no bank, and that reader answered with the first one.
@@ -303,7 +305,16 @@ class Project:
             first = _first_bank_number(pattern_path)
             if first is not None:
                 chosen_bank = options["bank"] = str(first)
-        data = read_pattern(pattern_path, diagnostics=notes, **options)
+        try:
+            data = read_pattern(pattern_path, diagnostics=notes, **options)
+        except ScanNotChosen:
+            # A project written before the readers refused a multi-scan file
+            # with no ``scan=`` (WP-2006, § Rulings 23) recorded no scan, and
+            # the reader answered with scan 0.  The recorded fingerprint
+            # vouches for the choice below, as it does for the bank above.
+            notes = []
+            chosen_scan = options["scan"] = "0"
+            data = read_pattern(pattern_path, diagnostics=notes, **options)
         # ``Project.create`` refuses a TOF pattern, so a project on disk should
         # never point at one — but the file it points at is on disk beside it
         # and the document is editable, so the reopen asks again rather than
@@ -325,6 +336,8 @@ class Project:
             # ``_data_ref`` does at create.  From then on the bank is asked
             # for by its number, never found by its place in the file.
             ref_doc.options["bank"] = chosen_bank
+        if chosen_scan is not None:
+            ref_doc.options["scan"] = chosen_scan
         data.excluded_regions = [tuple(r) for r in doc.excluded_regions]
 
         history_path = root / doc.history_file
@@ -496,10 +509,10 @@ def fitted_mask(data: PatternData,
     return np.asarray(mask, dtype=bool)
 
 
-def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
+def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
-    A preset name is expanded through ``mode``, by ``resolve_plan``: a project
+    A preset name is expanded through ``mode`` and the instrument's ``geometry`` kind, by ``resolve_plan`` (WP-2015): a project
     records the plan that will run, verbatim (``PlanSpec.preset_name``), so
     ``"mccusker_default"`` in a Le Bail project is ``profile_only``'s stages,
     as ``Refinement.fit`` and the GUI's preset route read it (WP-2102).
@@ -508,7 +521,7 @@ def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
         return plan
     from .strategy.staged import resolve_plan
 
-    return PlanSpec.from_plan(resolve_plan(plan, mode))
+    return PlanSpec.from_plan(resolve_plan(plan, mode, geometry))
 
 
 def _data_ref(path: Path, data: PatternData, reader: str,

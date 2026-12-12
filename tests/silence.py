@@ -784,6 +784,61 @@ def _unrecovered_silent() -> list:
             + _unrecovered("max_iter"))
 
 
+def _onset_fires() -> list:
+    """Verdicts that switch more than once: no single onset to quote."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _INTERLEAVED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_INTERLEAVED))
+
+
+def _onset_silent() -> list:
+    """One clean 60 → 75 bracket, a moment supported everywhere, and that
+    bracket beside a backward chain that gave no verdict: the bracket is
+    ``info``, never the warning, and a check that could not run is not a
+    reason to withhold it (#1411 item 8)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_BRACKETED))
+            + _moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _fold_rows(_verdicts(_BRACKETED), _quiet(None)))
+
+
+def _unchecked_fires() -> list:
+    """A clean forward bracket and a backward chain whose every fit diverged."""
+    from tests.test_magnetic_series import _BRACKETED, _fold_rows, _quiet, _verdicts
+
+    return _fold_rows(_verdicts(_BRACKETED), _quiet(None))
+
+
+def _unchecked_silent() -> list:
+    """The same bracket against a backward chain that agrees, and against one
+    that disagrees: both chains judged, so the comparison ran."""
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _verdicts
+
+    return (_fold_rows(_verdicts(_BRACKETED), _verdicts(_BRACKETED))
+            + _fold_rows(_verdicts(_BRACKETED), _verdicts(_EVERYWHERE)))
+
+
+def _hold_fires() -> list:
+    """Two of five patterns unsupported."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_BRACKETED))
+
+
+def _hold_silent() -> list:
+    """A moment supported everywhere, and a series whose every fit diverged:
+    a pattern that gives no verdict is no held moment (#1411 item 1)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _EVERYWHERE, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _moment_diagnostics(_quiet(None)))
+
+
 def _short_series(*, cancel_after_first: bool) -> list:
     """Two cheap patterns of ``tests/test_sequential.py``'s ramp, the chain
     cancelled once the first pattern's fit ends where ``cancel_after_first``,
@@ -1162,6 +1217,44 @@ def _sigma_nonpositive_silent() -> list:
                          nonpositive_sigma="poisson"))
 
 
+# ------------------------------------------------------- the unstated geometry
+
+
+def _geometry_diagnostics(*kinds: str) -> list:
+    """``refine._geometry_unstated_diagnostics`` on the suite's LaB6 compiled
+    under each geometry kind, never fitted: the code reads the compiled kind
+    alone."""
+    from rietx.model.forward import compile_model
+    from rietx.refine import _geometry_unstated_diagnostics
+    from rietx.schemas.instrument import Instrument
+    from tests.test_data_support import _lab6, _sampled
+
+    structure, _ = _lab6()
+    data = _sampled(0.005, 2.5e-4)
+    out: list = []
+    for kind in kinds:
+        instrument = {
+            "unstated": lambda: Instrument(source=Instrument.bragg_brentano().source),
+            "bragg_brentano": Instrument.bragg_brentano,
+            "debye_scherrer": lambda: Instrument.debye_scherrer(wavelength=0.4139),
+            "flat_plate_transmission": Instrument.flat_plate_transmission,
+        }[kind]()
+        model = compile_model(structure, instrument, data, mode="rietveld")
+        out += _geometry_unstated_diagnostics(model)
+    return out
+
+
+def _geometry_unstated_fires() -> list:
+    """A hand-built instrument, which states no geometry (WP-2015)."""
+    return _geometry_diagnostics("unstated")
+
+
+def _geometry_unstated_silent() -> list:
+    """Each of the three presets, every one of which states its geometry."""
+    return _geometry_diagnostics("bragg_brentano", "debye_scherrer",
+                                 "flat_plate_transmission")
+
+
 def _not_counts_xy(y: list[float]) -> list:
     """Twelve points of an ``.xy`` with no σ column whose intensities are ``y``, read."""
     from rietx.io.readers import read_pattern
@@ -1486,6 +1579,69 @@ def _strain_face(on_face: bool) -> list:
     return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
 
 
+# ------------------------------------------- WP-2006's tier-3 rows (Rulings 16-17)
+
+
+def _exp_flags(*, narrow: bool) -> list:
+    """``write_gsas_exp``'s diagnostics for the hexagonal fixture, with a cell
+    angle and one site's z held against the rest of their GSAS groups when
+    ``narrow``."""
+    import rietx as rx
+    from tests.test_projects_gsas import _hexagonal
+
+    structure = _hexagonal()
+    if narrow:
+        phase = structure.phases[0]
+        phase.cell.alpha.vary = False
+        phase.atoms[0].z.vary = False
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rx.write_gsas_exp(structure, pathlib.Path(tmp) / "out.EXP", diagnostics=found)
+    return found
+
+
+def _rows_dropped_fires() -> list:
+    """A numeric header row (the detector table's values) above the data."""
+    from tests.test_readers_robust import _HEADER_ROW_XY
+
+    return _read_text_pattern("header_row.xy", _HEADER_ROW_XY)
+
+
+def _rows_dropped_silent() -> list:
+    """The same file without that row: its text header lines are no data row."""
+    from tests.test_readers_robust import _HEADER_ROW_XY
+
+    text = _HEADER_ROW_XY.replace("  0    1    0    1    5.0   50.0\n", "")
+    return _read_text_pattern("header_row.xy", text)
+
+
+def _recipe_hump(sigma_centideg: float | None) -> list:
+    """The LaB6 recipe's diagnostics, its background peak's Gaussian σ set to
+    ``sigma_centideg`` (``None`` leaves the committed 1000, a 23.5° FWHM on a
+    14° range)."""
+    import copy
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if sigma_centideg is not None:
+        doc = copy.deepcopy(doc)
+        doc["payload"]["background"]["single_peaks"]["pv_gaussian_sigma"][0][0] = (
+            sigma_centideg)
+    return list(read_recipe(doc).diagnostics)
+
+
+def _hump_silent() -> list:
+    """The same peak at σ = 100 centideg, a 2.35° FWHM inside the range, and the
+    DRX_33 recipe, which declares no peak."""
+    from rietx.io.recipe import read_recipe
+
+    drx = ROOT / "tests" / "data" / "powderline" / "example_DRX_33" / "input.json"
+    return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1506,6 +1662,9 @@ SILENCE: dict[str, Pair] = {
     "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED": Pair(
         _rhombohedral_axes_fires, _rhombohedral_axes_silent,
         "tests/test_projects_fullprof.py"),
+    "GEOMETRY_UNSTATED": Pair(
+        _geometry_unstated_fires, _geometry_unstated_silent,
+        "tests/test_geometry_unstated.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
     "GSAS2_INSTPRM_GEOMETRY_ASSUMED": Pair(
@@ -1569,6 +1728,12 @@ SILENCE: dict[str, Pair] = {
         _dofs_renumbered_fires, _dofs_renumbered_silent, "tests/test_site_twins_merged.py"),
     "SEQUENTIAL_CANCELLED": Pair(
         _cancelled_fires, _cancelled_silent, "tests/test_sequential.py"),
+    "SEQUENTIAL_MOMENT_HOLD": Pair(
+        _hold_fires, _hold_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNCHECKED": Pair(
+        _unchecked_fires, _unchecked_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": Pair(
+        _onset_fires, _onset_silent, "tests/test_magnetic_series.py"),
     "SEQUENTIAL_PATH_CHECK_NOT_RUN": Pair(
         _path_not_run_fires, _path_not_run_silent,
         "tests/test_sequential.py, tests/test_series_error_policy.py"),
@@ -1608,6 +1773,16 @@ SILENCE: dict[str, Pair] = {
     "STEPHENS_ESD_UNAVAILABLE": Pair(
         functools.partial(_strain_face, True), functools.partial(_strain_face, False),
         "tests/test_stephens.py"),
+    "GSAS_EXP_REFINE_FLAG_MERGED": Pair(
+        functools.partial(_exp_flags, narrow=True),
+        functools.partial(_exp_flags, narrow=False),
+        "tests/test_projects_gsas.py::test_a_flag_that_is_narrower_than_the_model_merges_and_says_so"),
+    "PATTERN_ROWS_DROPPED": Pair(
+        _rows_dropped_fires, _rows_dropped_silent,
+        "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),
+    "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
+        functools.partial(_recipe_hump, None), _hump_silent,
+        "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),
     "TOPAS_TOF_FLAG_HELD": Pair(
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),

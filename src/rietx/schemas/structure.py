@@ -33,8 +33,9 @@ from .common import (
     Parameter,
     _InheritsDeclaredDefaults,
     reading_stored_document,
+    validating_edit_candidate,
 )
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 
 def _declared_extinction() -> Parameter:
@@ -1683,6 +1684,32 @@ def repeated_labels(labels) -> list[str]:
     return sorted(twice)
 
 
+#: The characters an atom label may not hold, since a label is a dot-path
+#: segment: ``.`` splits a path, and fnmatch reads ``*``, ``?``, ``[`` and
+#: ``]`` as a pattern (WP-2140; root CLAUDE.md, no brackets in paths).
+LABEL_FORBIDDEN_CHARACTERS = ".*?[]"
+
+_DIGITS_ONLY = re.compile(r"\d+")
+
+
+def label_segment_fault(label: str) -> str | None:
+    """Why ``label`` cannot be a dot-path segment, or ``None`` when it can (WP-2140).
+
+    A segment may not be empty, hold one of :data:`LABEL_FORBIDDEN_CHARACTERS`,
+    or be digits only, since ``phases.0.atoms.3`` names an atom by its index
+    and a label ``3`` would read as one.  Yue's ruling of 2026-12-02 puts
+    every atom reference on its label, so a label must be one segment.
+    """
+    if not label:
+        return "is empty"
+    bad = sorted({c for c in label if c in LABEL_FORBIDDEN_CHARACTERS})
+    if bad:
+        return f"holds {' '.join(repr(c) for c in bad)}"
+    if _DIGITS_ONLY.fullmatch(label):
+        return "is digits only, which reads as an atom index"
+    return None
+
+
 class Phase(_InheritsDeclaredDefaults):
     """A crystalline phase: symmetry, cell, atoms, scale, sample broadening."""
 
@@ -1926,10 +1953,15 @@ class Phase(_InheritsDeclaredDefaults):
     # stage the caller writes (no preset's glob reaches the path).  Empty is
     # exactly off: a phase declaring none builds the model it always built.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    # Tables of one variable the phase's peak equations call by name
+    # (WP-2155), as in ``G(two_theta)``; fixed data, never a parameter.
+    # Empty is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_phase(self) -> "Phase":
         check_level(self.peak_equations, "phase", type(self).model_fields)
+        check_tables(self.peak_equations, self.tables, "phase")
         return self
 
     @model_validator(mode="after")
@@ -1980,7 +2012,9 @@ class Phase(_InheritsDeclaredDefaults):
         A rigid body, a series trajectory and the matching that carries holds,
         ties and restraints through an edit (``twins.atom_moves``) each find an
         atom by its label.  A label used twice names two atoms with one key,
-        and each lookup then picks one of them without saying which.  A stored
+        and each lookup then picks one of them without saying which.  A label
+        that cannot be a path segment is refused too
+        (:func:`label_segment_fault`; Yue's ruling, 2026-12-02).  A stored
         document opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`),
         since a history written before this rule may hold one;
         ``RefinementTree.load`` says so as ``HISTORY_ATOM_REFERENCES_KEPT``.
@@ -1990,6 +2024,12 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     def _refuse_repeated_labels(self) -> None:
+        """Refuse a label used twice, or one that cannot be a path segment.
+
+        The second rule (:func:`label_segment_fault`) is the first's sibling:
+        a reference names an atom by its label, so the label must be a key a
+        dot-path and a plan glob can spell (WP-2140).
+        """
         twice = repeated_labels(a.label for a in self.atoms)
         if twice:
             raise ValueError(
@@ -1997,6 +2037,14 @@ class Phase(_InheritsDeclaredDefaults):
                 "once. Restraints, rigid bodies, a series and an edit find an "
                 "atom by its label, so give every atom of a phase its own label "
                 "(for example O1 and O2)")
+        faults = [f"{a.label!r} {fault}" for a in self.atoms
+                  if (fault := label_segment_fault(a.label)) is not None]
+        if faults:
+            raise ValueError(
+                f"phase {self.name!r}: the atom label {'; '.join(faults)}. An "
+                "atom label is a segment of a parameter path, so it may not be "
+                "empty, hold '.', '*', '?', '[' or ']', or be digits only; "
+                "rename the atom (for example O1, O1a or O1_2)")
 
     @model_validator(mode="after")
     def _bodies_name_their_atoms(self) -> "Phase":
@@ -2359,7 +2407,7 @@ class Phase(_InheritsDeclaredDefaults):
 
     @model_validator(mode="after")
     def _valid_restraints(self, info: ValidationInfo) -> "Phase":
-        if not reading_stored_document(info):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
             self._check_restraint_indices()
         return self
 
@@ -2446,7 +2494,7 @@ class Structure(Base):
 
     @model_validator(mode="after")
     def _value_restraints_valid(self, info: ValidationInfo) -> "Structure":
-        if not reading_stored_document(info):
+        if not (reading_stored_document(info) or validating_edit_candidate(info)):
             self._value_restraints_name_atoms_it_has()
         return self
 
