@@ -99,7 +99,7 @@ does not warn. A default-plan fit emits no new warning.
     tree: vitest 1190 of 1190 in 77 files; svelte-check 520 files, 0 errors; ruff and
     `ruff format --check` clean; Vale 0 errors; `skill_caps`, `skill_surface`,
     `audit_delta`, `code_references --delta`, `rulebook_limits` and `reader_output --cap`
-    all exit 0. FASTLINE
+    all exit 0. The fast python suite and the browser files were not run on this tree: the run was paused.
 
   *Next:* Yue answers the review page's question. If B, add `warning` to
   `next/console.ts:LINE_KINDS`, draw it in `next/Console.svelte` and rebuild the dist. Then
