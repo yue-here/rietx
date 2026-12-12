@@ -1331,18 +1331,43 @@ def test_a_fit_refuses_a_shared_turn_before_writing_anything():
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():
     """``profile_interval`` pins one DOF and refits the rest as stages, so on a
     three-direction body's rotation every refit is the refused shape.  Each
-    side then stops on ``"error"`` with the refusal as its point's reason,
-    rather than an interval read off refits the re-chart cannot follow
-    (WP-1805; whether a profile refit should be exempt is the open question
-    the PR names)."""
+    side then stops on ``"error"``, rather than an interval read off refits
+    the re-chart cannot follow (WP-1805; kept by WP-2114 under the
+    maintainer's answer (c) on #801).  The point's reason names the pinned
+    direction and none of the refusal's remedies, each of which undoes the
+    pin (WP-2114)."""
     pattern = synthesize(body_structure(Q_TRUE))
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
     ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", BODY_GLOBS)]))
     interval = ref.profile_interval(pattern, f"{ROT}.0", max_refits=2)
     assert interval.lower is None and interval.upper is None
     assert interval.lower_stop == interval.upper_stop == "error"
-    assert all(p.error.startswith("RIGID_BODY_PARTIAL_TURN: rigid body 'c6br'")
+    assert all(p.error == (f"RIGID_BODY_PARTIAL_TURN: pinning {ROT}.0 leaves rigid "
+                           "body 'c6br' free to turn in 2 of its 3 directions, which "
+                           "every refit refuses, so this direction has no profile "
+                           "interval")
                for p in interval.points)
+
+
+def test_a_pinned_turn_direction_names_every_body_it_splits():
+    """``_pinned_turn`` (WP-2114) speaks only where the pin splits a turn: a
+    shared equal turn names both bodies, and a turn tied to one axis, or a
+    pin off the turn, leaves every turn whole."""
+    from rietx.strategy.parameter_interval import _pinned_turn
+
+    build, tie = _shared_turn(np.eye(3))
+    table = ParameterTable(build(None), INS)
+    table.set_vary(ORIGIN_GLOBS, True)
+    tie(table)
+    reason = _pinned_turn(table, f"{ROT}.0", ())
+    assert ("rigid body 'A' free to turn in 2 of its 3 directions and rigid body 'B' "
+            "free to turn in 2 of its 3") in reason
+    assert _pinned_turn(table, "phases.0.rigid_bodies.0.origin.dof.0", ()) is None
+    one_axis = ParameterTable(body_structure(Q_TRUE), INS)
+    one_axis.set_vary(BODY_GLOBS, True)
+    for k in (1, 2):
+        one_axis.set_tie(f"{ROT}.{k}", AffineTie(terms=((f"{ROT}.0", 1.0),)))
+    assert _pinned_turn(one_axis, f"{ROT}.0", ()) is None
 
 
 def test_unsupported_advice_never_names_the_refused_hold():
