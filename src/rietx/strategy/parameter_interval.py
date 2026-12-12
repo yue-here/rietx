@@ -346,7 +346,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             except Exception as exc:  # an unmeasurable point ends the side
                 error = str(exc)
                 if split_turn is not None and error.startswith(
-                        "RIGID_BODY_PARTIAL_TURN"):
+                        "RIGID_BODY_PARTIAL_TURN:"):
                     error = split_turn
                 break
             chi2 = data_chi2(r.statistics)
