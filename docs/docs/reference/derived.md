@@ -232,6 +232,7 @@ Measured over the last tenth of the range (`docs/wp/2368-probe/field_check.py`),
 | three real overlapped patterns | 4.5 to 19 % | 18 to 65 % |
 
 A large reading says the curve is not fixed by the data, and the high-angle intensities with it.
+On a P-spline background the reading leaves the smoothness penalty out, so it is larger than the spread of a refit, which keeps the penalty.
 No threshold separates a healthy reading from a fallen one, so the field carries no verdict and the printed result does not mention it.
 
 A small reading does not say that the curve is right.

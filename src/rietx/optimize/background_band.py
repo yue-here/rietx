@@ -25,9 +25,11 @@ penalty rows (Eilers & Marx, 1996, *Stat. Sci.* **11**, 89) and the Pawley
 restraint rows among them: the GUI's band, unchanged since WP-2129.
 ``data_rows_only=True`` keeps the data rows alone. The penalty is a prior on
 smoothness and not a measurement, and kept it hides a fallen P-spline: 3.6 %
-on a curve 85 % low (WP-2368 § Part A). The data-only number says how far the
-curve would move over a refit to fresh counting noise. That is its precision,
-and **it is not a check that the curve is right**: a background the data fix
+on a curve 85 % low (WP-2368 § Part A). The data-only number is the spread the
+data allow the curve without that prior. For an unpenalised background it is
+how far the curve would move over a refit to fresh counting noise; for a
+P-spline it is larger than a refit's spread, since the refit keeps the prior.
+**It is not a check that the curve is right**: a background the data fix
 in the wrong place reads small (GSAS-II's PbSO₄ X-ray tutorial pattern, 17 %
 low at an esd of 1.6-7 %), and so does one too stiff to follow the data.
 

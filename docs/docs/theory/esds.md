@@ -235,9 +235,11 @@ Pawley restraint rows. The penalty is a prior, and kept it makes a fallen
 P-spline read as confident: on a simulated crowded pattern whose P-spline ended
 85 % below the truth, the esd with the penalty kept was 3.6 % of the background.
 
-The number is a precision. It says how far the curve would move over a refit
-to fresh counting noise, and it is large where peak tails can stand in for the
-background. It does not say that the curve is right, and two failures pass it.
+The number is a precision: the spread the data allow the curve without the
+smoothness prior. For a Chebyshev background it is how far the curve would
+move over a refit to fresh counting noise. For a P-spline it is larger than a
+refit's spread, since a refit keeps the prior. It is large where peak tails can
+stand in for the background. It does not say that the curve is right, and two failures pass it.
 A background the data fix in the wrong place reads small: on GSAS-II's PbSO₄
 lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one
 two Rietveld codes agree on, at an esd of 4.5-18 % of the observed intensity,
