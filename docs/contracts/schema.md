@@ -947,6 +947,13 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-2075): ``RefinementResult.fit_range``, the file's range,
+the limits and excluded regions asked for and applied, and what lies past
+each cut (:class:`~rietx.schemas.results.FitRange`).  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule, and left ``None`` by a time-of-flight
+bank's fit (its cuts are in microseconds, the record in 2θ degrees); an older
+build refuses a result carrying the key.
+
 Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
 default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
 document that omits the key (or the whole geometry) reads at the old
