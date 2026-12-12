@@ -4,7 +4,7 @@ Reference pages list names you look up: the API, the parameters, the plans, the 
 
 Most of them are built from the code that owns their facts, so they match the version this manual was built from.
 
-- [API: everyday calls](api.md), [API: techniques](api-techniques.md) and [API: everything else](api-types.md) give each exported name with its signature or fields.
+- [API: everyday calls](api.md), [API: results and series](api-results.md) and [API: indexing and export](api-indexing-export.md) give the everyday calls with their signatures, fields and Parameters; [API: techniques](api-techniques.md) and [API: everything else](api-types.md) give every other exported name with its signature or fields.
 - [The command line](cli.md) gives each `rietx` subcommand with its options, its output and its routes.
 - [Patterns and structures](data.md) gives the fields of `PatternData`, `Structure`, `Phase`, `Cell`, `Atom` and `Parameter`.
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
@@ -56,6 +56,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 :hidden:
 
 api
+api-results
+api-indexing-export
 api-techniques
 api-types
 cli
