@@ -2475,7 +2475,7 @@ class Structure(Base):
                                   nuclear_group=nuclear_group,
                                   diagnostics=diagnostics)
 
-    def to_cif(self, path: str | os.PathLike[str]) -> None:
+    def to_cif(self, path: str | os.PathLike[str], *, verify: bool = True) -> None:
         """Write each phase as a CIF block: the crystal, and nothing about the specimen.
 
         Cell, positions, occupancies, displacement parameters, and for a magnetic
@@ -2483,10 +2483,14 @@ class Structure(Base):
         sample-broadening, extinction and preferred-orientation fields
         (``lor_size``, ``magnetic_lor_strain``, ``extinction`` …) are not CIF
         items and are not written, so ``from_cif`` returns them at their defaults.
+
+        A magnetic phase whose intensities disagree with its own P 1 list
+        (``MAGNETIC_P1_MISMATCH``) is refused before anything is written;
+        ``verify=False`` writes it anyway (#758, WP-1918).
         """
         from ..crystallography.cif import structure_to_cif
 
-        structure_to_cif(self, path)
+        structure_to_cif(self, path, verify=verify)
 
 
 def lebail_scaffold(space_group: str, cell: Sequence[float], *,

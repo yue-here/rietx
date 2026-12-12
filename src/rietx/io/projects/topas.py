@@ -5489,13 +5489,25 @@ def _moment_tail(moment, cell, allowed=(True, True, True)) -> str:
 def write_topas_inp(structure: Structure, path: str | Path, *,
                     diagnostics: list[Diagnostic] | None = None,
                     p1_expand: bool | Literal["auto"] = False, free=None, scale=None,
-                    instrument=None, pattern=None) -> None:
+                    instrument=None, pattern=None, verify: bool = True) -> None:
     """Write. See
     :func:`from_structure` for exactly what carries and what does not, and
     for ``p1_expand``, ``free``, ``scale``, ``instrument`` and ``pattern``.
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
-    intensity and the σ rietx fits with), which the ``xdd`` line names."""
+    intensity and the σ rietx fits with), which the ``xdd`` line names.
+
+    Every phase carrying moments goes through
+    :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`
+    first, and one it finds in error (``MAGNETIC_P1_MISMATCH``) is refused
+    before anything is written (#758, WP-1918); ``verify=False`` skips it."""
+    from ...crystallography.magnetic.validate import check_verify, refuse_if_invalid
     from ...schemas.pattern import require_two_theta
+
+    check_verify(verify)
+    if verify:
+        for phase in structure.phases:
+            refuse_if_invalid(phase, "write_topas_inp",
+                              "Pass verify=False to write it anyway.")
 
     if instrument is not None or pattern is not None:
         require_two_theta(pattern, "write_topas_inp()", instrument=instrument)

@@ -442,11 +442,12 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 - [x] I-a: the supercell refusal names its case; reads unchanged (2026-12-08;
       no "one moment per orbit" / "several" split, ruled by Mike 2026-12-08)
 - [ ] I-b: the parent record, read from `_parent_*`; `SCHEMA_VERSION` bump
-- [ ] V-a: `validate_magnetic_phase` with `MAGNETIC_P1_MISMATCH`, at read and
-      before `write_magnetic_block` and `write_topas_inp`
+- [x] V-a: `validate_magnetic_phase` with `MAGNETIC_P1_MISMATCH`, at read and
+      before `write_magnetic_block` and `write_topas_inp` (PR #2103)
 - [ ] I-c: a rational k ≠ 0 file read under tiers 2/3,
       `CIF_MAGNETIC_SUPERCELL_READ`
-- [ ] V-b: the check at `Refinement.__init__`; `net_moment_per_cell` and
+- [ ] V-b: ~~the check at `Refinement.__init__`~~ (landed with V-a, PR #2103,
+      2026-12-08); `net_moment_per_cell` and
       `ferromagnetic_component_allowed` on `FitReport.magnetic`
 - [ ] I-d: untabulated orientation, read in the file's axes through
       `Phase.parent_cell`, after PR #1108 merges. To build: read
@@ -543,6 +544,56 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   *Measured:* `tests/test_magcif.py` passes (Mac arm64, Python 3.12, `.venv-test`); the fast
   suite on the workstation is in the PR body.
   Next: I-b (the parent record, its own PR); then I-c once V-a and I-b are on main.
+
+- **2026-12-08** (V-a, PR #2103) — `validate_magnetic_phase` in
+  `crystallography/magnetic/validate.py`. `MAGNETIC_P1_MISMATCH` (error) compares the forward
+  model's per-line m⟨|F_N|²⟩ and m·p²⟨|F_⊥|²⟩ to d = 1 Å against `restate_phase_in_p1`, both
+  after snapping sites. `MAGNETIC_SITES_OVERLAP` (warning) is the 0.3 Å test. Three constants are
+  chosen this day, each tagged in the module: `P1_CHECK_DMIN` = 1 Å (#758's bound; the fcc type-I
+  reproducer's first dropped line is at 1.97 Å, so the reach is not free), `P1_CHECK_REL_TOL` =
+  1e-8 (#758's; four decades above the measured roundoff, five below the smallest fault) and the
+  0.3 Å overlap distance (the 2026-10-06 sweep's closest legitimate pair was 0.20 Å apart).
+  *Where it runs.* The reader runs it into `diagnostics=` only and does not raise, because raising
+  would make `restate_in_p1()` of the read phase unreachable. `Refinement.__init__` refuses the
+  error with no opt-out, through `_judge_magnetic_groups`, so joint and sequential fits too: V-b's
+  check, pulled forward. `write_magnetic_block` (so `Structure.to_cif`) and `write_topas_inp`
+  refuse it, with `verify=False` on both writers.
+  *Ruled by Mike, 2026-12-08:* (1) the overlap warning stays in the validator (it meets the
+  silence test, fires at most once a phase, and fired on 0 of 1122 MAGNDATA files); (2)
+  `Structure.to_cif` takes `verify=`; (3) the read does not raise and the fit refuses. This WP's
+  2026-11-02 wording ("`verify=True` is the default" at read and at `__init__`) was settled
+  2026-11-01 by a Claude session, not ruled by the maintainer; ruled by Mike 2026-12-08 in (3),
+  which replaces it: no keyword on either.
+  *MAGNDATA sweep* (2447 files of the 2026-09-15 snapshot, our workstation, head `f20ed17f2`;
+  counts only): 1122 read; 0 fire as shipped; the pre-#763 rule, planted, fires on exactly the
+  2026-10-06 sweep's 20 M1 entries. Cost on a read phase: median 0.038 s (2.7× a bare read), at
+  most 1.06 s.
+  *Next:* V-b is the two `FitReport.magnetic` fields; I-a, I-b; V-c's oracle and slow mirror.
+- **2026-12-10** (V-a round 1, PR #2103; Yue's review of 2026-12-10). *Ruled by Mike,
+  2026-12-10:* (1) the `Refinement` refusal names one action, the suggestion's: do not fit,
+  compare `restate_in_p1()` by hand, open an issue. "Fit its P 1 restatement … instead" is gone,
+  since the restatement holds every parameter. The writers keep `verify=False`. (2)
+  `P1_CHECK_DMIN` stays 1.0 Å and `invariant` at read, write and construction, its evidence scoped
+  to the M1 class (2 synthetic cases, 20 planted sweep files, worst gap at 1.61 Å or above). A fit
+  whose data reach below 1.0 Å checks once more at its first `fit`/`run_stage` with those data
+  (series and joint: their `fit`), down to max(`P1_CHECK_DMIN_CAP` = 0.5 Å, the data's lowest
+  d), cached per object and d range, never on `branch`, `_trial` or a series' carried patterns.
+  The data's lowest d is read off the fitted channels (`project.fitted_mask`: limits and
+  excluded regions), on both axes. Data below the cap give `MAGNETIC_P1_CHECK_CAPPED`
+  (warning); `magnetic_check_to_data_dmin=True` on the three constructors checks to the data's
+  lowest d. The cap's row is tier 3, approved by Mike (below). The validator's wavelength is now min(1 Å, d) with the low end at
+  d ≈ 57 Å, so it works below 0.5 Å.
+  *Cost, measured* (`validate_magnetic_phase` on the sweep's slowest file, MAGNDATA 0.60, 21
+  sites and 666 atoms in P 1; darwin/arm64, Python 3.12, `[dev]`, load 4-8): 0.83 s at 1.0 Å,
+  7.8 s at 0.5 Å, 197 s at 0.25 Å. One compile of every reflection held 5.8 GB at 0.5 Å and was
+  killed at 0.25 Å on a 32 GB machine, so the comparison now runs in d-shells of about
+  `_SHELL_TERMS` = 2e7 reflection × atom terms (`invariant`; the peak at 0.25 Å is 10.9 GB, and
+  1e8 terms gave 83 s at 16.1 GB). *Ruled by Mike, 2026-12-10, on that cost:* the cap is 0.5 Å,
+  not the 0.25 Å first ruled ("we can change it if we ever come across something"), and its row
+  is tier 3, his approval, since it is rietx's own cost number with no physics or publication
+  behind it; the verdicts were unchanged from 1.5 Å down to 0.25 Å on six phases.
+  Mechanical: the reader's no-check test spies on the validator, `_SAME_D` is tagged, and the
+  comparison-constants test holds the verdicts at the cap and at 0.25 Å.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1378 merged from outside
   as `917b74174`. It closes the four follow-ups the 2026-11-03 entry listed for the two k readers.

@@ -3026,9 +3026,111 @@ def _judge_magnetic_groups(structure: Structure) -> None:
 
     The one spelling of the check for the entry points in this module and its
     siblings (``multi``, ``sequential``); a phase with no magnetic group passes.
+
+    A phase carrying moments is then checked against its own P 1 list
+    (:func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`),
+    to d = ``P1_CHECK_DMIN``, and one in error (``MAGNETIC_P1_MISMATCH``)
+    refuses the fit: its ``predict()`` disagrees with the same structure stated
+    in P 1, so the fit would return a confident wrong answer (#758; WP-1918,
+    settled 2026-11-01, ruled by Mike 2026-12-08).  The refusal names one
+    action, the suggestion's: do not fit, compare with ``restate_in_p1()`` by
+    hand, and open an issue (ruled by Mike, 2026-12-10).  Fitting the P 1
+    restatement is no way on: it holds every parameter, so a moment freed on
+    the phase is free nowhere on its restatement.  There is no opt-out here,
+    unlike the writers': a written file is the phase's own numbers, but a fit
+    is the forward model's.  Lines below ``P1_CHECK_DMIN`` are checked at the
+    first fit whose data reach them (:func:`_judge_magnetic_reach`).
     """
+    from .crystallography.magnetic.validate import refuse_if_invalid
+
     for phase in structure.phases:
         check_group_is_structure_symmetry(phase)
+        refuse_if_invalid(phase, "Refinement")
+
+
+def _magnetic_statement(structures) -> list[Structure]:
+    """Copies of the caller's statements that carry a magnetic moment, the ones
+    :func:`_judge_magnetic_reach` checks further once data arrive; empty when
+    none does, so a structure with no moment costs nothing at the fit."""
+    out = []
+    for s in structures:
+        if any(ph.magnetic_symmetry is not None
+               and any(a.moment is not None for a in ph.atoms) for ph in s.phases):
+            out.append(s.model_copy(deep=True))
+    return out
+
+
+def _data_d_min(data: PatternData, instrument: Instrument,
+                two_theta_limits: tuple[float, float] | None = None) -> float:
+    """The lowest d, in Å, the channels a fit of ``data`` on ``instrument``
+    fits reach: the highest fitted 2θ at the shortest line, harmonics
+    included, or the shortest fitted flight time of a bank.  The fitted
+    channels are :func:`~rietx.project.fitted_mask`'s, the exclusions and
+    ``two_theta_limits`` applied, as ``compile_model`` applies them.
+    ``inf`` when no channel is fitted (the fit refuses that itself)."""
+    from .project import fitted_mask
+
+    x = data.x()[np.asarray(fitted_mask(data, two_theta_limits), dtype=bool)]
+    if x.size == 0:
+        return float("inf")
+    if data.axis == "tof":
+        ends = np.asarray(instrument.source.d_from_tof(np.array([x.min(), x.max()])),
+                          dtype=np.float64)
+        ends = ends[np.isfinite(ends) & (ends > 0.0)]
+        return float(ends.min()) if ends.size else float("inf")
+    tt_hi = min(float(x.max()), 180.0)
+    if tt_hi <= 0.0:
+        return float("inf")
+    lam = min(line.wavelength.value for line in instrument.source.lines)
+    return float(lam / (2.0 * np.sin(np.radians(tt_hi / 2.0))))
+
+
+def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
+                          to_data_dmin: bool, checked_to: float | None,
+                          what: str, override: str
+                          ) -> tuple[float | None, Diagnostic | None]:
+    """Check the caller's magnetic statements below ``P1_CHECK_DMIN``, once.
+
+    The check made at construction reaches ``P1_CHECK_DMIN`` (1 Å), because
+    construction has no data.  Data whose lowest d, ``d_min``, lies below it
+    are fitted on lines that check never compared, so the first fit with such
+    data compares the statements down to ``max(P1_CHECK_DMIN_CAP, d_min)``, or
+    down to ``d_min`` itself when the caller passed the override
+    (``to_data_dmin``), and refuses a phase in error as construction does
+    (ruled by Mike, 2026-12-10).  ``checked_to`` is how far an earlier
+    call already checked, so a later fit with the same or shallower data checks
+    nothing (once per object and d range, never per stage or iteration).
+
+    Returns the new ``checked_to`` and, where the data reach below what was
+    checked, a ``MAGNETIC_P1_CHECK_CAPPED`` warning naming the data's lowest d,
+    the d checked to and ``override``, the keyword that lifts the cap.
+    """
+    from .crystallography.magnetic import validate
+
+    if not statements or not d_min < validate.P1_CHECK_DMIN:
+        return checked_to, None
+    target = d_min if to_data_dmin else max(validate.P1_CHECK_DMIN_CAP, d_min)
+    if checked_to is None or target < checked_to:
+        for structure in statements:
+            for phase in structure.phases:
+                validate.refuse_if_invalid(phase, what, dmin=target)
+        checked_to = target
+    if not d_min < checked_to:
+        return checked_to, None
+    return checked_to, Diagnostic(
+        level="warning", code="MAGNETIC_P1_CHECK_CAPPED",
+        message=(
+            f"the data reach d = {d_min:.4g} Å, and the magnetic phase(s) were "
+            f"checked against their P 1 restatement down to d = {checked_to:g} Å "
+            f"only, the default cap on that check's cost (P1_CHECK_DMIN_CAP); "
+            f"the lines from {checked_to:g} Å down to {d_min:.4g} Å are fitted "
+            f"unchecked."),
+        where=["phases"],
+        suggestion=(
+            f"To check down to the data's lowest d, at a cost growing as 1/d³, "
+            f"build it with {override}; first confirm the data's d range is "
+            f"what the instrument measured."),
+        value=d_min)
 
 
 class Refinement:
@@ -3047,15 +3149,26 @@ class Refinement:
     statistics, no serialisation.  A ``history`` path that already holds a log
     raises ``FileExistsError`` here, because a log holds one tree (WP-2031);
     continue one with :meth:`from_node` on the loaded tree.
+
+    A magnetic phase is checked against its own P 1 list here, to d = 1 Å, and
+    refused if the two disagree (``MAGNETIC_P1_MISMATCH``).  The first
+    :meth:`fit` or :meth:`run_stage` whose data reach below 1 Å checks it once
+    more, down to the data's lowest d or 0.5 Å, whichever is larger, and data
+    below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+    ``magnetic_check_to_data_dmin=True`` checks down to the data's lowest d
+    instead, at a cost growing as 1/d³.
     """
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
-                 history: bool | str | Path | RefinementTree = True):
+                 history: bool | str | Path | RefinementTree = True,
+                 magnetic_check_to_data_dmin: bool = False):
         from .backend.api import check_backend
+        from .crystallography.magnetic.validate import check_verify
 
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
+        check_verify(magnetic_check_to_data_dmin, "magnetic_check_to_data_dmin")
         # No axis fence here.  It used to be one — the parameter table this
         # constructor builds reached for a wavelength a bank does not carry, so
         # a ``neutron_tof`` instrument had to be refused where it stood or the
@@ -3083,8 +3196,18 @@ class Refinement:
         # this a structure a fit already moved and run under
         # :func:`_refined_state`: refined state is never re-judged, only a
         # caller's statement is.
+        #: the caller's magnetic statement, checked below ``P1_CHECK_DMIN`` at
+        #: the first fit whose data reach there (:func:`_judge_magnetic_reach`);
+        #: empty for refined state, which is never re-judged
+        self._magnetic_statement: list[Structure] = []
+        self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
+        #: how far down in d that check has run, ``None`` until it has
+        self._magnetic_checked_to: float | None = None
+        #: its ``MAGNETIC_P1_CHECK_CAPPED`` warning, for the next result
+        self._reach_findings: list[Diagnostic] = []
         if _JUDGE_GROUPS.get():
             _judge_magnetic_groups(self.structure)
+            self._magnetic_statement = _magnetic_statement([self.structure])
         self.instrument = instrument.model_copy(deep=True)
         #: λ per line as *declared*, snapshotted once here at construction — the
         #: wavelengths on the instrument this ``Refinement`` was built with.
@@ -3568,6 +3691,26 @@ class Refinement:
                 f"{len(dropped)} constraint(s) named an atom this model no longer "
                 f"has and were dropped: {'; '.join(dropped)}.", UserWarning,
                 stacklevel=4)
+
+    def _check_magnetic_reach(self, data: PatternData,
+                              two_theta_limits: tuple[float, float] | None,
+                              where: str) -> None:
+        """:func:`_judge_magnetic_reach` on this object's statement and ``data``;
+        its warning waits in ``_reach_findings`` for the result."""
+        if not self._magnetic_statement:
+            return
+        require_matched_axis(data, where, instrument=self.instrument)
+        self._magnetic_checked_to, warning = _judge_magnetic_reach(
+            self._magnetic_statement,
+            _data_d_min(data, self.instrument, two_theta_limits),
+            to_data_dmin=self._magnetic_to_data_dmin,
+            checked_to=self._magnetic_checked_to, what="Refinement",
+            override="Refinement(..., magnetic_check_to_data_dmin=True)")
+        self._reach_findings = [] if warning is None else [warning]
+
+    def _drain_reach_findings(self) -> list[Diagnostic]:
+        out, self._reach_findings = self._reach_findings, []
+        return out
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The merges no result has reported yet; each is reported once."""
@@ -6793,6 +6936,8 @@ class Refinement:
         # its first pass, so a refusal there is not "before any work" (WP-2334)
         require_counts(data, "Refinement.fit()",
                        two_theta_limits=two_theta_limits)
+        # the caller's magnetic statement below 1 Å, before any work
+        self._check_magnetic_reach(data, two_theta_limits, "Refinement.fit()")
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -7215,7 +7360,7 @@ class Refinement:
             declared_wavelengths = list(self._declared_wavelengths)
 
             diagnostics: list[Diagnostic] = (
-                self._drain_twin_findings()
+                self._drain_twin_findings() + self._drain_reach_findings()
                 + _symmetry_silence_diagnostics(self.structure, mode)
                 + _dispersion_diagnostics(self.structure, self.instrument)
                 + _resonant_absorber_diagnostics(self.structure,
@@ -7894,6 +8039,7 @@ class Refinement:
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
         require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
+        self._check_magnetic_reach(data, ttl, "Refinement.run_stage()")
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -7952,7 +8098,7 @@ class Refinement:
                     # way out — or was cancelled, which reaches here with no
                     # ``fit_end`` to say so — recorded itself ``done``.
                     stream.close()  # we created it from a path/callable
-            diagnostics = (self._drain_twin_findings() + order
+            diagnostics = (self._drain_twin_findings() + self._drain_reach_findings() + order
                            + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
@@ -15202,7 +15348,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
-           label: str | None = None, refit: str = "single") -> RefinementResult:
+           label: str | None = None, refit: str = "single",
+           magnetic_check_to_data_dmin: bool = False) -> RefinementResult:
     """One-shot functional API: ``refine(data, structure, instrument)``.
 
     History defaults to *off* here: this call discards the ``Refinement``, so
@@ -15216,6 +15363,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
 
+    ``magnetic_check_to_data_dmin`` is :class:`Refinement`'s constructor keyword,
+    forwarded: the override ``MAGNETIC_P1_CHECK_CAPPED`` names.
+
     ``refit`` is :meth:`Refinement.fit`'s too.  A new ``Refinement`` has no
     fit behind it, so it acts only when ``history`` is a tree whose head is
     an accepted fit of ``data`` at exactly these models' values (WP-2224).
@@ -15228,7 +15378,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     """
     check_mode(mode)
     ref = Refinement(structure, instrument, backend=backend, solver=solver,
-                     history=history)
+                     history=history,
+                     magnetic_check_to_data_dmin=magnetic_check_to_data_dmin)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
                    refit=refit)

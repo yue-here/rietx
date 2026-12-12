@@ -1035,6 +1035,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     where the nuclear group is derived from ``_parent_space_group``, and a file
     with no magnetic block ignores it
     (:func:`~rietx.crystallography.magcif.resolve_nuclear_symmetry`).
+
+    A magCIF read into a ``diagnostics=`` list is also checked against its own
+    P 1 restatement
+    (:func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`):
+    ``MAGNETIC_P1_MISMATCH`` (error) where the two statements' intensities
+    differ, ``MAGNETIC_SITES_OVERLAP`` (warning) where two atoms of the cell sit
+    on one point with more than one atom's occupancy between them.  Without the
+    list the check is not run, and the writers run it before writing.
     """
     # gemmi's readers take a str only, so a pathlib.Path is turned into one
     # here, once, before any reader or message sees it.
@@ -1423,6 +1431,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         magnetic_symmetry=magnetic_symmetry,
     )
     check_group_is_structure_symmetry(phase)
+    if diagnostics is not None and magnetic_symmetry is not None:
+        # the phase as read, against its own P 1 list (#758, WP-1918 V-a)
+        from .magnetic.validate import validate_magnetic_phase
+
+        diagnostics.extend(validate_magnetic_phase(phase))
     structure = Structure(phases=[phase])
     return structure
 
@@ -1798,7 +1811,7 @@ def _disorder_columns(block) -> dict[str, tuple[str | None, str | None]]:
 
 def write_structure_block(block, phase: Phase, *,
                           moment_magnitude_esds: dict[str, float] | None = None,
-                          ) -> None:
+                          verify: bool = True) -> None:
     """Write one phase's structure block into a gemmi CIF ``block``.
 
     A thin caller of :func:`rietx.io.cif.blocks.write_structure_block`, the one
@@ -1808,16 +1821,18 @@ def write_structure_block(block, phase: Phase, *,
     """
     from ..io.cif.blocks import write_structure_block as write
 
-    write(block, phase, moment_magnitude_esds=moment_magnitude_esds)
+    write(block, phase, moment_magnitude_esds=moment_magnitude_esds, verify=verify)
 
 
-def structure_to_cif(structure: Structure, path: str | os.PathLike[str]) -> None:
+def structure_to_cif(structure: Structure, path: str | os.PathLike[str], *,
+                     verify: bool = True) -> None:
     """Write phases to a structure CIF, one data block per phase.
 
     The blocks are :func:`rietx.io.cif.blocks.write_structure_block`'s, named
     uniquely (:func:`rietx.io.cif.blocks.block_name`), behind the CIF 1.1
-    magic line.
+    magic line.  A magnetic phase the P 1 check finds in error is refused
+    unless ``verify=False`` (:func:`rietx.crystallography.magcif.write_magnetic_block`).
     """
     from ..io.cif.blocks import structure_document, write_document
 
-    write_document(structure_document(structure), path)
+    write_document(structure_document(structure, verify=verify), path)

@@ -2015,7 +2015,8 @@ def _moment_number(tag: str, value: float, where: str | None = None) -> str:
 
 
 def write_magnetic_block(block, phase, *,
-                         magnitude_esds: dict[str, float] | None = None) -> None:
+                         magnitude_esds: dict[str, float] | None = None,
+                         verify: bool = True) -> None:
     """Write a phase's magnetic space group and moments into a gemmi CIF block.
 
     Nothing is written for a phase with no ``magnetic_symmetry``, so every
@@ -2053,14 +2054,27 @@ def write_magnetic_block(block, phase, *,
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
       the refinement used.
+
+    Before anything is written, a phase carrying moments goes through
+    :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`,
+    and one it finds in error (``MAGNETIC_P1_MISMATCH``) is refused, so a file
+    this writes has passed the check a file it reads gets (#758, WP-1918).
+    ``verify=False`` skips that check.
     """
     from ..io.cif.numbers import text
     from .magnetic.operators import moment_magnitude
+    from .magnetic.validate import check_verify, refuse_if_invalid
 
+    check_verify(verify)
     magnetic = getattr(phase, "magnetic_symmetry", None)
     if magnetic is None:
         return
     refuse_contradicting_numbers(magnetic, getattr(phase, "name", "?"))
+    if verify:
+        refuse_if_invalid(
+            phase, "the magCIF writer",
+            "Pass verify=False to write it anyway, or write its P 1 "
+            "restatement, restate_in_p1().")
     # every value of this half is formatted before its first is set, so a
     # refused moment leaves no operator loop behind it
     operations = [[str(i), text("_space_group_symop_magn_operation.xyz", xyz)]

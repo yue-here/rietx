@@ -321,6 +321,25 @@ A spherical row's are not propagated, because that conversion is nonlinear and s
 [`CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED`](diagnostics-structures.md#cif_magnetic_spherical_esd_not_stored) names each uncertainty dropped, so a component's `stderr=None` there does not mean "not refined".
 A stated `magnitude_su` has no field on the structure and is reported as [`CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED`](diagnostics-structures.md#cif_magnetic_magnitude_esd_not_stored).
 
+### Checked against its own P 1 list
+
+A magCIF read with `diagnostics=` a list is checked against its own P 1 restatement, the list of every atom of the cell with its own moment that `rietx.crystallography.magnetic.p1.restate_in_p1` gives.
+The two are one structure, so the forward model's reflection intensities of the two must agree to rounding, line by line to d = 1 Å.
+A fit whose data reach below 1 Å compares them again, once, at its first `fit` or `run_stage` with those data, down to the data's lowest d or 0.5 Å, whichever is larger.
+Where the data reach below 0.5 Å, [`MAGNETIC_P1_CHECK_CAPPED`](diagnostics-refinement.md#magnetic_p1_check_capped) (warning) names the data's lowest d and the d checked to, and `magnetic_check_to_data_dmin=True` on `Refinement`, `SequentialRefinement` or `JointRefinement` checks down to the data's lowest d.
+The cap is there for cost, which grows as 1/d³.
+They are computed by different code: the symmetric phase's reflections come from the parent's Laue orbits, masked by its centring and by the magnetic lattice, and the P 1 list's from Friedel pairs with no mask.
+Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p1_mismatch) (error) names the line and both sums.
+Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.
+Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 give [`MAGNETIC_SITES_OVERLAP`](diagnostics-structures.md#magnetic_sites_overlap) (warning), which the P 1 comparison cannot see, since an orbit listed twice is counted twice on both sides.
+
+`rietx.crystallography.magnetic.validate.validate_magnetic_phase` runs the same checks on a phase from anywhere and returns the diagnostics.
+A phase with no moment has nothing to check and returns an empty list.
+`Refinement` refuses to fit a phase it finds in error, since the fit's `predict()` would disagree with the same structure stated in P 1. Do not fit it: compare `restate_in_p1` of it with the phase by hand and open an issue. Fitting the P 1 restatement is no way round it, since the restatement holds every parameter.
+`Structure.to_cif` and `write_topas_inp` refuse to write one, and `verify=False` on either writes it anyway: a written file holds the phase's own numbers, not the intensities that disagree.
+
+The other checks a magCIF gets are refusals at read: a moment outside its site's allowed directions, an image reached with two moments, a group that is not a symmetry of the structure, and a stated BNS or OG number against the operators.
+
 ### Writing a magCIF
 
 `Structure.to_cif` and `Refinement.write_cif` write the same form back.
