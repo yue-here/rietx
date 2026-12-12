@@ -809,25 +809,12 @@ from it before you close it.
 The `FitReport` rendered. [](../concepts/report.md) is what the statements mean; five things
 about this panel will otherwise be misread.
 
-Above the suggestions sits a "Fit diagnostics" section. It lists every diagnostic
-the fit's result carries, errors first, then warnings, then notes, each under its
-code and the parameters it names; an error opens in full, and every other row stays
-folded to the purposes it is a warning under until you open it for its message and
-suggestion. These are the package's own
-findings about the answer (`BOUND_HIT`, `LEBAIL_ALTERNATION_STOPPED` and the rest),
-and no other panel shows them.
-
-At the top of the panel, a "Diagnostics on open" section lists what reading the
-project repaired or assumed when it was opened. The pattern reader reports a scan put
-in ascending order, rows dropped or intensities rescaled. The history reader reports a
-parameter range restored to a log an older release wrote, or one left off because the
-stored value lies outside it. Each of these changes how the next fit moves, so the
-section shows before any fit, errors first. Its rows fold as the fit's rows do: an
-error opens in full, and each warning names the purposes it is a warning under. A
-fit carries the pattern reader's notes into its own list, so after a fit such a note
-moves there and is counted once. The section is absent when the project needed
-nothing. In Python the same lists are `Project.data_diagnostics` and
-`Project.history_diagnostics`; they are read again on every open and never stored.
+Two sections lead the panel. "Diagnostics on open" lists what reading the project
+repaired or assumed: a scan reordered, rows dropped, intensities rescaled, or a
+parameter range restored to an old log or left off. Each changes the next fit, so it
+shows before any fit. "Fit diagnostics" lists the result's own, and takes over a
+reader's note the fit carried. Errors come first and open in full. Every other row
+folds to its code, paths and the purposes it is a warning under.
 
 - A suggestion with no Apply button is still a suggestion. Four of the action
   kinds are advice, and the note beside them is the deliverable. The

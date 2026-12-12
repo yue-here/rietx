@@ -11,7 +11,7 @@ lies outside it. The third is a note that the scan was put in ascending order.
 Until now these reports reached the browser but nothing drew them. The branch lists
 them in the Report tab, the panel that already lists the fit's own diagnostics.
 
-## What was decided
+## No open question
 
 Ruled 2026-12-12: Yue answered both questions "your lean", so each lean below is
 what is built. Q1: the read's errors and warnings join the status bar's findings
