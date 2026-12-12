@@ -1031,6 +1031,10 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       classes; ≥ 10 MAGNDATA parents recover their published group.
 - [ ] M-8: the zone's special points and lines as a generator for 1326's
       arm (`generator=`, already pluggable), labelled.
+      Scope (decision 4 of #795, ruled by the maintainer 2026-12-10): this WP
+      takes K3 (real k, least-squares refinement, rational partners); K4
+      (powder class over Fourier components), K6 (unknown parent) and K7 (a
+      second k) are out of it.
 - [ ] M-9: the verb, the ranking, the abstention, the magCIF per candidate;
       `capabilities()` feature flag; `help.py` entries.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
@@ -1089,6 +1093,31 @@ Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It doe
 stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
 pointer, this field, single sites) are his.
 
+### 2026-12-09 — K1b's tier-3 rows dated, and five chosen values tagged (PR #1912)
+
+Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-09:
+`K_SEARCH_AT_CHANCE`, `K_SEARCH_CROWDED`, `K_SEARCH_UNCONFIRMED`, `K_SEARCH_PARTNER_TOL`,
+`K_SEARCH_PARTNER_STEPS` and the `exclude`, `band_deg`, `alpha` and `weighting` defaults of
+`search_kvector`. The `radius` and `budget` rows stay undated, held on two questions to Yue in
+the pull request. The evidence of the four measured rows now quotes a pre-registered
+re-measure on synthetic lists of three cells (Pnma, R-3c and P2₁/c, 20 seeds per planted arm,
+60 per random arm, at `b6026907f`).
+
+The chosen values, each tagged in `ksearch.py`, and what each was chosen over:
+
+- `band_deg` 5 over 1 and 20. Band 1 failed to clear a clean planted list on each cell and band
+  20 on P2₁/c. Band 5 is the only one of the three that cleared all six planted arms.
+- `alpha` 0.01 over any other level. It is a stated convention, not a measurement, and every
+  row carries its adjusted p, so another level is a re-reading.
+- `K_SEARCH_PARTNER_TOL` 0.08 over 0.04 and 0.16. The ties were identical at all three. No
+  confusable partner appeared above a deviation of 0.01 on any cell family, so 0.08 is not
+  tested from above.
+- `K_SEARCH_PARTNER_STEPS` 4 over 6 and 8. Neither added a tie absent at 4 on any of the 11
+  variants, and no row beyond 4 steps of a partner image cleared.
+- `K_SEARCH_NEAR_FWHM` 2 over 1. Under the default windows every kept peak lies at least one
+  FWHM from its line, so at 1 it would count none. It stays tier 1 and was not part of the
+  ruling.
+
 ### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
 
 The k-search's chance level now has a test for a search that stops partway through a
@@ -1118,6 +1147,148 @@ The magnetic solve's multi-start sweep now records each distinct minimum it reac
 *Overlap.* WP-2017's row L still names `SOLVE_MINIMUM_RTOL`, which this PR deleted. The row moves onto the moduli constant in Mike's own PR #1577, which also patches the deleted constant in a test and so needs a rebase over this merge. WP-2017 is left unedited here.
 
 *Next.* The tie row: a warning when two assignments lie within `SOLVE_TIE_DELTA_BIC`, naming both and picking neither. Otherwise unchanged from the 2026-11-29 entry: K1b waits on #795's decisions 3 and 4.
+
+### 2026-11-25 — M-8's heuristic half, K1b, ranked under Boole's bound (`indexing/ksearch.py`, #795)
+
+K1b composes K1a's public calls and #1734's `kgrid_bound` into a ranking, and adds no
+machinery. `search_kvector(peaks, parent, radius=None, harmonics=(1,), budget=None, *,
+nuclear_fwhm=None, strata=None, exclude=None, band_deg=5.0, alpha=0.01, weighting="flat")`
+scores every k of the 1/64 grid and returns a `KSearchResult`, which has no `.k` and no
+`.best`. The magnetic calls in its shape are Michael's under the magnetic-path split
+(#1075): an agent session drafted them on 2026-11-24, and he ruled them as built on
+2026-11-25 (*Ruled by Mike*, below).
+
+- **Chance level**: Boole's bound at `alpha` = 0.01 (a stated
+  convention, recorded on the result), `flat` weighting. Every row carries its adjusted p
+  and the rows rank by it. The shuffle null, its percentile and the one-decade margin are
+  off the default path.
+- **Windows**: every nuclear line at ± one local nuclear FWHM
+  (`RESOLUTION_FWHM`), from `nuclear_fwhm`, else the peaks' census width, else ± the
+  radius (`exclude_source` says which). Peaks inside a window are sorted out before
+  scoring (`kept`, `sorted_out`), the same windows are the bound's exclusions, each kept
+  peak's distance in local FWHM is on the result, and `coverage` names the blind zone.
+- **Crowding row**: `KCrowding`, the exact one-sided
+  Kolmogorov–Smirnov p of each kept peak's distance to its nearest nuclear line against
+  uniform placement outside the windows, with N and the count within 2 FWHM.
+  `K_SEARCH_CROWDED` warns when p < `alpha` and names the dissenter (a real long-period k
+  near Γ crowds the lines too). It withholds nothing.
+- **No pick**: `best_or_none()` is `None` on every call. The reason is
+  on the field `withheld` (`position_only`, plus `search_cut` when the budget cut the
+  search), not a diagnostic, since it holds on every call (WP-2037 clause 1).
+- **Warnings, none of which refuses:** `K_SEARCH_AT_CHANCE` (no row clears),
+  `K_SEARCH_FEW_PEAKS` (no row clears although the top matches every kept peak),
+  `K_SEARCH_CUT` (the budget, read inside a stratum since #1732, cut the search) and
+  `K_SEARCH_CROWDED`. The few-peaks floor, its table, `k_search_floor` and
+  `K_SEARCH_MARGIN_DECADES` are retired; the floor's power table is in
+  the manual (synthetic CW Pnma; "line ≥ 7" inferred, not measured).
+
+The branch was composed on #1734 merged locally onto main, and was rebased onto main
+once #1734 merged (2026-11-28). M-8 stays unticked: K2 passes the residue from a fit, and K3 replaces the
+grid with the measured real-k step.
+
+*Measured* (2026-11-24/25, synthetic Pnma 5.74 × 7.70 × 5.54 Å, CW neutrons λ 2.41 Å,
+10–140°, 1/64 grid; `radius=0.12`, `nuclear_fwhm=0.30`, so ±0.30° windows, other
+arguments at their defaults; Linux workstation, `rietx-py312` venv, one core a search;
+pre-registered in the session report before the arms ran). "Clears" means
+`p_adjusted[0]` ≤ 0.01.
+
+- Fast suite at `74c7e67ff` (Linux x86_64, Python 3.12.14, `rietx-py312` venv,
+  `-m "not slow" -n 8 --dist loadgroup`): 15 940 passed, 291 skipped, 30 xfailed and
+  1 failed, `test_an_audited_row_carries_its_evidence` (the tier-3 rows await the
+  maintainer's `approved`).
+- H1: planted (0, 18/64, 0), ten peaks (nine kept): first and clears 40/40, adjusted p
+  8e-5, 2.08–2.10 decades under α. Off-grid (0, 0.28, 0): the top within one grid step and
+  clears 40/40. No warning on any list.
+- H2: planted (11/64, 0, 20/64), a plane k: first and clears 40/40, 0.51–1.74 decades
+  under α.
+- H3, width-misfit residue (138–282 peaks before the windows, 21–73 after):
+  `K_SEARCH_CROWDED` fired on 80 of 80 lists (crowding p 1e-53 to 6e-12). The top row
+  cleared α on 33 of 40 lists at 5 000 counts and 5 of 40 at 20 000; every one of those
+  carried the crowding warning. The windows alone do not stop a misfit's shoulders (as
+  the 11-23 gate runs found); the crowding row is what names them. Four random peaks
+  (200 lists): no row cleared, `K_SEARCH_AT_CHANCE` 200/200, crowding fired on 3 of 200.
+- H4: the planted line k restricted to its own stratum, and on the whole grid: first and
+  clears 20/20, silent. Four plane-k peaks plus two spurious (3–5 kept), and three line
+  peaks: no row cleared on any list, `K_SEARCH_AT_CHANCE` 20/20 each,
+  `K_SEARCH_FEW_PEAKS` 19/20 and 20/20.
+- H5: broad satellites (FWHM 0.48° on `KPeaks.fwhm`, `radius=None`): census radius
+  0.192°. At position scatter 0.15 FWHM the planted k ranked first 20/20 with the census
+  radius and 19/20 with 0.12°, and cleared on 12 and 13 of 20; the census radius matched
+  a median 9 planted peaks against 8, and 7 against 6 at 0.25 FWHM. No difference at
+  1/15 FWHM.
+- H6: on K1a's cell the planted row is first and clears 20/20, no partner tie. On a near
+  cell (c = 5.73 Å) the partner image ranks first (0.04 decades above the planted row,
+  which ranks second) and `partner_tie` is set on 20/20.
+- H7: simulated k = 0 entries of MAGNDATA (the 11-20 seeded subset of 400, its
+  simulation and its sort, which drops every peak within 0.4 FWHM of a lattice line;
+  then the search at its defaults, windows from the census width). 304 entries ran to a
+  result and 113 left an empty residue. Of the 191 non-empty residues, the ±1 FWHM
+  windows sorted out every peak on 188 (`K_SEARCH_AT_CHANCE` and `K_SEARCH_FEW_PEAKS` on
+  each). On the other 3 the top row cleared α, and all three are anti-centred magnetic
+  structures (BNS type IV) on I-centred parents, whose k on the parent is the
+  anti-centring point, not 0: no false k cleared. On 2026-11-20 the search was silent on
+  183 of 185, the 2 others being two of these three (the third had timed out then).
+- `quick`'s budget cut no H1–H6 search (24–31 s each on one core, under the 120 s
+  ceiling). In H7 it cut 6 of 191 searches, at 128–171 s; on 2026-11-20, 49 overran
+  120 s, the longest by 150 s.
+
+*Compared with the 2026-11-20 build* (shuffle null, ±radius windows, a live pick): H1,
+H2 and H6 rank as before; the margin is now read against the bound, about 2 decades
+where it read 4.5 against the 100-shuffle level. On H3 the old build returned a k from
+`best_or_none()` on 40 and 32 of 40 misfit lists and now picks none; every list whose
+top row clears α carries `K_SEARCH_CROWDED`. H4's two negatives fired the floor's code
+20/20 each then, and fire `K_SEARCH_FEW_PEAKS` 19/20 and 20/20 now with no floor; both
+positives stay silent.
+
+*Found.* A search whose windows sorted out every peak still scores the whole grid: in
+H7 those 188 searches took 6–171 s and up to 7.8 GB, all 6 cuts were among them, and
+`K_SEARCH_FEW_PEAKS` fires on a list of zero peaks ("matches all 0"). An early answer
+when nothing is kept would save that time. Ruled by Mike 2026-11-25 and built (below).
+
+*Fixed after the pre-PR review* (2026-11-25): the manual's power table is row by row as
+measured ((0, ½, 0) needs six peaks); `K_SEARCH_FEW_PEAKS` no longer says no k could
+clear, since a k with fewer satellite lines can with the same peaks; `best_or_none()`
+returns `None` with no pick rule behind it, even with `withheld` emptied;
+`K_SEARCH_PARTNER` rides a search only when its top row clears; `K_SEARCH_CUT` and
+`strata=` say that the bound counts only the k scored, so a stratum chosen from a
+ranking makes every adjusted p too small; with census windows the distances are labelled
+in the census FWHM. Three questions were open for Michael: a code when a row clears, the
+state with no peak kept, and the ± radius window.
+
+*Ruled by Mike* (2026-11-25) *and built.* The session's calls stand as
+built (the bound with `flat` weighting and α = 0.01, the windows, the crowding row, no
+pick, the floor and the margin retired, the misuse test, no per-row flag on `KBound`).
+A search whose top row clears fires
+`K_SEARCH_UNCONFIRMED` (warning): the leading k, its adjusted p, that positions do not
+confirm a k, and the refinement that tests it. A search whose windows leave no peak returns
+before scoring any k, with `rows` empty, `withheld == ("no_peaks_kept",)`, `coverage`
+saying nothing was scored, and `K_SEARCH_NO_PEAKS_KEPT` (warning) naming k = 0, a long
+period near Γ and a profile misfit as the readings positions cannot separate. So exactly
+one of `K_SEARCH_UNCONFIRMED`, `K_SEARCH_AT_CHANCE` and `K_SEARCH_NO_PEAKS_KEPT` names every
+`None`. The ± radius rung stays as built (recorded in `exclude_source` and `coverage`, no
+diagnostic).
+
+*Measured on real data* (2026-11-25, the one run with its grades fixed before it): Ca₂CoN₂ at 5 K (ILL D20;
+Werhahn et al. 2026, *Nat. Commun.* **17**, 11331), whose published k is (0.5665(1) 0 0). Main's
+`residual_peak_indices(min_peak_sigma=5)` on a nuclear-only residual gave 75 peaks, of which the windows kept 41. No row
+cleared α: the top row, a general k, had adjusted p 0.30, and the search returned `None` with `K_SEARCH_AT_CHANCE` alone
+(crowding p 0.56). The grid row nearest the published k, (0, 9/16, 0), ranked 744 of 35 408. The picker splits each
+broad satellite into several local maxima, so no one k matches more than part of the list; a width-aware sort is K2's.
+The pattern is now development data for the k-search.
+
+*Rebased* (2026-11-30) onto main once #1734 merged; the one conflict was this log's head, where both entries are kept.
+Fast suite at `c8a95e631` (Linux x86_64, Python 3.12.14, `[dev]` venv, `-m "not slow" -n 8 --dist loadgroup`):
+16 091 passed, 495 skipped, 30 xfailed and 1 failed, `test_an_audited_row_carries_its_evidence` (the tier-3 rows await
+the maintainer's `approved`).
+
+*Next.* K2 passes the fitted residue, sorted three ways, from the satellite arm, and is
+where a pick can open (a k is confirmed by refinement). K3 replaces the 1/64 grid. The
+maintainer's questions were the schema's home, decision 4, the radius default's home, the
+tier-3 approvals and the window's constant. Ruled on 2026-12-10 (Yue's round 2 on #1912, from the
+maintainer's answers to his two questions): decision 3, `KSearchResult` and `KCrowding` become
+pydantic schemas, with an "Also in 0.63" note in `docs/contracts/schema.md`; decision 4, K3 is
+in this WP and K4, K6 and K7 are out. The nine dated tier-3 rows name the ruling on #1912. The
+`radius` and `budget` rows and the window's constant are still open.
 
 ### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
 
