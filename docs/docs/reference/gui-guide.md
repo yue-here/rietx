@@ -822,7 +822,8 @@ project repaired or assumed when it was opened. The pattern reader reports a sca
 in ascending order, rows dropped or intensities rescaled. The history reader reports a
 parameter range restored to a log an older release wrote, or one left off because the
 stored value lies outside it. Each of these changes how the next fit moves, so the
-section shows before any fit, every row open, errors first. It is absent when the
+section shows before any fit, errors first. Its rows fold as the fit's rows do: an
+error opens in full, and the rest name the purposes they are a warning under. It is absent when the
 project needed nothing. In Python the same lists are `Project.data_diagnostics` and
 `Project.history_diagnostics`; they are read again on every open and never stored.
 

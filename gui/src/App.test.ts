@@ -1800,20 +1800,22 @@ describe("the report panel", () => {
       .toEqual(["SOME_ERROR", "BOUND_HIT", "LEBAIL_ALTERNATION_STOPPED"]);
   });
 
-  it("lists what reading the project repaired above the fit's own, every row open (WP-1522)", async () => {
+  it("lists what reading the project repaired above the fit's own, folded as the server says (WP-1522)", async () => {
     await openTab("Report", {
       ...PROJECT,
       data_diagnostics: [{ level: "warning", code: "PATTERN_SCAN_REVERSED", where: [],
-                           message: "scan put in order", suggestion: null }],
+                           message: "scan put in order", suggestion: null,
+                           full: false, warning_under: ["qpa"] }],
       history_diagnostics: [{ level: "warning", code: "DECLARED_RANGE_NOT_RESTORED",
-                              where: ["phases.0.atoms.1.occ"], message: "-2.0 lies outside", suggestion: null }],
+                              where: ["phases.0.atoms.1.occ"], message: "-2.0 lies outside", suggestion: null,
+                              full: false, warning_under: ["phase_id", "cell"] }],
     }, FITTED);
     const rows = [...host.querySelectorAll<HTMLDetailsElement>(".readdiag")];
     expect(rows.map((r) => r.querySelector(".kind")?.textContent?.trim()))
       .toEqual(["PATTERN_SCAN_REVERSED", "DECLARED_RANGE_NOT_RESTORED"]);
-    expect(rows.map((r) => r.open)).toEqual([true, true]);
-    expect(rows[1].textContent).toContain("phases.0.atoms.1.occ");
-    expect(rows[1].querySelector(".under")).toBeNull();
+    expect(rows.map((r) => r.open)).toEqual([false, false]);
+    expect(rows[1].querySelector("summary")!.textContent).toContain("phases.0.atoms.1.occ");
+    expect(rows[1].querySelector(".under")?.textContent).toBe("warning under phase_id, cell");
     expect(host.querySelector(".onopen h3")?.textContent).toBe("Diagnostics on open");
   });
 

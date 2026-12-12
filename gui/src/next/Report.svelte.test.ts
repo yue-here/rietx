@@ -178,26 +178,35 @@ describe("the Report tab", () => {
 });
 
 describe("what reading the project repaired (WP-1522)", () => {
+  // as the server sends them: `full` and `warning_under` from the filter the
+  // result's rows go through (`diagnostic_view`), so they fold as a fit's do
   const READ = [
+    { level: "error", code: "SOME_READ_ERROR", where: [], message: "could not read",
+      suggestion: null, full: true, warning_under: [] },
     { level: "warning", code: "DECLARED_RANGE_RESTORED", where: ["phases.0.scale"],
-      message: "phases.0.scale had no declared range in n0000; restored", suggestion: null },
-    { level: "info", code: "PATTERN_SIGMA_CONSTANT", where: [], message: "every esd is one number" },
+      message: "phases.0.scale had no declared range in n0000; restored", suggestion: null,
+      full: false, warning_under: ["qpa", "structure"] },
+    { level: "info", code: "PATTERN_SIGMA_CONSTANT", where: [], message: "every esd is one number",
+      full: false, warning_under: [] },
   ];
   const rows = () => [...document.querySelectorAll<HTMLDetailsElement>(".readdiag")];
 
-  it("leads the tab, every row open, with its level, code, paths and message", async () => {
+  it("leads the tab, folded as the server says, with its level, code, paths and message", async () => {
     open({ read: READ });
     await settle();
     const heads = [...document.querySelectorAll(".report h3")].map((h) => h.textContent);
     expect(heads.slice(0, 2)).toEqual(["Diagnostics on open", "Fit diagnostics"]);
-    expect(rows().map((r) => r.open)).toEqual([true, true]);
-    const first = text(rows()[0]);
-    expect(first).toContain("warning");
-    expect(first).toContain("DECLARED_RANGE_RESTORED");
-    expect(first).toContain("phases.0.scale");
-    expect(first).toContain("restored");
-    // no purpose was asked when the files were read, so no "warning under" note
-    expect(first).not.toContain("warning under");
+    // the server's `full` opens the error alone, as on the fit's rows
+    expect(rows().map((r) => r.open)).toEqual([true, false, false]);
+    const warn = text(rows()[1]);
+    expect(warn).toContain("warning");
+    expect(warn).toContain("DECLARED_RANGE_RESTORED");
+    expect(warn).toContain("phases.0.scale");
+    expect(warn).toContain("restored");
+    // a folded warning names the purposes it bears on in its summary, the
+    // server's list joined and never re-derived; the info row names none
+    expect(text(rows()[1].querySelector("summary"))).toContain("warning under qpa, structure");
+    expect(text(rows()[2])).not.toContain("warning under");
   });
 
   it("shows before any fit, above the empty report's sentence", async () => {
@@ -207,7 +216,7 @@ describe("what reading the project repaired (WP-1522)", () => {
     });
     open({ read: READ });
     await settle();
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(3);
     expect(text(document.querySelector(".report"))).toContain("No fit to report on");
   });
 
