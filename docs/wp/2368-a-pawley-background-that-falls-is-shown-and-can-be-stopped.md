@@ -396,7 +396,11 @@ started.
 **Measured** (macOS arm64, `[dev]`): § Task 2's tables. Cost after restricting the field to
 the last stage: 0.1-1.1 % of a standard's Pawley fit. Coverage on LaB₆: field over scatter,
 median 1.27 (Chebyshev 4) and 1.09 (Chebyshev 13). The GUI's 23 band tests pass unchanged.
-`tests.reader_output`: printed text unchanged (exit 0).
+`tests.reader_output`: printed text unchanged (exit 0). Fast selection (macOS arm64, worktree
+`[dev]` venv): 17803 passed, 536 skipped, 31 xfailed, 3 failed. The three were one omission: the
+new Theory heading belonged to no entry in `features.py` (added to `esds`), and the GUI's help-key
+fixture lacked the new field (regenerated; vitest 1185 passed). All three pass on rerun. The 8
+added tests take 0.84 s together.
 
 **Review.** `/code-review high --fix` found that the field needed an audit-table entry and a
 help entry (two tests failed without them), that the GUI's result route should exclude the
