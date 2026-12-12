@@ -2840,7 +2840,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: a Gaussian variance Gamma_G^2 cannot be negative; fires exactly "
                   "where the Caglioti function goes below zero in the fitted range, past "
                   "staged.RESOLUTION_CONE_TOL (tier 1)")),
-    Row("RESOLUTION_UNCONSTRAINED", "code", response="warning",
+    Row("RESOLUTION_UNCONSTRAINED", "code", tier=1, ambiguity=3, response="warning",
+        evidence=("states a fact about the fit: the instrument's Lorentzian FWHM exceeds its "
+                  "Gaussian FWHM at more than the share of fitted points that "
+                  "staged.RESOLUTION_LORENTZIAN_MAJORITY names, while a Gaussian resolution "
+                  "term moves (McCusker et al. 1999, J. Appl. Cryst. 32, 36, § Synchrotron); "
+                  "the share is that constant's own row (Question E, as BOUND_HIT)"),
         responds=("do not quote a width, a crystallite size or a strain from this fit; "
                   "calibrate the instrument on a standard first")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
@@ -8439,6 +8444,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.strategy.staged.LINDEMANN_RHO", "constant", tier=2, value=0.105,
         evidence=("Gilvarry (1956) Phys. Rev. 102, 308, eq 8: the loosest of the paper's four "
                   "ratios (docstring)")),
+    Row("rietx.strategy.staged.RESOLUTION_LORENTZIAN_MAJORITY", "constant", tier=3, value=0.5,
+        evidence=("McCusker et al. (1999, J. Appl. Cryst. 32, 36, § Synchrotron) call the "
+                  "pattern 'predominantly Lorentzian' and print no number; the half reads it as "
+                  "a majority of the fitted points with Gamma_L > Gamma_G.  The named "
+                  "alternative, the pseudo-Voigt fraction eta > 0.5, would warn on 4 of the 8 "
+                  "`rietx compare` reference fits instead of 1, NAC among them, where U, V and "
+                  "W come out physical and well determined"),
+        grounds=("No source prints the number, so the half is our own reading; the line was "
+                 "approved as it stands and the alternative is recorded beside it."),
+        approved="2026-12-12"),
     Row("rietx.strategy.staged.RESOLUTION_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence="numerical floor: same association-order argument as STEPHENS_CONE_TOL"),
     Row("rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD", "constant", value=0.9),
@@ -10362,7 +10377,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PHASE_UNCONSTRAINED.suggestion",
     "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
-    "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",
     "RIGID_BODY_MISFIT",
     "RIGID_BODY_MISFIT.suggestion",
