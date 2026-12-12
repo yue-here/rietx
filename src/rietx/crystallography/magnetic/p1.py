@@ -42,7 +42,7 @@ the ties that made them one parameter (a site symmetry, an operator relation,
 the cell's metric constraints) are not stated in P1, so freeing a copy would
 refine a different model.  The restatement is for checking and export, and a
 refinement starts from the original.  A k ≠ 0 structure is already a
-commensurate supercell here (``MagneticSymmetry.propagation_vector_parent`` is
+commensurate supercell here (``MagneticSymmetry.parent`` is
 provenance only), so it restates like any other phase and the parent k is not
 carried.
 """

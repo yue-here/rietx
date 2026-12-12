@@ -241,7 +241,7 @@ def test_a_propagation_vector_the_child_lattice_holds_is_carried_by_the_lattice(
     parent = pbcm_parent().model_copy(update={"propagation_vector": ("1/2", "0", "0")})
     child = _child(parent, HALF_A)
     assert child.propagation_vector is None
-    assert child.magnetic_symmetry.propagation_vector_parent == ("1/2", "0", "0")
+    assert child.magnetic_symmetry.parent.propagation_vectors == (("1/2", "0", "0"),)
     y_parent = _pattern_with_moments_at_zero(parent)
     y_child = _pattern_with_moments_at_zero(child)
     live = y_parent > 1e-3 * y_parent.max()
