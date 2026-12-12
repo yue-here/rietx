@@ -36,9 +36,10 @@ reaches has no esd. Two cases: a column with no gradient that moves the curve
 there (1/d = 0), and a combination the covariance's cut discards
 (:func:`~.statistics.discarded_directions`), tested per channel by
 :func:`~.statistics.estimable`, since y_b(2θ) is a linear function of the
-columns. ``undetermined`` marks those channels. The GUI keeps its own,
-coarser rule (any such column, and the whole band is absent), reported as
-``column_unmeasured``.
+columns. ``undetermined`` marks those channels. The GUI keeps its own rule,
+reported as ``column_unmeasured``: any such column, and the whole band is
+absent. Neither rule contains the other, since a combination the cut
+discards can pass the column test.
 
 g is a central difference of ``CompiledModel.background`` through the
 table's decode, taken only on columns whose reach

@@ -243,7 +243,7 @@ Two failures pass it.
   A P-spline on a simulated fluorapatite pattern that is not crowded ended 26-28 % low.
 
 An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
-The whole field is `None` outside a Pawley fit, where no free parameter reaches the background, and where no covariance was computed.
+The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
 
 ## Size and strain
 

@@ -6560,8 +6560,10 @@ class Refinement:
                     table.push_moment_frames(model)
                 if pawley_start is not None:
                     model.set_pawley_intensities(pawley_start)
+                # the background esd was taken where the values no longer are
                 second = dataclasses.replace(second, theta=table.x0(),
-                                             cost_final=outcome.cost_initial)
+                                             cost_final=outcome.cost_initial,
+                                             background_esd=None)
             else:
                 signs = table.commit(second.theta)
                 second = rechart_outcome(second, table.x0(), signs,
@@ -6588,7 +6590,9 @@ class Refinement:
                 # same re-derivation as the first reset above, on ``second``
                 # rather than ``outcome`` — the merge just below carries
                 # ``second``'s ``theta`` field forward untouched otherwise.
-                second = dataclasses.replace(second, theta=table.x0())
+                # and the background esd, taken at the escaped cell, is absent
+                second = dataclasses.replace(second, theta=table.x0(),
+                                             background_esd=None)
             # same measurement as the first solve, re-taken on the values the
             # collapse-restore's own second solve landed on -- merged by
             # driver rather than concatenated, so a driver still escaping
