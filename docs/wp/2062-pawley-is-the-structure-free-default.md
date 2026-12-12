@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — an overlap group's summed intensity carries its esd, #1852, PR #PRNUM (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -261,7 +261,7 @@ above, which come from lab and synchrotron single-phase patterns
   any verdict") leans to (a): the verdict is the group's, so its statistic rides
   with it. That is an API shape the session working this settles under Rules 4
   and 5. A bug task beside the two absolute floors below.
-  *(2026-12-12, 14th session: fixed in PR #PRNUM. The message quotes the
+  *(2026-12-12, 14th session: fixed in PR #2200. The message quotes the
   sum with its esd, option (a) without a new type; § Handover log.)*
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
@@ -799,7 +799,7 @@ ruling.
 
 - [x] #1852: the sum `PAWLEY_OVERLAP_UNRESOLVED` names as the datum carries its esd
       (§ Inherited 2026-11-28). *(2026-12-12, 14th session: gᵀCg through the solve's
-      covariance, quoted in the message; PR #PRNUM.)*
+      covariance, quoted in the message; PR #2200.)*
 
 ## Acceptance
 
@@ -849,7 +849,7 @@ help entry's two sentences and the blind reader check's wording.
 esds 80.6 and 80.5, ρ = −0.998, sum's esd 4.53, quadrature 113.9 (25×). The reporter's own run
 had ρ = −0.919, 2.98 against 10.29. Every one of the 26 groups had an estimable sum. Exact
 overlap (Cu-LaB6 (2 2 1)/(3 0 0) left unmerged): 1.9334 against the merged column's 1.9325. A
-two-pattern joint fit of the same data gives 4.532 per pattern. FASTSUITE
+two-pattern joint fit of the same data gives 4.532 per pattern. Fast suite through `serial.py` on the branch merged with `origin/main` (`6fc170c6e`): 17839 passed, 536 skipped, 31 xfailed. Four tests added, all in `tests/test_pawley.py`, none skipped, 0.44 s together in that run's junit. Main moved under the branch, so the count is the merged tree's; the branch alone, with three of the four tests, ran 17837 passed, 536 skipped, 31 xfailed. No full suite: no fitted value moves.
 
 *Settled by Claude* (blind `decision-check`, given the evidence and options without the pick;
 its picks matched the author's on both calls).
@@ -892,7 +892,7 @@ threshold or heuristic was added (`estimable` is WP-2230's existing test).
 reflection table, the structured shape (alternative 1) goes to Yue with this entry's numbers.
 The rest of WP-2062 is unchanged: the pseudo-symmetric cell field waits on Yue.
 
-PR: #PRNUM.
+PR: #2200.
 
 ### 2026-12-10 (13th session) — site C's last three texts send a known structure's first fit to Pawley
 
