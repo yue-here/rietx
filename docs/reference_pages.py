@@ -638,20 +638,23 @@ def _levels(entry: dict[str, set]) -> str:
 
 
 def diagnostic_page() -> str:
-    """The body of `reference/diagnostics.md`: every code, its name and its page."""
+    """The body of `reference/diagnostics.md`: every code and its name.
+
+    The code links to the page that files it, so a Page column would say again
+    what the link does; it was 6.5 kB of the 50 kB twin cap (the table grows by
+    a row a code).
+    """
     from rietx.help import explain
 
     index = diagnostic_index()
-    titles = {stem: title for stem, title, _areas in DIAGNOSTIC_GROUPS}
     out = [_BANNER.format(source="the source tree under src/rietx/"), "",
            f"The package raises {len(index)} codes.", "",
-           "| Code | Name | Page |", "| --- | --- | --- |"]
+           "| Code | Name |", "| --- | --- |"]
     for code in sorted(index):
         stem = diagnostic_group(index[code]["files"], code)
         entry = explain(code)
         name = "" if entry is None else entry.title
-        out.append(f"| [`{code}`]({stem}.md#{code.lower()}) "
-                   f"| {name} | {titles[stem]} |")
+        out.append(f"| [`{code}`]({stem}.md#{code.lower()}) | {name} |")
     return "\n".join(out + [""])
 
 

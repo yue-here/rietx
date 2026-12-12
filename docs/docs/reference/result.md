@@ -38,8 +38,8 @@ A tick list is a set of positions on the curve beside it, never a second quantit
 `RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
 Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
 
-A joint fit refuses a bank today, so a joint result's patterns are all on 2θ, and `PatternResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
-The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+`PatternResult` carries the same members per pattern ([Joint result](joint.md#joint-result)): `PatternResult.tof`, `PatternResult.axis`, `PatternResult.axis_unit` and `PatternResult.x`.
+A joint fit over banks writes each bank's flight time there, and each constant-wavelength pattern's angle in `two_theta`.
 
 ## Fit statistics
 

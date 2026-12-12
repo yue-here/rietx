@@ -436,7 +436,8 @@ _RADIATION_NOTES: dict[str, tuple[str, str]] = {
     "neutron_cw": ("Constant-wavelength neutron",
                    "the nucleus, a point scatterer, so b is independent of Q"),
     # What a client reads to decide whether to hand the build a bank, so it
-    # may not overstate the answer: one bank refines, several do not yet.
+    # may not overstate the answer: one bank refines, several refine as one
+    # joint residual (T-5), and Le Bail and Pawley on a bank are not written.
     "neutron_tof": ("Neutron time-of-flight",
                     "the nucleus, as for CW neutron — but the bank sees the "
                     "whole moderator spectrum and separates reflections by "
@@ -447,8 +448,9 @@ _RADIATION_NOTES: dict[str, tuple[str, str]] = {
                     "factor, the incident spectrum and the channel width per "
                     "channel. Rietveld refinement of one bank against a "
                     "structure, with the phase's own size and microstrain; "
-                    "several banks as one joint residual, and Le Bail and "
-                    "Pawley extraction on a bank, are not written"),
+                    "JointRefinement fits several banks, or a bank beside a "
+                    "constant-wavelength scan, as one residual. Le Bail and "
+                    "Pawley extraction on a bank are not written"),
 }
 
 

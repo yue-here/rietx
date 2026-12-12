@@ -312,6 +312,51 @@ object and the $\lambda_i$ are $N$ separate ones, so the family
 fixes $s$, and the other $N-1$ become measurable against the shared lattice. One
 wavelength is held, and at most $N-1$ are free.
 
+On a time-of-flight bank the same degeneracy is between $\mathrm{DIFC}$ and the
+$d$ scale. {eq}`pos-tof` reaches $\mathrm{DIFC}$ and the $d$ values of every phase
+the bank sees through their product, so
+
+```{math}
+:label: pos-tof-degeneracy
+
+\mathrm{DIFC} \to (1+\varepsilon)\,\mathrm{DIFC}, \quad
+d_{hkl} \to \frac{d_{hkl}}{1+\varepsilon}
+\;\;\Longrightarrow\;\;
+\mathrm{DIFC}\,d_{hkl} \;\text{unchanged for all}\; hkl .
+```
+
+{source}`rietx.params.multi.check_calibration_freedom`
+
+The $\mathrm{DIFA}\,d^{2}$ and $\mathrm{DIFB}/d$ terms of {eq}`pos-tof` scale
+differently, so they break this flat direction only through the curvature of the
+calibration. That near-flat direction is what the rule keeps out of an answer, so
+only $\mathrm{DIFC}$ is counted; $\mathrm{TZERO}$ is an offset and no scale. Across
+$N$ banks of one specimen sharing one cell, the $N$ values of $\mathrm{DIFC}$ and
+the cell are linked in the same way, and {eq}`pos-tof-degeneracy` collapses to a
+single scalar $\varepsilon$. Holding one $\mathrm{DIFC}$ fixes $\varepsilon$, and the
+other $N-1$ become measurable: "allowing all diffractometer constants, except that of
+the highest-angle detectors, to vary simultaneously with the lattice parameters"
+{cite}`mccusker1999` (p. 45). A held cell (a certified standard) in a bank, or a
+constant-wavelength scan with its wavelength held, pins the scale in the same way.
+
+The banks' scale factors carry a second relation. On a vanadium-normalised bank the
+absolute-normalisation factor is proportional to the Rietveld scale and
+$\sin\theta$, over $\mathrm{DIFC}$, with $\theta$ half the bank's scattering angle:
+
+```{math}
+:label: pos-tof-normalisation
+
+s_t \;\propto\; \frac{\mathrm{scale}\,\sin\theta}{\mathrm{DIFC}} ,
+```
+
+{source}`rietx.report.tof_banks.scale_inconsistent`
+
+which is equation 19 of the arXiv v1 of {cite}`paddison2025`; it rests on the
+time-of-flight Lorentz factor $d^{4}\sin\theta$ (its equation 18), which rietx uses
+too. Banks normalised to one
+vanadium measure one physical quantity, so their $s_t$ should agree; that is rietx's
+inference from the equation, since the paper reports one bank.
+
 ## Aberration shifts
 
 rietx models additive $2\theta$ shifts that have distinct angular signatures.

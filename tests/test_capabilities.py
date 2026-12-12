@@ -167,6 +167,17 @@ def test_every_extra_component_kind_in_the_union_appears_in_the_arm(caps):
     assert caps.features["extra_components"] is bool(live)
 
 
+def test_the_time_of_flight_arm_does_not_deny_the_joint_bank_fit(caps):
+    """``capabilities()`` is the one call saying what a build can do (T-5): the
+    ``neutron_tof`` arm may not tell a client that several banks as one joint
+    residual are unwritten, since ``JointRefinement`` fits them."""
+    arm = {r.kind: r for r in caps.radiations}["neutron_tof"]
+    text = " ".join(arm.scatterer.split())
+    assert "JointRefinement fits several banks" in text
+    assert "several banks as one joint residual" not in text
+    assert "Le Bail and Pawley extraction on a bank are not written" in text
+
+
 def test_each_radiation_reports_what_actually_differs(caps):
     """Derived predicates, so each flag flips with its own feature (WP-1037).
 

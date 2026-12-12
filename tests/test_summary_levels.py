@@ -89,6 +89,16 @@ def test_a_joint_fits_histogram_scope_is_read_through():
     assert level_under(scoped, "qpa") == "info"
 
 
+def test_a_whole_pattern_bears_on_every_purpose():
+    """A bare ``pattern.{h}`` names one pattern of a joint fit as a whole, and
+    every shared number is fitted to its points (#2018).  A path inside the
+    pattern is still read through its own scope (the test above)."""
+    whole = _d("BANK_SIGMA_SUSPECT", ["pattern.1"])
+    assert {level_under(whole, p) for p in PURPOSES} == {"warning"}
+    inside = _d("RESOLUTION_UNCONSTRAINED", ["pattern.12.instrument.profile.u"])
+    assert level_under(inside, "qpa") == "info"
+
+
 def test_a_named_variable_bears_on_every_purpose():
     """A ``vars.`` name drives paths the record cannot show (WP-1342), so a
     finding on one is never read as outside a purpose."""

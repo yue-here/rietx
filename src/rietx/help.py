@@ -2162,6 +2162,93 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "measured blank."
         ),
     ),
+    "BANK_CELL_INCONSISTENT": HelpEntry(
+        title="Bank d-scale differs",
+        description=(
+            "With every bank's DIFC held, this bank alone would put the shared cell "
+            "at a different scale from the reference bank, by more than the stated "
+            "esds and more than a delivered calibration promises. Two repairs fit "
+            "it and the reading cannot tell them apart: a sample-position or "
+            "calibration offset, which the joint cell splits between the banks, or "
+            "the bank's `profile_tof` rise and decay rates, which trade against DIFC; "
+            "the message names the rates the fit freed. Free this bank's DIFC (or "
+            "its TZERO), keep the highest-angle bank's held, and refit, or check "
+            "the bank's rates against its calibration. The number is a linearised "
+            "screen, one step from the joint answer, and can be several times off: "
+            "that refit measures it."
+        ),
+    ),
+    "BANK_DOMINATES_MISFIT": HelpEntry(
+        title="One pattern dominates",
+        description=(
+            "One pattern's reduced χ² is well above the other banks' median: its "
+            "misfit is systematic. It pulls the shared scale, ADPs and occupancies "
+            "by its share of the Bragg weight, printed with its share of the excess "
+            "χ², and each shared column by its Fisher share (BANK_WEIGHT_SHARES). "
+            "A sharper or better-counted bank "
+            "shows a larger reduced χ² legitimately, so this says where to look, "
+            "not that the bank is wrong. Crop its window, free its profile or "
+            "background, add a missing phase or term (an impurity, a "
+            "sample-environment line, a magnetic phase), or drop it. A smaller "
+            "weight still biases the answer. Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
+            "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
+            "bank with no known truth. Untested beyond these."
+        ),
+    ),
+    "BANK_LEAVE_ONE_OUT": HelpEntry(
+        title="Leave-one-out shift",
+        description=(
+            "You asked for `leave_one_out=True`: each pattern was dropped in turn "
+            "and the rest refitted from the joint answer. The message gives each "
+            "shared parameter's shift in units of its joint esd. A shift of "
+            "several esds names the pattern the joint answer compromises with. "
+            "Each refit is capped, and one that stops short of converging reads "
+            "no shift (no value). `cancel` stops it."
+        ),
+    ),
+    "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(
+        title="Low-angle reference",
+        description=(
+            "The DIFC held to fix the cell's scale is not the highest-angle bank's, "
+            "which is free. A sample-position error moves a backscattering bank "
+            "least, so the cell now carries the held bank's position error. Hold "
+            "the highest-angle bank's DIFC and free the others'."
+        ),
+    ),
+    "BANK_SCALE_INCONSISTENT": HelpEntry(
+        title="Bank scales disagree",
+        description=(
+            "On banks normalised to one vanadium, each bank's scale·sinθ/DIFC is the "
+            "same physical factor (Paddison 2025; equation 19 of its arXiv v1). Here they differ by more "
+            "than three esds. A difference points at absorption, extinction or "
+            "normalisation in the outlying bank, so check those before you read "
+            "its displacement parameters."
+        ),
+    ),
+    "BANK_SIGMA_SUSPECT": HelpEntry(
+        title="Bank esds suspect",
+        description=(
+            "Away from the reflections, the bank's channel-to-channel scatter is "
+            "not the esd column it was read with. A joint fit weights each point "
+            "by 1/σ², so if the scatter is counting noise this bank carries the "
+            "wrong share of the weight against the others. The message prints the "
+            "lag-2 and lag-3 readings: a reading that grows with lag is unmodelled "
+            "signal between the reflections, not σ, so model the extra lines first. "
+            "Otherwise check how σ was propagated through reduction before you "
+            "quote the joint esds. Measured on ISIS (HRPD, WISH, POLARIS), SNS "
+            "(POWGEN) and LANSCE (NPDF) banks fitted by rietx; J-PARC SuperHRPD "
+            "and POLARIS read on the authors' published fits."
+        ),
+    ),
+    "BANK_WEIGHT_SHARES": HelpEntry(
+        title="Bank weight shares",
+        description=(
+            "Per pattern: the share of points, of χ², of Bragg weight (the pull on "
+            "scale, displacement parameters and occupancies) and, for each shared "
+            "parameter, of its Fisher information. A bank's χ² share follows its "
+            "point count, not what it measures."
+        ),
+    ),
     "BISO_NEGATIVE": HelpEntry(
         title="A displacement parameter is negative",
         description=(
@@ -5226,7 +5313,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
             "pattern its own coefficient. The shared value is the coefficient at the "
-            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
+            "first pattern's wavelength, or K/L in inverse angstroms when a "
+            "time-of-flight bank is listed. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),

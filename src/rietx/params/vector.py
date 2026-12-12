@@ -204,10 +204,9 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
     own surface spells them; ``n_wavelengths`` is how many wavelength rows the
     whole problem has and ``n_patterns`` how many patterns it stacks.
 
-    **Scope: constant-wavelength only.**  The same fence generalises verbatim to
-    a time-of-flight multi-bank fit, where each bank carries its own DIFC
-    calibration and exactly one of them must be held to pin the cell; nothing
-    here implements TOF.
+    **Scope: constant-wavelength only.**  Its time-of-flight form, a bank's
+    DIFC against the shared cell, is
+    :func:`rietx.params.multi.check_calibration_freedom` (T-5b).
     """
     if not free_wavelengths:
         return
@@ -1729,8 +1728,8 @@ class ParameterTable:
             # ``gauss_size`` its square in Å⁻²
             # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
             # sharing the column would convert between the two units the way
-            # WP-1131's map does between two wavelengths; that fit is not
-            # written yet (``JointRefinement`` refuses a bank).
+            # WP-1131's map does between two wavelengths; the joint
+            # fit does it (T-5c, ``params.multi.size_value_scales``).
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
