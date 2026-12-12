@@ -139,14 +139,15 @@ The (C) items, each with what a user would lose if it went off by default.
 - [ ] **C1. Automatic profile intervals** (`attach_stationary_intervals`,
       WP-2002 B2; the modulus half ruled by Mike on #1075). Runs only on a fit
       whose stationary moment-angle test passed. Two changes, separable:
-  - [ ] C1a. Stop each interval refit building a whole `RefinementResult`. The
+  - [x] C1a. Stop each interval refit building a whole `RefinementResult`. The
         refit reads only `r.statistics` (`parameter_interval._walk`'s
         `data_chi2(r.statistics)`), and `_final_compile` is what those
         statistics come from, so it stays. Bond geometry, data support, ticks,
         QPA and the answer freeze are built and dropped on every refit.
         Measured: 29-31 % of the interval time (8.9-17.6 s on the `stationary` fixture). No number moves. A user loses
         nothing. Speed-only, so Claude's call (Rule 5, *Arithmetic accuracy*;
-        Yue 2026-11-27).
+        Yue 2026-11-27). *Landed 2026-12-12*: a profile's trial returns its
+        statistics, stage record and node alone (handover entry).
   - [ ] C1b. Make the intervals opt-in. **Waits on the decision in the
         handover entry.** A user would lose: an angle row with no esd carries
         no `RefinedParameter.interval` until `ref.profile_interval(...)` is

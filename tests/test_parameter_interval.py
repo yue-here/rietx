@@ -21,6 +21,8 @@ The real-data case, BT-1's Lorentzian ``y`` on its floor, is
 
 from __future__ import annotations
 
+import importlib
+
 import numpy as np
 import pytest
 from scipy.stats import chi2
@@ -259,3 +261,50 @@ def test_the_one_sided_quantile_is_the_mixtures():
 def test_the_interval_round_trips_through_json(intervals):
     for interval in intervals[:2]:
         assert ParameterInterval.model_validate_json(interval.model_dump_json()) == interval
+
+
+
+@pytest.mark.parametrize("record", [True, False])
+def test_a_refit_builds_its_statistics_alone_and_the_profile_is_unchanged(
+        monkeypatch, record):
+    """WP-2354 C1a: a profile refit stops after its statistics.
+
+    A refit's χ², status and node are all a profile reads, so each one
+    returns a ``_ProfileRefit`` and never builds a whole result.  Forced back
+    to whole results through the trial, the same profile is equal field for
+    field, and so is every node the refits recorded, state and metrics.
+    """
+    refine = importlib.import_module("rietx.refine")
+    from rietx.strategy.parameter_interval import profile_interval
+
+    built = []
+    whole_result = refine._build_result
+    trial = rx.Refinement._trial
+
+    def counted(*args, **kwargs):
+        built.append(1)
+        return whole_result(*args, **kwargs)
+
+    def profiled(statistics_only: bool):
+        ref, _, data = _fitted()
+        built.clear()
+        with monkeypatch.context() as m:
+            m.setattr(refine, "_build_result", counted)
+            if not statistics_only:
+                m.setattr(rx.Refinement, "_trial", lambda self, **kw: trial(
+                    self, **{**kw, "statistics_only": False}))
+            interval = profile_interval(ref, data, INTERIOR, record=record)
+        nodes = [(ref.history[p.node_id].state.model_dump(mode="json"),
+                  ref.history[p.node_id].metrics.model_dump(mode="json"))
+                 for p in interval.points if record]
+        dump = interval.model_dump(mode="json")
+        for point in dump["points"]:
+            assert (point.pop("node_id") is not None) is record
+        return dump, len(built), nodes
+
+    lean, lean_builds, lean_nodes = profiled(True)
+    whole, whole_builds, whole_nodes = profiled(False)
+    assert lean_builds == 0
+    assert whole_builds == lean["n_refits"] > 0
+    assert lean == whole
+    assert lean_nodes == whole_nodes
