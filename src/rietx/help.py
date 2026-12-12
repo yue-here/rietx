@@ -822,7 +822,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "A coefficient of the instrument's position equation, which adds a shift "
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. Its unit is whatever makes "
+            "such as a calibration curve in `two_theta`. The equation may call a "
+            "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
+            "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
             "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
@@ -1139,7 +1141,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "width or a shift, deg² for `gauss_fwhm_squared`, and none for an "
             "intensity factor. An expression may read `wavelength`, the emission "
             "line's λ in Å, so a size term written as `y*wavelength/cos(theta)` is "
-            "one coefficient, in degrees per Å, at every wavelength. No preset plan "
+            "one coefficient, in degrees per Å, at every wavelength. It may call a "
+            "table from `Phase.tables` by name, as in `w*W(d)`. No preset plan "
             "frees it, so a stage names "
             "`phases.*.peak_equations.*` itself. A coefficient that is very small in "
             "its own unit refines better rescaled near 1, by writing its factor into "
@@ -2110,16 +2113,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "ATOM_LABELS_RENAMED": HelpEntry(
-        title="Repeated atom label renamed on reading",
+        title="Atom label renamed on reading",
         description=(
             "Each atom of a phase needs its own label, because restraints, rigid "
-            "bodies, a series and an edit find an atom by its label. The file "
-            "states one label for two or more atoms of a phase. GSAS-II, GSAS and "
-            "FullProf name an atom by its number, and TOPAS writes a mixed site as "
-            "two sites with one name, so their files may do this. A CIF may not, "
-            "but nothing else in it named the label. The first atom keeps the "
-            "label, the second takes the suffix _2 and the third _3. No position, "
-            "occupancy or displacement changes."
+            "bodies, a series and an edit find an atom by its label. A label is "
+            "also one segment of a parameter path, so it may not be empty, hold "
+            "'.', '*', '?', '[' or ']', or be digits only. The file broke one of "
+            "these rules. GSAS-II, GSAS and FullProf name an atom by its number, "
+            "and TOPAS writes a mixed site as two sites with one name, so their "
+            "files may repeat a label. A CIF may not, but nothing else in it "
+            "named the label. Of a repeated label, the first atom keeps it, the "
+            "second takes the suffix _2 and the third _3. A label that cannot be "
+            "a segment has each of those characters replaced by _, and a "
+            "digits-only label takes its element in front (3 on an iron site "
+            "becomes Fe3). No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ABSORPTION": HelpEntry(
@@ -2921,6 +2928,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameters than the refinement the file records, so the two refinements can "
             "disagree. Re-declare the constraint on the refinement to restore it. The "
             "message names the call."
+        ),
+    ),
+    "GEOMETRY_UNSTATED": HelpEntry(
+        title="The instrument states no geometry",
+        description=(
+            "The instrument was built without saying whether it is a flat plate in "
+            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "its own peak-position errors and its own absorption, so with none stated "
+            "the fit applied and refined none of them, and the default plan freed "
+            "nothing a geometry would add. An unmodelled specimen displacement on a "
+            "flat plate moves the cell. Set the geometry, or build the instrument with "
+            "one of the three presets."
         ),
     ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
@@ -5021,10 +5040,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "In some patterns the refined moment lies within the noise of its own esd. "
             "That reads as a moment the data do not support, and says nothing about a "
-            "small moment. Patterns where the modulus has no esd give no verdict at all. "
-            "When the plan frees no moment, every pattern is one of these and the "
-            "modulus is the start value; `PLAN_FREES_NO_MOMENT` fires on each, and "
-            "the message says so. "
+            "small moment. It fires only where a pattern is unsupported. Patterns where "
+            "the modulus has no esd give no verdict, and the message counts them beside "
+            "the held ones. When the plan frees no moment, `PLAN_FREES_NO_MOMENT` fires "
+            "on each pattern instead. Each list names four patterns at most, and the "
+            "record names every one. "
             "The value shown is the modulus the fit reached. Quote these points as held."
         ),
     ),
@@ -5033,10 +5053,32 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The series locates where a moment stops being supported by the data. The "
             "result is a bracket between two patterns, set by their spacing. It is no "
-            "fitted critical point. The bracket is less reliable when the forward and "
-            "backward chains disagree, when the verdicts switch back and forth, or when "
-            "the supported side stopped early. Run both directions and compare before "
-            "you quote a transition value."
+            "fitted critical point. When `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` names "
+            "the same site, do not quote the bracket. Otherwise run both directions "
+            "and compare before you quote a transition value."
+        ),
+    ),
+    "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": HelpEntry(
+        title="The magnetic onset cannot be quoted",
+        description=(
+            "The series gives no onset to quote for this site. One of three things "
+            "happened. The supported side of the bracket stopped at its iteration cap, "
+            "so its modulus had not finished falling. The verdicts switch back and "
+            "forth, so there is no single bracket; the message gives the range the "
+            "switches span. Under `direction=\"both\"`, the forward and backward chains "
+            "disagree. The message says which. Disagreement means one chain's warm "
+            "start carried a moment across the transition that the other did not."
+        ),
+    ),
+    "SEQUENTIAL_MOMENT_ONSET_UNCHECKED": HelpEntry(
+        title="One chain gave no verdict on the magnetic onset",
+        description=(
+            "You asked for both directions, and one chain gave no verdict on any "
+            "pattern for this site, so the other chain's onset reading was not checked "
+            "against it. Nothing disagrees: the other chain's rows keep their level, and "
+            "its bracket points here rather than asking for the run you made. Quote that "
+            "bracket as one pass's alone, and read the status and magnetic row of the "
+            "silent chain's entries to find out why it gave no verdict."
         ),
     ),
     "SEQUENTIAL_PATH_CHECK_INCOMPLETE": HelpEntry(
@@ -6513,6 +6555,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "background, any background humps included."
         ),
     ),
+    "RefinementResult.y_background_esd": HelpEntry(
+        title="Background curve esd",
+        description=(
+            "On a Pawley fit, the esd of `y_background` at each fitted channel, from "
+            "the data rows alone: how firmly the data fix the curve. It is a precision "
+            "and not a check that the curve is right. An element is `None` where a "
+            "direction the data do not fix reaches that channel, and the whole field "
+            "is `None` outside a Pawley fit."
+        ),
+    ),
     "RefinementResult.sigma": HelpEntry(
         title="Channel weights",
         description=(
@@ -6597,6 +6649,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "flat plate, with the change in Biso it is equivalent to. That change, not "
             "Rwp, is what the correction buys. `None` when no correction applied, and "
             "outside Rietveld mode."
+        ),
+    ),
+    "RefinementResult.instrument_at_defaults": HelpEntry(
+        title="Instrument values at package defaults",
+        description=(
+            "The instrument values this fit held at a value equal to a package default, "
+            "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
+            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
+            "that equals one of these is listed too. A refined value is measured and "
+            "never listed. Empty when no held value equals a default; `None` when not "
+            "recorded: a result stored before the field, or a joint fit's, which does "
+            "not record it yet."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(
@@ -7543,7 +7607,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Where an `unmatched_obs` peak sits against the peaks the model draws. "
             "`on_flank` says the observed curve rises from it into a drawn peak with "
             "no valley as deep as `build_report`'s `min_peak_sigma` (default 5σ), so "
-            "the data do not resolve the two. Four causes leave "
+            "the data do not resolve the two. Five causes leave "
             "such a shoulder. A shape or asymmetry misfit leaves one on most strong "
             "lines, on one side, at a similar offset in FWHM: compare "
             "`lines_with_lobe` with `lines_as_strong`. A lobe under the detection "
@@ -7551,7 +7615,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "An unmodelled Kα2 sits above "
             "each line at the Kα1-Kα2 separation for its angle. A symmetry lower "
             "than the model's splits the lines of some hkl classes and not others, "
-            "the split growing with tanθ. A foreign line is a lone shoulder that "
+            "the split growing with tanθ. A class of lines drawn narrower than it is "
+            "leaves a lobe on both sides of each line of that class and on no other "
+            "line, and a lobe on each side of the same apex tells it from a "
+            "foreign line. Magnetic satellites of a structure with a short "
+            "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
+            "one hkl class under anisotropic size broadening does the same on "
+            "nuclear lines. A foreign line is a lone shoulder that "
             "fits none of these. The report suggests no impurity phase for a row on "
             "a flank. A row the data resolve keeps the suggestion. `None` means not "
             "measured: every `unmatched_calc` row."
