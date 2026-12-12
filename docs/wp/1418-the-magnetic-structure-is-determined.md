@@ -1079,6 +1079,16 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
+
+PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
+position's modulus row it puts the profile interval on |M| into the existing
+`RefinedParameter.interval` field rather than a new one, noted in `docs/contracts/schema.md`.
+A stored field's meaning is Yue's under the 2026-11-04 split. Asked, **Yue gave the call to
+Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It does not move
+stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
+pointer, this field, single sites) are his.
+
 ### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
 
 The k-search's chance level now has a test for a search that stops partway through a
