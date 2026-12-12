@@ -16,6 +16,9 @@ shortened in place to `"…/fap.rex"`, so it keeps its colour.
 
 ## What to decide
 
+Ruled 2026-12-12: A stays, brackets and dots in the ink. The maintainer: "I cannot tell the
+difference between A and B".
+
 1. **A Console call's brackets and dots: plain or muted?** The Console shows each action
    as the Python call that does it. Scheme B, ruled on 2026-12-03, draws names in the ink
    and comments and operators in the muted ink. It does not say where punctuation goes. A

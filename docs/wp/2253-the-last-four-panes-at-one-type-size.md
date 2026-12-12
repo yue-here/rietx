@@ -66,8 +66,8 @@ names with the code tokens the Text tab already uses.
       and dots stay plain (the review page asks about those).
 - [x] The review page, `2253-screenshots/README.md`, for the maintainer's look.
 - [x] The committed dist rebuilt.
-- [ ] The maintainer's answer to the review page's question 1: a Console call's brackets and
-      dots plain (A, built) or muted like operators (B).
+- [x] The maintainer's answer to the review page's question 1: a Console call's brackets and
+      dots plain (A, built) or muted like operators (B). Ruled 2026-12-12: A stays.
 
 ## Follow-ups
 
@@ -98,6 +98,14 @@ npm --prefix gui test && npm --prefix gui run check
 - `gui/STYLE.md` § Type, § Colour and § Checks.
 
 ## Handover log
+
+- **2026-12-12** — the maintainer's ruling recorded, and `main` merged in (a ghostshift
+  runner; PR #2151). The maintainer (Yue), 2026-12-12, on question 1: "I cannot tell the
+  difference between A and B". Option A, as built, stays: a Console call's brackets and dots
+  stay in the ink. Nothing in the code changes. The visual question is closed, and the PR is
+  ready to merge.
+
+  *Next:* merge PR #2151. Then the WP closes.
 
 - **2026-12-12** — main merged in and the review page refreshed (a ghostshift runner; PR
   #2151). The branch conflicted with `main` only in the committed dist, so CI could not run.
