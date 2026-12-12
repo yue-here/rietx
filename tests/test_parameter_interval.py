@@ -22,6 +22,7 @@ The real-data case, BT-1's Lorentzian ``y`` on its floor, is
 from __future__ import annotations
 
 import importlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -42,6 +43,8 @@ from rietx.strategy.parameter_interval import interval_quantile
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("parameter-interval")
+
+OUT = Path(__file__).parent / "output"
 
 TWO_THETA = np.arange(20.0, 100.0, 0.02)
 W_TRUE, W_FITTED = 0.0020, 0.0024
@@ -94,7 +97,14 @@ def _fitted():
 
 @pytest.fixture(scope="module")
 def fitted():
-    return _fitted()
+    ref, result, data = _fitted()
+    # obs/calc/diff to ``tests/output/`` (``tests/CLAUDE.md``); every test
+    # here profiles this one fit
+    OUT.mkdir(exist_ok=True)
+    result.plot(OUT / "parameter_interval_lab6.png")
+    import matplotlib.pyplot as plt
+    plt.close("all")
+    return ref, result, data
 
 
 @pytest.fixture(scope="module")

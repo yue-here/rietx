@@ -11648,7 +11648,9 @@ class _ProfileRefit:
     stops after the statistics: no bond geometry, ticks, QPA, answer
     diagnostics or answer freeze, which were 29-31 % of the automatic
     intervals' time (WP-2354, C1a).  Everything that decides the next refit is
-    written as a whole run writes it, so the profile is bit-identical.
+    written as a whole run writes it, so the profile is bit-identical wherever
+    the whole result would have built.  A probe at which ``_build_result``
+    raises was an error point that ended its side; here it is measured.
     """
 
     status: str
