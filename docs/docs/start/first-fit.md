@@ -132,7 +132,7 @@ statistics sit in the corner, because a figure's title is its caption.
 The result records the λ the fit used, and the 2θ axis states it. The other
 arguments window the pattern, change the axes and move the residual into a panel
 of its own. `RefinementResult.plot` passes them to `rietx.viz.plot_result`, whose
-arguments [API: everyday calls](../reference/api.md#export-and-plots) lists.
+arguments [API: indexing and export](../reference/api-indexing-export.md#export-and-plots) lists.
 
 ## `refine` or a `Refinement` session
 

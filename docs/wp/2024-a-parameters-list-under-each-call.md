@@ -117,6 +117,16 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
   with this PR. Owed once #1642 lands: a trim of at least 50 characters clears the cap but leaves it about 6
   under, and the three-page split in WP-2025's `### Inherited` does not. Which of the two is chosen when #1642
   lands, and the note changed to match, are open.
+  *Decided 2026-12-12 (round 5): the split is made in this PR.* On `main` `eb3fca424` the twin is 36 856 characters
+  and 50 175 with this PR alone, 175 over before #1642's 91 arrive. It has gone over after five merges of `main`
+  (21 Nov, 23 Nov, 29 Nov, 10 Dec, 12 Dec) and a trim answered each time, until the trims began to remove facts a
+  caller uses (`cancel`'s restoring of the models and `rietx watch`'s stop). The page is cut along WP-2025's plan:
+  `api.md` keeps Reading data, Model objects and Refinement (27 152 characters of body); `api-results.md` takes
+  Results, Fit report and Series, history, projects (17 241); `api-indexing-export.md` takes Peaks and indexing,
+  Export and plots (3 703). A page opens at the section `EVERYDAY_PAGE_STARTS` names, so a new section follows
+  the one above it. Only the names in the later two pages moved address (`api-results.md#results`,
+  `api-indexing-export.md#export-and-plots`); Python cross-references follow by name and no page URL went away,
+  so no `RETIRED` entry is owed. WP-2025's `### Inherited` still describes the split as its own to make; it is made, and WP-2025 is Yue's file, so its note is left for him. The trimmed sentences are WP-2025's to restore, with room now.
 - [x] The Refinement section's 18 calls written (71 parameters), their entries out of the baseline;
   help.py-owned arguments linked or generated, never restated
 - [ ] Tests (above) green; the manual builds `-W`; looked at in chromium, both themes, 390 px

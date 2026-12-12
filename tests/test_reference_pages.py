@@ -363,7 +363,9 @@ _FIELD = re.compile(r"^(\w+): (.*?)(?: = (.*))?$")
 
 
 def _api_bodies() -> str:
-    return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_techniques,
+    return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_results,
+                                   reference_pages.api_indexing_export,
+                                   reference_pages.api_techniques,
                                    reference_pages.api_everything_else))
 
 
@@ -434,6 +436,35 @@ def test_a_name_described_twice_is_indexed_once(monkeypatch):
     assert ":no-index:" not in reference_pages.api_everyday()
     blocks = [b for b in reference_pages.api_techniques().split("\n\n") if "{py:" in b]
     assert [":no-index:" in b for b in blocks] == [True, False]
+
+
+def test_the_everyday_tier_is_cut_into_three_pages_with_each_call_once(monkeypatch):
+    """The three everyday pages hold the tier's sections in reading order, each
+    section on one page, and a call placed in two sections is described once
+    (`:no-index:` on the second), also across a page boundary."""
+    tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"]),
+                                 ("Results", ["rx.diagnose"]),
+                                 ("Peaks and indexing", ["rx.read_pattern", "rx.capabilities"])], None),
+             ("Everything else in rx", [("", ["rx.Structure"])], None)]
+    monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
+    pages = [reference_pages.api_everyday(), reference_pages.api_results(),
+             reference_pages.api_indexing_export()]
+    assert [p.count("{py:") for p in pages] == [1, 1, 2]
+    assert "## Reading data" in pages[0]
+    assert "## Results" in pages[1] and "## Peaks and indexing" in pages[2]
+    blocks = [b for b in pages[2].split("\n\n") if "{py:" in b]
+    assert [":no-index:" in b for b in blocks] == [True, False]
+
+
+def test_a_section_added_between_the_page_starts_lands_on_the_page_before(monkeypatch):
+    """A page opens at its named section, so a new section follows the one
+    above it in the reading order and is never dropped from every page."""
+    sections = [("Reading data", ["rx.read_pattern"]), ("New", ["rx.diagnose"]),
+                ("Results", ["rx.capabilities"]), ("Peaks and indexing", ["rx.Structure"])]
+    monkeypatch.setattr(reference_pages, "api_tiers",
+                        lambda: [("Everyday calls", sections, None)])
+    assert "## New" in reference_pages.api_everyday()
+    assert "## New" not in reference_pages.api_results()
 
 
 # ----------------------------------------------------------------------

@@ -1094,13 +1094,36 @@ def api_tiers() -> list[tuple[str, list[tuple[str, list[str]]], str | None]]:
             + [("Everything else in rx", [("", [f"rx.{name}" for name in rest])], None)])
 
 
-def _api_body(start: int, stop: int | None) -> str:
+#: The everyday tier is read as one run of sections and cut into three pages
+#: (WP-2025's plan, made in WP-2024 when the one page went over `PAGE_CHAR_CAP`).
+#: Each later page opens at the section named here, so a section added between
+#: two of them lands on the page before it and the page boundaries stay
+#: where the reading order puts them.  Page 1 is `api.md`, which keeps its URL.
+EVERYDAY_PAGE_STARTS = ("Results", "Peaks and indexing")
+
+
+def _everyday_cut(sections: list, page: int) -> list:
+    """Page `page` (0-based) of the everyday tier's sections: from the section
+    the previous page's `EVERYDAY_PAGE_STARTS` names to the next one's."""
+    titles = [title for title, _ in sections]
+    cuts = [0] + [titles.index(s) if s in titles else len(sections) for s in EVERYDAY_PAGE_STARTS]
+    cuts.append(len(sections))
+    return sections[cuts[page]:cuts[page + 1]]
+
+
+def _api_body(start: int, stop: int | None, everyday_page: int | None = None) -> str:
     """The tiers `api_tiers()[start:stop]`.  A name an earlier tier, or an
-    earlier section here, already described is a repeat (`_directive`)."""
+    earlier section here, already described is a repeat (`_directive`).
+    `everyday_page` writes one of the everyday tier's three pages instead."""
     index = _api_index()
     every = api_tiers()
     seen = {name for _, sections, _ in every[:start] for _, names in sections for name in names}
     tiers = every[start:stop]
+    if everyday_page is not None:
+        heading, sections, technique = tiers[0]
+        earlier = [s for p in range(everyday_page) for s in _everyday_cut(sections, p)]
+        seen |= {name for _, names in earlier for name in names}
+        tiers = [(heading, _everyday_cut(sections, everyday_page), technique)]
     out = [_BANNER.format(source="docs/skill/make_api_index.py's selection and rietx.__all__"), ""]
     # One tier is the page itself, so its sections take the H2 level.
     level = "##" if len(tiers) == 1 else "###"
@@ -1118,8 +1141,21 @@ def _api_body(start: int, stop: int | None) -> str:
 
 
 def api_everyday() -> str:
-    """The body of `reference/api.md`: the calls a session making a fit needs."""
-    return _api_body(0, 1)
+    """The body of `reference/api.md`: reading data, the model objects and the
+    Refinement calls, the first of the everyday tier's three pages."""
+    return _api_body(0, 1, 0)
+
+
+def api_results() -> str:
+    """The body of `reference/api-results.md`: results, the fit report, series,
+    history and projects."""
+    return _api_body(0, 1, 1)
+
+
+def api_indexing_export() -> str:
+    """The body of `reference/api-indexing-export.md`: peaks, indexing, export
+    and plots."""
+    return _api_body(0, 1, 2)
 
 
 def api_techniques() -> str:
@@ -1144,6 +1180,8 @@ BODIES = {
     "project.md": project_tree,
     "roadmap.md": roadmap_page,
     "api.md": api_everyday,
+    "api-results.md": api_results,
+    "api-indexing-export.md": api_indexing_export,
     "api-techniques.md": api_techniques,
     "api-types.md": api_everything_else,
 }
