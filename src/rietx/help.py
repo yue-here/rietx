@@ -822,7 +822,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "A coefficient of the instrument's position equation, which adds a shift "
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. Its unit is whatever makes "
+            "such as a calibration curve in `two_theta`. The equation may call a "
+            "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
+            "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
             "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
@@ -1139,7 +1141,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "width or a shift, deg² for `gauss_fwhm_squared`, and none for an "
             "intensity factor. An expression may read `wavelength`, the emission "
             "line's λ in Å, so a size term written as `y*wavelength/cos(theta)` is "
-            "one coefficient, in degrees per Å, at every wavelength. No preset plan "
+            "one coefficient, in degrees per Å, at every wavelength. It may call a "
+            "table from `Phase.tables` by name, as in `w*W(d)`. No preset plan "
             "frees it, so a stage names "
             "`phases.*.peak_equations.*` itself. A coefficient that is very small in "
             "its own unit refines better rescaled near 1, by writing its factor into "
@@ -2110,16 +2113,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "ATOM_LABELS_RENAMED": HelpEntry(
-        title="Repeated atom label renamed on reading",
+        title="Atom label renamed on reading",
         description=(
             "Each atom of a phase needs its own label, because restraints, rigid "
-            "bodies, a series and an edit find an atom by its label. The file "
-            "states one label for two or more atoms of a phase. GSAS-II, GSAS and "
-            "FullProf name an atom by its number, and TOPAS writes a mixed site as "
-            "two sites with one name, so their files may do this. A CIF may not, "
-            "but nothing else in it named the label. The first atom keeps the "
-            "label, the second takes the suffix _2 and the third _3. No position, "
-            "occupancy or displacement changes."
+            "bodies, a series and an edit find an atom by its label. A label is "
+            "also one segment of a parameter path, so it may not be empty, hold "
+            "'.', '*', '?', '[' or ']', or be digits only. The file broke one of "
+            "these rules. GSAS-II, GSAS and FullProf name an atom by its number, "
+            "and TOPAS writes a mixed site as two sites with one name, so their "
+            "files may repeat a label. A CIF may not, but nothing else in it "
+            "named the label. Of a repeated label, the first atom keeps it, the "
+            "second takes the suffix _2 and the third _3. A label that cannot be "
+            "a segment has each of those characters replaced by _, and a "
+            "digits-only label takes its element in front (3 on an iron site "
+            "becomes Fe3). No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ABSORPTION": HelpEntry(
@@ -2921,6 +2928,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameters than the refinement the file records, so the two refinements can "
             "disagree. Re-declare the constraint on the refinement to restore it. The "
             "message names the call."
+        ),
+    ),
+    "GEOMETRY_UNSTATED": HelpEntry(
+        title="The instrument states no geometry",
+        description=(
+            "The instrument was built without saying whether it is a flat plate in "
+            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "its own peak-position errors and its own absorption, so with none stated "
+            "the fit applied and refined none of them, and the default plan freed "
+            "nothing a geometry would add. An unmodelled specimen displacement on a "
+            "flat plate moves the cell. Set the geometry, or build the instrument with "
+            "one of the three presets."
         ),
     ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
@@ -6597,6 +6616,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "flat plate, with the change in Biso it is equivalent to. That change, not "
             "Rwp, is what the correction buys. `None` when no correction applied, and "
             "outside Rietveld mode."
+        ),
+    ),
+    "RefinementResult.instrument_at_defaults": HelpEntry(
+        title="Instrument values at package defaults",
+        description=(
+            "The instrument values this fit held at a value equal to a package default, "
+            "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
+            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
+            "that equals one of these is listed too. A refined value is measured and "
+            "never listed. Empty when no held value equals a default; `None` when not "
+            "recorded: a result stored before the field, or a joint fit's, which does "
+            "not record it yet."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

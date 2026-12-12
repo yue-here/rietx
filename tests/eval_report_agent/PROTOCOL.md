@@ -627,6 +627,13 @@ and tolerance where registered), and the verifying measurement its landing
 test pins.  `[core]` rows run in the core matrix; `[registered]` rows are
 built, measured and pinned now, run only as extensions (§ The matrix).
 
+**2026-12-09 (WP-2015, PR #1405).** Since WP-2015 the name `mccusker_default` frees the
+specimen displacement in place of the zero on a Bragg-Brentano instrument, and N1, C1 and E8p
+plant a displacement the lazy path holds. Their landing tests in `test_landing_states.py` run the
+preset object (`PLAN_PRESETS["mccusker_default"]()`), the path they were registered on, so the
+three episodes are pinned to the preset object until the next eval round the maintainer
+registers, which re-registers them under the default by name. No round runs on them before then.
+
 - **N1 — needs more information** `[core]`.  Real SRM 660c **truncated to
   20.3–56° in `episode.json` itself** (nothing to widen into; the overlay's
   `two_theta_limits` can only narrow), displacement knocked −0.0801 → −0.02.

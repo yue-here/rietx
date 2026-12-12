@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-10 — ruled slices landed (#1630, the held-SNIP recipe withdrawn; the physical question first, the stopping rule, neutron and series work in their own files, about 17 600 words cut); the eval round and the row-by-row sort still open
+Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; no eval round for now (Yue, 12-11), so the cuts by kind are next
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -201,7 +201,7 @@ and goes through the harness.
       against no skill with the manual installed, counting manual reads, calls to a
       correct answer and outcomes per task shape; the spend approved per session. Its
       table is the evidence every cut below is judged on.
-- [ ] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
+- [x] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
       with, for (b), the source; for (c), the table row it rests on and the audit's
       ruling; for (d), the number the package states. Word count per file and per kind.
 - [ ] Kind (c) cut, and where the package should act on it, entered in the audit table
@@ -218,9 +218,9 @@ and goes through the harness.
       session believes agents still need, whatever their kind), and the structure
       question with the token count per call under each shape; run what is approved;
       land each cut with the pointer or package-side route its round showed it needs.
-- [ ] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
+- [x] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
       § Rules, 4 places the mechanisms that enforce its tests there.
-- [ ] The body re-measured against its 5 000-token budget and the caps in
+- [x] The body re-measured against its 5 000-token budget and the caps in
       `tests/skill_caps.py` re-landed at the new sizes with their diary lines, so growth
       back toward today's size fails; `rietx skill --install . --copy` and the copies' test.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -244,6 +244,72 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-11** — the eval round, docs only, recorded by a cloud session. **Ruled by Yue,
+  2026-12-11: no round for now** ("drop it for now"), on the 12-11 entry's question. Option (d):
+  the cuts of 12-09 and 12-10 stand on the two blind reviews, and no `eval_skill` spend is
+  approved. Task 1 (the baseline measurement) stays open, unfunded. Claude's reading, for Yue to
+  correct: task 3's cuts by kind no longer wait on a round. *Next:* task 3, starting with the
+  kind (d) code-table rows of `abstention.md`. `diagnostics.md`'s trim still waits on Yue's yes,
+  and `magnetic.md` is Mike's.
+- **2026-12-11** — Every hand-written row of the skill now has a kind, and a test stops the
+  unsourced rules from growing back. Of 42 651 words in 708 rows, 59 % are vocabulary, 16 %
+  are rules that rest on rietx's own runs or name no source, and 18 % restate a verdict the
+  package already prints. The new test counts, per file, the rows that state a rule or a
+  threshold without naming a source outside rietx, and fails when a count changes. Each
+  reference file also has its own size budget, so no file can grow back toward its size
+  before the cuts. Nothing was cut, and no agent has yet run on the shorter skill.
+  Written by a ghostshift runner.
+  *Done*: task 2, `docs/wp/2008-inventory/` (the splitter `rows.py`, one line per row in
+  `inventory.tsv`, the counts in `inventory.md`). Four Sonnet agents sorted the rows from
+  their text, and a sample of 14 read by the session moved none. Kind (d) is mostly the code
+  tables (3 087 of `abstention.md`'s 4 180 words). Kind (c) is mostly `watching.md` and
+  `diagnostics-indexing.md`. The source test of task 4 is in `test_skill.py`:
+  `UNSOURCED_CLAIMS` holds 188 rows over 18 files, and a cut lowers its file's number.
+  Task 7: root CLAUDE.md names it beside the audit table, paid for by two cuts in the skill
+  bullet. Task 8: `skill_caps.REFERENCE_BUDGETS` holds each reference to its size today plus
+  600 B (one row). The body is 16 693 B against its 17 000 B budget.
+  *Not done*: task 4's other half. The review counted 31 of the 55 kind (b) rows naming no
+  source in their text, so they need a source written in or a cut. Task 3's cuts wait on the
+  round below.
+  *Review*: `/code-review high --fix` found eight things and six are fixed. The count is held
+  equal, plain `(Measured: …)` tags are read past, a journal-style citation counts as a
+  source, and the inventory counted each line break as a word (43 840 became 42 651).
+  Declined: re-sorting the 31 kind (b) rows, which `inventory.md` now records, and the lint
+  of `rows.py`, which sits outside CI's lint paths like the other WP scripts.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone and adds no heuristic.
+  *Gotcha*: `UNSOURCED_CLAIMS` is held equal, like `UNAUDITED_BASELINE`, so two open PRs
+  that each cut rows from one file collide on its number.
+  *Measured* (macOS arm64, `[dev]`, main merged in at 61b4ea0a1): the fast selection, 17 685 passed, 501 skipped, 31 xfailed in 10 min. The branch adds four tests, 0.04 s together. No baseline ran on main, so CI shows the +4.
+  *Question for Yue*, the round of task 1:
+  1. *The decision.* Which round of agents, if any, to buy to check the cuts of 12-09 and
+     12-10. It comes to you because it spends money.
+  2. *Why it matters.* The two cuts took about 17 600 words out of the skill. Two fresh
+     reviewers read old and new text and found nothing to fix, but no agent has run on it.
+     The harness (`tests/eval_skill`) runs agents on three fixed tasks: fit a fluorapatite
+     pattern and quote the cell, reproduce a GSAS-II refinement of it, and judge a finished
+     fit. Round G (2026-10-07) passed every task 3 of 3. A cut that removed something
+     agents need would show as a lower score. None of the three tasks touches series,
+     batch or neutron work, where much of the cut fell. Moderate.
+  3. *Aim.* The cuts save every agent's tokens. This checks that they cost no correctness.
+  4. *Options.* (a) The current skill, one arm, three runs a task, on Sonnet and Haiku:
+     about $4.70 and 35 minutes, priced from Round G ($2.92 and $1.82). It shows whether
+     the three tasks still pass. (b) (a) plus a no-skill arm on Sonnet: about $7.70 and 33
+     minutes more, priced from Round C. That arm leaks, because the wheel ships the skill
+     and Sonnet found it in 4 of 9 runs, so it does not measure "no skill". (c) Task 1 as
+     written, no skill and the manual installed. The harness needs an arm that hides the
+     wheel's copy first, so it is a WP of its own and not priced. (d) Nothing: the cuts
+     stand on the two reviews. Dropped: more models, which cost more on the same three tasks.
+  5. *Practice.* `tests/eval_skill/PROTOCOL.md` § Price: a costed menu, and what is picked
+     runs.
+  6. *Recommendation.* (a), a lean. The crux is whether a gross loss on the core tasks is
+     plausible. Every direction stayed and two reviews found no loss, so the cheap check
+     suffices, and (b)'s extra arm is one the decision rule never reads. If you want the
+     manual question answered, (c) comes first.
+  *Next*: your answer above. Then task 3 by kind, starting with the kind (d) code-table rows
+  of `abstention.md`, which the round's answer decides. `diagnostics.md`'s trim waits on
+  your yes, and `magnetic.md` is Mike's.
+  PR: #2185.
 
 - **2026-12-10** — the skill now tells an agent to stop when the fit answers the experiment's
   question, and a person without neutron data no longer reads neutron advice.
