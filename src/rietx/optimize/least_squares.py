@@ -417,6 +417,14 @@ class LSQOutcome:
     #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
     #: ``STEPHENS_ESD_FACE_DEPENDENT``.
     face_esd_ratios: dict[str, float] | None = None
+    #: the esd of the background curve at each fitted channel from the data
+    #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
+    #: direction the data do not fix reaches.  Pawley solves only.  ``None``
+    #: where no covariance was computed, no free column reaches the
+    #: background, or the eigensolve failed.  Written by
+    #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
+    #: onto ``RefinementResult.y_background_esd``.
+    background_esd: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -4612,6 +4620,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             subspace = subspace.take(slice(0, n_table))
         if model.pawley is not None:
             model.pawley.stderr = stderr_full[n_table:]
+    background_esd = None
+    if model.pawley is not None and stderr_full is not None:
+        background_esd = _data_background_esd(
+            model, table, res.x, _without_columns(res.jac, stationary), res.fun)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)
@@ -4639,7 +4651,28 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       discarded_subspace=subspace,
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
-                      face_esd_ratios=face_ratios)
+                      face_esd_ratios=face_ratios,
+                      background_esd=background_esd)
+
+
+def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:
+    """:attr:`LSQOutcome.background_esd`: the data rows' background esd at the
+    answer, ``inf`` where undetermined, ``None`` where nothing was measured.
+
+    The Jacobian is the one the covariance was built from, stationary
+    columns zeroed, so no second evaluation runs.  The eigensolve is a second
+    one wherever rows sit below the data (a P-spline's penalty, a Pawley
+    model's restraints), since dropping them changes the normal matrix.
+    """
+    from .background_band import background_esd
+
+    try:
+        curve = background_esd(model, table, theta, jac, fun, data_rows_only=True)
+    except np.linalg.LinAlgError:
+        return None
+    if curve.esd is None:
+        return None
+    return np.where(curve.undetermined, np.inf, curve.esd)
 
 
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:

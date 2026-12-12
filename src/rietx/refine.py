@@ -7304,6 +7304,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=stage_results, diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -7786,6 +7787,7 @@ class Refinement:
             model, table, outcome.theta, mode=mode, status=outcome.status,
             stage_results=[], diagnostics=list(stage_diagnostics),
             structure=self.structure, stderr_internal=outcome.stderr_internal,
+            background_esd=outcome.background_esd,
             esd_inflation=outcome.esd_inflation,
             correlation=outcome.correlation,
             discarded=outcome.discarded_subspace, backend=self._backend,
@@ -8058,6 +8060,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=[stage_result], diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -11614,6 +11617,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   held_scales: set[int] | None = None,
                   with_geometry: bool = True,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
+                  background_esd: np.ndarray | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
     # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
@@ -11975,6 +11979,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         tof=model.grid.tolist() if _is_tof(model) else None,
         y_obs=model.y_obs.tolist(),
         y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
+        # the answer stage's solve wrote it (WP-2368); ``inf`` is undetermined
+        y_background_esd=(None if background_esd is None else
+                          [float(e) if np.isfinite(e) else None
+                           for e in background_esd]),
         sigma=model.sigma.tolist(),
         ticks=ticks, tick_hkl=tick_hkl, radiation=_radiation(model, values),
         qpa=qpa, restraints=restraints_report, geometry=geometry,
