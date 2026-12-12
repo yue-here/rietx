@@ -295,9 +295,13 @@ def _fully_declared() -> tuple[object, object]:
         coefficients={"w": Parameter(value=0.01)})]
     shift = PeakEquation(target="shift", expression="sq*(two_theta - 60)^2",
                          coefficients={"sq": Parameter(value=0.0)})
+    # the monochromator box is opt-in (WP-2324): declared, so the pages can
+    # name its two coefficients
+    profile = instrument.profile.model_copy(update={
+        "box_a": Parameter(value=0.0), "box_b": Parameter(value=0.0)})
     return structure, instrument.model_copy(
         update={"geometry": geometry, "extra_components": [peak, line],
-                "peak_equations": [shift]})
+                "peak_equations": [shift], "profile": profile})
 
 
 def _magnetic() -> tuple[object, object]:
