@@ -1094,3 +1094,11 @@ as nested objects, a k's three Fractions as strings (``"1/3"``).  No field is
 added or renamed, so a reader of the attributes sees nothing move; what
 changes is ``dataclasses.replace(result, ...)``, which becomes
 ``result.model_copy(update={...})``.
+
+Also in 0.63 (WP-2368, the maintainer's ruling of 2026-12-11, decision 5):
+``RefinementResult.y_background_esd``, the esd of the background curve at each
+fitted channel from the data rows alone, on a Pawley result. An element is
+``None`` where a direction the data do not fix reaches the channel. Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
+a result written before the field. An older build refuses a result carrying the
+key.

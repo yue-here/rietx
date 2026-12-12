@@ -2487,6 +2487,28 @@ class RefinementResult(Base):
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
+    #: How firmly the data fix :attr:`y_background`: its esd at each channel,
+    #: in counts, from the data rows of the answer's Jacobian alone, marginal
+    #: over every other free column, the Pawley intensities included (WP-2368;
+    #: the formula is :mod:`rietx.optimize.background_band`'s).  A smoothness
+    #: penalty's rows are left out, since kept they make a fallen P-spline
+    #: read as confident.  Read it against :attr:`y_obs` over the last tenth
+    #: of the range: on 75 simulated crowded patterns whose background fell it
+    #: is at least 11 % of the observed intensity with a Chebyshev background
+    #: and 160 % with a P-spline, against at most 4.9 % and 17 % on seven
+    #: healthy standards.  No threshold separates the two: three real
+    #: overlapped patterns read up to 19 % and 65 %.
+    #:
+    #: **A precision, never a check that the curve is right.**  A background
+    #: the data fix in the wrong place reads small, and so does one too stiff
+    #: to follow the data (the manual's ``pawley-background`` section names
+    #: both).  An element is ``None`` where a direction the data do not fix
+    #: reaches that channel: undetermined, never small.  The whole field is
+    #: ``None`` outside a Pawley fit, on a joint fit (which does not compute
+    #: it), where no free column reaches the background, where no covariance
+    #: was computed, and on a result written before the field.  One writer:
+    #: ``refine._build_result``, from the answer stage's solve.
+    y_background_esd: list[float | None] | None = None
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)
