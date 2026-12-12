@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-09 — part 3 merged (PR #2066) and the picker's look approved; Rulings 7-15 and 18-22 and five constants for Yue remain
+Milestone: generality · Status: 🔄 2026-12-12 — claimed by ghostshift runner (9db21f): the readers half of Rulings 5, 7-13, 15 and 19-22
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
