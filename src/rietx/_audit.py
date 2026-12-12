@@ -6672,6 +6672,13 @@ ROWS: tuple[Row, ...] = (
                   "patterns; exactly proportional coefficients sit at rounding (1e-16) and "
                   "independent ones at order 1, so any cut between gives the same grouping; "
                   "tests/test_parametric_series.py::test_a_targets_column_once_serves_every_coefficient")),
+    Row("rietx.optimize.least_squares._COLUMN_BATCH_MIN", "constant", tier="invariant",
+        value=2,
+        evidence=("answer-invariant: it chooses between one phase_peaks call per phase for a "
+                  "Jacobian's width, shift and cell columns and one call per column (WP-1945), "
+                  "and every column of either path is the same bytes; "
+                  "tests/test_batched_columns.py::test_every_jacobian_of_a_bench_fit_is_the_"
+                  "per_column_bytes")),
     Row("rietx.optimize.least_squares.FD_STEP", "constant", tier=3, value=1e-06,
         evidence=("finite-difference step (WP-2002, 2026-10-21, tests/test_cross_backend.py): every FD "
                   "column of the 23 configurations within 2.5e-4 of a Richardson oracle (5.0e-4 with "
