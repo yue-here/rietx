@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { py } from "./py";
+import { py, warned } from "./py";
 
 describe("py", () => {
   it("spaces a dict and a list as Python's repr does", () => {
@@ -29,5 +29,18 @@ describe("py", () => {
 
   it("keeps a string's escapes, which mean the same in Python", () => {
     expect(py('a "b"\n')).toBe('"a \\"b\\"\\n"');
+  });
+});
+
+describe("warned (WP-2303)", () => {
+  it("writes each sentence an answer carries as the Console spells refused: lines", () => {
+    const said = "hold held nothing for 'phases.0.cel.*', which matches no parameter of this model.";
+    expect(warned({ changed: {}, warnings: [said] })).toEqual([`warning: ${said}`]);
+  });
+
+  it("says nothing for an answer that warned nothing or has no field", () => {
+    expect(warned({ warnings: [] })).toEqual([]);
+    expect(warned({ changed: {} })).toEqual([]);
+    expect(warned(null)).toEqual([]);
   });
 });
