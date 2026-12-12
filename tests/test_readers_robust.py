@@ -89,7 +89,8 @@ REAL_FIXTURES = [
 #: file known, and PSI's terms allow non-commercial use only
 #: (``tests/data/README.md`` § PSI HRPT pattern files).
 SYNTHETIC_FIXTURES = ["uxd", "rasx", "brml", "raw4", "raw3", "raw2", "gsas_esd",
-                      "udf", "philips_v5", "zip", "fullprof_ins8"]
+                      "udf", "philips_v5", "hdf5", "hdf5_bare", "zip",
+                      "fullprof_ins8"]
 
 
 def _synthesize(kind: str, path: Path) -> Path:
@@ -109,6 +110,18 @@ def _synthesize(kind: str, path: Path) -> Path:
         write_raw4,
     )
 
+    if kind in ("hdf5", "hdf5_bare"):
+        # no archive file may ship (WP-1316), so both tiers are synthesized:
+        # a cut lands in the superblock, the object headers and the block
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_bare_hdf5, write_nexus
+
+        tt, block = reel(n_scans=6, n_points=400)
+        if kind == "hdf5":
+            return write_nexus(path, tt, block,
+                               series=("temperature",
+                                       [300.0 + 10 * i for i in range(6)], "K"))
+        return write_bare_hdf5(path, tt, block)
     if kind == "zip":
         import zipfile
 
@@ -797,7 +810,7 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys", "zip_collection": "xys",
+               "brml": "xy", "pdcif": "xys", "hdf5": "xys", "zip_collection": "xys",
                "fullprof_ins0": "y", "fullprof_ins8": "ys"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
@@ -828,6 +841,11 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
                 for i, v in enumerate(seq)]
 
     tt, y, s = put(_NF_TT, "x"), put(_NF_Y, "y"), put(_NF_S, "s")
+    if kind == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import write_nexus
+
+        return write_nexus(d / "a.nxs", tt, y, errors=s)
     if kind == "xy":
         return write_xy(d / "a.xye", tt, y, s)
     if kind == "chi":
