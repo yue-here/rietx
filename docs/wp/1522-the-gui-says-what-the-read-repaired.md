@@ -1,6 +1,6 @@
 # WP-1522 — the GUI says what reading the project repaired
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — server half in #1616; the panel and its manual chapter wait for the frontend rebuild (WPs 2202, 2216)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by ghostshift runner (MacBook-Air-9db21f); server half merged in #1616
 Track: Render what the fit already knows
 Depends on: — (1321 landed the history channel this shows)
 Priority: P3 2026-09-29 — a view over what the readers already report; the python API is the workaround
