@@ -93,6 +93,17 @@ class _View:
         return out
 
 
+def empty(scene: dict, text: Sequence = ()) -> bool:
+    """Whether the writers would draw nothing: no atom with a surface, no stick
+    or line of any length, no face and no letter.  Its glTF buffer would hold
+    no byte, which the schema refuses (``byteLength`` is at least 1), and its
+    POV-Ray ``union`` no object, so :func:`render_structure` refuses it."""
+    return not (any(a.get("inverse") is not None for a in scene["atoms"])
+                or any(math.dist(h["from"], h["to"]) >= 1e-9 for h in scene["halves"])
+                or any(math.dist(line["a"], line["b"]) >= 1e-9 for line in scene["lines"])
+                or scene["faces"] or len(text))
+
+
 def _line_radius(line: dict, frame) -> float:
     """A line's half-width in Å: ``width`` is CSS px, ``ppa`` per image pixel."""
     return 0.5 * line["width"] * frame.px_scale / frame.ppa
