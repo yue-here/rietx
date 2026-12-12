@@ -805,7 +805,8 @@ def _residual_cosine(jac, fun) -> np.ndarray | None:
 
 
 #: The confidence level of the stationary-angle test (WP-1929).  A set of
-#: moment angles sits at a direction the symmetry fixes when Δχ² to that
+#: moment angles sits at a direction the pattern is even about (the symmetry
+#: fixes it, or the powder average cannot tell it from its mirror image) when Δχ² to that
 #: direction, the other columns refitted, is within this point of the χ̄²
 #: mixture for that many one-sided directions
 #: (:func:`~.statistics.chi_bar_squared_quantile`).  The pattern is even in
@@ -3018,7 +3019,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 if sites is not None and _moment_angle_on_floor(
                         float(np.linalg.norm(col)),
                         max(modulus_norm(ip, j) for j in sites)):
-                    # at a direction the symmetry fixes: the forward
+                    # at a direction the pattern is even about: the forward
                     # difference this column takes without the branch
                     (chain_cols if chain_ok(path, extra) else fd_cols).append(c)
                 else:
@@ -4596,7 +4597,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the symmetry fixes leaves the
+        # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
         moment_angle_tests, stationary = stationary_angle_test(
             probe, res.x, res.jac, model.n_points, table.free_paths,
