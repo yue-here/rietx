@@ -16,10 +16,16 @@ to the position, and an intensity factor multiplies.  Every value is per
 reflection, so a reflection is the unit the equation is single-valued on: the
 compile evaluates it on every image of the reflection's Laue orbit and refuses
 a disagreement (``model.peak_equations``).
+
+A peak equation may also call a table of one variable by its name, as in
+``G(two_theta)`` (WP-2155).  The table is a :class:`Table1D` held in the
+``tables`` mapping of the same instrument or phase, so two equations on one
+phase can read one table, and it is stored, saved and hashed with its holder.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Literal
 
@@ -99,6 +105,51 @@ def harmonic_args(call) -> tuple[int, int]:
     return degree, n
 
 
+class Table1D(Base):
+    """A table of one variable a peak equation calls by its name (WP-2155).
+
+    ``nodes`` are the argument's values, strictly increasing, and ``values``
+    the table's value at each, at least two of each and as many of one as of
+    the other.  Between two nodes the table is the straight line through
+    them, and outside the nodes it holds the end value.  Its derivative is
+    the slope of the segment the argument is in, 0 outside, so a coefficient
+    inside the argument has an exact derivative.
+
+    The units are the caller's: a table read as ``G(two_theta)`` has its
+    nodes in degrees 2θ, and its values in whatever unit the equation
+    multiplies them by.  The table is held in ``Instrument.tables`` or
+    ``Phase.tables`` under the name an equation calls it by, and is fixed
+    data: nothing in it refines.
+    """
+
+    nodes: list[float]
+    values: list[float]
+
+    @model_validator(mode="after")
+    def _a_table_is_well_formed(self) -> "Table1D":
+        n, m = len(self.nodes), len(self.values)
+        if n != m:
+            raise ValueError(
+                f"table: {n} nodes and {m} values; give one value per node")
+        if n < 2:
+            raise ValueError(
+                f"table: {n} node{'s' if n != 1 else ''}; a table needs at least "
+                "two, since it is interpolated between them")
+        for what, xs in (("node", self.nodes), ("value", self.values)):
+            bad = next((i for i, x in enumerate(xs) if not math.isfinite(x)), None)
+            if bad is not None:
+                raise ValueError(
+                    f"table: {what} {bad} is {xs[bad]!r}; every node and value is "
+                    "a finite number")
+        bad = next((i for i in range(1, n) if not self.nodes[i] > self.nodes[i - 1]),
+                   None)
+        if bad is not None:
+            raise ValueError(
+                f"table: the nodes do not increase at {bad} ({self.nodes[bad - 1]!r} "
+                f"then {self.nodes[bad]!r}); the nodes are strictly increasing")
+        return self
+
+
 class PeakEquation(Base):
     """A term on each reflection's peak, written as an equation.
 
@@ -126,6 +177,11 @@ class PeakEquation(Base):
     ``coefficients`` maps each name the expression reads beyond the reflection
     to its :class:`Parameter`.  A coefficient the expression does not read is
     refused, since it would be a parameter that moves nothing.
+
+    A name called with one argument that is not one of the grammar's
+    functions, as in ``G(two_theta)``, reads the :class:`Table1D` of that name
+    in the ``tables`` of the instrument or phase holding the equation.  The
+    holder refuses a name it holds no table for.
     """
 
     target: PeakTarget
@@ -156,7 +212,7 @@ class PeakEquation(Base):
                     f"peak equation coefficient {name!r}: that name is the "
                     "grammar's own; call the coefficient something else")
         try:
-            tree = ex.parse(self.expression)
+            tree = ex.parse(self.expression, tables=ex.ANY_TABLE)
         except ex.ExpressionError as exc:
             raise ValueError(f"peak equation {self.target}: {exc}") from None
         used = ex.names_in(tree)
@@ -171,6 +227,13 @@ class PeakEquation(Base):
                     + f". The reflection names are {', '.join(REFLECTION_NAMES)}, "
                     "and a coefficient is declared in `coefficients`")
         unused = [c for c in self.coefficients if c not in used]
+        called = {n.func for n in _walk(tree) if isinstance(n, ex.TableCall)}
+        both = [c for c in unused if c in called]
+        if both:
+            raise ValueError(
+                f"peak equation {self.target}: {both[0]!r} names both a "
+                f"coefficient and a table, and {both[0]}(...) calls the table; "
+                "call one of them something else")
         if unused:
             raise ValueError(
                 f"peak equation {self.target}: the coefficient"
@@ -204,14 +267,63 @@ class PeakEquation(Base):
     def reads(self) -> tuple[str, ...]:
         """The reflection names the expression reads, in first-use order."""
         from ..params import expression as ex
-        return tuple(n for n in ex.names_in(ex.parse(self.expression))
+        return tuple(n for n in ex.names_in(ex.parse(self.expression,
+                                                     tables=ex.ANY_TABLE))
                      if n in REFLECTION_NAMES)
 
     def functions(self) -> frozenset[str]:
         """The reflection functions the expression calls."""
         from ..params import expression as ex
-        return frozenset(n.func for n in _walk(ex.parse(self.expression))
+        return frozenset(n.func for n in _walk(ex.parse(self.expression,
+                                                        tables=ex.ANY_TABLE))
                          if isinstance(n, ex.Call) and n.func in REFLECTION_FUNCTIONS)
+
+    def table_names(self) -> tuple[str, ...]:
+        """The tables the expression calls, in first-call order (WP-2155)."""
+        from ..params import expression as ex
+        out: dict[str, None] = {}
+        for n in _walk(ex.parse(self.expression, tables=ex.ANY_TABLE)):
+            if isinstance(n, ex.TableCall):
+                out[n.func] = None
+        return tuple(out)
+
+
+def check_tables(equations: list[PeakEquation], tables: dict, level: str) -> None:
+    """Refuse a table name a level cannot carry, or a call to one it lacks.
+
+    A table's name is a name the grammar can call: letters, digits and
+    underscores, and none of the grammar's own words or the reflection's
+    names.  It may not also be a coefficient's name on the level, since
+    ``G`` and ``G(x)`` would then read two things.  Every table an equation
+    calls is held by the level (WP-2155).
+    """
+    from ..params import expression as ex
+
+    for name in tables:
+        if not _IDENT.fullmatch(name):
+            raise ValueError(
+                f"{level} table {name!r}: a name is letters, digits and "
+                "underscores, starting with a letter")
+        if name in ex.RESERVED or name in REFLECTION_NAMES:
+            raise ValueError(
+                f"{level} table {name!r}: that name is the grammar's or the "
+                "reflection's own; call the table something else")
+    for i, eq in enumerate(equations):
+        clash = sorted(set(eq.coefficients) & set(tables))
+        if clash:
+            raise ValueError(
+                f"{level} peak_equations.{i}: {clash[0]!r} names both a "
+                "coefficient and a table; call one of them something else")
+        for name in eq.table_names():
+            if name not in tables:
+                hint = did_you_mean(name, list(tables) + list(ex.FUNCTIONS))
+                held = ", ".join(map(repr, tables)) if tables else "none"
+                raise ValueError(
+                    f"{level} peak_equations.{i} ({eq.target}): {name}() is "
+                    f"neither a function nor a table this {level} holds"
+                    + (f"; {hint}" if hint else "")
+                    + f". The {level}'s tables are {held}; a table is declared "
+                    f"in the {level}'s `tables`, before an equation that calls it")
 
 
 def check_level(equations: list[PeakEquation], level: str,

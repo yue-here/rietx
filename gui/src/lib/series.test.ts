@@ -11,6 +11,8 @@ import {
   markOf,
   esdText,
   gapLine,
+  groupNote,
+  heldAfter,
   rankTrajectories,
   rejectedBecause,
   rungNote,
@@ -334,14 +336,14 @@ describe("the legend", () => {
 
 describe("what the pointer says", () => {
   it("names the pattern, its coordinate and the value with its esd", () => {
-    expect(pointText(traj(), 0, "forward")).toBe("a · 300: 4.1 ± 0.0001");
+    expect(pointText(traj(), 0, "forward")).toBe("a at 300: 4.1 ± 0.0001");
     // no esd, no ±: the fit estimated nothing, so nothing is claimed
-    expect(pointText(traj(), 1, "forward")).toBe("b · 400: 4.2");
+    expect(pointText(traj(), 1, "forward")).toBe("b at 400: 4.2");
   });
 
   it("names a backward point as the backward chain's", () => {
     const both = traj({ backward: [4.11, 4.21, 4.31] });
-    expect(pointText(both, 2, "backward")).toBe("c · 500: 4.31 (backward)");
+    expect(pointText(both, 2, "backward")).toBe("c at 500: 4.31 (backward)");
   });
 
   it("gives the value six significant figures and its esd two", () => {
@@ -349,7 +351,7 @@ describe("what the pointer says", () => {
     // printed `± 0.0000889554` in a browser
     expect(pointText(traj({ value: [4.123456789, 0, 0],
                             stderr: [0.0000889554, null, null] }), 0, "forward"))
-      .toBe("a · 300: 4.12346 ± 0.000089");
+      .toBe("a at 300: 4.12346 ± 0.000089");
   });
 });
 
@@ -387,8 +389,8 @@ describe("the trace", () => {
 
   it("names a pattern by its coordinate, its verdicts' labels and its findings", () => {
     expect(traceText(trace(), 1)).toBe(
-      "T310 · T 310 · Rwp 5.10% · reseeded · 2 findings: BOUND_HIT, HIGH_CORRELATION");
-    expect(traceText(trace(), 2)).toBe("T320 · #2 · no fit · failed");
+      "T310, T 310, Rwp 5.10%, reseeded, 2 findings: BOUND_HIT, HIGH_CORRELATION");
+    expect(traceText(trace(), 2)).toBe("T320, #2, no fit, failed");
     expect(traceText(trace(), 9)).toBe("");
   });
 
@@ -473,5 +475,23 @@ describe("matching the rejection flags to a trajectory", () => {
       diagnostics: [error("A"), error("B"), error("A")] }])[0]))
       .toBe("the solver diverged and it carries the error-level codes A, B");
     expect(rejectedBecause(entries([{}])[0])).toBe("");
+  });
+});
+
+describe("the groups refined in each pattern (WP-2243 task 10)", () => {
+  const g = (glob: string, members: string[]) => ({ glob, label: "", members, held: false });
+
+  it("prints a background's term count, a group's members, or nothing for one", () => {
+    expect(groupNote(g("instrument.background.*", ["c0", "c1"]))).toBe("2 terms");
+    expect(groupNote(g("phases.0.cell.*", ["a", "c"]))).toBe("a c");
+    expect(groupNote(g("instrument.zero_shift", ["zero_shift"]))).toBe("");
+  });
+
+  it("drops a ticked group from the held globs and adds an unticked one once", () => {
+    const held = ["instrument.zero_shift", "instrument.profile.*"];
+    expect(heldAfter(held, "instrument.zero_shift", true)).toEqual(["instrument.profile.*"]);
+    expect(heldAfter(held, "phases.0.scale", false)).toEqual([...held, "phases.0.scale"]);
+    expect(heldAfter(held, "instrument.zero_shift", false)).toEqual(
+      ["instrument.profile.*", "instrument.zero_shift"]);
   });
 });

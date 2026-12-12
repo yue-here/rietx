@@ -256,9 +256,9 @@ cell comes from an indexing run rather than from you.
 
 ### Not even a cell
 
-If you do not know the cell either, start from the pattern alone. The wizard's
-third answer to step 2 is `None yet`, and `Project.create` takes no `structure=`
-at all:
+If you do not know the cell either, start from the pattern alone. In the
+GUI, leave `Phases` empty in the New project dialog. In python, `Project.create`
+takes no `structure=` at all:
 
 <!-- api-doc: no-exec — it creates a directory from the reader's own files -->
 ```python

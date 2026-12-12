@@ -10,8 +10,10 @@
    *
    * Patterns. The files in series order: Add files… for many at once, Sort by
    * the axis, a typed coordinate per file and × to remove it (no drag to
-   * reorder, call 15). Then the walk: the axis name and Order, and the
-   * carried-over globs under More settings. The order is the series, so every
+   * reorder, call 15). Then the walk: the axis name and Order, a tick per
+   * group under "Refined in each pattern" (an unticked group is held on every
+   * pattern, `Declaration(held=...)`, task 10), and the carried-over globs
+   * under More settings. The order is the series, so every
    * edit sends the whole list in one `PUT /api/series` and the answer replaces
    * this panel's list (WP-1016).
    *
@@ -46,8 +48,8 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, sortByX, type SeriesEntry, type SeriesPattern,
-           type SeriesSetup } from "../lib/series";
+  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+           type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import { warned } from "../lib/py";
@@ -179,7 +181,7 @@
   const fitting = $derived(busy && run?.run?.kind === "series_first");
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
-      + (span ? ` · ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
+      + (span ? `, ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
 
   onMount(() => {
     void load();
@@ -310,11 +312,22 @@
     }));
   }
 
+  /** the held globs a tick under "Refined in each pattern" asked for, until
+   *  the last PUT's answer lands: a second tick while the first is on the
+   *  wire builds on this, never on the answer it has not had (task 10) */
+  let heldAsked = $state.raw<string[] | null>(null);
+
+  /** whether a group's box shows it held: what was asked, else the server's */
+  function isHeld(g: RefinedGroup): boolean {
+    return heldAsked ? heldAsked.includes(g.glob) : g.held;
+  }
+
   /** The server's list becomes this panel's, never merged (WP-1016). */
   function absorb(next: SeriesSetup) {
     setup = next;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
+    heldAsked = null;
   }
 
   /** the PUTs this panel has sent, and the one now on the wire */
@@ -352,6 +365,7 @@
       if (mine !== sent) return false;
       // the list the server holds is still the series
       if (setup) patterns = [...setup.patterns];
+      heldAsked = null;
       return false;
     }
   }
@@ -369,6 +383,12 @@
       reading = file.name;
       try {
         const preview = await api.uploadFile("pattern", file);
+        if (preview.scan_required) {
+          // the reader read nothing (WP-2006), and this list has no scan control
+          failure = `${file.name} holds ${preview.scans.length} scans, and a `
+            + "series member reads one. A scan cannot be chosen here yet.";
+          break;
+        }
         added.push({
           upload: preview.upload, filename: preview.filename,
           label: preview.filename.replace(/\.[^.]+$/, ""), x: null,
@@ -382,9 +402,14 @@
       }
     }
     reading = "";
+    // put() clears the line, so the file the loop stopped at is said again
+    const stopped = failure;
     if (added.length) {
       patterns = [...patterns, ...added];
-      if (await put()) say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+      if (await put()) {
+        say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+        if (stopped) failure = stopped;
+      }
     }
   }
 
@@ -452,11 +477,23 @@
     void put({ carry: globs });
   }
 
+  /** A group's tick under "Refined in each pattern" (task 10): an unticked
+   *  group is held on every pattern, so the tick edits the held globs. */
+  function setRefined(g: RefinedGroup, refine: boolean) {
+    if (refine === !isHeld(g)) return;
+    heldAsked = heldAfter(heldAsked ?? settings?.held ?? [], g.glob, refine);
+    void put({ held: heldAsked });
+  }
+
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
+    // the globs the run declares: never one it drops (`held_unmatched`)
+    const held = (heldAsked ?? settings?.held ?? [])
+      .filter((g) => !setup?.held_unmatched?.includes(g));
+    const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, `
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")})`;
   }
 
@@ -504,8 +541,8 @@
   const nConverged = $derived(entries ? entries.filter((e) => e.status === "converged").length : 0);
   const status = $derived.by(() => {
     if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x);
-    if (cancelled) return `Stopped · ${nDone} of ${nFits} fits`;
-    if (entries) return `Finished · ${nConverged} of ${rows.length} converged`;
+    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
+    if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
   });
   // -- the selected pattern (seriespattern.ts) ---------------------------
@@ -709,6 +746,27 @@
           {/each}
         </span>
       </div>
+      {#if setup?.refined?.length}
+        <!-- what each later pattern refines, by group (task 10; round 12,
+             calls 27 to 29): an unticked group is held on every pattern -->
+        <!-- no title: `help.test.ts` holds authored titles to a shrinking
+             budget, and the boxes' names say what a tick does -->
+        <h3>Refined in each pattern</h3>
+        <table class="free">
+          <tbody>
+            {#each setup.refined as g (g.glob)}
+              <tr class:off={!editable} onclick={(ev) => {
+                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
+                <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
+                  aria-label="Refine {g.label} in each pattern"
+                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)} /></td>
+                <td>{g.label}</td>
+                <td class="muted">{groupNote(g)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
       <details class="more" bind:open={moreOpen}>
         <summary>More settings</summary>
         <div class="field">
@@ -745,14 +803,14 @@
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
           : "Run without a first fit: the first pattern starts from the model"}>Run series</button>
-      <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns · {walks === 2 ? "two walks" : "one walk"}{/if}</span>
+      <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
   {:else if step === 1}
     <div class="body">
       {#if !ffPattern || few}
         <p class="muted empty">Needs two patterns.</p>
       {:else}
-        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" · "}{ffPattern.x}{/if}</span></h3>
+        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {ffPattern.x}{/if}</span></h3>
         <dl class="kv">
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld")}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
@@ -809,7 +867,7 @@
       </div>
     {:else}
       <div class="body">
-        <p class="status">{status}{#if running && !follow}{" · "}<button class="link"
+        <p class="status">{status}{#if running && !follow}<button class="link follow"
             title="Move the selection with the pattern being fitted"
             onclick={() => (follow = true)}>Follow the run</button>{/if}</p>
         <div class="gauge" role="progressbar" aria-label="Series progress" aria-valuemin="0"
@@ -819,7 +877,7 @@
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
-              {#if secondPass}<th class="r">Second walk Rwp (%) · gap</th>{/if}
+              {#if secondPass}<th class="r">Second walk Rwp (%)<span class="gap">gap</span></th>{/if}
               <th>Started from</th></tr>
           </thead>
           <tbody>
@@ -840,8 +898,8 @@
                        second-walk fits. Once the record is read, the largest
                        walk gap at the pattern follows (Q1's ruling (b)). -->
                   <td class="r num">{back ? rwpText(back.rwp) || "✓" : backDone.has(i) ? "✓"
-                    : cur === secondPass ? "…" : ""}{walkGap === null ? ""
-                    : ` · ${esdText(walkGap)} esd`}</td>
+                    : cur === secondPass ? "…" : ""}{#if walkGap !== null}<span
+                    class="gap">{esdText(walkGap)} esd</span>{/if}</td>
                 {/if}
                 <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
               </tr>
@@ -876,14 +934,14 @@
           <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
           {#if gap}
             <dt>Largest walk gap</dt>
-            <dd>{pathName(gap.path, a)} · {xAt(gap.index)} · <span class="num">{esdText(gap.gap_esd!)}</span> esd
+            <dd>{pathName(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(gap.path, gap.index)}>Plot</button></dd>
           {/if}
           {#if bigSteps[0]}
             {@const s = bigSteps[0]}
             <dt>Largest step</dt>
-            <dd>{pathName(s.path, a)} · {xAt(s.indices[0])} → {xAt(s.indices[1])} · <span class="num">{esdText(s.size_esd!)}</span> esd
+            <dd>{pathName(s.path, a)} from {xAt(s.indices[0])} to {xAt(s.indices[1])}, <span class="num">{esdText(s.size_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(s.path, s.indices[1])}>Plot</button></dd>
           {/if}
@@ -1036,6 +1094,29 @@
     width: 20ch;
   }
 
+  table.free {
+    border-collapse: collapse;
+  }
+
+  .free td {
+    height: 26px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  .free td.ck {
+    width: 30px;
+    padding: 0 0 0 2px;
+  }
+
+  .free tr {
+    cursor: pointer;
+  }
+
+  .free tr.off {
+    cursor: default;
+  }
+
   table.rows {
     width: 100%;
     margin-top: 4px;
@@ -1163,8 +1244,16 @@
     margin: 0;
     vertical-align: middle;
   }
-  .kv dd .link {
+  .kv dd .link,
+  .status .follow {
     margin-left: 8px;
+  }
+
+  /* the walk gap beside the second walk's Rwp, in one cell (ruled 2026-12-01) */
+  .rows .gap {
+    margin-left: 12px;
+    font-weight: normal;
+    color: var(--muted);
   }
 
   .rows .nt {

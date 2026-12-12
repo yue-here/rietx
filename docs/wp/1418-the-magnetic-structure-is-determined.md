@@ -125,6 +125,27 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-11, from the issue triage: #2171, a single site's moment support read on a
+  zero-moment refit, as PR #1725 reads a co-sited position's.** A follow-up to #1692's
+  ruling (the 2026-11-19 entry below) and its PR #1725, open and not merged. On #1725's head
+  (`6f070ed81`) a co-sited position is supported when holding its moment at zero and
+  refitting the rest raises χ² by more than `COSITED_SUPPORT_DELTA_CHI2` (=
+  `MOMENT_SUPPORT_SIGMA`², 9). A single site keeps the esd ratio, `moment_supported(|m|,
+  esd)` at 3σ (`report/magnetic.py` on `main`). The reporter measured the single-site verdict
+  on the two-site Pnma fixture of `tests/test_stationary_moment_angle.py` with Mn2's true
+  moment at 0: 21 of 2 000 fits (1.05 %, Wilson 95 % 0.7-1.6 %) called it supported, against
+  a ≤ 1 % bar set before the run, at |m|/esd 3.0-5.6 and 0.026-0.10 μ_B. Not re-run here
+  (2 000 fits); the fixture and both constants exist as the issue says. **The proposal:** read
+  a single site's `supported` on the same zero-moment refit (Δχ²(0) > 9 in the fit's own
+  χ²_red·f²), keep the esd and ratio on the row, withhold (`None`) where the refit lands
+  below the fit. Cost: one refit per magnetic site per fit (median 1.06 s against a 0.76 s
+  fit on the co-sited cells, 7.5-11 s on the slowest). It moves the verdict on every
+  magnetic fit, so `MagneticTrial` eligibility, the series hold and the trajectories read
+  the new number. Owed before the change, by the issue: false support at single-site truth
+  0 on the materials, power at the true moment, and the wall time on a multi-site solve.
+  **Its two questions are Mike's** (magnetic path, #1075): refit verdict or esd ratio, and
+  everywhere or only inside `solve_magnetic`. They reach no non-magnetic fit. Placed here
+  because this WP owns #1692's support test and PR #1725; it waits on #1725's merge.
 - **2026-11-28, from the issue triage (#1851, a bug): the ≤ 64 denominator fence
   on k holds for a float only.** Reproduced at `02341ffdb` on a `P 1` phase:
   `propagation_vector=("0.3354", "0", "0")`, `("1677/5000", "0", "0")` and
@@ -1057,6 +1078,16 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
+
+PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
+position's modulus row it puts the profile interval on |M| into the existing
+`RefinedParameter.interval` field rather than a new one, noted in `docs/contracts/schema.md`.
+A stored field's meaning is Yue's under the 2026-11-04 split. Asked, **Yue gave the call to
+Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It does not move
+stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
+pointer, this field, single sites) are his.
 
 ### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
 

@@ -169,9 +169,23 @@ read here is an *observed* subset, not a specification:
   ``alpha``→**alpha1** (GSAS profile function 3 has α = α₁/d, manual p. 148;
   alpha0 = 0), ``beta-0``, ``beta-1``, ``sig-0``, ``sig-1``, ``sig-2`` (the
   last three variance coefficients, used as written);
-* named but unmappable — ``beta-q``, ``sig-q``, ``Z``, ``X``, ``Y`` and the
-  constant-wavelength names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted
-  only at exactly 0 (reported as dropped) and refused otherwise;
+* mapped by a **measured** law: ``Z``→gam0, ``X``→gam1, ``Y``→gam2.  The
+  documentation gives no law for them, so the law was measured against
+  GSAS-II 5.8.4's own simulation, which is run and never read (WP-2331,
+  ``docs/wp/2331-measure/``): GSAS-II's Lorentzian FWHM is
+  γ = Z + X·d + Y·d² in µs, equal to its reflection list to 8.6e-6 µs over
+  d = 0.91-2.94 Å, each key alone at two values.  A non-zero one is reported
+  as ``GSAS2_INSTPRM_LORENTZ_READ``, which also says that the bank profile's
+  peak shape differs from GSAS-II's by up to 3.3e-3 of peak height where γ
+  is 40 % of the width (η = 0.42, the largest share measured), growing with
+  that share.  That gap is the profile's, not the keys':
+  ``gam-0..2`` read from a GSAS iparm carry it too;
+* named but unmappable — ``beta-q``, ``sig-q`` and the constant-wavelength
+  names ``SH/L``, ``Polariz.``, ``Lam`` — are accepted only at exactly 0
+  (reported as dropped) and refused otherwise.  The first two laws are
+  measured the same way: ``beta-q`` adds beta-q/d² to β and ``sig-q`` adds
+  sig-q·d to σ², and the bank profile has a slot for neither, so their
+  refusal says so;
 * observed metadata ``Bank``, ``fltPath``, ``Azimuth`` are reported as
   dropped;
 * **any other key is refused, spelled out** — never read as zero.
@@ -189,7 +203,13 @@ from pydantic import ValidationError
 
 from ..model.tof_spectrum import _coefficient_count
 from ..schemas.common import Diagnostic, Parameter
-from ..schemas.instrument import IncidentSpectrum, Instrument, ProfileTOF, TOFSource
+from ..schemas.instrument import (
+    Geometry,
+    IncidentSpectrum,
+    Instrument,
+    ProfileTOF,
+    TOFSource,
+)
 from .projects.gsas import split_records
 
 #: Documented coefficient names, in the manual's "respectively" order (p. 144,
@@ -260,11 +280,35 @@ _LEGACY_POINTER = (". An 8-coefficient type-1 block is the legacy LANSCE "
 
 #: .instprm keys mapped onto the schema.
 _INSTPRM_SOURCE = {"difC": "difc", "difA": "difa", "difB": "difb", "Zero": "tzero"}
+#: The Lorentzian keys, whose law was measured against GSAS-II 5.8.4's own
+#: simulation (WP-2331, ``docs/wp/2331-measure/``): γ = Z + X·d + Y·d² in µs,
+#: exactly the bank profile's gam0 + gam1·d + gam2·d².
+_INSTPRM_LORENTZ = {"Z": "gam0", "X": "gam1", "Y": "gam2"}
 _INSTPRM_PROFILE = {"alpha": "alpha1", "beta-0": "beta0", "beta-1": "beta1",
-                    "sig-0": "sig0", "sig-1": "sig1", "sig-2": "sig2"}
+                    "sig-0": "sig0", "sig-1": "sig1", "sig-2": "sig2",
+                    **_INSTPRM_LORENTZ}
 #: Named in the documentation but with no d-law (or no TOF meaning) published.
-_INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "Z", "X", "Y", "SH/L", "Polariz.", "Lam")
+_INSTPRM_ZERO_ONLY = ("beta-q", "sig-q", "SH/L", "Polariz.", "Lam")
+#: The two of those whose law was measured against GSAS-II 5.8.4's own
+#: simulation and has no slot in the bank profile (WP-2331,
+#: ``docs/wp/2331-measure/``: each key alone at two values, the law exact to
+#: 3e-16 of β and 2e-14 of σ² over d = 0.91-2.94 Å).
+_INSTPRM_MEASURED_NO_SLOT = {
+    "beta-q": ("beta-q/d² to β", "β = β₀ + β₁/d⁴ has no 1/d² term"),
+    "sig-q": ("sig-q·d to σ²", "σ² = sig0 + sig1·d² + sig2·d⁴ has no term in d"),
+}
 _INSTPRM_METADATA = ("Bank", "fltPath", "Azimuth")
+
+
+def _bank(source: TOFSource) -> Instrument:
+    """A read bank, in the geometry ``Instrument.tof_neutron_bank`` states.
+
+    A TOF bank is a can of powder in a white beam, which is the preset's
+    reason for ``debye_scherrer``; a reader building the bank by hand would
+    otherwise get the hand-built default, ``unstated`` (WP-2015), and every fit
+    on it would ask for a geometry the file format has no field for.
+    """
+    return Instrument(source=source, geometry=Geometry(kind="debye_scherrer"))
 
 
 def _note(diagnostics, level, code, message, where=()):
@@ -959,7 +1003,7 @@ def _banks_from_records(path: Path, records: list[tuple[str, str]],
                                profile_tof=profile, incident_spectrum=spectrum)
         except ValidationError as exc:
             raise ValueError(f"{path}: bank {b}: {exc}") from None
-        out[b] = Instrument(source=source)
+        out[b] = _bank(source)
         for key in dropped:
             if key not in dropped_all:
                 dropped_all.append(key)
@@ -1022,7 +1066,8 @@ def read_tof_instprm(path: str | Path, *,
     the observed grammar and the keys the module docstring lists are read; any
     other key is refused with the key in the message, never read as zero.
     ``diagnostics``, when given, receives one ``GSAS2_INSTPRM_FIELD_DROPPED``
-    naming the keys read and not carried.
+    naming the keys read and not carried, and one ``GSAS2_INSTPRM_LORENTZ_READ``
+    naming each non-zero ``Z``, ``X`` or ``Y`` and the field it filled.
     """
     path = Path(path)
     items: dict[str, tuple[int, str]] = {}
@@ -1078,6 +1123,13 @@ def read_tof_instprm(path: str | Path, *,
     for key in _INSTPRM_ZERO_ONLY:
         if key in items:
             value = number(key)
+            if value != 0.0 and key in _INSTPRM_MEASURED_NO_SLOT:
+                law, lack = _INSTPRM_MEASURED_NO_SLOT[key]
+                raise ValueError(
+                    f"{path}: {key} is {value!r}: GSAS-II adds {law} "
+                    f"(measured against its own simulation), and this "
+                    f"package's bank profile {lack}, so a non-zero value is "
+                    f"refused rather than dropped")
             if value != 0.0:
                 raise ValueError(
                     f"{path}: {key} is {value!r}: its law is not published "
@@ -1102,8 +1154,20 @@ def read_tof_instprm(path: str | Path, *,
                            profile_tof=profile, **source_kw)
     except ValidationError as exc:
         raise ValueError(f"{path}: {exc}") from None
+    lorentz = [key for key in _INSTPRM_LORENTZ
+               if key in items and profile_kw[_INSTPRM_LORENTZ[key]] != 0.0]
+    if lorentz:
+        _note(diagnostics, "info", "GSAS2_INSTPRM_LORENTZ_READ",
+              f"{path.name}: "
+              + "; ".join(f"{key} = {profile_kw[_INSTPRM_LORENTZ[key]]!r} read "
+                          f"as ProfileTOF.{_INSTPRM_LORENTZ[key]}"
+                          for key in lorentz)
+              + ". The widths match GSAS-II's. The peak shapes differ by up "
+                "to 0.33 % of peak height where the Lorentzian is 40 % of the "
+                "width, and more where it is larger.",
+              where=lorentz)
     if dropped:
         _note(diagnostics, "info", "GSAS2_INSTPRM_FIELD_DROPPED",
               f"{path.name}: {', '.join(dropped)} were read and not carried.",
               where=dropped)
-    return Instrument(source=source)
+    return _bank(source)

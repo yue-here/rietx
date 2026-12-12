@@ -59,6 +59,74 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-11, from the issue triage: #2173, the hkl-grid refusal names only input errors,
+  and on a bank it prints a wavelength nobody set.** `generate_reflections`
+  (`crystallography/symmetry.py`) refuses before allocating when the hkl grid would pass
+  `MAX_HKL_GRID_POINTS` (3 × 10⁷). Its message gives two causes, a collapsed or mis-scaled
+  cell and a wavelength or 2θ range implying an unphysical resolution. Both say the input is
+  wrong. A genuinely large cell fitted to a high resolution is refused too, and the way on
+  is a narrower range (`PatternData.crop` or `excluded_regions`), which raises d_min. On a
+  bank, `compile_tof_model` calls the generator with a stand-in `lam_gen = 2.0 * d_lo` and
+  `two_theta_max=180.0` (`model/forward_tof.py`), so the message prints a λ and a 2θ_max the
+  bank does not have. Only its d_min is real. Reproduced at `1306c65ac` (macOS arm64,
+  `[dev]`): a 30 Å cubic `P m -3 m` cell is accepted at d_min 0.20 Å and refused at 0.19 Å
+  (3.19e7 points), and the refusal prints "λ=0.38 Å, 2θ_max=180°". The issue's fix is
+  message-only: add the third cause and name the lever, print λ and 2θ_max only for a
+  constant-wavelength caller and the d range otherwise, and keep the prefix
+  "refusing to enumerate reflections for cell" that `tests/test_cell_runaway_safety.py` and
+  `tests/test_series_error_policy.py` match. Its tests: a large legitimate cell asserting
+  the new clause, a refused bank asserting no "λ=", each made to fail once against today's
+  text. **A sibling on the same class:** `crystallography/satellites.py` raises the same
+  refusal for the satellite reciprocal lattice, naming no cause and no lever; the session
+  reads it beside the first. *Settled by Claude* (checked blind), the issue's two questions
+  for Yue. (1) Wording, not a diagnostic code: the refusal raises before any work, and
+  DESIGN-RULES Rule 4 (*A new API*) asks such a raise to name the argument and the fix;
+  there is no result for a code to ride on. The alternative was a code with a
+  `suggestion=` row. (2) The limit stays at 3 × 10⁷: WP-2006 kept the row at tier 3
+  `checked`, and the generality judge found it holds on 2026-12-07. The alternative was to
+  re-measure the memory at the limit. One part of that row is stale: its evidence says "No
+  dataset family reaches it" and names only a 200 Å cell at d_min 1 Å
+  (`_audit.py`), while the issue's case is a 30 Å cell at d_min 0.19 Å, which a
+  backscattering bank reaches. The session adds that case to the row's competent-caller
+  line, and the edit goes to the `generality-review` agent. Folded here because the bank half is this WP's
+  surface and one session writes both halves of one message. A task, so the item is ticked
+  or declined at handover.
+- **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
+  draft PR #2141.** The proposal answers the 2026-12-08 WP-2347 line below (a bank's Jacobian
+  is a whole-model finite difference per column). It gives a bank the constant-wavelength
+  arm's derivative form: per-reflection unit profiles and their partials from one
+  expansion, then chained columns, then compiled kernels. Rungs R0 (`scaled_exp1` evaluates
+  each branch only on its own elements, bit-identical), R1 (a bank's derivative bases with
+  named peak-tuple slots), R1b (a σ² face at the profile's floor), R2 (analytic columns,
+  numpy), R2b (atom columns) and R3 (kernels on the compiled tier). Draft PR #2141 files them
+  as WP-2359 to WP-2364; R4 onward stays with #1067's pulse-kind registry. **Checked against
+  the tree at `1306c65ac`:** `CompiledTOFModel.analytic_jacobian` is `False` and its
+  `derivative_bases` raises (`model/forward_tof.py`); `back_to_back_gaussian_derivs`,
+  `_lorentz_derivs` and `back_to_back_pseudovoigt_derivs` (`model/profiles/tof.py`) are
+  called only by `tests/test_profile_tof.py`. The timings (67-104 s per five-bank FD
+  Jacobian, 4.5-7.3 s chained on numpy planes) are the reporter's, on his fork's prototype
+  branch, not re-run. No open WP on `main` owns the work, so nothing is filed here: the WP
+  numbers are #2141's. The issue's eight decisions are time-of-flight calls, Mike's since
+  2026-12-09 (`docs/rulings.md` § Triggers). Two reach past that by Claude's reading, and
+  are in the 2026-12-11 triage batch: R3's new `rietx-kernels` minor release (a release, so
+  Yue's), and decision 7, which asks to open R0 beside #2018 as an exception to Yue's
+  2026-11-11 one-TOF-PR-at-a-time order (ROADMAP § v2+).
+- **2026-12-09, from WP-2331: a GSAS-II `.instprm` with a non-zero `beta-q` or `sig-q` is still
+  refused.** #1979 stays open for these two. WP-2331 measured both laws against GSAS-II 5.8.4's own
+  output: `beta-q` adds beta-q/d² to β, and `sig-q` adds sig-q·d to σ². `ProfileTOF` has no term for
+  either. Whether and how to add them is Mike's call. Yue, 2026-12-09: "Send future time of flight
+  calls to Mike." The diff of any new stored field goes to Yue (`docs/rulings.md` § Triggers). The
+  issue says the real POWGEN and NOMAD files seen set at least one of the five keys, without saying
+  which. *Settled by Claude* (the fold-first rule, `docs/wp/TEMPLATE.md`), checked
+  blind: a clear call. The alternative was to close the issue with WP-2331.
+- **2026-12-08, from WP-2347: a bank fit's Jacobian is a whole-model finite
+  difference per column.** WP-2347's scaling audit (inventory row B9, read off
+  the code and not timed) notes that `model/forward_tof.py` sets
+  `analytic_jacobian = False` and that `phase_peaks` keeps no memo, so one
+  Jacobian costs p structure-factor and window evaluations. The
+  constant-wavelength arm's `_memo` is the first step. Nothing is filed for
+  it.
+- **2026-12-08, from WP-2331: the bank's function-3 shape and GSAS-II's differ by up to 3.3e-3 of peak height once γ is a large share of the width.** Every width (position, σ², α, β, γ) agrees with GSAS-II 5.8.4's own reflection list exactly; the gap is the shape, worst at 0.27 Γ on the rising edge, and it grows with η. `back_to_back_pseudovoigt` agrees with a numerical pulse ⊗ TCH pseudo-Voigt convolution to 3.6e-8, so rietx computes its combined-Γ reading exactly. A cross-code check of a Lorentzian-rich bank against GSAS-II should expect this gap rather than read it as a defect (`docs/wp/2331-measure/README.md`).
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
@@ -284,6 +352,12 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
+  2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
+  joint fit over time-of-flight banks: the four `BANK_*` codes and the constants in
+  `report/tof_banks.py`) take Yue's dated approval or Mike's. So the dated `approved` on a
+  time-of-flight row of `rietx._audit` is Mike's, as on a distortion-mode row, even on a row his
+  own PR adds. `docs/rulings.md` carries it beside the 2026-12-09 ruling.
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
   close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
   crystallite size carried from a scan to a bank was read about 88 times too wide; now a

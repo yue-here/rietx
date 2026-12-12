@@ -163,8 +163,12 @@ dev = [
     "pytest>=8,<9.2",
     # `-n auto --dist loadgroup` is how the suite is meant to be run; the
     # expensive shared fixtures are pinned to a worker by xdist_group marks
-    # (tests/conftest.py), so this is not an optional accelerator
-    "pytest-xdist>=3.6",
+    # (tests/conftest.py), so this is not an optional accelerator.
+    # <3.9 because 3.9.0 sends a case's group beside its node id, never in
+    # it (the #1386 fix): grouping holds, but `_refuse_ungrouped` reads the
+    # "@" xdist no longer writes and refuses every marked case.  Lift it with
+    # the pytest cap above once the guard reads the new channel.
+    "pytest-xdist>=3.6,<3.9",
     "hypothesis>=6",
     "ruff",
     # TEST ORACLE ONLY, for crystallography/representation/irreps.py: an independent
