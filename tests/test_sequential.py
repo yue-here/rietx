@@ -15,6 +15,7 @@ fitted value, so every test here asserts on the reported diagnostics and on
 values that were fitted independently of them.
 """
 
+import fnmatch
 import json
 from typing import get_args
 
@@ -33,16 +34,17 @@ from rietx.schemas.structure import Atom
 from rietx.sequential import (
     SequentialRefinement,
     _better,
+    _carry_findings,
     _carry_into,
     _collapse,
     _direction_gaps,
     _entry_from_result,
     _labels_for,
+    _PatternRaised,
     _reseed_diagnostics,
     _reseed_needed,
     _series_steps,
     _unrecovered_diagnostics,
-    _width_growth_diagnostics,
     refine_sequential,
 )
 from rietx.strategy import staged
@@ -287,6 +289,32 @@ def test_carry_globs_move_only_matching_paths():
     assert cell.c.value == pytest.approx(cell.a.value)
 
 
+def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
+    """Rule 4 (WP-2303): a misspelt ``carry`` glob carried nothing, and the
+    parameter it meant restarted from the initial models on every pattern,
+    without a word.  Named variables are the hook's, so they are not judged;
+    a literal is, since ``carry`` never raised on an unknown one."""
+    structure, instrument = _start_models()
+    said = "which matches no parameter of this model."
+    assert _carry_findings(structure, instrument,
+                           ["phases.*.cell.*", "phases.*.cel.*",
+                            "instrument.zero_shif", "vars.*"]) == [
+        f"carry moved nothing for 'phases.*.cel.*', {said} "
+        "Refinement(structure, instrument).parameters() lists every path.",
+        f"carry moved nothing for 'instrument.zero_shif', {said} "
+        "Did you mean 'instrument.zero_shift'?"]
+    # a bare string is one pattern; split, its "*" carried everything
+    assert SequentialRefinement(structure, instrument,
+                                carry="phases.*").carry == ["phases.*"]
+    series = rx.SequentialRefinement(structure, instrument, carry=["phases.*.cel.*"])
+    with pytest.warns(UserWarning, match=r"^refine_sequential: carry moved "
+                                         r"nothing for 'phases\.\*\.cel\.\*'"):
+        # warned before any fit: the refusal one line later stops this one
+        with pytest.raises(ValueError, match="reseed_factor"):
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+    assert _carry_findings(structure, instrument, ["*"]) == []
+
+
 def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
                                                                thermal_series):
     """``carry=("*",)`` against the plan's own globs, value for value.
@@ -300,6 +328,11 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
     """
     plan = staged.RefinementPlan.mccusker_default()
     refined = sorted({g for stage in plan.stages for g in stage.turn_on})
+    # a glob naming a component LaB6 lacks carries nothing, and since
+    # WP-2303 says so; dropping it leaves the carried set as it was
+    known = [e.path for e in ParameterTable(*_start_models()).entries]
+    refined = [g for g in refined
+               if any(fnmatch.fnmatchcase(p, g) for p in known)]
     narrow = _thermal_series(thermal_patterns, carry=refined)
     assert len(narrow) == len(thermal_series)
     for wide_entry, narrow_entry in zip(thermal_series, narrow):
@@ -520,7 +553,7 @@ def test_a_tie_declared_in_constrain_holds_on_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
 
 
 def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
@@ -561,7 +594,357 @@ def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
+
+
+class _ColdOnFrame(SequentialRefinement):
+    """A runner whose warm rungs raise on one pattern, so its cold rung is kept.
+
+    Issue #224's runaway neighbour, which made every warm rung raise, is what
+    sends a real pattern there; this forces it on WP-2081's four-pattern ramp.
+    """
+
+    cold_index = 2
+
+    def _fit_one(self, data, label, previous, previous_hkl, plan, mode,
+                 two_theta_limits, position, previous_tag, prepare, constrain,
+                 index, *args, **kw):
+        if index == self.cold_index and previous is not None:
+            raise _PatternRaised(RuntimeError("forced to the cold rung"))
+        return super()._fit_one(data, label, previous, previous_hkl, plan, mode,
+                                two_theta_limits, position, previous_tag,
+                                prepare, constrain, index, *args, **kw)
+
+
+def _hold_zero_after_the_first(index, ref):
+    if index > 0:
+        ref.hold("instrument.zero_shift")
+
+
+def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
+    """A held zero shift reads the last accepted pattern's value on the cold
+    rung, as on a warm one (WP-2081 question 4, series rule 6).
+
+    Before, the cold rung held the caller's 0.0: the cell absorbed the missing
+    zero shift 546 ppm short, and the next pattern carried 0.0 on.  The
+    acceptance row "a fixed value stays fixed" asks the cell within 2 ppm of
+    the truth on every pattern.
+    """
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    runner = _ColdOnFrame(*_start_models())
+    series = runner.fit(thermal_patterns[:4], plan="mccusker_default",
+                        constrain=_hold_zero_after_the_first)
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    calibrated = runner.fitted_instruments[0].zero_shift.value
+    assert abs(calibrated - TRUE_ZERO) < 1e-4
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == calibrated, k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        # the script reads 1.9-2.0 ppm, the acceptance row's "within 2 ppm";
+        # 3 leaves room for the platform's last digits
+        assert abs(a - truth) / truth < 3e-6, k
+    assert series.entries[0].held_values is None
+    assert [e.held_values for e in series.entries[1:]] == [
+        {"instrument.zero_shift": calibrated}] * 3
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2.png"))
+    plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
+    """Series acceptance row "a fixed value stays fixed" through the
+    declaration (WP-2300, series rules 1 and 6): a zero shift held at
+    0.00797° from a calibration reads 0.00797° on every pattern, the forced
+    cold rung included, and the cell stays within 3 ppm of the truth."""
+    from pathlib import Path
+
+    from rietx import Declaration
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = 0.00797
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="mccusker_default",
+                        declare=Declaration(held=["instrument.zero_shift"]))
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == 0.00797, k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+    assert [e.held_values for e in series.entries] == [
+        {"instrument.zero_shift": 0.00797}] * 4
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_declared_hold_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_declared_hold_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+# -- a held parameter's shift/esd (WP-2336, issue #1556 § 5) ---------------
+
+#: A zero-shift calibration error of 2e-4° on the thermal ramp: about 16 of
+#: the zero shift's own esds on one pattern, and it pulls each cell 26-29 of
+#: the cell's esds off the injected ramp (measured, WP-2336 handover).
+HELD_ZERO_ERROR = 2e-4
+
+
+def _held_ramp(patterns, zero_error):
+    """The ramp with the zero shift and W held, zero ``zero_error`` from the
+    truth the patterns were simulated with and W at its truth."""
+    from rietx import Declaration
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = TRUE_ZERO + zero_error
+    instrument.profile.w.value = TRUE_W
+    runner = SequentialRefinement(structure, instrument)
+    series = runner.fit(patterns, plan="mccusker_default", declare=Declaration(
+        held=["instrument.zero_shift", "instrument.profile.w"]))
+    return runner, series
+
+
+def test_a_held_calibration_says_how_far_each_pattern_would_move_it(
+        thermal_patterns):
+    """Issue #1556 § 5's case: a calibration held through the series with a
+    known error.  Each pattern's ``held_shift_over_esd`` reads the zero
+    shift's error with one sign and a size far beyond its noise on every
+    pattern, and W, held at its truth, reads noise beside it.  Held at the
+    truth, both read noise: the 7-pattern ramp measured |zero| ≤ 2.1 and
+    |W| ≤ 1.4 there, against −15 to −19 for the zero shift held 2e-4° off."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    zero, w = "instrument.zero_shift", "instrument.profile.w"
+    runner, off = _held_ramp(thermal_patterns[:4], HELD_ZERO_ERROR)
+    _, right = _held_ramp(thermal_patterns[:4], 0.0)
+    for k, (bad, good) in enumerate(zip(off.entries, right.entries)):
+        assert set(bad.held_shift_over_esd) == {zero, w}, k
+        # the data pull the held zero shift back down, towards the truth
+        assert bad.held_shift_over_esd[zero] < -10.0, k
+        assert abs(bad.held_shift_over_esd[w]) < 4.0, k
+        assert all(abs(v) < 4.0 for v in good.held_shift_over_esd.values()), k
+    # a field of the entry, so it survives the series' own round trip
+    again = SeriesResult.model_validate_json(off.model_dump_json())
+    assert ([e.held_shift_over_esd for e in again.entries]
+            == [e.held_shift_over_esd for e in off.entries])
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[1], path=str(out / "sequential_held_zero_off_p1.png"))
+    plot_result(runner.results_[1],
+                path=str(out / "sequential_held_zero_off_p1_zoom.png"),
+                two_theta_limits=(5.6, 5.8))
+
+
+def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
+    """The statistic predicts a refit (WP-2336's verification): free the
+    held zero shift beside the fit's own free set and the refit moves it by
+    the predicted number of esds, read as the package's shift test reads an
+    esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
+    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A held
+    path no fit could free (a cubic ``b``, tied to ``a``) reads ``None``."""
+    import warnings
+
+    from rietx.strategy.staged import Stage
+
+    zero = "instrument.zero_shift"
+    data = thermal_patterns[0]
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = held = TRUE_ZERO + HELD_ZERO_ERROR
+    instrument.profile.w.value = TRUE_W
+    ref = rx.Refinement(structure, instrument)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref.hold([zero, "phases.0.cell.b"])
+    first = ref.fit(data, plan="mccusker_default")
+    predicted = ref._held_shift_over_esd(data)
+    assert predicted["phases.0.cell.b"] is None
+
+    ref.unhold([zero])
+    refit = ref.run_stage(data, Stage(
+        "free", [p.path for p in first.parameters] + [zero]))
+    row = next(p for p in refit.parameters if p.path == zero)
+    chi2_red = (refit.statistics.rwp / refit.statistics.rexp) ** 2
+    esd = row.stderr_uncorrected * np.sqrt(min(chi2_red, 1.0) / chi2_red)
+    assert predicted[zero] == pytest.approx((row.value - held) / esd, rel=2e-3)
+    assert predicted[zero] < -10.0
+
+
+def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
+    """Each held path is scored with the others held, so a held wavelength
+    beside a held cell has a number: freed in one call, the cell (earlier in
+    the table) went free first and ``set_vary`` declined the wavelength."""
+    import warnings
+
+    lam = "instrument.source.lines.0.wavelength"
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref.hold(["phases.0.cell.a", lam])
+    ref.fit(thermal_patterns[0], plan="series_sample_refine")
+    shifts = ref._held_shift_over_esd(thermal_patterns[0])
+    assert shifts["phases.0.cell.a"] is not None
+    assert shifts[lam] is not None
+
+
+def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
+    """A probe the model refuses after the fit (a ``ValueError``) leaves each
+    held path in the model ``None`` and warns naming it; a held path the model
+    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    from rietx.sequential import _held_shift_over_esd
+
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    ref.hold(["instrument.zero_shift"])
+    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
+    ref._user_holds.add("phases.3.scale")
+
+    def refuse(self, data):
+        raise ValueError("singular probe")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", refuse)
+    with pytest.warns(UserWarning, match="singular probe"):
+        out = _held_shift_over_esd(ref, None, {})
+    assert out == {"instrument.zero_shift": None}
+
+    def defect(self, data):
+        raise TypeError("a bug")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", defect)
+    with pytest.raises(TypeError, match="a bug"):
+        _held_shift_over_esd(ref, None, {})
+
+
+def test_a_series_holding_nothing_has_no_held_shift(thermal_series):
+    """Nothing held, nothing measured: ``None`` on every pattern, never an
+    empty mapping that would read as "held, and nothing to say"."""
+    assert [e.held_shift_over_esd for e in thermal_series.entries] == [
+        None] * len(thermal_series.entries)
+
+
+def test_the_series_preset_holds_the_calibrated_instrument(thermal_patterns):
+    """The typical temperature series (WP-2301): ``series_sample_refine``
+    keeps a calibrated instrument where the calibration put it on every
+    pattern and every rung, the forced cold one included, and refines the
+    cell and the specimen's widths.  The instrument passed in is the one the
+    ramp was simulated with, so the cell must land on the injected ramp."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = TRUE_ZERO
+    instrument.profile.w.value = TRUE_W
+    calibrated = instrument.model_copy(deep=True)
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="series_sample_refine")
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    assert all(e.status == "converged" for e in series.entries)
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == calibrated.zero_shift.value, k
+        assert ins.profile.model_dump() == calibrated.profile.model_dump(), k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+        refined = {p.path for p in runner.results_[k].parameters}
+        assert {"phases.0.lor_size", "phases.0.gauss_strain"} <= refined, k
+        assert not any(p.startswith("instrument.") and ".background." not in p
+                       for p in refined), k
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_series_preset_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_series_preset_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+@pytest.mark.parametrize("call", ["sequential", "joint"])
+def test_the_preset_passed_as_a_declaration_names_plan(thermal_patterns, call):
+    """The likeliest misuse of the preset (WP-2301): series rule 4 says a
+    preset bundles declarations, so its name is handed to ``declare=``.
+    Both calls refuse before any fit and name the argument it belongs to."""
+    structure, instrument = _start_models()
+    # each call's own argument shape, so the refusal is the declaration's
+    # and not a side effect of a wrong instrument argument
+    if call == "sequential":
+        fit, instruments = rx.refine_sequential, instrument
+    else:
+        fit, instruments = rx.refine_joint, [instrument, instrument]
+    with pytest.raises(TypeError, match=r"plan='series_sample_refine'"):
+        fit(thermal_patterns[:2], structure, instruments,
+            declare="series_sample_refine")
+
+
+class _FailOnFrame(_ColdOnFrame):
+    """Every rung of one pattern raises, so ``on_error`` decides its successor."""
+
+    def _fit_one(self, data, label, previous, previous_hkl, plan, mode,
+                 two_theta_limits, position, previous_tag, prepare, constrain,
+                 index, *args, **kw):
+        if index == self.cold_index:
+            raise _PatternRaised(RuntimeError("every rung raises"))
+        return SequentialRefinement._fit_one(
+            self, data, label, previous, previous_hkl, plan, mode,
+            two_theta_limits, position, previous_tag, prepare, constrain,
+            index, *args, **kw)
+
+
+def test_a_skip_fits_the_successor_cold_and_keeps_the_held_value(thermal_patterns):
+    """``on_error="skip"`` distrusts the warm state, and a held value is the
+    caller's rather than the warm state's, so the cold successor keeps it."""
+    runner = _FailOnFrame(*_start_models())
+    series = runner.fit(thermal_patterns[:4], plan="mccusker_default",
+                        on_error="skip", constrain=_hold_zero_after_the_first)
+    assert [e.index for e in series.entries] == [0, 1, 3]
+    assert series.entries[-1].rung == "cold" and series.entries[-1].seeded_from is None
+    calibrated = runner.fitted_instruments[0].zero_shift.value
+    assert series.entries[-1].held_values == {"instrument.zero_shift": calibrated}
+
+
+def test_a_value_a_hook_sets_on_the_cold_rung_wins_over_the_kept_hold(
+        thermal_patterns):
+    """``prepare`` writing a held value for one pattern on purpose keeps it:
+    the cold rung writes the kept value only over the caller's own, and
+    ``held_values`` shows where the value changed.  The pattern after it
+    warm-starts from it, so it carries the hook's value on."""
+
+    def prepare(index, data, structure, instrument):
+        if index == 2:
+            instrument.zero_shift.value = 0.005
+
+    runner = _ColdOnFrame(*_start_models())
+    series = runner.fit(thermal_patterns[:4], plan=_CHEAP, prepare=prepare,
+                        constrain=_hold_zero_after_the_first)
+
+    held = [(e.held_values or {}).get("instrument.zero_shift")
+            for e in series.entries]
+    assert held == [None, 0.0, 0.005, 0.005]
+
+
+def test_a_hold_the_carry_globs_exclude_restarts_on_every_rung(thermal_patterns):
+    """The kept value is limited by ``carry`` as the warm start is: a path no
+    glob carries holds the caller's value on the cold rung too."""
+    structure, instrument = _start_models()
+    runner = _ColdOnFrame(structure, instrument, carry=["phases.*"])
+    series = runner.fit(thermal_patterns[:4], plan=_CHEAP,
+                        constrain=_hold_zero_after_the_first)
+    assert [e.held_values for e in series.entries[1:]] == [
+        {"instrument.zero_shift": 0.0}] * 3
 
 
 def test_an_untied_series_leaves_the_same_pair_free_and_unequal(thermal_patterns):
@@ -992,8 +1375,12 @@ def test_the_ladder_stops_at_the_first_rung_that_works(thermal_patterns):
     assert rescued.statistics.rwp == pytest.approx(0.10)
     # no fence fires: the chain was never broken, only re-walked
     assert "SEQUENTIAL_RESEED" not in [d.code for d in series.diagnostics]
-    # both attempts are charged to the pattern (the n_iterations contract)
-    assert rescued.n_iterations > series[0].n_iterations
+    # both attempts are charged to the pattern (the n_iterations contract):
+    # more than the kept attempt's own stages.  Read against pattern 0's cold
+    # fit until WP-2317 R6, whose shift test makes each warm attempt cost 6
+    # iterations to the cold fit's 12 (2026-11-28)
+    kept = sum(s.n_iterations for s in runner.results_[1].stages)
+    assert rescued.n_iterations > kept
 
 
 def test_the_cold_rung_is_reached_only_when_the_warm_ones_fail(thermal_patterns):
@@ -1420,7 +1807,10 @@ def test_the_first_rung_bound_moves_no_accepted_value(thermal_series,
 #: `_CHEAP_WIDE` at twice its budget, so that `_CRAWL_FACTOR` times a first rung
 #: of about 9 evaluations lowers the budget and stays above the crawl's stop
 _CHEAP_ROOMY = staged.RefinementPlan(stages=[
-    staged.Stage("quick", ["phases.*.scale", "phases.*.cell.*"], max_iter=200)])
+    staged.Stage("quick", ["phases.*.scale", "phases.*.cell.*"], max_iter=200)],
+    # declared, not inherited: off by default since WP-2222, and the test
+    # below crawls this plan's closing stage
+    closing_window_tol=staged.CLOSING_WINDOW_TOL)
 _CRAWL_FACTOR = 40.0
 
 
@@ -1893,7 +2283,7 @@ def test_verified_step_reproduces_a_real_step(jump_patterns):
     step = next(s for s in series.steps
                 if s.path == "phases.0.cell.a" and s.indices == (2, 3))
     assert step.cold_ratio == pytest.approx(1.0, abs=0.1)
-    assert sum(s.cold_ratio is not None for s in series.steps) <= 3
+    assert len({s.indices for s in series.steps if s.cold_ratio is not None}) <= 3
 
 
 @pytest.mark.slow
@@ -1943,13 +2333,17 @@ class _RecordedVerify(SequentialRefinement):
         self.handed = list(steps)
 
 
-def test_verify_steps_hands_the_k_largest_rows_to_the_check(thermal_patterns):
-    """``verify_steps=k`` is the caller's k over the sorted list, and 0 runs
-    no check at all (WP-2003, the ruling's option (ii))."""
+def test_verify_steps_hands_every_row_of_the_k_largest_pairs_to_the_check(
+        thermal_patterns):
+    """``verify_steps=k`` is the caller's k over the sorted list's pattern
+    pairs, and 0 runs no check at all (WP-2003, the ruling's option (ii);
+    pairs rather than rows, issue #1590)."""
     runner = _RecordedVerify(*_start_models())
-    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=2)
-    assert runner.handed == series.steps[:2]
-    assert all(a is b for a, b in zip(runner.handed, series.steps[:2], strict=True))
+    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=1)
+    first = series.steps[0].indices
+    expected = [s for s in series.steps if s.indices == first]
+    assert len(expected) > 1
+    assert all(a is b for a, b in zip(runner.handed, expected, strict=True))
 
     runner = _RecordedVerify(*_start_models())
     runner.fit(thermal_patterns[:3], plan=_CHEAP)
@@ -1988,15 +2382,19 @@ class _StubColdFits(SequentialRefinement):
         self._values = values
         self.refits: list[str] = []
         self.hooks: list[object] = []
+        self.hold_sources: list[object] = []
+        self.hold_vars: list[object] = []
 
     def _fit_one(self, data, label, previous, previous_hkl, plan, mode,
                  two_theta_limits, position, previous_tag, prepare, constrain,
                  index, history_suffix="", *, previous_vars=None, stream=None,
-                 stamp=None, cancel=None):
+                 stamp=None, cancel=None, hold_source=None, hold_vars=None):
         assert previous is None and previous_hkl == []   # cold, by construction
         assert history_suffix == ".verify"
         self.refits.append(label)
         self.hooks.append(constrain)
+        self.hold_sources.append(hold_source)
+        self.hold_vars.append(hold_vars)
         return None, _fake_result(0.1, parameters=[
             RefinedParameter(path=p, value=v)
             for p, v in self._values[label].items()])
@@ -2005,6 +2403,22 @@ class _StubColdFits(SequentialRefinement):
 def _flagged(path: str, step: float, labels=("p2", "p3")) -> SeriesStep:
     return SeriesStep(path=path, labels=labels, step=step,
                       indices=tuple(int(label[1:]) for label in labels))
+
+
+def test_verify_steps_counts_pattern_pairs_not_rows():
+    """Issue #1590, decided 2026-11-29: a cubic cell's tied a, b and c are three
+    rows of one step, and ``k=3`` counting rows refitted that one pair.  Counted
+    as pairs, k buys k different pairs, and every row of each carries a ratio."""
+    from rietx.sequential import _rows_of_first_pairs
+
+    steps = [_flagged(f"phases.0.cell.{x}", 0.06, ("p3", "p4")) for x in "abc"]
+    steps += [_flagged("phases.0.cell.a", -0.05, ("p4", "p5")),
+              _flagged("phases.0.scale", 0.01, ("p3", "p4")),
+              _flagged("phases.0.cell.a", 0.001, ("p1", "p2"))]
+    assert _rows_of_first_pairs(steps, 1) == [steps[0], steps[1], steps[2], steps[4]]
+    assert _rows_of_first_pairs(steps, 2) == steps[:5]
+    assert _rows_of_first_pairs(steps, 3) == steps
+    assert _rows_of_first_pairs(steps, 9) == steps
 
 
 def test_verification_reports_a_chain_made_step_as_a_small_ratio():
@@ -2017,6 +2431,22 @@ def test_verification_reports_a_chain_made_step_as_a_small_ratio():
                          "rietveld", _CHEAP, None, None, None)
     assert steps[0].cold_ratio == pytest.approx(0.05, rel=1e-6)
     assert runner.refits == ["p2", "p3"]
+
+
+def test_verification_leaves_a_step_under_the_noise_floor_unmeasured():
+    """Counting pairs hands the check every row of a pair, and a row whose step
+    sits under the noise floor carries ``size_esd == 0`` beside a large one.  A
+    cold step divided by a rounding-level step is a number about the rounding,
+    so that row keeps ``None`` (WP-2003, the review of issue #1590's change)."""
+    runner = _StubColdFits({"p2": {"phases.0.cell.a": 4.0, "phases.0.scale": 1.0},
+                            "p3": {"phases.0.cell.a": 4.002, "phases.0.scale": 1.003}})
+    big = _flagged("phases.0.cell.a", 2e-3)
+    noise = _flagged("phases.0.scale", 1e-14)
+    noise.size_esd = 0.0
+    runner._verify_steps([big, noise], [None] * 6, [f"p{i}" for i in range(6)],
+                         "rietveld", _CHEAP, None, None, None)
+    assert big.cold_ratio == pytest.approx(1.0, rel=1e-6)
+    assert noise.cold_ratio is None
 
 
 def test_verification_refits_each_pattern_once_for_all_its_paths():
@@ -2068,6 +2498,22 @@ def test_verification_refits_carry_the_callers_constraints():
     runner._verify_steps(steps, [None] * 6, [f"p{i}" for i in range(6)],
                          "rietveld", _CHEAP, None, None, _tie_the_two_biso)
     assert runner.hooks == [_tie_the_two_biso, _tie_the_two_biso]
+
+
+def test_verification_refits_hold_what_the_chain_held_on_their_pattern():
+    """Each cold refit reads its held values from that pattern's own fitted
+    models (WP-2081), so a held zero shift is the chain's on that pattern and
+    never the caller's start."""
+    runner = _StubColdFits({"p2": {"phases.0.cell.a": 4.0},
+                            "p3": {"phases.0.cell.a": 4.002}})
+    fitted = {2: ("models of p2",), 3: ("models of p3",)}
+    held_vars = {2: {"t": 1.0}, 3: {"t": 2.0}}
+    runner._verify_steps([_flagged("phases.0.cell.a", 2e-3)], [None] * 6,
+                         [f"p{i}" for i in range(6)], "rietveld", _CHEAP, None,
+                         None, None, fitted=fitted, fitted_vars=held_vars)
+    assert runner.hold_sources == [fitted[2], fitted[3]]
+    # a held named variable is not in the models, so it rides beside them
+    assert runner.hold_vars == [held_vars[2], held_vars[3]]
 
 
 def _synthetic_series(path: str, values, stderr) -> SeriesResult:
@@ -2192,6 +2638,19 @@ def test_a_run_of_quarantined_patterns_is_never_bridged():
     steps = _series_steps(_fenced_series(
         "phases.0.cell.a", ramp, [6.6e-6] * 10, diverged={2, 3, 4, 5}))
     assert sorted(s.indices for s in steps) == [(0, 1), (6, 7), (7, 8), (8, 9)]
+
+
+def test_a_path_with_two_planted_steps_lists_both():
+    """Two transitions on one ramp (WP-1524 shape 2).  The removed scan kept
+    one flag per path, the argmax, so the smaller transition went unreported;
+    every step is a row since WP-2003, so both lead the list, larger first."""
+    ramp = [4.1566 + 2.7e-4 * k + (2e-3 if k >= 3 else 0.0)
+            + (3e-3 if k >= 7 else 0.0) for k in range(10)]
+    steps = _series_steps(_fenced_series("phases.0.cell.a", ramp, [6.6e-6] * 10))
+    assert len(steps) == 9
+    assert [s.indices for s in steps[:2]] == [(6, 7), (2, 3)]
+    assert [s.step for s in steps[:2]] == pytest.approx([3.27e-3, 2.27e-3])
+    assert all(abs(s.step) == pytest.approx(2.7e-4) for s in steps[2:])
 
 
 @pytest.mark.parametrize("above", [{3}, set()])
@@ -2804,9 +3263,9 @@ def test_argument_validation(thermal_patterns):
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
         seq.fit([])
-    with pytest.raises(ValueError, match="refit must be"):
+    with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
         seq.fit(thermal_patterns[:1], refit="nope")
-    with pytest.raises(ValueError, match="direction must be"):
+    with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
         seq.fit(thermal_patterns[:1], direction="sideways")
     with pytest.raises(ValueError, match="x has 2 entries"):
         seq.fit(thermal_patterns[:1], x=[1.0, 2.0])
@@ -3220,10 +3679,18 @@ def test_pawley_chain_carried_intensities_refit_as_far_as_cleared():
     the Rwp of the same chain re-seeded.  ``carry_hkl_intensities=False`` is
     the re-seeded chain; the two must agree to 1e-3 relative on every pattern
     (measured: identical to five digits), and the switch must actually clear
-    what the carried chain hands on."""
+    what the carried chain hands on.
+
+    Both chains declare the closing stage.  A carried Pawley chain runs it by
+    default since WP-2222 and a re-seeded one does not, so without the
+    declaration the two would compare different windows."""
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+    from rietx.strategy.staged import PLAN_PRESETS
     from tests.test_pawley import FAP_CIF, _fap_instrument, fap_series
 
     patterns = fap_series(4)
+    plan = PLAN_PRESETS["pawley_default"]()
+    plan.closing_window_tol = CLOSING_WINDOW_TOL
     seen: dict[bool, list[int]] = {True: [], False: []}
     rwp = {}
     for carry in (True, False):
@@ -3233,7 +3700,7 @@ def test_pawley_chain_carried_intensities_refit_as_far_as_cleared():
         sr = SequentialRefinement(rx.Structure.from_cif(str(FAP_CIF)),
                                   _fap_instrument(False),
                                   carry_hkl_intensities=carry)
-        series = sr.fit(patterns, mode="pawley", plan="pawley_default",
+        series = sr.fit(patterns, mode="pawley", plan=plan,
                         reseed=False, constrain=hook)
         assert all(e.status == "converged" for e in series.entries)
         rwp[carry] = [e.statistics.rwp for e in series.entries]
@@ -3242,252 +3709,37 @@ def test_pawley_chain_carried_intensities_refit_as_far_as_cleared():
     np.testing.assert_allclose(rwp[True], rwp[False], rtol=1e-3)
 
 
-# -- a width that grew while the fit got worse (WP-1465, issue #451) -------
 
-def _width_series(path: str, values, stderr, gof, *, diverged=()) -> SeriesResult:
-    """A hand-built series carrying one width path and each pattern's GoF.
+def test_a_carried_pawley_chain_runs_the_closing_stage(monkeypatch):
+    """WP-2222, ruled 2026-11-19: a chain that carries Pawley intensities runs
+    the closing stage when its plan has none; a chain that re-seeds does not,
+    and a plan's own value is kept.  The drift it answers comes from a
+    reflection centred past the data's end (WP-2228), whose fix replaces it."""
+    from rietx.refine import Refinement
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+    from rietx.strategy.staged import PLAN_PRESETS
+    from tests.test_pawley import FAP_CIF, _fap_instrument, fap_series
 
-    Rwp is GoF × 1 %, so the message's Rwp pair is checkable too; only GoF
-    enters the test."""
-    return SeriesResult(entries=[
-        SeriesEntry(index=k, label=f"p{k}",
-                    status="diverged" if k in diverged else "converged",
-                    statistics=Statistics(rwp=0.01 * g, rp=0.01 * g, rexp=0.01,
-                                          chi2=990.0 * g * g, gof=g,
-                                          n_points=1000, n_free_parameters=10),
-                    parameters=[RefinedParameter(path=path, value=v, stderr=s)])
-        for k, (v, s, g) in enumerate(zip(values, stderr, gof, strict=True))])
+    ran: list[float | None] = []
+    real_fit = Refinement.fit
 
+    def spy(self, data, *args, plan=None, **kw):
+        ran.append(plan.closing_window_tol)
+        return real_fit(self, data, *args, plan=plan, **kw)
 
-_GROWING = [0.020, 0.021, 0.070, 0.100, 0.150]
-_WORSENING = [1.0, 1.02, 2.0, 3.0, 4.0]
-
-
-def test_a_width_that_grows_while_the_fit_worsens_is_named_at_its_onset():
-    path = "phases.0.lor_strain"
-    found = _width_growth_diagnostics(
-        _width_series(path, _GROWING, [1e-3] * 5, _WORSENING))
-    assert [d.code for d in found] == ["SEQUENTIAL_WIDTH_GROWTH"]
-    (d,) = found
-    assert d.level == "warning" and d.where == [path]
-    # the onset is p2, the first pattern past 3× *and* past 1.5× in GoF
-    assert d.value == pytest.approx(0.070 / 0.020)
-    assert "from p0 to p2" in d.message and "GoF rose 2.0×" in d.message
-    assert "Rwp 1.00% → 2.00%" in d.message
-    assert "2 of the 2 patterns after it" in d.message
-    assert "reaching 7.5× at p4" in d.message
-
-
-def test_a_width_that_grows_under_a_flat_fit_is_not_named():
-    """The misfit half is what keeps a real broadening silent: the same
-    growth, GoF flat."""
-    assert _width_growth_diagnostics(_width_series(
-        "phases.0.lor_strain", _GROWING, [1e-3] * 5,
-        [1.0, 1.1, 1.05, 1.2, 1.1])) == []
-
-
-def test_the_reference_is_the_first_width_the_series_measured():
-    """The round-robin chain's first ``lor_strain`` is 5.85e-5 with an esd of
-    3e3, which makes any later width "946×" it.  The reference is the first
-    width over WIDTH_GROWTH_SIGMA of its own esds, here p1 at 0.02; against
-    that p3 is 2.5×, under the factor, so nothing is named."""
-    assert _width_growth_diagnostics(_width_series(
-        "phases.0.lor_strain", [5.85e-5, 0.020, 0.030, 0.050],
-        [3043.8, 1e-3, 1e-3, 1e-3], [1.0, 1.0, 2.0, 3.0])) == []
-
-
-def test_a_growth_within_its_esds_is_not_named():
-    assert _width_growth_diagnostics(_width_series(
-        "phases.0.lor_size", [0.02, 0.03, 0.07, 0.10],
-        [6e-3, 0.02, 0.02, 0.03], [1.0, 1.2, 2.0, 3.0])) == []
-
-
-def test_a_gaussian_width_is_judged_on_its_square_root():
-    """``gauss_strain`` is a variance coefficient: 4× in it is 2× in width,
-    under the factor, and 16× is 4×, over it."""
-    path = "phases.0.gauss_strain"
-    assert _width_growth_diagnostics(_width_series(
-        path, [0.001, 0.004], [1e-5, 1e-5], [1.0, 2.0])) == []
-    (d,) = _width_growth_diagnostics(_width_series(
-        path, [0.001, 0.016], [1e-5, 1e-5], [1.0, 2.0]))
-    assert d.value == pytest.approx(4.0)
-    assert "square root" in d.message
-
-
-def test_a_quarantined_pattern_neither_references_nor_fires():
-    path = "phases.0.lor_strain"
-    assert _width_growth_diagnostics(_width_series(
-        path, [0.02, 0.5, 0.021], [1e-3] * 3, [1.0, 9.0, 1.0],
-        diverged={1})) == []
-    # and a diverged *first* pattern is no reference: p1 is, and p3 fires
-    (d,) = _width_growth_diagnostics(_width_series(
-        path, [0.001, 0.02, 0.03, 0.08], [1e-4, 1e-3, 1e-3, 1e-3],
-        [0.5, 1.0, 1.2, 2.0], diverged={0}))
-    assert "from p1 to p3" in d.message
-
-
-def test_a_pattern_at_a_high_rwp_is_still_read():
-    """WP-1465's handover asked for a pattern over the old Rwp fence to join
-    the quarantine skip.  Declined, measured: every soaked pattern of the chain
-    below sat over it, since a phase standing in for a missing one is what
-    lifts the Rwp, so the skip would leave the finding nothing to fire on
-    (WP-1469).  WP-2003 removed the fence; the ratio is recorded and read."""
-    series = _width_series("phases.0.lor_strain", _GROWING, [1e-3] * 5,
-                           _WORSENING)
-    for entry in series.entries[1:]:
-        entry.rwp_over_median = 4.0
-    (d,) = _width_growth_diagnostics(series)
-    assert "from p0 to p2" in d.message
-
-
-def test_widths_tied_to_one_column_share_one_finding():
-    """``tie_equal("phases.*.lor_strain")`` makes two paths one trajectory; a
-    finding each would say one fact twice (the code review's catch)."""
-    one = _width_series("phases.0.lor_strain", _GROWING, [1e-3] * 5, _WORSENING)
-    for entry in one.entries:
-        (row,) = entry.parameters
-        entry.parameters.append(row.model_copy(
-            update={"path": "phases.1.lor_strain"}))
-    (d,) = _width_growth_diagnostics(one)
-    assert d.where == ["phases.0.lor_strain", "phases.1.lor_strain"]
-
-
-def test_a_path_that_is_not_a_phase_width_is_never_judged():
-    """The instrument's own widths and a Stephens block are not screened (the
-    constant's docstring says why)."""
-    for path in ("instrument.profile.y", "phases.0.microstrain.dof.0",
-                 "phases.0.cell.a"):
-        assert _width_growth_diagnostics(_width_series(
-            path, _GROWING, [1e-3] * 5, _WORSENING)) == []
-
-
-SOAK_WAVELENGTH = 0.4139
-SOAK_BKG = [3000.0, -400.0, 100.0]
-SOAK_SCALE = 1e-3
-#: phase B's fraction along the series: the issue's first five patterns
-SOAK_FRACTIONS = [0.0, 0.05, 0.10, 0.15, 0.20]
-
-
-def _soak_instrument(background):
-    ins = rx.Instrument.debye_scherrer(wavelength=SOAK_WAVELENGTH)
-    ins.profile.w.value = 4e-3
-    ins.background = background
-    return ins
-
-
-def _soak_pattern(fb: float, *, seed: int, strain: float = 0.02) -> rx.PatternData:
-    """Issue #451's synthetic: phase B, the LaB6 model with its cell 0.4 %
-    larger, at weight fraction ``fb`` beside phase A, both at ``strain``."""
-    structure = make_lab6()
-    b = structure.phases[0].model_copy(deep=True)
-    b.name = "LaB6_expanded"
-    for name in "abc":
-        getattr(b.cell, name).value = A0 * 1.004
-    structure.phases[0].scale.value = SOAK_SCALE * (1 - fb)
-    b.scale.value = SOAK_SCALE * fb
-    for phase in (structure.phases[0], b):
-        phase.lor_strain.value = strain
-        for atom in phase.atoms:
-            atom.biso.value = 0.4
-    structure.phases.append(b)
-    ins = _soak_instrument(BackgroundChebyshev(
-        coefficients=[Parameter(value=v) for v in SOAK_BKG]))
-    tt = np.arange(3.0, 30.0, 0.01)
-    blank = rx.PatternData(two_theta=tt.tolist(),
-                           intensity=np.zeros_like(tt).tolist())
-    model = compile_model(structure, ins, blank, mode="rietveld")
-    table = ParameterTable(structure, ins)
-    y = model.evaluate(table.decode(table.x0()))
-    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
-    return rx.PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
-
-
-def _soak_models(two_phase: bool):
-    structure = make_lab6()
-    structure.phases[0].scale.value = SOAK_SCALE
-    structure.phases[0].lor_strain.value = 0.03
-    if two_phase:
-        b = structure.phases[0].model_copy(deep=True)
-        b.name = "B"
-        for name in "abc":
-            getattr(b.cell, name).value = A0 * 1.004
-        b.scale.value = SOAK_SCALE * 0.3
-        structure.phases.append(b)
-    ins = _soak_instrument(BackgroundChebyshev.with_terms(13))
-    ins.background.coefficients[0].value = 2500.0
-    return structure, ins
-
-
-_SOAK_PLAN = staged.RefinementPlan(stages=[
-    staged.Stage("bkg", ["instrument.background.*"]),
-    staged.Stage("cell", ["phases.*.cell.*"]),
-    staged.Stage("width", ["phases.*.lor_strain"]),
-])
-
-
-def _soak_pngs(runner, stem):
-    from pathlib import Path
-
-    from rietx.viz.plots import plot_result
-
-    out = Path(__file__).parent / "output"
-    out.mkdir(exist_ok=True)
-    for k, result in enumerate(runner.results_):
-        plot_result(result, path=str(out / f"{stem}_p{k}.png"))
-        plot_result(result, path=str(out / f"{stem}_p{k}_zoom.png"),
-                    two_theta_range=(20.0, 30.0))
-
-
-def test_a_phase_standing_in_for_a_missing_one_is_named_from_its_onset():
-    """Issue #451's synthetic as a chain: a one-phase model over a specimen
-    growing a second phase 0.4 % larger.  The width takes the second phase
-    (measured 2.3×, 3.65×, 5.15×, 6.8× the first pattern's over the soaked
-    four, GoF 1.9×, 3.1×, 4.2×, 5.1×) and nothing per-pattern says so.  The
-    finding names the width at fB = 0.10, the first pattern past both
-    thresholds, and the two-phase control names nothing."""
-    patterns = [_soak_pattern(fb, seed=100 + k)
-                for k, fb in enumerate(SOAK_FRACTIONS)]
-    labels = [f"fB={fb:.2f}" for fb in SOAK_FRACTIONS]
-
-    one = SequentialRefinement(*_soak_models(two_phase=False))
-    soaked = one.fit(patterns, labels=labels, mode="pawley", plan=_SOAK_PLAN)
-    found = [d for d in soaked.diagnostics
-             if d.code == "SEQUENTIAL_WIDTH_GROWTH"]
-    assert [d.where for d in found] == [["phases.0.lor_strain"]]
-    assert "from fB=0.00 to fB=0.10" in found[0].message
-    assert found[0].value > 3.0
-    # nothing warning-level fires on the soaked patterns themselves
-    for entry in soaked.entries:
-        assert not [d for d in entry.diagnostics
-                    if d.level in ("warning", "error")], entry.label
-
-    two = SequentialRefinement(*_soak_models(two_phase=True))
-    control = two.fit(patterns, labels=labels, mode="pawley", plan=_SOAK_PLAN)
-    assert not [d for d in control.diagnostics
-                if d.code == "SEQUENTIAL_WIDTH_GROWTH"]
-
-    _soak_pngs(one, "wp1465_soak_one_phase")
-    _soak_pngs(two, "wp1465_soak_two_phase")
-
-
-def test_a_width_that_grows_for_real_is_not_named():
-    """The clean series the suite had none of: one phase, a correct model,
-    and a strain that grows 5× along the series.  The width passes the
-    factor and GoF stays flat, so the finding stays silent — the
-    "microstrain evolves" rule the skill keeps."""
-    strains = [0.02, 0.04, 0.06, 0.08, 0.10]
-    patterns = [_soak_pattern(0.0, seed=200 + k, strain=s)
-                for k, s in enumerate(strains)]
-    runner = SequentialRefinement(*_soak_models(two_phase=False))
-    series = runner.fit(patterns, mode="pawley", plan=_SOAK_PLAN)
-    _, value, _ = series.trajectory("phases.0.lor_strain").arrays()
-    assert value[-1] / value[0] > 4.0          # the width half is met
-    gof = [e.statistics.gof for e in series.entries]
-    assert max(gof) / gof[0] < 1.2, gof        # the misfit half is not
-    assert not [d for d in series.diagnostics
-                if d.code == "SEQUENTIAL_WIDTH_GROWTH"]
-    _soak_pngs(runner, "wp1465_real_growth")
-
+    monkeypatch.setattr(Refinement, "fit", spy)
+    patterns = fap_series(2)
+    loose = PLAN_PRESETS["pawley_default"]()
+    loose.closing_window_tol = 5e-3
+    for carry, plan, want in ((True, "pawley_default", CLOSING_WINDOW_TOL),
+                              (False, "pawley_default", None),
+                              (True, loose, 5e-3)):
+        ran.clear()
+        SequentialRefinement(rx.Structure.from_cif(str(FAP_CIF)), _fap_instrument(False),
+                             carry_hkl_intensities=carry).fit(
+            patterns, mode="pawley", plan=plan, reseed=False)
+        assert ran and set(ran) == {want}
+    assert loose.closing_window_tol == 5e-3  # the caller's plan is not written to
 
 # --------------------------------------------------------------------------- #
 # SeriesResult.direction_gaps (WP-2003, C5): the gaps recorded, no threshold
@@ -3655,3 +3907,39 @@ def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
     assert not _same_objective(low_s, low_rwp)
     assert _better(low_s, low_rwp) is False
     assert _better(low_rwp, low_s) is True
+
+
+def test_two_attempts_whose_sigma_differ_rank_under_the_patterns_own_sigma():
+    """Settled by Claude 2026-11-21: Rwp under two σ compares two weightings.
+
+    A measured background widens σ at compile (WP-1309), so a warm and a cold
+    rung can carry different σ.  Here the widened attempt has the lower Rwp
+    under its own σ, while under the pattern's σ its 70-count miss on the
+    strong channel costs more than the other attempt's two 15-count misses.
+    Where the two σ agree, the pattern changes nothing and Rwp still decides.
+    """
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.results import RestraintReport
+    from rietx.sequential import _better, _data_chi2
+
+    data = PatternData(two_theta=[10.0, 20.0, 30.0], intensity=[100.0, 100.0, 400.0],
+                       sigma=[10.0, 10.0, 20.0])
+    widened = _attempt(rwp=0.10, cost=1.0, sigma=(10.0, 10.0, 40.0))
+    plain = _attempt(rwp=0.12, cost=1.0, sigma=(10.0, 10.0, 20.0))
+    for result, y_calc in ((widened, [100.0, 100.0, 330.0]), (plain, [85.0, 115.0, 400.0])):
+        result.two_theta, result.y_obs, result.y_calc = [10.0, 20.0, 30.0], data.intensity, y_calc
+    assert _data_chi2(widened, data) == pytest.approx(12.25)
+    assert _data_chi2(plain, data) == pytest.approx(4.5)
+    assert _better(plain, widened, data) is True
+    assert _better(widened, plain, data) is False
+    # without the pattern, the old fallback
+    assert _better(widened, plain) is True
+    # channels that cannot be found in the pattern fall back to Rwp
+    plain.two_theta = [10.0, 20.0, 31.0]
+    assert _better(widened, plain, data) is True
+    # equal σ, a different objective: the pattern is not read
+    plain.two_theta = widened.two_theta
+    widened.sigma = list(plain.sigma)
+    widened.restraints = RestraintReport(rows=[], restraint_chi2=0.0, n_restraints=2,
+                                         weight_scale=1.0)
+    assert _better(widened, plain, data) is True

@@ -49,6 +49,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Every text colour clears 4.5:1 against each ground it sits on, and the accent clears 3:1 as a mark. `tests/test_gui_palette.py` measures each pair. [inferred, from the site]
 - A plot mark takes a `--plot-*` token of its own, and every plot colour stays at least the floor in `tests/test_gui_palette.py` from every other one. The pairs under it are named there with their measured distance and may only improve. The dashed background is one of them, since its dash carries what its colour cannot. [inferred, WP-1210, WP-2200]
 - Phases take `--phase-0` onwards in order, with the most legible first. A single phase's ticks are neutral ink. [inferred, WP-1029]
+- Code in the Text tab and the Console takes a `--code-*` token per kind of word, in four hues from rietx's palette. The format's words are orange, numbers blue, strings green, and a parameter's state (`@`, locked, held) violet. Names stay in the ink, comments and operators muted. [Yue 2026-12-03, WP-2252]
 - `rietx watch` and `rietx compare` read the same `theme.py`, so they change colour with the GUI. Their layout is outside this guide. [inferred, WP-1429]
 
 ## Type
@@ -76,17 +77,18 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 
 ## Components
 
-The drawings live in `gui/src/app.css`. Each kind below means one thing (principle 3).
+The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/next/next.css` until the swap (WP-2214, WP-2246). Each kind below means one thing (principle 3).
 
 | Kind | Means | How it is drawn | Source |
 |---|---|---|---|
 | Primary button | The one action of a view (Apply and refine, Create) | Filled in the accent's text role (`--accent-ink`), inked in `--panel`. One per view | [Yue 2026-11-06] |
 | Button | Any other action | Outlined in the strong rule (`--line-strong`) with ink text, the hover ground (`--hover`) on hover | [Yue 2026-11-06] |
 | Icon button | An action whose icon is familiar | No border at rest, a border on hover. A word beside it where the icon is unfamiliar | [inferred] |
+| Menu button | Opens a menu (the workflow menu, a plan's name) | A word and a chevron. No border at rest, a border on hover and while its menu is open (`.mbtn`) | [Yue 2026-12-01 for the kind, WP-2246; drawing inferred, from the rebuild] |
 | Segmented choice | One of N views or modes | A sunken track with one raised option, so a choice never looks like an action (`.segmented`) | [Yue 2026-11-07] |
 | Tab | One of N panels | A word over a rule. The current word is ink over an accent underline | [inferred, from the site] |
 | Checkbox | A parameter refines | A pale accent tint with an accent tick. It sits by the parameter it controls, never by a follower | [Yue 2026-11-07] |
-| Padlock | A parameter is held | A cell with a checkbox cell's geometry, so locking moves no number. No column heading | [Yue 2026-11-07] |
+| Padlock | A parameter is held | The one stroked padlock, never an emoji, the same on every row. A cell with a checkbox cell's geometry, so locking moves no number. No column heading | [Yue 2026-11-07; Yue 2026-11-22 for one padlock] |
 | Editable value | A number you can change | A tinted cell, the whole cell the target. Its editor floats over the cell and shows the whole number | [Yue 2026-11-07] |
 | Dialog field | A value typed into a form | A bordered box, because it is a control. The label column fits the longest label | [inferred; Yue 2026-11-08 on the overlapping label] |
 | Link | Go somewhere | The accent's text role (`--accent-ink`), underlined where it sits in running text | [inferred, from the site] |
@@ -101,7 +103,7 @@ The drawings live in `gui/src/app.css`. Each kind below means one thing (princip
 - Every control shows the accent focus ring on keyboard focus. [inferred, from the site]
 - Hover styles apply only where the device hovers, because a touch screen keeps the hover on the last thing tapped. [inferred, from the site]
 - Motion is limited to a short fade or turn on a disclosure or tooltip, and none under a reduced-motion setting. [inferred, from the site]
-- Icons are one stroked SVG set in the site's stroke. Each is even and fits its box. A glyph appears only as text, such as ⌘ in a shortcut. [Yue 2026-11-08 on the cog; inferred for the set]
+- Icons are one stroked SVG set in the site's stroke. Each is even and fits its box. A glyph appears only as text, such as ⌘ in a shortcut, and never as an emoji, which draws in colour and in each platform's own picture. [Yue 2026-11-08 on the cog; Yue 2026-11-22 on the emoji padlock; inferred for the set]
 
 ## Layout and panels
 
@@ -125,7 +127,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 2. Esc backs out of the gesture in progress. During a drag it puts the object back, and the dragged mark follows the pointer until then. Right after a drag, while the object is still selected, the first Esc takes the move back. Otherwise Esc clears the selection. [Yue 2026-11-08]
 3. Where people place many objects in a row (peaks, background points), a click places one and nothing opens. Where they place one object and then set it up, the new object is selected. An object's bar of actions opens when you select it and closes on ×, Esc or a click elsewhere. [Yue 2026-11-08]
 4. The plot shows what takes part, and the list holds everything. An object left out leaves the plot and stays in the list as a greyed row whose tickbox brings it back. A left-out region, such as an excluded 2θ range, stays on the plot as shading, because its position is the information. [Yue 2026-11-08]
-5. The list and the plot point at the same thing. A row click frames its object on the plot, with a dotted line where the object has no mark. A click on a mark brings its row into view. [Yue 2026-11-08]
+5. The list and the plot point at the same thing. A row click frames its object on the plot, with a line where the object has no mark. A click on a mark brings its row into view. [Yue 2026-11-08; Yue 2026-11-23 for a line that is not dotted]
 6. Navigation uses the common gestures. Drag a box to zoom, double-click to show everything, scroll sideways to pan. Double-click does nothing else. [Yue 2026-11-08]
 7. A control never covers what it is about. The view leaves room above the data for marks and the selection bar. [Yue 2026-11-08]
 8. No click moves the layout unless it asks to (principle 4). [Yue 2026-11-08]
@@ -154,22 +156,26 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 - No caption or readout restates what the plot shows. [Yue 2026-11-07]
 - Labels are few and plain, in sentence case, and use the field's term: "user variables" for the values a person defines. [Yue 2026-11-08 for the name; inferred for the rest]
 - A placeholder is a word, such as `default`, never a plausible number. [inferred, WP-1206]
+- No centre dot separates facts. Where there is room, each fact takes a label or a column (`Facts.svelte`). In a tooltip, a readout or a one-line status, commas and plain words separate them. A dot inside a product or a hydrate's formula is a symbol and stays. `gui/src/lib/style.test.ts` checks it. [Yue 2026-12-09 for the dots and the structure; inferred for where commas do]
 - No tab label is shortened. [inferred, WP-1034]
 - What a name means is a `rietx.help` entry, and a short label comes from that entry's label field. [inferred, WP-1203, WP-1209]
 - Text in prose takes the minus sign −, and a number a person may copy takes the hyphen-minus -. [inferred, WP-1213]
 - Any sentence the GUI shows (help, empty states, error text) is written under the house documentation style, in British spelling. [inferred, WP-1201]
+- The Refine choice that runs every ticked parameter together to convergence is called "As ticked", never "One cycle": in the field a cycle is one least-squares iteration. [Yue 2026-11-22]
 
 ## Plots
 
 - The pattern follows rietx's plot conventions in the GUI's colours. Observed points are crosses, sized by how densely they sit, and always clearly visible. The calculated curve is a solid line. The difference sits below on its own axis, in esd, over a band of ±3 esd. Reflection ticks are lenses in their own band at the foot, one row per phase, and never on the difference axis. [Yue 2026-11-07; inferred, WP-1032, for the band]
-- Every curve and the data can be hidden and shown. Their labels sit in a right-hand gutter and act as the switches. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; inferred, WP-1032]
+- Every curve and the data can be hidden and shown. Their labels act as the switches: the curves in one key on the plot at the top right, and each phase's label in the left margin beside its own row of reflection ticks, so a row is told apart by where it is and no label covers a tick. A phase label is cut with an ellipsis to the margin's width and carries no symbol; hovering or focusing it shows the whole name. The key lists only what can be drawn: the Preview label joins at its foot while a preview exists. Its ground is the plot's own, a little see-through, and does not change under the pointer. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; Yue 2026-12-01 for the key on the plot; Yue 2026-12-02 for the phase labels in the margin; Yue 2026-12-03 for the key at every width, its Preview label and its ground; inferred, WP-1032, WP-2245]
 - A preview is drawn in the accent, and the last fit turns grey only while a preview exists. [inferred]
-- No gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions]
+- Horizontal gridlines run from the intensity ticks across the pattern, as the prototype draws them. No vertical gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions; Yue 2026-11-21 for the horizontal gridlines]
+- A scale's mark (√, log, Δ/σ) sits in its axis's tick-label column over the top labelled tick, never in a column of its own and never on a label. [Yue 2026-11-21]
 - Every curve and mark stays inside the plot area at any zoom. Nothing is drawn into the axis margins. [inferred, WP-2200]
 - A legend puts its symbols in one column on the left, with the labels aligned after them. A colour key goes in empty space inside the plot, never in a margin of its own. [Yue 2026-11-08]
 - The hover readout is a strip under the plot, never a box that follows the pointer. [inferred, WP-1213]
 - Shading for an excluded region spans every pane and stops at the measured range. [inferred, WP-1033]
-- Peak marks are lenses that echo the reflection ticks, larger and higher above the peak. A used peak's mark is filled and an unused one has no mark on the pattern. They are blue, the complement of the orange fits, and the picked peaks' fitted curve is a second tone of that blue, because it shares the pane with the calculated curve. [Yue 2026-11-08; Yue 2026-11-09 on the colour; inferred, WP-1210, for the fitted curve]
+- Peak marks are lenses that echo the reflection ticks, larger and higher above the peak. A used peak's mark is filled and an unused one has no mark on the pattern. They are blue, the complement of the orange fits. The picked peaks' fitted curve takes the calculated curve's colour, because indexing draws no refinement to confuse it with. [Yue 2026-11-08; Yue 2026-11-09 on the colour; Yue 2026-11-23 for the fitted curve]
+- A chosen candidate cell's lines run the plot's full height, under everything, in the strong rule's grey (`--line-strong`). [Yue 2026-11-23]
 - A selected mark is drawn larger, with a ring in the text ink (`--fg`). Red, the danger colour, marks only a peak no line explains, and it is the layer's only state colour. Orange stays the fit's alone. [Yue 2026-11-09, provisional]
 - A colour scale is perceptually uniform, and a residual map uses a diverging scale centred on zero. [inferred]
 - The 3D structure follows crystallography's drawing: its projection, cell edges, bonds and ellipsoids. The cell frame takes the accent, because a hairline vanishes in a scene. [inferred, WP-1015, WP-1462]
@@ -181,7 +187,8 @@ These tests hold the rules a machine can check cheaply. A new rule that a machin
 
 - `tests/test_gui_palette.py`: the token values and the generated `gui/src/tokens.css`, the plot palette's floor, every text colour's contrast on its grounds, and the ink on the primary fill.
 - `tests/test_gui_layout_browser.py`: no click moves the layout, collapse buttons stay where they were, and a phone-width window never scrolls sideways.
-- `gui/src/lib/style.test.ts`: no panel sets a register's size, padding or radius, and no size falls outside the steps.
+- `gui/src/lib/style.test.ts`: no panel sets a register's size, padding or radius, no size falls outside the steps, no source names an emoji character, and no source shows the words "One cycle".
+- `gui/src/next/style.test.ts`: the rebuilt page sets no heading in capitals or tracking, keeps a tab's weight when it is selected, lets no component add a family, an italic or a weight of its own beyond the count each had on 2026-12-02, which may only fall, and holds each finished pane at the words' size.
 - `tests/test_gui_dist.py`: no built file names a remote host, so every font is the app's own.
 - `tests/test_gui_style_guide.py`: this guide names only tokens and tests that exist, carries a marker on every rule, and restates no colour or pixel value.
 

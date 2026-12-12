@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .._nearmiss import check_choice
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -54,6 +55,73 @@ def _utcnow() -> str:
 
 #: What ``carry_state_constraints`` puts between a message and its constraint note.
 _CONSTRAINTS = " Constraints: "
+
+
+def _tie_stored_cells(pending: Sequence[Any]) -> list[Diagnostic]:
+    """Read each stored cell entry its space group ties as its source (WP-2150).
+
+    ``ParameterTable`` has always built a tied entry (b and c from a on a cubic
+    cell; β and γ from α on rhombohedral axes) from its source, and since
+    WP-2150 it refuses a stored value further from that source than its
+    tolerance (``symmetry.check_cell_ties``).  A node an older release
+    committed before any fit wrote the tied value back can hold one, and an old
+    file always opens.  Every fit of such a node built the entry from its
+    source, so reading it that way changes no number the history ever
+    produced.  Said once per phase and entry as ``HISTORY_CELL_TIE_CORRECTED``,
+    naming how many nodes held it.  A group that does not resolve is left to
+    the table's own refusal.
+    """
+    from ..crystallography.symmetry import (
+        cell_constraints,
+        cell_tie_deviation,
+        cell_tie_tolerance,
+        constrained_cell,
+    )
+
+    # a history repeats the same few groups in every node, so each is
+    # resolved once (keyed by what the group is read from)
+    groups: dict[tuple, Any] = {}
+    found: dict[tuple[int, str], list[tuple[float, float, str, str]]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, phase in enumerate(item.state.structure.phases):
+            declared = phase.parent_cell
+            key = ((declared.space_group,) if declared is not None else
+                   (phase.space_group, tuple(phase.symmetry_operations or ())))
+            if key not in groups:
+                resolved = constrained_cell(phase)
+                groups[key] = (None if resolved is None else
+                               (resolved[0], resolved[1].xhm(),
+                                cell_constraints(resolved[1]).ties))
+            if groups[key] is None:
+                continue
+            path, symbol, ties = groups[key]
+            cell = declared.cell if declared is not None else phase.cell
+            for name, source in ties.items():
+                entry, origin = getattr(cell, name), getattr(cell, source)
+                off = cell_tie_deviation(name, entry.value, origin.value)
+                if not off > cell_tie_tolerance(name):
+                    continue              # within tolerance, or not a number
+                found.setdefault((ip, f"{path}.{name}"), []).append(
+                    (entry.value, origin.value, symbol, source))
+                entry.value = origin.value
+    out: list[Diagnostic] = []
+    for (ip, where), group in found.items():
+        value, target, symbol, source = group[0]
+        name = where.rsplit(".", 1)[1]
+        unit = " Å" if name in ("a", "b", "c") else "°"
+        stored = f" (stored in {len(group)} nodes)" if len(group) > 1 else ""
+        out.append(Diagnostic(
+            level="info", code="HISTORY_CELL_TIE_CORRECTED",
+            where=[f"phases.{ip}.{where}"],
+            message=(f"this history stores {name} = {value}{unit} and {source} = "
+                     f"{target}{unit} under space group {symbol!r}, whose "
+                     f"symmetry makes {name} equal to {source}. Every fit of it "
+                     f"built {name} from {source}, so {name} was read as "
+                     f"{target}{unit}{stored}."),
+            value=float(len(group))))
+    return out
 
 
 def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
@@ -114,6 +182,44 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
+    """Say where a stored structure names its atoms as construction now refuses.
+
+    Construction refuses a repeated atom label within a phase, a label that
+    cannot be a path segment, and a restraint naming an atom the phase lacks
+    (WP-2140).  A history written before either
+    rule may hold one, and an old file always opens, so its reader skips both
+    checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
+    once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
+    repaired and no number moves: a fit of such a node does what it did before
+    this release, and the next edit refuses until the structure is put right.
+    ``info``, since the finding guards no result number.
+    """
+    found: dict[str, list[str]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        try:
+            item.state.structure._check_atom_references()
+        except ValueError as exc:
+            found.setdefault(str(exc), []).append(item.id)
+    out: list[Diagnostic] = []
+    for message, nodes in found.items():
+        held = (f"node {nodes[0]}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
+        out.append(Diagnostic(
+            level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+            message=(f"this history's structure in {held} breaks a rule a new "
+                     f"structure is held to, and is read as stored: {message}."),
+            suggestion=("To edit this structure, first give each atom of a "
+                        "phase its own label, one that can be a path segment, "
+                        "and point each restraint at an "
+                        "atom the phase has, then apply it with "
+                        "Refinement.edit, which refuses until then."),
+            value=float(len(nodes))))
+    return out
+
+
 def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
                           header: TreeHeader, first: int, last: int,
                           n: int) -> Diagnostic:
@@ -160,7 +266,7 @@ class RefinementTree:
             refuse_existing_log(path)
         created = _utcnow()
         # The pattern's abscissa **as measured** — ``x()`` rather than
-        # ``two_theta``, which is ``None`` on a time-of-flight histogram.  The
+        # ``two_theta``, which is ``None`` on a time-of-flight pattern.  The
         # fingerprint is a hash of the bytes and the count is a channel count,
         # so neither is a statement about the quantity: what a tree pins is
         # *this data*, and it pins it the same way on either axis.
@@ -199,7 +305,11 @@ class RefinementTree:
         repair moves a coordinate: a site within 5e-4 (fractional) of its
         special position (a stored ``y = 0.2501`` on a mirror at ¼) is put on the
         special position they collapse to, in every node that stored it, and
-        said once per site as ``SITE_TWINS_MERGED`` (issue #1007).
+        said once per site as ``SITE_TWINS_MERGED`` (issue #1007).  A third
+        reads a cell entry its space group ties (b to a on a tetragonal cell)
+        as its source where a node stores it further off than the table now
+        accepts, which is what every fit of that node built, said once per
+        entry as ``HISTORY_CELL_TIE_CORRECTED`` (WP-2150).
 
         Records are applied **in file order**, replaying exactly what the
         in-memory tree did as each was appended: a node record advances HEAD
@@ -259,7 +369,9 @@ class RefinementTree:
         notes = [_earlier_tree_skipped(path, len(earlier) + 1, header_line, *tree)
                  for tree in earlier]
         notes.extend(restore_declared_ranges(found, "this history"))
+        notes.extend(_tie_stored_cells(pending))
         notes.extend(_merge_stored_twins(pending))
+        notes.extend(_stored_atom_references(pending))
         if diagnostics is not None:
             diagnostics.extend(notes)
 
@@ -406,6 +518,16 @@ class RefinementTree:
         return max(shared, key=lambda nid: self.order.index(nid))
 
     def best(self, metric: str = "rwp", *, minimize: bool = True) -> HistoryNode:
+        """The node whose statistics hold the smallest ``metric`` (the largest
+        under ``minimize=False``).  ``metric`` is a numeric
+        :class:`~rietx.schemas.results.Statistics` field; any other name is
+        refused, because no node carries it and the answer would read as
+        "nothing scored yet" (WP-2302)."""
+        from ..schemas.results import Statistics
+
+        check_choice("metric", metric, tuple(
+            name for name, field in Statistics.model_fields.items()
+            if field.annotation in (float, int, float | None)))
         scored = [n for n in self.nodes.values()
                   if n.metrics.statistics is not None
                   and getattr(n.metrics.statistics, metric, None) is not None]

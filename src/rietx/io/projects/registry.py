@@ -54,7 +54,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from ..formats.base import HEAD_BYTES, head, looks_binary
+from ..formats.base import HEAD_BYTES, binary_note, head
 from . import fullprof, gsas, gsas2, topas
 from .gsas import RECORD_BYTES
 
@@ -412,7 +412,10 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                   "a line — never the suffix, which several unrelated programs "
                   "also write",
             carries=("phases", "sites", "refine flags", "the emission profile",
-                     "the run's own Rwp and GoF", "the data files it points at"),
+                     "the run's own Rwp and GoF", "the data files it points at",
+                     "a time-of-flight bank's calibration, peak shape, "
+                     "background and range, built by "
+                     "topas_tof.to_tof_refinement"),
             # "both" (dry-run merge finding, 2026-09-17): the magnetic chain's
             # TOPAS_MAGNETIC_GROUP_READ/TOPAS_MOMENT_* diagnostics
             # fire from to_structure(..., diagnostics=[]),
@@ -446,7 +449,7 @@ def identify_project_format(path: str | Path) -> ProjectFormat:
     for fmt in PROJECT_FORMATS:
         if fmt.matches(p):
             return fmt
-    why = " (it looks binary)" if looks_binary(head(p)) else ""
+    why = binary_note(head(p), nul_closes=False)
     known = ", ".join(f"{f.title} [{', '.join(f.extensions)}]"
                       for f in PROJECT_FORMATS if f.refuses is None)
     raise ValueError(
@@ -467,7 +470,7 @@ def read_project_model(path: str | Path, *,
     ``diagnostics`` collects what the reader **repaired or assumed** — a rewritten
     species spelling, a translated origin suffix — the same opt-in channel
     :func:`~rietx.io.read_pattern` and
-    :func:`~rietx.structure_from_cif` take, and for a caller accumulating across
+    :func:`~rietx.crystallography.cif.structure_from_cif` take, and for a caller accumulating across
     several files.  Whatever the read reports lands on
     :attr:`ProjectModel.diagnostics` too, list or no list, so the answer always
     carries what its own file needed; a format reporting at build

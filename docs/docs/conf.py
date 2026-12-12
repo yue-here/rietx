@@ -30,10 +30,12 @@ version = release
 # `myst_nb` in place of `myst_parser`: it runs myst-parser underneath, so every
 # `myst_*` setting below still applies, and it adds `.ipynb` as a source for
 # the Start tab's notebooks.  They render with the outputs they were
-# committed with: `examples/tutorials/build.py` writes those outputs and
-# `tests/test_tutorials.py` executes every notebook, so the page shows what
-# the tests ran, and executing again here would make the manual's numbers a
-# second run's.
+# committed with, which `examples/tutorials/build.py` wrote when the notebook
+# was last rebuilt: at the last release (`docs/RELEASING.md` steps 1 and 11),
+# or in a later change to its script (WP-2310).  On main's build a page can
+# therefore show a release's numbers.  `tests/test_tutorials.py` executes every
+# notebook but does not compare its outputs.  Executing again here would make the
+# manual's numbers a second run's.
 extensions = [
     "myst_nb",
     "sphinx_design",

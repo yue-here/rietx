@@ -86,7 +86,7 @@ from typing import Any
 
 import numpy as np
 
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
@@ -1769,7 +1769,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     carried, texture_notes = _gsas2_texture(model, chosen, sg, named)
 
     rewrites: dict[str, tuple[str, list[str]]] = {}
-    frozen: list[str] = []
+    frozen: list[int] = []
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = _isotope_species(chosen, atom.species, named)
@@ -1785,7 +1785,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
         movable = len(coordinate_basis(stabilizer_rotations(
             sg, np.array([atom.x, atom.y, atom.z])))) > 0
         if atom.refine_xyz and not movable:
-            frozen.append(atom.label)
+            frozen.append(i)       # by index: a label may repeat here
         sites.append(dict(
             label=atom.label, species=species, xyz=(atom.x, atom.y, atom.z),
             vary_xyz=atom.refine_xyz and movable,
@@ -1798,6 +1798,15 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     # because a schema refusal that reached a caller would name a ``Parameter``
     # and never the file — the one thing ``io/CLAUDE.md`` forbids a reader, and
     # a thing WP-1118 has already paid for once in ``read_gsas_prm``.
+    # GSAS-II names an atom by its number, so a repeated label, or one that
+    # cannot be a path segment, is legal there and renaming it loses nothing;
+    # a phase here refuses one (WP-2140)
+    renames = renamed_labels([site["label"] for site in sites],
+                             [site["species"] for site in sites])
+    for k, _, new in renames:
+        sites[k]["label"] = new
+    if renames and diagnostics is not None:
+        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
         varies = chosen.refine_cell
@@ -1830,6 +1839,11 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
             f"{named}: phase {chosen.name!r} states values this build's "
             f"schema refuses ({exc}).  The file's own numbers are on "
             f"`model.phases`") from exc
+    from ...crystallography.symmetry import check_phase_cell_ties
+    try:
+        check_phase_cell_ties(structure.phases[0], prefix="phases.0")
+    except ValueError as exc:
+        raise Gsas2GpxError(f"{named}: phase {chosen.name!r}: {exc}") from exc
 
     # a site whose own images coincide is one atom on its special position
     # (#1007), said here because this is the channel the schema lacks
@@ -1853,10 +1867,8 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 message=(
                     f"{named}: {len(frozen)} site(s) carry GSAS-II's X refine "
                     f"flag but sit on fully fixed special positions "
-                    f"({', '.join(frozen)})."),
-                where=[f"phases.0.atoms.{i}.x"
-                       for i, a in enumerate(chosen.atoms)
-                       if a.label in frozen]))
+                    f"({', '.join(sites[i]['label'] for i in frozen)})."),
+                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_GPX_SCALE_NOT_COMPARABLE",
             message=(
@@ -1901,7 +1913,7 @@ def from_structure(structure, *,
     * ``_space_group_name_H-M_alt`` — the fully resolved ``xhm()``, the current
       dictionary's tag, and the one gemmi prefers when both are present
       (measured).  This is what makes the round trip through
-      :func:`~rietx.structure_from_cif` exact.
+      :func:`~rietx.crystallography.cif.structure_from_cif` exact.
     * ``_space_group_symop_operation_xyz`` — the operations themselves, which is
       the channel that needs no convention at all.  GSAS-II reads them to check
       its own resolution of the symbol, and

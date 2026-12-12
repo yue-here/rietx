@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-11-01 — #1197's right-handed magnetic cell in review (PR #1296); M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082); M-8, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-07 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) and #1424's record of every distinct minimum (PR #1726); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -125,6 +125,88 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-11, from the issue triage: #2171, a single site's moment support read on a
+  zero-moment refit, as PR #1725 reads a co-sited position's.** A follow-up to #1692's
+  ruling (the 2026-11-19 entry below) and its PR #1725, open and not merged. On #1725's head
+  (`6f070ed81`) a co-sited position is supported when holding its moment at zero and
+  refitting the rest raises χ² by more than `COSITED_SUPPORT_DELTA_CHI2` (=
+  `MOMENT_SUPPORT_SIGMA`², 9). A single site keeps the esd ratio, `moment_supported(|m|,
+  esd)` at 3σ (`report/magnetic.py` on `main`). The reporter measured the single-site verdict
+  on the two-site Pnma fixture of `tests/test_stationary_moment_angle.py` with Mn2's true
+  moment at 0: 21 of 2 000 fits (1.05 %, Wilson 95 % 0.7-1.6 %) called it supported, against
+  a ≤ 1 % bar set before the run, at |m|/esd 3.0-5.6 and 0.026-0.10 μ_B. Not re-run here
+  (2 000 fits); the fixture and both constants exist as the issue says. **The proposal:** read
+  a single site's `supported` on the same zero-moment refit (Δχ²(0) > 9 in the fit's own
+  χ²_red·f²), keep the esd and ratio on the row, withhold (`None`) where the refit lands
+  below the fit. Cost: one refit per magnetic site per fit (median 1.06 s against a 0.76 s
+  fit on the co-sited cells, 7.5-11 s on the slowest). It moves the verdict on every
+  magnetic fit, so `MagneticTrial` eligibility, the series hold and the trajectories read
+  the new number. Owed before the change, by the issue: false support at single-site truth
+  0 on the materials, power at the true moment, and the wall time on a multi-site solve.
+  **Its two questions are Mike's** (magnetic path, #1075): refit verdict or esd ratio, and
+  everywhere or only inside `solve_magnetic`. They reach no non-magnetic fit. Placed here
+  because this WP owns #1692's support test and PR #1725; it waits on #1725's merge.
+- **2026-11-28, from the issue triage (#1851, a bug): the ≤ 64 denominator fence
+  on k holds for a float only.** Reproduced at `02341ffdb` on a `P 1` phase:
+  `propagation_vector=("0.3354", "0", "0")`, `("1677/5000", "0", "0")` and
+  `(Fraction(1677, 5000), 0, 0)` are each accepted and stored as
+  `('1677/5000', '0', '0')`; `(0.3354, 0, 0)` is refused. `_as_fraction`
+  (`crystallography/representation/irreps.py:214`) returns a `Fraction` as it
+  is and parses a `str` with `Fraction(value)`, and only the float branch
+  compares against `K_MAX_DENOMINATOR`. `Phase._canonical_k` and
+  `satellites.check_propagation_vector` both route through it. The code holds
+  two readings of what 64 fences. The float branch uses it to read a float as
+  a rational (`limit_denominator(64)` within `K_FLOAT_TOL`) and its message
+  ends "Pass an exact Fraction if the value is rational", which invites any
+  denominator. `as_propagation_vector`'s docstring and
+  `check_candidate_denominators` treat 64 as the commensurate fence for every
+  spelling. The reporter offers (a) refuse a string or `Fraction` past 64 as
+  the float is refused, and drop the invitation from the float message; (b)
+  sanction an exact rational past 64 as a commensurate approximant the caller
+  chose, documented, with the misuse test, deciding whether a decimal string
+  counts as exact; (c) route every spelling past 64 to the incommensurate rung
+  once it exists (WP-1993, #678). Rule 1's input paragraph bears on it: one
+  value, two spellings, two outcomes. Which option is a magnetic-path call
+  (`K_MAX_DENOMINATOR` already holds by Mike's ruling, WP-2006), so it is Mike's
+  under #1075, asked on the issue and not ruled here. No test passes a decimal
+  string or a large-denominator `Fraction` as k today.
+- **2026-11-19, from the issue triage (PR #1697; issue #1692): on co-sited magnetic atoms the support
+  test reads Σ occ·f·m, not each modulus. Ruled by Mike on #1692 (2026-11-18), a magnetic-path
+  call under #1075.** Decided 2026-11-18 (Mike): at a position shared by co-sited magnetic
+  atoms, the support test reads the combination the powder measures there, Σ occ·f·m, with its
+  esd from the fit's covariance, against the same floor and the same `MOMENT_SUPPORT_SIGMA`
+  (3.0). A class whose combination passes is eligible, as a D8 pair is today through
+  `MomentRow.pair_supported`. Each atom's own modulus is still reported, marked as not
+  separately determined. The bar does not change. The ruling reads the degeneracy the way #1576
+  (Q14 (b), exclusion 4) reads it for the ΔBIC charge. Not ruled, proposed for the implementing
+  PR: f taken at Q → 0, so the tested number is Σ occ·m; the pin is the issue's six MAGNDATA
+  labels (0.206, 0.272, 0.673, 0.679, 0.882, 0.885), published class ineligible → eligible.
+  The measurement (published class best by ΔBIC and still ineligible on all six, best per-site
+  m/σ 0.07-2.57) is the reporter's on 90643335c and was not re-run (MAGNDATA files are not in
+  the tree). Checked against the tree at 7a4a6cd20: `moment_supported`
+  (`report/magnetic.py:460`), `MOMENT_SUPPORT_SIGMA` and `MomentRow.pair_supported`
+  (`strategy/magnetic.py:327`) stand as the issue describes. `moment_supported` is WP-1327's D4
+  null test; the change reaches it too.
+
+- **2026-11-19, from the issue triage (PR #1697; issue #1690): `solve_magnetic` abstains on most k ≠ 0
+  candidates from a centred parent, because #614's guard refuses every class.**
+  `isotropy.magnetic_cell` reduces the primitive basis, and in the reduced cell an operation
+  can mix two axes of unequal length, so `MagneticGroup.allowed_moment_basis` raises
+  (`crystallography/magnetic/operators.py:644`, `_refuse_crystal_axis_action`) and
+  `magnetic_supercell` and `_tilted_seed` never state the class. The guard is right (#614's
+  MnF₂ case). The reporter measured 18 of 31 k ≠ 0 labels of a 122-label MAGNDATA sample
+  abstaining this way on 545b79adb; with the guard disabled as a diagnostic, 13 of the 18 solve
+  to the published group. Proposed: state the child in a cell whose axes the group leaves
+  unmixed (the child-cell route, WP-1918 I-c on the read side), or use the fractional moment
+  action `isotropy` already uses. Pin: the 18 labels, refusal → solved. Checked against the
+  tree at 7a4a6cd20 on synthetic parents (no MAGNDATA): at k = (1, 1, 1), `I 4/m m m` gives 4
+  candidates and `magnetic_supercell` refuses all 4 by this guard; `I m -3 m` gives 6 and it
+  refuses 5. The same guard blocks NiO and MnO on `R -3 m:R` at k = (½ ½ ½) (#757); that
+  route's report-side raise is WP-2221 (#1688). Which route is a magnetic-path design call, so
+  Mike's (#1075). **Update 2026-11-21, from WP-2221:** the raise is fixed (PR #1721, merged
+  2026-11-20), so the NiO child reports and writes its CIF. Mike's ruling on #1688 states such
+  a child's magnetic group and directions in the parent's frame; WP-2221 carries that work.
+
 - **2026-11-05, from the issue triage (issue #1424, its two-site row): `solve_magnetic`
   chooses between two site assignments by a χ² gap smaller than its own stop scatter, and
   says nothing.** This is M-9's ranking and abstention, so it sits here. Decisions on it
@@ -194,6 +276,18 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   that gap is wide enough to pin a site assignment is still the open question. The nightly
   stays red on this row until the decision is made. Until then a green `full` job on this
   row is a coin toss, so it says nothing about a PR merged before it.
+
+  *2026-12-02, from the issue triage: ruled, part (b) landed, part (a) in PR #1726.* Ruled
+  by Mike on #1424 (2026-11-12): two starts of one class that end on different moduli within
+  `SOLVE_TIE_DELTA_BIC` of each other are a tie, reported as a set with |m₁ ± m₂| and no
+  site's modulus alone; converging each start first is optional. Part (b), the test asserting
+  |m₁ + m₂| and |m₁ − m₂|, landed as PR #1559 (`3e3af2024`, 2026-11-19), so the row is
+  `test_the_two_site_winner_measures_the_sum_and_difference` now. Part (a)'s first PR, the
+  record of every distinct minimum counted by moduli, is Mike's open PR #1726; the tie row
+  follows it as its own PR. The issue's other row (the neutron widths) was #1429's re-pin,
+  merged 2026-11-05. Checked at `e63ea4931`: the 2026-12-02 nightly `full` job (run
+  46780437168, `44603119a`) passed with no failure, 17 686 passed. The issue stays open for
+  part (a).
 
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the maximal-subgroup list this WP wanted now exists.** `rietx.crystallography.representation.subgroups.maximal(group, kind, max_index)` returns every maximal t- and k-subgroup of a space group, each with its conjugacy class and its (P, p) checked exactly (PR #1189). `strategy/magnetic.py` `_maximal_subgroups` is still maximal only among the classes enumerated at the winner's k, so the descent audit can take its nuclear part from the new list. Wyckoff splittings come from `wyckoff_splitting(group, sub)` (PR #1239).
 
@@ -984,6 +1078,188 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
+
+The k-search's chance level now has a test for a search that stops partway through a
+stratum. It checks that the bound counts only the points the cut stratum scored, not its
+whole grid. This closes the "Follow-up, not blocking" of the 2026-11-29 entry. No source
+line changed.
+
+*Done.* PR #1918 (Michael's, head `443c7da0a`) merged on 2026-12-06 as `97613fd71`. It adds one test to
+`tests/test_indexing_kvector.py`. The review's positive control counted the cut stratum at
+its whole `n_points`, and the new test failed while the existing one passed. The merge gate
+ran the whole suite on a stack of four PRs (#1918, #1925, #1992, #1262) on `main`
+`c928ade71`: 18 060 passed, 509 skipped, 0 failed (bench venv `[dev]` without jax, macOS
+arm64). It closes no issue. M-8 stays unticked, so the WP stays 🔄. This entry was written
+by a ghostshift runner in the close-only PR #2061.
+
+*Next.* K1b, the ranking that reads the bound, is open as Michael's PR #1912. It edits the
+same test file, so it may need a textual rebase over this merge.
+
+### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
+
+The magnetic solve's multi-start sweep now records each distinct minimum it reached, as `MagneticTrial.minima`. Two starts count as one minimum when every site's |m| agrees within `SOLVE_MINIMUM_MODULUS_SIGMA` (3) combined esds. This replaces `SOLVE_MINIMUM_RTOL`'s test on Rwp at 1e-4 relative, which two swapped site assignments pass alike. The pick does not change. The start with the lowest χ² still wins.
+
+*Done.* PR #1726 (Mike's, head `bc5b8733e`) merged as `b06cac273` on 2026-12-02. It is the first of the two PRs that #1424's ruling asks for, and it closes no issue. Issue #1424 stays open for the tie row, which follows as its own PR. M-9 stays unticked, so the WP stays 🔄. This entry was written by a ghostshift runner in a docs-only PR that changes WP files and the index.
+
+*Checked in review.* The review found the PR clear-cut at `539db4fe0`, the head where the new audit row carries Mike's ruling of 2026-11-25. The full suite on `1de819f09` gave 17 497 passed. The targeted files on the merge with `5e8e6a558` gave 686 passed. `tests.reader_output` reported no change.
+
+*Overlap.* WP-2017's row L still names `SOLVE_MINIMUM_RTOL`, which this PR deleted. The row moves onto the moduli constant in Mike's own PR #1577, which also patches the deleted constant in a test and so needs a rebase over this merge. WP-2017 is left unedited here.
+
+*Next.* The tie row: a warning when two assignments lie within `SOLVE_TIE_DELTA_BIC`, naming both and picking neither. Otherwise unchanged from the 2026-11-29 entry: K1b waits on #795's decisions 3 and 4.
+
+### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
+
+A k-grid search can now be given a chance level by arithmetic instead of 100 shuffled re-searches.
+`kgrid_bound` holds each stratum to a threshold such that the chance of any scored k reaching it is
+at most α, whatever the correlation between k (Boole's inequality). The bound itself takes 1-2 ms.
+Search plus bound runs 16-84× faster per pattern than search plus the 100-shuffle null, on 10-245
+peaks. The bound is conservative: under the shuffle's own null it sits 0.4-2.8 decades above the
+measured 99th percentile, furthest above with few peaks. Nothing compares a row with the threshold
+yet. That comparison is K1b's ranking.
+
+*Done.* PR #1734 (outside contributor, reviewed head `211dc063a`, merged head `d9e83aa69`) merged
+as `f8ebb95b0` on 2026-11-28 (23:51 UTC). It refers to #835 and #795 and closes no issue. It adds
+`kgrid_bound(scores, *, alpha, weighting)`, which returns a `KBound` record with no defaults on
+`alpha` or `weighting`. It adds `exclude=` to `score_kvector` and `score_kgrid`, which takes each
+peak's match probability over the allowed part of its band. The default `()` is main's statistic,
+bit for bit. It adds `kgrid_null(..., exclude_in_score=)`. `tests.audit_delta` showed three tier
+`caller` rows and the `kgrid_bound` seat, and nothing at `unaudited`. M-8 stays unticked, so the WP
+stays 🔄. This entry was written by a ghostshift runner in PR #1894, which changes only WP files,
+the index and the v1.13 record.
+
+*Checked in review.* Round 2 compared the merged trees. They differed only in the conflict
+resolution with #1732: `exclude=pairs` beside `_grid_step(...)`, and both PRs' audit rows kept.
+The previous entry asked whether the bound counts a stratum cut part-way. On the merged tree a
+search on `P n m a` at denominator 8, with `_CHUNK` = 7, stopped the general stratum after 14 of
+its 27 points. `kgrid_bound` counted 14 for that stratum and N = 111, the rows scored. Σ nₛ·10^(−tₛ)
+came to 0.05 at α = 0.05 under both weightings. So the bound holds over a partial stratum.
+
+*Measured* (the PR's arms, CW-neutron synthetic `P n m a`, α = 0.01, 2 000 lists a cell). Under
+the local null the bound guarantees, at most 11 of 2 000 lists crossed (0.55 %, nominal 1 %).
+That count was on main's statistic, and with `exclude` the most was 7. Under the shuffle's global
+null, the 99th percentile of the grid maximum was 3.78, 4.52, 5.14 and 6.12 at 4, 6, 10 and 25
+peaks, against the flat bound's 6.56. Every planted-k arm was returned on 40 of 40 or 20 of 20
+lists under both weightings, matching the shuffle level. #835's own form (a Poisson-binomial tail
+at α / N_eff) was crossed by 5.0 % of shuffled 10-peak lists on the 1/64 grid against a nominal
+1 %.
+
+*Measured* (the review's gates). On the merged tree over main `917b74174`,
+`test_indexing_kvector`, `test_satellites`, `test_audit_table`, `test_audit_delta`,
+`test_docs_consistency`, `test_manual_api` and `test_help` gave 290 passed in 48 s. PR #1734 was
+then stacked with #1587, #1706, #1738, #1700 and #1401 onto main `d240a039e` (stack
+`c76533908`). The fast suite gave 16 066 passed, 467 skipped, 30 xfailed and 0 failed, in about
+9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about
+27 min. All runs were on macOS arm64, Python 3.12, `[dev]` without jax, under the suite lock.
+PR #1401 was in that stack and is not merged. It touches docs and tests only.
+
+*Open, Michael's under #1075.*
+1. Whether #1734 settles #835. Its bound departs from the form #835 proposed, and #835 stays open.
+2. The PR's placement question: should `KBound` also carry a per-row "crosses" flag? The PR asked
+   it of Yue, and the review read it as a magnetic-path call. Nobody ruled it. The PR merged
+   without the flag, as drafted. The review's reading of the conventions agreed: `KNull` already
+   leaves its percentile to the caller.
+3. The weighting (`flat` or `stratum`) and the α a verdict reads. Both belong to K1b's ranking,
+   with their own audit rows.
+
+*Follow-up, not blocking.* A test of `kgrid_bound` on a search cut inside a stratum, in the shape
+of the review's probe above.
+
+*Next.* K1b: the ranking reads the bound, with α and the weighting as its rows. It still waits
+on #795's decisions 3 and 4. The 2026-11-24 entry's follow-up stands: `denominators` lacks a cut
+stratum's denominator.
+
+### 2026-11-24 — K1a's budget now stops a search inside a stratum (PR #1732)
+
+A time budget on the k-grid search now holds to within one block of work. Before, the search read its budget only between strata, so a stratum that had started ran to its end. The general stratum of the 1/64 `P n m a` grid holds 29 791 k. On a 245-peak list the 100-shuffle null then ran past nine minutes under a 120 s budget. Now the search stops at the first expired read, and the result names the stratum it cut and how many of its points were scored. Nothing reads a cut search yet. Whether anything may be read off one is K1b's question.
+
+*Done.* PR #1732 (outside contributor, head `5cd80a535`) merged as `3f29cebad` on 2026-11-24. It refers to #795 and closes no issue. M-8 stays unticked, so the WP stays 🔄. This entry was written by a ghostshift runner in PR #1819, which changes only this file and the index.
+
+*Checked in review.* The budget is read before each block of `_CHUNK` k (2048), the block that already bounds working memory. A block that has started is scored to its end. A cut is recorded in the new `strata_cut` field as (name, points scored, points in the stratum). `strata_searched`, `strata_cut` and `strata_left` partition the strata given, and at most one stratum is cut. The null scores each block under every shuffle before the next read, so every sample member is a maximum over the same k. `test_the_uncut_path_is_mains_bit_for_bit` reproduces main's between-strata loop and matches it exactly when the budget does not cut. `tests.audit_delta`: two rows changed, evidence only, both still tier `caller`. `tests.reader_output`: no change against `be6fad142`.
+
+*Measured.* Full suite, slow tier included, on the stack `59c31293f` (main `be6fad142` plus this PR plus #1372; arm64 Mac, `[dev]` without jax, Python 3.12, alone under the suite lock): 16 679 passed, 463 skipped, 49 xfailed, 1 xpassed and 0 failed, in about 33 min. The touched test files plus `test_audit_table.py`, `test_docs_consistency.py` and `test_manual_api.py`: 154 passed.
+
+*Follow-up, Michael's to take or leave.* `denominators` lists only the strata scored whole, while `grid_step` now includes a cut stratum. So a cut search returns rows whose denominator appears in neither `denominators` nor `strata_searched`. If K1b labels rows from `denominators`, it needs the cut stratum's denominator too.
+
+*#1734 (`kgrid_bound`, an analytic chance level for the k-search).* Reviewed clear-cut at head `37a061b80` the same day and not merged. It conflicts with #1732 on one line of `kvector.py`, the `KGridScores(...)` call, where #1732 writes `grid_step=_grid_step(...)` and #1734 adds `exclude=pairs`. It also conflicts on adjacent rows in `_audit.py`. GitHub will refuse it until it is rebased onto main. The bound counts `n_scored` from the rows of each stratum, so it already counts a cut stratum's partial points correctly. After the rebase the review asks for a test of `kgrid_bound` on a search cut inside a stratum. #1734 refers to #835 without closing it. Its bound departs from the form #835 proposed, so whether it settles #835 is Michael's call.
+
+*Next.* Michael rebases #1734 onto main. Its review gate ran on a main without #1732, so the rebased head needs a fresh merged-tree run before it merges. Michael decides whether #1734 settles #835. K1b still waits on #795's decisions 3 and 4.
+
+### 2026-11-20 — K1a's review follow-ups merged from outside (PR #1703)
+
+`kvector_equivalents` now reads a parent on rhombohedral axes (`:R`) as the primitive lattice it is. Before, it took the centring from the symbol's first letter. A `:R` cell was then read as R-centred, a lattice of a third its volume, and partners were listed that its hexagonal twin (`:H`) does not list. On a pseudo-cubic R -3 m cell at α = 89°, 453 of 511 k on the 1/8 grid gave different partners or deviations. With the fix, the two settings agree on all 511.
+
+*Done.* PR #1703 (outside contributor, head `f7d2f7c60`) merged as `20255ddfa` on 2026-11-20. It closes three of the #1549 review's open points. Follow-up 3 of the 2026-11-19 entry (the {0, ½, 1} comment) is now a corrected comment. The `metric_deviation` question became a test that pins the number to the map stored in `operation`, and the code was already right. The `:R` centring fix is the one code change. Follow-ups 1 and 2 of that entry (the repeated shuffle null, the 100-shuffle percentile) are not in this PR. Follow-up 2 stays K1b's. No issue closed. M-8 stays unticked, so the WP stays 🔄.
+
+*Checked in review.* Both of the PR's revert checks reproduced. Only gemmi's 7 `:R` settings disagree between `xhm()[0]` and `centring_type()`. The three other places that read a centring from the symbol's letter are safe: `irreps.primitive_basis` falls back to the Hermite normal form, `superspace.generation._holohedry` sees only standard settings, and `superspace.symbols._positions` refuses `:R`. Full suite on the merged tree `5ee5012bd` (main `6c3a2db5e` plus head `f7d2f7c60`; arm64 Mac, `[dev]`, Python 3.12): 15 898 passed, 444 skipped, 52 xfailed and 1 failed, in 2654 s, slow tier included, with nothing else holding the suite lock. The failure is `test_suite_alarms.py::test_the_standards_fire_what_the_pin_says`: the acceptance standards' diagnostics no longer match `tests/data/suite_alarms.json`. It fails identically on bare main `6c3a2db5e` on this Mac, and `kvector_equivalents` has no caller on the fit path, so I count it against main, not this PR. The venv has no jax, which accounts for the extra skips. `tests.audit_delta`: no change. `tests.reader_output`: no change.
+
+*Next.* Follow-ups 1 and 2 of the 2026-11-19 entry stay Michael's to take or leave, follow-up 2 inside K1b. K1b itself waits on #795's decisions 3 and 4. The alarm-pin failure on this Mac is main's, and the Linux nightly of 2026-11-19 passed it.
+
+This entry was written by a ghostshift runner in PR #1729, which changes only the WP files and the index.
+
+### 2026-11-19 — M-8's K1a merged from outside (PR #1549)
+
+Michael's K1a is on main. An agent can now score a rational k-grid against a pattern's
+unexplained peaks and compare each score with a shuffle null, passing every setting by hand.
+Nothing yet ranks the grid or picks a k. That is K1b. The review left three follow-ups for
+Michael, none blocking, and one bears on K1b's defaults.
+
+*Done.* PR #1549 (outside contributor, head `ac10ceb5c`) merged as `1ea22b302` on
+2026-11-19. Its round-2 push answered all three asks of the round-1 review (posted
+2026-11-17). The PR closes no issue, since K1a is one part of #795 and of this WP. M-8 stays
+unticked: the ranking, `best_or_none()`, the default radius and the two warnings are K1b's.
+This entry was written by a ghostshift runner in PR #1701, which changes only this file.
+
+*Measured.* Full suite on the merged tree `e13d968a9` (main `efb3cd005` plus head
+`ac10ceb5c`; arm64 Mac, `[dev,jax]`, Python 3.12, run alone): 16 002 passed, 262 skipped,
+50 xfailed and 1 failed, in 2445 s. The failure is #1424's two-site row. It fails the same
+way on bare main `efb3cd005` and on the Linux nightly. `tests/test_indexing_kvector.py`
+alone: 50 passed. Ruff was clean. `tests.audit_delta` listed 11 added rows, none of them
+unaudited. `tests.reader_output` showed no change against `efb3cd005`.
+
+*Follow-ups, Michael's to take or leave.*
+
+1. The negative-arm test builds the same shuffle null 21 times. The null depends only on
+   the peak count. Built once, the test would drop from 7.4 s on the CI Python 3.11 leg to
+   about 1 s.
+2. A 99th percentile taken from 100 shuffles is a noisy threshold. Against a 2000-shuffle
+   null its true exceedance rate was 0.9-7.5 % over five seeds, where 1 % was meant. This
+   bears on K1b's default shuffle count and percentile, and those are Michael's call.
+3. A test comment says a fixed k component takes the values {0, ½, 1}. That holds for the
+   groups the test uses. P6/mmm gives 1/3 (its K point) and R-3m gives 3/2.
+
+*Next.* K1b (`search_kvector`, the ranking, `K_SEARCH_AT_CHANCE`, the few-peaks floor) is
+Michael's, once #795's decisions 3 and 4 are ruled. The #1424 two-site row stays red on main
+until its own decision is made on that issue.
+
+### 2026-11-12 (2nd session) — M-8's machinery half, K1a (`indexing/kvector.py`, #795)
+
+Under the maintainer's 2026-11-11 rulings on #795 (decision 1: `indexing/kvector.py` under
+the indexing rulebook; decision 2: the rational grid now, through the existing generator),
+K1a lands the calls an agent composes by hand and nothing that ranks or chooses:
+`kgrid_strata` (rational k of step 1/n, n ≤ `K_MAX_DENOMINATOR`, one representative per
+class modulo the centred L*, strata from the little co-group), `kgrid_positions`,
+`score_kvector` and `score_kgrid` (the local Poisson-binomial score), `kgrid_null` (the
+per-pattern shuffle null, whole sample reported) and `kvector_equivalents` (star, −k,
+G − k, and the metric's near-symmetric partners, with `K_SEARCH_PARTNER`). The radius,
+denominator, strata, band, exclusion windows, shuffle count, percentile, seed and partner
+tolerance are required arguments. Per the maintainer's condition, every grid record carries
+its grid step, the strata searched and left, and a `coverage` sentence claiming nothing
+about k off the grid. M-8 stays unticked: the ranking, `best_or_none()`, the default
+radius and the two warnings are K1b's.
+
+*Measured.* arm64 Mac, `.venv-test` `[dev]`: `tests/test_indexing_kvector.py` and the
+audit, help and docs-consistency files green (counts in the PR). On the 1/64 Pnma grid
+(35 936 k = 33³ − 1, Γ excluded) a planted (0, 18/64, 0) with ten clean satellites scores
+9.61 against a 100-shuffle 99th percentile of 5.09 (+4.52 decades); positions build in
+14 s and the null costs 7 s more per pattern. Without satellites, a 10 % profile misfit put
+0 of 200 grid maxima above their thresholds at about four unexplained peaks each, and 2 of
+40 at about 26 (binomial expectation 0.4): shoulders just outside the exclusion windows
+are not uniform, which the exclusion half-width the caller passes decides.
+
+*Next.* K1b (`search_kvector`, the ranking, `K_SEARCH_AT_CHANCE`, the few-peaks floor)
+once this merges and #795's decisions 3 and 4 are ruled.
 
 ### 2026-11-12 — the two-site row on the Linux nightly (PR #1542)
 

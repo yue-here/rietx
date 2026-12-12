@@ -31,7 +31,7 @@ Two things this suite must *not* claim, both recorded in tests/data/README.md:
   beamline against LaB6, so refining a LaB6 cell against it is circular.  It
   lands 16 ppm from the SRM 660a certificate (4.1569162(97) Å at 22.5 °C, with
   this scan at 295.0 K), which is quotable as consistency and nothing more.
-  The absolute cell anchors stay SRM 660c and SRM 676a.
+  The absolute cell anchor stays SRM 660c.
 * **The absolute Biso is not a reference value.**  Neglected anomalous
   dispersion (WP-0504; La at 30 keV, K edge 38.9 keV, f′ = −1.22) moves B(La)
   by −0.044 Å², 2.6× the absorption effect and in the opposite direction.  Two
@@ -205,9 +205,9 @@ def test_capillary_absorption_is_an_exact_reparameterisation(plain, corrected):
     out.mkdir(exist_ok=True)
     plot_result(res_b, path=str(out / "capillary_lab6_660a_fit.png"))
     plot_result(res_b, path=str(out / "capillary_lab6_660a_lowangle.png"),
-                two_theta_range=(5.0, 12.0))
+                two_theta_limits=(5.0, 12.0))
     plot_result(res_b, path=str(out / "capillary_lab6_660a_highangle.png"),
-                two_theta_range=(52.0, 60.0))
+                two_theta_limits=(52.0, 60.0))
 
 
 def test_fit_quality_and_the_circular_cell(corrected):

@@ -24,7 +24,9 @@
  * would silently revert every field it did not touch.
  */
 
+import type { InstrumentEdit } from "../api";
 import { formatValue, num, type ParamRow } from "./table";
+import { py } from "./py";
 // the two geometry fields both forms offer: one wording, so the wizard and the
 // editor cannot explain the same quantity two ways (WP-1032)
 
@@ -264,6 +266,31 @@ export function clone<T>(model: T): T {
   return JSON.parse(JSON.stringify(model));
 }
 
+/** The console lines for an instrument edit (`PATCH /api/instrument`), the
+ *  registers' part the server answered included (WP-2229): a release runs
+ *  before the edit and a free after it. On an old model with no table the
+ *  release runs after the edit (`release_after`), and the lines follow the
+ *  server's order, since the Console's script repeats them. */
+export function registerEcho(answer: Partial<InstrumentEdit>, edit: string): string[] {
+  const released = answer.released ?? [], freed = answer.freed ?? [];
+  const fixed = answer.fixed ?? [];
+  const release = released.length ? [`ref.unhold(${py(released)})`] : [];
+  return [
+    ...(answer.release_after ? [] : release),
+    edit,
+    ...(answer.release_after ? release : []),
+    ...(freed.length ? [`ref.set_vary(${py(freed)}, True)`] : []),
+    ...(fixed.length ? [`ref.set_vary(${py(fixed)}, False)`] : []),
+  ];
+}
+
+/** The paths an instrument edit ended (`InstrumentEdit.ended`), as the test
+ *  a pending edit's key is asked, or `null` when it ended none (WP-2229). */
+export function endedBy(answer: Partial<InstrumentEdit>): ((path: string) => boolean) | null {
+  const ended = new Set(answer.ended ?? []);
+  return ended.size ? (path) => ended.has(path) : null;
+}
+
 /** A deep copy of a model with the non-parameter edits written into it. */
 export function applyFields(model: any, fields: readonly Field[],
                             edits: ReadonlyMap<string, string>): any {
@@ -275,7 +302,7 @@ export function applyFields(model: any, fields: readonly Field[],
 // ----------------------------------------------------------------------
 // the instrument form
 // ----------------------------------------------------------------------
-export const GEOMETRIES = ["debye_scherrer", "bragg_brentano",
+export const GEOMETRIES = ["unstated", "debye_scherrer", "bragg_brentano",
                            "flat_plate_transmission"] as const;
 
 /** The instrument's fields, for the instrument this project actually has.
@@ -286,10 +313,11 @@ export const GEOMETRIES = ["debye_scherrer", "bragg_brentano",
  * absorption fields are not the same kind of "off": µR = 0 is no capillary
  * absorption, while `mu_t` **absent** is the thick-specimen case and `mu_t = 0`
  * is a specimen of zero thickness, which raises (CLAUDE.md).  Hence `optnumber`
- * rather than a number defaulting to 0.
+ * rather than a number defaulting to 0.  An `unstated` geometry (WP-2015)
+ * offers neither: it has no specimen correction to set until one is chosen.
  */
 export function instrumentFields(instrument: any): InstrumentField[] {
-  const geometry = instrument?.geometry?.kind ?? "debye_scherrer";
+  const geometry = instrument?.geometry?.kind ?? "unstated";
   const fields: InstrumentField[] = [];
   const lines = instrument?.source?.lines ?? [];
   lines.forEach((_: unknown, i: number) => {
@@ -339,7 +367,7 @@ export function instrumentFields(instrument: any): InstrumentField[] {
         advanced: true, group: "geometry",
         help: "instrument_fields:packing_fraction" },
     );
-  } else {
+  } else if (geometry === "debye_scherrer") {
     fields.push(
       { path: "geometry.mu_r", label: "µR", kind: "optnumber",
         group: "geometry", help: "instrument_fields:mu_r" },
@@ -503,7 +531,7 @@ export function xyzText(value: number): string {
   return num(value).toFixed(XYZ_PLACES);
 }
 
-/** One atom asked to move, in the shape `POST /api/structure/position` takes. */
+/** One atom asked to move: an entry of `PATCH /api/params`' `positions` arm. */
 export interface PositionMove {
   atom: string;
   xyz: number[];

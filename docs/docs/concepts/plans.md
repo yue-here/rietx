@@ -4,13 +4,53 @@ A refinement plan frees the parameters in stages, and this page says why rietx s
 
 ## Why a fit runs in stages
 
-Most of what goes wrong in a refinement is a correlation.
-Two parameters change the calculated pattern in nearly the same way, so the data cannot tell them apart ([About correlations and esds](correlations.md)).
-Freed together from a poor starting point, such parameters walk into a local minimum that a staged release avoids.
+A staged plan brings a model from its starting values into the basin of the right answer.
+While the peaks sit in the wrong place or the scale is wrong, the width and intensity parameters point at the wrong repair.
+Two parameters can also change the calculated pattern in nearly the same way, so the data cannot tell them apart ([About correlations and esds](correlations.md)).
+Freed together from a poor start, such parameters walk into a false minimum.
+Freed in order, each group starts from values the earlier stages have already put near the answer.
+
+rietx has a second reason.
+A stage fixes its peak windows and reflection list at the values it starts from, and holds them while the solver runs ([The forward model](../theory/forward-model.md)).
+Each stage compiles them again, so a long move is made over several compiles.
+One stage from a rough start ends on windows sized for where it began.
 
 A plan is a list of stages, and each stage frees one group of parameters and runs before the next group joins.
 Staging is cumulative: a parameter stays free once freed, so each stage refines everything released so far, and the last stage refines everything together.
 The IUCr guidelines {cite}`mccusker1999` ask for that last joint stage, because an esd is correct only when every parameter, profile and structural, is refined at once.
+
+### A re-fit runs one stage
+
+A second `Refinement.fit` on a model that its last fit converged runs one stage, named `warm_refit`.
+That stage frees everything the plan frees, at once.
+The model is already in the basin, and its windows compile at the answer, so the staged order has nothing left to do.
+On the eight standards of `rietx compare`, a one-stage re-fit ended within 0.21 esd of the first fit's answer on every parameter.
+It spent 0.32-0.50 of the staged re-fit's evaluations, and 0.15-0.27 for a plan without a closing stage.
+From a cold start, one stage reached the staged answer on 20 of 48 starts, and the staged plan on 46.
+So the first fit of a model stays staged.
+
+A fit counts as a re-fit when the working state is exactly where an accepted fit of the same pattern left it.
+The pattern, the mode and the fitted channels must be the same.
+No value may have been written since, by `set_values`, `edit`, `run_stage` or a checkout to another node.
+Passing another plan, or changing what is free with `set_vary`, `hold` or `tie`, keeps it a re-fit as long as the plan frees nothing that the last fit held.
+A parameter the last fit held starts cold, so a plan that releases one runs in stages.
+On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the staged answer on the profile's W.
+`summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
+An accepted fit is one with `status="converged"` and no error-level diagnostic.
+A project reopened at a converged fit's answer is a re-fit too.
+For now the GUI's Refine runs the plan in stages, so its stage ladder shows every stage's Rwp.
+
+If the one stage diverges or carries an error-level diagnostic, rietx discards it.
+The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.
+| `refit=` | A first fit | A re-fit |
+|---|---|---|
+| `"single"` (default) | the plan, in stages | one stage, `warm_refit`; if it is rejected, the plan in stages from the same start, with `WARM_REFIT_REJECTED` |
+| `"stages"` | the plan, in stages | the plan, in stages |
+
+`Refinement.fit` and `refine` both take `refit=`.
+`refine` builds a new `Refinement`, so it re-fits only when its `history` is a tree whose head is such a fit's answer.
+A plan with a stage that fixes parameters (`Stage.turn_off`) always runs in stages, because one stage cannot replay a fix that a later stage undid.
+A series has made the same choice per pattern since v0.5 ([How to refine a series of patterns](../guides/series.md)).
 
 A plan is an ordinary Python object.
 `RefinementPlan.stages` is a list of `Stage`, and [How to add a stage to a refinement plan](../guides/plan.md) edits one.
@@ -29,11 +69,22 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | `RefinementPlan.lab_bragg_brentano` | the `mccusker_default` order with the specimen displacement beside the zero shift, then the emission-line weights and the axial-divergence ratio S/L, then surface roughness |
 | `RefinementPlan.lab_calibrate` | the instrument on a standard: scale and background, zero shift and specimen displacement, the widths, line weights and the axial-divergence ratio S/L, then displacement parameters; never the cell, which stays at the standard's certified value |
 | `RefinementPlan.lab_sample_refine` | a specimen against a calibrated instrument: scale and background, specimen displacement, cell, the specimen's size and strain widths, displacement parameters and surface roughness |
-| `RefinementPlan.profile_only` | background, zero shift, cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone |
+| `RefinementPlan.series_sample_refine` | each pattern of a series against a calibrated instrument held fixed: scale and background, specimen displacement, cell, then the specimen's size and strain widths; no other instrument parameter, and no displacement parameters ([How to fit a temperature series](../guides/series.md)) |
+| `RefinementPlan.profile_only` | background, zero shift, cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone; in Rietveld mode the first stage refines the scale too |
 | `RefinementPlan.pawley_default` | the same groups for a Pawley fit |
 | `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic.md#magnetic-peak-width)) |
 
 `fit` runs `mccusker_default` unless you pass another.
+The name follows the geometry the instrument states.
+On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
+It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
+On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.
+A plan you build yourself, or a preset you call as `RefinementPlan.mccusker_default()`, runs as written.
+
+An instrument built without `Geometry(kind=...)` has an `unstated` geometry, and a fit on it warns with `GEOMETRY_UNSTATED`.
+Under it the package applies no displacement, transparency, capillary offset, absorption or texture correction, because each belongs to one geometry.
+The instrument presets `Instrument.bragg_brentano`, `Instrument.debye_scherrer` and `Instrument.flat_plate_transmission` each state theirs.
+`RefinementResult.instrument_at_defaults` lists the instrument values a fit held at a value equal to a package default (a value you typed that equals one is listed too): an unstated geometry, a polarisation of 0.5 or 0.99, a Kα2/Kα1 ratio of 0.5.
 `lab_calibrate` and `lab_sample_refine` are the two halves of separating the instrument's peak width from the specimen's ([Instrument and specimen](parameters.md#instrument-and-specimen)).
 
 ## The order the presets follow
@@ -41,7 +92,7 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 The presets follow the order the IUCr Rietveld refinement guidelines set out {cite}`mccusker1999`.
 
 1. Background and scale first. The guidelines want good starting values for the background before the structure is touched, and the calculated pattern scaled to the observed one before anything is read off a difference plot.
-2. Peak positions next. The cell and the 2θ corrections refine before the widths and before the structure: the zero shift, and in `lab_bragg_brentano` and `lab_sample_refine` the specimen displacement. The guidelines say a refinement cannot work until the calculated peak positions match the observed ones.
+2. Peak positions next. The cell and the 2θ corrections refine before the widths and before the structure: the zero shift, and in `lab_bragg_brentano`, `lab_sample_refine` and `series_sample_refine` the specimen displacement. The guidelines say a refinement cannot work until the calculated peak positions match the observed ones.
 3. Then the widths, then the asymmetry. `mccusker_default` stops after the widths, and `lab_bragg_brentano` and `lab_calibrate` continue with a stage for the line weights and axial divergence.
 4. Then the structure, coordinates before displacement parameters. The scale, the occupancies and the displacement parameters correlate with each other and are the parameters most sensitive to a background error, so they come after the positions.
 5. Everything free together at the end, which staging gives every preset.

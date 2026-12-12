@@ -7,7 +7,7 @@ instrument and protocol as ``test_acceptance_qpa_roundrobin`` (provenance in
 * **brucite**, Mg(OH)₂, P-3m1 — a layered platy hydroxide, the round robin's
   own preferred-orientation specimen, and the obvious candidate for
   directional broadening;
-* **corundum**, α-Al₂O₃, R-3c — the SRM 676a specimen, a well-crystallised
+* **corundum**, α-Al₂O₃, R-3c — the round-robin specimen, a well-crystallised
   isotropic control.
 
 **What the data actually says** (measured 2026-07-27; do not read the brucite
@@ -147,6 +147,11 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     ]
     if texture:
         stages.append(rx.Stage("po", ["phases.*.preferred_orientation.r"]))
+    # Axial and Kα2 before the specimen widths, as in qpa_plan (WP-2017
+    # § Inherited, 2026-11-19): the width twin hold freezes U, X and Y from
+    # sample_broadening on.
+    stages.append(rx.Stage("lines_axial", ["instrument.source.lines.*.weight",
+                                           "instrument.geometry.axial_sl"]))
     # the Stephens patterns are freed *in* the sample-broadening stage, since a
     # block locks lor_strain and would otherwise leave the isotropic width
     # unrefined until the moment four correlated patterns turn on at once
@@ -157,11 +162,8 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
         broadening.append("phases.*.microstrain.dof.*")
     stages.append(rx.Stage("sample_broadening", broadening,
                            seed=1e-4, strain_seed=800.0))
-    stages += [
-        rx.Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                 "instrument.geometry.axial_sl"]),
-        rx.Stage("biso", ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]),
-    ]
+    stages.append(
+        rx.Stage("biso", ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]))
     plan = rx.RefinementPlan(stages=stages)
     # WP-1123: the shipped convergence schedule, named rather than inherited.
     # Every stage but the last stops at 1e-6 and the last at the solver's own
@@ -192,7 +194,7 @@ def _fit(name: str, phase: rx.Phase, plan: rx.RefinementPlan, tag: str,
     OUT.mkdir(exist_ok=True)
     result.plot(path=str(OUT / f"stephens_{tag}.png"))
     result.plot(path=str(OUT / f"stephens_{tag}_lowangle.png"),
-                two_theta_range=(15.0, 60.0))
+                two_theta_limits=(15.0, 60.0))
     import matplotlib.pyplot as plt
 
     plt.close("all")
@@ -213,7 +215,7 @@ def _fit_with_solver(name: str, phase: rx.Phase, plan: rx.RefinementPlan,
     OUT.mkdir(exist_ok=True)
     result.plot(path=str(OUT / f"stephens_{tag}.png"))
     result.plot(path=str(OUT / f"stephens_{tag}_lowangle.png"),
-                two_theta_range=(15.0, 60.0))
+                two_theta_limits=(15.0, 60.0))
     import matplotlib.pyplot as plt
 
     plt.close("all")
@@ -378,7 +380,7 @@ def test_corundum_block_is_inert_and_hamilton_blesses_it_only_at_raw_n(
         cell = r.fitted_structure.phases[0].cell
         return cell.c.value / cell.a.value
 
-    # the certificate-grade quantity does not move
+    # c/a, the ratio the corundum cell row bars, does not move
     assert c_over_a(block_ref) == pytest.approx(c_over_a(plain_ref), rel=1e-4)
     assert block.statistics.rwp == pytest.approx(plain.statistics.rwp, abs=2e-3)
 

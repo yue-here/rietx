@@ -21,7 +21,7 @@ so each block below turns on something specific:
 * a **tie is an abstention**, and the abstention names every member of it;
 * the null test is a **gate**: a pattern with no magnetic intensity produces no
   winner, whatever ΔBIC says;
-* a **non-neutron histogram is refused by name**;
+* a **non-neutron pattern is refused by name**;
 * the magnetic-only R is computed over the channels the nuclear model puts
   nothing on and nowhere else, which is what makes it comparable between
   candidates;
@@ -51,6 +51,7 @@ from rietx.crystallography.symmetry import (
 )
 from rietx.report.schemas import MOMENT_SUPPORT_SIGMA
 from rietx.schemas.common import Parameter
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import (
     MOMENT_FLOOR_MU_B,
     Atom,
@@ -157,7 +158,10 @@ def simulate(phase, instrument, *, background=40.0, seed=20260906,
 NUCLEAR_PLAN = rx.RefinementPlan(stages=[
     rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
     rx.Stage("cell", ["phases.*.scale", "instrument.background.c*",
-                      "phases.*.cell.*"])])
+                      "phases.*.cell.*"])],
+    # declared, not inherited: off by default since WP-2222, and the nuclear
+    # fits every solve here starts from were measured with it
+    closing_window_tol=CLOSING_WINDOW_TOL)
 
 
 def neutron():
@@ -229,6 +233,18 @@ def test_the_published_arrangement_ranks_first_and_the_rivals_are_listed(a_type,
     assert solution.tied == (solution.best.class_index,)
     assert solution.best.moments[0].magnitude == pytest.approx(3.5, abs=0.2)
     assert solution.best.moments[0].supported
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-solve-a-type")
+def test_the_winners_closing_stage_runs_on_the_closing_windows(a_type_solution):
+    """The winner continues with a closing stage at ``CLOSING_WINDOW_TOL``.
+    It names the window, because ``run_stage``'s own default has been the
+    declared stages' 2 % since WP-2222, and there the stage ran on the
+    windows it exists to widen while still being called closing."""
+    last = a_type_solution.best._result.stages[-1]
+    assert last.name == "closing"
+    assert last.window_area_tol == CLOSING_WINDOW_TOL
 
 
 @pytest.mark.slow
@@ -480,7 +496,7 @@ def test_an_xray_histogram_is_refused_by_name():
     instrument = rx.Instrument.debye_scherrer(1.5406)
     data = simulate(perovskite(), instrument, background=200.0)
     ref = nuclear_fit(perovskite(), data, instrument)
-    with pytest.raises(ValueError, match="neutron histogram and nothing else"):
+    with pytest.raises(ValueError, match="neutron pattern and nothing else"):
         rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")
 
 
@@ -621,11 +637,11 @@ def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them():
     assert winner.n_starts == 3, winner.n_starts
     assert winner.start in ("flat", "Mn1 only, then released",
                             "Mn2 only, then released")
-    assert winner.n_minima >= 1
-    # a multimodal class says so in the answer, not only in a log
+    assert winner.n_minima == len(winner.minima) >= 1
+    # a class whose starts stopped apart says so in the answer, not only in a log
     multimodal = [t for t in solution.trials if (t.n_minima or 0) > 1]
     if multimodal:
-        assert any(f"class {t.class_index}" in c and "distinct minima" in c
+        assert any(f"class {t.class_index}" in c and "places whose moduli differ" in c
                    for t in multimodal for c in solution.caveats)
     # and the sweep did not cost correctness: the stated arrangement still wins
     assert solution.verdict == "solved", solution.reason
@@ -886,9 +902,9 @@ def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_t
     # it had been (one start, one minimum, a flat start, zero free parameters,
     # "the powder determines none")
     for t in solution.trials:
-        assert (t.determinable_amplitudes, t.n_starts, t.n_minima, t.start,
-                t.n_moment_parameters, t.n_free_parameters,
-                t.fit_status, t.reference_status) == (None,) * 8
+        assert (t.determinable_amplitudes, t.n_starts, t.n_minima, t.minima,
+                t.start, t.n_moment_parameters, t.n_free_parameters,
+                t.fit_status, t.reference_status) == (None,) * 9
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" not in codes
 
@@ -1845,7 +1861,7 @@ def test_the_kept_covariance_is_the_answer_stages():
         rx.Stage("all", ["phases.*.scale", "instrument.background.c*",
                          "phases.*.cell.*", "phases.*.atoms.*.biso"])])
     result = ref.fit(data, plan=plan)
-    kept, table, theta, stderr_internal, correlation = ref._answer_covariance
+    kept, table, theta, stderr_internal, correlation = ref._answer_covariance[:5]
     assert kept is result
     top = result.identifiability.top_correlations[0]
     cov = table.physical_covariance(theta, stderr_internal, correlation,
@@ -1875,10 +1891,12 @@ def test_a_budget_stop_is_continued_from_where_it_stopped():
     # and the test would not reach the code it is about (WP-1938).
     start = tetragonal()
     start.cell.a.value += 0.004
+    start.cell.b.value = start.cell.a.value  # the cell's ties follow a
     start.cell.c.value += 0.004
     _ref, result = _fit(rx.Structure(phases=[start]), instrument,
                         data, starved)
-    assert [s.name for s in result.stages] == ["all (continued)", "closing"]
+    # the plan declares no closing stage, the default since WP-2222
+    assert [s.name for s in result.stages] == ["all (continued)"]
     freed = {p.path for p in result.parameters if p.vary}
     assert "phases.0.scale" in freed and "phases.0.cell.a" in freed
     # each continuation keeps the last stage's one-iteration budget, so this

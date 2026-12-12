@@ -53,6 +53,7 @@ crystallite
 crystallites
 crystallographer
 cyclohexane
+cyclotomic
 deuterated
 deuteration
 diffractometer
@@ -153,6 +154,7 @@ translationengleiche
 triclinic
 trigonal
 trirutile
+unrecovered
 uncentred
 uniaxial
 unindexed
@@ -175,8 +177,10 @@ Uiso
 # Methods and functions named after people.
 Abramowitz
 Altomare
+Armijo
 Avrami
 Bergmann
+Biometrika
 Borda
 Brentano
 Brindley
@@ -203,7 +207,9 @@ Hofmann
 Hotelling
 Jacobian
 Jacobians
+Jorgensen
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -221,6 +227,7 @@ Maier
 Marquardt
 Maxwellian
 Olds
+Olivero
 Pawley
 Pitschke
 Prelog
@@ -229,6 +236,7 @@ Raftery
 Rez
 Rietveld
 Rodrigues
+Scarlett
 Scherrer
 Schwarzenbach
 Shirane
@@ -330,6 +338,7 @@ systematics
 tensored
 uncalibrated
 unconverged
+undamped
 underdetermined
 unmodelled
 unphysical
@@ -414,4 +423,5 @@ Yue
 Dal
 Negro
 Ungaretti
+Uurtio
 ZrBeSi

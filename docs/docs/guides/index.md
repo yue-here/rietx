@@ -9,6 +9,10 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 - [How to check a pattern before fitting](check.md) reads `rietx.diagnose` and draws the reflection ticks.
 - [How to limit the fit range or leave out a region](range.md) sets `two_theta_limits` and `PatternData.excluded_regions`.
 
+## An unknown phase
+
+- [How to index an unknown cell](indexing.md) picks the peaks, searches for cells with `rx.index_pattern`, tests the leading cell with a Pawley fit and screens its extinction symbol.
+
 ## Instrument
 
 - [How to calibrate an instrument on a standard and reuse it](calibrate.md) saves the widths a standard measured and loads them for each sample.
@@ -26,6 +30,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 - [How to tie parameters together](tie.md) makes parameters equal, or one a linear function of others.
 - [How to restrain a bond length or an angle](restrain.md) adds chemistry as weighted observations.
 - [How to add a stage to a refinement plan](plan.md) edits a preset or builds a plan.
+- [How to write a peak's width or position as an equation](peak_equation.md) adds terms in hkl and 2θ with `rx.PeakEquation`.
 
 ## Running a fit
 
@@ -59,13 +64,14 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 
 ## Several radiations
 
-- [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `MultiHistogramRefinement`, and refines the neutron wavelength.
+- [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `JointRefinement`, and refines the neutron wavelength.
 
 ```{toctree}
 :hidden:
 
 Check a pattern before fitting <check>
 Limit the fit range or leave out a region <range>
+Index an unknown cell <indexing>
 Calibrate an instrument on a standard and reuse it <calibrate>
 Use a measured blank as the background <blank>
 Add a hump to the background <hump>
@@ -75,6 +81,7 @@ Keep a parameter fixed whatever the plan frees <hold>
 Tie parameters together <tie>
 Restrain a bond length or an angle <restrain>
 Add a stage to a refinement plan <plan>
+Write a peak's width or position as an equation <peak_equation>
 Run a plan one stage at a time <stage>
 Choose the next parameter to free <next>
 Branch a refinement, compare the branches and roll back <branch>

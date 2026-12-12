@@ -40,7 +40,7 @@ temporary directory.
 `rietx gui` with no project named reopens the project you had open last, unless
 you closed it from the File menu. Otherwise it shows the start screen. On the left are `New project…`, `Open…`, and
 links to this manual and its tutorials. On the right are the projects you opened
-recently and the example projects shipped inside the package. A first run has no
+recently and the example projects included in the package. A first run has no
 recent list, so it shows the examples alone. Start from an example if you have
 no data of your own.
 
@@ -61,12 +61,12 @@ refinement starts to need a plan rather than a button.
 
 ```{image} ../screenshots/empty-state-light.png
 :class: only-light
-:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the shipped example projects with their descriptions on the right
+:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the included example projects with their descriptions on the right
 ```
 
 ```{image} ../screenshots/empty-state-dark.png
 :class: only-dark
-:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the shipped example projects with their descriptions on the right
+:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the included example projects with their descriptions on the right
 ```
 
 ## What is on the screen
@@ -125,6 +125,20 @@ The header also carries the project's name and pattern, `Simple | Advanced` and
 a three-way theme control (`◐` follow the system, `☀` light, `☾` dark). Over the
 pattern, the `Pattern` tab and a title line say what the graph shows. Once a fit
 has run, `Rwp` and `GoF` sit on that line.
+
+### The trace
+
+On `Series`, a strip above the plot draws the series coordinate against the pattern index. Marks, from the series answer:
+
+| mark | label | meaning |
+|---|---|---|
+| `SERIES_PATTERN_FAILED` | failed | no fit |
+| `SEQUENTIAL_UNRECOVERED` | unrecovered | diverged |
+| `SEQUENTIAL_RESEED` | reseeded | fit cold |
+| `findings` | findings | bar: codes raised |
+| `largest_step` | largest step | a rank, no verdict |
+
+Drag the strip to scrub; the plot keeps your zoom.
 
 ## Run the fit
 
@@ -194,11 +208,12 @@ a confident wrong number.
 
 `New project…` on the start screen opens one dialog of four rows:
 
-1. `Pattern`. Choose a data file. The row names the reader that claimed it, the
-   point count, the 2θ range and step, and where the esds come from, and draws
-   the pattern small. A multi-scan vendor file grows a scan picker here and a
-   two-column text file does not. `How the file was read` holds the reader's
-   options and its diagnostics: this is where you find out that a scan was
+1. `Pattern`. Choose a data file. The row lists the 2θ range, the step, the point
+   count and where the esds come from, and draws the pattern small. A vendor file
+   holding several scans is not read until you choose one in the `Scan` picker,
+   which gives each scan's range and step, and `Create project` waits for that
+   choice. A two-column text file has no picker. `How the file was read` names the
+   reader that claimed the file and holds its options and diagnostics: this is where you find out that a scan was
    stored backwards, or that an attenuator factor has been applied to the
    counts.
 2. `Phases`. `Add phase` takes a CIF or a typed space group and cell, as many as
@@ -214,7 +229,7 @@ a confident wrong number.
    the data file until you type in them.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
-so a project with one is Le Bail and every other project is Rietveld. The plan
+so a project with one is Pawley and every other project is Rietveld. The plan
 is the default until you open the Plan tab. Nothing is written until you press
 `Create project`, and the sentence beside the button says what is still missing.
 

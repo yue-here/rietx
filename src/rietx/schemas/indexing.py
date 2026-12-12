@@ -36,209 +36,14 @@ from .common import Base, Diagnostic, Parameter, Provenance
 from .structure import Cell
 
 #: Any change a consumer could observe bumps the last component by one, and
-#: the comment says what changed — no classification, no digest (WP-1117).
+#: its note in ``docs/contracts/indexing-thresholds.md`` says what changed —
+#: no classification, no digest (WP-1117).
 #: The number moves once per release cycle.  The first change after a release
 #: bumps it, and each later change before the next release adds its own line
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-#: 1.0 (WP-1018): first release of the peak-list contract.
-#: 1.1 (WP-1038): ``ShiftScreen.source`` gains ``"reflection_pairs"`` and the
-#: screen gains ``allowance_deg`` — a vocabulary member is a contract change even
-#: when every prior value still means what it did.
-#: 1.2 (WP-1039): the lines a search is *driven* by are now the strongest
-#: ``n_search_lines`` rather than the first N in 2θ order
-#: 1.3 (WP-1110 item 14): ``PeakFlag`` gains ``no_intensity`` and
-#: ``PEAK_UNUSABLE_FLAGS`` gains it too — a component that refined onto its zero
-#: intensity bound, which nothing could see before the covariance was
-#: equilibrated
-#: (:func:`rietx.indexing.engines.search_line_order`).  No field changed and no
-#: threshold here moved — this is bumped because ``workflow._spec_notes`` records
-#: this string beside the spec as the stamp a run is reproducible from, and two
-#: runs with identical spec notes now answer differently.  A position-only list is
-#: unaffected: with no measured intensities the rule is exactly the old one.
-#: 1.4 (WP-1442): ``PeakFlag`` gains ``position_unmeasured`` and
-#: ``PEAK_UNUSABLE_FLAGS`` gains it too — a component whose fitted position esd
-#: exceeds :data:`PEAK_POSITION_ESD_MAX_DEG`, i.e. the whole span a 2θ axis can
-#: have.  ``pick_peaks`` answers differently on any pattern carrying one.  The
-#: same WP made the Kβ / W Lα screen ``flag_ghosts`` runs **joint**
-#: (:data:`~rietx.background.diagnostics.GHOST_MIN_PARENTS`), which is the
-#: larger half of the move: 20 flags over the 17 bundled monochromated patterns
-#: became none, so a ``ghost_kbeta`` or ``ghost_tungsten`` flag — and the
-#: ``usable()`` list under it — is not comparable across the two versions.
-#: 1.5 (WP-1449): the ranking moves a candidate the data refute as a supercell
-#: of another reported candidate directly below that parent, and grades it down
-#: with the new refuting caveat ``supercell_refuted``.  The test is
-#: :func:`rietx.indexing.ambiguity.supercell_chance` at
-#: ``SUPERCELL_CHANCE_ALPHA``, and ``CellCandidate.supercell_checks`` records
-#: every pair it asked.  The same search now orders differently wherever such a
-#: pair was reported (brucite's a × 2 supercell, 11-BM NAC's P description of
-#: its I cell).
-#: 1.6 (WP-1518): the dedup χ² reads each candidate's covariance in the reduced
-#: frame its A..F difference is taken in (``reduce.reduction``), so which
-#: candidates are one lattice, their ``found_by`` and the order change wherever a
-#: reduction moved the setting.  ``CELL_EQUALITY_CHI2`` did not move.  Two runs
-#: with identical spec notes now answer differently: bethanechol set Db's truth
-#: went from rank 1 to 2 behind a wrong cell two engines had found in two settings.
-#: 1.7 (WP-1510): ``PeakFlag`` gains ``duplicate_line`` and
-#: ``PEAK_UNUSABLE_FLAGS`` gains it too — a component of one group sitting on
-#: the line a neighbouring group fitted, found where a re-seed pass in the first
-#: window proposed what the second group already owned.  ``pick_peaks`` answers
-#: differently on any pattern carrying one: on the 16 IUCr round-robin lab patterns
-#: 4-35 components of 18-116 are flagged where any are (``cpd-4`` offered 113
-#: usable lines and now offers 78), and none of the lab lists keeps two usable
-#: lines within 0.02° of each other. ``INDEX_IMPURITY_LINES`` counted the copies
-#: as lines no candidate explained.  The same WP raised ``INDEX_PRIOR_USED``
-#: from ``info`` to ``warning`` when a prior lies outside the axis box, and
-#: added the opt-in ``formula=`` check, ``INDEX_Z_NOT_INTEGER`` at
-#: ``Z_INTEGER_TOLERANCE``, which a run without a formula never meets.  And it
-#: added the mirror of 1.5's re-rank: a candidate whose ``SupercellCheck``
-#: reads ``"supported"`` moves directly above that parent, unless another check
-#: refutes it (``consensus.above_supported_parents``).  ``"supported"`` now
-#: counts only the extras seen on lines the parent's own lattice leaves
-#: unexplained (``SupercellCheck.n_seen_unexplained``), at the same p₀ and α;
-#: an extra seen only beside a parent line leaves the pair ``"undecided"``.  No
-#: ``"refuted"`` verdict moved.  Over the 13 acceptance searches one order
-#: changed: SRM 676a's certified cell, found by one engine, rose from eighth to
-#: first above its c/2 subcell (8 of 18 extras seen, all unexplained,
-#: p = 0.0027), in both corundum searches.  Two pseudo-tetragonal LaB6
-#: descriptions went from ``"supported"`` to ``"undecided"`` over the
-#: half-volume rival, their seen extras all on the rival's lines.
-#: Also in 1.7: ``no_intensity`` is raised for a component whose fitted intensity
-#: is under :data:`PEAK_NO_INTENSITY_SIGMA` of its own esd, not only for one at
-#: its zero bound, so ``usable()`` drops 6 of 798 lines across the 16 IUCr
-#: round-robin lab patterns, all with I/σ_I < 1 (``cpd-4`` 78 → 77).
-#: 1.8 (WP-1923): a monoclinic candidate's ``cell``, ``cell_esd`` and ``af``
-#: are reported in the conventional setting — b unique, a and c the shortest
-#: translations normal to b, β obtuse — where they were the engine's setting
-#: (β = 81.78° for a lattice whose conventional β is 98.22°, issue #779), and
-#: ``CellCandidate.engine_cell``/``.change_of_basis`` record what it was.
-#: Grades, ranks and Le Bail fits are setting-invariant and do not move.  And
-#: ``reduce.reduce_cell`` returns the exact image of its input under its own
-#: change of basis, where a near-zero entry inside ε could take the opposite
-#: sign (issue #797), so a dedup χ² can move by that sign's ε.
-#: 1.9: the Kα2 alias screen allows one sampling step beyond its
-#: ``PEAK_ALIAS_TOL_FWHM_FRAC`` of a FWHM (``indexing.peaks._alias_tolerance``),
-#: so ``pick_peaks(...).usable()`` drops a Kα2 maximum the 1.8 screen kept
-#: wherever a FWHM spans fewer than about 3.3 channels: ``cpd-4`` offers 76
-#: usable lines where 1.8 offered 77, and the corundum list loses one
-#: ``no_intensity`` component (2 → 1).  A Cu Kα rock salt at a 0.02° step went
-#: from 7 of 9 lines indexed to all of them.
-#: 1.10: ``PeakFlag`` gains ``weak_line`` — a fitted component whose intensity
-#: significance I/σ_I fails the pattern's own false-discovery threshold
-#: (Benjamini–Hochberg at :data:`PEAK_FDR_Q` over the pattern's resolution
-#: elements) — and ``pick_peaks`` reports the expected number of false lines
-#: among those it keeps (``PEAK_EXPECTED_FALSE_LINES``).  The flag is
-#: **reported, not refused**, so ``usable()`` is unchanged; bumped because a
-#: list's flags are part of what this string stamps.  On #728's synthetic
-#: silicon with a steep background it marks 24 of the 26 off-lattice usable
-#: components and no silicon line.  Since #934 (c), inside 1.11's one bump, a
-#: ``weak_line`` line no longer drives a search (``PEAK_UNDRIVEN_FLAGS``), so
-#: a list whose driven set, or the low-Q pool it is drawn from, held one can
-#: answer differently; no indexing-acceptance list's did.
-#: 1.11: ``PeakFlag`` gains ``unresolved_split`` and ``width_capped`` and
-#: ``PEAK_UNUSABLE_FLAGS`` gains both — the component count by resolvability
-#: (#934): comparable components of one group closer than Sparrow's limit for
-#: the group's fitted shape are reported as one line with a widened σ(2θ), and
-#: a component whose width ran into its bound is not a line.
-#: ``flag_duplicate_lines`` now reads a merged line's whole extent.  On #728's
-#: flat-topped synthetic silicon, 34 usable components on 11 lines become 18;
-#: over the 16 IUCr round-robin lab patterns 789 usable components become 782
-#: (``cpd-4`` 76 → 75).
-#: Also 1.11 (#935, one bump per release cycle): ``determine_extinction_symbol(restrict=)`` takes declared facts
-#: (:class:`ExtinctionPrior`: Sohncke, centrosymmetric, polar) as a filter on
-#: each class's members; ``ExtinctionCandidate`` gains ``excluded_groups`` and
-#: ``laue_classes``, ``ExtinctionScreen`` gains ``prior``, and
-#: ``LAUE_CLASS_NOT_SEPARABLE`` fires on every screen whose leading class
-#: spans two Laue classes (a hexagonal ``P 63 - -``: 6/m and 6/mmm).  Without
-#: a declaration no ranking and no ``best_or_none`` moves.
-#: Also in 1.11, one number a release cycle (indexing C4, C6): a search that ends with no lattice two engines agree
-#: on is run again under the inlier rule, so a run that returned no cell, or
-#: single-engine cells, can now return the true one; and a picked list's search
-#: window is its lower-quartile fitted FWHM (capped at the old 0.05 degrees)
-#: where it was the constant, so a high-resolution list now matches within its
-#: own widths.  A run whose first pass finds an agreed lattice, and a lab list
-#: with lines 0.05 degrees or wider, answer as at 1.9.
-#: Also in 1.11 (WP-1969, #933): ``indexed_fraction_low`` reads the share of the
-#: usable lines' *intensity* a cell indexes, where it read their count, so a
-#: cell leaving weak foreign lines unindexed can grade above ``low`` and one
-#: missing a strong line cannot.  On SRM 660c with three or six weak impurity
-#: lines the certified cell goes from ``low`` to ``medium``: a line count under
-#: the bar adds the capping caveat ``indexed_lines_low`` (a vocabulary member
-#: of ``IndexCaveat``, no new field); no other indexing acceptance row changes
-#: grade by the intensity reading.
-#: 1.12, C3 (issue #916): the reversed questions are asked at the measured
-#: **resolution** (``indexing.fom.RESOLUTION_FWHM``) by a candidate-independent
-#: line screen (``indexing/screen.py``), never in the search window or of the
-#: candidate's own fit.  ``predicted_seen_fraction`` is the screen's seen
-#: fraction after the candidate's common shift; ``supercell_checks`` asks child
-#: against parent by containment of the indexed observed set with the denser
-#: line set as the child, so cubic I √2·a₀ over cubic F a₀ and a trigonal
-#: description of a cubic truth are now asked and refuted; ``verdict`` gains
-#: a middle band (refuted needs the extras seen no more often than chance,
-#: ``n_seen ≤ n_extra·p0``); ``LeBailValidation.predicted_but_absent`` is the
-#: screen's count against the picker's envelope, with the uncancellable and
-#: windowed-uncancellable counts beside it, and the ``predicted_but_absent``
-#: caveat fires on the windowed count and **caps** rather than refutes.
-#: Also 1.12 (#934 (c)): the picker names every bound its group fit ends on:
-#: ``PEAK_POSITION_AT_BOUND`` and ``PEAK_NO_INTENSITY`` are new, and the
-#: ``where`` entries of those two, ``PEAK_WIDTH_CAPPED`` and
-#: ``PEAK_EXPECTED_FALSE_LINES`` carry each line's bound and value.  No flag,
-#: threshold or ``usable()`` moved; it shares C3's 1.12, the release cycle's
-#: one bump, because a list's diagnostics are part of what this string stamps,
-#: as its flags were at 1.10.
-#: Also 1.12 (#939): ``determine_extinction_symbol`` refines the cell by default
-#: (``refine_cell=True``: a cell-free ``profile_only`` Le Bail of the lattice
-#: group, from a seeded background when the instrument's is all zero) and
-#: abstains when its reference fit fails the ``REFERENCE_NET_RWP_MAX`` gate
-#: (``status="unreliable"``, ``EXTINCTION_SCREEN_UNRELIABLE``);
-#: ``ExtinctionScreen`` gains ``prefit_rwp`` and ``reference_rwp_net``.
-#: Every pinned class held (synthetic P 2₁/c, FAP, NAC, certified corundum),
-#: with their ΔBIC moved (corundum −3434 → −1301, FAP −16 → −83); the PbSO₄
-#: X-ray histogram at a 0.1-0.2 % cell went from an abstention to ``P c - n``.
-#: Also 1.12 (WP-2033, #935's other half): ``ExtinctionPrior`` gains ``z``,
-#: ``density`` and ``formula`` (and ``ordered``), which name the members whose
-#: orbits cannot hold the declared content (removing them only under
-#: ``ordered=True``) and the special positions a Z′ below one needs.  Only a screen that declares one of them can answer differently;
-#: with none declared every screen answers as before.
-#: Also 1.12 (WP-2033, #1140's follow-ups): under ``ordered=True`` a fractional
-#: formula count whose atoms per cell are whole (``CaSO4·0.5H2O`` at Z = 2) is
-#: now counted, so the screen removes groups it used to keep; ``z`` with no
-#: formula opens ``EXTINCTION_PRIOR_APPLIED`` with "filters no group" rather
-#: than "removed 0 space group(s)"; the collapsed special-position ``where``
-#: line splits by note kind; an element an ordered count cannot test (atoms per
-#: cell not whole) gets its own ``where`` line.
-#: Also 1.12 (WP-2030): ``INDEX_DATA_INSUFFICIENT`` names an undeclared
-#: instrument first only on a laboratory source, read off the declared source
-#: (``diagnostics.lab_source``), and reads it from the list's own record when
-#: no instrument is passed.  No search, rank or grade moves.  Part 2:
-#: ``SearchSpec.from_formula`` sets a ceiling only, for every formula, so a
-#: search declared through it no longer drops the cells below 0.8 of the
-#: formula's volume and can rank a smaller cell it used to exclude.  And
-#: ``INDEX_Z_NOT_INTEGER`` (``Z_INTEGER_TOLERANCE`` 0.08) is withdrawn: it fired
-#: on 12 of 16 true inorganic cells, and the number it judged is now recorded
-#: as ``CellCandidate.formula_units``.  No rank or grade moves without a formula.
-#: Also 1.12 (WP-2011): the whole-pattern validation fits by Pawley, so every
-#: candidate's ``lebail.rwp`` and ``unmatched_observed`` move, and a cell that
-#: predicts every reflection of another now reads that cell's Rwp or lower.
-#: Also 1.12 (#939's follow-ups): ``EXTINCTION_SCREEN_UNRELIABLE``'s message
-#: says whether weak data or misfit failed the gate, from
-#: ``ExtinctionScreen.perfect_fit_rwp_net``; no threshold or verdict moved.
-#: Also 1.12 (#1230): a containment child whose own lines are seen more often
-#: than its parent's (``SupercellEvidence.child_seen_more``) is never
-#: ``refuted``, so a dense low-symmetry truth no longer sits below a wrong cell
-#: that p₀ near the truth's own seen fraction let refute it.
-#: Also 1.12 (#1263): the containment refuter's null is the seen test's own
-#: chance rate (``PatternScreen.p0``), so ``n_seen ≤ n_extra·p0``, both
-#: p-values and ``SupercellCheck.p0`` read the windows the count is taken in.
-#: The assumed shift bound floors only the power check (``p0_power``, #951).
-#: Also 1.12 (WP-2078): a run that still has no lattice two engines agree on
-#: after the inlier retry searches again on the lines at or above
-#: ``engines.WEAK_LINE_RETRY_FLOOR`` (5 %) of the strongest, and returns that
-#: search's ranking when it finds agreement (``INDEX_WEAK_LINE_RETRY``).  A run
-#: that found agreement, a declared ``n_unindexed`` and a position-only list
-#: rank exactly as before.
-INDEXING_THRESHOLDS_VERSION = "1.12"
+INDEXING_THRESHOLDS_VERSION = "1.13"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -284,7 +89,11 @@ PEAK_POSITION_ESD_MAX_DEG = 180.0
 #: ``index_pattern`` returned no cubic cell; cropped above the flank it returned
 #: the F-centred 5.431 Å cell.  Over the 798 usable lines of the 16 IUCr
 #: round-robin lab patterns the floor drops 6 (0.75 %); the 5th
-#: percentile is 4.9.
+#: percentile is 4.9.  Re-measured under 1.12 (WP-1909), after
+#: ``width_capped`` and the merged splits took their share: 3 of 785
+#: (I/σ_I 0.16–0.90), and 1 of 263 on 11-BM NAC (0.15).  The flank's four
+#: components now carry ``width_capped`` as well, so the floor is one of two
+#: flags keeping them out of ``usable()`` there.
 PEAK_NO_INTENSITY_SIGMA = 1.0
 
 #: False-discovery rate a picked list is held to: the expected fraction of the
@@ -565,7 +374,7 @@ PAIR_REFUTE_K_FRACTION = 0.6
 #: the answer rather than argued.**  A window must span the shift, because
 #: matching happens against uncorrected positions; every degree beyond that is
 #: one more coincidence a wrong lattice is allowed to have.  Swept on the two
-#: certified datasets (WP-1038): corundum keeps the certified trigonal *R*
+#: known-cell datasets (WP-1038): corundum keeps the certified trigonal *R*
 #: lattice at σ_sys = 0, 0.05, 0.0639 (its own amplitude) and 0.070, and flips to
 #: a wrong **hexagonal P** at 0.0767; SRM 660c keeps cubic *P* at 0.0345 and
 #: 0.05, flips to tetragonal *P* at 0.0532, and at 0.060 returns a 35.9 Å³ cell
@@ -598,7 +407,7 @@ SMITH_VOLUME_C1, SMITH_VOLUME_C2 = 0.6, 0.0052
 #: by the first :data:`~rietx.indexing.engines.DEFAULT_SEARCH_LINES` lines and
 #: may leave ``n_unindexed`` of *those* unexplained, so a cell can pass the
 #: search having said nothing at all about lines 21 onwards — the first of the
-#: three blind spots Le Bail validation exists for.  This bar is what makes the
+#: three blind spots the Pawley validation exists for.  This bar is what makes the
 #: whole list count.
 #:
 #: 0.9 rather than a count derived from ``n_unindexed``, and the difference is
@@ -645,7 +454,7 @@ Confidence = Literal["high", "medium", "low"]
 #: (Mighell & Santoro 1975); the partner carries the reflections that would
 #: break the tie.  ``fom_panel_disagrees`` — the panel's members put different
 #: candidates first, so at least one blind spot is active.  ``not_validated`` —
-#: this candidate has no Le Bail fit behind it, either because no pattern was
+#: this candidate has no validation fit behind it, either because no pattern was
 #: supplied at all (``IndexingResult.validated`` is then False) or because the
 #: run's ceiling expired part-way down the shortlist, which
 #: ``INDEX_BUDGET_EXHAUSTED`` counts: the run-level flag and this caveat are
@@ -653,7 +462,7 @@ Confidence = Literal["high", "medium", "low"]
 #: screen found reflections this lattice predicts, that no extinction could
 #: remove, inside de Wolff's window (the first twenty lines), where the
 #: pattern has nothing above the picker's background envelope
-#: (``LeBailValidation.predicted_but_absent_uncancellable_in_window``).
+#: (``PawleyValidation.predicted_but_absent_uncancellable_in_window``).
 #: **Capping** since thresholds 1.12: a true cell's weak general reflections
 #: below detection read absent too (corundum 5 over the full range, 0 in the
 #: window), so the count keeps ``high`` out of reach and the pairwise
@@ -670,8 +479,19 @@ Confidence = Literal["high", "medium", "low"]
 #: *assumed* systematic (``INDEX_SHIFT_ALLOWANCE``), and a cell found inside a
 #: widened window absorbs the shift.  ``bravais_ambiguous`` — the lattice
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
-#: ``volume_unphysical`` — outside the volume the data can support.
-#: ``validation_failed`` — the Le Bail fit raised or diverged, which is evidence
+#: ``volume_too_small`` — the volume is below
+#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
+#: by default.  ``volume_too_large`` — the volume is over
+#: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
+#: estimate, so the cell predicts many more lines than the pattern shows down
+#: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
+#: a record written before reads the side its volume names
+#: (:func:`_split_legacy_volume_caveat`).  **Both cap** since Yue's ruling of
+#: 2026-12-03 (WP-2249): a fixed bound cannot call a true cell wrong.  The
+#: one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, and Smith's
+#: estimate is 1.40·p times a true cell's volume (p the share of its lines
+#: picked), so a true cell clears the slack whenever p is under about 0.48.
+#: ``validation_failed`` — the validation fit raised or diverged, which is evidence
 #: about the candidate and is kept distinct from ``not_validated`` (no fit was
 #: attempted): absence of a test and a failed test are not the same statement.
 #: ``supercell_refuted`` — another reported candidate is a sublattice of this
@@ -697,19 +517,81 @@ IndexCaveat = Literal[
     "search_incomplete",
     "shift_allowance_assumed",
     "bravais_ambiguous",
-    "volume_unphysical",
+    "volume_too_small",
+    "volume_too_large",
     "supercell_refuted",
 ]
 #: Caveats that **refute** a candidate rather than merely qualifying it: each is
 #: positive evidence against the cell, or evidence that the data cannot choose,
 #: so any one of them puts the candidate at ``"low"``.  The others cap it at
 #: ``"medium"``.  The split is the whole content of the gate, so it is one
-#: constant read by :func:`rietx.indexing.consensus.confidence_for` rather than
+#: constant read by :func:`rietx.indexing.consensus.grade` rather than
 #: a chain of conditions.
 INDEX_REFUTING_CAVEATS: frozenset[str] = frozenset({
     "geometric_ambiguity", "fom_panel_disagrees",
-    "indexed_fraction_low", "volume_unphysical", "validation_failed",
-    "supercell_refuted"})
+    "indexed_fraction_low", "validation_failed", "supercell_refuted"})
+
+
+#: The caveat both volume tests wrote before thresholds 1.13 split it.
+_LEGACY_VOLUME_CAVEAT = "volume_unphysical"
+
+
+def _split_legacy_volume_caveat(names: list, volume) -> list:
+    """A record's caveat list with the pre-1.13 ``volume_unphysical`` read as
+    the side its own volume names.
+
+    The old caveat fired when the volume was under
+    :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME` or over the slack times
+    Smith's estimate, so a volume under the floor is the small side and any
+    other the large side.  A record whose volume was under the floor and over
+    the slack at once (an envelope below 10 Å³) reads the small side alone,
+    since a record does not carry its envelope.  ``names`` holds strings or, in
+    :class:`CandidateEvidence`, ``{"name": …}`` dicts.
+    """
+    from ..indexing.engines import DEFAULT_MIN_VOLUME
+
+    side = ("volume_too_small"
+            if volume is not None and float(volume) < DEFAULT_MIN_VOLUME
+            else "volume_too_large")
+    out = []
+    for item in names:
+        if item == _LEGACY_VOLUME_CAVEAT:
+            item = side
+        elif (isinstance(item, dict)
+              and item.get("name") == _LEGACY_VOLUME_CAVEAT):
+            item = {**item, "name": side}
+        out.append(item)
+    return out
+
+
+def _migrate_volume_caveat(data, field: str):
+    """The ``mode="before"`` body both caveat-carrying models share."""
+    if isinstance(data, dict) and isinstance(data.get(field), list):
+        names = data[field]
+        if any(n == _LEGACY_VOLUME_CAVEAT
+               or (isinstance(n, dict) and n.get("name") == _LEGACY_VOLUME_CAVEAT)
+               for n in names):
+            data = {**data,
+                    field: _split_legacy_volume_caveat(names, data.get("volume"))}
+    return data
+
+
+def _migrate_pawley_names(data, renames: dict[str, str]):
+    """Read a record's pre-WP-2062 key under its Pawley name (schema 0.63).
+
+    The cell check's fields were named for Le Bail until WP-2062 renamed them
+    for the Pawley fit they have held since WP-2011.  As every renamed
+    field's migration does (``RefinementResult._migrate_v1_2_n_background_peaks``,
+    ``results._fold_renamed``), an explicit new-name value wins, the legacy key
+    being a leftover then.
+    """
+    if not isinstance(data, dict) or not any(old in data for old in renames):
+        return data
+    data = dict(data)
+    for old, new in renames.items():
+        if old in data:
+            data.setdefault(new, data.pop(old))
+    return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives
 #: bare positions from a publication or another program.  A typical
@@ -762,8 +644,8 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: ``weak_line`` — the component's fitted I/σ_I fails the pattern's
 #: false-discovery threshold (:data:`PEAK_FDR_Q`), so the list cannot tell it
 #: from noise at the rate it promises for the rest.  **Reported, not refused**,
-#: like ``axial_tail``: on the certified lab patterns a component under the bar
-#: is often a real weak line — refusing them took the SRM 676a corundum truth
+#: like ``axial_tail``: on the known-cell lab patterns a component under the bar
+#: is often a real weak line — refusing them took the round-robin corundum truth
 #: from 45 indexed lines to 44 and the GSAS-II fluorapatite truth to 115 of 122,
 #: and moved three more indexing-acceptance rows — while on synthetic silicon
 #: the same flag marks the steep-flank and tail junk and no silicon line.  The
@@ -841,7 +723,7 @@ PEAK_AXIAL_TAIL_MAX_FWHM = 3.5
 #:
 #: ``not_separable`` **is** here, and it is the one flag that marks a component
 #: the fitter believes in as a *shape* and disbelieves as a *line* — see
-#: :data:`PEAK_SEPARABLE_MAX_CHI2`.  It stays in ``peaks`` (a report must be able
+#: :func:`rietx.indexing.pick._not_separable`.  It stays in ``peaks`` (a report must be able
 #: to say why a line went, and the component genuinely improves the group's fit,
 #: so removing it from the *model* would bias the position of the line it sits
 #: on) while never being offered as evidence of a lattice.
@@ -1298,15 +1180,21 @@ class BravaisOpinion(Base):
     reduced_cell: tuple[float, float, float, float, float, float] = (0.0,) * 6
 
 
-#: how a summary line names :attr:`LeBailValidation.mode`
+#: how a summary line names :attr:`PawleyValidation.mode`
 _MODE_NAMES = {"lebail": "Le Bail", "pawley": "Pawley"}
 
+#: the fits a cell check can run: :attr:`PawleyValidation.mode`'s vocabulary
+#: and ``validate_by_pawley``'s ``mode=`` choices, so the two cannot drift
+ValidationMode = Literal["lebail", "pawley"]
 
-class LeBailValidation(Base):
+
+class PawleyValidation(Base):
     """A candidate cell tested against the **whole pattern** by a structure-free fit.
 
-    The fit is Pawley since WP-2011 and was Le Bail before it; :attr:`mode`
-    says which, and the class keeps its name.
+    The fit is Pawley since WP-2011 and was Le Bail before it, and
+    :func:`~rietx.indexing.workflow.validate_by_pawley` still runs Le Bail when
+    asked; :attr:`mode` says which ran.  The class was ``LeBailValidation``
+    until WP-2062 named it for the fit it runs.
 
     Why this is mandatory rather than optional: the figure-of-merit panel is
     computed on ≤20 lines and is structurally blind to three things the whole
@@ -1317,7 +1205,7 @@ class LeBailValidation(Base):
     Layer 0's strong-negative-residual detector sees it directly, and
     :attr:`predicted_but_absent` is that count.
 
-    ``rwp`` is the figure the literature calls **lebail_rwp**.  It is
+    ``rwp`` is the figure the indexing literature reports as the Le Bail Rwp.  It is
     deliberately *not* a member of the ranking panel: the panel ranks every
     candidate and this costs a refinement, so it is computed for the shortlist
     only and used to *validate* rather than to order.  Reading it as a rank would
@@ -1340,8 +1228,10 @@ class LeBailValidation(Base):
     #: quiet in the peak-list model) and with nothing above the picker's
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
-    #: the fit's own background (``absent_source``).
-    predicted_but_absent: int = 0
+    #: the fit's own background (``absent_source``).  ``None`` when the check
+    #: did not run (``status="failed"``), since a count of 0 reads as "none
+    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
     predicted_but_absent_uncancellable: int | None = None
@@ -1373,21 +1263,43 @@ class LeBailValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``
-    unmatched_observed: int = 0
-    #: ° 2θ of each, so the report is actionable rather than a count
-    predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
-    unmatched_observed_two_theta: list[float] = Field(default_factory=list)
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
+    #: did not run, as for ``predicted_but_absent``
+    unmatched_observed: int | None = None
+    #: ° 2θ of each, so the report is actionable rather than a count.
+    #: ``None`` when the check did not run; ``[]`` is a check that ran and
+    #: found none absent
+    predicted_but_absent_two_theta: list[float] | None = None
+    #: the reflection each of those is, paired with it by index (WP-2329):
+    #: the position is in the check's own frame, so a reader that wants the
+    #: line on another axis (a candidate's ticks) finds it by its hkl, never by
+    #: the nearest position.  A line the screen merged at the resolution
+    #: carries its first member.  ``None`` on a record written before schema
+    #: 0.63 and on a check that failed
+    predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
+    #: ° 2θ of each unmatched peak; ``None`` when the check did not run
+    unmatched_observed_two_theta: list[float] | None = None
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
     #: a failure rather than converted into a score
     status: str = "converged"
     n_stages: int = 0
     diagnostics: list[Diagnostic] = Field(default_factory=list)
-    #: the decomposition the fit ran.  ``validate_by_lebail`` writes
-    #: ``"pawley"`` since WP-2011 (schema 0.60).  A record written before then
-    #: carries no key and was a Le Bail fit, which is what the default reads.
-    mode: Literal["lebail", "pawley"] = "lebail"
+    #: the decomposition the fit ran.  ``validate_by_pawley`` writes
+    #: ``"pawley"`` unless asked for ``"lebail"``, and has since WP-2011 (schema
+    #: 0.60).  A record written before then carries no key and was a Le Bail
+    #: fit, which is what the default reads.
+    mode: ValidationMode = "lebail"
+
+    @model_validator(mode="after")
+    def _absent_hkl_pairs_with_its_positions(self):
+        hkl, tt = self.predicted_but_absent_hkl, self.predicted_but_absent_two_theta
+        if hkl is not None and (tt is None or len(hkl) != len(tt)):
+            raise ValueError(
+                f"predicted_but_absent_hkl has {len(hkl)} rows for "
+                f"{'no' if tt is None else len(tt)} positions in "
+                "predicted_but_absent_two_theta; they are paired by index")
+        return self
 
 
 class CellCandidate(Base):
@@ -1461,9 +1373,10 @@ class CellCandidate(Base):
     supercell_checks: list[SupercellCheck] | None = None
     #: the two independent opinions on the lattice symmetry (WP-1020's screen)
     bravais: BravaisOpinion | None = None
-    #: the whole-profile test; ``None`` means no pattern was supplied, which caps
-    #: every candidate at ``"medium"`` rather than being silently ignored
-    lebail: LeBailValidation | None = None
+    #: the Pawley validation; ``None`` means no pattern was supplied, which caps
+    #: every candidate at ``"medium"`` rather than being silently ignored.
+    #: ``lebail`` until WP-2062; a record carrying that key reads it here
+    pawley: PawleyValidation | None = None
     #: filled by the consensus gate.  Still deliberately **not** an "is correct"
     #: field: ``"high"`` means the engines agreed and nothing refuted it, which is
     #: a statement about the evidence and not about the crystal.
@@ -1471,6 +1384,14 @@ class CellCandidate(Base):
     #: every reason this candidate is not ``"high"``, from the closed
     #: :data:`IndexCaveat` vocabulary
     confidence_caveats: list[IndexCaveat] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(
+            _migrate_pawley_names(data, {"lebail": "pawley"}), "confidence_caveats")
+
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     #: formula units this cell's volume holds by Hofmann's (2002) average atomic
     #: volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
@@ -1793,7 +1714,9 @@ class SearchSpecSpec(Base):
         "run: a default three-engine, seven-system call is up to 3x7x30 s of "
         "search before the probe and validation. An engine stopped by it "
         "reports search_complete[system] = false, and a negative result there "
-        "is not evidence. total_budget_seconds is the whole-run bound"))
+        "is not evidence. total_budget_seconds is the whole-run bound, and "
+        "under it no slice runs longer than the search's time divided by "
+        "the number of engines"))
     total_budget_seconds: float | None = Field(None, gt=0.0, description=(
         "wall-clock ceiling for the WHOLE run — search, probe and validation "
         "together. The run still returns a complete IndexingResult over what "
@@ -1941,12 +1864,12 @@ class IndexingControls(Base):
         "'high' confidence MEANS every engine that ran found the same "
         "lattice, so naming a subset narrows what the answer can say"))
     validate_candidates: bool = Field(True, description=(
-        "run the whole-profile Le Bail validation when a pattern is "
+        "run the Pawley validation when a pattern is "
         "available; turning it off caps every candidate at medium, so do it "
         "only to save time on a first look"))
     check_top: int | None = Field(None, ge=1, description=(
         "candidates given the expensive per-candidate checks (geometrical "
-        "ambiguity + Le Bail validation); None = the package default plus "
+        "ambiguity + Pawley validation); None = the package default plus "
         "every candidate the gate could promote, which never removes a "
         "candidate that might grade high"))
     formula: str | None = Field(None, description=(
@@ -2003,7 +1926,7 @@ class CandidateEvidence(Base):
     — the detector is backwards there — while Rwp reads 0.2545 against 0.7884.
     A reasoner given both can see the detector has failed; the gate, reading
     one number, cannot.  That is an argument for *surfacing* Rwp, never for
-    scoring on it: WP-1020 kept ``lebail_rwp`` off the ranking panel because
+    scoring on it: WP-1020 kept the fit's Rwp off the ranking panel because
     it rewards flexibility, and the retraction recorded in WP-1043 is what
     reading it as evidence cost once already.
     """
@@ -2021,6 +1944,15 @@ class CandidateEvidence(Base):
     #: every caveat with its refuting/capping kind — the field
     #: ``confidence_caveats`` withholds
     caveats: list[CaveatEvidence] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(_migrate_pawley_names(
+            data, {"lebail_status": "pawley_status", "lebail_rwp": "pawley_rwp"}),
+            "caveats")
+
     found_by: list[str] = Field(default_factory=list)
     n_indexed: int = 0
     n_lines: int = 0
@@ -2032,8 +1964,10 @@ class CandidateEvidence(Base):
     #: ``IndexingResult.validated`` (a pattern was supplied at all): under a
     #: budget the shortlist can be validated only partway down
     validated: bool = False
-    lebail_status: str | None = None
-    lebail_rwp: float | None = None
+    #: the validation fit's status and Rwp; ``lebail_status`` and
+    #: ``lebail_rwp`` until WP-2062, and a record carrying those keys reads them here
+    pawley_status: str | None = None
+    pawley_rwp: float | None = None
     predicted_but_absent: int | None = None
     unmatched_observed: int | None = None
     ambiguity_partners: int = 0
@@ -2058,13 +1992,13 @@ def candidate_evidence(index: int, c: CellCandidate) -> CandidateEvidence:
         found_by=list(c.found_by),
         n_indexed=c.n_indexed, n_lines=c.n_lines,
         fom={f.name: f.value for f in c.fom},
-        validated=c.lebail is not None,
-        lebail_status=None if c.lebail is None else c.lebail.status,
-        lebail_rwp=None if c.lebail is None else c.lebail.rwp,
-        predicted_but_absent=(None if c.lebail is None
-                              else c.lebail.predicted_but_absent),
-        unmatched_observed=(None if c.lebail is None
-                            else c.lebail.unmatched_observed),
+        validated=c.pawley is not None,
+        pawley_status=None if c.pawley is None else c.pawley.status,
+        pawley_rwp=None if c.pawley is None else c.pawley.rwp,
+        predicted_but_absent=(None if c.pawley is None
+                              else c.pawley.predicted_but_absent),
+        unmatched_observed=(None if c.pawley is None
+                            else c.pawley.unmatched_observed),
         ambiguity_partners=len(c.ambiguity))
 
 
@@ -2094,7 +2028,7 @@ class IndexingEvidence(Base):
     #: members undefined on this list, name → reason — absent for cause is a
     #: different statement from silently zero (WP-1043)
     fom_undefined: dict[str, str] = Field(default_factory=dict)
-    #: was a pattern supplied, i.e. could Le Bail validation run at all
+    #: was a pattern supplied, i.e. could the Pawley validation run at all
     validated: bool = False
 
 
@@ -2147,7 +2081,7 @@ class IndexingResult(Base):
     #: each grades ``low``
     fom_panel_disagrees: bool = False
     quality: DataQualityReport | None = None
-    #: was a pattern supplied, i.e. did Le Bail validation run at all?  ``False``
+    #: was a pattern supplied, i.e. did the Pawley validation run at all?  ``False``
     #: caps every candidate at ``"medium"`` and fires ``INDEX_NOT_VALIDATED`` —
     #: the *result* abstains rather than one field being quietly downgraded
     validated: bool = False
@@ -2217,12 +2151,19 @@ class IndexingResult(Base):
                          f"   V = {c.volume:.2f} Å³")
             lines.append(f"      found by {', '.join(c.found_by)};  indexed "
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
-                         + (f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
-                            f"{c.lebail.predicted_but_absent} of "
-                            + (f"{c.lebail.n_lines_screened} lines absent"
-                               if c.lebail.n_lines_screened is not None else
-                               f"{c.lebail.n_reflections} reflections absent")
-                            if c.lebail is not None else ""))
+                         + ("" if c.pawley is None else
+                            # a check that did not run measured no Rwp and
+                            # no absences, so it says that (WP-2329); a record
+                            # written before 0.63 carries 0 there, so the
+                            # status is read too
+                            f";  {_MODE_NAMES[c.pawley.mode]} check {c.pawley.status}"
+                            if (c.pawley.predicted_but_absent is None
+                                or c.pawley.status == "failed") else
+                            f";  {_MODE_NAMES[c.pawley.mode]} Rwp {c.pawley.rwp:.4f}, "
+                            f"{c.pawley.predicted_but_absent} of "
+                            + (f"{c.pawley.n_lines_screened} lines absent"
+                               if c.pawley.n_lines_screened is not None else
+                               f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
         lines += self._verdict_lines()
@@ -2569,7 +2510,7 @@ class ExtinctionScreen(Base):
     profile_rwp: float = float("inf")
     #: the declared facts the members were filtered by (``restrict=``)
     prior: ExtinctionPrior | None = None
-    #: Rwp of the cell-free ``profile_only`` Le Bail the screen ran first
+    #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted
@@ -2625,8 +2566,11 @@ class ExtinctionScreen(Base):
         Returns a class only when the reference fit passed its gate (``status``
         is not ``"unreliable"``), the class was fitted, is not refuted, rests on
         at least one absence the data could **test** (or is the absence-free
-        class itself, whose claim is that there is nothing to see), is separated
-        from the next surviving class by a decisive ΔBIC margin, and **no
+        class itself, whose claim is that there is nothing to see), leads the
+        next surviving class by **more than** max(``DECISIVE_DELTA_BIC``,
+        2·ln N + d) in ΔBIC, d the tested positions where the two differ
+        (WP-2076, ruled 2026-11-13: a position that shows nothing buys ln N
+        alone, so two of them never decide), and **no
         unrefuted class was left unfitted** — a ``max_classes`` cap or a
         cancelled run leaves an unasked question, which must not read as a clean
         answer.  Every other situation returns None with the reason in
@@ -2644,7 +2588,7 @@ class ExtinctionScreen(Base):
         accessor anywhere in this module that yields one space group from the
         data alone.
         """
-        from ..indexing.extinction import DECISIVE_DELTA_BIC
+        from ..indexing.extinction import DECISIVE_DELTA_BIC, _decisive_margin
 
         if self.status == "unreliable":
             return None                 # the absence tests read the misfit
@@ -2663,7 +2607,8 @@ class ExtinctionScreen(Base):
             return None                 # the data contradict the declaration
         if top.n_absent and top.n_testable == 0:
             return None
-        if (len(admissible) > 1
-                and admissible[1].delta_bic - top.delta_bic < DECISIVE_DELTA_BIC):
-            return None
+        if len(admissible) > 1:
+            need, _d = _decisive_margin(self.n_points, top, admissible[1])
+            if not admissible[1].delta_bic - top.delta_bic > need:
+                return None             # not strictly exceeded: undecided
         return top

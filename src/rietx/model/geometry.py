@@ -120,7 +120,8 @@ MAX_CONTACTS_PER_ATOM = 24
 #: Phases with more asymmetric-unit atoms than this are skipped, and said in
 #: ``GeometryTable.notes`` to be skipped.  The search is O(n²·m·shell³) and
 #: runs at fit close, where a minute spent on a table is a minute stolen from
-#: the refinement.
+#: the refinement.  Only that table honours it: the explicit
+#: :func:`geometry_table` call is asked for, and does not (WP-1513).
 MAX_ASYM_ATOMS = 200
 
 #: Torsions kept per asymmetric-unit atom B (the central bond's first atom),
@@ -582,12 +583,22 @@ def _sigmas(items, values, table, ip: int, n_atoms: int, cov) -> list[tuple]:
     measurement.  A row whose partials touch nothing blind is unaffected, which
     is the case that matters: an unmeasured profile term must not cost a bond
     length its esd.
+
+    **A row the data determine keeps its esd although a source does not**
+    (WP-2230).  With the solve's discarded subspace, ``cov`` carries
+    ``functions``, :meth:`~rietx.params.vector.ParameterTable.unmeasured_functions`
+    over these entries, and a row whose blind sources are only columns a
+    discarded direction touched is asked whether its combination is
+    estimable.  Kept, it reports σ through the pseudo-inverse's covariance
+    (``cov``'s last element, which sets that row's cancellation floor too)
+    and no diagonal-only σ, since a touched column's own variance is not
+    measured and a sum of diagonal terms would quote it.
     """
     if not items:
         return []
     if cov is None:
         return [(None, None)] * len(items)
-    cov_full, cov_diag, blind = cov
+    cov_full, cov_diag, blind, functions, cov_kept = cov
     compiled = CompiledRestraints(items=items)
     gross_rows = np.zeros((compiled.n_rows, len(table.entries)), dtype=np.float64)
     rows = restraint_partials(compiled, values, table, gross=gross_rows)
@@ -604,22 +615,45 @@ def _sigmas(items, values, table, ip: int, n_atoms: int, cov) -> list[tuple]:
     floor = VARIANCE_CANCELLATION_FLOOR * scale
     touches_blind = (np.abs(g[:, blind]) > 0.0).any(axis=1) if blind.any() \
         else np.zeros(len(items), dtype=bool)
+    kept = np.zeros(len(items), dtype=bool)
+    if functions is not None and touches_blind.any():
+        kept = touches_blind & ~functions(g)
+        touches_blind = touches_blind & ~kept
+        if kept.any():
+            # only the kept rows read the pseudo-inverse's covariance, and
+            # their floor with them: every other row keeps its bits
+            gk, gross_k = g[kept], gross[kept]
+            var_full[kept] = np.einsum("ra,ab,rb->r", gk, cov_kept, gk)
+            floor[kept] = VARIANCE_CANCELLATION_FLOOR * np.einsum(
+                "ra,ab,rb->r", gross_k, np.abs(cov_kept), gross_k)
     return [(None, None) if (b or f <= max(fl, 0.0)) else
-            (math.sqrt(f), math.sqrt(max(float(d), 0.0)))
-            for f, d, fl, b in zip(var_full, var_diag, floor, touches_blind,
-                                   strict=True)]
+            (math.sqrt(f), None if k else math.sqrt(max(float(d), 0.0)))
+            for f, d, fl, b, k in zip(var_full, var_diag, floor, touches_blind,
+                                      kept, strict=True)]
 
 
 def _covariance(table, theta, ip: int, n_atoms: int, stderr_internal,
-                correlation):
-    """``(full, diagonal-only, blind)`` over phase ``ip``'s entries, or None."""
+                correlation, discarded=None):
+    """``(full, diagonal-only, blind, functions, kept)`` over phase ``ip``'s
+    entries, or None.  ``functions`` and ``kept``, the pseudo-inverse's
+    covariance a kept row is read through, are ``None`` without a discarded
+    subspace (WP-2230; :func:`_sigmas`)."""
     if stderr_internal is None:
         return None
     paths = _phase_paths(ip, n_atoms)
+    rows = [table._paths[q] for q in paths]
+    functions = cov_kept = None
+    if discarded is not None and correlation is not None:
+        def functions(g):
+            return table.unmeasured_functions(
+                theta, stderr_internal, rows, g, correlation=correlation,
+                discarded=discarded)
+        cov_kept = table.physical_covariance(theta, stderr_internal, correlation,
+                                             paths, discarded=discarded)
     return (table.physical_covariance(theta, stderr_internal, correlation, paths),
             table.physical_covariance(theta, stderr_internal, None, paths),
-            table.unmeasured_rows(theta, stderr_internal,
-                                  [table._paths[q] for q in paths]))
+            table.unmeasured_rows(theta, stderr_internal, rows),
+            functions, cov_kept)
 
 
 def _torsion_row(ip: int, labels, item: _Torsion, codes, values, sigma):
@@ -636,8 +670,8 @@ def _torsion_row(ip: int, labels, item: _Torsion, codes, values, sigma):
         symmetry_4=codes[3])
 
 
-def geometry_table(model, table, theta: np.ndarray, structure, *,
-                   stderr_internal=None, correlation=None):
+def fit_geometry_table(model, table, theta: np.ndarray, structure, *,
+                       stderr_internal=None, correlation=None, discarded=None):
     """The converged model's distances, angles and torsions, or ``None``.
 
     ``None`` outside Rietveld mode, where the mandatory dummy atom of a Le Bail
@@ -653,28 +687,43 @@ def geometry_table(model, table, theta: np.ndarray, structure, *,
         return None
     return geometry_from_sites([cp.sites for cp in model.phases], table, theta,
                                structure, stderr_internal=stderr_internal,
-                               correlation=correlation)
+                               correlation=correlation, discarded=discarded)
 
 
 def geometry_from_sites(sites_of, table, theta: np.ndarray, structure, *,
-                        stderr_internal=None, correlation=None):
-    """:func:`geometry_table` over each phase's frozen orbit subsets.
+                        stderr_internal=None, correlation=None, discarded=None):
+    """:func:`fit_geometry_table` over each phase's frozen orbit subsets.
 
     ``sites_of[ip]`` is phase ``ip``'s :class:`~rietx.crystallography.
     structure_factor.PhaseSites`; a compiled model's when there is one, and
     ``compile_phase_sites`` of the phase where there is not
     (:meth:`~rietx.Refinement.geometry` with no live fit).
     """
+    def covariance(ip: int, n_atoms: int):
+        return _covariance(table, theta, ip, n_atoms, stderr_internal, correlation,
+                           discarded)
+
+    return _assemble(sites_of, table.decode(theta), structure.phases, table,
+                     covariance)
+
+
+def _assemble(sites_of, values: dict, phases, table, covariance, *,
+              capped: bool = True):
+    """The table over ``values`` (a decoded dict: cell and x/y/z per atom).
+
+    ``covariance(ip, n_atoms)`` is :func:`_covariance`'s answer for phase
+    ``ip``, or ``None``; ``table`` is read only where it is not ``None``.  ``capped`` False lifts
+    :data:`MAX_ASYM_ATOMS` (the explicit census call, which was asked for).
+    """
     from ..schemas.results import GeometryAngle, GeometryDistance, GeometryTable
 
-    values = table.decode(theta)
     notes: list[str] = []
     distances: list[GeometryDistance] = []
     angles: list[GeometryAngle] = []
     torsions: list = []
     for ip, sites in enumerate(sites_of):
-        phase = structure.phases[ip]
-        if sites.n_asym > MAX_ASYM_ATOMS:
+        phase = phases[ip]
+        if capped and sites.n_asym > MAX_ASYM_ATOMS:
             notes.append(f"{phase.name}: {sites.n_asym} asymmetric-unit atoms "
                          f"exceeds the {MAX_ASYM_ATOMS}-atom search limit; no "
                          "geometry listed for this phase")
@@ -682,7 +731,7 @@ def geometry_from_sites(sites_of, table, theta: np.ndarray, structure, *,
         labels, bonds, contacts, angle_rows, torsion_rows = _phase_items(
             phase, sites, values, ip, notes)
         n_atoms = len(phase.atoms)
-        cov = _covariance(table, theta, ip, n_atoms, stderr_internal, correlation)
+        cov = covariance(ip, n_atoms)
         pairs = ([(i, e, True) for i, e in bonds]
                  + [(i, e, False) for i, e in contacts])
         pair_items = [_bond_item(ip, i, e) for i, e, _ in pairs]
@@ -718,6 +767,203 @@ def geometry_from_sites(sites_of, table, theta: np.ndarray, structure, *,
 
 
 # ----------------------------------------------------------------------
+# the census without a fit (WP-1513)
+# ----------------------------------------------------------------------
+def geometry_table(structure, coordinates=None):
+    """The bonds, contacts, angles and torsions of a structure, with no fit.
+
+    The table a Rietveld fit closes with (:func:`fit_geometry_table`), built by the
+    same search and the same assembly, for any coordinates: a ``Structure`` or
+    a single ``Phase`` as stored, or with its fractional coordinates replaced
+    by ``coordinates`` — an (n_atoms, 3) array for a one-phase structure, or
+    one entry per phase, each such an array or ``None`` to keep that phase's
+    own.  Row *i* is ``Phase.atoms[i]``.  What an agent writing its own search
+    loop calls instead of its own contact code (WP-1513: the run whose code
+    shifted images before wrapping them was blind to every contact of an atom
+    above ½ for the whole run).
+
+    Every esd is ``None``, since no fit means no covariance, and ``None`` with
+    no phase, as for a result.  Each phase's orbit split is decided at the
+    coordinates given, so an atom moved off a special position gets its whole
+    orbit.  Only each species' element is read, for its covalent radius; no
+    scattering factor is looked up.
+
+    The limits are the table's, and each writes a note where it bounds the
+    answer: contacts are listed out to :data:`CONTACT_MAX_ANG` and capped at
+    :data:`MAX_CONTACTS_PER_ATOM` nearest per atom, torsions at
+    :data:`MAX_TORSIONS_PER_ATOM`.  A phase of more than
+    :data:`MAX_ASYM_ATOMS` asymmetric-unit atoms is searched all the same,
+    since this call is asked for (the fit-close table skips it).  The search is
+    a little under O(n²): on P 1 supercells it took 1-2 s for 220-250 atoms,
+    3.5-4 s for 384 and 6-8 s for 576 (Apple M4 under other load, 2026-12-11;
+    WP-1513 task 4), so a search loop calls it on a candidate, not per move.
+    Occupancy is read once, by the twin merge below; after it every site is
+    present, and each pair, at any distance, is a bond or a contact by the
+    covalent radii alone.
+
+    What a fit does to the model before it measures anything is done here too,
+    so the census equals :meth:`~rietx.Refinement.geometry` before a fit, row
+    for row (past :data:`MAX_ASYM_ATOMS` atoms the fit keeps its cap and the
+    census does not, as above).  A
+    space group that fixes an angle the cell disagrees with is refused, with
+    the parameter table's message
+    (:func:`~rietx.crystallography.symmetry.check_cell_angles`).  The cell
+    takes its setting's ties (b ← a and the rest, from
+    :func:`~rietx.crystallography.symmetry.cell_constraints`, the parameter
+    table's one authority), after the table's check that a tied length sits
+    within :data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL` of its
+    source (:func:`~rietx.crystallography.symmetry.check_cell_ties`).  A phase
+    that states its cell through ``parent_cell`` is refused when its stored cell
+    is not the one its parent's cell and strains give
+    (:func:`~rietx.params.vector.child_cell_block`).  A site within
+    :data:`~rietx.crystallography.symmetry.TWIN_COORD_TOL` of a special
+    position is moved onto it (:func:`~rietx.crystallography.twins.
+    merge_site_twins`), its message joining the notes, unless its occupancy
+    marks it as a split site: summed occupancy × (images before / images
+    after) at most 1.  Such a site stays as stored, the note gives both
+    readings, and its two halves are listed at whatever distance they sit,
+    as a bond when that is within the radii.  A half-occupied O 3·10⁻⁴ off a
+    mirror lists its own image 0.004 Å away as bonded; what to do there is
+    WP-1513 task 3's.  Without the merge, a fully occupied atom a few 10⁻⁴
+    off a special position would list its own images, a few thousandths of an
+    ångström away, as bonds.
+
+    Coordinates handed in are merged the same way, so a trial atom that close
+    to a special position is measured on it.
+    """
+    from ..crystallography.structure_factor import PhaseSites, phase_orbit_split
+    from ..crystallography.symmetry import (
+        cell_constraints,
+        check_cell_angles,
+        check_cell_ties,
+    )
+    from ..crystallography.twins import merge_site_twins
+    from ..schemas.structure import Phase, Structure
+
+    if not isinstance(structure, Structure | Phase):
+        hint = (" (a Refinement: pass its .structure)"
+                if hasattr(structure, "structure") else "")
+        raise TypeError(f"geometry_table takes a Structure or a Phase, not "
+                        f"{type(structure).__name__}{hint}")
+    phases = list(structure.phases) if isinstance(structure, Structure) else [structure]
+    if not phases:
+        return None
+    phases = [p if xyz is None else _placed(p, xyz)
+              for p, xyz in zip(phases, _coordinates_per_phase(coordinates, phases),
+                                strict=True)]
+    merged: list = []
+    phases = list(merge_site_twins(Structure(phases=phases),
+                                   diagnostics=merged).phases)
+    values: dict[str, float] = {}
+    for ip, phase in enumerate(phases):
+        cell = {k: float(getattr(phase.cell, k).value) for k in _CELL_NAMES}
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        check_cell_angles(sg, {k: cell[k] for k in ("alpha", "beta", "gamma")})
+        if phase.parent_cell is None:
+            check_cell_ties(sg, cell, prefix=f"phases.{ip}.cell")
+        else:
+            _check_child_cell(f"phases.{ip}", phase, sg)
+        ties = cell_constraints(sg).ties
+        for dependent, source in ties.items():
+            cell[dependent] = cell[source]
+        for k in _CELL_NAMES:
+            values[f"phases.{ip}.cell.{k}"] = cell[k]
+        for j, atom in enumerate(phase.atoms):
+            for c in _XYZ:
+                values[f"phases.{ip}.atoms.{j}.{c}"] = float(getattr(atom, c).value)
+    sites_of = [PhaseSites(ops=phase_orbit_split(p),
+                           species=[a.species for a in p.atoms]) for p in phases]
+    table = _assemble(sites_of, values, phases, None, lambda ip, n_atoms: None,
+                      capped=False)
+    if table is not None and merged:
+        table = table.model_copy(update={"notes": [d.message for d in merged]
+                                         + list(table.notes)})
+    return table
+
+
+def _check_child_cell(base: str, phase, sg) -> None:
+    """Refuse a ``parent_cell`` phase whose stored cell is not the one its
+    parent's cell and strains give, as the parameter table does at build.
+
+    The parent's own cell meets the table's two cell checks (angles and ties
+    under the parent's group), then the table's own readings of the transform
+    and of the drift (``parent_cell_basis``, ``child_cell_block``), so a
+    census equals :meth:`~rietx.Refinement.geometry` on a distortion child
+    before a fit, refusals included.  The child's group is never asked for
+    cell ties here, as in the table."""
+    from ..crystallography.symmetry import check_cell_angles, check_cell_ties
+    from ..params.vector import child_cell_block, parent_cell_basis
+
+    declared = phase.parent_cell
+    try:
+        parent_sg = resolve_group(declared.space_group)
+    except (RuntimeError, ValueError) as exc:
+        raise ValueError(
+            f"{base}.parent_cell.space_group {declared.space_group!r} is not "
+            f"a space group this package resolves ({exc})") from exc
+    stored = {k: float(getattr(declared.cell, k).value) for k in _CELL_NAMES}
+    check_cell_angles(parent_sg, {k: stored[k] for k in ("alpha", "beta", "gamma")})
+    check_cell_ties(parent_sg, stored, prefix=f"{base}.parent_cell.cell")
+    p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
+    strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
+    child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
+
+
+def _coordinates_per_phase(coordinates, phases) -> list:
+    """``coordinates`` as one (n_atoms, 3) array or ``None`` per phase."""
+    if coordinates is None:
+        return [None] * len(phases)
+    if isinstance(coordinates, str | bytes):
+        raise TypeError("coordinates are fractional numbers, not text")
+    try:
+        ndim = np.asarray(coordinates, dtype=object).ndim
+    except ValueError:            # a ragged nesting numpy will not hold
+        ndim = None
+    if ndim == 2:
+        if len(phases) != 1:
+            raise ValueError(f"one coordinate array was given for {len(phases)} "
+                             "phases; give one entry per phase, None to keep "
+                             "a phase's own")
+        per = [coordinates]
+    else:
+        per = list(coordinates)
+        if len(phases) == 1 and len(per) != 1:
+            raise ValueError(f"phase {phases[0].name!r}: give its coordinates as "
+                             f"({len(phases[0].atoms)}, 3) fractional numbers, "
+                             "one row per atom")
+        if len(per) != len(phases):
+            raise ValueError(f"{len(per)} coordinate entries for {len(phases)} "
+                             "phases; give one per phase, None to keep a "
+                             "phase's own")
+    out = []
+    for phase, xyz in zip(phases, per, strict=True):
+        if xyz is None:
+            out.append(None)
+            continue
+        try:
+            xyz = np.asarray(xyz, dtype=np.float64)
+        except ValueError:        # ragged rows
+            xyz = np.asarray(xyz, dtype=object)
+        if xyz.shape != (len(phase.atoms), 3):
+            raise ValueError(f"phase {phase.name!r}: coordinates have shape "
+                             f"{xyz.shape}, its {len(phase.atoms)} atoms need "
+                             f"({len(phase.atoms)}, 3)")
+        if not np.all(np.isfinite(xyz)):
+            raise ValueError(f"phase {phase.name!r}: a coordinate is not finite")
+        out.append(xyz)
+    return out
+
+
+def _placed(phase, xyz: np.ndarray):
+    """A copy of ``phase`` with its atoms at the fractional ``xyz``."""
+    atoms = [atom.model_copy(update={
+        c: getattr(atom, c).model_copy(update={"value": float(v)})
+        for c, v in zip(_XYZ, row, strict=True)})
+        for atom, row in zip(phase.atoms, xyz, strict=True)]
+    return phase.model_copy(update={"atoms": atoms})
+
+
+# ----------------------------------------------------------------------
 # the cell volume (WP-1933)
 # ----------------------------------------------------------------------
 def _volume_and_gradient(a, b, c, alpha, beta, gamma) -> tuple[float, np.ndarray]:
@@ -740,7 +986,7 @@ def _volume_and_gradient(a, b, c, alpha, beta, gamma) -> tuple[float, np.ndarray
 
 
 def cell_volumes(table, theta: np.ndarray, structure, *,
-                 stderr_internal=None, correlation=None):
+                 stderr_internal=None, correlation=None, discarded=None):
     """Each phase's cell volume, its esd through the cell covariance.
 
     σ²(V) = gᵀ·Cov·g with g = ∂V/∂(a, b, c, α, β, γ), the covariance built by
@@ -749,7 +995,9 @@ def cell_volumes(table, theta: np.ndarray, structure, *,
     is ``None`` on the terms :func:`_sigmas` states: no covariance, nothing
     refined, a cancelling variance, or a source that measured nothing.  Every
     mode, since the cell of a Le Bail or Pawley fit is refined as surely as a
-    Rietveld one's.
+    Rietveld one's.  A volume whose blind sources are only columns a discarded
+    direction touched keeps its esd when it is estimable (``discarded``,
+    WP-2230), with no diagonal-only one, as :func:`_sigmas` says.
     """
     from ..schemas.results import CellVolume
 
@@ -760,15 +1008,21 @@ def cell_volumes(table, theta: np.ndarray, structure, *,
         v, g = _volume_and_gradient(*(values[p] for p in paths))
         sig = sig_d = None
         if stderr_internal is not None:
-            full = table.physical_covariance(theta, stderr_internal, correlation, paths)
+            full = table.physical_covariance(theta, stderr_internal, correlation,
+                                             paths, discarded=discarded)
             diag = table.physical_covariance(theta, stderr_internal, None, paths)
-            blind = table.unmeasured_rows(theta, stderr_internal,
-                                          [table._paths[q] for q in paths])
+            rows = [table._paths[q] for q in paths]
+            blind = table.unmeasured_rows(theta, stderr_internal, rows)
             var = float(g @ full @ g)
             floor = VARIANCE_CANCELLATION_FLOOR * float(np.abs(g) @ np.abs(full) @ np.abs(g))
-            if not (np.abs(g[blind]) > 0.0).any() and var > max(floor, 0.0):
+            uses_blind = bool((np.abs(g[blind]) > 0.0).any())
+            kept = (uses_blind and discarded is not None
+                    and not table.unmeasured_functions(
+                        theta, stderr_internal, rows, g[None, :],
+                        correlation=correlation, discarded=discarded)[0])
+            if (kept or not uses_blind) and var > max(floor, 0.0):
                 sig = math.sqrt(var)
-                sig_d = math.sqrt(max(float(g @ diag @ g), 0.0))
+                sig_d = None if kept else math.sqrt(max(float(g @ diag @ g), 0.0))
         out.append(CellVolume(phase_index=ip, volume=v, stderr=sig,
                               stderr_diagonal=sig_d))
     return out
@@ -795,7 +1049,7 @@ def _parse_code(code: str, symops, what: str) -> tuple[np.ndarray, np.ndarray]:
 
 
 def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
-                  stderr_internal=None, correlation=None):
+                  stderr_internal=None, correlation=None, discarded=None):
     """The rows ``request`` names, as a :class:`GeometryTable`.
 
     Each atom is placed by its CIF code where one is given, and otherwise at
@@ -804,7 +1058,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
     second atom from its first, an angle's two arms from the vertex, a
     torsion's B, C and D each from the atom before it.  The first atom of a
     distance or a torsion and an angle's vertex sit where they are stored
-    unless coded.  esds are :func:`geometry_table`'s, through the same
+    unless coded.  esds are :func:`fit_geometry_table`'s, through the same
     partials and the same floor, so a requested row the table also lists
     carries the same numbers.  A torsion whose chain has a straight bond
     angle has none, and is named in ``notes`` rather than listed.
@@ -871,7 +1125,8 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         return p[1] @ x[p[0]] + p[2]
 
     n_atoms = len(phase.atoms)
-    cov = _covariance(table, theta, ip, n_atoms, stderr_internal, correlation)
+    cov = _covariance(table, theta, ip, n_atoms, stderr_internal, correlation,
+                      discarded)
     notes: list[str] = []
     zero = np.zeros(3)
 

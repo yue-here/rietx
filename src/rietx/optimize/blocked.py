@@ -1,10 +1,10 @@
 """The joint Jacobian kept in blocks, never assembled dense (WP-1325).
 
-A joint fit stacks N histograms' residuals over one free vector θ whose
+A joint fit stacks N patterns' residuals over one free vector θ whose
 columns are of two kinds (``MultiParameterTable._rebuild_columns``): the
-**shared** ones every histogram's rows reach, and each histogram's **own**,
-which no other histogram's rows reach.  So the stacked Jacobian is zero
-wherever one histogram's rows meet another histogram's own columns, and its
+**shared** ones every pattern's rows reach, and each pattern's **own**,
+which no other pattern's rows reach.  So the stacked Jacobian is zero
+wherever one pattern's rows meet another pattern's own columns, and its
 normal matrix is block-diagonal with a border: the "arrow" of bundle
 adjustment (Triggs, B., McLauchlan, P. F., Hartley, R. I. & Fitzgibbon, A. W.
 (2000). Bundle adjustment — a modern synthesis. *Vision Algorithms: Theory and
@@ -12,22 +12,22 @@ Practice*, LNCS **1883**, 298-372, §6.1).  Assembled dense, the Jacobian of a
 3 000-point library with 20 shared and ten own columns a pattern is 1.2 GB at
 70 patterns and 22 GB at 300, where its blocks are 50 MB and 216 MB.
 
-:class:`BlockJacobian` holds each histogram's weighted rows against its own
+:class:`BlockJacobian` holds each pattern's weighted rows against its own
 free columns only.  Its consumers read it three ways:
 
 * **the step** (:mod:`.lm`): A = JᵀJ and b = −Jᵀr scattered block by block
   into a dense n × n A, after which the driver is unchanged — BVLS up to
   :data:`.lm.BVLS_MAX_COLUMNS`, projected CG above, which holds the box.  That
   is the WP's route (i).  Its step solve was 4 % of a 300-pattern fit's wall
-  clock (1.7-1.9 s of 48 s), so route (ii), eliminating each histogram's own
+  clock (1.7-1.9 s of 48 s), so route (ii), eliminating each pattern's own
   block from the step, would buy nothing measurable;
 * **the covariance** (:func:`normal_factors`): the Schur complement of the
   equilibrated arrow, never a pseudo-inverse of the whole n × n matrix.  It
   comes back n × n all the same, since every reader of a joint covariance
-  indexes it by θ's columns, and the blocks between two histograms' own
+  indexes it by θ's columns, and the blocks between two patterns' own
   columns cost one product of rank n_border;
 * **everything else that read the final Jacobian** — the residual cosine,
-  the column norms, the per-histogram slices a joint result reads, the
+  the column norms, the per-pattern slices a joint result reads, the
   discarded-direction guard and the moment-angle test's refit — per block.
 
 So what the blocked path keeps dense is n × n, never rows × n: A, and the
@@ -42,11 +42,11 @@ path keeps its bits, and blocked above it; :func:`set_layout` forces either,
 the seam tests and benchmarks run each side through.
 
 **Where the blocked numbers differ from the dense ones.**  Every sum over rows
-is taken per histogram and then across histograms, where the dense product
+is taken per pattern and then across patterns, where the dense product
 sums all rows in BLAS's order, so A, b, the column norms and the residual
 cosine agree with the dense path to rounding, not to the bit.  The covariance
 is exact algebra too (the inverse of a nonsingular arrow *is* its Schur form),
-but its pseudo-inverse cut is applied per block — to each histogram's own
+but its pseudo-inverse cut is applied per block — to each pattern's own
 equilibrated block and to the Schur complement, at :data:`.statistics.PINV_RCOND`
 of the whole matrix's largest eigenvalue — rather than to the eigenvalues of
 the whole matrix, which the arrow never forms.  The two agree wherever no
@@ -135,13 +135,13 @@ def choose_layout(n_rows: int, n_cols: int, solver: str) -> str:
 
 
 class BlockJacobian:
-    """The stacked joint Jacobian as one block per histogram.
+    """The stacked joint Jacobian as one block per pattern.
 
-    ``blocks[h]`` is histogram ``h``'s weighted rows — its data rows, then its
+    ``blocks[h]`` is pattern ``h``'s weighted rows — its data rows, then its
     background-penalty rows — against its own free columns, in its table's
     free order; ``col_maps[h]`` sends those columns to θ's
     (``MultiParameterTable.col_map``).  The row space is the dense stacked
-    layout's: every histogram's data rows first, then every histogram's
+    layout's: every pattern's data rows first, then every pattern's
     penalty rows, so :meth:`toarray` is ``_multi_closures``' dense matrix
     entry for entry and a residual vector indexes both alike.
     """
@@ -185,7 +185,7 @@ class BlockJacobian:
         return out
 
     def residual_part(self, r: np.ndarray, h: int) -> np.ndarray:
-        """``r``'s rows for histogram ``h``, aligned with ``blocks[h]``."""
+        """``r``'s rows for pattern ``h``, aligned with ``blocks[h]``."""
         do, nd = int(self._data_off[h]), self.n_data[h]
         if not self.n_pen[h]:
             return r[do:do + nd]
@@ -193,7 +193,7 @@ class BlockJacobian:
         return np.concatenate([r[do:do + nd], r[po:po + self.n_pen[h]]])
 
     def block(self, h: int, *, data_only: bool = True) -> np.ndarray:
-        """Histogram ``h``'s rows against its own columns (``col_maps[h]``
+        """Pattern ``h``'s rows against its own columns (``col_maps[h]``
         order): the dense ``J[rows_h][:, col_map(h)]``, bit for bit."""
         b = self.blocks[h]
         return b[:self.n_data[h]] if data_only else b
@@ -261,9 +261,9 @@ class BlockJacobian:
         return BlockJacobian(blocks, self.col_maps, self.n_data, self.n_pen, self.n_cols)
 
     def matmul_chart(self, t: np.ndarray) -> "BlockJacobian":
-        """``J @ T`` for a square chart matrix that keeps each histogram's
+        """``J @ T`` for a square chart matrix that keeps each pattern's
         columns among themselves (a rigid body's rotation composed into its
-        anchor, ``rechart_outcome``).  A ``T`` mixing one histogram's columns
+        anchor, ``rechart_outcome``).  A ``T`` mixing one pattern's columns
         into another's has no block form, and is refused rather than cut."""
         t = np.asarray(t, dtype=np.float64)
         blocks = []
@@ -271,7 +271,7 @@ class BlockJacobian:
             outside = np.ones(self.n_cols, dtype=bool)
             outside[cm] = False
             if np.any(t[np.ix_(cm, outside)]):
-                raise ValueError("a chart matrix moving one histogram's columns into "
+                raise ValueError("a chart matrix moving one pattern's columns into "
                                  "another's has no block form")
             blocks.append(b @ t[np.ix_(cm, cm)])
         return BlockJacobian(blocks, self.col_maps, self.n_data, self.n_pen, self.n_cols)
@@ -290,7 +290,7 @@ class BlockJacobian:
 def column_rescale(bj: BlockJacobian) -> np.ndarray | None:
     """:func:`.statistics.column_rescale` on blocks: the same factors from
     the same per-column largest |entry|, which the zero rows of other
-    histograms cannot change."""
+    patterns cannot change."""
     if bj.shape[0] == 0:
         return None
     m = bj.column_max_abs()
@@ -444,6 +444,21 @@ class _Schur:
     :func:`.statistics._psd_pinv`'s: an eigenvalue at or under ``cut`` is
     discarded, a kept one inverted by its magnitude.  The discarded
     directions are kept for :func:`discarded_directions`.
+
+    **Once a direction is discarded, that form is a generalised inverse G of
+    E, not its pseudo-inverse, and it is projected to one** (WP-2028).  A
+    direction S discards is z = [u; −Y₀u; −Y₁u; …], u the border part, and G
+    gives it to the border alone: the own blocks' E_pp⁺ answer as if the
+    border were held, so a border column on the direction reads the rounding
+    left in S.  On a joint fit freeing a shared W beside each pattern's
+    ``gauss_size`` and ``gauss_strain``, which W + size/cos²θ + strain·tan²θ
+    makes exactly flat, W came back at 2.7e-17 where the dense pseudo-inverse
+    gave 3.9e-7, and its rounding ρ with the zero shift fired a
+    ``FLAT_DIRECTION``.  Since E·G·E = E, the pseudo-inverse is E⁺ = P·G·P,
+    P the projector off the discarded directions (E⁺E = EE⁺ = P for a
+    symmetric E), which is the dense path's answer.  ``Q`` is an
+    orthonormal basis of those directions, ``None`` when nothing was
+    discarded, so a fit that cuts nothing keeps its bits.
     """
 
     def __init__(self, arrow: _Arrow, cut: float):
@@ -462,12 +477,53 @@ class _Schur:
             s -= e_bp @ y
         s = 0.5 * (s + s.T)
         self.s_inv, self.s_gone = _cut_pinv(s, cut)
+        nb = len(arrow.b_idx)
+        self._w = np.vstack([np.eye(nb), *[-y for y in self.y]])
+        self.q = self._discarded_basis()
+
+    def _discarded_basis(self) -> np.ndarray | None:
+        """An orthonormal basis of every discarded direction, in
+        :meth:`_Arrow.order`, or ``None`` when there is none."""
+        n_gone = int(self.s_gone.shape[1]) + sum(int(g.shape[1]) for g in self.pp_gone)
+        if n_gone == 0:
+            return None
+        m = len(self.arrow.order())
+        nb = len(self.arrow.b_idx)
+        z = np.zeros((m, n_gone), dtype=np.float64)
+        k = int(self.s_gone.shape[1])
+        if k:
+            z[:, :k] = self.w() @ self.s_gone          # [u; −Y_h u]
+        at = nb
+        for gone in self.pp_gone:
+            p = gone.shape[0]
+            g = int(gone.shape[1])
+            z[at:at + p, k:k + g] = gone
+            k += g
+            at += p
+        q, _ = np.linalg.qr(z)
+        return q
+
+    def _g_times(self, v: np.ndarray) -> np.ndarray:
+        """G·v for the Schur-form generalised inverse G, without forming it."""
+        nb = len(self.arrow.b_idx)
+        wt = v[:nb].copy()
+        at = nb
+        for y in self.y:
+            p = y.shape[0]
+            wt -= y.T @ v[at:at + p]
+            at += p
+        out = self.w() @ (self.s_inv @ wt)
+        at = nb
+        for inv in self.pp_inv:
+            p = inv.shape[0]
+            out[at:at + p] += inv @ v[at:at + p]
+            at += p
+        return out
 
     def w(self) -> np.ndarray:
         """W = [I; −Y₀; −Y₁; …], so that the inverse is W·S⁺·Wᵀ plus the own
         blocks' E_pp⁺ on the diagonal, in :meth:`_Arrow.order`."""
-        nb = len(self.arrow.b_idx)
-        return np.vstack([np.eye(nb), *[-y for y in self.y]])
+        return self._w
 
     def inverse(self) -> np.ndarray:
         """The full pseudo-inverse over the live columns, in
@@ -479,6 +535,10 @@ class _Schur:
             m = inv.shape[0]
             k[at:at + m, at:at + m] += inv
             at += m
+        if self.q is not None:
+            q = self.q
+            kq = k @ q
+            k = k - q @ kq.T - kq @ q.T + q @ (q.T @ kq) @ q.T
         return 0.5 * (k + k.T)
 
     def inverse_diagonal(self) -> np.ndarray:
@@ -490,6 +550,11 @@ class _Schur:
             m = inv.shape[0]
             diag[at:at + m] += np.diag(inv)
             at += m
+        if self.q is not None:
+            q = self.q
+            gq = self._g_times(q)
+            diag = (diag - 2.0 * np.einsum("ij,ij->i", q, gq)
+                    + np.einsum("ij,jk,ik->i", q, q.T @ gq, q))
         return diag
 
 
@@ -538,7 +603,7 @@ def normal_factors(bj: BlockJacobian, resid: np.ndarray, n_free: int, *,
     return k, inv_d, chi2_red
 
 
-def discarded_directions(bj: BlockJacobian) -> tuple[int, np.ndarray]:
+def discarded_directions(bj: BlockJacobian, *, basis: bool = False):
     """:func:`.statistics.discarded_directions` for a :class:`BlockJacobian`.
 
     The directions are the ones the blocked covariance discards: an own
@@ -546,9 +611,11 @@ def discarded_directions(bj: BlockJacobian) -> tuple[int, np.ndarray]:
     the Schur complement's, which reach the border directly and each own
     block's columns through −Y_h.  Touched is the dense test, read on that
     inverse: column i is touched when Σ_gone wᵢ²/cut is at least the variance
-    the blocked solve reports for it.
+    the blocked solve reports for it.  ``basis=True`` adds the dense
+    function's third element, built from the orthonormal ``Q`` in θ's order.
     """
-    none = (0, np.zeros(0, dtype=np.intp))
+    none = ((0, np.zeros(0, dtype=np.intp), np.zeros((bj.n_cols, 0)))
+            if basis else (0, np.zeros(0, dtype=np.intp)))
     sch = _schur(bj)
     arrow = sch.arrow
     if int(arrow.live.sum()) < 2 or sch.cut <= 0.0:
@@ -557,15 +624,19 @@ def discarded_directions(bj: BlockJacobian) -> tuple[int, np.ndarray]:
     if n_gone < 1:
         return none
     kept = sch.inverse_diagonal()
-    nb = len(arrow.b_idx)
-    lost_parts = [(sch.s_gone ** 2).sum(axis=1)]
-    for y, gone in zip(sch.y, sch.pp_gone, strict=True):
-        through = (-y @ sch.s_gone) if nb else np.zeros((y.shape[0], 0))
-        lost_parts.append((through ** 2).sum(axis=1) + (gone ** 2).sum(axis=1))
-    lost = np.concatenate(lost_parts) / sch.cut
+    # the projector's diagonal, as the dense test sums its discarded
+    # eigenvectors: an orthonormal basis, never the unnormalised [u; −Y_h u]
+    lost = (sch.q ** 2).sum(axis=1) / sch.cut
     order = arrow.order()
     touched = np.sort(order[lost >= kept])
-    return (n_gone, touched) if len(touched) >= 1 else none
+    if len(touched) < 1:
+        return none
+    if not basis:
+        return n_gone, touched
+    to_eq = arrow.inv_d_eq if arrow.s is None else arrow.inv_d_eq * arrow.s
+    q = np.zeros((bj.n_cols, sch.q.shape[1]), dtype=np.float64)
+    q[order] = sch.q
+    return n_gone, touched, to_eq[:, None] * q / np.sqrt(sch.cut)
 
 
 def refitted_increase(bj: BlockJacobian, angles: list[int], r_stop: np.ndarray,

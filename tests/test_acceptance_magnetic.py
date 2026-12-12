@@ -38,6 +38,7 @@ import pytest
 
 import rietx as rx
 from rietx.schemas.common import Parameter
+from rietx.schemas.plan import SHIFT_OVER_ESD_TOL
 
 pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("magnetic-cr2wo6")]
 
@@ -134,7 +135,7 @@ def draw(result, stem: str, low_angle: tuple[float, float]) -> None:
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)
     plot_result(result, path=str(out / f"{stem}.png"))
-    plot_result(result, path=str(out / f"{stem}_low.png"), two_theta_range=low_angle)
+    plot_result(result, path=str(out / f"{stem}_low.png"), two_theta_limits=low_angle)
 
 
 @pytest.fixture(scope="module")
@@ -194,10 +195,24 @@ def test_the_4k_moment_does_not_depend_on_its_in_plane_seed(cr2wo6):
 
     The re-run's "four in-plane seeds agree", two of them here: a moment
     that went wherever it was put would be a statement about the seed.
+
+    One minimum is read at the stop's own precision.  Each fit stops once
+    every free parameter's shift is under ``SHIFT_OVER_ESD_TOL`` (t) of its
+    esd (WP-2317 R6), and a parameter t esd from the minimum leaves χ² about
+    t² above it, so two stops of P parameters agree in χ² to about P·t².
+    That estimate is exact for uncorrelated parameters.  The bar it gives is
+    0.22 here.  Six starts, the seed nudged at rounding level, measured at
+    most 0.029, and the 1e-9 stop 8e-7 *(Chosen: WP-2317, 2026-11-29 — the
+    χ² a 0.1-esd stop leaves)*.  The bar before was Rwp to 1e-6 relative.
+    Linux's rounding missed it by 3.3× (nightly of 2026-11-29), and a seed
+    nudged by 1e-14 reproduced that on macOS, the moduli 0.005 esd apart.
     """
     (res_a, (row_a,)), (res_b, (row_b,)) = (cr2wo6["ordered"]["a"],
                                            cr2wo6["ordered"]["b"])
-    assert res_a.statistics.rwp == pytest.approx(res_b.statistics.rwp, rel=1e-6)
+    stats_a, stats_b = res_a.statistics, res_b.statistics
+    dof = stats_a.n_points - stats_a.n_free_parameters
+    assert abs(stats_a.chi2 - stats_b.chi2) * dof < (
+        stats_a.n_free_parameters * SHIFT_OVER_ESD_TOL ** 2), (stats_a.chi2, stats_b.chi2)
     assert abs(row_a.magnitude - row_b.magnitude) < 0.1 * row_a.magnitude_esd
     assert abs(abs(row_a.crystalaxis[0]) - abs(row_b.crystalaxis[0])) < (
         0.1 * row_a.magnitude_esd)

@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: ⬜
+Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; the eval round waits on Yue's spend, then the cuts by kind
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -106,6 +106,15 @@ and goes through the harness.
 
 ### Inherited
 
+- **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
+  supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't
+  we just put the directions in the skill without loads of unused supporting evidence (this is
+  also a general point—can we trim the skill more)?" WP-2062 applied it to the sections it
+  touched (SKILL.md §2, judging.md §2, series.md's Pawley chain row). The rest of the skill is
+  this WP's. The ruling reads against root CLAUDE.md's rule that a reference written from runs
+  tags every row `(Measured: …)`: a trimmed row may keep a short source tag in place of its
+  numbers. Settling how the two fit is the first act here.
+
 - **From WP-2003 (2026-11-02, fifth session, PR #1310): three more series verdicts gone from
   the default, their skill lines renamed and owed a read.** `SEQUENTIAL_RWP_OUTLIER` and the
   default Rwp fence are gone (batch C1): `reseed_factor` is the caller's (`None`), and the ratio
@@ -145,6 +154,36 @@ and goes through the harness.
   than a row measured on rietx's own data. The issue's open question 1 (make
   the card a recorded `Instrument` provenance field that `summary()` checks)
   is a stored-format change and the maintainer's call.
+- 2026-11-16, from the issue triage (issue #1569): the judging rule "Under a
+  broad hump, hold SNIP" (`references/judging.md:75`, routed from `SKILL.md:87`
+  and from the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row,
+  `references/abstention.md:32`) rests on one synthetic fixture judged on
+  background/truth at the hump (WP-1542), a row measured on rietx's own data.
+  The issue ran the recipe (`w` = 3 FWHM in points, 4-term Chebyshev
+  correction, FCJ) on a synthetic LaB₆ with a broad hump: it passes the rule's
+  own check (0.983 at the hump) and puts La Biso at 0.475(16) against a truth
+  of 0.355, 7.3σ high, where co-refined Chebyshev and P-spline arms read
+  0.369-0.379. On SRM 1976a and FAP every Biso rises under the held curve too.
+  The issue's mechanism: at 3 FWHM the SNIP curve rises under each line's
+  tails, and Biso grows to remove the tail intensity the model lost.
+  `BACKGROUND_ABSORPTION` cannot see it, since the screen sees only the freed
+  background correction, never what the held SNIP curve absorbed. Checked
+  against the tree at bc77a934e with the issue's own harness, synthetic arm
+  only: La Biso 0.4749(163) held against 0.3789(158) co-refined,
+  `worst_absorption` 0.0111; the real patterns were not re-run, and a larger
+  `w` was not tried against Biso. The issue proposed three changes: the rule's
+  evidence names a structural check (Biso against truth) beside
+  background/truth, and says meanwhile that the held SNIP biases Biso up at 3
+  FWHM; the abstention row stops naming the held SNIP as the fallback; one
+  docstring sentence that `worst_absorption` does not see a held curve.
+  **Ruled by Yue, 2026-11-16 (decisions walk, decision 1):** withdraw the
+  "under a broad hump, hold SNIP" recipe everywhere now (`judging.md:75`,
+  `SKILL.md:87`, the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row of
+  `abstention.md`); the recipe becomes a co-refined background; add the
+  docstring sentence that the absorption screen cannot see a held curve. The
+  three changes are therefore ruled; PR #1630 (merged 2026-11-17) carries
+  them out. WP-2017's row Q (the held SNIP not re-measured on PbSO₄ and #726)
+  stays the measurement twin.
 
 ## Non-goals
 
@@ -162,7 +201,7 @@ and goes through the harness.
       against no skill with the manual installed, counting manual reads, calls to a
       correct answer and outcomes per task shape; the spend approved per session. Its
       table is the evidence every cut below is judged on.
-- [ ] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
+- [x] Inventory: every row of `SKILL.md` and the 19 references sorted into the four kinds,
       with, for (b), the source; for (c), the table row it rests on and the audit's
       ruling; for (d), the number the package states. Word count per file and per kind.
 - [ ] Kind (c) cut, and where the package should act on it, entered in the audit table
@@ -179,9 +218,9 @@ and goes through the harness.
       session believes agents still need, whatever their kind), and the structure
       question with the token count per call under each shape; run what is approved;
       land each cut with the pointer or package-side route its round showed it needs.
-- [ ] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
+- [x] Root CLAUDE.md § Invariants names the source test in one clause, since DESIGN.md
       § Rules, 4 places the mechanisms that enforce its tests there.
-- [ ] The body re-measured against its 5 000-token budget and the caps in
+- [x] The body re-measured against its 5 000-token budget and the caps in
       `tests/skill_caps.py` re-landed at the new sizes with their diary lines, so growth
       back toward today's size fails; `rietx skill --install . --copy` and the copies' test.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -206,13 +245,169 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
-- **2026-10-18** — created, from the milestone's opening session. The acceptance row the
-  first plan had here, "the skill's reference total falls", was dropped on the second
-  review: a demoted verdict's meaning has to be interpreted somewhere, usually the skill,
-  so the total may not fall and the right bar is the tag. The fourth review reversed
-  that on the maintainer's statement of the skill's role (DESIGN.md § Rules, 3): the
-  interpretation is the caller's, the skill carries vocabulary and sourced traps, and the
-  total falls. The title changed from "read against the audit table" to match.
+- **2026-12-11** — Every hand-written row of the skill now has a kind, and a test stops the
+  unsourced rules from growing back. Of 42 651 words in 708 rows, 59 % are vocabulary, 16 %
+  are rules that rest on rietx's own runs or name no source, and 18 % restate a verdict the
+  package already prints. The new test counts, per file, the rows that state a rule or a
+  threshold without naming a source outside rietx, and fails when a count changes. Each
+  reference file also has its own size budget, so no file can grow back toward its size
+  before the cuts. Nothing was cut, and no agent has yet run on the shorter skill.
+  Written by a ghostshift runner.
+  *Done*: task 2, `docs/wp/2008-inventory/` (the splitter `rows.py`, one line per row in
+  `inventory.tsv`, the counts in `inventory.md`). Four Sonnet agents sorted the rows from
+  their text, and a sample of 14 read by the session moved none. Kind (d) is mostly the code
+  tables (3 087 of `abstention.md`'s 4 180 words). Kind (c) is mostly `watching.md` and
+  `diagnostics-indexing.md`. The source test of task 4 is in `test_skill.py`:
+  `UNSOURCED_CLAIMS` holds 188 rows over 18 files, and a cut lowers its file's number.
+  Task 7: root CLAUDE.md names it beside the audit table, paid for by two cuts in the skill
+  bullet. Task 8: `skill_caps.REFERENCE_BUDGETS` holds each reference to its size today plus
+  600 B (one row). The body is 16 693 B against its 17 000 B budget.
+  *Not done*: task 4's other half. The review counted 31 of the 55 kind (b) rows naming no
+  source in their text, so they need a source written in or a cut. Task 3's cuts wait on the
+  round below.
+  *Review*: `/code-review high --fix` found eight things and six are fixed. The count is held
+  equal, plain `(Measured: …)` tags are read past, a journal-style citation counts as a
+  source, and the inventory counted each line break as a word (43 840 became 42 651).
+  Declined: re-sorting the 31 kind (b) rows, which `inventory.md` now records, and the lint
+  of `rows.py`, which sits outside CI's lint paths like the other WP scripts.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone and adds no heuristic.
+  *Gotcha*: `UNSOURCED_CLAIMS` is held equal, like `UNAUDITED_BASELINE`, so two open PRs
+  that each cut rows from one file collide on its number.
+  *Measured* (macOS arm64, `[dev]`, main merged in at 61b4ea0a1): the fast selection, 17 685 passed, 501 skipped, 31 xfailed in 10 min. The branch adds four tests, 0.04 s together. No baseline ran on main, so CI shows the +4.
+  *Question for Yue*, the round of task 1:
+  1. *The decision.* Which round of agents, if any, to buy to check the cuts of 12-09 and
+     12-10. It comes to you because it spends money.
+  2. *Why it matters.* The two cuts took about 17 600 words out of the skill. Two fresh
+     reviewers read old and new text and found nothing to fix, but no agent has run on it.
+     The harness (`tests/eval_skill`) runs agents on three fixed tasks: fit a fluorapatite
+     pattern and quote the cell, reproduce a GSAS-II refinement of it, and judge a finished
+     fit. Round G (2026-10-07) passed every task 3 of 3. A cut that removed something
+     agents need would show as a lower score. None of the three tasks touches series,
+     batch or neutron work, where much of the cut fell. Moderate.
+  3. *Aim.* The cuts save every agent's tokens. This checks that they cost no correctness.
+  4. *Options.* (a) The current skill, one arm, three runs a task, on Sonnet and Haiku:
+     about $4.70 and 35 minutes, priced from Round G ($2.92 and $1.82). It shows whether
+     the three tasks still pass. (b) (a) plus a no-skill arm on Sonnet: about $7.70 and 33
+     minutes more, priced from Round C. That arm leaks, because the wheel ships the skill
+     and Sonnet found it in 4 of 9 runs, so it does not measure "no skill". (c) Task 1 as
+     written, no skill and the manual installed. The harness needs an arm that hides the
+     wheel's copy first, so it is a WP of its own and not priced. (d) Nothing: the cuts
+     stand on the two reviews. Dropped: more models, which cost more on the same three tasks.
+  5. *Practice.* `tests/eval_skill/PROTOCOL.md` § Price: a costed menu, and what is picked
+     runs.
+  6. *Recommendation.* (a), a lean. The crux is whether a gross loss on the core tasks is
+     plausible. Every direction stayed and two reviews found no loss, so the cheap check
+     suffices, and (b)'s extra arm is one the decision rule never reads. If you want the
+     manual question answered, (c) comes first.
+  *Next*: your answer above. Then task 3 by kind, starting with the kind (d) code-table rows
+  of `abstention.md`, which the round's answer decides. `diagnostics.md`'s trim waits on
+  your yes, and `magnetic.md` is Mike's.
+  PR: #2185.
+
+- **2026-12-10** — the skill now tells an agent to stop when the fit answers the experiment's
+  question, and a person without neutron data no longer reads neutron advice.
+  Yue: "the key stopping rule here is once the fit is good enough to answer the question the
+  experiment was designed to ask", and "Neutron data should primarily be directed to a subskill
+  because a large number of people will not use any Neutron data."
+  *Done*: the rule opens §4b, whose table gives each kind of answer its test, and §10 repeats it.
+  The three stop conditions stay as a structure's checks, because `ref.summary` prints their
+  numbers. `references/neutron.md` (§7l) is new. It takes 8.26, the neutron half of 8.30, the
+  magnetic row of §4b and the rows of four codes. `tof.md` and `magnetic.md` keep their text.
+  *Not moved*: a clause about neutrons inside a row for a general code, the `NeutronSource` entry
+  in the generated `api.md`, and the project readers' rows, which load only for those files.
+  *Then*, the rows left for a ruling below. Yue: "I'd like the cut plus series refinement stuff to
+  be moved to the subskill. The idea is that the core refinement concepts are in the main skill, and
+  then any advanced stuff, the agent can look at the additional files." Twelve rows leave
+  `batch.md`, eight of them kept as one line each under *Comparing fits fairly*. Nine leave
+  `batch-operating.md`: timings, file handling and error handling. Two sections of `series.md` keep
+  their direction and lose the campaign's counts. The trajectory row of §4b and the
+  `series.direction_gaps` row of `abstention.md` move to `series.md`, and rule 3 (anisotropic
+  strain) to surprises 8.6.
+  *Clean review*, asked for by Yue: a fresh Opus agent read both versions in full and called the cut
+  safe to merge, with nothing it must fix. It ran no fit. Eight one-line fixes are applied. Four
+  came from the cut: no route to the stage reports, "Anisotropic" lost from 8.7, a tray of
+  specimens still sent to a chain, and a negative Biso blamed on the background alone. Four were
+  older: the QPA row says an esd is not accuracy, 9c.14 and `SPECIES_FALLBACK_NEUTRAL` disagreed
+  with the source, and a citation pointed at nothing.
+  *Second cut*, on Yue's "cut the 3,200 words": the reviewer's list, about 3 200 words out of five
+  files. The rows of the two batch files keep their rule and one number. The action table of
+  `numbers.md` becomes three lists of names, since each action carries its `rationale`,
+  `parameter_paths` and `execution`. The code table of `series.md` stops repeating the bullets above
+  it. `judging.md` loses how `profile_fraction` builds its grid. The second 9c.34, in
+  `batch-operating.md`, is now 9c.36. A second fresh reviewer read both versions and found nothing
+  it must fix. Its seven wording fixes are applied. Left: `diagnostics.md` and `magnetic.md`, about 5 300 words
+  each; the second is Mike's to rule on.
+  *Next*: the registered round (task 1), which decides whether the cuts stand, then the inventory.
+
+- **2026-12-09** — an agent using rietx is now told first to ask whether a parameter means
+  something physically, where it was told to rely on a statistical test. The skill it reads is
+  about 11 000 words shorter. What went is mostly evidence, and the advice stays. Nobody has yet
+  checked that agents do as well on the shorter text.
+  This is a second slice, asked for by Yue: "the agent should most importantly consider
+  whether the parameters are physically meaningful", and "I'm more interested in removing stuff
+  than adding it As the idea is that as agentic reasoning becomes stronger, we won't have to hold
+  its hand as much."
+  *Done*: an Opus review of the whole skill, then its sure cuts. §2 of the body opens with the
+  physical question, in place of the `ref.suggest` sentence, the t-ratio and ΔBIC test and rules
+  1-2. The eight evidence-heavy references lose about 11 000 words: campaign counts, timings, fixed
+  defects and advice to package authors. Their directions stay. `history.md`'s example loop chose
+  the branch with the lowest Rwp, against rule 15; it now says to choose on physical values. ΔBIC's
+  sign was the reverse of the package's in `series.md` and `batch.md`.
+  *Not done*: the eval round this WP puts before any cut. No agent has run on the trimmed text.
+  *Left for a ruling* (given 2026-12-10, entry above): about 3 800 words of contributed rows in the two batch files, `series.md`
+  and others, whose evidence is a private screening campaign. Rule 3 cuts a rule whose only
+  evidence is rietx's own test data, and does not say whether it reaches these.
+  *Settled by Claude* under the same message: rule 13 still adopts a swap's clear winner, now
+  "unless its value is unphysical".
+  *Review*: `/code-review` found five things, all fixed: 8.11 had lost its limit to a laboratory
+  tube, and four citations or headings were stale. One is an audit row's evidence text, whose
+  citation alone moved (judging.md to abstention.md).
+  *Generality* (the `generality-review` judge, verdicts and reasons; it read the text and ran
+  nothing):
+  1. §2's opening holds, its last sentence weak: an implausible value may be unmeasured or
+     degenerate. *Answer*: reworded to "usually", with "or that the data do not measure it".
+  2. "Adding a parameter" holds. Stop condition 24 weak: it covered every held parameter, so §10's
+     own example never stopped. *Answer*: back to "the next parameter group", guard included.
+  3. Rule 13 holds. *Answer*: `history.md` carries the same exception.
+  4. The sentence above `predict_then_verify` holds. The loop's last line weak: it gave no choice
+     between two physical branches. *Answer*: drop the unphysical ones, then `compare_freed`.
+  5. The condensed entries weak: seven claimed more than their originals (surprises 8.19, 8.23,
+     8.26; judging step 12 and the short range; series chaining and widths), with three smaller
+     losses (8.12, 8.25, the cold refits). *Answer*: each limit is restored.
+  6. Deleting rules 1 and 2 holds: every preset that frees the instrument widths runs `profile_w`
+     first, and the intensity corrections follow Biso. A hand-written plan loses the advice.
+  *Measured* (macOS arm64, `[dev]`): 348 passed and 1 skipped over the skill, record, audit-table
+  and manual-API tests. No fast or full suite ran locally, since no code path moved, so CI is the
+  fast suite. Two cases go with the deleted ΔBIC claim, which two tests were parametrised over.
+  *Next*: Yue's ruling on the contributed rows, then the registered round (task 1), which decides
+  whether the cuts stand, then the inventory.
+
+- **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
+  into the code's own prose, and this entry records both. The package now says in its
+  docstrings, its manual and the `BACKGROUND_ABSORPTION` suggestion that a measured blank is
+  what is held and that an estimate is co-refined. Holding an estimated curve stays possible,
+  and it is not recommended. Written by a ghostshift runner in the close-only PR #2061.
+  - *Done.* PR #1657 (Michael's) merged on 2026-11-28 as `4971a227d`: SNIP stays available,
+    and the docstrings, the manual and the diagnostic's remedy name a measured blank. Its
+    follow-up PR #1925 merged on 2026-12-06: two comments (`rietx/__init__.py`,
+    `background/select.py`) say the same, and the test reads the suggestion off the
+    `Diagnostic` a fit builds. Neither changes behaviour. This PR brings the root
+    `CLAUDE.md` Weights bullet in line, at the same length: a background is never
+    subtracted, a measured blank is held and an estimate is co-refined.
+  - *Next.* Unchanged from the 2026-11-19 entry. The tasks wait on 2003 (🔄) and 2004 (⬜).
+
+- **2026-11-19 (repair)** — A repair by a ghostshift runner, in the close-only PR #1719.
+  The session-start scan flagged this WP because commit `3f5d58d23` (2026-11-17 02:07Z)
+  postdates the newest entry, dated 2026-11-16. That commit only added the PR line to
+  the 2026-11-16 entry, and #1630 merged on 2026-11-17 as `de95ea24e`, so no entry
+  was missing and none is reconstructed. The repair changed three things. The Status
+  reads 🔄, since the held-SNIP slice landed while the header still read ⬜. The
+  2026-11-16 entry now sits above the 2026-10-18 one, newest first. And this entry
+  is dated today, so the scan stops flagging. The WP is not closed: all ten tasks are
+  open, the baseline `eval_skill` round included, and the Priority line stands.
+  Next: unchanged. 2002 has closed and 2003 (🔄) and 2004 (⬜) have not, so the
+  Priority line's lift has not fired and the baseline round still waits on them.
+
 - **2026-11-16** — Ruled by Yue 2026-11-16: withdraw the held-SNIP hump recipe now (option
   (b) of the decisions walk); the Le Bail hump guidance falls back to a co-refined
   background. Done on branch `wp2008-withdraw-held-snip`: `judging.md` § rules 4-5, SKILL.md
@@ -220,3 +415,11 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   #1569's measurement; `optimize.statistics.background_absorption`'s docstring says the
   screen cannot see a held curve. This WP's tasks are otherwise unchanged.
   PR: #1630.
+
+- **2026-10-18** — created, from the milestone's opening session. The acceptance row the
+  first plan had here, "the skill's reference total falls", was dropped on the second
+  review: a demoted verdict's meaning has to be interpreted somewhere, usually the skill,
+  so the total may not fall and the right bar is the tag. The fourth review reversed
+  that on the maintainer's statement of the skill's role (DESIGN.md § Rules, 3): the
+  interpretation is the caller's, the skill carries vocabulary and sourced traps, and the
+  total falls. The title changed from "read against the audit table" to match.

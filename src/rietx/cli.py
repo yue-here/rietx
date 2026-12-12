@@ -2,7 +2,7 @@
 
 Deliberately tiny: the package is API-first, and the CLI exists for the few
 things that are genuinely terminal-shaped — watching a running refinement,
-summarising an event log after the fact, rendering a result file, launching the settings-comparison UI, and asking "what
+summarising an event log or a batch's runs after the fact, rendering a result file, launching the settings-comparison UI, and asking "what
 is the cell of this pattern I just collected?".
 
 ``rietx index`` prints the **candidate list**, never one cell, and carries the
@@ -58,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
               "                                    list and watch the runs under a directory\n"
               "  events <events.jsonl | run dir> [--json]\n"
               "                                    summarise an event log, run by run\n"
+              "  runs [dir] [--label NAME] [--json]\n"
+              "                                    summarise the runs under a directory,\n"
+              "                                    job by job\n"
               "  html <result.json> <out.html>     render a saved RefinementResult to HTML\n"
               "  index <pattern> --wavelength A [...]\n"
               "                                    determine the unit cell of an unknown\n"
@@ -91,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         return compare_main(rest)
     if command == "events":
         return _events(rest)
+    if command == "runs":
+        return _runs(rest)
     if command == "html":
         if len(rest) != 2:
             print("usage: rietx html <result.json> <out.html>", file=sys.stderr)
@@ -138,6 +143,49 @@ def _events(argv: list[str]) -> int:
     except FileNotFoundError as exc:
         print(f"rietx events: {exc}", file=sys.stderr)
         return 2
+    print(summary.model_dump_json(indent=1) if args.json else summary)
+    return 0
+
+
+def _runs(argv: list[str]) -> int:
+    """``rietx runs`` — the run directories under a root, job by job (WP-1464).
+
+    ``events`` reads one log; this reads the many directories a batch leaves,
+    because a person checks an overnight screen from the shell.  Thin over
+    :func:`rietx.runs.job_summary`; ``--json`` is that function's answer,
+    serialised, as ``events --json`` is.
+    """
+    import argparse
+
+    p = argparse.ArgumentParser(
+        prog="rietx runs",
+        description="Summarise the recorded runs under a directory, one block "
+                    "per label: runs counted by state, the wall clock from "
+                    "first start to last end, the slowest run against the "
+                    "median, failed runs timed too, and how long the runs "
+                    "still going have gone so far.")
+    p.add_argument("directory", nargs="?", default=None,
+                   help="directory to scan (default: the working directory, "
+                        "as rietx watch)")
+    p.add_argument("--label", default=None, metavar="NAME",
+                   help="only the runs whose label= matches NAME, a glob "
+                        "('screen-1/*'), summarised as one job")
+    p.add_argument("--json", action="store_true",
+                   help="print the summary as JSON instead of text")
+    try:
+        args = p.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+
+    from pathlib import Path
+
+    from .runs import job_summary
+
+    if args.directory is not None and not Path(args.directory).is_dir():
+        print(f"rietx runs: {args.directory} is not a directory",
+              file=sys.stderr)
+        return 2
+    summary = job_summary(args.directory, label=args.label)
     print(summary.model_dump_json(indent=1) if args.json else summary)
     return 0
 
@@ -250,6 +298,10 @@ def _index(argv: list[str]) -> int:
     p.add_argument("pattern", help="pattern file — " + ", ".join(
         sorted({e for f in PATTERN_FORMATS if f.refuses is None
                 for e in f.extensions})) + ", or any two/three-column ASCII")
+    p.add_argument("--scan", type=int, default=None,
+                   help="which scan to read, counting from 0, in a file that "
+                        "holds several; such a file is refused without it, "
+                        "and the refusal lists each scan's range and step")
     p.add_argument("--wavelength", type=float, required=True,
                    help="primary wavelength in Å. A single line: for a lab Kα "
                         "doublet build the Instrument in python "
@@ -278,7 +330,8 @@ def _index(argv: list[str]) -> int:
                         "of the search (default 30 — so an unbounded "
                         "three-engine, seven-system run is up to 3x7x30 s of "
                         "search, before the probe and validation; --ceiling "
-                        "prints the arithmetic)")
+                        "prints the arithmetic). Under --total-budget no slice "
+                        "runs past the search's time over the engines")
     p.add_argument("--total-budget", type=float, default=None,
                    help="wall-clock ceiling for the WHOLE run — search, probe "
                         "and validation. The run returns what was reached and "
@@ -307,7 +360,7 @@ def _index(argv: list[str]) -> int:
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
     p.add_argument("--no-validate", action="store_true",
-                   help="skip the whole-profile validation fit (caps every "
+                   help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")
@@ -326,6 +379,7 @@ def _index(argv: list[str]) -> int:
     temperature = TABLE_TEMPERATURE if args.temperature is None else args.temperature
 
     from .indexing import SearchSpec, index_pattern
+    from .io.formats.base import ScanNotChosen
     from .io.readers import read_pattern
     from .schemas.instrument import Geometry, Instrument
 
@@ -334,7 +388,14 @@ def _index(argv: list[str]) -> int:
     # the CLI is one of the two consumers the GUI preview would otherwise leave
     # blind (the other is the API)
     read_notes: list = []
-    data = read_pattern(args.pattern, diagnostics=read_notes)
+    try:
+        data = read_pattern(args.pattern, diagnostics=read_notes,
+                            **({} if args.scan is None else {"scan": args.scan}))
+    except ScanNotChosen as exc:
+        # the reader's listing in the command line's own spelling
+        p.error(str(exc).replace("scan=<n>", "--scan <n>")
+                .replace(", or call list_scans(path) for them as data", "")
+                .replace("  scan=", "  --scan "))
     for note in read_notes:
         print(note, file=sys.stderr)
     instrument = Instrument.debye_scherrer(wavelength=args.wavelength)

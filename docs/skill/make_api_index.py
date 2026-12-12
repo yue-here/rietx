@@ -142,9 +142,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "None nests inside another. An `rx.IndexingResult` "
         "carries no `cell` key by design: `best_or_none()` is the only way to "
         "one cell, and it returns `None` more often than not (§6). "
-        "`RefinedParameter.at_bound` is three-valued — test `is True`.",
+        "`RefinedParameter.at_bound` is three-valued — test `is True`. "
+        "`rx.geometry_table` is `result.geometry`'s table for any "
+        "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
-         "rx.RefinedParameter", "rx.Diagnostic", "rx.SeriesResult",
+         "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
+         "rx.SeriesResult",
          "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
          "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
          "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
@@ -155,7 +158,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Fit report",
         "`ref.report()` or `rx.build_report` gives the three-layer "
         "`rx.FitReport` §5 reads. `compare_rivals` and `predict_then_verify` "
-        "are the two experiments §4 step 14 and §4b call for, and "
+        "are the two experiments §4 step 13 and §4b call for, and "
         "`compare_freed` prices a parameter you freed (§4).",
         ("rx.build_report", "rx.FitReport", "rx.report.compare_rivals",
          "rx.report.predict_then_verify", "rx.report.compare_freed",
@@ -164,12 +167,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "Series, history, projects",
         "`refine_sequential` chains N patterns by warm start (§9b); "
-        "`refine_multi` stacks them into one joint residual. The history verbs "
+        "`refine_joint` stacks them into one joint residual. The history verbs "
         "work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
         "cooperatively, between residual evaluations.",
-        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_multi",
-         "rx.MultiHistogramRefinement", "rx.MultiHistogramRefinement.report",
+        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
+         "rx.JointRefinement", "rx.JointRefinement.report",
          "rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
          "rx.Refinement.cherry_pick", "rx.replay", "rx.Project",
@@ -224,6 +227,28 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
             ),
         ),
     ),
+    "tof": (
+        "The time-of-flight index",
+        "Load it when the pattern is a neutron time-of-flight bank: a flight "
+        "time on `pattern.tof`, a GSAS `.iparm`/`.prm` or a GSAS-II `.instprm` "
+        "`Type: PNT` calibration beside it. Its heuristics and codes are "
+        "`references/tof.md`.",
+        (
+            (
+                "The bank",
+                "`rx.read_pattern` puts a declared flight time on `pattern.tof` "
+                "in µs. The calibration is never in the data file: "
+                "`rx.read_gsas_tof_iparm` returns one frozen `Instrument` per "
+                "bank and `rx.read_gsas2_instprm` one from a `Type: PNT` file "
+                "(both readers are in `api-io.md`), and "
+                "`rx.Instrument.tof_neutron_bank` builds one by hand. "
+                "`Refinement.fit` refines one bank like a scan; the result "
+                "carries `tof`, not `two_theta`, and `result.axis` says which.",
+                ("rx.Instrument.tof_neutron_bank", "rx.TOFSource",
+                 "rx.ProfileTOF", "rx.IncidentSpectrum"),
+            ),
+        ),
+    ),
     "figure": (
         "The figure index",
         "Load it when you want a picture of a structure: a refined model to "
@@ -234,7 +259,13 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
-                "in `.image`, a PNG when `path=` is given. Look at the picture "
+                "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
+                "the same picture as vector shapes classed by site (Hypothesis: "
+                "WP-1536, its parity with the PNG not yet measured), and with "
+                "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
+                "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
+                "checked by projecting the written camera onto the PNG; not yet "
+                "rendered in either program). Look at the picture "
                 "you drew. `view=` takes `\"a\"`, `\"b\"`, `\"c\"`, `[u, v, "
                 "w]`, `{\"hkl\": (h, k, l)}`, `\"auto\"` or a rotation; `.rotation` is the "
                 "view drawn, and passing it back redraws the same picture. "
@@ -380,7 +411,8 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "choosing among several; time-of-flight is refused by name: a "
                 "time-of-flight `.iparm` is `rx.read_gsas_tof_iparm`'s, one frozen "
                 "`Instrument` per bank, and a GSAS-II `Type: PNT` file reads the same "
-                "way. This build refines no bank, so every fit refuses one by name). A "
+                "way. One bank refines through `Refinement.fit`; a joint fit over "
+                "several refuses them by name, and `api-tof.md` is the bank's index). A "
                 "Kα1/Kα2 doublet there comes back as two "
                 "emission lines, the second weighted by the file's own `KRATIO`, so "
                 "do not add a Kα2 line yourself after reading one "
@@ -478,13 +510,13 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "amplitudes always fit better. Classes inside the tie width "
                 "abstain together rather than name a winner, listed fewest "
                 "moment parameters first, and a class with no "
-                "supported moment cannot win. A non-neutron histogram is refused "
+                "supported moment cannot win. A non-neutron pattern is refused "
                 "by name; everything else, \"nothing to solve\" included, is "
                 "reported. Read `MagneticSolution.verdict` before `.best`, and "
                 "`references/magnetic.md` for what each reading must not be "
                 "taken to mean. Provisional: the criterion may still move.",
                 ("rx.solve_magnetic", "rx.MagneticSolution", "rx.MagneticTrial",
-                 "rx.MomentRow"),
+                 "rx.MomentMinimum", "rx.MomentRow"),
             ),
             (
                 "Displacive mode amplitudes",
@@ -493,16 +525,25 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "distorted child `Phase` (r_parent = P·r_child + p) into its "
                 "parent's irreps, in Å: AMPLIMODES's unit, Σ mult·|ε|² = 1 over "
                 "the child's primitive cell, in the unstrained reference metric "
-                "Pᵀ·G_parent·P (`reference=\"average\"` takes the "
-                "parent-symmetric part of the child's cell, `\"parent\"` the "
-                "parent's own). Every irrep the child admits is returned, "
+                "Pᵀ·G_parent·P: by default (`reference=\"parent\"`) the parent "
+                "phase's stated cell, AMPLIMODES's reference; `\"average\"` "
+                "takes the parent-symmetric part of the child's cell, for a "
+                "parent with no measured cell. Trap: A_τ matches AMPLIMODES only "
+                "under the stated parent cell; a guessed parent cell rescales "
+                "every A_τ, and the printed strain "
+                "(`ModeDecomposition.reference_strain`, per parent axis) shows "
+                "by how much. Every irrep the child admits is returned, "
                 "secondary and Γ-point ones included, with the uniform "
                 "translation removed, so Σ A_τ² is the field's squared norm and "
                 "Σ `n_modes` its free coordinates. `irrep` is this package's "
                 "small-irrep label: compare a published table on "
                 "`isotropy_group`. `distortion_basis` returns the modes alone, "
                 "per irrep. To **refine** on them, `displacive_statement(parent, "
-                "child, (P, p))` returns the child with `Phase.distortion_modes`: "
+                "child, (P, p))`, or `(parent, candidate=c)` for a "
+                "`distortion_candidates` entry (seeded in its driving irrep), "
+                "returns the child with its cell through `Phase.parent_cell` "
+                "(strains held; a parent stated by an operator list keeps the "
+                "child's own cell) and `Phase.distortion_modes`: "
                 "one absolute amplitude per mode (Å, "
                 "`phases.*.distortion_modes.modes.*.amplitude`), its atoms' "
                 "coordinates derived as base + Σ A·v, freed by "
@@ -525,7 +566,10 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "irrep block (every mode of one irrep, k and isotropy group), "
                 "with A_τ in Å, its esd from the block's covariance (linearised; "
                 "undefined at A_τ = 0, Rice-biased below about 2 esd) and "
-                "Hotelling's T² with m and no p. "
+                "Hotelling's T² with m and no p, beside the Γ1 strain between "
+                "the refined parent cell and the record's fixed reference "
+                "(`reference_strain`, per parent axis, with esds): A_τ is never "
+                "re-decomposed against the refined cell. "
                 "`ref.distortion_block_tests(data, hold=None, "
                 "detectability_bar=None, detectability_probe=None)` refits with each named block, or set of "
                 "blocks, held at 0 and returns ΔBIC at N/f², Λ and its p, both χ² "
@@ -570,8 +614,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "type in a primitive doubled cell, refused before), and for "
                 "every child with `parent_cell=True`; `False` keeps the old "
                 "refusal. `phases.*.cell.*` frees the parent's edges, never a "
-                "strain: free `phases.*.parent_cell.strain.*` by name, and "
-                "seed it off zero first with `set_values`, since zero is a "
+                "strain (`phases.0.cell.*` reaches only the locked six): free "
+                "`phases.*.parent_cell.strain.*` by name, and seed it off zero "
+                "first with `set_values`, or seed the modes, since zero is a "
                 "stationary point while the child's atoms and moments keep "
                 "the parent's symmetry (a distortion gives the strain a small "
                 "gradient there). The sign of a strain the "

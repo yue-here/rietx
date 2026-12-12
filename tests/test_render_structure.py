@@ -28,7 +28,7 @@ from rietx.gui import structure3d as s3
 from rietx.model import compiled
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 from rietx.viz import component, keep, recolour, render_structure, select
-from rietx.viz.figure3d import cut, glyphs, raster, render, views
+from rietx.viz.figure3d import cut, glyphs, raster, render, vector, views
 from rietx.viz.figure3d import report as rp
 from rietx.viz.figure3d import scene as sc
 from rietx.viz.figure3d.render import _png
@@ -499,7 +499,8 @@ def test_the_png_carries_its_chunks_and_the_array(tmp_path, nac):
 
 
 def test_a_jpeg_is_refused(tmp_path, nac):
-    with pytest.raises(ValueError, match="PNG only"):
+    # the refusal names every suffix it takes (WP-1536 D1, WP-1537)
+    with pytest.raises(ValueError, match=r"writes \.png, \.svg, \.pov, \.glb.*not JPEG"):
         render_structure(nac, path=tmp_path / "nac.jpg")
 
 
@@ -1553,3 +1554,647 @@ def test_carbon_is_lighter_on_a_dark_ground_only(monkeypatch):
     assert s3.dark_ground_colours(molecule["sites"]) == {}
     clash = render_structure(molecule, size=200, background="#151515")
     assert carbon(clash) == {s3._CPK["C"]}
+
+
+# ----------------------------------------------------------------------
+# the scene for a ray tracer: POV-Ray and glTF (WP-1537)
+# ----------------------------------------------------------------------
+
+POV_CASE = DATA / "figure3d_one_ellipsoid.pov"
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:e[-+]?\d+)?")
+
+
+def _pov_numbers(text: str) -> list[float]:
+    return [float(x) for x in _NUMBER.findall(text)]
+
+
+def _pov_matrix(text: str) -> tuple[np.ndarray, np.ndarray]:
+    """A POV-Ray ``matrix <...>`` read as POV-Ray reads it: the images of x,
+    y and z in turn, so the 3×3 that maps a column vector has them as columns."""
+    n = _pov_numbers(text)
+    assert len(n) == 12, text
+    return np.array(n[:9]).reshape(3, 3).T, np.array(n[9:])
+
+
+def _pov_atoms(text: str) -> list[tuple[np.ndarray, np.ndarray]]:
+    return [_pov_matrix(m) for m in re.findall(
+        r"sphere \{ 0, 1  // atom \d+\n.*?\n\s+(matrix <[^>]*>)", text, re.S)]
+
+
+def _pov_camera(text: str) -> dict:
+    block = re.search(r"camera \{(.*?)\n\}", text, re.S).group(1)
+    out = {}
+    for key in ("location", "direction", "right", "up"):
+        out[key] = np.array(_pov_numbers(re.search(rf"{key} (<[^>]*>)", block).group(1)))
+    return out
+
+
+def _glb(data: bytes) -> tuple[dict, bytes]:
+    """A GLB read by the container's own rules: header, then a JSON chunk and
+    a BIN chunk, each 4-byte aligned, the lengths adding up to the file."""
+    magic, version, total = struct.unpack_from("<III", data, 0)
+    assert (magic, version, total) == (0x46546C67, 2, len(data))
+    n_json, kind = struct.unpack_from("<II", data, 12)
+    assert kind == 0x4E4F534A and n_json % 4 == 0
+    doc = json.loads(data[20:20 + n_json])
+    n_bin, kind = struct.unpack_from("<II", data, 20 + n_json)
+    assert kind == 0x004E4942 and n_bin % 4 == 0
+    assert 28 + n_json + n_bin == len(data)
+    binary = data[28 + n_json:]
+    assert doc["buffers"] == [{"byteLength": n_bin}]
+    return doc, binary
+
+
+def _accessor(doc: dict, binary: bytes, k: int) -> np.ndarray:
+    acc = doc["accessors"][k]
+    view = doc["bufferViews"][acc["bufferView"]]
+    assert view["byteOffset"] % 4 == 0
+    assert view["byteOffset"] + view["byteLength"] <= len(binary)
+    dtype, width = {5126: ("<f4", 4), 5125: ("<u4", 4)}[acc["componentType"]]
+    per = {"SCALAR": 1, "VEC3": 3}[acc["type"]]
+    assert view["byteLength"] == acc["count"] * per * width
+    raw = np.frombuffer(binary, dtype=dtype, count=acc["count"] * per,
+                        offset=view["byteOffset"] + acc.get("byteOffset", 0))
+    return raw.reshape(-1, per) if per > 1 else raw
+
+
+def _check_glb(doc: dict, binary: bytes) -> None:
+    """What the Khronos validator checks first, by hand: accessor bounds, the
+    POSITION min/max, unit normals, indices inside their vertex count."""
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            pos = _accessor(doc, binary, prim["attributes"]["POSITION"])
+            acc = doc["accessors"][prim["attributes"]["POSITION"]]
+            assert acc["min"] == pos.min(axis=0).tolist()
+            assert acc["max"] == pos.max(axis=0).tolist()
+            normals = _accessor(doc, binary, prim["attributes"]["NORMAL"])
+            assert np.allclose(np.linalg.norm(normals, axis=1), 1.0, atol=1e-6)
+            idx = _accessor(doc, binary, prim["indices"])
+            assert idx.size % 3 == 0 and idx.max() < len(pos)
+            assert 0 <= prim["material"] < len(doc["materials"])
+    for node in doc["nodes"]:
+        assert "matrix" not in node        # TRS only, so no shear can slip in
+
+
+def _node_matrix(node: dict) -> np.ndarray:
+    from rietx.viz.figure3d import scene3d
+    return scene3d.rotation_of(node["rotation"]) * np.asarray(node["scale"])
+
+
+def test_a_pov_scene_draws_each_atom_where_the_png_did_and_in_its_depth_order(nac, tmp_path):
+    """The handedness check, on NAC (I2₁3, chiral).  Each atom's centre is
+    taken through RIETX_VIEW and POV-Ray's orthographic camera as POV-Ray
+    reads them (left-handed: x right, y up, z into the screen) and lands on
+    the PNG's pixel, at the PNG's depth with the sign POV-Ray's frame gives
+    it.  Written without the mirror, the picture is NAC's enantiomer: the same
+    pixels with every depth reversed, so the depth is what this checks."""
+    path = tmp_path / "nac.pov"
+    fig = render_structure(nac, mode="ellipsoid", size=300, path=path)
+    text = path.read_text(encoding="utf-8")
+    view, shift = _pov_matrix(re.search(r"RIETX_VIEW = transform \{ (matrix <[^>]*>)",
+                                        text).group(1))
+    assert not shift.any()
+    assert np.linalg.det(view) == pytest.approx(-1.0)        # the mirror is in it
+    cam = _pov_camera(text)
+    assert cam["direction"].tolist() == [0.0, 0.0, 1.0]
+    width, height = fig.image.shape[1], fig.image.shape[0]
+    assert f"+W{width} +H{height}" in text
+    atoms = _pov_atoms(text)
+    assert len(atoms) == len(fig.atoms)
+    depths = np.array([a["depth"] for a in fig.atoms])
+    assert np.ptp(depths) > 1.0          # a depth order to get wrong
+    for (m, pos), drawn in zip(atoms, fig.atoms):
+        p = view @ pos
+        u = (p[0] - cam["location"][0]) / cam["right"][0] * width + width / 2
+        v = height / 2 - (p[1] - cam["location"][1]) / cam["up"][1] * height
+        assert (u, v) == pytest.approx((drawn["x"], drawn["y"]), abs=1e-6)
+        assert p[2] == pytest.approx(-drawn["depth"], abs=1e-9)
+        assert p[2] > cam["location"][2]          # in front of the camera
+    # the key light comes from LOOK's view-space direction, mirrored
+    light = re.search(r"light_source \{\n\s+(<[^>]*>).*?point_at (<[^>]*>)", text, re.S)
+    toward = np.array(_pov_numbers(light.group(1))) - np.array(_pov_numbers(light.group(2)))
+    look = np.asarray(sc.LOOK["light"]) / np.linalg.norm(sc.LOOK["light"])
+    assert toward / np.linalg.norm(toward) == pytest.approx(look * [1, 1, -1], abs=1e-9)
+    # the frame POV-Ray is told to draw is the PNG's, in Å
+    ppa = fig.pixels_per_angstrom
+    assert cam["right"][0] == pytest.approx(width / ppa) and cam["up"][1] == pytest.approx(
+        height / ppa)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    (OUTPUT / "nac_ellipsoid.pov").write_text(text, encoding="utf-8")
+    _save(fig, "nac_ellipsoid_for_pov")
+
+
+def test_a_pov_atoms_matrix_is_the_shapes_columns(tmp_path):
+    """POV-Ray's ``matrix`` lists the images of x, y and z, so it takes M's
+    columns; row by row it would draw Mᵀ, a different ellipsoid whenever M is
+    not symmetric, as this general monoclinic one is not."""
+    geo = _one_atom(_general_ellipsoid())
+    shape = np.asarray(sc.build_scene(geo, "ellipsoid")["atoms"][0]["shape"]).reshape(3, 3)
+    assert np.abs(shape - shape.T).max() > 1e-3
+    path = tmp_path / "one.pov"
+    render_structure(geo, mode="ellipsoid", size=64, path=path)
+    [(m, pos)] = _pov_atoms(path.read_text(encoding="utf-8"))
+    assert np.allclose(m, shape, rtol=0, atol=1e-11)
+    assert np.allclose(pos, geo["atoms"][0]["pos"], rtol=0, atol=1e-11)
+    rng = np.random.default_rng(1537)
+    u = rng.normal(size=(50, 3))
+    u /= np.linalg.norm(u, axis=1)[:, None]
+    # every point of POV-Ray's unit sphere lands on the ellipsoid the PNG solves
+    on = (u @ m.T) @ np.linalg.inv(shape).T
+    assert np.allclose(np.linalg.norm(on, axis=1), 1.0, atol=1e-10)
+
+
+def test_the_pov_text_matches_the_committed_small_case(tmp_path):
+    """The whole text, unrendered, against ``tests/data/figure3d_one_ellipsoid.pov``:
+    the words exactly, the numbers to 1e-9 (a platform's last bits move them).
+    After a deliberate change, regenerate it with the call below and read the diff."""
+    path = tmp_path / "one.pov"
+    render_structure(_one_atom(_general_ellipsoid()), mode="ellipsoid", size=64, path=path)
+    ours, theirs = path.read_text(encoding="utf-8"), POV_CASE.read_text(encoding="utf-8")
+    assert _NUMBER.sub("#", ours) == _NUMBER.sub("#", theirs)
+    assert np.allclose(_pov_numbers(ours), _pov_numbers(theirs), rtol=1e-9, atol=1e-9)
+
+
+def test_a_glb_parses_and_its_nodes_are_each_atoms_shape(nac, tmp_path):
+    """The container (magic, version, chunk lengths), the validator's first
+    checks by hand, each atom's node reproducing its ``shape`` to 1e-12 up to
+    the sign of an axis (the ellipsoid and its rings are symmetric under it),
+    and the camera: looking down the view's -z with half the frame as its
+    magnification."""
+    from rietx.viz.figure3d import scene3d
+    for mode in ("ball", "ellipsoid"):
+        path = tmp_path / f"nac_{mode}.glb"
+        fig = render_structure(nac, mode=mode, size=300, path=path)
+        doc, binary = _glb(path.read_bytes())
+        _check_glb(doc, binary)
+        assert {"KHR_lights_punctual", "KHR_materials_unlit"} <= set(doc["extensionsUsed"])
+        R = np.asarray(fig.rotation)
+        nodes = {n["name"]: n for n in doc["nodes"] if n["name"].startswith("atom ")}
+        assert len(nodes) == len(fig.atoms)
+        geometry = s3.build(nac)
+        scene = sc.build_scene(geometry, mode, polyhedra=sc.shown_polyhedra(
+            geometry, mode == "ball", None, [], True))
+        for atom in scene["atoms"]:
+            node = nodes[f"atom {atom['index']}"]
+            m = np.asarray(atom["shape"]).reshape(3, 3)
+            got = _node_matrix(node)
+            signs = np.sign(np.sum(got * m, axis=0))
+            assert np.abs(got * signs - m).max() < 1e-12
+            assert np.abs(np.asarray(node["translation"]) - atom["pos"]).max() < 1e-12
+        # a bond half's node carries the unit cylinder (y from 0 to 1) from
+        # its atom to the bond's middle
+        half = scene["halves"][0]
+        node = next(n for n in doc["nodes"] if n["name"] == f"bond {half['bond']}")
+        ends = [_node_matrix(node) @ y + node["translation"] for y in ([0, 0, 0], [0, 1, 0])]
+        assert np.abs(np.array(ends) - [half["from"], half["to"]]).max() < 1e-12
+        # every stroke of the letters lies in the camera's plane, on the PNG's pixels
+        to_px = np.array([[1, 0, 0], [0, -1, 0]]) * fig.pixels_per_angstrom
+        for node in (n for n in doc["nodes"] if n["name"] == "stroke"):
+            for y in ([0, 0, 0], [0, 1, 0]):
+                v = R @ (_node_matrix(node) @ y + node["translation"])
+                px = to_px @ v - to_px @ [fig.origin[0], fig.origin[1], 0]
+                assert 0 <= px[0] <= fig.image.shape[1] and 0 <= px[1] <= fig.image.shape[0]
+        strokes = [n for n in doc["nodes"] if n["name"] == "stroke"]
+        assert strokes and len({round(float((R @ n["translation"])[2]), 9) for n in strokes}) == 1
+        # the light shines down its own -z, toward -LOOK['light'] in the view
+        light = next(n for n in doc["nodes"] if "extensions" in n)
+        shines = R @ -scene3d.rotation_of(light["rotation"])[:, 2]
+        look = np.asarray(sc.LOOK["light"]) / np.linalg.norm(sc.LOOK["light"])
+        assert np.abs(shines + look).max() < 1e-12
+        camera = next(n for n in doc["nodes"] if "camera" in n)
+        assert np.abs(scene3d.rotation_of(camera["rotation"]) - R.T).max() < 1e-12
+        ortho = doc["cameras"][0]["orthographic"]
+        ppa = fig.pixels_per_angstrom
+        assert ortho["xmag"] == pytest.approx(fig.image.shape[1] / ppa / 2)
+        assert ortho["ymag"] == pytest.approx(fig.image.shape[0] / ppa / 2)
+        OUTPUT.mkdir(parents=True, exist_ok=True)
+        (OUTPUT / f"nac_{mode}.glb").write_bytes(path.read_bytes())
+
+
+def test_a_sheared_shape_is_baked_into_its_own_mesh(tmp_path):
+    """glTF allows no shear in a node, so an atom whose matrix does not
+    decompose carries it in its points: each is ``M·u`` of the unit sphere's."""
+    from rietx.viz.figure3d import scene3d
+    unit, band, rest = scene3d.ring_sphere()
+    for last in (0.1, -0.1):             # a mirroring matrix is folded, not drawn inside out
+        geo = _one_atom(_general_ellipsoid())
+        geo["atoms"] = [dict(geo["atoms"][0], ellipsoid=[[0.2, 0.08, 0.0], [0.0, 0.15, 0.0],
+                                                         [0.0, 0.0, last]])]
+        shape = np.asarray(sc.build_scene(geo, "ellipsoid")["atoms"][0]["shape"]).reshape(3, 3)
+        assert scene3d.trs(shape) is None
+        path = tmp_path / "sheared.glb"
+        render_structure(geo, mode="ellipsoid", size=64, path=path)
+        doc, binary = _glb(path.read_bytes())
+        _check_glb(doc, binary)
+        [node] = [n for n in doc["nodes"] if n["name"].startswith("atom ")]
+        assert "rotation" not in node and "scale" not in node
+        prims = doc["meshes"][node["mesh"]]["primitives"]
+        pts = _accessor(doc, binary, prims[0]["attributes"]["POSITION"])
+        folded = shape if last > 0 else shape @ np.diag([-1.0, 1.0, 1.0])
+        assert np.abs(pts - unit @ folded.T).max() < 1e-6       # float32
+        for prim in prims:
+            tri = pts[_accessor(doc, binary, prim["indices"]).reshape(-1, 3)].astype(float)
+            n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+            assert (np.einsum("ij,ij->i", n, tri.sum(axis=1)) > 0).all()
+
+
+def test_the_ringed_sphere_lays_its_triangles_on_the_rings_edges():
+    """The band is where the smallest unit-frame coordinate is under
+    ``ring_width``, the shader's rule: every band triangle lies inside it and
+    every other triangle outside, and the two cover the sphere."""
+    from rietx.viz.figure3d import scene3d
+    points, band, rest = scene3d.ring_sphere()
+    w = sc.LOOK["ring_width"]
+    assert np.allclose(np.linalg.norm(points, axis=1), 1.0, atol=1e-15)
+
+    def least(tris):
+        corners = points[np.asarray(tris)]
+        return np.abs(corners).min(axis=2).max(axis=1), np.abs(corners).min(axis=2).min(axis=1)
+
+    hi, _ = least(band)
+    _, lo = least(rest)
+    assert hi.max() <= w + 1e-12 and lo.min() >= w - 1e-12
+    corners = points[np.asarray(band + rest)]
+    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0],
+                                         corners[:, 2] - corners[:, 0]), axis=1).sum()
+    assert area == pytest.approx(4 * np.pi, rel=0.01)
+    # wound outward, as glTF's front faces are
+    n = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    assert (np.einsum("ij,ij->i", n, corners.sum(axis=1)) > 0).all()
+
+
+@pytest.mark.parametrize("suffix", [".pov", ".glb"])
+@pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}])
+def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
+    with pytest.raises(ValueError, match="belong to the PNG and SVG drawings"):
+        render_structure(nac, path=tmp_path / f"nac{suffix}", **kw)
+
+
+# ----------------------------------------------------------------------
+# WP-1536: the same picture as an SVG
+# ----------------------------------------------------------------------
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def _svg_tree(path: Path):
+    import xml.etree.ElementTree as ET
+    return ET.parse(path).getroot()
+
+
+def test_the_svg_ellipse_lies_on_the_rasters_silhouette():
+    """Points on the projected ellipse are within half a pixel of the raster's
+    own hit test: half a pixel in hits, half a pixel out misses (D2)."""
+    geo = _general_ellipsoid()
+    scene = sc.build_scene(geo, "ellipsoid")
+    R = views.resolve(geo, "opening", None, None)
+    frame = raster.Frame(width=400, height=400, x0=-6.0, y0=6.0, ppa=400 / 12.0,
+                         px_scale=1.0)
+    checked = 0
+    for a in scene["atoms"]:
+        sv = R @ np.asarray(a["shape"]).reshape(3, 3)
+        rx, ry, angle = vector.projected_ellipse(sv, frame.ppa)
+        minv = np.asarray(a["inverse"]).reshape(3, 3) @ R.T
+        e = minv[:, 2]
+        t = np.radians(angle)
+        u, v = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)])
+        for phi in np.linspace(0.0, 2 * np.pi, 24, endpoint=False):
+            edge = rx * np.cos(phi) * u + ry * np.sin(phi) * v       # image px
+            out = edge / np.hypot(*edge)
+            for step, inside in ((-0.5, True), (0.5, False)):
+                dx, dy = (edge + step * out) / frame.ppa
+                q = minv[:, :2] @ np.array([dx, -dy])                # view, y up
+                disc = (q @ e) ** 2 - (e @ e) * (q @ q - 1.0)
+                assert (disc >= 0.0) == inside, (a["index"], phi, step)
+            checked += 1
+        assert rx > ry or rx == pytest.approx(ry)
+    assert checked >= 24
+
+
+def test_a_trimmed_stick_starts_where_its_rim_leaves_its_atom():
+    """A stick is cut where the first point of its rim leaves the ellipsoid,
+    so no wedge of background opens between stick and ball (D2): exactly
+    √(R² − r²) on a sphere, and on an ellipsoid one rim point on the surface
+    with the rest inside."""
+    sphere = sc.invert3([0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5])
+    w = np.array([0.6, 0.0, 0.8])
+    assert vector.trim_length(sphere, w, 0.08) == pytest.approx(np.sqrt(0.25 - 0.0064), abs=1e-3)
+    assert vector.trim_length(sphere, w) == pytest.approx(0.5, abs=1e-12)
+    assert vector.trim_length(sphere, w, 0.6) == 0.0          # wider than the ball
+    geo = s3.build(_rutile())                # an anisotropic Ti, and bonds
+    scene = sc.build_scene(geo, "ellipsoid")
+    # a half starts at its atom's centre, or at an image of it drawn there
+    atoms = {tuple(np.round(a["pos"], 8)): a for a in scene["atoms"]}
+    checked = 0
+    for h in scene["halves"]:
+        own = atoms.get(tuple(np.round(h["from"], 8)))
+        if own is None:
+            continue
+        A, B = np.asarray(h["from"]), np.asarray(h["to"])
+        w = (B - A) / np.linalg.norm(B - A)
+        r = h["radius"]
+        t = vector.trim_length(own["inverse"], w, r)
+        assert 0.0 < t < vector.trim_length(own["inverse"], w)
+        minv = np.asarray(own["inverse"]).reshape(3, 3)
+        e1 = np.cross(w, [1.0, 0.0, 0.0] if abs(w[0]) < 0.9 else [0.0, 1.0, 0.0])
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(w, e1)
+        rim = [np.linalg.norm(minv @ (w * t + r * (np.cos(f) * e1 + np.sin(f) * e2)))
+               for f in np.linspace(0.0, 2 * np.pi, vector.RIM_SAMPLES, endpoint=False)]
+        assert max(rim) == pytest.approx(1.0, abs=1e-9)
+        checked += 1
+    assert checked
+    # and the display list's first piece starts at that point's projection
+    frame = raster.Frame(width=400, height=400, x0=-6.0, y0=6.0, ppa=400 / 12.0, px_scale=1.0)
+    items = vector.display_list(scene, geo, np.eye(3), frame)
+    h = scene["halves"][0]
+    own = atoms[tuple(np.round(h["from"], 8))]
+    A, B = np.asarray(h["from"]), np.asarray(h["to"])
+    w = (B - A) / np.linalg.norm(B - A)
+    p = A + w * vector.trim_length(own["inverse"], w, h["radius"])
+    want = ((p[0] - frame.x0) * frame.ppa, (frame.y0 - p[1]) * frame.ppa)
+    starts = [it["a"] for it in items if it["kind"] == "stick"]
+    assert min(np.hypot(s[0] - want[0], s[1] - want[1]) for s in starts) < 1e-6
+
+
+def test_a_line_ending_at_an_atom_is_trimmed_at_its_surface():
+    """A polyhedron edge or cell edge from an atom's centre starts where its
+    width leaves the atom's surface, as a stick does, so no piece of it sorts
+    in front of the ball it is inside; an end at no atom is left alone."""
+    r = 0.5
+    m = [r, 0.0, 0.0, 0.0, r, 0.0, 0.0, 0.0, r]
+    geo = {"sites": [{"label": "A1"}], "atoms": [{"site": 0}], "bonds": [], "polyhedra": []}
+    scene = {"atoms": [{"index": 0, "pos": [0.0, 0.0, 0.0], "shape": m,
+                        "inverse": sc.invert3(m), "color": [0.5, 0.5, 0.5], "rings": False}],
+             "halves": [], "faces": [], "labels": [],
+             "lines": [{"a": [0.0, 0.0, 0.0], "b": [2.0, 0.0, 1.0], "color": [0, 0, 0],
+                        "width": sc.EDGE_WIDTH_PX}]}
+    frame = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+    items = vector.display_list(scene, geo, np.eye(3), frame)
+    pieces = [it for it in items if it["kind"] == "line"]
+    w = np.array([2.0, 0.0, 1.0]) / np.sqrt(5.0)
+    half = 0.5 * sc.EDGE_WIDTH_PX / frame.ppa
+    t = vector.trim_length(scene["atoms"][0]["inverse"], w, half)
+    assert t == pytest.approx(np.sqrt(r * r - half * half), abs=1e-3)
+    first = min(pieces, key=lambda it: it["a"][0])
+    assert first["a"] == pytest.approx((150.0 + w[0] * t * frame.ppa, 150.0), abs=1e-9)
+    last = max(pieces, key=lambda it: it["b"][0])
+    assert last["b"] == pytest.approx((250.0, 150.0), abs=1e-9)
+    ball = next(k for k, it in enumerate(items) if it["kind"] == "atom")
+    assert all(items.index(it) > ball for it in pieces)    # all of it in front
+
+
+def _crossing(sign: float) -> tuple[dict, dict]:
+    """1470's crossing fault in its smallest form: a bond seen down z, tilted
+    so the half on the right has its mean depth in front of a third ball at
+    the origin while its middle passes behind it; ``sign=-1`` turns it round,
+    its mean depth behind the ball and its middle in front."""
+    def ball(pos, r):
+        m = [r, 0.0, 0.0, 0.0, r, 0.0, 0.0, 0.0, r]
+        return {"pos": list(pos), "shape": m, "inverse": sc.invert3(m),
+                "color": [0.5, 0.5, 0.5], "rings": False}
+    mid = (0.0, 0.0, -0.8 if sign > 0 else 1.5)
+    ends = [(-2.0, 0.0, mid[2]), (2.0, 0.0, 3.0 * sign)]
+    geo = {"sites": [{"label": "A1"}, {"label": "B1"}],
+           "atoms": [{"site": 0}, {"site": 0}, {"site": 1}],
+           "bonds": [{"i": 0, "j": 1, "a": list(ends[0]), "b": list(ends[1])}],
+           "polyhedra": []}
+    scene = {"atoms": [{"index": 0, **ball(ends[0], 0.3)}, {"index": 1, **ball(ends[1], 0.3)},
+                       {"index": 2, **ball((0.0, 0.0, 0.0), 0.6)}],
+             "halves": [{"bond": 0, "from": list(ends[0]), "to": list(mid),
+                         "radius": 0.1, "color": [0.9, 0.1, 0.1]},
+                        {"bond": 0, "from": list(ends[1]), "to": list(mid),
+                         "radius": 0.1, "color": [0.9, 0.1, 0.1]}],
+             "lines": [], "faces": [], "labels": []}
+    return scene, geo
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0], ids=["rising", "falling"])
+def test_a_bond_passing_a_third_ball_sorts_piece_by_piece(sign):
+    """The crossing fault (WP-1470's ``mpl_baseline.py``) repaired.  The half
+    on the right averages in front of the ball while its middle passes behind
+    it, so drawn whole it would sort wrong one way or the other; cut, every
+    piece over the ball's disc lying wholly behind the ball's centre is drawn
+    before it, and every piece wholly in front of its surface after it."""
+    scene, geo = _crossing(sign)
+    frame = raster.Frame(width=300, height=300, x0=-3.0, y0=3.0, ppa=50.0, px_scale=1.0)
+    items = vector.display_list(scene, geo, np.eye(3), frame)
+    ball = next(k for k, it in enumerate(items) if it["cls"] == "atom B1")
+    right = scene["halves"][1]
+    A, B = np.asarray(right["from"]), np.asarray(right["to"])
+
+    def z_at(px_x):                          # the bond's depth at an image x
+        x = px_x / frame.ppa + frame.x0
+        return A[2] + (B[2] - A[2]) * (x - A[0]) / (B[0] - A[0])
+
+    behind = in_front = 0
+    for k, it in enumerate(items):
+        if it["kind"] != "stick" or min(it["a"][0], it["b"][0]) < 150.0:
+            continue
+        xs = [(x - 150.0) / frame.ppa for x in (it["a"][0], it["b"][0])]
+        if max(abs(x) for x in xs) >= 0.6:
+            continue                         # not wholly over the disc
+        zs = [z_at(it["a"][0]), z_at(it["b"][0])]
+        surface = [np.sqrt(0.36 - x * x) for x in xs]
+        if max(zs) < 0.0:
+            assert k < ball
+            behind += 1
+        elif all(z > s for z, s in zip(zs, surface)):
+            assert k > ball
+            in_front += 1
+    # rising, the middle runs behind the ball; falling, in front of it
+    assert (behind if sign > 0 else in_front) >= 2
+    # drawn whole, the half's one depth would put all of it on one side
+    assert (np.mean([A[2], B[2]]) > 0) == (sign > 0)
+
+
+def test_the_svg_is_the_pngs_picture_in_shapes(tmp_path, nac):
+    """D1, D4, D5: the suffix picks the format, the array is the PNG's, every
+    drawn atom is one ellipse classed by its site, and the letters are text."""
+    png = render_structure(nac, size=400, path=tmp_path / "nac.png", dpi=300)
+    fig = render_structure(nac, size=400, path=tmp_path / "nac.svg", dpi=300)
+    assert np.array_equal(fig.image, png.image)
+    assert fig.path == str(tmp_path / "nac.svg")
+    root = _svg_tree(tmp_path / "nac.svg")
+    h, w = fig.image.shape[:2]
+    assert root.get("viewBox") == f"0 0 {w} {h}"
+    assert root.get("width") == f"{w / 300:.4f}in"
+    ellipses = root.findall(f"{SVG}ellipse")
+    assert len(ellipses) == len(fig.atoms)
+    labels = {a["label"] for a in fig.atoms}
+    assert {e.get("class").split()[1] for e in ellipses} == labels
+    assert all(e.get("class").split()[0] == "atom" for e in ellipses)
+    texts = root.findall(f"{SVG}text")
+    assert sorted(t.text for t in texts) == sorted(L["text"] for L in fig.letters)
+    for t in texts:
+        at = next(L for L in fig.letters if L["text"] == t.text)
+        assert float(t.get("x")) == pytest.approx(at["x"], abs=0.01)
+        assert float(t.get("y")) == pytest.approx(at["y"], abs=0.01)
+    assert root.find(f"{SVG}rect").get("class") == "background"
+    # every fill url names a gradient the document defines
+    ids = {g.get("id") for g in root.iter() if g.tag.endswith("Gradient")}
+    used = {re.match(r"url\(#(\w+)\)", e.get("fill")).group(1)
+            for e in root.iter() if (e.get("fill") or "").startswith("url(")}
+    assert used and used <= ids
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    (OUTPUT / "nac_svg.svg").write_bytes((tmp_path / "nac.svg").read_bytes())
+    _save(png, "nac_svg")
+
+
+@pytest.mark.parametrize("kw", [
+    {"mode": "ellipsoid", "background": None, "outline": True},
+    {"mode": "ball", "polyhedra": True, "atom_labels": True, "depth_cue": True},
+], ids=["ellipsoid", "polyhedra"])
+def test_the_svg_carries_every_switch(tmp_path, kw):
+    fig = render_structure(_rutile(), size=300, path=tmp_path / "r.svg", **kw)
+    root = _svg_tree(tmp_path / "r.svg")
+    classes = [e.get("class") or "" for e in root.iter()]
+    assert ("background" in classes) == (kw.get("background", "white") is not None)
+    if kw["mode"] == "ellipsoid":
+        assert any(c.startswith("ring ") for c in classes)
+        assert any(c.endswith(" outline") for c in classes)
+        assert any(c.startswith("stick ") for c in classes)
+    else:
+        assert any(c.startswith("face TiO") for c in classes)
+        texts = root.findall(f"{SVG}text")
+        assert len(texts) == 3 + sum(not a["boundary"] for a in fig.atoms)
+        # a site label carries its site's class, as every element of the site does
+        sites = {a["label"] for a in fig.atoms}
+        named = [t.get("class").split() for t in texts if t.get("class") != "label axis"]
+        assert named and all(c[0] == "label" and c[1] in sites for c in named)
+        # depth cueing fades the rearmost atom's gradient toward the ground,
+        # and the uncued drawing of the same view leaves it alone
+        plain = dict(kw, depth_cue=False)
+        render_structure(_rutile(), size=300, path=tmp_path / "plain.svg", **plain)
+        ground = _hex_rgb(root.find(f"{SVG}rect").get("fill"))
+        cued, bare = (_rear_stops(_svg_tree(tmp_path / name)) for name in ("r.svg", "plain.svg"))
+        assert np.abs(cued - ground).mean() < np.abs(bare - ground).mean() - 0.05
+    _save(fig, f"rutile_svg_{kw['mode']}")
+    (OUTPUT / f"rutile_svg_{kw['mode']}.svg").write_bytes((tmp_path / "r.svg").read_bytes())
+
+
+def _hex_rgb(text: str) -> np.ndarray:
+    return np.array([int(text[k:k + 2], 16) / 255 for k in (1, 3, 5)])
+
+
+def _rear_stops(root) -> np.ndarray:
+    """The stop colours of the rearmost atom's gradient: the first ellipse
+    drawn, the document being far to near."""
+    gid = re.match(r"url\(#(\w+)\)", root.find(f"{SVG}ellipse").get("fill")).group(1)
+    grad = next(g for g in root.iter() if g.get("id") == gid)
+    return np.array([_hex_rgb(st.get("stop-color")) for st in grad.findall(f"{SVG}stop")])
+
+
+def _classes(path: Path) -> list[list[str]]:
+    return [(e.get("class") or "").split() for e in _svg_tree(path).iter()]
+
+
+def test_the_svg_draws_each_planar_ring_as_one_polygon(tmp_path, paracetamol_block):
+    """``planar_rings=`` reaches the SVG, and a ring is one polygon however
+    far its fan's triangles tilt from one another, so it sorts as one shape
+    rather than as four pieces each in front of or behind a neighbour."""
+    from rietx.viz.figure3d import rings
+
+    render_structure(paracetamol_block, size=240, path=tmp_path / "plain.svg")
+    render_structure(paracetamol_block, size=240, path=tmp_path / "rings.svg",
+                     planar_rings=True)
+    assert not [c for c in _classes(tmp_path / "plain.svg") if c[:2] == ["fill", "ring"]]
+    filled = [e for e in _svg_tree(tmp_path / "rings.svg").iter(f"{SVG}polygon")
+              if (e.get("class") or "").split()[:2] == ["fill", "ring"]]
+    found = rings.planar_rings(paracetamol_block)
+    assert len(filled) == len(found) > 0
+    # a six-ring's outline has its six corners, a five-ring's five
+    assert {len(e.get("points").split()) for e in filled} <= {len(r) for r in found}
+
+
+def test_the_svg_draws_named_faces_and_leaves_hidden_atoms_out(tmp_path, nac):
+    """``faces=`` and ``hidden=`` reach the SVG as they reach the PNG: a named
+    face is filled polygons classed ``fill face``, and a hidden element's
+    sites have no element at all."""
+    geometry = s3.build(nac)
+    fluorine = {s["label"] for s in geometry["sites"] if s["species"].rstrip("1-") == "F"}
+    render_structure(geometry, size=240, path=tmp_path / "plain.svg", polyhedra=False)
+    render_structure(geometry, size=240, path=tmp_path / "faced.svg", polyhedra=False,
+                     faces=[cut.plane(geometry, (0, 0, 1), 0.0)])
+    render_structure(geometry, size=240, path=tmp_path / "hidden.svg", hidden=["F"])
+    plain = _classes(tmp_path / "plain.svg")
+    assert not [c for c in plain if c[:2] == ["fill", "face"]]
+    assert [c for c in _classes(tmp_path / "faced.svg") if c[:2] == ["fill", "face"]]
+    assert fluorine and any(fluorine & set(c) for c in plain)
+    assert not any(fluorine & set(c) for c in _classes(tmp_path / "hidden.svg"))
+
+
+def _mixed(order: str) -> Structure:
+    """Pm-3m with Ca1 and Sr1 sharing ½,½,½ at half occupancy each, Sr1's
+    tensor three times Ca1's, listed in ``order``, and O1 at ½,½,0."""
+    cell = Cell(a=_p(4.0), b=_p(4.0), c=_p(4.0),
+                alpha=_p(90.0), beta=_p(90.0), gamma=_p(90.0))
+    site = {"Ca1": ("Ca", 0.01), "Sr1": ("Sr", 0.03)}
+    atoms = [Atom(label=label, species=site[label][0], x=_p(0.5), y=_p(0.5), z=_p(0.5),
+                  occ=_p(0.5), aniso=AnisoU.from_values([site[label][1]] * 3 + [0.0] * 3))
+             for label in (order[:3], order[3:])]
+    atoms.append(Atom(label="O1", species="O", x=_p(0.5), y=_p(0.5), z=_p(0.0)))
+    return Structure(phases=[Phase(name="mixed", space_group="P m -3 m", cell=cell,
+                                   atoms=atoms)])
+
+
+@pytest.mark.parametrize("order", ["Ca1Sr1", "Sr1Ca1"])
+def test_a_mixed_sites_atoms_sort_with_their_rings_and_trim_at_the_largest(order):
+    """Two sites sharing a position: each atom's rings come straight after its
+    own ellipse, so the larger atom, drawn last, covers the smaller's; and a
+    stick from there starts where it leaves the larger atom, whichever site
+    the scene lists last, so no stub of it is drawn over the larger ball."""
+    geo = s3.build(_mixed(order))
+    centre = np.array([2.0, 2.0, 2.0])
+    frame = raster.Frame(width=400, height=400, x0=-2.0, y0=6.0, ppa=50.0, px_scale=1.0)
+    cpx = ((centre[0] - frame.x0) * frame.ppa, (frame.y0 - centre[1]) * frame.ppa)
+    scene = sc.build_scene(geo, "ellipsoid")
+    items = vector.display_list(scene, geo, np.eye(3), frame)
+    here = []                                # what is drawn at the shared centre
+    for it in items:
+        if it["kind"] not in ("atom", "ring") or it["depth"] != pytest.approx(centre[2]):
+            continue
+        xy = [(it["cx"], it["cy"])] if it["kind"] == "atom" else it["points"]
+        if max(np.hypot(x - cpx[0], y - cpx[1]) for x, y in xy) < frame.ppa:
+            here.append(it["cls"].split())
+    assert here[0] == ["atom", "Ca1"] and ["atom", "Sr1"] in here
+    big = here.index(["atom", "Sr1"])
+    assert all(c[1] == "Ca1" for c in here[:big]) and all(c[1] == "Sr1" for c in here[big:])
+    assert ["ring", "Ca1"] in here[:big] and ["ring", "Sr1"] in here[big:]
+
+    # a tilted view of the balls, so no stick is seen end on
+    tx, ty = np.radians(30.0), np.radians(20.0)
+    R = (np.array([[1, 0, 0], [0, np.cos(tx), -np.sin(tx)], [0, np.sin(tx), np.cos(tx)]])
+         @ np.array([[np.cos(ty), 0, np.sin(ty)], [0, 1, 0], [-np.sin(ty), 0, np.cos(ty)]]))
+    scene = sc.build_scene(geo, "ball")
+    items = vector.display_list(scene, geo, R, frame)
+    shared = [a for a in scene["atoms"] if np.allclose(a["pos"], centre)]
+    assert len(shared) == 2
+
+    def px(p):
+        c = R @ p
+        return np.array([(c[0] - frame.x0) * frame.ppa, (frame.y0 - c[1]) * frame.ppa])
+
+    checked = 0
+    for h in scene["halves"]:
+        if not np.allclose(h["from"], centre):
+            continue
+        w = np.asarray(h["to"]) - centre
+        w /= np.linalg.norm(w)
+        trims = [vector.trim_length(a["inverse"], w, h["radius"]) for a in shared]
+        d = px(centre + w) - px(centre)
+        first = min((it for it in items if it.get("half") == id(h)),
+                    key=lambda it: np.hypot(*(np.asarray(it["a"]) - px(centre))))
+        s = float((np.asarray(first["a"]) - px(centre)) @ d / (d @ d))
+        assert s == pytest.approx(max(trims), abs=1e-6)
+        assert max(trims) > min(trims) + 0.05
+        checked += 1
+    assert checked >= 2
+
+
+def test_a_quote_in_a_site_label_keeps_the_svg_well_formed(tmp_path):
+    geo = s3.build(_rutile())
+    geo = {**geo, "sites": [dict(s, label=s["label"] + '"x') for s in geo["sites"]]}
+    render_structure(geo, size=200, path=tmp_path / "q.svg")
+    root = _svg_tree(tmp_path / "q.svg")
+    assert any((e.get("class") or "").endswith('"x') for e in root.iter())

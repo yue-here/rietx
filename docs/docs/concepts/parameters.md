@@ -71,7 +71,7 @@ rietx refines it with the structure and never subtracts an estimate from the cou
 Three curves are available:
 
 - `BackgroundChebyshev`, a Chebyshev polynomial;
-- `BackgroundFixedPlusChebyshev`, an estimated baseline held fixed, with a Chebyshev polynomial refined on top;
+- `BackgroundFixedPlusChebyshev`, a fixed curve (normally a measured blank) held in the model, with a Chebyshev polynomial refined on top;
 - `BackgroundPSpline`, a spline whose coefficients refine under a smoothness penalty.
 
 `rx.auto_background` chooses the polynomial order or the spline's knot spacing from the pattern.
@@ -135,3 +135,29 @@ GSAS-II states the Gaussian width terms as a variance in centidegrees², and X a
 rietx states the Gaussian FWHM² in degrees² and X and Y in degrees.
 [Names in other programs](../reference/foreign-names.md) maps every rietx parameter to its name in GSAS-II, GSAS, TOPAS and FullProf.
 :::
+
+## Disordered content in the pores of a framework
+
+Water, solvent or gas in the cages of a zeolite or a metal-organic framework is often disordered from one cage to the next.
+Averaged over the crystal, it is a cloud of electron density in each cage.
+This density repeats with the lattice, so it adds to the structure factor of every reflection.
+It scatters mostly at low angle, where it partly cancels the scattering of the framework.
+A hump or the background cannot stand in for it, because neither changes the intensities of the reflections relative to each other.
+
+A fit of the framework alone finds the low-angle reflections too strong.
+It lowers the scale to match them and pulls the displacement parameters down.
+Layer 1 reads the misfit as intensity errors that alternate in sign from region to region, and names un-modelled scattering contents.
+
+rietx models this content with atoms, as the other Rietveld programs do.
+McCusker et al. give the order of work for a zeolite {cite}`mccusker1999` (their §6):
+
+1. Take the scale from the high-angle reflections, which the framework dominates, and hold it. A fit with `two_theta_limits` starting above the low-angle region sets it, and `Refinement.hold` on `phases.0.scale` keeps it while the whole range is fitted again.
+2. Find the missing density in a difference Fourier map.
+3. Put an atom there, an O for water, and refine its occupancy and a large Biso. Release the scale once every guest site is in.
+
+The scale, the occupancies and the displacement parameters correlate strongly {cite}`mccusker1999` (their §7).
+The electron count of the guest, read off the occupancy, depends on the shape the Biso gives that density.
+That shape is a model error, and no esd includes it.
+Compare the count with an independent measure of the loading, such as a TGA mass loss or an adsorption isotherm.
+The Biso of a guest atom can pass the Lindemann bound and raise [`BISO_UNUSUALLY_LARGE`](../reference/diagnostics-refinement.md#biso_unusually_large).
+For an atom that stands for a cloud, that is expected.

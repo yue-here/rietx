@@ -114,6 +114,96 @@ def _correct_symmetry_angles(sg, angles: dict[str, float], path: str,
     return out
 
 
+def _printed_cell_tokens(source) -> dict[str, Decimal | None]:
+    """The six cell numbers as the block prints them, esd dropped, keyed by
+    cell name (``None`` where the block states none)."""
+    out: dict[str, Decimal | None] = {}
+    for name, tag in (("a", "length_a"), ("b", "length_b"), ("c", "length_c"),
+                      ("alpha", "angle_alpha"), ("beta", "angle_beta"),
+                      ("gamma", "angle_gamma")):
+        raw = source.find_value(f"_cell_{tag}") or source.find_value(f"_cell.{tag}")
+        out[name] = None if raw is None else _printed_decimal(gemmi.cif.as_string(raw))
+    return out
+
+
+def _token_of(token: Decimal | None, value: float) -> Decimal | None:
+    """The printed decimal behind ``value``, or ``None`` where the block
+    printed none or printed a number that does not read as ``value``."""
+    return token if token is not None and float(token) == value else None
+
+
+def _correct_cell_ties(sg, cell: dict[str, float],
+                       printed: dict[str, Decimal | None], path: str,
+                       diagnostics: list[Diagnostic] | None) -> dict[str, float]:
+    """Read a tied cell parameter as its source where the file's digits allow it.
+
+    The length counterpart of :func:`_correct_symmetry_angles` (WP-2150, issue
+    #1669).  ``ParameterTable`` builds a tied entry (b and c from a on a cubic
+    cell; β and γ from α on rhombohedral axes) from its source and refuses a
+    stored value further from it than ``symmetry.SYMMETRY_LENGTH_RTOL`` (or
+    ``SYMMETRY_ANGLE_TOL_DEG`` for an angle).  A reader has a diagnostics
+    channel, so it may repair what is a report and must leave a contradiction.
+
+    The band is the file's own printing, :data:`CIF_PRINTED_ROUNDING` of the
+    last digit of each of the two numbers, so two numbers that could be
+    roundings of one value are read as one.  Where the table's own tolerance
+    is wider than that, the band is the table's, so no disagreement a reader
+    leaves can build silently.  A value moved by no more than its own printed
+    rounding is the file's rounding and is not reported
+    (:data:`CIF_PRINTED_ROUNDING`'s rule for a coordinate).  A larger move is
+    reported as ``CIF_CELL_TIE_CORRECTED``.  Past the band the value is left
+    as written, so the table refuses it: the symbol and the cell then
+    contradict each other, and which is wrong is the caller's call.
+
+    Every edge is compared in decimal, on the numbers as printed, so a value
+    exactly on a band's edge is inside it whichever side of its source it
+    lies (#2132).  A binary float put ``4.1575`` past a 1e-4 band from
+    ``4.1576`` and ``4.1577`` inside it.  The table's own float test is kept
+    beside the decimal one, so a value it would build is never left.
+    """
+    from .symmetry import cell_constraints, cell_tie_deviation, cell_tie_tolerance
+
+    out = dict(cell)
+    for name, source in cell_constraints(sg).ties.items():
+        value, target = out[name], out[source]
+        if value == target or not (math.isfinite(value) and math.isfinite(target)):
+            continue
+        mine_said, theirs_said = (_token_of(printed.get(name), value),
+                                  _token_of(printed.get(source), target))
+        mine = mine_said if mine_said is not None else Decimal(repr(value))
+        theirs = theirs_said if theirs_said is not None else Decimal(repr(target))
+        own = _printed_half(mine_said) if mine_said is not None else Decimal(0)
+        rounding = (own + _printed_half(theirs_said)
+                    if mine_said is not None and theirs_said is not None
+                    else Decimal(0))
+        table = (Decimal(repr(cell_tie_tolerance(name)))
+                 * (abs(theirs) if name in ("a", "b", "c") else 1))
+        gap = abs(mine - theirs)
+        if (gap > max(rounding, table)
+                and cell_tie_deviation(name, value, target) > cell_tie_tolerance(name)):
+            continue                      # a contradiction: the table refuses it
+        out[name] = target
+        if gap <= own or diagnostics is None:
+            continue                      # the file's own rounding of the value
+        delta = value - target
+        unit = " Å" if name in ("a", "b", "c") else "°"
+        why = ("within the digits the file prints" if gap <= rounding
+               else "inside the tolerance the parameter table holds a tied "
+                    "value to")
+        diagnostics.append(Diagnostic(
+            level="warning", code="CIF_CELL_TIE_CORRECTED",
+            where=[f"phases.0.cell.{name}"],
+            message=(f"{path} stores {name} = {value}{unit} and {source} = "
+                     f"{target}{unit} under space group {sg.xhm()!r}, whose "
+                     f"symmetry makes {name} equal to {source}. The two agree "
+                     f"{why}, so {name} was read as {target}{unit} "
+                     f"({delta:+.3g}{unit} corrected)."),
+            suggestion=(f"If {name} differs from {source} in the specimen, give "
+                        f"the phase a space group that leaves {name} free."),
+        ))
+    return out
+
+
 def normalize_cif_species(species: str) -> tuple[str, str | None]:
     """Map the two wild CIF type-symbol forms onto the canonical grammar.
 
@@ -305,6 +395,12 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     parenthesis unclosed, ``8.6l(2)`` with a letter for a digit), and the NaN
     then reached the schema as "value nan lies outside bounds" with no file,
     tag or value in the message.  Called only once a NaN has been found.
+
+    A CIF null is refused the same way, by tag and site (issue #913, item 1).
+    ``?`` means the value is unknown and ``.`` that it is inapplicable; neither
+    is zero, and gemmi reads both as NaN for a coordinate.  The occupancy is the
+    one exception: its null reads by the core dictionary's default, which is
+    the caller's business (:func:`structure_from_cif`), so it is skipped here.
     """
     for tag in tags:
         values = ([block.find_value(tag)] if label is None else
@@ -312,14 +408,120 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
                                                                 tag[11:]])
                    if row.str(0) == label])
         for value in values:
-            if value is None or value in ("?", "."):
+            if value is None:
                 continue
+            if value in ("?", "."):
+                if tag == "_atom_site_occupancy":
+                    continue
+                where = "" if label is None else f" for site {label!r}"
+                meaning = "unknown" if value == "?" else "inapplicable"
+                raise ValueError(
+                    f"{path}: {tag}{where} is {value!r}, which CIF reads as "
+                    f"{meaning}, not as a number, and this reader has no value "
+                    f"to put in its place. State the number; a file from a "
+                    f"source that writes 0 as '.' needs that repair before it "
+                    f"is read")
             if math.isnan(gemmi.cif.as_number(value)):
                 where = "" if label is None else f" for site {label!r}"
                 raise ValueError(
                     f"{path}: {tag}{where} is {value!r}, which is not a CIF "
                     f"number (digits, an optional exponent and an optional "
                     f"standard uncertainty in parentheses, as in '5.4307(2)')")
+
+
+def _closed_operations(triplets) -> tuple[np.ndarray, np.ndarray] | None:
+    """The listed operations as integer arrays, or ``None`` where they are no group.
+
+    Rotations and translations are taken in gemmi's units of 1/``Op.DEN``,
+    translations modulo one cell, so the closure test is exact: every product
+    of two listed operations must be listed.  A list gemmi cannot parse is
+    ``None`` too, since there is then nothing to compare.
+    """
+    try:
+        ops = [gemmi.Op(str(t)).wrap() for t in triplets]
+    except (RuntimeError, ValueError):
+        return None
+    den = gemmi.Op.DEN
+    rot = np.array([op.rot for op in ops], dtype=np.int64)
+    tran = np.array([op.tran for op in ops], dtype=np.int64) % den
+    listed = {r.tobytes() + t.tobytes() for r, t in zip(rot, tran)}
+    rr = np.einsum("aij,bjk->abik", rot, rot) // den
+    tt = (np.einsum("aij,bj->abi", rot, tran) // den + tran[:, None, :]) % den
+    for r, t in zip(rr.reshape(-1, 3, 3), tt.reshape(-1, 3)):
+        if r.tobytes() + t.tobytes() not in listed:
+            return None
+    return rot // den, tran / den
+
+
+def _refuse_operators_against_symbol(path: str, block, hm: str, triplets) -> None:
+    """Refuse a file whose operator loop is a different group from its H-M symbol.
+
+    Issue #913, item (3), ruled "minimum" by the maintainer on 2026-11-02.
+    gemmi takes the loop's group where the loop is a tabulated setting and the
+    symbol otherwise, so a loop that lost a centring (C2/m written over the
+    four operations of P2/m) or a generator (P6₁ under ``P 61 2 2``) built the
+    smaller group, half the atoms, with nothing said.  Here the group the loop
+    generates is identified by type (spglib, any setting or origin) and
+    compared with the symbol's type, and its pure translations (the centring)
+    are counted against those of the symbol's tabulated setting.  The same type
+    with the same number of centring translations is a choice of setting or
+    origin and passes, as before.  A different type is a contradiction the
+    reader cannot settle, and so is the same type with another centring: a
+    non-standard centred setting of a primitive type (``B 1 21 1``, ``C -1``,
+    ``I -1``) whose loop lost its centring is still type 4 or 2, but has half
+    the operations.  Either way the reader names both groups and stops.  The
+    two settings of an R group are exempt from the count, since a loop on
+    rhombohedral axes (1 translation) under a bare ``R`` symbol (hexagonal
+    axes, 3) is the same group.  No keyword overrides it.
+
+    A loop that is no group is left alone (the symbol is read, as before), as
+    is a symbol gemmi cannot name: the declined part of the ruling.
+    """
+    symbol = gemmi.find_spacegroup_by_name(hm.strip().strip("'\""))
+    arrays = _closed_operations(triplets)
+    if symbol is None or arrays is None:
+        return
+    import spglib
+
+    # spglib says "no match" as None or as SpglibError depending on a
+    # process-wide flag (magnetic.operators.identification says why)
+    try:
+        found = spglib.get_spacegroup_type_from_symmetry(
+            np.ascontiguousarray(arrays[0], dtype="intc"), arrays[1])
+    except spglib.error.SpglibError:
+        found = None
+    if found is None:
+        return
+    centring = len(symbol.operations().cen_ops)
+    translations = int(np.all(arrays[0] == np.eye(3, dtype=np.int64), axis=(1, 2)).sum())
+    if int(found.number) == symbol.number and (
+            translations == centring or symbol.hm.startswith("R")):
+        return
+    generated = gemmi.find_spacegroup_by_number(int(found.number))
+    tag = next((t for t in ("_space_group_symop_operation_xyz",
+                            "_symmetry_equiv_pos_as_xyz")
+                if block.find_values(t)), "operator")
+    lattice = ("" if int(found.number) != symbol.number else
+               f" with {translations} pure translation"
+               f"{'s' if translations != 1 else ''} a cell against the symbol's "
+               f"{centring}")
+    # the loop lists x,y,z alone (one operation) under a symbol that is not
+    # P 1: two shapes write it, and each has its own remedy (maintainer's
+    # ruling, 2026-11-18).  A centred P1 loop has type 1 too, but "write 'P 1'"
+    # would drop its centred copies, so it keeps the short remedy
+    remedy = ("correct the symbol or the loop" if len(triplets) != 1 else
+              "if the listed atoms are the whole cell, write 'P 1' as the "
+              "symbol or drop the symbol; if they are only the asymmetric "
+              "unit, the loop was dropped: delete the loop and the structure "
+              "is built from the symbol")
+    raise ValueError(
+        f"{path}: the H-M symbol {hm.strip()!r} names {symbol.hm} (No. "
+        f"{symbol.number}, {len(symbol.operations())} operations a cell), and "
+        f"the {tag} loop's {len(triplets)} operations generate a group of type "
+        f"{generated.hm} (No. {generated.number}){lattice}: a different group, "
+        f"not another setting or origin of the same one. One of the two "
+        f"statements is wrong and the file does not say which, so it is not "
+        f"read; {remedy}")
 
 
 #: Two occupancies agree, and two sites fill a position without overfilling it,
@@ -577,6 +779,79 @@ _SITE_TAGS = ("_atom_site_label", "_atom_site.label",
               "_atom_site_fract_x", "_atom_site.fract_x")
 
 
+#: The loops this reader reads that name a site by its label, in both
+#: spellings: an anisotropic tensor, a magnetic moment, and the moment items
+#: rietx's own writer adds (``magcif.read_private_moment_items``).
+_SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
+                        "_atom_site_moment_label", "_atom_site_moment.label",
+                        "_rietx_atom_site_moment.label")
+
+
+def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
+    """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
+
+    Returns the renames, ``(row, old, new)``; the caller says them as
+    ``ATOM_LABELS_RENAMED`` once the site list is final, since a site merged
+    or dropped later moves every index after it.
+
+    A phase refuses a repeated label and one that cannot be a dot-path
+    segment (``Phase._labels_are_unique``).  The core dictionary makes
+    ``_atom_site_label`` the key of its category, so a label stated twice
+    breaks the file's own rule.  Where nothing else in the file names a
+    repeated label, renaming the repeats loses nothing, so they are renamed in
+    the block itself, before any column is read by label.  Where a loop this
+    reader reads names one (:data:`_SITE_REFERENCE_TAGS`), the file does not
+    say which site that row belongs to, so the file is refused, naming the
+    labels and the loop.  A label stated once that cannot be a segment
+    (``O1.a``, ``3``) names one site wherever it appears, so it is renamed in
+    those loops too.
+    """
+    from .twins import renamed_labels
+
+    for tag in ("_atom_site_label", "_atom_site.label"):
+        column = block.find_values(tag)
+        if len(column):
+            break
+    else:
+        return []
+    labels = [gemmi.cif.as_string(column[k]) for k in range(len(column))]
+    species = None
+    for tag in ("_atom_site_type_symbol", "_atom_site.type_symbol"):
+        types = block.find_values(tag)
+        if len(types) == len(column):
+            species = [gemmi.cif.as_string(types[k]) for k in range(len(types))]
+            break
+    renames = renamed_labels(labels, species)
+    if not renames:
+        return []
+    counts: dict[str, int] = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    repeated = sorted({old for _, old, _ in renames if counts[old] > 1})
+    for tag in _SITE_REFERENCE_TAGS:
+        named = {gemmi.cif.as_string(v) for v in block.find_values(tag)}
+        if named & set(repeated):
+            raise ValueError(
+                f"{path}: the atom site label(s) {repeated} are each stated "
+                f"more than once, and {tag} names "
+                f"{sorted(named & set(repeated))}, so the file does not say "
+                f"which site that row belongs to. Give every site its own "
+                f"label, in both loops, and read the file again.")
+    for k, _, new in renames:
+        # a column holds raw CIF tokens: quoted where the label needs it
+        column[k] = gemmi.cif.quote(new)
+    # a label stated once is the one site's in every loop that names it
+    once = {old: new for _, old, new in renames if counts[old] == 1}
+    if once:
+        for tag in _SITE_REFERENCE_TAGS:
+            refs = block.find_values(tag)
+            for k in range(len(refs)):
+                old = gemmi.cif.as_string(refs[k])
+                if old in once:
+                    refs[k] = gemmi.cif.quote(once[old])
+    return renames
+
+
 def _block_tags(block) -> list[str]:
     """Every tag a block states, pairs and loop columns, in file order; a save
     frame counts as a statement, under its name."""
@@ -690,7 +965,12 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     Uses gemmi's small-molecule reader, which resolves the space group from
     the recorded H-M (or Hall) symbol and carries fractional coordinates,
-    occupancies, and isotropic/equivalent displacement parameters.
+    occupancies, and isotropic/equivalent displacement parameters.  Where the
+    file states both an H-M symbol and an operator loop, and the loop is a
+    group of another type than the symbol's (a lost centring, a lost
+    generator), the file is refused naming both groups (issue #913); another
+    setting or origin of the symbol's group reads in the loop's setting, as
+    before.  A coordinate written ``.`` or ``?`` is refused by site and tag.
 
     ``aniso=True`` keeps ``_atom_site_aniso_U_ij`` as an
     :class:`~rietx.schemas.structure.AnisoU` block on each site that has
@@ -778,6 +1058,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # would name the wrong cause (issue #1063, item 3)
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
+    renames = _rename_labels(source, path)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -815,6 +1096,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     listed = None
     if split_group_label(small.spacegroup_hm or "") is not None and small.symops:
         listed = [str(op) for op in small.symops]
+    elif block is None and small.symops and (small.spacegroup_hm or "").strip():
+        # a magCIF's nuclear group is magcif.resolve_nuclear_symmetry's to check
+        _refuse_operators_against_symbol(path, source, small.spacegroup_hm,
+                                         [str(op) for op in small.symops])
     sg = (OperatorGroup(label=small.spacegroup_hm.strip(), xyz=tuple(listed))
           if listed else small.spacegroup)
     if sg is None:
@@ -903,6 +1188,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             x=Parameter(value=site.fract.x),
             y=Parameter(value=site.fract.y),
             z=Parameter(value=site.fract.z),
+            # an occupancy the file leaves out, or writes as a null ('?' or
+            # '.'), reads as 1.0: the default `_enumeration_default 1.0` of
+            # `_atom_site_occupancy` in the IUCr core dictionary 2.4.5 (DDL1).
+            # The DDLm core 3.3.0 vendored in tests/data states none (#913)
             occ=Parameter(value=(site.occ if site.occ or said.get("occ")
                                  else 1.0), min=0.0),
             biso=Parameter(value=b_iso, unit="A^2"),
@@ -935,9 +1224,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     angles = {"alpha": cell.alpha, "beta": cell.beta, "gamma": cell.gamma}
     angles = _correct_symmetry_angles(sg, angles, path, diagnostics)
+    tied = _correct_cell_ties(
+        sg, {"a": cell.a, "b": cell.b, "c": cell.c, **angles},
+        _printed_cell_tokens(source), path, diagnostics)
+    lengths = {name: tied[name] for name in ("a", "b", "c")}
+    angles = {name: tied[name] for name in ("alpha", "beta", "gamma")}
 
     if block is not None:
-        cell6 = (cell.a, cell.b, cell.c,
+        cell6 = (lengths["a"], lengths["b"], lengths["c"],
                  angles["alpha"], angles["beta"], angles["gamma"])
         written_ions, written_g = magcif.read_private_moment_items(block)
         ions = {**written_ions, **(moment_ions or {})}
@@ -1076,6 +1370,15 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                       "CIF_SITE_MULTIPLICITY_DISAGREES"},
                 start=first_own, repeats=repeats)
         index = {a.label: k for k, a in enumerate(atoms)}
+        if renames:
+            # every rename is said, since a dropped repeat's own note names
+            # its new label; ``where`` holds the sites that are still there
+            from .twins import labels_renamed
+            renamed = labels_renamed(
+                path, phase_name or (small.name.strip() or "phase_1"), renames)
+            diagnostics.append(renamed.model_copy(update={"where": [
+                f"phases.0.atoms.{index[new]}.label"
+                for _, _, new in renames if new in index]}))
         for raw, (canonical, note, labels) in rewrites.items():
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_SPECIES_NORMALISED",
@@ -1109,9 +1412,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             # (params.vector.cell_window), and a finite bound here would read
             # as a claim by the caller and suppress it.  0.1 Å was never a
             # meaningful floor anyway — cell_window's is 1.5 Å.
-            a=Parameter(value=cell.a),
-            b=Parameter(value=cell.b),
-            c=Parameter(value=cell.c),
+            a=Parameter(value=lengths["a"]),
+            b=Parameter(value=lengths["b"]),
+            c=Parameter(value=lengths["c"]),
             alpha=Parameter(value=angles["alpha"]),
             beta=Parameter(value=angles["beta"]),
             gamma=Parameter(value=angles["gamma"]),

@@ -64,7 +64,39 @@ chunk 2 is computed there.
 
 ### Inherited
 
-(none)
+- **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
+  On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
+  that on PR #2135 (item 5), and his PR #2175 documents it and makes both empty-window
+  refusals name the unit. The rename is the open question. Options on the issue: (a) keep
+  the name, documented per axis; (c) add `limits=` in the pattern's own abscissa unit, keep
+  `two_theta_limits` as a deprecated alias on a scan, and migrate the stored field. Mike's
+  addendum (2026-12-10) proposes instead a window realised as channels once at fit start,
+  the request and the realised edges both recorded (this WP's `fit_range`), typed on the
+  pattern's own axis or in d, with `two_theta_limits` refused on a bank; the spelling
+  (unit-named keywords such as `tof_limits`/`d_limits`, or one keyword with a stated unit)
+  left open. **Checked against the tree at `1306c65ac`:** the name is in 33 files under
+  `src/rietx/` (247 lines) and 32 lines of `gui/src`; two stored fields carry it,
+  `RefinementState.two_theta_limits` (`schemas/history.py`) and `ProjectDoc.two_theta_limits`
+  (`schemas/project.py`). Two axis-neutral spellings exist inside the package already: the
+  recipe reader's `limits` (`io/recipe.py`) and the bank compiler's `tof_limits=` keyword
+  in µs (`model/forward_tof.py`, `compile_tof_model`), which `refine.py` fills from
+  `two_theta_limits`. **Why here:** the issue asks for the name before
+  `fit_range` lands, so the field is not migrated twice, and this WP's open decision on
+  whether `fit_range` shares one type with `ProjectDoc.two_theta_limits` is the same seam.
+  The name is a public API name and a stored-field migration, so it is Yue's; held for him
+  in the 2026-12-11 triage batch. The axis-neutral window that T-5's joint fit (#2018) needs
+  is the case that makes it urgent.
+- **2026-12-02, from the issue triage (#1481): this WP's follow-ups, in PR #1480's
+  copy of this file.** Mike's issue lists what PR #1480 leaves: `signal_cutoffs` where
+  the caller ran it (a design call), reflections past a range end (2 listed against
+  about 40 on 11-BM LaB6 above 60°), `fit_range` on joint and replayed results, three
+  review notes, and item 5, Durbin-Watson and Bérar-Lelann per contiguous fitted run.
+  Item 5 is measured on the issue (2026-11-25, `bacb7d58b`): per-run factors only lower
+  esds, by 0 to 1.3 % on SRM 1976a and SRM 660c, and d moves 0 to −1.1 %, every arm
+  below Hill-Flack's Q. Its two questions (build the per-run form; does a data seam
+  break a run) wait on the maintainer. PR #1480 keeps this WP 🔄 and its status line
+  names #1481. Checked against the tree at `e63ea4931`: `RefinementResult` has no
+  `fit_range` yet, so none of the items can start before #1480 merges.
 
 ## Non-goals
 

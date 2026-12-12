@@ -34,8 +34,10 @@ variant can win panel 3 and still be inadmissible (`STEPHENS_STRAIN_NOT_POSITIVE
 The standards mirror the acceptance suites' protocols exactly — same phases,
 same instrument, same staged plan — because a comparison run under a different
 protocol is not comparable to the recorded acceptance numbers.
-``tests/test_compare_ui.py`` asserts that equality field by field, so the two
-cannot drift.
+``tests/test_compare_ui.py`` asserts that equality field by field, the plan's
+own fields included, so the two cannot drift.  Each plan therefore declares the
+suites' closing stage, ``closing_window_tol = CLOSING_WINDOW_TOL``, which the
+package default leaves off since WP-2222 (WP-2036).
 
 Datasets live in ``tests/data`` and are **not** shipped in the wheel; every
 standard self-skips when its files are absent, exactly as the acceptance tests
@@ -67,6 +69,8 @@ from ..schemas.instrument import (
     RoughnessSuortti,
     Source,
 )
+from ..schemas.plan import CLOSING_WINDOW_TOL
+from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
     Parameter,
     Phase,
@@ -174,18 +178,18 @@ def qpa_plan(*, texture: bool = False) -> RefinementPlan:
         Stage("profile_w", ["instrument.profile.w"]),
         Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                           "instrument.profile.x", "instrument.profile.y"]),
+        Stage("lines_axial", ["instrument.source.lines.*.weight",
+                              "instrument.geometry.axial_sl"]),
         Stage("sample_broadening",
               ["phases.*.lor_size", "phases.*.lor_strain",
                "phases.*.gauss_size", "phases.*.gauss_strain"], seed=1e-4),
-        Stage("lines_axial", ["instrument.source.lines.*.weight",
-                              "instrument.geometry.axial_sl"]),
         Stage("biso", ["phases.*.atoms.*.biso"]),
     ]
     if texture:
         # either orientation model's block; each glob matches only a declared one
         stages.append(Stage("po", ["phases.*.preferred_orientation.r",
                                    "phases.*.texture.*"]))
-    return RefinementPlan(stages=stages)
+    return RefinementPlan(stages=stages, closing_window_tol=CLOSING_WINDOW_TOL)
 
 
 def _seed_scales(structure: Structure, ins: Instrument, data) -> None:
@@ -286,7 +290,7 @@ def _build_srm660c(data_dir: Path) -> StandardInputs:
         Stage("lines_axial", ["instrument.source.lines.*.weight",
                               "instrument.geometry.axial_sl"]),
         Stage("biso", ["phases.*.atoms.*.biso"]),
-    ])
+    ], closing_window_tol=CLOSING_WINDOW_TOL)
     return StandardInputs(data=data, structure=structure, instrument=ins, plan=plan)
 
 
@@ -332,7 +336,7 @@ def _build_fap(data_dir: Path) -> StandardInputs:
     data = PatternData(two_theta=raw.two_theta, intensity=raw.intensity,
                        sigma=raw.sigma,
                        excluded_regions=list(hist.excluded_regions),
-                       metadata=raw.metadata)
+                       metadata=raw.metadata, diagnostics=raw.diagnostics)
     structure = to_structure(exp)
     phase = structure.phases[0]
     phase.name = "fluorapatite"
@@ -377,6 +381,7 @@ def _build_fap(data_dir: Path) -> StandardInputs:
         Stage("biso", ["phases.*.atoms.*.biso"]),
     ])
     plan.intermediate_ftol = 1e-6
+    plan.closing_window_tol = CLOSING_WINDOW_TOL
     return StandardInputs(data=data, structure=structure, instrument=ins,
                           plan=plan)
 
@@ -429,6 +434,7 @@ def _build_nac(data_dir: Path) -> StandardInputs:
     ins.background = BackgroundChebyshev.with_terms(6)
     plan = RefinementPlan.mccusker_default()
     plan.stages.append(Stage("biso", ["phases.*.atoms.*.biso"]))
+    plan.closing_window_tol = CLOSING_WINDOW_TOL
     return StandardInputs(data=data, structure=structure, instrument=ins,
                           plan=plan, two_theta_limits=(2.0, 24.0))
 
@@ -460,6 +466,7 @@ def _build_lab6_capillary(data_dir: Path) -> StandardInputs:
     ins.background = BackgroundChebyshev.with_terms(8)
     plan = RefinementPlan.mccusker_default()
     plan.stages.append(Stage("biso", ["phases.*.atoms.*.biso"]))
+    plan.closing_window_tol = CLOSING_WINDOW_TOL
     return StandardInputs(data=data, structure=structure, instrument=ins,
                           plan=plan, two_theta_limits=(2.0, 60.0))
 
@@ -475,10 +482,11 @@ STANDARDS: tuple[Standard, ...] = (
         reader_options=(("block", "_meas"),), build=_build_srm660c,
         geometry="bragg_brentano"),
     Standard(
-        key="corundum", title="SRM 676a corundum — α-Al₂O₃ (lab CuKα)",
-        description=("IUCr CPD round-robin pure phase, also the SRM 676a cell "
-                     "anchor. c/a is the certificate-grade assertion (+30 ppm); "
-                     "the absolute axes carry a ≈−300 ppm lab d-scale offset."),
+        key="corundum", title="Round-robin corundum — α-Al₂O₃ (lab CuKα)",
+        description=("IUCr CPD round-robin pure phase, set beside SRM 676a's "
+                     "certified cell, which belongs to another specimen: c/a "
+                     "drifts +30 ppm from it and the absolute axes carry a "
+                     "≈−300 ppm lab d-scale offset."),
         files=("qarr/corundum.prn",), pattern="qarr/corundum.prn",
         build=_build_qarr(corundum_phase, "qarr/corundum.prn"),
         geometry="bragg_brentano"),
@@ -825,8 +833,10 @@ VARIANTS: tuple[Variant, ...] = (
             _with_dispersion),
     Variant("voigt", "+ true Voigt peak shape",
             "Exact Gaussian⊗Lorentzian instead of the TCHZ pseudo-Voigt "
-            "approximation, on identical U,V,W,X,Y. Differences should be "
-            "concentrated in the peak flanks.",
+            "approximation, from the same U,V,W,X,Y. Differences sit on the "
+            "peaks, in their cores as well as their flanks, and the refined "
+            "widths move most: measured on SRM 660c, the 11-BM LaB₆ "
+            "capillary and NAC, X rose about 7 %.",
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "
@@ -1068,7 +1078,7 @@ def run(standard_key: str, variant_key: str, *,
                                 error=f"{type(exc).__name__}: {exc}",
                                 seconds=time.perf_counter() - started)
 
-    tt = np.asarray(result.two_theta, dtype=float)
+    tt = require_two_theta_grid(result, "the comparison page")
     y_obs = np.asarray(result.y_obs, dtype=float)
     y_calc = np.asarray(result.y_calc, dtype=float)
     y_bkg = np.asarray(result.y_background, dtype=float)

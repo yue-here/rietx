@@ -108,7 +108,7 @@ SHOTS: tuple[Shot, ...] = (
     Shot(
         "empty-state",
         "The start screen, with no project open and no recent list yet: New "
-        "project, Open and the two links on the left, the shipped examples on "
+        "project, Open and the two links on the left, the included examples on "
         "the right.",
         selector=".start",
         when="empty",
@@ -292,7 +292,7 @@ def _fork(page, url: str) -> None:
 def _compare_two(page) -> None:
     """Select a node and compare another against it, so the table is populated.
 
-    Empty, the panel says `select · ⇄ compare` and shows nothing, which is the
+    Empty, the panel says `select, ⇄ compare` and shows nothing, which is the
     resting state rather than what the section is about.
     """
     page.click(f'.node:has(.id:text-is("{FORK_FROM}")) button.pick')

@@ -1,7 +1,7 @@
 (guide-equation)=
 # How to refine a cell edge as a function of temperature
 
-Declare the equation with `rietx.ParametricEquation`, give each pattern's temperature in a `rietx.CoordinateTable`, and pass both to `rietx.refine_multi`, which refines the equation's coefficients against every pattern at once.
+Declare the equation with `rietx.ParametricEquation`, give each pattern's temperature in a `rietx.CoordinateTable`, and pass both to `rietx.refine_joint`, which refines the equation's coefficients against every pattern at once.
 
 This is parametric refinement {cite}`stinton2007`.
 All the patterns share one residual, as in a joint fit, and the refined parameters are the coefficients of the equation.
@@ -18,9 +18,9 @@ This fits a straight line a(T) = a₀ + a₁(T − T<sub>ref</sub>) to the seven
 
 <!-- output of examples/guides/equation.py -->
 ```text
-[1] 4.1628327119 +/- 1.6e-06 Å
-[T] 0.0000207819 +/- 8.0e-09 Å/K
-form rejected: False (statistic 9.4, cut 11.1)
+[1] 4.1628327014 +/- 1.6e-06 Å
+[T] 0.0000207819 +/- 8.2e-09 Å/K
+form rejected: False (statistic 9.3, cut 11.1)
 ```
 
 Each term in `terms` is a list of coordinate names: `[]` is the intercept, `["T"]` is linear in T, and `["T", "T"]` would add T².
@@ -30,11 +30,11 @@ The true slope is 2.0783 × 10⁻⁵ Å/K, 0.1 esd from the fitted one.
 
 Read the coefficients from `result.parametric`.
 The coefficient rows in `result.parameters` are per unit of the centred and scaled temperature, so their numbers differ.
-Each pattern's own value of the cell edge is in `result.parameters` as `hist.<k>.phases.0.cell.a`, with an esd propagated from the coefficients.
+Each pattern's own value of the cell edge is in `result.parameters` as `pattern.<k>.phases.0.cell.a`, with an esd propagated from the coefficients.
 
-`refine_multi` takes one instrument per pattern.
+`refine_joint` takes one instrument per pattern.
 By default each pattern keeps its own zero shift, peak widths, background and scale.
-If nothing about the mount changed between patterns, share those parameters by passing `sharing=rx.SharingMap(shared=[...])`.
+If nothing about the mount changed between patterns, share those parameters by passing `declare=rx.Declaration(shared=[...], parametric=[...])`.
 On a ten-pattern synthetic ramp, sharing the zero shift and the profile reduced the slope's esd 2.6 times.
 
 ## Check the declared form
@@ -53,7 +53,7 @@ To show a rejection, the script fits a second ramp whose true cell edge bows 9.4
 
 <!-- output of examples/guides/equation.py -->
 ```text
-form rejected: True (statistic 504.2, cut 11.1)
+form rejected: True (statistic 498.3, cut 11.1)
 ['PARAMETRIC_FORM_REJECTED']
 ```
 
@@ -76,7 +76,7 @@ A pattern that cannot see the phase adds nothing to the statistic, and `PARAMETR
 
 <!-- output of examples/guides/equation.py -->
 ```text
-a: phases.0.cell.a at T=293 = 4.1564527(29) Å (extrapolating in T; form not rejected)
+a: phases.0.cell.a at T=293 = 4.1564526(30) Å (extrapolating in T; form not rejected)
 ```
 
 293 K lies below the fitted range of 300-900 K, so the line says it is extrapolating.
@@ -99,14 +99,16 @@ This writes the same line as a formula and leaves the slope held at 0:
 
 <!-- output of examples/guides/equation.py -->
 ```text
-Rwp 0.568 against 0.040 with the slope free
+Rwp 0.568 against 0.041 with the slope free
 slope 0.0 +/- None
-['PARAMETRIC_FORM_REJECTED']
+['PARAMETRIC_FORM_REJECTED', 'VARIABLE_NOT_FREED']
 ```
 
 With the slope held at 0, every pattern has the same lattice parameter.
-The form test then rejects the line, and its suggestion is to revise the expression.
-Check each variable's `vary` before changing the formula.
+The form test then rejects the line.
+[`VARIABLE_NOT_FREED`](../reference/diagnostics-series.md#variable_not_freed) names `vars.a1` as the coefficient no stage freed.
+The rejection's suggestion names it too, before it suggests revising the expression.
+Free the variable and refit before changing the formula.
 [Formula equations](../reference/parametric.md#formula-equations) says which stage frees a variable.
 
 A plan also frees an equation's coefficients only where one of its stages reaches the target.
@@ -122,14 +124,14 @@ This adds a line on La's B to the cell line and fits under that plan:
 <!-- output of examples/guides/equation.py -->
 ```text
 a [1] 4.16283 +/- 1.6e-06
-a [T] 2.07819e-05 +/- 8.0e-09
+a [T] 2.07819e-05 +/- 8.2e-09
 b [1] 0.4 +/- None
 b [T] 0 +/- None
-[]
+['VARIABLE_NOT_FREED']
 ```
 
 The cell line refines and the B line keeps its starting values.
-No diagnostic names it, and `result.parameters` has no row for it.
+`VARIABLE_NOT_FREED` names the equation `b` and its two coefficients, and `result.parameters` has no row for them.
 `mccusker_structural` adds the coordinates and B.
 An equation on any other kind of target needs a `PlanSpec` stage that names it ([Targets](../reference/parametric.md#targets)).
 

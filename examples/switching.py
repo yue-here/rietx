@@ -28,25 +28,27 @@ OXYGENS = ["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.b
 LIMITS = (15, 130)
 
 # The lines each page quotes, as the page prints them.
+# Every fitted number here moved with WP-2317 R6 (2026-11-28; the last stage stops on the
+# shift test): beq 0.382804 -> 0.382098, U -1.57916 -> -1.59458 centidegrees².
 TOPAS_SITES = [
-    "site O5 x O5_x 0.32467 y O5_y 0.484898 z ! 0.25 occ O ! 1.0 beq O5_biso 0.366488",
-    "site O6 x O6_x 0.591092 y O6_y 0.469105 z ! 0.25 occ O ! 1.0 beq O5_biso 0.366488",
-    "site O7 x O7_x 0.339828 y O7_y 0.257684 z O7_z 0.0705402 occ O ! 1.0 beq O5_biso 0.366488",
+    "site O5 x O5_x 0.324668 y O5_y 0.48485 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
+    "site O6 x O6_x 0.591019 y O6_y 0.468993 z ! 0.25 occ O ! 1.0 beq O5_biso 0.382098",
+    "site O7 x O7_x 0.339853 y O7_y 0.257712 z O7_z 0.0704376 occ O ! 1.0 beq O5_biso 0.382098",
 ]
 TOPAS_EXCERPT = [
     'xdd "refined.xye" xye_format',
     "  weighting = 1 / SigmaYobs^2;",
-    "  bkg @ 152.446 -171.263 124.821 -73.5215 36.6909 -16.1333",
+    "  bkg @ 154.767 -172.228 123.71 -71.9987 35.2467 -15.3097",
     "  th2_offset ! 0",
-    "  th2_offset = -2*Rad*(0.0629551)*Cos(Th)/217.5;",
+    "  th2_offset = -2*Rad*(0.0632199)*Cos(Th)/217.5;",
     "str",
-    "  scale p0_scale 0.000469265 min 0",
-    "  a p0_cell_a 9.37332",
-    "  b p0_cell_a 9.37332",
+    "  scale p0_scale 0.000470078 min 0",
+    "  a p0_cell_a 9.37331",
+    "  b p0_cell_a 9.37331",
 ]
 INSTPRM = [
-    "Type:PXC", "Lam1:1.54059", "Lam2:1.54443", "Zero:-0.0365586", "I(L2)/I(L1):0.5",
-    "Polariz.:0.5", "U:-1.57826", "V:2.76475", "W:2.37759", "X:2.68762", "Y:4.11637",
+    "Type:PXC", "Lam1:1.54059", "Lam2:1.54443", "Zero:-0.0365507", "I(L2)/I(L1):0.5",
+    "Polariz.:0.5", "U:-1.59458", "V:2.96895", "W:2.27659", "X:2.75011", "Y:3.98437",
 ]
 # fullprof.md prints these runs with `...` between them; each run is
 # consecutive in the file, so an atom's codeword line is the one under it.
@@ -58,7 +60,7 @@ PCR = [
      "1.0 0.0 0.0 0.0 0.0 0.0 0",
      "31.0 0.0 0.0 0.0 0.0 0.0"],
     ["9.3717 9.3717 6.8859 90.0 90.0 120.0",
-     "41.0 0.0 51.0 0.0 0.0 0.0"],
+     "41.0 41.0 51.0 0.0 0.0 0.0"],
 ]
 
 NUMBER = re.compile(r"-?\d+\.\d+")
@@ -131,9 +133,11 @@ def gsas2_page(out: Path) -> None:
     ])
     result = ref.fit(data, plan=plan, two_theta_limits=LIMITS)
     assert result.status == "converged"
-    assert round(result.statistics.rwp, 4) == 0.0898
+    # Moved with WP-2222 (closing stage off by default, 2026-11-19): Rwp 0.0898 -> 0.0893,
+    # and the plan's four stages are all it runs, with no 34-parameter `closing` stage.
+    assert round(result.statistics.rwp, 4) == 0.0893
     assert [(s.name, len(s.freed)) for s in result.stages] == [
-        ("background", 7), ("cell", 3), ("profile", 5), ("atoms", 19), ("closing", 34)]
+        ("background", 7), ("cell", 3), ("profile", 5), ("atoms", 19)]
 
     path = out / "refined.instprm"
     rx.write_gsas2_instprm(ref.fitted_instrument, path)
@@ -144,7 +148,7 @@ def gsas2_page(out: Path) -> None:
                      for line in path.read_text(encoding="utf-8").splitlines()
                      if line.startswith("U:"))
     u_rietx = rx.read_gsas2_instprm(path).profile.u.value
-    assert same("-0.000875173", cut(repr(u_rietx)))
+    assert same("-0.000884223", cut(repr(u_rietx)))
     assert math.isclose(u_instprm * 8 * math.log(2) * 1e-4, u_rietx, rel_tol=1e-6)
 
 
@@ -152,7 +156,7 @@ def topas_page(out: Path) -> None:
     """A tie, a hold, and the file rietx writes for TOPAS from the held state."""
     data, ref = build()
     first = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
-    assert round(first.statistics.rwp, 4) == 0.0898
+    assert round(first.statistics.rwp, 4) == 0.0893
     a_free = ref.fitted_structure.phases[0].cell.a.value
     ref.tie_equal(OXYGENS)
     ref.set_values({"instrument.zero_shift": 0.0})
@@ -160,11 +164,11 @@ def topas_page(out: Path) -> None:
     held = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=LIMITS)
     assert "HOLD_BLOCKED_PLAN" in [d.code for d in held.diagnostics]
     final = ref.fit(data, plan="mccusker_structural", two_theta_limits=LIMITS)
-    assert round(final.statistics.rwp, 4) == 0.0894
-    # topas.md: the held zero moves the cell 111 ppm from the fit with it free.
+    assert round(final.statistics.rwp, 4) == 0.0890
+    # topas.md: the held zero moves the cell 110 ppm (111 before WP-2222) from the fit with it free.
     a_held = ref.fitted_structure.phases[0].cell.a.value
     assert cut(repr(a_free)) == "9.37228"
-    assert round(1e6 * (a_held - a_free) / a_free) == 111
+    assert round(1e6 * (a_held - a_free) / a_free) == 110
 
     path = out / "refined.inp"
     rx.write_topas_inp(ref.fitted_structure, path, free=ref, scale="topas",

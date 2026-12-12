@@ -10,6 +10,7 @@ entry they each construct, and the bounded head read every text sniff shares.
 from __future__ import annotations
 
 import codecs
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +20,12 @@ import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
 from ...schemas.common import Diagnostic
-from ...schemas.pattern import POISSON_FLOOR_COUNTS, AxisKind, PatternData
+from ...schemas.pattern import (
+    POISSON_FLOOR_COUNTS,
+    AxisKind,
+    IntensityBasis,
+    PatternData,
+)
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,11 @@ class ScanInfo:
     #: file enumerates as 82 identical labels, which is the thing :attr:`label`
     #: exists not to do.  ``None`` is "the file says nothing", never "ambient"
     temperature_k: float | None = None
+    #: the spelling of ``PatternData.axis``, where the lister read the pattern
+    #: and so knows it (a member of a zip): ``"tof"`` puts :attr:`two_theta_range`
+    #: in µs.  ``None`` is "not stated", and the range is in degrees, of 2θ or of
+    #: whichever axis :attr:`label` names
+    axis: AxisKind | None = None
 
 
 @dataclass(frozen=True)
@@ -187,7 +198,8 @@ READER_OPTIONS: dict[str, ReaderOption] = {
 #: here rather than a string that works until someone reads it.
 METADATA_KEYS: dict[str, str] = {
     "source_file": "the file's own name, as opened",
-    "format": "the registered format that claimed it",
+    "format": "the registered format that claimed it; for a member of a "
+              "zip_collection archive, the reader that claimed the member",
     "block": "the pdCIF data block read, when the file held more than one",
     "title": "the file's own title line, verbatim",
     "sample": "the sample name the file records",
@@ -236,6 +248,17 @@ METADATA_KEYS: dict[str, str] = {
                               "is the one case `Source.kbeta` acts on; the same "
                               "element before the sample is not mapped. Absent "
                               "means undeclared, as for `beam_optics`",
+    "total_flight_path_m": "a time-of-flight bank's total flight path L1 + L2 "
+                           "in metres, from the comment line Mantid's SaveGSS "
+                           "writes before the bank. Recorded, never used",
+    "two_theta_bank_deg": "a time-of-flight bank's scattering angle 2θ in "
+                          "degrees, from the same Mantid comment line. "
+                          "Recorded, never used",
+    "difc_geometric": "the DIFC in µs/Å that the same Mantid comment line "
+                      "states, computed from the bank's flight path and angle. "
+                      "**Recorded, never used as the calibration**: it is the "
+                      "focusing geometry, not a value refined against a "
+                      "standard, and an instrument file's ICONS DIFC is that",
 }
 
 
@@ -294,25 +317,77 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     return out
 
 
-def multiscan_default(n_scans: int, requested: int | None, *, path: str | Path,
-                      diagnostics: list[Diagnostic] | None = None) -> None:
-    """Say so when scan 0 of several was taken because nobody chose.
+class ScanNotChosen(ValueError):
+    """A file holds several scans and the call named none of them.
 
-    Reading one of a file's scans is a *choice*, and a default that only the GUI
-    preview reveals leaves the API and the CLI blind.  Same rule as
-    ``INDEX_SHIFT_ALLOWANCE`` one seam over: an assumed selection must never
-    look like a deliberate one.  Silent when the file holds one scan (there is
-    nothing to choose) or when ``scan`` was given (the choice was made).
+    A ``ValueError``, so every caller that already catches a reader's refusal
+    catches this one.  The subclass exists for the two callers that act on it
+    rather than report it: the import wizard, which offers :attr:`scans` as a
+    picker with nothing chosen, and ``Project.open``, which finds a project
+    recorded before the refusal.  :attr:`scans` is the format's own listing,
+    so the message and a picker quote the same ranges.
     """
-    if n_scans <= 1 or requested is not None or diagnostics is None:
+
+    def __init__(self, message: str, scans: list[ScanInfo]):
+        super().__init__(message)
+        self.scans = list(scans)
+
+
+def _scan_parts(s: ScanInfo) -> list[str]:
+    lo, hi = s.two_theta_range
+    if s.axis == "tof":
+        # a flight time is binned in constant Δt/t as often as in constant Δt,
+        # so a mean step would describe no channel of it
+        return [f"{lo:g}–{hi:g} µs", "", f"{s.n_points} points"]
+    step = f"step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
+    return [f"{lo:.4g}–{hi:.4g}°", step, f"{s.n_points} points"]
+
+
+def _scan_listing(scans: list[ScanInfo]) -> tuple[str, list[str]]:
+    """The facts every scan shares, said once, and a line per scan of the rest.
+
+    A range, step or point count the scans all share tells none of them apart,
+    so it is stated once rather than on each of a reel's hundred lines.  The
+    temperature tells the scans of an in-situ reel apart, whose ranges, steps
+    and labels are otherwise identical, so it is never folded.
+    """
+    parts = [_scan_parts(s) for s in scans]
+    shared = [len({p[k] for p in parts}) == 1 for k in range(3)]
+    common = ", ".join(v for v, keep in zip(parts[0], shared) if keep and v)
+    lines = []
+    for s, p in zip(scans, parts):
+        own = [v for v, keep in zip(p, shared) if not keep and v]
+        if s.temperature_k is not None:
+            own.append(f"{s.temperature_k:g} K")
+        own.append(s.label)
+        lines.append(f"  scan={s.index}: " + ", ".join(own))
+    return common, lines
+
+
+def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
+                 scans: Callable[[], list[ScanInfo]]) -> None:
+    """Refuse a file of several scans read with no ``scan=``, listing them.
+
+    Which scan is the pattern depends on the experiment, and the file cannot
+    say: a low-angle and a high-angle range, a survey and a slow rescan, the
+    steps of a temperature ramp.  Scan 0 is a fit-ready pattern of the wrong
+    data whenever the person meant another, so the read stops and names each
+    scan's range and step (ruled by the maintainer 2026-11-21, WP-2006
+    § Rulings 23; DESIGN-RULES Rule 1).  Silent when the file holds one scan
+    or when ``scan`` was given.  ``scans`` is the format's listing function,
+    called only on the refusal, so a read that needs no choice never walks the
+    ranges twice.
+    """
+    if n_scans <= 1 or requested is not None:
         return
-    diagnostics.append(Diagnostic(
-        level="warning", code="PATTERN_MULTISCAN_DEFAULTED",
-        message=(f"{Path(path).name} holds {n_scans} scans and none was named, "
-                 f"so scan 0 of {n_scans} was read."),
-        where=["scan"],
-        suggestion=(f"Pass scan=<0…{n_scans - 1}> to choose, or run "
-                    "list_scans(path) to see what each one is.")))
+    listing = scans()
+    common, lines = _scan_listing(listing)
+    each = f" Shared by every scan: {common}." if common else ""
+    raise ScanNotChosen(
+        f"{Path(path).name} holds {n_scans} scans and none was named, so nothing "
+        f"was read.{each} Pass scan=<n> to read one of these, or call "
+        "list_scans(path) for them as data:\n" + "\n".join(lines),
+        listing)
 
 
 #: How much of a file a *sniff* may look at.  Every text dispatch goes through
@@ -601,6 +676,7 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
 
 def pattern_data(path: str | Path, x: Any, intensity: Any,
             sigma: Any = None, *, axis: AxisKind = "two_theta",
+            intensity_basis: IntensityBasis | None = None,
             **meta: object) -> PatternData:
     """The :class:`PatternData` a reader returns — schema refusals included.
 
@@ -609,6 +685,11 @@ def pattern_data(path: str | Path, x: Any, intensity: Any,
     column of flight times is indistinguishable from an ascending column of
     degrees (``io/CLAUDE.md`` § The axis is never trusted).  Defaults to
     ``"two_theta"``, so every existing reader keeps the axis it always had.
+
+    ``intensity_basis`` is the same shape of statement about the *ordinate*
+    (``io/CLAUDE.md`` § The intensity basis is never inferred) and follows the
+    same rule: a reader passes it only where the file declares it, and
+    ``None`` — the default — is "not established", never "density".
 
     Constructing the model is a **parser boundary like any other**, and the last
     one every reader crosses.  ``PatternData``'s own validators are right to
@@ -640,6 +721,7 @@ def pattern_data(path: str | Path, x: Any, intensity: Any,
             two_theta=values if axis == "two_theta" else None,
             tof=values if axis == "tof" else None,
             intensity=ys.tolist(),
+            intensity_basis=intensity_basis,
             sigma=None if ss is None else ss.tolist(),
             metadata=metadata(**meta))
     except PydanticValidationError as exc:
@@ -769,6 +851,118 @@ def looks_binary(h: Head) -> bool:
     confidently-wrong-message class this seam exists to remove.
     """
     return b"\x00" in h.raw and not h.bom
+
+
+#: A byte no text file holds: the C0 controls but tab, line feed and carriage
+#: return, and DEL.  The NUL is excluded, being the byte :func:`binary_note`
+#: has already counted.
+_CONTROL_BYTE = re.compile(rb"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+#: A line break as ``str.splitlines`` and the ``xy`` reader count one in a
+#: byte stream: ``\r\n``, a lone ``\r`` (a classic Mac OS file) or ``\n``.
+_LINE_BREAK = re.compile(rb"\r\n?|\n")
+
+
+def _text_lines(raw: bytes) -> bool:
+    """Whether ``raw``, NULs removed, breaks into lines and holds no other control byte."""
+    rest = raw.replace(b"\x00", b"")
+    return (_LINE_BREAK.search(rest) is not None
+            and _CONTROL_BYTE.search(rest) is None)
+
+
+def _unmarked_utf16(raw: bytes) -> bool:
+    """Whether ``raw`` is ASCII-range UTF-16 text written without a byte-order mark.
+
+    Such text has a NUL in every other byte, on the odd offsets (little-endian)
+    or the even ones (big-endian), and text in the bytes between.
+    """
+    if len(raw) < 4:
+        return False
+    for text, nul in ((raw[0::2], raw[1::2]), (raw[1::2], raw[0::2])):
+        if (nul.count(b"\x00") == len(nul) and b"\x00" not in text
+                and _text_lines(text)):
+            return True
+    return False
+
+
+def binary_note(h: Head, *, nul_closes: bool = True) -> str:
+    """What made ``h`` binary to the dispatch, for a refusal to quote; ``""`` if nothing.
+
+    :func:`looks_binary` decides on one NUL, so a text file carrying a stray
+    one is refused as a binary file.  WinPLOTR leaves one in the ``! Initial
+    format:`` comment of a FullProf pattern it writes (issue #1834), and the
+    old refusal then called a text file binary.  So the note says where the
+    first NUL is, by offset and by line, and how many there are.
+
+    The head is text apart from its NULs when it breaks into lines and no
+    other byte is a control character.  Then the note shows the NUL's line,
+    says the NUL is what closed the text readers to the file, and does not
+    call it binary.  Otherwise the note keeps the words "it looks binary".  A
+    zero-padded vendor header such as ``RAW1.01`` followed by NULs holds no
+    line break, and a float block holds control bytes, so both stay binary.
+
+    UTF-16 text written without a byte-order mark has a NUL in every other
+    byte.  Deleting them is not its remedy, so the note names the encoding and
+    asks for a mark or UTF-8 instead.
+
+    ``nul_closes`` says whether a NUL is what closes the caller's text formats
+    to a file, as it is for :func:`looks_binary`'s dispatch.  The project
+    sniffs read past a NUL, so their door passes ``False``.  There a text
+    file's NUL is not why the file was declined, and the note says nothing of
+    it.  The UTF-16 note drops its sentence on what a NUL means and keeps its
+    remedy, and a binary file is still called binary.
+    """
+    if not looks_binary(h):
+        return ""
+    raw = h.raw
+    first, n = raw.index(b"\x00"), raw.count(b"\x00")
+    span = (f"first {len(raw)}" if len(raw) == HEAD_BYTES else
+            f"{len(raw)}")
+    if _unmarked_utf16(raw):
+        return (f": every other byte of its {span} bytes is NUL, as in UTF-16 text "
+                f"written without a byte-order mark. "
+                + ("A NUL marks a binary file, so no text format opened this "
+                   "one. " if nul_closes else "")
+                + "Save the file as UTF-8, or as UTF-16 with a byte-order "
+                "mark, and read it again")
+    if not _text_lines(raw):
+        are = "is" if n == 1 else "are"
+        return (f" (it looks binary: {n} of its {span} bytes {are} NUL, the "
+                f"first at offset {first})")
+    if not nul_closes:
+        return ""
+    line = len(_LINE_BREAK.findall(raw, 0, first)) + 1
+    start = max(raw.rfind(b"\n", 0, first), raw.rfind(b"\r", 0, first)) + 1
+    brk = _LINE_BREAK.search(raw, first)
+    end = len(raw) if brk is None else brk.start()
+    shown = _around(raw[start:first].decode(h.encoding, errors="replace"),
+                    raw[first:end].decode(h.encoding, errors="replace"))
+    count = ("1 NUL byte, at" if n == 1 else f"{n} NUL bytes, the first at")
+    return (f": its {span} bytes hold {count} offset {first}, on line {line} "
+            f"({shown!r}), and no other control character. A NUL marks a "
+            f"binary file, so no text format opened this one. If the file is "
+            f"text, delete the NUL{'' if n == 1 else 's'} and read it again"
+            + ("" if b"\x00\x00" not in raw else ". A run of NULs can also "
+               "mark a write that was cut off, so compare the file with its "
+               "source first"))
+
+
+def _around(before: str, after: str, width: int = 60) -> str:
+    """``before + after`` cut to ``width`` characters, ``after``'s start kept in view.
+
+    ``after`` starts at the NUL :func:`binary_note` quotes its line for.  A cut
+    from the line's start alone dropped a NUL past column 59 from the quote.
+    Each cut end carries an ellipsis.
+    """
+    if len(before) + len(after) <= width:
+        return before + after
+    lead = min(len(before), max(width // 2, width - len(after)))
+    if lead < len(before):
+        before = "…" + before[len(before) - lead + 1:]
+    room = width - len(before)
+    if len(after) > room:
+        after = after[:room - 1] + "…"
+    return before + after
 
 
 def decode(raw: bytes) -> tuple[str, str, bool]:

@@ -180,7 +180,7 @@ files carry the work across.
 
 **The batch**: one numbered message. Every act is public, so every act joins
 it; the triage in the maintainer's instructions (§ "Before you bring me a
-decision") decides each one's content. Per item: the issue and what it
+decision") and `docs/rulings.md` decides each one's content. Per item: the issue and what it
 reports in plain words, the act in one sentence, the file holding a
 comment's text, and the recommendation with its confidence (clear call,
 lean, close call). A clear call is one line: "I will do X because Y, unless

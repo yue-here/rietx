@@ -112,6 +112,41 @@ def test_the_trigger_pattern_is_deterministic(bench):
     assert not np.array_equal(np.asarray(a.intensity), np.asarray(c.intensity))
 
 
+def test_the_bigcell_cases_carry_the_large_cell_shape(bench):
+    """WP-2317's cases exist for their shape: a real 12.2 × 36.7 × 3.95 Å
+    cell (Nb₁₈W₁₆O₉₃, COD 2107344) with its 43 published sites, and more
+    (line, reflection) pairs than ``trigger``.
+
+    The structure is pinned to the vendored file because the maintainer
+    asked for a real one in place of probe 1's invented atoms (2026-11-27).
+    The structural case's preparation must tie the eight co-sited Nb/W
+    pairs: one tie for the fixed pair's Biso, three for each of the seven
+    others (two site-symmetry steps and the Biso).  Compiled on a blank
+    pattern, so nothing here evaluates the model.
+    """
+    from test_large_cell_refinement import tie_co_sited
+
+    phase = bench._bigcell_phase(0.0)
+    assert phase.space_group.replace(" ", "") == "Pbam"
+    assert (phase.cell.a.value, phase.cell.b.value, phase.cell.c.value) == \
+        pytest.approx((12.195, 36.73999, 3.951))
+    assert len(phase.atoms) == 43
+    structure = rx.Structure(phases=[phase])
+    tt = np.arange(5.0, 90.0, 0.02)
+    blank = rx.PatternData(two_theta=tt.tolist(),
+                           intensity=np.ones_like(tt).tolist())
+    model = compile_model(structure, bench._bigcell_instrument(truth=True), blank)
+    pairs = sum(int(ph.win.shape[0] * ph.win.shape[1]) for ph in model.phases)
+    assert pairs > 1500, f"the 90° large cell carries only {pairs} pairs"
+
+    ref = rx.Refinement(rx.Structure(phases=[bench._bigcell_phase(5e-4)]),
+                        bench._bigcell_instrument(truth=False), history=False)
+    assert tie_co_sited(ref) == 22
+    keys = {c.key: c for c in bench.CASES}
+    assert {"bigcell-structural", "bigcell-pawley", "bigcell-pawley-120",
+            "bigcell-lebail"} <= set(keys)
+
+
 def test_a_baseline_case_builds_a_compiled_model(bench):
     """`cpd-1a` is the cheapest real-data case to build: a read plus the scale
     seeding.  Compiling its setup is what every timed repeat starts from."""
@@ -123,6 +158,125 @@ def test_a_baseline_case_builds_a_compiled_model(bench):
     assert pts == 7251
     assert pairs > 0 and width > 0
     assert setup.patterns is None, "cpd-1a is a single fit, not a series"
+
+
+# -- a session at size (WP-2347) ---------------------------------------------
+#
+# Structure only, like everything above: which calls a session times, that a
+# sweep prints one row per rung, and what each mode refuses.  No second is
+# asserted, and the one real session runs a two-iteration plan, because what
+# is checked is that every call is made and timed, not what any of them costs.
+
+def _short(bench):
+    from dataclasses import replace
+
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    try:
+        setup = bench._cpd_1a()
+    except (FileNotFoundError, OSError) as exc:
+        pytest.skip(str(exc))
+    plan = RefinementPlan(stages=[Stage("scale", ["phases.*.scale"], max_iter=2)])
+    return replace(setup, plan=plan)
+
+
+def test_a_session_times_every_call_it_names(bench):
+    session = bench._session_once(_short(bench))
+    assert tuple(session.walls) == bench.SESSION_CALLS
+    assert all(np.isfinite(w) and w > 0 for w in session.walls.values())
+    assert np.isfinite(session.rwp)
+    assert session.free == 3, "the short plan frees the three phase scales"
+
+
+def test_a_series_case_has_no_session(bench):
+    from dataclasses import replace
+
+    setup = _short(bench)
+    series = replace(setup, patterns=[setup.data])
+    with pytest.raises(SystemExit, match="series"):
+        bench._session_once(series)
+
+
+def test_every_ladder_sweeps_a_registered_case_over_distinct_sizes(bench):
+    keys = {case.key for case in bench.CASES}
+    assert bench.LADDERS, "no ladder: --sweep would have nothing to run"
+    for ladder in bench.LADDERS:
+        assert ladder.case in keys
+        sizes = [rung.size for rung in ladder.rungs]
+        assert len(sizes) == len(set(sizes)) >= 3, (
+            f"{ladder.case}: a ladder shows growth only over several sizes")
+
+
+def test_a_sweep_prints_one_row_per_rung(bench, monkeypatch, capsys):
+    """The table's shape, with the session itself stubbed out: a sweep is as
+    slow as its largest rung, and that is a measurement, not a smoke test."""
+    setup = _short(bench)
+    ladder = bench.Ladder("cpd-1a", "a stub axis", tuple(
+        bench.Rung(size, lambda: setup) for size in ("1", "2", "3")))
+    monkeypatch.setattr(bench, "LADDERS", (ladder,))
+    made = []
+
+    def stub(given):
+        made.append(given)
+        return bench.Session(dict.fromkeys(bench.SESSION_CALLS, 0.25), 0.1, 3)
+
+    monkeypatch.setattr(bench, "_session_once", stub)
+    assert bench.main(["--sweep", "--repeats", "2"]) == 0
+    out = capsys.readouterr().out
+    assert len(made) == 6, "two repeats of three rungs"
+    rows = [line for line in out.splitlines() if line.startswith("  cpd-1a")]
+    assert [row.split()[1] for row in rows] == ["1", "2", "3"]
+    head = next(line for line in out.splitlines() if "summary" in line)
+    assert all(call in head for call in bench.SESSION_CALLS)
+    assert "a stub axis" in out
+
+
+def test_a_sweep_of_a_case_with_no_ladder_is_refused_by_name(bench):
+    with pytest.raises(SystemExit, match="no ladder for nac"):
+        bench.main(["--sweep", "--cases", "nac"])
+
+
+def test_a_session_skips_a_series_case_it_swept_in_and_refuses_a_named_one(
+        bench, monkeypatch, capsys):
+    """An empty ``--cases`` is every case, and the table must outlive the
+    first series among them; a series case asked for by name is a mistake."""
+    from dataclasses import replace
+
+    setup = _short(bench)
+    series = replace(setup, patterns=[setup.data])
+    monkeypatch.setattr(bench, "CASES", (
+        bench.Case("a-series", lambda: series, "stub"),
+        bench.Case("a-fit", lambda: setup, "stub")))
+    made = []
+
+    def stub(given):
+        made.append(given)
+        return bench.Session(dict.fromkeys(bench.SESSION_CALLS, 0.25), 0.1, 3)
+
+    monkeypatch.setattr(bench, "_session_once", stub)
+    assert bench.main(["--session", "--repeats", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "a-series" in out and "a series case has no session" in out
+    assert made == [setup], "the single fit after the series still ran"
+    made.clear()
+    with pytest.raises(SystemExit, match="a-series is a series case"):
+        bench.main(["--session", "--cases", "a-series,a-fit"])
+    assert not made, "refused before any session ran"
+
+
+@pytest.mark.parametrize("argv, named", [
+    (["--session", "--profile"], "--profile"),
+    (["--sweep", "--configs", "record"], "--configs"),
+    (["--repeats", "0"], "--repeats"),
+    (["--session", "--repeats", "0"], "--repeats"),
+])
+def test_an_argument_the_run_could_not_honour_is_refused(bench, argv, named,
+                                                         capsys):
+    assert "record" in {config.key for config in bench.CONFIGS}
+    with pytest.raises(SystemExit) as refused:
+        bench.main(argv)
+    assert refused.value.code == 2, "argparse's own refusal, before any case"
+    assert named in capsys.readouterr().err
 
 
 def test_the_real_series_case_is_the_acceptance_chain(bench):

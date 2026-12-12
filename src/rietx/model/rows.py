@@ -26,8 +26,8 @@ So the layout is data here, and the builders are consumers:
 
 **Adding a row block is one edit here** — a name in :data:`BLOCK_ORDER`, a
 size in :func:`block_sizes`, a producer in :data:`_PRODUCERS` — and every
-backend and the Jacobian offsets follow.  ``tests/test_row_layout.py`` asserts
-the three stay in step and that no builder re-derives the order locally.
+backend and the Jacobian offsets follow.  ``tests/test_backend_conformance.py``
+holds every backend's residual to the length :func:`n_rows` gives.
 
 Conventions this module has to honour (CLAUDE.md → Conventions):
 
@@ -78,7 +78,7 @@ def block_sizes(model) -> dict[str, int]:
     so callers can index by name without knowing which features are active.
     """
     return {
-        "data": len(model.tt),
+        "data": model.n_points,
         "background_penalty": (0 if model.bkg_penalty is None
                                else model.bkg_penalty.shape[0]),
         "pawley_restraint": (0 if model.pawley is None

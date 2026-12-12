@@ -51,7 +51,7 @@ import pytest
 
 import rietx as rx
 from rietx.io.recipe import read_recipe, write_recipe_tables
-from rietx.strategy.staged import CLOSING_WINDOW_TOL, INTERMEDIATE_FTOL
+from rietx.strategy.staged import INTERMEDIATE_FTOL
 
 DATA = Path(__file__).parent / "data" / "powderline"
 pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("powderline")]
@@ -103,8 +103,9 @@ def _fit(name: str):
     # affect how the intermediate stages hand over, which is exactly the thing
     # a user would meet.
     assert recipe.plan.intermediate_ftol == INTERMEDIATE_FTOL
-    # and the shipped closing stage, for the same reason (WP-2002)
-    assert recipe.plan.closing_window_tol == CLOSING_WINDOW_TOL
+    # and the shipped closing-stage setting, for the same reason: none since
+    # WP-2222 (WP-2002 shipped one at CLOSING_WINDOW_TOL)
+    assert recipe.plan.closing_window_tol is None
 
     ref = rx.Refinement(recipe.structure, recipe.instrument, history=False)
     result = ref.fit(recipe.pattern, plan=recipe.plan,
@@ -312,7 +313,9 @@ def test_lab6_hump_is_the_degenerate_direction_both_engines_found(
     statement in this package's vocabulary.  That is the closing stage since
     WP-2002.  Since WP-1334 it crawls until the slow-descent rule stops it
     (``termination`` ``slow_descent``, status ``converged`` by Yue's ruling of
-    2026-11-03), where before it spent its budget.
+    2026-11-03), where before it spent its budget.  Since WP-2317 (R6) the
+    shift test can end that crawl first (``shift_over_esd``): each step along
+    the degenerate direction is then under a tenth of its esd.
     """
     _, _, result = lab6
     pairs = {frozenset(d.where) for d in result.diagnostics
@@ -322,7 +325,8 @@ def test_lab6_hump_is_the_degenerate_direction_both_engines_found(
     assert hump_pairs
     last = next(s for s in reversed(result.stages)
                 if any("extra_components" in p for p in s.freed))
-    assert last.termination in ("slow_descent", "max_nfev"), (last.name, last.termination)
+    assert last.termination in ("slow_descent", "max_nfev", "shift_over_esd"), (
+        last.name, last.termination)
 
     gsas = {r["descriptive_name"]: (float(r["value"]), float(r["esd"]))
             for r in csv.DictReader(

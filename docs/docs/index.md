@@ -9,7 +9,7 @@ rietx is a Python package for Rietveld, Le Bail and Pawley refinement of powder 
 :link: start/index
 :link-type: doc
 
-You know Rietveld refinement and want your first fit in rietx. Start with a Le Bail fit of a standard, then a full refinement.
+You know Rietveld refinement and want your first fit in rietx. Start with a Pawley fit of a standard, then a full refinement.
 :::
 
 :::{grid-item-card} Coming from another code

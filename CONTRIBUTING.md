@@ -95,14 +95,26 @@ A name new to the table may not enter at `unaudited`. CI's lint job fails a
 pull request that adds one, and prints every row the pull request adds,
 changes or deletes. At review the `generality-review` agent drafts the case
 against each of those rows, and the case for any action the change removes
-or leaves to the caller. A tier-3 row, and a tier-2 automatic action, waits
-for the maintainer's dated ruling in its `approved` field. The maintainer
-may write that field into your branch.
+or leaves to the caller. A tier-3 row, and a tier-2 automatic action, needs
+a dated ruling in its `approved` field. On a tier-3 constant or
+suggestion row, the `generality-review` judge's `holds` is that ruling: a
+Claude session writes it with `approved_by="checked"`, and any other verdict
+sends the row to the maintainer. The other rows wait for him: every tier-3
+code, action or default row, every tier-2 action, a constant that sets the
+threshold of a warning or an automatic action, every change to a value that
+alters what a default does for every user, and every row whose crux is a value
+judgement. Either may write the field into your branch. Ruled 2026-11-22.
+A search heuristic's constant is the exception to the threshold clause: the
+judge's `holds` approves it on the three conditions in
+`docs/milestones/generality.md` § The rule (ruled 2026-11-29). In indexing and
+structure solution the judge's `holds` also approves a public call's default that is a search
+heuristic, and a change to a search heuristic's value. Elsewhere both still
+wait for him (ruled 2026-11-29).
 
 **Land the machinery first.** Machinery is what a caller operates: a model,
 a fit, a reported quantity. A heuristic is a choice rietx makes for the
-caller. A pull request that adds a tier-3 row waits on the maintainer's
-ruling, so a machinery pull request adds none. A number the machinery needs
+caller. A pull request that adds a tier-3 row waits on that ruling, so a
+machinery pull request adds none. A number the machinery needs
 is physics or arithmetic (tier 1), established practice (tier 2), or a
 required argument on a verb no default path calls (`caller`). The tier-3
 default follows in its own pull request. Adopted 2026-10-30 from #1224.
@@ -158,8 +170,8 @@ row then reads: the rule as one bold imperative sentence, numbered under the
 file's section; two to four sentences on what was measured — the dataset or
 episode, N, the number that decides; and a closing tag,
 `*(Measured: <the run>)*` or `*(Hypothesis: <what would decide it>)*`.
-`references/batch.md` § Writing a row is the worked form. If an agent is
-writing the rows from your logs, hand it that section and this one: every
+`references/batch.md` row 9c.1 is a worked one. If an agent is
+writing the rows from your logs, hand it that row and this section: every
 number in a row comes from the log, and anything the log does not decide is a
 Hypothesis row, never a softer Measured one. Before a row, ask whether it
 holds for one fit alone — then it is the body's or §8's, not the shape's.

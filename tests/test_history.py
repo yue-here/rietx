@@ -42,11 +42,11 @@ def fitted(pattern):
 def test_records_a_node_per_stage(fitted):
     ref, result = fitted
     tree = ref.history
-    # root + one node per stage the fit ran, the closing stage included
+    # root + one node per stage the fit ran; no closing stage by default (WP-2222)
     assert len(tree) == 1 + len(SHORT.run_stages())
     assert tree.root.action.kind == "root"
     assert [n.action.name for n in tree.nodes.values() if n.action.kind == "stage"] \
-        == ["scale_bkg", "cell", "closing"]
+        == ["scale_bkg", "cell"]
     assert result.node_id == tree.order[-1]
     assert result.tree_id == tree.header.tree_id
     # every fitted node carries its own agreement indices
@@ -191,7 +191,7 @@ def test_branching_creates_independent_leaves(pattern):
 
     leaves = tree.leaves()
     assert len(leaves) == 2, [n.id for n in leaves]
-    assert {n.action.name for n in leaves} == {"closing", "profile_w"}
+    assert {n.action.name for n in leaves} == {"cell", "profile_w"}
     assert tree.children(mid.id).__len__() == 2
     # recording a sibling must not disturb the node it branched from
     assert mid.model_dump_json() == frozen
@@ -511,6 +511,73 @@ def test_restoring_dropped_paths_warns(pattern):
         ref.run_stage(pattern, rx.Stage("zero", ["instrument.zero_shift"], max_iter=10))
 
 
+def _lambda_beside_a_free_cell():
+    """λ freed while the cell was held, then the cell: both are recorded."""
+    from tests.test_stephens import brucite
+
+    ref = rx.Refinement(rx.Structure(phases=[brucite()]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    path = "instrument.source.lines.0.wavelength"
+    ref.set_vary(path, True)
+    ref.set_vary("phases.0.cell.a", True)
+    return ref, path
+
+
+def _edited_from_p1(path):
+    """``path`` freed under P 1, then the phase respaced to its own group."""
+    from tests.test_stephens import brucite
+
+    phase = brucite()
+    p1 = phase.model_copy(update={"space_group": "P 1"}, deep=True)
+    ref = rx.Refinement(rx.Structure(phases=[p1]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    ref.set_vary(path, True)
+    ref.edit(structure=rx.Structure(phases=[phase]))
+    return ref, path
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(_lambda_beside_a_free_cell, id="wavelength-beside-free-cell"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.b"), id="symmetry-tied"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.gamma"), id="locked"),
+])
+def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
+    """A restored path the model still has, but cannot free, is declined.
+
+    WP-2357: the restore reported λ beside a free cell, and a path a later
+    edit tied or locked, as "no longer exist(s)", which is false.  The
+    warning names the row's own ``held_because``, read from the listing."""
+    ref, path = build()
+    assert path in ref._free_paths
+    with pytest.warns(UserWarning) as caught:
+        rows = {r.path: r for r in ref.parameters()}
+    said = [str(w.message) for w in caught]
+    assert not any("no longer exist" in m for m in said), said
+    reason = rows[path].held_because
+    assert reason and not rows[path].vary
+    assert any(f"{path} ({reason})" in m and "stay fixed" in m
+               for m in said), said
+
+
+def test_restoring_vanished_and_declined_paths_says_each_once():
+    """One restore holding both kinds warns twice: the vanished path as
+    vanished, the declined one with its reason, neither in the other's list."""
+    ref, lam = _lambda_beside_a_free_cell()
+    gone = "phases.7.scale"                      # a phase this model never had
+    ref._free_paths.append(gone)
+    with pytest.warns(UserWarning) as caught:
+        ref.parameters()
+    said = [str(w.message) for w in caught]
+    vanished = [m for m in said if "no longer exist" in m]
+    declined = [m for m in said if "stay fixed" in m]
+    assert len(vanished) == 1 and gone in vanished[0] and lam not in vanished[0]
+    assert len(declined) == 1 and lam in declined[0] and gone not in declined[0]
+
+
 # -------------------------------------------------------------------- plot
 def test_branch_overlay_plot(tmp_path, pattern):
     """Write the two competing branches to tests/output/ for visual inspection."""
@@ -522,7 +589,7 @@ def test_branch_overlay_plot(tmp_path, pattern):
     ref = rx.Refinement(structure, ins)
     result = ref.fit(pattern, plan=SHORT)
     tree = ref.history
-    fork = tree[result.node_id]                  # the fit's answer, its closing stage
+    fork = tree[result.node_id]                  # the fit's answer, its last stage
 
     # two plausible continuations of the same checkpoint: widen only W, or
     # free the whole TCHZ profile
@@ -609,17 +676,15 @@ def test_a_cherry_pick_replays_zero_le_bail_cycles_as_zero(pattern):
 def test_stage_node_without_seeds_renders_unchanged(pattern):
     """An unseeded stage's api_call keeps its pre-WP-1004 Stage text exactly.
 
-    A declared stage names its windows after it: run_stage's own default is
-    the closing stage's fraction since WP-2002's seventh round, so a line
-    without the keyword would replay a different stage from the one that ran."""
+    A declared stage's 2 % windows are run_stage's own default since WP-2222,
+    so its line names no window."""
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins)
     # the declared stages' rendered call; the closing stage is tests/test_closing_stage.py's
     ref.fit(pattern, plan=_with_settings(SHORT, closing_window_tol=None))
     node = ref.history[ref.history.order[-1]]
     assert node.action.api_call() == (
-        "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=40), "
-        "window_area_tol=0.02)")
+        "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=40))")
 
 
 # ------------------------------- the plan settings a stage ran at (WP-2002, B1)
@@ -643,8 +708,7 @@ def test_a_cherry_pick_replays_the_plan_settings_the_stage_ran_at(pattern):
     action = ref.history[picked].action
     assert (action.phase_support_sigma, action.correlation_guard) == (5.0, 0.9)
     assert action.api_call().endswith(
-        "max_iter=40), correlation_guard=0.9, phase_support_sigma=5.0, "
-        "window_area_tol=0.02)")
+        "max_iter=40), correlation_guard=0.9, phase_support_sigma=5.0)")
     reloaded = rx.NodeAction.model_validate_json(action.model_dump_json())
     assert (reloaded.phase_support_sigma, reloaded.correlation_guard) == (5.0, 0.9)
 
@@ -659,12 +723,14 @@ def test_a_cherry_pick_replays_the_plan_settings_the_stage_ran_at(pattern):
 
 def test_the_hold_switched_off_is_recorded_and_rendered():
     """``None`` is a setting, not an absence: the node says the hold was off
-    and the rendered call switches it off again."""
+    and the rendered call switches it off again.  The node's own
+    ``shift_over_esd_tol`` default is a node written before WP-2317, which ran
+    no shift test, so its line names that too."""
     action = rx.NodeAction(kind="stage", name="cell", turn_on=["phases.*.cell.*"],
                            phase_support_sigma=None)
     assert action.api_call() == (
         "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], "
-        "max_iter=100), phase_support_sigma=None, window_area_tol=0.02)")
+        "max_iter=100), phase_support_sigma=None, shift_over_esd_tol=None)")
     reloaded = rx.NodeAction.model_validate_json(action.model_dump_json())
     assert reloaded.phase_support_sigma is None
 
@@ -697,10 +763,10 @@ def test_a_node_written_before_the_plan_settings_replays_at_the_defaults(
     picked = tree.order[-1]
     action = tree[picked].action
     assert (action.phase_support_sigma, action.correlation_guard) == (3.0, 0.98)
-    # a node written before the window field ran at the declared 2 %
+    # a node written before the window field ran at the declared 2 %, which
+    # is run_stage's own default since WP-2222
     assert action.api_call() == (
-        "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=40), "
-        "window_area_tol=0.02)")
+        "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=40))")
 
     old = rx.Refinement.from_node(tree, picked)
     old.cherry_pick(picked, pattern)

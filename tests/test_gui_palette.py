@@ -56,7 +56,7 @@ PLOT_TS = ROOT / "gui" / "src" / "lib" / "plot.ts"
 #: zero line, a wash over what is not fitted), and neither carries a quantity.
 #: The pairs that sit under the floor are named below in :data:`NAMED_PAIRS`.
 CURVES = ("--plot-obs", "--plot-calc", "--plot-bkg", "--plot-diff", "--plot-last",
-          "--plot-peak", "--plot-peakfit", "--plot-candidate")
+          "--plot-compare", "--plot-peak", "--plot-peakfit", "--plot-candidate")
 
 #: What a *layer's* colour must clear: every other curve, plus the two inks a
 #: mark can otherwise be mistaken for.
@@ -72,11 +72,18 @@ LAYERS = ("--plot-peak", "--plot-peakfit", "--plot-candidate")
 #: The pairs the shipped palette misses the floor on, named rather than exempted
 #: quietly, each held to the distance it was measured at so it can only improve.
 #:
-#: All three are the background (WP-2200).  The site's palette draws it dashed in
+#: Three are the background (WP-2200).  The site's palette draws it dashed in
 #: the figures' brown, beside an orange calculated curve and a grey difference,
 #: as the design rounds of 2026-11-06 to 11-08 drew it and as `viz/plots.PALETTES`
 #: has drawn every figure since.  The dash carries its identity, as the point
-#: marks carry the observations'.  A fourth pair fails.
+#: marks carry the observations'.
+#:
+#: The fourth is the dark last fit against the difference curve (WP-2218, Yue
+#: 2026-11-19: "since they never intersect").  The difference curve sits in its
+#: own strip below the pattern, so the last fit never draws beside it.  The last
+#: fit's other near neighbour, `--muted`, is held by
+#: `test_the_last_fit_keeps_its_distance_from_the_masked_points`.  A fifth pair
+#: fails.
 #:
 #: The pairs WP-1210 named here (light `--plot-bkg`/`--plot-diff` at 0.129, dark
 #: `--plot-obs`/`--plot-diff` at 0.124) cleared the floor under the new palette and
@@ -89,8 +96,15 @@ LAYERS = ("--plot-peak", "--plot-peakfit", "--plot-candidate")
 NAMED_PAIRS: dict[str, dict[tuple[str, str], float]] = {
     "light": {("--plot-bkg", "--plot-calc"): 0.064},
     "dark": {("--plot-bkg", "--plot-calc"): 0.092,
-             ("--plot-bkg", "--plot-diff"): 0.109},
+             ("--plot-bkg", "--plot-diff"): 0.109,
+             ("--plot-diff", "--plot-last"): 0.022},
 }
+
+#: The last fit's distance from the masked points' ink, named per theme where it
+#: misses the floor (WP-2218).  `--muted` draws observed points only inside an
+#: excluded region, where no model curve draws (Yue's #1538 ruling), so the
+#: dark last fit may sit 0.055 from it.
+LAST_FROM_MUTED: dict[str, float] = {"dark": 0.055}
 
 
 def _block(name: str, css: str) -> dict[str, str]:
@@ -243,6 +257,15 @@ def test_the_named_pairs_are_still_the_only_ones(themes, theme):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_last_fit_keeps_its_distance_from_the_masked_points(themes, theme):
+    """`--muted` is no curve, so the curve-pair tests never ask this pair."""
+    palette = themes[theme]
+    gap = _oklab_distance(_oklab(palette["--plot-last"]), _oklab(palette["--muted"]))
+    floor = LAST_FROM_MUTED.get(theme, MIN_SEPARATION)
+    assert gap >= floor, f"{theme}: --plot-last is {gap:.3f} from --muted"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_every_layer_colour_reads_against_its_own_page(themes, theme):
     """A colour that clears every curve can still be invisible on the surface."""
     palette = themes[theme]
@@ -302,6 +325,60 @@ def test_every_lane_reads_against_the_panel_it_is_drawn_on(themes, theme):
     for index, lane in enumerate(_lanes(theme)):
         gap = _oklab_distance(lane, surface)
         assert gap >= 0.30, f"{theme}: lane {index} is {gap:.3f} from the panel"
+
+
+# ----------------------------------------------------------------------
+# WP-2243 task 6a and Q5 — the Trends inks, the page's own plot colours
+# ----------------------------------------------------------------------
+
+#: The inks of a Trends panel holding several values, in order: the first value
+#: keeps the observed points' ink, the others take three plot colours the page
+#: already draws.  The maintainer ruled on 2026-12-03 (WP-2243 Q5): "colors
+#: need to be consistent with our design style".  So the three are the peak
+#: markers', the indexing candidate's and the peak fits' inks, and they are held
+#: apart only from what a Trends panel draws (the history lanes' precedent),
+#: never from every colour a page draws.
+TRENDS_INKS = ("--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit")
+
+#: What a Trends panel draws besides its values: the tick labels and the grid,
+#: the hover rule and the selected pattern's band (`SeriesTrends.svelte`).
+TRENDS_PANEL = ("--muted", "--line", "--line-strong", "--accent")
+
+SERIES_TRENDS = ROOT / "gui" / "src" / "next" / "SeriesTrends.svelte"
+
+
+def test_the_trends_panel_draws_the_series_palette_in_its_order():
+    source = SERIES_TRENDS.read_text(encoding="utf-8")
+    inks = re.search(r"const INKS = \[([^\]]+)\]", source).group(1)
+    assert tuple(re.findall(r'"(--[\w-]+)"', inks)) == TRENDS_INKS
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_pair_of_trends_inks_clears_the_floor(themes, theme):
+    inks = [(name, _oklab(themes[theme][name])) for name in TRENDS_INKS]
+    for i, (one, a) in enumerate(inks):
+        for two, b in inks[i + 1:]:
+            gap = _oklab_distance(a, b)
+            assert gap >= MIN_SEPARATION, f"{theme}: {one} and {two} are {gap:.3f} apart"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_clears_what_the_panel_draws(themes, theme):
+    """Each value's ink clears 0.13 from every other mark the panel draws."""
+    palette = themes[theme]
+    for ink in TRENDS_INKS:
+        lab = _oklab(palette[ink])
+        gap, near = min((_oklab_distance(lab, _oklab(palette[k])), k) for k in TRENDS_PANEL)
+        assert gap >= MIN_SEPARATION, f"{theme}: {ink} is {gap:.3f} from {near}"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_clears_3_to_1_on_its_grounds(theme):
+    palette = TOKENS[theme]
+    for ink in TRENDS_INKS[1:]:
+        for ground in ("--bg", "--panel"):
+            ratio = _contrast(palette[ink], palette[ground])
+            assert ratio >= 3.0, f"{theme}: {ink} on {ground} is {ratio:.2f}:1"
 
 
 # ----------------------------------------------------------------------
@@ -547,7 +624,8 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
 #: and the panel for all of them, and the hover ground for the ink a ghost
 #: button's label is set in.
 TEXT_ON = {ink: ("--bg", "--panel")
-           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad")}
+           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad",
+                       *(t for t in TOKENS["light"] if t.startswith("--code-")))}
 TEXT_ON["--fg"] = ("--bg", "--panel", "--hover")
 
 
@@ -558,8 +636,9 @@ def test_every_text_colour_clears_aa_on_every_ground(theme):
     marks and sets no running words, clears 3:1 as a mark.
 
     `gui/STYLE.md` § Colour states it; before this WP only ink on the accent
-    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1.
-    A state colour on the hover ground would not clear it (`--ok` is 4.20:1
+    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1;
+    the weakest code colour is the dark state violet on `--panel`, 5.46:1
+    (WP-2252).  A state colour on the hover ground would not clear it (`--ok` is 4.20:1
     there), so a hovered control keeps its label in the ink.
     """
     palette = TOKENS[theme]

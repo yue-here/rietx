@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import functools
 import itertools
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -117,6 +118,31 @@ def refuse_distortion_modes(phase, fmt: str) -> None:
             f"amplitudes (Phase.distortion_modes), which {fmt} cannot state. To "
             f"write the structure as it stands, as plain coordinates, drop the "
             f"record: phase.model_copy(update={{'distortion_modes': None}})")
+
+
+@functools.lru_cache(maxsize=None)
+def ita_standard_setting(number: int, origin_choice: int = 2) -> gemmi.SpaceGroup:
+    """ITA's standard setting of space-group type ``number``, as gemmi's table entry.
+
+    Unique axis b with cell choice 1 for the monoclinic types, hexagonal axes
+    (the obverse triple cell) for the rhombohedral ones, and origin choice
+    ``origin_choice`` for the 24 types ITA gives two origins (choice 2, the
+    origin at a centre of symmetry, unless 1 is asked for).  The same rule is
+    Parthé & Gelato (1984), *Acta Cryst.* A40, 169, p. 172, rule 2(a)-(c), and
+    Stokes (2011) § 5.1(2); gemmi's table lists every type's ITA setting first,
+    and the ``:1``/``:2`` and ``:H``/``:R`` entries beside it.  Shared by the
+    superspace generator and :mod:`rietx.crystallography.setting`.
+    """
+    if origin_choice not in (1, 2):
+        raise ValueError(f"origin_choice is 1 or 2, not {origin_choice!r}")
+    entries = [s for s in gemmi.spacegroup_table() if s.number == number]
+    if not entries:
+        raise ValueError(f"no space group number {number}")
+    for want in (str(origin_choice), "H"):
+        for s in entries:
+            if s.ext == want:
+                return s
+    return entries[0]
 
 
 def refuse_parent_cell(phase, fmt: str) -> None:
@@ -358,9 +384,15 @@ def _closest_type(xyz: tuple[str, ...]) -> gemmi.SpaceGroup | None:
     lattice *is* load-bearing — trigonal on rhombohedral axes, ``ext == "R"`` —
     is named by the **first** try, because an R centring is tabulated.
 
-    ``None`` only when even the point group does not resolve, which means the
-    list is not a crystallographic group in this setting — a caller error
-    rather than a naming problem.
+    ``None`` when even the point group does not resolve, which means no
+    tabulated setting has this point group with these axes.  That is a fact
+    about the **cell**, never about the group: NiO's magnetic child on
+    rhombohedral axes, BNS 2.7 in 2a,a+b,a+c, is a valid group of 24
+    operations with point group -3m, and this returns ``None`` for it (issue
+    #1688).  So nothing basis-free may be read off this lookup: the crystal
+    system comes from the operators (:func:`crystal_system_of`), and only the
+    setting-bound keys (the symbol, ``ext``, the monoclinic unique axis) are
+    undefined.
     """
     ops = _ops_from_xyz(xyz)
     found = gemmi.find_spacegroup_by_ops(ops.derive_symmorphic())
@@ -373,6 +405,62 @@ def _closest_type(xyz: tuple[str, ...]) -> gemmi.SpaceGroup | None:
         bare.tran = [0, 0, 0]
         seen.setdefault(tuple(v for row in op.rot for v in row), bare)
     return gemmi.find_spacegroup_by_ops(gemmi.GroupOps(list(seen.values())))
+
+
+def proper_rotations(rotations) -> list[np.ndarray]:
+    """The distinct proper parts of integer rotation matrices, in first-seen order.
+
+    An improper rotation R is replaced by −R, so −1, m, −3, −4 and −6 become
+    1, 2, 3, 4 and 6.  Shared by :func:`crystal_system_of` and the texture
+    frame (``spherical_harmonics``), which both read rotation orders.
+    """
+    seen, out = set(), []
+    for r in np.asarray(rotations, dtype=np.float64):
+        r = np.rint(r).astype(np.int64)
+        if round(np.linalg.det(r)) < 0:
+            r = -r
+        key = tuple(r.ravel())
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+@functools.lru_cache(maxsize=256)
+def crystal_system_of(xyz: tuple[str, ...]) -> str:
+    """The crystal system of an operation list, read from its rotations alone.
+
+    The crystal system is a property of the point group, so it needs no
+    tabulated setting (issue #1688).  The trace of a rotation matrix is the
+    same in every basis, and for a proper rotation through φ it is 1 + 2 cos φ:
+    3, 2, 1, 0 and −1 for the 1-, 6-, 4-, 3- and 2-fold.  An improper operation
+    is read through its proper part, −R, which turns −1 into 1, m into 2, −4
+    into 4, −3 into 3 and −6 into 6.  The system is then the highest-symmetry
+    holohedry the distinct proper parts reach: four 3-fold axes (eight
+    elements) is cubic, a 6-fold hexagonal, a 3-fold trigonal, a 4-fold
+    tetragonal, three 2-folds orthorhombic, one monoclinic, none triclinic
+    (Hahn & Klapper, *International Tables for Crystallography* Vol. A, 2016,
+    ch. 3.2, the point groups and the crystal system each belongs to).
+
+    The words are gemmi's ``crystal_system_str()`` values, and
+    ``tests/test_unnamed_group_report.py`` holds the two equal over gemmi's
+    whole table, so a named group answers identically by either route.
+    """
+    traces = [int(np.trace(r))
+              for r in proper_rotations(_group_arrays(("ops", xyz))[1])]
+    n3 = traces.count(0)
+    n2 = traces.count(-1)
+    if n3 >= 8:
+        return "cubic"
+    if 2 in traces:
+        return "hexagonal"
+    if n3:
+        return "trigonal"
+    if 1 in traces:
+        return "tetragonal"
+    if n2 >= 3:
+        return "orthorhombic"
+    return "monoclinic" if n2 else "triclinic"
 
 
 @dataclass(frozen=True)
@@ -399,9 +487,13 @@ class OperatorGroup:
     :attr:`ext`, :meth:`crystal_system_str`, :meth:`monoclinic_unique_axis`) is
     what every consumer in this package already asks a ``gemmi.SpaceGroup``
     for, so :func:`resolve_group` can hand either object to any of them.  The
-    four *naming* members delegate to :attr:`closest_type` and the reason they
-    may is the one :func:`_closest_type` states: the symmorphic derivation has
-    this list's point group and lattice exactly.
+    setting-bound members (:attr:`hm`, :attr:`ext`, :attr:`number`,
+    :meth:`monoclinic_unique_axis`) delegate to :attr:`closest_type` and the
+    reason they may is the one :func:`_closest_type` states: the symmorphic
+    derivation has this list's point group and lattice exactly.  They raise
+    where no tabulated setting has this point group with these axes.
+    :meth:`crystal_system_str` is basis-free, so it reads the operators
+    (:func:`crystal_system_of`) and never raises (issue #1688).
     """
 
     label: str
@@ -420,10 +512,14 @@ class OperatorGroup:
         if found is None:
             raise ValueError(
                 f"the operation list of {self.label!r} ({len(self.xyz)} "
-                f"operations) has no symmorphic space group in gemmi's table, "
-                f"so it is not a crystallographic group in this setting and "
-                f"neither its crystal system nor its cell constraints are "
-                f"defined. Check the list: {', '.join(self.xyz[:4])}...")
+                f"operations) has no symmorphic space group in gemmi's table "
+                f"with this cell's axes, so it has no tabulated symbol, "
+                f"setting or monoclinic unique axis here, and its cell "
+                f"constraints cannot be read from the table. Its crystal "
+                f"system is {self.crystal_system_str()!r}, read from the "
+                f"operators. A cell stated through the parent's "
+                f"(Phase.parent_cell) needs none of this. Operations: "
+                f"{', '.join(self.xyz[:4])}...")
         return found
 
     @property
@@ -440,7 +536,8 @@ class OperatorGroup:
         return int(self.closest_type.number)
 
     def crystal_system_str(self) -> str:
-        return self.closest_type.crystal_system_str()
+        """Read from the operators, so it is defined in any cell (issue #1688)."""
+        return crystal_system_of(self.xyz)
 
     def monoclinic_unique_axis(self) -> str:
         return self.closest_type.monoclinic_unique_axis()
@@ -602,7 +699,7 @@ def setting_from_operators(symbol: str, operators) -> str | None:
 #: candidate arrives with: ``refine_candidate`` solves A..F *inside* the symmetry
 #: subspace, so the derived angles come back within 1.4e-14° of exactly 90/120
 #: across all five constrained systems.  That matters because
-#: ``validate_by_lebail`` builds a ``ParameterTable`` from every candidate — a
+#: ``validate_by_pawley`` builds a ``ParameterTable`` from every candidate — a
 #: tolerance anywhere near the conversion noise would make the indexer refuse its
 #: own answers.
 SYMMETRY_ANGLE_TOL_DEG = 1e-3
@@ -659,8 +756,15 @@ def cell_constraints(sg: gemmi.SpaceGroup) -> CellConstraints:
     Raises ``ValueError`` naming the symbol and the setting if the group is one
     this package cannot serve.  See :class:`CellConstraints` for why the crystal
     system alone is the wrong key.
+
+    An operation list is read through its :attr:`OperatorGroup.closest_type`,
+    which raises where no tabulated setting has the list's point group with
+    these axes.  Its own :meth:`~OperatorGroup.crystal_system_str` answers in
+    any cell (issue #1688), but conventional ties in unconventional axes would
+    be wrong, so the system is never read from the list here.
     """
-    system = sg.crystal_system_str()
+    setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
+    system = setting.crystal_system_str()
     right = {"alpha": 90.0, "beta": 90.0, "gamma": 90.0}
     if system == "cubic":
         return CellConstraints({"b": "a", "c": "a"}, right)
@@ -673,12 +777,12 @@ def cell_constraints(sg: gemmi.SpaceGroup) -> CellConstraints:
     if system == "triclinic":
         return CellConstraints({}, {})
     if system == "trigonal":
-        if sg.ext == "R":  # rhombohedral axes: one length, one angle
+        if setting.ext == "R":  # rhombohedral axes: one length, one angle
             return CellConstraints({"b": "a", "c": "a", "beta": "alpha",
                                     "gamma": "alpha"}, {})
         return CellConstraints({"b": "a"}, right | {"gamma": _GAMMA_HEX})
     if system == "monoclinic":
-        axis = sg.monoclinic_unique_axis()
+        axis = setting.monoclinic_unique_axis()
         free = {"a": "alpha", "b": "beta", "c": "gamma"}.get(axis)
         if free is None:
             raise ValueError(
@@ -724,6 +828,125 @@ def check_cell_angles(sg: gemmi.SpaceGroup,
                 f"{name} free.")
 
 
+#: Largest relative disagreement between a cell length its space group ties to
+#: another (b and c to a on a cubic cell) and that other, past which
+#: ``ParameterTable`` refuses the cell (WP-2150).  Chosen by consequence, as
+#: :data:`SYMMETRY_ANGLE_TOL_DEG` was.  The table builds a tied length from its
+#: source and never reads the stored value, so a stored length off by a
+#: relative ε is a cell whose d-spacings move by at most ε from the ones the
+#: caller wrote.  At 1e-5 that is 10 ppm, the size of the angle tolerance's
+#: 8.3 ppm and under SRM 660c's 48 ppm certificate band.  It clears the
+#: round-off an indexing candidate arrives with (measured in WP-2150's handover).
+SYMMETRY_LENGTH_RTOL = 1e-5
+
+_LENGTH_NAMES = ("a", "b", "c")
+
+
+def cell_tie_deviation(name: str, value: float, source: float) -> float:
+    """How far a tied cell parameter sits from its source, in the unit its
+    tolerance is stated in: relative for a length
+    (:data:`SYMMETRY_LENGTH_RTOL`), degrees for an angle
+    (:data:`SYMMETRY_ANGLE_TOL_DEG`)."""
+    if name in _LENGTH_NAMES:
+        return abs(value - source) / abs(source) if source else math.inf
+    return abs(value - source)
+
+
+def cell_tie_tolerance(name: str) -> float:
+    """The tolerance :func:`cell_tie_deviation` is compared against."""
+    return SYMMETRY_LENGTH_RTOL if name in _LENGTH_NAMES else SYMMETRY_ANGLE_TOL_DEG
+
+
+def check_cell_ties(sg: gemmi.SpaceGroup, cell: dict[str, float], *,
+                    prefix: str | None = None) -> None:
+    """Raise if a tied cell parameter disagrees with the one symmetry ties it to.
+
+    ``cell`` maps the six :data:`CELL_NAMES` to their stored values.  A tied
+    length is compared relative to its source, against
+    :data:`SYMMETRY_LENGTH_RTOL`.  A tied angle (β and γ to α on rhombohedral
+    axes) is compared in degrees, against :data:`SYMMETRY_ANGLE_TOL_DEG`.
+    ``prefix`` (``"phases.0.cell"``) names the entry in the message.
+
+    The sibling of :func:`check_cell_angles` and refused for its reason
+    (WP-2150, issue #1669).  The table builds a tied entry from its source and
+    never reads its own stored value, so before this check ``b = 5.9`` under
+    ``F m -3 m`` with ``a = 5.641`` built ``b = 5.641`` and said nothing.  The
+    table has no diagnostics channel to report a repair through, and cannot
+    tell which of the two numbers the caller meant.  A reader can repair a
+    disagreement within the file's printed precision and record it
+    (``CIF_CELL_TIE_CORRECTED``).  A non-finite value is left to the checks
+    that refuse it.
+    """
+    where = f"{prefix}." if prefix else ""
+    for name, source in cell_constraints(sg).ties.items():
+        value, target = float(cell[name]), float(cell[source])
+        if not (math.isfinite(value) and math.isfinite(target)):
+            continue
+        off = cell_tie_deviation(name, value, target)
+        allowed = cell_tie_tolerance(name)
+        if off <= allowed:
+            continue
+        unit = "" if name in _LENGTH_NAMES else "°"
+        size = (f"{off:.3g} relative, {allowed:g} allowed"
+                if name in _LENGTH_NAMES else f"{off:.6g}°, {allowed:g}° allowed")
+        raise ValueError(
+            f"space group {sg.xhm()!r} ties {where}{name} to {source} by "
+            f"symmetry, but the cell stores {name} = {value}{unit} and "
+            f"{source} = {target}{unit}, off by {size}. The table builds "
+            f"{name} from {source}, so the stored {name} would be dropped. "
+            f"Set {name} to {target}{unit}, or use a space group whose "
+            f"symmetry leaves {name} free.")
+
+
+def constrained_cell(phase):
+    """The cell ``ParameterTable`` ties by symmetry on a model ``Phase``.
+
+    Returns ``(path, group, cell)``: ``path`` is the cell's place under the
+    phase, ``"cell"`` for the phase's own and ``"parent_cell.cell"`` for a
+    phase stating its cell through a parent (``Phase.parent_cell``), whose own
+    six entries are derived and locked while the parent's are tied under the
+    parent's group (``ParameterTable._collect_parent_cell``).  ``None`` where
+    the group does not resolve, which the table refuses naming the symbol.
+    """
+    declared = getattr(phase, "parent_cell", None)
+    try:
+        if declared is not None:
+            sg = resolve_group(declared.space_group)
+            path, cell = "parent_cell.cell", declared.cell
+        else:
+            sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            path, cell = "cell", phase.cell
+        cell_constraints(sg)
+    except (RuntimeError, ValueError):
+        return None
+    return path, sg, cell
+
+
+def check_phase_cell_ties(phase, *, prefix: str | None) -> None:
+    """:func:`check_cell_ties` on a model ``Phase``, for a project reader.
+
+    The one call a project reader makes (WP-2150), inside the boundary that
+    turns a refusal into one naming the file.  A reader refuses at read, so a
+    project converted from the file can never store a cell the table refuses.
+    Nothing is snapped here.  A ``.gpx`` or a recipe stores binary or JSON
+    floats with no printed digits, and the text formats' digits are not
+    carried this far, so within the table's own tolerance the cell builds as
+    it always did, and past it the file is refused.  The cell
+    checked is :func:`constrained_cell`'s, so a phase stating its cell through
+    a parent is checked under the parent's group.  ``prefix`` is the phase's
+    path (``"phases.0"``), and the message names the cell under it; with no
+    prefix it names a parent's cell as ``parent_cell.cell`` and its own not at
+    all.
+    """
+    found = constrained_cell(phase)
+    if found is None:
+        return
+    path, sg, cell = found
+    where = f"{prefix}.{path}" if prefix else (None if path == "cell" else path)
+    check_cell_ties(sg, {name: getattr(cell, name).value for name in CELL_NAMES},
+                    prefix=where)
+
+
 #: The cell parameters, in the order every surface in this package writes them.
 CELL_NAMES = ("a", "b", "c", "alpha", "beta", "gamma")
 
@@ -753,13 +976,13 @@ def complete_cell(sg: gemmi.SpaceGroup,
     violation is **unrepresentable rather than refused**.
 
     A parameter the symmetry determines is refused rather than checked against
-    what symmetry demands, and refused rather than quietly ignored.  Checking
-    would need a tolerance on a *length* — a constant nothing else in this
-    package needs, chosen from nothing — while ignoring is what the old
-    six-number route did: under ``P 4/m m m`` a typed ``b`` was tied away by
-    ``ParameterTable`` and the number the user read back was never the one they
-    entered.  The message names the source instead, so the refusal says what to
-    send.
+    what symmetry demands, and refused rather than quietly ignored.  Ignoring
+    is what the old six-number route did: under ``P 4/m m m`` a typed ``b`` was
+    tied away by ``ParameterTable`` and the number the user read back was never
+    the one they entered.  Checking would accept a typed ``b`` within
+    :data:`SYMMETRY_LENGTH_RTOL` of ``a``, the table's own tolerance since
+    WP-2150, and still store a number the table does not read.  The message
+    names the source instead, so the refusal says what to send.
     """
     cons = cell_constraints(sg)
     free = free_cell_names(sg)
@@ -949,6 +1172,46 @@ def _snapped_stabilizer(all_rot: np.ndarray, all_tran: np.ndarray, x: np.ndarray
     return snapped, shift, stab_ops
 
 
+def _coset_images(all_rot: np.ndarray, all_tran: np.ndarray, p: np.ndarray,
+                  coincide: float) -> tuple[np.ndarray, list[int]]:
+    """Step 4 of :func:`site_orbit`: the distinct images of ``p``, and the first
+    operation reaching each, in operation order.
+
+    All |G| images at once and one |G|×|G| periodic comparison (WP-2349),
+    where a Python walk compared each image with every one kept so far,
+    O(|G|·m) numpy calls on three-element arrays.  The answer is the walk's:
+    when the comparison is an equivalence, as it is between images of a
+    snapped position, the walk keeps the first member of each class, which is
+    the operation whose first match is itself.  Otherwise the walk's own rule
+    runs, one class at a time, so a comparison that is not transitive still
+    partitions exactly as it did.
+
+    The comparison runs in row blocks under :data:`_ORBIT_CHUNK_ELEMENTS`, so
+    an operation list past a tabulated group's 192 (an
+    :class:`OperatorGroup` in a supercell carries the parent's translations as
+    centring vectors) costs a bounded transient, never a |G|²×3 float stack.
+    """
+    images = (all_rot @ p + all_tran) % 1.0
+    n = len(images)
+    same = np.empty((n, n), dtype=bool)
+    step = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * n, 1))
+    for start in range(0, n, step):
+        diff = np.abs(images[start:start + step, None, :] - images[None, :, :])
+        same[start:start + step] = np.all(
+            np.minimum(diff, 1.0 - diff) <= coincide, axis=2)
+    first = same.argmax(axis=1)
+    if np.array_equal(same, first[:, None] == first[None, :]):
+        keep = [int(i) for i in np.flatnonzero(first == np.arange(len(first)))]
+    else:
+        keep = []
+        unclaimed = np.ones(len(images), dtype=bool)
+        while unclaimed.any():
+            i = int(unclaimed.argmax())
+            keep.append(i)
+            unclaimed &= ~same[i]
+    return images[keep], keep
+
+
 def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
                tol: float = SITE_TOL) -> SiteOrbit:
     """Stabiliser, snapped position, multiplicity and orbit images of one site.
@@ -1001,18 +1264,8 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
     x = np.asarray(xyz, dtype=np.float64).reshape(3)
 
     snapped, shift, stab_ops = _snapped_stabilizer(all_rot, all_tran, x, tol)
-    coincide = min(tol, _COINCIDENCE_TOL)
-    images: list[np.ndarray] = []
-    keep: list[int] = []
-    for i in range(order):
-        p = (all_rot[i] @ snapped + all_tran[i]) % 1.0
-        for q in images:
-            diff = np.abs(p - q)
-            if np.all(np.minimum(diff, 1.0 - diff) <= coincide):
-                break
-        else:
-            images.append(p)
-            keep.append(i)
+    images, keep = _coset_images(all_rot, all_tran, snapped,
+                                 min(tol, _COINCIDENCE_TOL))
 
     multiplicity = len(images)
     if multiplicity * len(stab_ops) != order:
@@ -1032,7 +1285,7 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
         stabilizer=np.rint(all_rot[stab_ops]).astype(np.int64),
         rot=np.array(all_rot[keep]),
         tran=np.array(all_tran[keep]),
-        images=np.asarray(images),
+        images=images,
         stabilizer_ops=np.asarray(stab_ops, dtype=np.intp),
     )
 
@@ -1576,6 +1829,28 @@ def reflection_label(hklm) -> str:
     return f"{base}{'+' if m > 0 else '-'}{mag}k"
 
 
+def _laue_rotations(sg) -> np.ndarray:
+    """(k, 3, 3) integer Rᵀ and −Rᵀ: the rotations a reflection's orbit is imaged by.
+
+    A real-space x' = Rx + t sends h to Rᵀh (the module docstring's trap), and
+    a powder merges Friedel mates, so a reflection's Laue orbit is its images
+    under Rᵀ ∪ −Rᵀ.  :func:`generate_reflections` and
+    :func:`reflection_orbits` both read their rotations here.
+
+    **Each distinct rotation once** (WP-2349), as :func:`lattice_coincidences`
+    already takes them.  A centred group repeats every rotation once per
+    centring vector, and a centrosymmetric one holds −Rᵀ already, so an
+    F-centred cubic group's 192 operations and their negatives are 384 rows
+    of which 48 differ.  The orbit is a set and its size the count of
+    distinct images, so neither depends on how often a member repeats, and
+    every reflection list is the same, checked over all 564 gemmi settings
+    (``tests/test_symmetry_cost.py``).
+    """
+    rot_t = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
+    both = np.concatenate([rot_t, -rot_t], axis=0).reshape(-1, 9)
+    return np.unique(both, axis=0).reshape(-1, 3, 3)
+
+
 def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     """Distinct symmetry+Friedel equivalents of each representative reflection.
 
@@ -1586,15 +1861,95 @@ def reflection_orbits(sg_symbol: str, hkl_reps: np.ndarray) -> list[np.ndarray]:
     ``generate_reflections``); this is the frozen discrete object the
     March-Dollase correction averages over, computed once per stage.
     """
-    rots = rotation_matrices(as_group(sg_symbol))
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
+    laue = _laue_rotations(as_group(sg_symbol))
     orbits: list[np.ndarray] = []
     for h in np.asarray(hkl_reps, dtype=np.int64):
-        images = np.einsum("mij,j->mi", rot_int, h)
-        images = np.vstack([images, -images])  # Friedel mates
+        images = np.einsum("mij,j->mi", laue, h)
         uniq = sorted({tuple(map(int, im)) for im in images})
         orbits.append(np.array(uniq, dtype=np.int64))
     return orbits
+
+
+def lattice_coincidences(sg_symbol, hkl_reps: np.ndarray) -> list[list[int]]:
+    """Groups of reflections whose d agree in **every** cell the group allows.
+
+    Returns lists of row indices into ``hkl_reps``, each of size ≥ 2, in
+    ascending order of their first member.  Two reflections in one list have
+    equal d for every metric of the space group's setting, so no powder pattern
+    of that phase can separate their intensities: cubic 333 and 511, or hkl
+    and khl under 4/m, -3 or 6/m.  Symmetry equivalents are already one row of
+    :func:`generate_reflections`, so they never appear here.  An accidental or
+    pseudo-metric coincidence (b ≈ 3a) is not returned either, since a cell the
+    group allows separates it.
+
+    **The test is exact, in integers.**  d*² = hᵀG*h, and the metrics the
+    setting allows are the G* with G* = R·G*·Rᵀ for every rotation R (the
+    untransposed action on a tensor that contracts with h twice; root
+    ``CLAUDE.md``).  For such a G*, tr(hhᵀ·G*) equals the trace of the group
+    average of (Rᵀh)(Rᵀh)ᵀ against G*, and that pairing is non-degenerate on
+    the invariant subspaces.  So two reflections coincide for every allowed
+    metric exactly when Σ_R (Rᵀh)(Rᵀh)ᵀ agrees, an integer matrix.  The
+    rotations are the setting's own, so a rhombohedral-axes or a c-unique
+    setting is served by the same arithmetic.  The derivation is the Reynolds
+    projection of invariant theory; ``tests/test_pawley_lattice_merge.py``
+    checks the answer against GSAS-II's per-Laue-class integer identities
+    (Toby & Von Dreele, 2013, J. Appl. Cryst. 46, 544;
+    ``GSASIIstrIO.GetPawleyConstr``, 5.8.4) and against d at random cells
+    drawn from :func:`cell_constraints`.
+    """
+    hkl = np.asarray(hkl_reps, dtype=np.int64).reshape(-1, 3)
+    if len(hkl) < 2:
+        return []
+    rots = rotation_matrices(as_group(sg_symbol))
+    rot_t = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
+    rot_t = np.unique(rot_t.reshape(len(rot_t), 9), axis=0).reshape(-1, 3, 3)
+    images = np.einsum("mij,nj->nmi", rot_t, hkl)
+    moment = np.einsum("nmi,nmj->nij", images, images)
+    key = moment[:, [0, 1, 2, 1, 0, 0], [0, 1, 2, 2, 2, 1]]
+    _, inverse, counts = np.unique(key, axis=0, return_inverse=True,
+                                   return_counts=True)
+    inverse = np.asarray(inverse).reshape(-1)
+    shared = np.flatnonzero(counts >= 2)
+    if not len(shared):
+        return []
+    groups = [np.flatnonzero(inverse == u).tolist() for u in shared]
+    return sorted(groups, key=lambda g: g[0])
+
+
+#: Relative d difference under which two reflections count as one d when
+#: ordering the list: a few ulps of a d near 1 Å, far below any separation the
+#: data could see.  *(Chosen: WP-2315, 2026-11-27 — numeric tie tolerance.)*
+_D_TIE_REL = 1e-12
+
+
+def _order_by_d(d: np.ndarray) -> np.ndarray:
+    """Indices ordering ``d`` descending, with equal d kept in input order.
+
+    Reflections whose d agree in every cell (cubic 221 and 300) compute equal
+    d, or d an ulp apart depending on the cell and the platform's arithmetic,
+    and numpy's default argsort does not keep ties in place.  So the members'
+    order, and with it every index-keyed comparison between two compiles, came
+    to depend on the run (WP-2315: Linux swapped a pair macOS kept).  A stable
+    sort, then each run of d within ``_D_TIE_REL`` put back in input order,
+    makes the order a function of the reflection list alone.
+    """
+    order = np.argsort(-d, kind="stable")
+    if len(order) < 2:
+        return order
+    ds = d[order]
+    tie = np.abs(np.diff(ds)) <= _D_TIE_REL * np.abs(ds[1:])
+    if not tie.any():
+        return order
+    out = order.copy()
+    i, n = 0, len(order)
+    while i < n:
+        j = i
+        while j + 1 < n and tie[j]:
+            j += 1
+        if j > i:
+            out[i:j + 1] = np.sort(order[i:j + 1])
+        i = j + 1
+    return out
 
 
 def generate_reflections(sg_symbol: str,
@@ -1678,9 +2033,8 @@ def generate_reflections(sg_symbol: str,
     # Friedel mates ±h are merged.  Exact with or without anomalous
     # scattering — the powder measures the ±h average and structure_factor
     # returns it in closed form; see the module docstring.
-    rots = rotation_matrices(sg)
-    rot_int = np.rint(np.transpose(rots, (0, 2, 1))).astype(np.int64)
-    # One einsum over every (operation, hkl) pair rather than one per hkl.  The
+    laue = _laue_rotations(sg)
+    # One einsum over every (rotation, hkl) pair rather than one per hkl.  The
     # per-hkl form spent ~11 µs of numpy dispatch on three-element arrays, which
     # is the whole cost at this size: this is 14-34× faster and returns the same
     # arrays element for element, checked against the loop over all 564 gemmi
@@ -1695,20 +2049,19 @@ def generate_reflections(sg_symbol: str,
     # a range that admits no reflection is a legitimate answer, not an error —
     # the per-hkl loop simply did not execute, and ``max`` on the empty stack
     # would raise
-    base = (int(np.abs(rot_int).sum(axis=2).max())
+    base = (int(np.abs(laue).sum(axis=2).max())
             * (int(np.abs(hkl).max()) if len(hkl) else 0) + 1)
     radix = 2 * base + 1
-    # The (2m, n, 3) image stack is the one array here that is not O(n): 48
-    # operations over a million surviving hkl would be gigabytes, where the
+    # The (k, n, 3) image stack is the one array here that is not O(n): 48
+    # rotations over a million surviving hkl would be gigabytes, where the
     # per-hkl loop was O(1).  rep_code and n_distinct are per-hkl, so chunking
-    # over hkl is exact and bounds the transient at CHUNK × 2m × 3 int64.
-    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(6 * len(rot_int), 1))
+    # over hkl is exact and bounds the transient at CHUNK × k × 3 int64.
+    chunk = max(1, _ORBIT_CHUNK_ELEMENTS // max(3 * len(laue), 1))
     rep_parts: list[np.ndarray] = []
     mult_parts: list[np.ndarray] = []
     for start in range(0, len(hkl), chunk):
         block = hkl[start:start + chunk]
-        images = np.einsum("mij,nj->mni", rot_int, block)
-        images = np.concatenate([images, -images], axis=0)  # Friedel
+        images = np.einsum("mij,nj->mni", laue, block)
         code = (((images[..., 0] + base) * radix
                  + (images[..., 1] + base)) * radix
                 + images[..., 2] + base)
@@ -1729,7 +2082,7 @@ def generate_reflections(sg_symbol: str,
                      (sel % radix) - base], axis=1).astype(np.int64)
     mult = n_distinct[keep].astype(np.int64)
     d_reps = d_spacings(reps, *cell)
-    sort = np.argsort(-d_reps)  # ascending 2θ = descending d
+    sort = _order_by_d(d_reps)  # ascending 2θ = descending d
     return ReflectionSet(hkl=reps[sort], multiplicity=mult[sort], d=d_reps[sort],
                          spacegroup=sg.xhm(),
                          operations=(sg.xyz if isinstance(sg, OperatorGroup)

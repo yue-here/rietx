@@ -18,6 +18,7 @@
    * grade, the sentence its history node records. What the search covered is said
    * above the list whatever it found (WP-1042, WP-2130).
    */
+  import Facts from "../Facts.svelte";
   import { untrack } from "svelte";
 
   import { api } from "../api";
@@ -401,7 +402,7 @@
     <details class="search">
       <summary>
         Search controls
-        {#if digest}<span class="muted">· {digest}</span>{/if}
+        {#if digest}<span class="muted digest">{digest}</span>{/if}
       </summary>
 
       <div class="grid" class:frozen={busy}>
@@ -646,7 +647,7 @@ can rise when validation and ambiguity run, never fall">
     <p class="muted tabular">
       {peaks.n_usable} of {peaks.n_total} lines usable for indexing
       {#if peaks.source === "positions"}
-        · <span class="chip warn"
+        <span class="chip warn"
           ><Help for="diagnostics:PEAK_SIGMA_ASSUMED">σ assumed</Help></span>
       {/if}
     </p>
@@ -819,15 +820,17 @@ and this cell's predicted lines through the data"
                   {@const v = fomOf(c, name)}
                   <td>{v === null ? "—" : v.toFixed(1)}</td>
                 {/each}
-                <td>{c.lebail ? (c.lebail.rwp * 100).toFixed(1) + "%" : "—"}</td>
-                <td>{c.lebail ? absentText(c.lebail) : "—"}</td>
+                <!-- a failed check's Rwp is infinite: no fit stands behind it -->
+                <td>{c.pawley && c.pawley.predicted_but_absent != null
+                  ? (c.pawley.rwp * 100).toFixed(1) + "%" : "—"}</td>
+                <td>{c.pawley ? absentText(c.pawley) : "—"}</td>
                 <td class="flags">
                   {#each c.found_by as e (e)}<span class="chip note">{e}</span>{/each}
                 </td>
                 <!-- every row can be adopted (Yue's ruling B, 2026-11-08) -->
                 <td>
                   <button class="ghost" disabled={busy}
-                    title="adopt this cell as the model (a Le Bail scaffold; one history node)"
+                    title="adopt this cell as the model (a Pawley scaffold; one history node)"
                     onclick={() => adopt(i)}>Adopt</button>
                 </td>
               </tr>
@@ -860,7 +863,7 @@ and this cell's predicted lines through the data"
                     <p>
                       <button class="ghost" disabled={busy}
                         title="rank the extinction classes this lattice allows: one shared
-profile fit, then one Le Bail per class — the answer is a ranked list of
+profile fit, then one Pawley fit per class — the answer is a ranked list of
 classes, and every class lists all its space groups (WP-1025)"
                         onclick={() => screenExtinctions(i)}>Screen extinctions</button>
                       {#if extinction?.candidate === i && screen}
@@ -886,11 +889,10 @@ classes, and every class lists all its space groups (WP-1025)"
     {/if}
     {#if screen}
       <h2>Extinction — candidate {extinction.candidate}</h2>
-      <p class="muted tabular">
-        reference {screen.lattice_group} (absence-free) ·
-        {screen.n_screened} of {screen.n_classes} classes fitted ·
-        2θ {screen.two_theta_range[0].toFixed(1)}–{screen.two_theta_range[1].toFixed(1)}°
-      </p>
+      <Facts inline facts={[
+        ["Reference", `${screen.lattice_group} (absence-free)`],
+        ["Classes fitted", `${screen.n_screened} of ${screen.n_classes}`],
+        ["2θ", `${screen.two_theta_range[0].toFixed(1)}–${screen.two_theta_range[1].toFixed(1)}°`]]} />
       {#if extinction.best === null}
         <p class="hint muted" title="best_or_none() returned None — refuted
           classes, an indecisive ΔBIC margin, or unfitted classes leave an
@@ -940,7 +942,7 @@ an unasked question, so the gate abstains">not screened</span>
                   {#each cls.space_groups as sg (sg)}
                     {#if !cls.refuted}
                       <button class="ghost" disabled={busy}
-                        title="adopt candidate {extinction.candidate} as a Le Bail scaffold
+                        title="adopt candidate {extinction.candidate} as a Pawley scaffold
 in {sg} — the class cannot distinguish its members, so this choice is a
 convention, not a measurement"
                         onclick={() => adopt(extinction.candidate, sg)}>{sg}</button>
@@ -1197,7 +1199,9 @@ convention, not a measurement"
   .strip li.error { color: var(--bad); }
 
   /* a diagnostic's `where` is the part that names what was not reached */
-  .strip .where::before { content: " · "; }
+  .strip .where { margin-left: 8px; }
+
+  .digest { margin-left: 8px; }
 
   .coverage p { margin: 0; }
 

@@ -53,9 +53,12 @@ closing stage recompiles at the ratios reached, where the floor no longer binds
 (the seventh round's Q2), and cut its reach from 0.229, 0.516 and 0.380 plain esd
 (LaB6, FAP, cpd-1a, both arms with no closing stage) to 0.007, 0.002 and 0.138.
 cpd-1a's 0.138 was its ``lines_axial`` stage freeing S/L from zero on a path one
-closing solve did not undo; with the width twin hold it is 0.010.
+closing solve did not undo; with the width twin hold it is 0.010.  On 2026-11-19
+the round-robin plan moved ``lines_axial`` ahead of ``sample_broadening`` (WP-2017
+§ Inherited), and the row reads 0.116 on fluorite's ``lor_strain``.
 
-Two rows fail, and each is an xfail with its reason.  cpd-1a's Biso start
+Three rows fail, and each is an xfail with its reason.  cpd-1a's axial-floor
+row is the third, the same hold's cost read through the floor.  cpd-1a's Biso start
 is the width twin hold's cost (the maintainer's decision 1(a), 2026-10-23): its
 round-robin plan fits X and Y on the three-phase specimen before freeing the
 specimen widths, and 1/cosθ and tanθ are nearly collinear over a lab range, so
@@ -66,9 +69,21 @@ the split, and the Y floor settled it.  No shipped plan frees an instrument widt
 with its specimen twin, so only a plan written this way meets it.  LaB6's
 axial-floor row is the other.  With H/L held, the NIST protocol still has two
 minima in u, v and w, 0.24 % apart in χ², and the 0.05 floor's arm reaches the
-deeper while the shipped arm stays in the shallower (WP-2084).  LaB6's Biso row,
-1.156 plain esd on ``u`` before WP-2012 and read then as the S/L and H/L mirror,
-now passes; whether its two arms were in these two minima was not measured.
+deeper while the shipped arm stays in the shallower (WP-2084).  The two are one
+row of the Γ_G² ≥ 1e-8 cone: the (333)/(511) Kα2 image at 149.71°, which the
+closing stage keeps when it starts feasible (the shipped floor, slack +2.0e-8) and
+drops when it starts past its face by more than ``lm._ON_FACE`` (the 0.05 floor,
+−5.5e-9), walking on to the Kα1 image at 148.68°.  The floor acts only
+through where the closing stage starts: floor 0.03 starts it on the Kα2 face and
+lands 0.024 plain esd on w from the shipped answer, inside the bar, and floor
+0.04 starts it past the face, drops the row and lands 0.524 on u.  Both arms keep their
+minimum for nudges of the w start from 1e-14 to 1e-6 relative, on macOS arm64 and
+Linux x86_64 alike (2026-11-16), so the row is a strict xfail.  The numbers are
+those of 2026-12-05 (0.602 on u for the 0.05 floor): main moved them from the
+2026-11-16 ones (0.582 on u, and 0.442 on w for floor 0.03), and the row's reason
+and the audit rows carry today's.
+LaB6's Biso row, 1.156 plain esd on ``u`` before WP-2012 and read then as the S/L
+and H/L mirror, now passes at 0.038, both arms on the Kα2 face.
 
 The harmonic weight seed is measured on a synthetic constant-wavelength neutron
 corundum with a known λ/2 line, the one family a harmonic has (the held-out
@@ -90,6 +105,7 @@ from rietx.model import compiled
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import HARMONIC_WEIGHT_SEED, BackgroundChebyshev
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests import test_window_domain as w
 from tests.test_acceptance_qpa_roundrobin import (
     DATA,
@@ -110,8 +126,12 @@ OUT = Path(__file__).parent / "output"
 ESD_BAR = 0.1
 
 _WIDTH_MINIMA = ("LaB6's NIST protocol has two minima in u, v and w, 0.24 % apart in "
-                 "chi2, and the 0.05 floor's arm reaches the deeper: 0.582 plain esd on "
-                 "u (WP-2084, 2026-11-02, macOS arm64; non-strict, one platform measured)")
+                 "chi2: the 0.05 floor's closing stage starts past the (333)/(511) "
+                 "K-alpha-2 row of the Gamma_G^2 cone, drops it and reaches the deeper: "
+                 "0.602 plain esd on u.  Floor 0.03 starts it on the K-alpha-2 face and "
+                 "lands 0.024 plain esd on w from the shipped answer; floor 0.04 starts "
+                 "it past the face, drops the row and lands 0.524 on u (WP-2084; macOS "
+                 "arm64, 2026-12-05; macOS arm64 and Linux x86_64 agreed on 2026-11-16)")
 
 
 def _plotted(result, tag: str) -> dict:
@@ -198,14 +218,25 @@ def test_the_intermediate_tolerance_does_not_change_the_answer(family):
 
 
 @pytest.mark.parametrize("family", [
-    pytest.param("lab6", marks=pytest.mark.xfail(strict=False, reason=_WIDTH_MINIMA)),
-    "fap", "cpd1a"])
+    pytest.param("lab6", marks=pytest.mark.xfail(strict=True, reason=_WIDTH_MINIMA)),
+    "fap",
+    pytest.param("cpd1a", marks=pytest.mark.xfail(strict=False, reason=(
+        "the width twin hold keeps the X/Y split cpd-1a's instrument-only stage "
+        "lands on, and the floor moves the path to it: 0.116 plain esd on "
+        "fluorite's lor_strain once lines_axial runs before sample_broadening "
+        "(WP-2017 § Inherited, 2026-11-19, macOS arm64; non-strict, one "
+        "platform measured)")))])
 def test_the_axial_sizing_floor_does_not_change_the_answer(family, monkeypatch):
     """``AXIAL_SIZING_FLOOR`` 0.02 against 0.05, the value its domain test
     passes at (``tests/test_lab_instrument.py``), on the three lab protocols
     that refine the axial ratios.  Made to fail on 2026-10-21 by running both
     arms with ``closing_window_tol=None`` (a scratch probe of this comparison):
-    0.229 esd on LaB6's ``x`` and 0.516 on the fluorapatite ``lor_size``."""
+    0.229 esd on LaB6's ``x`` and 0.516 on the fluorapatite ``lor_size``.
+
+    It moves only ``forward``'s binding of the name, which is the sizing of
+    windows and nodes.  Where a lifted aperture *starts* is
+    ``AXIAL_SL_START`` / ``AXIAL_HL_START``, constants of their own since
+    the review of #1372, so this arm no longer moves the start."""
     import rietx.model.forward as fwd
 
     shipped = _fit(family)
@@ -268,6 +299,7 @@ def _harmonic_fit(pattern, scale: float, seed: float) -> dict:
     st = rx.Structure(phases=[corundum_phase()])
     st.phases[0].scale.value = scale * 0.8
     st.phases[0].cell.a.value *= 1.0005
+    st.phases[0].cell.b.value = st.phases[0].cell.a.value  # R -3 c:H ties b to a
     st.phases[0].cell.c.value *= 1.0005
     for atom in st.phases[0].atoms:
         atom.biso.value = 0.5
@@ -276,7 +308,8 @@ def _harmonic_fit(pattern, scale: float, seed: float) -> dict:
     ins.background.coefficients[0].value = 500.0
     base = rx.RefinementPlan.mccusker_structural()
     plan = rx.RefinementPlan(stages=[
-        *base.stages, rx.Stage("harmonic", ["instrument.source.lines.*.weight"])])
+        *base.stages, rx.Stage("harmonic", ["instrument.source.lines.*.weight"])],
+        closing_window_tol=CLOSING_WINDOW_TOL)
     result = rx.Refinement(st, ins, history=False).fit(pattern, plan=plan,
                                                         two_theta_limits=_LIMITS)
     assert result.stages[-1].name == "closing"
