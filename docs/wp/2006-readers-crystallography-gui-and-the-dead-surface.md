@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-12 — claimed by ghostshift runner (9db21f): the readers half of Rulings 5, 7-13, 15 and 19-22
+Milestone: generality · Status: 🔄 2026-12-12 — readers half built (PR #2192); left: Ruling 15 (premise failed), Rulings 14 and 18, five constants waiting on Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -123,7 +123,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       part: § Rulings 16-17's seven codes written at tier 3 as ruled, and of the six
       constants sent to the judge one judge-checked and five back to Yue at unaudited.
       Rulings 7-15 and 18-22 change code or wait on a measurement, and are the
-      successor's.)
+      successor's. 2026-12-12, PR #2192: the readers half built, Rulings 5, 7-13 and
+      19-22; 12 already held. Left: 15, whose snap premise failed (§ Rulings 15), and
+      the crystallography and project half, 14 and 18.)
 - [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
@@ -257,6 +259,46 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-12** — PR #2192, by a ghostshift runner (shift 9db21f). The readers' half of the
+  rulings Claude settled on 2026-11-22 is built. Readers now judge a printed number by how
+  precisely the file printed it: a FullProf site at 0.996 of its expected occupancy is refused
+  rather than built full, and a header wavelength of 0.71 Å names the Mo anode. A recipe's
+  background curve now carries across exactly, since GSAS-II's basis turned out to be
+  rietx's. The three writer notices stay silent when the model loses nothing. One sniff
+  window of 64 kB replaces two per-format escalations. Ruling 15 is not built: its premise
+  fails for the multiplicity snap, and the reason is in § Rulings 15.
+  *Done* (one commit each): Ruling 5 (`.raw` drive at its start angle, absolute 1e-6°);
+  11 (a background peak with no position is refused); 10 (`RECIPE_SOLVER_DROPPED`, new,
+  warning, with a silence pair); 8 (`FULLPROF_OCCUPANCY_UNCHECKED` only where the reader chose
+  an origin); 7 (FullProf occupancy ratios to the printed rounding of `Occ`, carried per atom
+  in a private `_occ_rounding`; `_OCCUPANCY_RTOL` remains for the magnetic match and a
+  code-built site); 13 (`WAVELENGTH_RTOL` tier 1, `_printed_reach`); 22 (a `.prm` doublet
+  reads Bragg-Brentano at `BRAGG_BRENTANO_RADIUS_MM`; the writer's notice follows); 9
+  (`_unwritten_geometry` compares each geometry field with what reading back gives); 19
+  (`HEAD_BYTES` 65 536; `_GSAS_TIME_MAP_SCAN_BYTES` and `registry.INP_SNIFF_BYTES` deleted);
+  21 (`_carry_chebyshev`; a count and list that disagree are refused); 20 (both scale codes
+  tier `invariant`, a slow FAP test pins it). 12 already held. Each ruling's line in § Rulings
+  carries what was built.
+  *Measured*: § Rulings 19-21 carry the numbers (230 files' claims unchanged; dispatch on the
+  catch-all 1.0 to 8.5 ms; the Chebyshev curve to 0.0056 counts; the scale start to 4e-8
+  esd). `tests.reader_output`: exit 0, unchanged. The FullProf and magnetic files:
+  1573 passed, 5 xfailed (`.venv [dev]`, darwin/arm64). Fast suite: in the PR body.
+  *Settled by Claude*, checked blind by the decision-check agent (result in the PR body):
+  the code name `RECIPE_SOLVER_DROPPED`; the doublet's radius; six-decimal ratios in the
+  FullProf refusal; the code-built-site fallback; the origin condition for Ruling 8;
+  `GSAS_PRM_GEOMETRY_ASSUMED` without a response field yet; geometry compared against
+  readback; `HEAD_BYTES` left unaudited; Ruling 21 judged "equal" with an exact domain
+  conversion; Ruling 20 at `invariant` on one family; Ruling 15 deferred.
+  *Gotchas*: Bash refuses any command containing the letters g-i-t inside another word
+  ("digit"), so text with that word goes through the Edit tool. FullProf's printed precision
+  is lost once `Occ` is parsed to a float, which is why the token's rounding rides on the atom.
+  Next: (1) re-settle Ruling 15's snap tolerance (half a printed digit, a stated multiple, or
+  tier 3 as written) with a blind check, then carry occupancy and U tokens through
+  `_site_statements` and build all three; (2) the crystallography and project half, Rulings
+  14 (`ProjectFormat.refuses`) and 18 (`SITE_TOL`); (3) the five constants waiting on Yue
+  (`TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`,
+  `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV`) stay as they are until he rules.
 
 - **2026-12-09** — PR #2066 merged: the maintainer approved the New project dialog's look, once
   its width was shown not to change as a file loads (660 px before and after, both GUIs, six
