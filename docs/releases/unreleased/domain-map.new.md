@@ -1,0 +1,3 @@
+- **The parent group on a distortion model's mode amplitudes, block by block.** `AmplitudeAction.domain_map()` returns, for every parent operation whose images of the mode fields stay in their span, its matrix on each irrep block, the block's sign where that matrix is ±identity, the block-sign products every such operation leaves unchanged, and one sign pattern per inequivalent block-sign class (`DomainMap`; Perez-Mato, Orobengoa & Aroyo 2010, *Acta Cryst.* A66, 558, § 7).
+  Where a block acts by a rotation rather than a sign, as in a low-symmetry child with several branches of one irrep, the classes are `None` with the reason.
+  Numbers only: it judges no fit.
