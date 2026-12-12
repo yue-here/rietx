@@ -514,7 +514,7 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ## Handover log
 
-- **2026-12-12** — Mike's PR #2101 merged on 2026-12-12 as `71b4688d4`, and issue #1833 closed with it. I-a is on `main`: a magCIF refused for its cell now says which of six cases it is. The 2026-12-08 entry below records what landed and is left as written. One premise in this file was stale. PR #1108 merged on 2026-11-10, so `Phase.parent_cell` is on `main` and I-d now waits only on I-b. The Status line says so. The Priority line keeps its tier with a new reason, since its old one described the wording I-a replaced. Post-merge bookkeeping by a ghostshift runner, PR #NNNN. Next: I-b (the parent record, its own PR), then V-a; I-c and I-d once I-b is on `main`.
+- **2026-12-12** — Mike's PR #2101 merged on 2026-12-12 as `71b4688d4`, and issue #1833 closed with it. I-a is on `main`: a magCIF refused for its cell now says which of six cases it is. The 2026-12-08 entry below records what landed and is left as written. One premise in this file was stale. PR #1108 merged on 2026-11-10, so `Phase.parent_cell` is on `main` and I-d now waits only on I-b. The Status line says so. The Priority line keeps its tier with a new reason, since its old one described the wording I-a replaced. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: I-b (the parent record, its own PR), then V-a; I-c and I-d once I-b is on `main`.
 
 - **2026-12-08** (I-a) — A magCIF the reader refuses for its cell now says which case it is,
   and no longer calls a decimal k incommensurate when the file states a supercell. A reader

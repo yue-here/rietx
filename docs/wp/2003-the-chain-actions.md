@@ -415,7 +415,7 @@ of the 2026-11-30 entry is done: #1410 merged main in before it landed.
 The WP stays open. The approved-demotions task still owes the tiers of the rung fields and
 `fit:refit` (C2), C10 q1's hand rows and the four rows waiting on X14. The goldens, tests and
 skill tasks are open, and so is issue #1411 for its remaining items.
-Post-merge bookkeeping by a ghostshift runner, PR #NNNN.
+Post-merge bookkeeping by a ghostshift runner, PR #2193.
 
 *Next*: steps 2 to 4 of the 2026-11-30 entry, in its order.
 
