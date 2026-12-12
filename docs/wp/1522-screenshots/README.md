@@ -11,7 +11,12 @@ lies outside it. The third is a note that the scan was put in ascending order.
 Until now these reports reached the browser but nothing drew them. The branch lists
 them in the Report tab, the panel that already lists the fit's own diagnostics.
 
-## What to decide
+## What was decided
+
+Ruled 2026-12-12: Yue answered both questions "your lean", so each lean below is
+what is built. Q1: the read's errors and warnings join the status bar's findings
+count before any fit (A). Q2: the section is called "Diagnostics on open" and sits
+at the top of the Report tab, above "Fit diagnostics".
 
 1. **Does the status bar count these warnings on open, before any fit?** The status
    bar's right end shows "N findings", the fit's errors and warnings, and stays empty
@@ -27,12 +32,18 @@ them in the Report tab, the panel that already lists the fit's own diagnostics.
    |---|---|
    | <img src="before-status-light.png" width="420"> | <img src="after-status-light.png" width="420"> |
 
-2. **What is the section called?** It sits above the fit's own "Fit diagnostics", in
-   that section's row shape: level, code (click for its explanation), the parameters it
-   names, the message and the suggestion. Every row is open. Built: "Diagnostics on
-   open". Alternatives: "Repaired on reading", or "When the project was read".
-   Lean: "Diagnostics on open", because it pairs with "Fit diagnostics" below it and
-   covers a report that is not a repair (the range left off).
+2. **What is the section called, and where does it sit?** It uses the row shape of
+   the fit's own "Fit diagnostics": level, code (click for its explanation), the
+   parameters it names, and the message and suggestion behind the fold. Its rows fold
+   as the fit's rows do: an error opens in full, and a warning names the purposes it
+   is a warning under. That follows the server's one filter for how a diagnostic
+   prints (ruled 2026-10-23), so it was not a question here. Built name: "Diagnostics
+   on open". Alternatives: "Repaired on reading", or "When the project was read".
+   Lean on the name: "Diagnostics on open", because it pairs with "Fit diagnostics"
+   below it and covers a report that is not a repair (the range left off). Lean on
+   the place: the top of the Report tab, above "Fit diagnostics", because what the
+   read changed bears on the next fit and should be read before the last fit's
+   findings. The alternative was below the fit's section.
 
    | Before (`main`), Report tab | After, Report tab |
    |---|---|
