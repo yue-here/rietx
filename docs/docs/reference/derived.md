@@ -1,8 +1,8 @@
 # Derived quantities
 
-This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, and each phase's crystallite size and microstrain in physical units, each with its esd.
+This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, each phase's crystallite size and microstrain in physical units, and the esd of a Pawley fit's background curve, each with its esd.
 
-All three are fields of the `RefinementResult` a fit returns.
+All four are fields of the `RefinementResult` a fit returns.
 [The refinement result](result.md) gives the rest of the result.
 Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
 [About correlations and esds](../concepts/correlations.md#derived-quantities) explains why the whole covariance matters.
@@ -199,6 +199,51 @@ On a cubic cell it is exactly 3a²σ(a).
 The four absences of a distance's esd apply unchanged.
 The refinement CIF writes the volume with this esd.
 `RefinementResult.cell_volumes` is `None` on a result that did not come from a fit.
+
+(pawley-background)=
+## The background of a Pawley fit
+
+In a Pawley fit every reflection's intensity is free and bounded at zero.
+Where reflections crowd, their summed tails can stand in for part of the background.
+The background then falls while the high-angle intensities grow, and Rwp hardly moves.
+`RefinementResult.y_background_esd` shows how firmly the data fix the curve: the esd of `RefinementResult.y_background` at each channel, in counts.
+It is equation {eq}`est-background`, from the data rows alone and marginal over every other free parameter, the intensities included.
+[The background curve of a Pawley fit](../theory/esds.md#the-background-curve-of-a-pawley-fit) derives it.
+
+Read it against the observed intensity over the high-angle end of the range, where reflections crowd most:
+
+<!-- api-doc: no-exec — it needs a Pawley fit that has run -->
+```python
+import numpy as np
+
+tt, y_obs = np.asarray(result.two_theta), np.asarray(result.y_obs)
+end = tt >= tt[-1] - 0.1 * (tt[-1] - tt[0])
+esd = np.array([np.nan if e is None else e for e in result.y_background_esd])
+print(f"{100 * np.nanmean(esd[end] / y_obs[end]):.1f} % of the observed intensity")
+```
+
+Measured over the last tenth of the range (`docs/wp/2368-probe/field_check.py`), it reads:
+
+| Fits | Chebyshev background | P-spline background |
+|---|---|---|
+| 75 simulated crowded fits whose background fell 11-1160 % | 11 to 11 700 % | 160 to 8 300 % |
+| seven real standards, healthy | 1.4 to 4.9 % | 3.3 to 17 % |
+| three real overlapped patterns | 4.5 to 19 % | 18 to 65 % |
+
+A large reading says the curve is not fixed by the data, and the high-angle intensities with it.
+On a P-spline background the reading leaves the smoothness penalty out, so it is larger than the spread of a refit, which keeps the penalty.
+No threshold separates a healthy reading from a fallen one, so the field carries no verdict and the printed result does not mention it.
+
+A small reading does not say that the curve is right.
+Two failures pass it.
+
+- A background fixed in the wrong place. On GSAS-II's PbSO₄ lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one two Rietveld codes agree on, at a reading of 4.5-6.3 % with a Chebyshev background and 18 % with a P-spline, within the range of healthy fits.
+  Drawn, the Pawley curve runs under the minima between peaks.
+- A background too stiff to follow the data. The esd measures the freedom the curve was given.
+  A P-spline on a simulated fluorapatite pattern that is not crowded ended 26-28 % low.
+
+An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
+The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
 
 ## Size and strain
 
