@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-09 — 21 of 22 live pairs measured (all but C35, which waits on a series harness); the 21 questions answered (5 ruled, the rest settled) and each pair's reading in § Verdicts; the owed changes routed to follow-up PRs
+Milestone: generality · Status: 🔄 2026-12-12 — PR #1576 merged (`4bf3bc1d4`): 21 of 22 live pairs measured (all but C35, which waits on a series harness); the 21 questions answered (5 ruled, the rest settled) and each pair's reading in § Verdicts; the owed changes routed to follow-up PRs, none opened yet
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -1001,6 +1001,8 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-12** — Mike's PR #1576 merged on 2026-12-12 as `4bf3bc1d4`. The measurements of 21 of the 22 live pairs are now on `main`, with their scripts, their raw output and § Verdicts. The 2026-12-09 entry and the four 2026-11-16 entries below record what the PR landed, and nothing is added to them here. The WP stays open. Task 3 waits on C35 and on the CuCr₂O₄ ramp halves of C3 and C18, which need a series harness for WP-2003's family B. Task 4's table is written, but none of the owed changes in § Verdicts is built, and no PR for one was open on 2026-12-12. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: (1) the six follow-up PRs the 2026-12-09 entry groups, off `main` now that #1576 has merged; (2) the series harness.
 
 - **2026-12-09** — The 21 questions this WP asked on 2026-11-16 were all answered between 2026-11-16 and 2026-11-18, and this entry records the answers, so that the next session does not ask them again (the maintainer's round 1 on PR #1576, 2026-12-09, at `cd6b317b1`). The answers came in three notes on the PR: the maintainer's decisions walk of 2026-11-16 (posted 2026-11-17), the maintainer's answers of 2026-11-17, and Mike's rulings of 2026-11-18 on the two magnetic-path questions under #1075. "Ruled" is the maintainer's word, or Mike's on the magnetic path; "settled" is Claude's call, with its grounds, and the maintainer may reverse it. Five questions carry a ruling (Q3, Q6, Q14 wholly; Q7 and Q20 in one part each) and the other answers are settlements: 16 questions wholly, and Q7a and Q20a.
 
