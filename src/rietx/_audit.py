@@ -5421,7 +5421,7 @@ ROWS: tuple[Row, ...] = (
                  "real subtracted deposits pending. A subtracted pattern windowed onto a peak "
                  "cluster, with no empty baseline in range, misfires."),
         approved="2026-10-24"),
-    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
+    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=65536),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
@@ -5458,7 +5458,6 @@ ROWS: tuple[Row, ...] = (
                   'rows), is read with it (tests/test_readers.py:1136-1170 synthetic copy, '
                   'tests/data/README.md vnb5053 section for the real file)'),
         grounds="A format's own field width; stated in the GSAS manual's TIME_MAP record."),
-    Row("rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES", "constant", value=65536),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -5514,7 +5513,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", value=0.01),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", value=0.001),
     Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", value=0.001),
-    Row("rietx.io.projects.registry.INP_SNIFF_BYTES", "constant", value=65536),
     Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", value=16),
     Row("rietx.io.projects.topas_input.DEFAULT_RADIUS_MM", "constant", value=217.5),
     Row("rietx.io.projects.topas_input._BESSEL_SWITCH", "constant", tier=1, value=3.75,
@@ -10474,7 +10472,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.formats.base.HEAD_BYTES",
     "rietx.io.formats.base.INTEGRAL_TOL",
     "rietx.io.formats.dif._MIN_ROWS",
-    "rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._CELL_TIE_MULTIPLIER_TOL",
     "rietx.io.projects.fullprof._DISPERSION_ATOL_E",
@@ -10483,7 +10480,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL",
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
-    "rietx.io.projects.registry.INP_SNIFF_BYTES",
     "rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM",
     "rietx.io.projects.topas_input.DEFAULT_RADIUS_MM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",

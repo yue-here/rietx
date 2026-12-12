@@ -12,7 +12,7 @@ returns True reads the file — and it runs strongest evidence first:
 2. a **required first line** or XML root element, which the format's own spec
    mandates;
 3. **suffix**, where the format has no in-band marker (pdCIF);
-4. a **loose text sniff** (GSAS's ``BANK`` record anywhere in the first 4 kB);
+4. a **loose text sniff** (GSAS's ``BANK`` record anywhere in the first 64 kB);
 5. the two/three-column ASCII catch-all, last **of the readers**;
 6. one entry below even that: ``RAW_UNKNOWN``, which claims a binary ``.raw``
    only once every reader has already declined it.  It is a refusal rather than

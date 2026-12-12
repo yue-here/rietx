@@ -61,15 +61,6 @@ from .gsas import RECORD_BYTES
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Diagnostic, Structure
 
-#: How much of a ``.inp`` a sniff may read.  Bounded for ``head()``'s reason (an
-#: O(N) decode per dispatch) but larger than the pattern readers' ``HEAD_BYTES``,
-#: because the evidence differs in *kind*: a pattern format and a ``.pcr`` are
-#: recognised by a first line, while a ``.inp`` has no required opening at all
-#: and its first block opener sits behind whatever macro-and-comment preamble
-#: the author wrote.  Every format that can be claimed on a first line uses
-#: ``HEAD_BYTES``; this budget is asked for by name, once, and the reason is the
-#: format's grammar rather than a value that looked safe.
-INP_SNIFF_BYTES = 65_536
 
 
 @dataclass(frozen=True)
@@ -336,7 +327,7 @@ def _matches_topas_inp(path: Path) -> bool:
     be a second grammar to keep in step.
     """
     return bool(_TOPAS_LINE.search(
-        topas.strip_comments(head(path, INP_SNIFF_BYTES).text)))
+        topas.strip_comments(head(path).text)))
 
 
 #: The registry, **ordered**, and the order is behaviour: the first format whose

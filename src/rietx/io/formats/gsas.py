@@ -251,34 +251,17 @@ _MANTID_BIN_WIDTH_RE = re.compile(
 _SNIFF_BANK_RE = re.compile(
     r"^BANK\s+\d+|^#[ \t]*BANK[ \t]+\d+[ \t]+\d+[ \t]+\d+[ \t]+[A-Za-z]", re.M)
 _BANK_COMMENT_RE = re.compile(r"^#[ \t]*(?=BANK\s)")
-_SNIFF_TIME_MAP_RE = re.compile(r"^TIME_MAP", re.M)
 
-#: A ``TIME_MAP`` step table is written *before* the bank it feeds, and a long
-#: one pushes the first ``BANK`` record past the 4 kB ``head`` window the sniff
-#: reads — a real HIPD@LANSCE file (``vnb5053.dat`` from the GSAS distribution's
-#: own examples) carries a 71-row ``(10I8)`` table and its first bank sits at
-#: byte 6068, so the sniff missed it and the file fell to the ``xy`` catch-all,
-#: which read its fixed-format records as columns and refused with the wrong
-#: cause (a 2θ axis the file never had).  The ``TIME_MAP`` token is itself
-#: GSAS-shaped evidence and it *does* land in the first 4 kB (it opens the
-#: table), so a file showing it is read once more up to this bound to look past
-#: the table for the bank.  This is the ``.chi`` count-check discipline
-#: (``io/CLAUDE.md`` § Dispatch): an extra read only behind a shape gate a random
-#: pattern never trips, never a widened window for every file.  A table larger
-#: than this stays unsniffed — the same bounded tradeoff the 4 kB window itself
-#: makes, one order of magnitude further out.
-_GSAS_TIME_MAP_SCAN_BYTES = 64 * 1024
+#: A ``TIME_MAP`` step table is written *before* the bank it feeds, so a long
+#: one pushes the first ``BANK`` record down the file: a real HIPD@LANSCE file
+#: (``vnb5053.dat`` from the GSAS distribution's own examples) carries a 71-row
+#: ``(10I8)`` table and its first bank sits at byte 6068.  ``HEAD_BYTES`` is
+#: 64 kB so that one window holds it (WP-2006 Ruling 19); a table pushing the
+#: bank past 64 kB, about 800 rows, stays unsniffed.
 
 
 def looks_gsas(p: Path) -> bool:
-    h = head(p)
-    if _SNIFF_BANK_RE.search(h.text):
-        return True
-    # No bank in the first 4 kB, but a TIME_MAP table — which is what pushes the
-    # bank past that window — leaves its own token there.  One more bounded read.
-    if _SNIFF_TIME_MAP_RE.search(h.text):
-        return bool(_SNIFF_BANK_RE.search(head(p, _GSAS_TIME_MAP_SCAN_BYTES).text))
-    return False
+    return bool(_SNIFF_BANK_RE.search(head(p).text))
 
 
 #: The bank record's own header, matched loosely — bank number, channel count,
@@ -1205,7 +1188,7 @@ GSAS = PatternFormat(
     name="gsas",
     title="GSAS raw powder data (FXYE / ESD / STD)",
     extensions=(".fxye", ".gsas", ".gda", ".xra", ".raw"),
-    sniff="a BANK record in the first 4 kB — by content, not by suffix — or, "
+    sniff="a BANK record in the first 64 kB — by content, not by suffix — or, "
           "when a TIME_MAP step table (which is what pushes the first bank past "
           "that window) leaves its token there, one more bounded read further "
           "in. A bank record behind a '#' counts when it carries the whole "
