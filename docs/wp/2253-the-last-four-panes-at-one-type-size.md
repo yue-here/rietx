@@ -111,7 +111,7 @@ npm --prefix gui test && npm --prefix gui run check
     tree: vitest 1189 of 1189 in 77 files; svelte-check 520 files, 0 errors; ruff and
     `ruff format --check` clean; Vale 0 errors; `skill_caps`, `skill_surface`,
     `audit_delta`, `code_references --delta`, `rulebook_limits` and `reader_output --cap`
-    all exit 0. FASTLINE
+    all exit 0. The fast python suite and the browser files were not run on this tree: the run was paused.
 
   *Next:* the maintainer answers question 1 on the review page. Then the WP closes.
 
