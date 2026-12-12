@@ -1488,7 +1488,6 @@
 
   .count {
     white-space: nowrap;
-    font-size: var(--text-sm);
   }
 
   /* the links row: a word per band, each a jump to it */
@@ -1500,7 +1499,6 @@
     margin-top: 4px;
     padding-top: 3px;
     box-sizing: border-box;
-    font-size: var(--text-sm);
   }
 
   .scroller {
@@ -1579,7 +1577,6 @@
   }
 
   .nfree {
-    font-size: var(--text-sm);
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
@@ -1648,7 +1645,6 @@
 
   .hs {
     padding-left: 4px;
-    font-size: var(--text-sm);
   }
 
   .fold {
@@ -1676,11 +1672,10 @@
     gap: 6px;
   }
 
-  /* a unit is quieter than the number it qualifies; at `--text-sm` it is the
-     value box's size, so the colour carries the difference (WP-2246) */
+  /* a unit is quieter than the number it qualifies; it is the value box's
+     size, the words' (WP-2253), so the colour carries the difference */
   .unit {
     color: var(--muted);
-    font-size: var(--text-sm);
     white-space: nowrap;
   }
 
@@ -1700,7 +1695,6 @@
     background: color-mix(in srgb, var(--hover) 55%, var(--panel));
     color: var(--fg);
     font-family: var(--mono-family);
-    font-size: var(--text-sm);
     font-weight: 400;
     white-space: pre;
     text-align: left;
@@ -1773,10 +1767,11 @@
     color: var(--muted);
   }
 
+  /* the exponent at the browser's superscript size, as Interactive sets it;
+     a line height of 0 keeps it from opening the row (WP-2253) */
   .exp sup {
     color: var(--fg);
-    font-weight: 500;
-    font-size: var(--text-xs);
+    line-height: 0;
   }
 
   .exp.edited sup {
@@ -1887,7 +1882,7 @@
   }
 
   /* the prototype's table: 32 px rows, 18 px between columns, the header in
-     the muted colour at a label's weight */
+     the muted colour at the words' size and weight (WP-2253) */
   .atomtab th,
   .atomtab td {
     height: var(--row-h);
@@ -1898,8 +1893,6 @@
 
   .atomtab th {
     color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
   }
 
   .atomtab th:last-child,
@@ -1913,10 +1906,6 @@
     z-index: 1;
     padding-left: 26px;
     background: var(--bg);
-  }
-
-  .atomtab td.aname {
-    font-weight: 500;
   }
 
   .atomtab td.site {
@@ -1956,7 +1945,6 @@
     border-radius: 4px;
     background: var(--bg);
     color: var(--fg);
-    font-size: var(--text-sm);
     outline: none;
   }
 
@@ -1971,7 +1959,6 @@
     border-radius: 6px;
     background: var(--panel);
     box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
-    font-size: var(--text-sm);
   }
 
   .pp {
