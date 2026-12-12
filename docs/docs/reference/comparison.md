@@ -63,7 +63,7 @@ That is what a pair of nested refits would measure, available before you run the
 | `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else |
 | `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
-| `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0 and a Stephens block at S ≡ 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
+| `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
 | `ParameterCandidate.seed_value` | where, when it was seeded | a probe point that was assumed must never look like a measured state |
 | `ParameterCandidate.action_kind` | the matching `SuggestedAction.kind`, when `report=` was passed and the paths agree | two independent methods naming the same move |
 

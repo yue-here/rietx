@@ -86,24 +86,37 @@ wide.run_stage(data, rx.Stage("cell", ["instrument.zero_shift", "phases.*.cell.*
 wide_profile = wide.run_stage(
     data, rx.Stage("profile", ["instrument.profile.*"], window_slack_deg=1.0))
 
-# At the cell pause, four of the five groups tie an instrument width to a
-# sample width, `w` stands alone, and no group is a defended winner.
+# At the cell pause, three of the five groups tie an instrument width to a
+# sample width, `w` and the axial S/L stand alone, and no group is a defended
+# winner.  The fifth was {u, gauss_strain} (gain 39380, ΔBIC +45) until S/L on
+# zero was scored from its lift (WP-1955, 2026-11-30): from its exact column at
+# 0 its gain was 14, under the floor, where freeing it realises Δχ² 157929.
 assert at_cell.best_or_none() is None
-assert [len(g.members) for g in at_cell.groups] == [2, 2, 1, 2, 2]
-assert [g.resolved for g in at_cell.groups] == [False, False, True, False, False]
+assert [len(g.members) for g in at_cell.groups] == [2, 2, 1, 2, 1]
+assert [g.resolved for g in at_cell.groups] == [False, False, True, False, True]
 assert round(at_cell.noise_floor) == 693
 # To the nearest ten: the fourth gain is 128988.50 to the hundredth, so its
 # last digit is rounding's choice on each platform (WP-2317 R6, 2026-11-28).
-assert [round(g.gain, -1) for g in at_cell.groups] == [320370, 187880, 156360, 128990, 39380]
-assert [round(g.delta_bic) for g in at_cell.groups] == [783, 329, 263, 200, 45]  # 783, 330, 262, 202, 45 before the chi2_red cap of WP-2317 R6 (2026-11-28)
-# After the widths: the Kα2 weight leads, then two occupancies.
+assert [round(g.gain, -1) for g in at_cell.groups] == [320370, 187880, 156360, 128990, 97210]
+assert [round(g.delta_bic) for g in at_cell.groups] == [783, 329, 263, 200, 147]  # 783, 330, 262, 202, 45 before the chi2_red cap of WP-2317 R6 (2026-11-28)
+# After the widths: the two axial ratios lead, each scored from its lift
+# (WP-1955, 2026-11-30), then the Kα2 weight.  Before, the weight led and the
+# ratios were non-separable from the free set (absorption 0.956 at their exact
+# column on zero), though freed alone on the re-solved fit S/L reaches
+# 0.0314(9), t = +33, Δχ² 932, ΔBIC +69.9.  Seeded, each gain is above that one
+# refit (1385, 1141 against 932): the measurement of WP-1955 task 8.
 assert [g.members[0].path for g in at_profile.groups[:3]] == [
-    "instrument.source.lines.1.weight", "phases.0.atoms.2.occ", "phases.0.atoms.6.occ"]
+    "instrument.geometry.axial_sl", "instrument.geometry.axial_hl",
+    "instrument.source.lines.1.weight"]
+assert [g.members[0].seed_value for g in at_profile.groups[:2]] == [0.02, 0.01]
 # Moved with WP-2317 R7 (the `profile` stage re-solves on fresh windows, 2026-11-27):
 # gains 478, 215, 182 -> 475, 214, 181 and ΔBIC +15.7, +3.3, +1.7 -> +31.5, +10.1, +7.4.
-assert [round(g.gain) for g in at_profile.groups[:3]] == [475, 214, 180]  # 181 before WP-2317 R6 (2026-11-28)
-assert [f"{g.delta_bic:+.1f}" for g in at_profile.groups[:3]] == ["+31.5", "+10.1", "+7.4"]
-assert {"instrument.geometry.axial_sl", "instrument.geometry.axial_hl"} <= {
+assert [round(g.gain) for g in at_profile.groups[:3]] == [1385, 1141, 475]
+assert [f"{g.delta_bic:+.1f}" for g in at_profile.groups[:3]] == ["+108.9", "+87.7", "+31.5"]
+# the weight's and the occupancies' figures did not move (475, 214, 180 and +31.5,
+# +10.1, +7.4; 181 before WP-2317 R6, 2026-11-28)
+assert [round(g.gain) for g in at_profile.groups[2:5]] == [475, 214, 180]
+assert not {"instrument.geometry.axial_sl", "instrument.geometry.axial_hl"} & {
     c.path for c in at_profile.non_separable}
 # Narrowed to the phase without occupancies, extinction is left, and `best_or_none`
 # names it: it gates on the noise floor and on a tie.  Before WP-2317 R7 (2026-11-27)
