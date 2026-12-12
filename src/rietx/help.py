@@ -3840,8 +3840,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "unexplained peaks and held each score to Boole's bound: the score that no "
             "vector on the grid reaches by chance more often than alpha (0.01 by default), "
             "whatever the correlation between vectors. No vector reaches it, so the "
-            "positions do not establish any of them. Each returned row, with its adjusted p, "
-            "is a hypothesis. More peaks, a "
+            "positions do not establish any of them. The ranked list is still returned, "
+            "each row with its adjusted p, and each row is a hypothesis. More peaks, a "
             "second pattern of the same specimen, a temperature series, or a vector known "
             "from elsewhere can settle it. A moment or modulation model that also fits "
             "intensities can test one row at a time."
@@ -3859,7 +3859,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "close to nuclear lines, a long period a few grid steps from the zone centre, "
             "gives the same crowding, so the test does not rule one out. Refine the nuclear "
             "profile until the residue is flat beside the lines and search again, or test "
-            "the vector by refinement."
+            "the vector by refinement. The rows are returned either way."
         ),
     ),
     "K_SEARCH_CUT": HelpEntry(
