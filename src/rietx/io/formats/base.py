@@ -214,8 +214,9 @@ METADATA_KEYS: dict[str, str] = {
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
     "anode": "the X-ray target element the file names",
-    "wavelength": "the primary wavelength in Å, as the file states it — "
-                  "recorded, never used: the anode presets are the authority",
+    "wavelength": "the primary wavelength in Å, as the file states it, "
+                  "digits included (a text file's own token) — recorded, "
+                  "never used: the anode presets are the authority",
     "wavelength_alpha2": "the Kα2 wavelength in Å, as the file states it — "
                          "**zero included**, because a file recording a zero is "
                          "saying the doublet was not used, and a format that "
@@ -278,6 +279,24 @@ def metadata(**entries: object) -> dict[str, str]:
         if value is not None:
             out[key] = str(value)
     return out
+
+
+def stated_number(token: str | None) -> str | None:
+    """A number as the file printed it, or ``None`` where ``token`` is no number.
+
+    For a metadata value whose printing is itself evidence: the GUI matches a
+    header wavelength to an anode within the reach of its last printed digit
+    (WP-2006 Ruling 13), so ``0.70000`` must arrive as ``0.70000``.  A round
+    trip through ``float`` would hand on ``0.7``, a hundred times the reach.
+    """
+    if token is None:
+        return None
+    token = token.strip()
+    try:
+        float(token)
+    except ValueError:
+        return None
+    return token
 
 
 def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
@@ -392,8 +411,13 @@ def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
 
 #: How much of a file a *sniff* may look at.  Every text dispatch goes through
 #: :func:`head`, so the cost of asking "is this yours?" is bounded no matter how
-#: many formats are registered or how large the pattern is.
-HEAD_BYTES = 4096
+#: many formats are registered or how large the pattern is.  64 kB rather than
+#: the 4 kB it was (WP-2006 Ruling 19): two real files put their evidence past
+#: 4 kB (a GSAS ``TIME_MAP`` table, its first bank at byte 6068; a TOPAS ``.inp``
+#: behind a macro preamble), and each had grown its own escalation.  One window
+#: holds both, and no file under ``tests/data`` changed reader (230 files, probed
+#: 2026-12-12; 210 on 2026-11-17).
+HEAD_BYTES = 65_536
 
 #: Byte-order marks worth recognising, longest-first.  ``utf-16`` (rather than
 #: an explicit endianness) is the codec on purpose: it reads the mark to pick
@@ -983,7 +1007,7 @@ def head(path: str | Path, n: int = HEAD_BYTES) -> Head:
     """The first ``n`` bytes of ``path``, decoded for a sniff.
 
     Bounded on purpose.  The predecessor of this function decoded a whole file
-    and then sliced 4 kB off it, which is an O(N) decode per dispatch on a 60 MB
+    and then sliced the head off it, which is an O(N) decode per dispatch on a 60 MB
     pattern.  It is deliberately **not** cached either: ``restage`` re-reads the
     same path, so a path-keyed cache would be a correctness hazard for exactly
     the file a user just replaced.

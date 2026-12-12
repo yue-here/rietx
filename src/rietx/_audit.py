@@ -1207,9 +1207,11 @@ ROWS: tuple[Row, ...] = (
                   'since the occupancy-ratio check compares that site with itself (one equation '
                   "in FullProf's one free common Occ factor); a probe (S/probe_single.py) on a "
                   'synthetic single-site .pcr fires it for F m -3 m, P 42/m n m and F d -3 m '
-                  'alike'),
-        grounds=('The arithmetic fact is exact; the code does not ask whether the symbol has a '
-                 'second setting to test.')),
+                  'alike. Since WP-2006 Ruling 8 it fires only where the reader chose an origin '
+                  '(:1 or :2 resolved from a bare symbol), so F m -3 m raises nothing '
+                  '(tests/test_projects_fullprof.py::test_a_single_site_phase_with_one_origin_setting_raises_nothing)'),
+        grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
+                 'went untested.')),
     Row("FULLPROF_ORIGIN_CHOICE", "code", tier=2, ambiguity=1,
         evidence=('read the site at fullprof.py:3774 and normalize_space_group (:1176-1257): '
                   'FullProf writes no origin suffix, and for a symbol with two origins the '
@@ -1316,11 +1318,12 @@ ROWS: tuple[Row, ...] = (
         responds=('note that GSAS-II will scatter these sites at its own b, 0.01 fm above '
                   "rietx's, when comparing intensities")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:2164: fires on every phase CIF written with '
-                  'diagnostics, listing the refine flags, the phase scale and sample broadening '
-                  'always, and the March-Dollase, texture, extinction, microstrain and restraint '
-                  'terms where the structure carries them; a CIF has no field for any of these. '
-                  'A record of what the format cannot hold'),
+        evidence=('read the site at gsas2._report_cif: since WP-2006 Ruling 9 it fires only where a phase '
+                  'carries a Stephens block, March-Dollase, texture, extinction or restraints, '
+                  'each named; what no CIF states for any model (refine flags, phase scale, '
+                  'sample broadening) is in from_structure\'s docstring and the help entry '
+                  '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The target format has no field for them, so the omission is forced.'),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
@@ -1383,7 +1386,16 @@ ROWS: tuple[Row, ...] = (
                   'is chosen at run time). Both record a phase type the reader does not build as '
                   'magnetic'),
         grounds='A capability limit, with the level depending on a project fact.'),
-    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE", "code"),
+    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
+        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
+                  'quoted, never carried, since every code normalises it differently. The start '
+                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
+                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
+                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
+                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
+                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
+                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
+        grounds='A start every measured start reaches the same answer from.'),
     Row("GSAS2_GPX_SETTING_FROM_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1374: fires when the project's operators settle a "
                   'two-setting symbol; the setting is read from the operators, and the message '
@@ -1490,11 +1502,14 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless a named item was meant to change the profile'),
     Row("GSAS2_INSTPRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1874: fires on every .instprm written '
-                  'with diagnostics: the format has no item for background, absorption, '
-                  'displacement or transparency, and no refine flags; the peak shape and extra '
-                  'components are named when the instrument carries them '
-                  '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state)'),
+        evidence=('read the site at instrument_profile._instprm_write_reports: since WP-2006 Ruling 9 it '
+                  'fires only where the instrument loses something, a geometry field away from '
+                  'what reading back gives (_unwritten_geometry), a non-TCHZ shape, an extra '
+                  'component or a refine flag; what no .instprm states for any instrument '
+                  '(background, absorption, displacement, transparency) is in the writer\'s '
+                  'docstring and the help entry '
+                  '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The format has no items for them.'),
     Row("GSAS2_INSTPRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
         evidence=('read the site at instrument_profile.py:1605 and :1497-1503: with no Diff-type '
@@ -1611,7 +1626,16 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22", response="warning",
         responds=("before running GSAS on the file, hold or free each named group whole, "
                   "since the file frees a cell or coordinate the structure holds")),
-    Row("GSAS_EXP_SCALE_NOT_COMPARABLE", "code"),
+    Row("GSAS_EXP_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
+        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
+                  'quoted, never carried, since every code normalises it differently. The start '
+                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
+                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
+                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
+                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
+                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
+                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
+        grounds='A start every measured start reaches the same answer from.'),
     Row("GSAS_EXP_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas.py:1632: a record of a respelling the format fixes: the '
                   "file's species token is one this program spells its own way, and the reader "
@@ -1753,13 +1777,24 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless a named field was meant to change the profile'),
     Row("GSAS_PRM_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1245: fires on every .prm written with '
-                  'diagnostics: geometry, displacement, transparency and absorption are not '
-                  'written, the peak shape and extra components named when present, and the PRCF '
-                  'refine flags are blank '
-                  '(tests/test_gsas_prm.py::test_the_channel_reports_what_the_instrument_does_not_carry)'),
+        evidence=('read the site in instrument_profile.from_instrument: since WP-2006 Ruling 9 it fires '
+                  'only where the instrument loses something, a geometry field away from what '
+                  'read_gsas_prm gives back by wavelength count (_unwritten_geometry), a '
+                  'non-TCHZ shape, an extra component or a refine flag; what no .prm states is '
+                  'in the docstring and the help entry '
+                  '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
+                  'which also writes the silent case)'),
         grounds='The format has no records for them.'),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code"),
+    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
+        evidence=('read the site in instrument_profile.read_gsas_prm: a .prm states no geometry, '
+                  'so a PXCR doublet is Bragg-Brentano at BRAGG_BRENTANO_RADIUS_MM and one '
+                  "wavelength Debye-Scherrer, GSAS-II's rule for the same file "
+                  '(GSASIIfiles.py:252-261, 5.8.4, read 2026-12-12) and the .instprm sibling '
+                  "GSAS2_INSTPRM_GEOMETRY_ASSUMED's; fires on every read, the warning kept by "
+                  'WP-2006 Ruling 22 '
+                  '(tests/test_gsas_prm.py::test_the_geometry_is_chosen_rather_than_read_and_says_so)'),
+        grounds=("The program's own fallback for the same file is the one applied, and the "
+                 'warning says which.')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
                   "profile sets and none named, set 1 is read, 'as GSAS-II's importer reads it' "
@@ -2605,7 +2640,16 @@ ROWS: tuple[Row, ...] = (
         responds=("hold an ADP or scale back as less certain while the background peak is "
                   "as wide as the fitted range; use the peak or extra Chebyshev terms, "
                   "not both")),
-    Row("RECIPE_BACKGROUND_RESEEDED", "code"),
+    Row("RECIPE_BACKGROUND_RESEEDED", "code", tier=1, ambiguity=1,
+        evidence=('read the site at io.recipe._read_background: since WP-2006 Ruling 21 a stated '
+                  'coefficient list is carried, restated on rietx\'s fitted range '
+                  '(_carry_chebyshev; GSAS-II 5.8.4 chebyschev-1 is the same T_n basis, its range '
+                  'ending at x[searchsorted(x, hi)]), and this code fires only for a recipe '
+                  'stating a term count and no coefficients, where nothing is there to carry '
+                  '(tests/test_recipe.py::test_a_carried_background_is_gsas_ii_s_own_curve: '
+                  '0.0056 counts against GSAS-II\'s y_bkg; '
+                  '::test_a_background_stating_only_its_count_starts_at_zero)'),
+        grounds='The recipe states no value, so zero, the linear model\'s identity, is forced.'),
     Row("RECIPE_BOUND_HONOURED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:266: fires when a recipe states min or max for a '
                   "parameter and the refinement applies them as bounds (scaled to rietx's unit); "
@@ -2664,18 +2708,23 @@ ROWS: tuple[Row, ...] = (
                   "at its own defaults; give the block a start where the two engines "
                   "are being compared")),
     Row("RECIPE_FIELD_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the five sites at recipe.py:547 (Polariz. on PNC: GSAS-II applies it to '
-                  'X-ray types only), :845 (Z = 0 fixed: no constant Lorentzian to state), :954 '
-                  "(a background-peak gamma under one 2-theta step of the recipe's own pattern, "
-                  "a width the data cannot hold), :1336 (refinement_cycles: a Stage's max_iter "
-                  "is a runaway guard), :1346 (refinement_algorithm, at warning: the package's "
-                  'solver runs). Each drops a field with no counterpart or no effect and names '
+        evidence=('read the five sites in recipe.py, all at info: Polariz. on PNC (GSAS-II '
+                  'applies it to X-ray types only), Z = 0 fixed (no constant Lorentzian to state), '
+                  "a background-peak gamma under one 2-theta step of the recipe's own pattern (a "
+                  'width the data cannot hold), refinement_cycles (a Stage\'s max_iter is a '
+                  'runaway guard) and refinement_algorithm (every GSAS-II algorithm minimises the '
+                  'same weighted chi2, so a converged answer does not depend on it; at warning '
+                  'until WP-2006). Each drops a field with no counterpart or no effect and names '
                   'it; a non-zero live value is refused, never dropped '
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
-                  '::test_refinement_cycles_is_dropped_with_a_reason)'),
+                  '::test_refinement_cycles_is_dropped_with_a_reason, '
+                  '::test_a_named_refinement_algorithm_is_dropped_at_info)'),
         grounds=('Each is a field the model cannot hold or an identity, reported by the '
-                 'reader-repair rule.')),
+                 'reader-repair rule.'),
+        response='info',
+        responds='read the dropped field from this message, since the model no longer holds it',
+        scope=("all",)),
     Row("RECIPE_FIT_RANGE_CHANNELS", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:464: fires on every recipe with a fit_range; the '
                   'mask is inclusive at both ends and zero-weight channels are left out, and the '
@@ -5129,7 +5178,19 @@ ROWS: tuple[Row, ...] = (
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
     Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", value=900),
-    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", value=0.0005),
+    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", tier=1, value=0.0005,
+        evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
+                  'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
+                  'Ruling 13). The band covers the measured ~3 ppm spread between vendor headers '
+                  'and the NIST-scale table; the closest two anode lines (Co Ka2, Fe Ka1) differ '
+                  'by 8 %, so any band '
+                  'from 3e-6 to several 1e-2 maps every spelling alike '
+                  '(tests/test_gui_server.py::test_every_common_header_spelling_names_its_anode: '
+                  '1.54, 1.5406, 1.5418, 1.540598, 0.71, 0.7107, 0.56, 1.79). A text reader hands '
+                  'on its own token (io.formats.base.stated_number), so 0.70000 keeps its digits '
+                  '(test_a_header_wavelength_reaches_the_hint_with_its_printed_digits)'),
+        grounds=("The printed-digit convention (crystallography.cif.CIF_PRINTED_ROUNDING) "
+                 'and a margin over a measured spread that no answer depends on.')),
     Row("rietx.gui.symmetry.LETTER_CACHE", "constant", value=64),
     Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", value=0.001),
     Row("rietx.gui.symmetry.POSITION_TOL", "constant", value=1e-06),
@@ -5434,7 +5495,7 @@ ROWS: tuple[Row, ...] = (
                  "real subtracted deposits pending. A subtracted pattern windowed onto a peak "
                  "cluster, with no empty baseline in range, misfires."),
         approved="2026-10-24"),
-    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
+    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=65536),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
@@ -5471,7 +5532,6 @@ ROWS: tuple[Row, ...] = (
                   'rows), is read with it (tests/test_readers.py:1136-1170 synthetic copy, '
                   'tests/data/README.md vnb5053 section for the real file)'),
         grounds="A format's own field width; stated in the GSAS manual's TIME_MAP record."),
-    Row("rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES", "constant", value=65536),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -5527,7 +5587,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", value=0.01),
     Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", value=0.001),
     Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", value=0.001),
-    Row("rietx.io.projects.registry.INP_SNIFF_BYTES", "constant", value=65536),
     Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", value=16),
     Row("rietx.io.projects.topas_input.DEFAULT_RADIUS_MM", "constant", value=217.5),
     Row("rietx.io.projects.topas_input._BESSEL_SWITCH", "constant", tier=1, value=3.75,
@@ -9924,10 +9983,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("read recipe.py:1302: only when the recipe flags the magnitude, 'give the "
                   "block a non-zero start', since a refinement cannot start from a zero size or "
                   'strain block')),
-    Row("RECIPE_FIELD_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read recipe.py:1346: for refinement_algorithm only, \'Set solver="trf" for '
-                  "scipy's Trust Region Reflective'; names the one argument that selects the "
-                  'other solver')),
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
@@ -10186,9 +10241,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "EXTRA_PEAK_ON_REFLECTION.suggestion",
     "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
-    "GSAS2_GPX_SCALE_NOT_COMPARABLE",
-    "GSAS_EXP_SCALE_NOT_COMPARABLE",
-    "GSAS_PRM_GEOMETRY_ASSUMED",
     "HARMONIC_ABSENT",
     "HARMONIC_ABSENT.suggestion",
     "HARMONIC_FRACTION",
@@ -10300,7 +10352,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "PHASE_UNCONSTRAINED",
     "PHASE_UNCONSTRAINED.suggestion",
-    "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
     "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",
@@ -10384,7 +10435,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",
-    "rietx.gui.imports.WAVELENGTH_RTOL",
     "rietx.gui.symmetry.LETTER_CACHE",
     "rietx.gui.symmetry.ORBIT_COLLISION_TOL",
     "rietx.gui.symmetry.POSITION_TOL",
@@ -10531,7 +10581,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.formats.base.HEAD_BYTES",
     "rietx.io.formats.base.INTEGRAL_TOL",
     "rietx.io.formats.dif._MIN_ROWS",
-    "rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._CELL_TIE_MULTIPLIER_TOL",
     "rietx.io.projects.fullprof._DISPERSION_ATOL_E",
@@ -10540,7 +10589,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL",
     "rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
-    "rietx.io.projects.registry.INP_SNIFF_BYTES",
     "rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM",
     "rietx.io.projects.topas_input.DEFAULT_RADIUS_MM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
@@ -10821,7 +10869,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_UNAVAILABLE",
     "RAS_ATTENUATOR_PRESENT",
     "RECIPE_BACKGROUND_RESEEDED",
-    "RECIPE_FIELD_DROPPED",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",

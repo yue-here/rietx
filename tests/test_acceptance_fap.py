@@ -214,6 +214,24 @@ def fap_fit(fap_inputs):
     return ref, ref.fit(data, plan=_gsas_protocol_plan())
 
 
+@pytest.mark.parametrize("start", [1e-6, 1.0])
+def test_the_readers_scale_start_is_answer_invariant(fap_fit, start):
+    """The GSAS and GSAS-II readers seed a phase scale at 1e-3, a file's own
+    scale being on another code's normalisation (``GSAS_EXP_SCALE_NOT_COMPARABLE``).
+    Three orders of magnitude off either way, the protocol reaches the same
+    answer (WP-2006 Ruling 20; measured 4e-8 esd at worst, and the same with
+    the default plan and with ``seed_phase_scales``' start)."""
+    _, reference = fap_fit
+    data, structure, instrument = build_fap_inputs()
+    structure.phases[0].scale.value = start
+    result = rx.Refinement(structure, instrument).fit(data, plan=_gsas_protocol_plan())
+    ref_rows = {p.path: p for p in reference.parameters}
+    for row in result.parameters:
+        want = ref_rows[row.path]
+        if want.stderr:
+            assert abs(row.value - want.value) < 1e-3 * want.stderr, row.path
+
+
 def test_fap_lab_rietveld_matches_gsas(fap_inputs, fap_fit):
     data, structure, instrument = fap_inputs
     assert len(data.two_theta) == 5753

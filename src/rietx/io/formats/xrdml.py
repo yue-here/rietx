@@ -80,6 +80,7 @@ from .base import (
     pattern_data,
     require_scan,
     sigma_from_scaled,
+    stated_number,
 )
 
 #: The root element's local name — the format's own required root, and what
@@ -406,7 +407,7 @@ def _read_scan(measurement: ET.Element, scan: ET.Element, *, path: Path,
         scan_axis=axis,
         anode=_text(_kid(measurement, "incidentBeamPath", "xRayTube",
                          "anodeMaterial")),
-        wavelength=_number(_kid(measurement, "usedWavelength", "kAlpha1")),
+        wavelength=stated_number(_text(_kid(measurement, "usedWavelength", "kAlpha1"))),
         wavelength_alpha2=_number(_kid(measurement, "usedWavelength", "kAlpha2")),
         intensity_unit=unit,
         count_time_s=(float(np.asarray(count_time).flat[0])

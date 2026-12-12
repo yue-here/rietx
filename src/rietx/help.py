@@ -2857,12 +2857,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_OCCUPANCY_UNCHECKED": HelpEntry(
         title="The setting check had nothing to compare",
         description=(
-            "FullProf does not write the origin choice or axes of a space group, so the "
-            "reader picks one and tests the pick against the site occupancies. A phase "
-            "with one site gives that test nothing to compare, because FullProf's "
-            "occupancy carries an arbitrary factor for each phase. The setting passed "
+            "FullProf does not write the origin choice of a space group that has two, so "
+            "the reader picks one and tests the pick against the site occupancies. A "
+            "phase with one site gives that test nothing to compare, because FullProf's "
+            "occupancy carries an arbitrary factor for each phase. The origin passed "
             "without being verified, so it may be the wrong one. Check it against the "
-            "published structure."
+            "published structure. A group with one origin setting raises nothing."
         ),
     ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(
@@ -2955,11 +2955,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_CIF_FIELD_NOT_WRITTEN": HelpEntry(
         title="A phase CIF cannot state the whole model",
         description=(
-            "A phase CIF has no tags for refine flags, the phase scale, sample "
-            "broadening, or several optional phase corrections. GSAS-II builds its "
-            "project from the file with its own defaults for these. The refinement you "
-            "start there is not the protocol this model carries. Set these in GSAS-II "
-            "before you compare results."
+            "A phase CIF has no tags for several optional phase corrections that this "
+            "model carries: Stephens strain, preferred orientation, texture, extinction "
+            "or restraints. The message names those present. GSAS-II builds its project "
+            "without them, so the refinement you start there is not the protocol this "
+            "model carries. Set them in GSAS-II before you compare results. No phase "
+            "CIF states refine flags, the phase scale or sample broadening, so those "
+            "are never named."
         ),
     ),
     "GSAS2_CIF_RHOMBOHEDRAL_RESTATED": HelpEntry(
@@ -3133,11 +3135,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_INSTPRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported file omits part of the instrument",
         description=(
-            "A GSAS-II instrument-parameter file has no items for the background, the "
-            "specimen absorption, the specimen displacement or the transparency. "
-            "Depending on the instrument, extra components, a Voigt peak shape and "
-            "refine flags are lost too. Reading the file back gives a frozen instrument "
-            "without them, so keep your own copy of the full one."
+            "This instrument carries something a GSAS-II instrument-parameter file "
+            "cannot state: a geometry value away from what reading the file back gives "
+            "(specimen absorption, displacement, transparency), a Voigt peak shape, an "
+            "extra component or a refine flag. The message names each. Reading the file "
+            "back gives a frozen instrument without them, so keep your own copy of the "
+            "full one. No such file holds the background, so that is never named."
         ),
     ),
     "GSAS2_INSTPRM_GEOMETRY_ASSUMED": HelpEntry(
@@ -3359,21 +3362,24 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS_PRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported .prm omits part of the instrument",
         description=(
-            "A GSAS .prm file has no record for the geometry, the specimen displacement, "
-            "the transparency or the specimen absorption. Reading the file back gives a "
-            "Debye-Scherrer instrument with every refine flag off. Depending on the "
-            "instrument, a Voigt peak shape and extra components are lost too. Keep your "
-            "own copy of the full instrument."
+            "This instrument carries something a GSAS .prm file cannot state: a geometry "
+            "value away from what reading the file back gives (the kind, the specimen "
+            "displacement, transparency or absorption), a Voigt peak shape, an extra "
+            "component or a refine flag. The message names each. Reading the file back "
+            "takes the geometry from the wavelength count, as GSAS-II does, with every "
+            "refine flag off. Keep your own copy of the full instrument."
         ),
     ),
     "GSAS_PRM_GEOMETRY_ASSUMED": HelpEntry(
         title="The .prm file states no geometry",
         description=(
             "A GSAS .prm file does not say whether the diffractometer is Bragg-Brentano "
-            "or Debye-Scherrer. The reader returned a Debye-Scherrer instrument. The "
-            "position and absorption corrections differ between the two, so a flat-plate "
-            "calibration read this way is modelled wrongly. Set the geometry yourself, "
-            "and carry over the axial divergence values that the file did state."
+            "or Debye-Scherrer. The reader applied GSAS-II's own rule: one wavelength is "
+            "Debye-Scherrer, and a Kα doublet is Bragg-Brentano at the preset's "
+            "goniometer radius. The position and absorption corrections differ between "
+            "the two, so an instrument of the other geometry read this way is modelled "
+            "wrongly. Set the geometry yourself, and carry over the axial divergence "
+            "values that the file did state."
         ),
     ),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": HelpEntry(
@@ -4742,10 +4748,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
         title="Background coefficients restart from zero",
         description=(
-            "The recipe's Chebyshev coefficients were not carried over. Only their count "
-            "and refine flag were. The two programs scale the polynomial's domain "
-            "differently, so the numbers would describe a different curve here. The "
-            "coefficients start at zero and refine."
+            "The recipe states how many Chebyshev terms its background has and no "
+            "coefficients, so the coefficients start at zero. Where a recipe states "
+            "them, they are carried: GSAS-II's chebyschev-1 basis is this package's, "
+            "and the coefficients are restated on this package's fitted range so the "
+            "curve is the same."
         ),
     ),
     "RECIPE_BOUND_HONOURED": HelpEntry(
@@ -4790,9 +4797,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A recipe field has no counterpart here",
         description=(
             "The recipe holds a field that this package has no place for, so it was left "
-            "out. Examples are a constant Lorentzian width term at zero, a refinement "
-            "cycle count and the choice of solver. The fit runs without it. Compare "
-            "against the reference engine with that difference in mind."
+            "out. Examples are a constant Lorentzian width term at zero and a refinement "
+            "cycle count. Each is a value at which the model does nothing, so the fit "
+            "is the one the recipe describes. The record of what the recipe said is "
+            "this message, not the model."
         ),
     ),
     "RECIPE_FIT_RANGE_CHANNELS": HelpEntry(

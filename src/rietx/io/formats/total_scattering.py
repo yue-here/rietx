@@ -27,8 +27,8 @@ claims only what its evidence allows, and the message says which tier matched.
   written`` line and a ``Get_XPDF`` banner; PDFgetX3 with a ``[DEFAULT]``
   configuration section, bare (2.1.0) or behind ``#`` (1.0), holding a
   ``qmaxinst`` key or a PDFgetX3 version.  Every output either writes is on a Q or an r axis.  The banner is
-  read here because PDFgetX2's ``#L`` line sits past the 4 kB sniff window in
-  real files (about 6 kB in), so the labels alone would miss them.
+  read here because PDFgetX2's ``#L`` line sits about 6 kB into real files,
+  past the sniff window as it was until WP-2006 widened it to 64 kB.
 - **The suffix alone**: a ``.gr``, ``.sq`` or ``.fq`` with neither.  A bare
   two-column G(r) cannot be told from a pattern by its numbers, so the suffix is
   the only evidence there is, and the message says it matched the name and not

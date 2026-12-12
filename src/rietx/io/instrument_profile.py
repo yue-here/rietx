@@ -47,6 +47,7 @@ from ..model.profiles.caglioti import (
 )
 from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic
 from ..schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     DEBYE_SCHERRER_POLARIZATION,
     PACKING_FRACTION,
     TCHZ_BOUNDS,
@@ -206,6 +207,26 @@ def load_instrument_profile(path: str | Path, *,
     for p in _iter_parameters(ins):
         p.vary = False
     return ins
+
+
+def _unwritten_geometry(geometry: Geometry, readback: Geometry) -> list[str]:
+    """The ``geometry.*`` fields a file cannot state that differ from what
+    reading it back gives, ``axial_sl``/``axial_hl`` aside (both formats write
+    them, and ``GSAS2_INSTPRM_VALUE_MERGED`` reports a merged pair).  A field at
+    the value the reader would give back loses nothing, so it is not named
+    (WP-2006 Ruling 9)."""
+    out = []
+    for name in type(geometry).model_fields:
+        if name in ("axial_sl", "axial_hl"):
+            continue
+        a, b = getattr(geometry, name), getattr(readback, name)
+        if isinstance(a, Parameter) and isinstance(b, Parameter):
+            differ = a.value != b.value
+        else:
+            differ = a != b
+        if differ:
+            out.append(f"geometry.{name}")
+    return out
 
 
 def _iter_parameters(ins: Instrument):
@@ -495,9 +516,11 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
       is absent for a file holding neither, and the "past position 8" clause
       is absent for a ``PRCF`` declaring exactly eight.
     * ``GSAS_PRM_GEOMETRY_ASSUMED`` — always, because a ``.prm`` states no
-      geometry at all and this reader returns
-      :meth:`Instrument.debye_scherrer` (``PXCR``) or
-      :meth:`Instrument.constant_wavelength_neutron` (``PNCR``), both
+      geometry at all.  This reader applies GSAS-II's rule for that case
+      (``GSASIIfiles.py:252-261``, 5.8.4; WP-2006 Ruling 22): a ``PXCR``
+      doublet is Bragg-Brentano, and one wavelength
+      (:meth:`Instrument.debye_scherrer`, or
+      :meth:`Instrument.constant_wavelength_neutron` under ``PNCR``) is
       Debye-Scherrer.
     * ``GSAS_PRM_PROFILE_SET_DEFAULTED`` — the bank offers more than one
       profile set and ``profile_set`` named none, so set 1 was read.
@@ -514,10 +537,9 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     ``layer2._POSITION_ACTIONS_BY_GEOMETRY``), and the two geometries'
     absorption corrections have different *off* states (``mu_r = 0`` against
     ``mu_t = ∞``).  ``PXCR`` spans Bragg-Brentano and Debye-Scherrer, and the
-    format gives nothing to tell them apart, so this reader does not infer:
-    it picks the one the corpus it was built against is (11-BM capillary) and
-    **says so**.  A caller reading a flat-plate ``PXCR`` calibration must set
-    the geometry itself.
+    format states neither, so this reader takes GSAS-II's own reading of the
+    same file, by its wavelength count, and **says so**.  A caller whose
+    diffractometer is the other geometry must set it.
     """
     p = Path(path)
     # latin-1, never utf-8 with errors ignored.  A ``.prm``'s ``I HEAD`` record
@@ -725,15 +747,20 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
             "HTYPE PNCR gave debye_scherrer, as "
             "Instrument.constant_wavelength_neutron builds it."
             if neutron else
-            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so "
-            f"debye_scherrer was chosen (packing_fraction={PACKING_FRACTION:g}, a capillary "
-            "offset pair).")
+            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so GSAS-II's "
+            "rule was applied: a doublet is bragg_brentano, at "
+            f"Instrument.bragg_brentano's goniometer radius of "
+            f"{BRAGG_BRENTANO_RADIUS_MM:g} mm, since the file states none."
+            if instrument.geometry.kind == "bragg_brentano" else
+            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so GSAS-II's "
+            "rule was applied: one wavelength is debye_scherrer "
+            f"(packing_fraction={PACKING_FRACTION:g}, a capillary offset pair).")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS_PRM_GEOMETRY_ASSUMED",
             message=(f"{p.name}: the geometry was not read from the file, "
                      f"because a GSAS .prm states none. {why}"),
             where=["instrument.geometry.kind"],
-            suggestion=("For a flat-plate calibration, set the geometry "
+            suggestion=("If the diffractometer is the other geometry, set it "
                         "yourself. Carry geometry.axial_sl and "
                         "geometry.axial_hl over first, because a fresh "
                         "Geometry has no axial divergence.")))
@@ -786,6 +813,13 @@ def _build_instrument(icons: GsasIcons,
             instrument.source.lines.append(EmissionLine(
                 wavelength=icons.lam2,
                 weight=Parameter(value=icons.ka2_ratio, min=0.0)))
+            # GSAS-II's own rule for a file that states no geometry: a doublet
+            # is Bragg-Brentano (GSASIIfiles.py:252-261, 5.8.4), the
+            # ``.instprm`` sibling's rule too (WP-2006 Ruling 22)
+            # A .prm states no radius, and the geometry refuses a missing one,
+            # so it takes Instrument.bragg_brentano's default, said in the warning
+            instrument.geometry = Geometry(
+                kind="bragg_brentano", goniometer_radius_mm=BRAGG_BRENTANO_RADIUS_MM)
         prof = instrument.profile
         prof.u.value = gu * _PRM_GAUSS_TO_DEG2
         prof.v.value = gv * _PRM_GAUSS_TO_DEG2
@@ -1113,15 +1147,18 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     ``LAM2`` and nothing further.  And a second line whose weight is outside the
     ``0 < w <= 2`` a ``KRATIO`` means, which is the bound the reader checks.
 
-    ``diagnostics`` collects one row, ``GSAS_PRM_FIELD_NOT_WRITTEN``, naming
-    what this instrument carries that the format cannot state.  Its first
-    clause is always the geometry: a ``.prm`` states none at all, so the kind,
-    the sample displacement and transparency, and the specimen absorption stay
-    behind and reading the file back gives ``debye_scherrer`` — the mirror of
-    the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``.  A true-Voigt profile is
-    named there too rather than refused: GSAS's type 3 is a pseudo-Voigt and
-    has no Voigt option, the widths are the content either way, and what
-    changes is the target's own shape model.
+    **What no ``.prm`` states**, for every instrument: the geometry beyond
+    ``S/L`` and ``H/L`` (the kind, the sample displacement and transparency,
+    the capillary offsets, the specimen absorption) and the background.
+    Reading the file back applies GSAS-II's rule by wavelength count — the
+    mirror of the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``.
+
+    ``diagnostics`` collects one row, ``GSAS_PRM_FIELD_NOT_WRITTEN``, only
+    where this instrument loses something by that (WP-2006 Ruling 9): a
+    geometry field away from what reading back gives, a true-Voigt profile
+    (GSAS's type 3 is a pseudo-Voigt and has no Voigt option, the widths are
+    the content either way, and what changes is the target's own shape
+    model), an extra component, or a refine flag.
     """
     from ..schemas.instrument import NeutronSource
     from .projects.gsas import write_field, write_record
@@ -1248,11 +1285,20 @@ def from_instrument(instrument: Instrument, *, header: str = "",
                     f".prm's fixed columns hold and were written to what fits. "
                     f"The largest change is {what} {value!r} -> {written!r}."),
                 where=[row[0] for row in narrowed]))
-        clauses = [
-            "The geometry, the specimen displacement and transparency and "
-            "the specimen absorption were not written, so reading this file "
-            "back gives debye_scherrer. S/L and H/L are the two geometry "
-            "numbers that do cross."]
+        # what read_gsas_prm gives back for the geometry: GSAS-II's rule by
+        # wavelength count, the record stating nothing else of it
+        readback = (Geometry(kind="bragg_brentano",
+                             goniometer_radius_mm=BRAGG_BRENTANO_RADIUS_MM)
+                    if len(instrument.source.lines) > 1 else
+                    Instrument.debye_scherrer(wavelength=1.0).geometry)
+        clauses = []
+        unwritten = _unwritten_geometry(instrument.geometry, readback)
+        if unwritten:
+            clauses.append(
+                f"{', '.join(unwritten)} cannot be written, so reading this "
+                f"file back gives {readback.kind} with "
+                f"{'that' if len(unwritten) == 1 else 'those'} at "
+                f"{readback.kind}'s defaults.")
         if profile.shape != "tchz_pv":
             clauses.append(
                 f"The peak shape is {profile.shape!r}. PRCF type 3 cannot "
@@ -1266,10 +1312,11 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The PRCF header's flag columns are blank, so every refine "
                 "flag reads back as vary=False.")
-        diagnostics.append(Diagnostic(
-            level="warning", code="GSAS_PRM_FIELD_NOT_WRITTEN",
-            message="The .prm omits part of the instrument. " + " ".join(clauses),
-            where=["instrument.geometry"]))
+        if clauses:
+            diagnostics.append(Diagnostic(
+                level="warning", code="GSAS_PRM_FIELD_NOT_WRITTEN",
+                message="The .prm omits part of the instrument. " + " ".join(clauses),
+                where=["instrument.geometry"]))
     return "\r\n".join(cards) + "\r\n"
 
 
@@ -1759,6 +1806,14 @@ def from_instrument_gsas2(instrument: Instrument, *,
     the same reason: an ``.instprm`` states no refine flags at all, a
     calibration having refined nothing by the time it ships.
 
+    **What no ``.instprm`` states**, for every instrument: the background,
+    which belongs to the next measurement, and the geometry beyond its kind,
+    radius and ``SH/L`` (the specimen absorption, displacement, transparency
+    and capillary offsets).  ``GSAS2_INSTPRM_FIELD_NOT_WRITTEN`` names only
+    what this instrument loses by that: a geometry field away from what
+    reading back gives, a Voigt shape, an extra component or a refine flag
+    (WP-2006 Ruling 9).
+
     Refused by name: a ``flat_plate_transmission`` or ``unstated`` geometry,
     GSAS-II's ``Diff-type`` naming two sample kinds and neither of those; more than two
     emission lines; a declared λ/n harmonic, which GSAS-II's constant-wavelength
@@ -1879,10 +1934,20 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
                 f"it at {INSTPRM_SHL_FLOOR} when it evaluates a profile."),
             where=["instrument.geometry.axial_sl"],
             value=shl))
-    clauses = [
-        "An .instprm has no items for the background, the specimen "
-        "absorption, the specimen displacement or the transparency.",
-    ]
+    # what read_gsas2_instprm gives back: the kind and the radius are written
+    try:
+        readback = Geometry(kind=geometry.kind,
+                            goniometer_radius_mm=geometry.goniometer_radius_mm)
+    except ValidationError:
+        readback = None
+    clauses = []
+    unwritten = ([] if readback is None
+                 else _unwritten_geometry(geometry, readback))
+    if unwritten:
+        clauses.append(
+            f"{', '.join(unwritten)} cannot be written, so reading this file "
+            f"back gives {'that' if len(unwritten) == 1 else 'those'} at "
+            f"{geometry.kind}'s defaults.")
     if profile.shape != "tchz_pv":
         clauses.append(
             f"The peak shape is {profile.shape!r}. An .instprm cannot state "
@@ -1895,10 +1960,11 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
         clauses.append(
             "An .instprm states no refine flags, so every refine flag reads "
             "back as vary=False.")
-    diagnostics.append(Diagnostic(
-        level="warning", code="GSAS2_INSTPRM_FIELD_NOT_WRITTEN",
-        message="The .instprm omits part of the instrument. " + " ".join(clauses),
-        where=["instrument"]))
+    if clauses:
+        diagnostics.append(Diagnostic(
+            level="warning", code="GSAS2_INSTPRM_FIELD_NOT_WRITTEN",
+            message="The .instprm omits part of the instrument. " + " ".join(clauses),
+            where=["instrument"]))
 
 
 def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,

@@ -1920,9 +1920,12 @@ def from_structure(structure, *,
       :func:`~rietx.crystallography.symmetry.setting_from_operators` reads them
       the same way one rank over, on a ``.gpx``.
 
-    What does not cross is named in the diagnostics rather than dropped in
-    silence: a CIF states no refine flags, no phase scale and no sample
-    broadening, so a GSAS-II project built from this file starts with its own.
+    **What no phase CIF states**, for any model: the refine flags, the phase
+    scale and the sample broadening, so a GSAS-II project built from this file
+    starts with its own.  What this model carries beyond that and loses (Stephens
+    strain, preferred orientation, texture, extinction, restraints) is named in
+    ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
+    (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
     (:func:`gsas2_cif_species`), because GSAS-II's import reads it as a
     different element and says so only on stdout (issue #553). Every other
@@ -2160,10 +2163,11 @@ def _report_cif(structure, ambiguous: list[str],
                 f"operations."),
             where=[f"phases.{i}.space_group"
                    for i in range(len(structure.phases))]))
-    clauses = [
-        "the refine flags",
-        "the phase scale and the sample broadening",
-    ]
+    # No phase CIF states the refine flags, the phase scale or the sample
+    # broadening, for any model, so those are written down once in
+    # write_gsas2_phase_cif's docstring and the help entry; the code names only
+    # what this model carries and loses (WP-2006 Ruling 9)
+    clauses = []
     extras = {
         "microstrain": "the Stephens anisotropic strain coefficients",
         "preferred_orientation": "the March-Dollase preferred orientation",
@@ -2174,11 +2178,12 @@ def _report_cif(structure, ambiguous: list[str],
     for name, what in extras.items():
         if any(getattr(p, name, None) for p in structure.phases):
             clauses.append(what)
-    diagnostics.append(Diagnostic(
-        level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
-        message="The phase CIF does not state " + ", ".join(clauses) + ".",
-        suggestion="Set these in GSAS-II before you compare results.",
-        where=["phases"]))
+    if clauses:
+        diagnostics.append(Diagnostic(
+            level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
+            message="The phase CIF does not state " + ", ".join(clauses) + ".",
+            suggestion="Set these in GSAS-II before you compare results.",
+            where=["phases"]))
 
 
 def write_gsas2_phase_cif(structure, path: str | Path, *,
