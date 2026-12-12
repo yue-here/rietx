@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; the eval round waits on Yue's spend, then the cuts by kind
+Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; no eval round for now (Yue, 12-11), so the cuts by kind are next
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -245,6 +245,14 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+- **2026-12-12** — The trim of references/diagnostics.md goes ahead without a separate yes from Yue: settled by Claude under Yue's rulings of 2026-11-30, 2026-12-09 and 2026-11-04, checked blind, 2026-12-12. Limits: uncontested rows only, each read by a fresh reviewer; the HIGH_CORRELATION row stays; four rows that #2136 made wrong get their level words fixed when #2136 lands. (PR #2193)
+- **2026-12-11** — the eval round, docs only, recorded by a cloud session. **Ruled by Yue,
+  2026-12-11: no round for now** ("drop it for now"), on the 12-11 entry's question. Option (d):
+  the cuts of 12-09 and 12-10 stand on the two blind reviews, and no `eval_skill` spend is
+  approved. Task 1 (the baseline measurement) stays open, unfunded. Claude's reading, for Yue to
+  correct: task 3's cuts by kind no longer wait on a round. *Next:* task 3, starting with the
+  kind (d) code-table rows of `abstention.md`. `diagnostics.md`'s trim still waits on Yue's yes,
+  and `magnetic.md` is Mike's.
 - **2026-12-11** — Every hand-written row of the skill now has a kind, and a test stops the
   unsourced rules from growing back. Of 42 651 words in 708 rows, 59 % are vocabulary, 16 %
   are rules that rest on rietx's own runs or name no source, and 18 % restate a verdict the
