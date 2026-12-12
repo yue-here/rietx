@@ -802,8 +802,10 @@ def geometry_table(structure, coordinates=None):
     :data:`MAX_CONTACTS_PER_ATOM` nearest per atom, torsions at
     :data:`MAX_TORSIONS_PER_ATOM`.  A phase of more than
     :data:`MAX_ASYM_ATOMS` asymmetric-unit atoms is searched all the same,
-    since this call is asked for (the fit-close table skips it): the search is
-    about O(n²), a few seconds for a few hundred atoms.
+    since this call is asked for (the fit-close table skips it).  The search is
+    a little under O(n²): on P 1 supercells it took 1-2 s for 220-250 atoms,
+    3.5-4 s for 384 and 6-8 s for 576 (Apple M4 under other load, 2026-12-11;
+    WP-1513 task 4), so a search loop calls it on a candidate, not per move.
     Occupancy is read once, by the twin merge below; after it every site is
     present, and each pair, at any distance, is a bond or a contact by the
     covalent radii alone.
@@ -830,10 +832,10 @@ def geometry_table(structure, coordinates=None):
     after) at most 1.  Such a site stays as stored, the note gives both
     readings, and its two halves are listed at whatever distance they sit,
     as a bond when that is within the radii.  A half-occupied O 3·10⁻⁴ off a
-    mirror lists its own image 0.004 Å away as bonded; what to do there is
-    WP-1513 task 3's.  Without the merge, a fully occupied atom a few 10⁻⁴
-    off a special position would list its own images, a few thousandths of an
-    ångström away, as bonds.
+    mirror lists its own image 0.004 Å away as bonded.  That listing stands:
+    nothing judges the contacts (ruled 2026-12-11, WP-1513).  Without the
+    merge, a fully occupied atom a few 10⁻⁴ off a special position would list
+    its own images, a few thousandths of an ångström away, as bonds.
 
     Coordinates handed in are merged the same way, so a trial atom that close
     to a special position is measured on it.
@@ -896,8 +898,11 @@ def _check_child_cell(base: str, phase, sg) -> None:
     under the parent's group), then the table's own readings of the transform
     and of the drift (``parent_cell_basis``, ``child_cell_block``), so a
     census equals :meth:`~rietx.Refinement.geometry` on a distortion child
-    before a fit, refusals included.  The child's group is never asked for
-    cell ties here, as in the table."""
+    before a fit, refusals included.  The child's group is never asked to
+    check cell ties here, as in the table.  The caller then applies the
+    child's setting ties to the stored cell, which the table does not.  The
+    stored cell has passed the drift check, and on 69 children the two gave
+    the same rows (WP-1513, 2026-12-09)."""
     from ..crystallography.symmetry import check_cell_angles, check_cell_ties
     from ..params.vector import child_cell_block, parent_cell_basis
 
