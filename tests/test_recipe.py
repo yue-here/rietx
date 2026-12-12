@@ -421,6 +421,16 @@ def test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped(
         read_recipe(doc)
 
 
+def test_a_background_peak_with_no_position_is_refused(lab6_doc):
+    """No placeholder position: 0.0 sat below any measured range (WP-2006
+    Ruling 11, after the 2026-11-02 ruling that a hump states its position)."""
+    doc = _edit(lab6_doc)
+    doc["payload"]["background"]["single_peaks"]["positions"] = [
+        [None, True, None, None]]
+    with pytest.raises(RecipeError, match=r"positions\[0\] is null"):
+        read_recipe(doc)
+
+
 def test_an_inverted_fit_range_is_refused(lab6_doc):
     doc = _edit(lab6_doc)
     doc["payload"]["fit_range"] = [15.0, 1.0]

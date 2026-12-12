@@ -959,6 +959,15 @@ def _read_extra_components(peaks: dict, pattern: PatternData,
         if pos is None and height is None and sig is None and gam is None:
             # the all-null peak every recipe writes as a placeholder
             continue
+        if pos is None:
+            # a hump's position is the caller's to state (2026-11-02 ruling on
+            # HumpComponent.position); any placeholder starts the peak at a
+            # place the recipe never named (WP-2006 Ruling 11)
+            raise RecipeError(
+                f"{base}.positions[{i}] is null, while the same peak states "
+                f"another field. A background peak needs its position in "
+                f"degrees 2θ: write one, or null every field of the peak to "
+                f"leave it out")
 
         gam_fwhm = 0.0 if gam is None else abs(gam) * CENTIDEG_TO_DEG
         if gam_fwhm > step:
@@ -992,7 +1001,7 @@ def _read_extra_components(peaks: dict, pattern: PatternData,
                 else max(abs(sig) * math.sqrt(GAUSSIAN_VARIANCE_TO_FWHM_SQUARED)
                          * CENTIDEG_TO_DEG, 1e-3))
         peak = HumpComponent(
-            position=Parameter(value=0.0 if pos is None else float(pos),
+            position=Parameter(value=float(pos),
                                vary=pos_vary, unit="deg"),
             height=Parameter(value=0.0 if height is None else abs(float(height)),
                              vary=h_vary, min=0.0, unit="counts"),
