@@ -2731,12 +2731,14 @@ def test_a_bulk_glob_is_one_round_trip_and_one_history_node(blank, tmp_path,
     assert status == 200 and payload["changed"]["vary"]["instrument.profile.*"] == freed
     assert len(project.history) == before + 3
 
-    # a glob nobody matches is not an error: it changed nothing, and says so.
-    # The verb's warning (WP-2303) reaches only the server's stderr until the
-    # GUI's message channel carries it, that WP's open task
-    with pytest.warns(UserWarning, match=r"'nothing\.at\.\*'"):
-        status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
+    # a glob nobody matches is not an error: it changed nothing, and says so,
+    # in the verb's own sentence beside the answer, since a GUI user never
+    # sees the server's stderr (WP-2303)
+    status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
     assert status == 200 and payload["changed"]["vary"]["nothing.at.*"] == []
+    [said] = payload["warnings"]
+    assert "set_vary freed nothing for 'nothing.at.*'" in said
+    assert "matches no parameter" in said
     assert len(project.history) == before + 4   # …but it is still a recorded move
 
     # a literal path nobody has is the caller's typo, refused in set_vary's own
@@ -4218,6 +4220,68 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     a = project.refinement.structure.phases[0].cell.a.value
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
+
+
+def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
+                                                             pattern_file):
+    """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs
+    warned on the real run, never the rehearsal's copy, so a sentence comes
+    back once.  A pattern that matched rows and changed none, such as a hold
+    repeated, stays silent, as the verb does.  The verbs' other sentences
+    reach the answer through the same field, and nothing reaches stderr."""
+    import warnings
+
+    session, client = blank
+    _open(session, tmp_path / "said.rex", pattern_file)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")   # nothing leaks past the answer
+        status, payload = client.patch("/api/params", {
+            "hold": {"phases.0.cel.*": True, "instrument.profile.w": True}})
+        assert status == 200, payload
+        assert payload["changed"]["hold"] == {"phases.0.cel.*": [],
+                                              "instrument.profile.w": ["instrument.profile.w"]}
+        [said] = payload["warnings"]
+        assert said.startswith("hold held nothing for 'phases.0.cel.*'")
+        # the same request again: the glob still matches nothing, and says so
+        # again, which python's once-per-line filter would have swallowed
+        status, payload = client.patch("/api/params", {"hold": {"phases.0.cel.*": True}})
+        assert status == 200 and payload["warnings"] == [said]
+        # matched, changed nothing: silent
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["warnings"] == []
+        status, payload = client.patch("/api/params", {"hold": {"instrument.profile.*": True}})
+        assert status == 200 and payload["changed"]["hold"]["instrument.profile.*"] == []
+        assert payload["warnings"] == []
+        # a pattern with brackets is told why, in the verb's words
+        status, payload = client.patch("/api/params", {"vary": {"phases[0].cell.*": True}})
+        assert status == 200
+        assert "Written with dots, the pattern is 'phases.0.cell.*'." in payload["warnings"][0]
+        # a values-only edit answers an empty list, never an absent key
+        status, payload = client.patch("/api/params", {"values": {}})
+        assert status == 200 and payload["warnings"] == []
+
+
+def test_a_carry_glob_that_matches_nothing_is_said_when_it_is_set(blank, tmp_path,
+                                                                  pattern_file):
+    """WP-2303's GUI channel for a series: ``PUT /api/series`` judges a sent
+    ``carry`` against the working model in the run's own words, since the run
+    warns only on the server's stderr.  The default carries everything and is
+    silent; a PUT that does not send ``carry`` says nothing about it."""
+    session, client = blank
+    _open(session, tmp_path / "carry.rex", pattern_file)
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cel.*", "instrument.*"]})
+    assert status == 200, setup
+    [said] = setup["warnings"]
+    assert said.startswith("carry moved nothing for 'phases.0.cel.*'")
+    # kept as sent, as the call keeps it
+    assert setup["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
+    status, setup = client.put("/api/series", {"refit": setup["settings"]["refit"]})
+    assert status == 200 and setup["warnings"] == []
+    status, setup = client.put("/api/series", {"carry": ["*"]})
+    assert status == 200 and setup["warnings"] == []
+    # a literal the model lacks gets the nearest path, as the raising verbs give it
+    status, setup = client.put("/api/series", {"carry": ["phases.0.cell.aa"]})
+    assert status == 200 and "phases.0.cell.a" in setup["warnings"][0]
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,

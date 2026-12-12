@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); restraints on labels and label paths wait on Yue (format-bump approval)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 ruled 12-11: labels are ASCII letters, digits and `_` only
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -306,6 +306,31 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-11** — question 2 ruled, docs only, recorded by a cloud session. Asked whether to
+  refuse spaces, commas and `#` too, Yue asked "should we just limit to alphanumeric?". Claude
+  recommended an allow-list of ASCII letters, digits and `_` (the readers' renames write `_`),
+  digits-only still refused. **Ruled by Yue, 2026-12-11: "2 confirm".** So a label is ASCII
+  letters, digits and `_`, not digits only, and not empty. A file from another program that
+  holds any other character, such as `O(1)`, `C1'`, a space or a non-ASCII letter, is renamed at
+  read with `ATOM_LABELS_RENAMED`, as now. The allow-list replaces the refuse-list
+  (`.`, `*`, `?`, `[`, `]`) of `structure.label_segment_fault`. Measured: the 300 atom-site
+  labels of the 22 CIFs in `tests/data` and `src/rietx/data` already pass. *Next:* land the
+  allow-list before the label paths, so stored histories meet one round of renames.
+- **2026-12-11** — rulings on the 12-11 handover's questions, docs only, recorded by a cloud
+  session. **Question 1 ruled by Yue, 2026-12-11: (a)** ("1. a."). The 2026-12-02 label ruling
+  covers the four format bumps (history schema, project settings, `.rxt`, GUI recovery copy) and
+  the per-node migration at read, so the runner that lands tasks 4-7 ships them without asking
+  again. **Question 3 ruled by Yue, 2026-12-11: keep the refusal** ("your lean"). A recipe site
+  key that cannot be a path segment stays refused, naming the key, and `write_recipe_tables`
+  gains no argument. **Question 2 is open.** Yue: "It seems reasonable. is there practice for
+  this? surely it must come up a lot." The survey went back to Yue the same day: DDLm's `Code`
+  type, which `_atom_site.label` is expected to carry, forbids ASCII white space (checked
+  (dictionary), COMCIFS `ddl.dic`; that the label carries `Code` sits in `templ_attr.cif`, not
+  reached). GSAS-II's `MakeUniqueLabel` strips non-ASCII characters only, and its callers are
+  phase names, not atoms (checked (source), `GSASIIobj.py`). SHELXL, TOPAS and FullProf split
+  fields on white space (recall). Nothing checked forbids a comma or `#` in a label.
+  *Next:* task 4 (the seven restraint kinds on labels, with the schema bump), then the paths.
+  Question 2's answer is needed before the paths land.
 - **2026-12-11** — the path-segment refusal, the GUI/edit agreement and the `op_index`
   refusal, by a ghostshift runner; PR #2183. An atom label must now be usable as one piece
   of a parameter path, as your label ruling needs: a phase built in python refuses a label
