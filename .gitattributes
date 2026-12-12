@@ -8,6 +8,28 @@
 # LF; editors on every platform handle LF.
 * -text
 
+# The committed GUI dist is build output, and git will merge it.  Measured on
+# this repo (2026-08-27): two branches whose edits land in different regions of
+# `assets/app.js` merge **cleanly and silently** into a bundle no build ever
+# emitted — measured with edits 115 lines apart in the 131-line, 280 kB bundle,
+# which auto-merged with both present and no conflict.  `build-info.json` is not
+# the silent case; it is six lines, so any two edits share a hunk and git
+# already conflicts there without help.  The dangerous combination is both at
+# once: the hash conflicts and gets resolved by taking a side, while the bundle
+# beside it has already been spliced from two builds.
+#
+# Marking the dist binary makes that merge impossible rather than merely
+# inadvisable — a conflict here has to be resolved by rebuilding.  `-diff`
+# changes only how a diff is *displayed*, so `git diff --exit-code
+# src/rietx/gui/static`, the freshness check `gui.yml` runs, still exits 1 on a
+# stale dist (verified both ways before this line landed).
+#
+# This is the interim, and it stays while the repository variable
+# GUI_DIST_PUBLISH is off, since branches still commit bundles then.  Once it is
+# on, main rebuilds after every merge and overwrites any splice, and WP-1313
+# removes this entry (gui.yml's header).
+src/rietx/gui/static/** -merge -diff
+
 # The WP index is generated from the WP files (WP-1507), and git's line merge
 # conflicts on two branches that each add a row next to the other's.  The
 # `wpindex` driver merges the index row by row, keyed by WP number.  Git reads

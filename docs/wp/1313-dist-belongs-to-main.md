@@ -76,8 +76,9 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
   a secret, and no protection change.
 - **A push made with `GITHUB_TOKEN` starts no workflow; one made with a
   personal access token or an app token does** (GitHub, "Triggering a
-  workflow"). The commit carries `[skip ci]`, so the bot's own push starts no
-  run either way and cannot loop.
+  workflow"). So the bot's push runs `ci.yml` on main, which cancels the
+  merge commit's run in flight, and runs `gui.yml` once more. That run finds
+  nothing to commit and stops, so it cannot loop.
 - **The digest covers every file under `gui/src`, tests included, and the
   whole of `src/rietx/viz/static`** (`gui/scripts/build_info.py`, asserted by
   `test_the_sources_the_digest_covers_are_the_ones_that_matter`). A test-only
@@ -100,7 +101,7 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
 ## Non-goals
 
 - **Not the `.gitattributes` interim** — merged (issue #163); it stays until
-  this lands and is removed by this WP when it does.
+  the switch is on and is removed by this WP then.
 - **Not touching how the wheel is built** — `docs/RELEASING.md`'s rule
   stands: the workflow builds from the tag; nothing here changes a release
   artefact.
@@ -114,9 +115,11 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
       idempotent, and a no-op commit is never created.
 - [x] The PR check turns advisory: still builds, still reports "bundle
       would change: yes/no", never blocks; the useful signal survives.
-- [x] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
-      Commands block's rebuild line updated to say whose obligation
-      freshness now is.
+- [x] `gui/CLAUDE.md` and the Commands block's rebuild line updated to say
+      whose obligation freshness now is.
+- [ ] Remove the interim `.gitattributes` entry once the maintainer has
+      turned the switch on (§ By hand, step 3). Until then branches still
+      commit bundles, and the entry is what stops two builds splicing.
 - [x] The by-hand instruction: exactly which branch-protection settings the
       maintainer must change, written next to the workflow file; land the
       workflow disabled-or-inert until that is done.
@@ -139,7 +142,7 @@ steps. They are copied here so the maintainer can act from this file.
    neither, and only an admin may push past them (`enforce_admins` is off).
    No branch-protection setting changes.
 2. Create the environment and give it the token, so that only a job running
-   on a protected branch can read it:
+   on a protected branch (today, main alone) can read it:
    ```sh
    gh api -X PUT repos/yue-here/rietx/environments/gui-dist \
      --input - <<< '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}'
