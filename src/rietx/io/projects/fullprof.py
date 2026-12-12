@@ -2370,7 +2370,7 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 # --------------------------------------------------- to_structure
 
 
-#: How far the magnetic Scale x f^2 match (:func:`_magnetic_reading`) lets
+#: How far the magnetic Scale x f^2 match (:func:`magnetic_reading`) lets
 #: its ratios spread, and the nuclear occupancy gate's fallback for a site
 #: built in code rather than read, which carries no printed ``Occ``.  A read
 #: site's ratios agree to the file's own printing instead, never wider than
