@@ -3532,6 +3532,25 @@ def test_an_unfamiliar_drive_is_read_as_two_theta_and_says_so(tmp_path):
     assert "PATTERN_X_AXIS_ASSUMED" in [x.code for x in diagnostics]
 
 
+def test_a_flagged_drive_counts_as_the_scanned_one_only_at_the_start_angle_itself(tmp_path):
+    """The drive test is absolute, 1e-6° and no relative term (WP-2006 Ruling 5).
+
+    numpy's default ``rtol`` would widen it to 1e-4° at a 10° start, enough to
+    take a flagged θ drive 5e-5° off the start as the scanned axis and refuse a
+    locked-coupled scan.  At the written tolerance the flag and the position
+    disagree, so the scan type answers, as for an unflagged file.
+    """
+    from tests.writers_xrd import write_raw4
+
+    p = write_raw4(tmp_path / "near.raw", [dict(
+        start=10.0, step=0.01, intensity=[500.0] * 50,
+        drives=(("2Theta", 10.0, 0), ("Theta", 10.00005, 2)))])
+
+    diagnostics = []
+    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
+    assert [x.code for x in diagnostics] == []
+
+
 def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):
     """The flag is one file's evidence, so it is never the only statement asked.
 

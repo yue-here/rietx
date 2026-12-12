@@ -176,7 +176,7 @@ approval, and no tier-3 row is recorded as approved.
 5. *`bruker_raw.py:346`'s `np.isclose`* passes `rtol=0` when its closing test is written.
    Settled under a measurement: on the one real v4 file every tolerance from 0 to under 5°
    picks the same drive, so the change moves nothing. The alternative was to keep numpy's
-   default `rtol`.
+   default `rtol`. **Built 2026-12-12**, with its closing test.
 6. *The inherited pdCIF weight-column note* is stale, as PR #1636 found. Yue ruled the
    whole-column fallback on 2026-10-26 (`PATTERN_WEIGHT_UNUSABLE`, issue #1181).
 
