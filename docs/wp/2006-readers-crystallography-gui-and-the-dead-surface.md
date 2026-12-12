@@ -193,7 +193,7 @@ maintainer, who answered "All as recommended".
    Scale × f² use goes to Mike. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the constant's own
    docstring rule, "a real partial occupancy is refused rather than rounded off".
 8. `FULLPROF_OCCUPANCY_UNCHECKED`: fire only for a one-atom phase whose symbol has a second
-   origin setting (clause 1 of *Attention is a cost*). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1.
+   origin setting (clause 1 of *Attention is a cost*). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1. **Built 2026-12-12**: it fires where the reader resolved a bare symbol to `:1` or `:2`.
 9. The three writer notices that fire on every write (`GSAS2_CIF_FIELD_NOT_WRITTEN`,
    `GSAS2_INSTPRM_FIELD_NOT_WRITTEN`, `GSAS_PRM_FIELD_NOT_WRITTEN`): the fixed part moves to
    each writer's docstring and help entry, and a code stays only for a dropped item that

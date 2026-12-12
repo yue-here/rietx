@@ -3854,8 +3854,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # setting, so the licence it grants the origin choice above is vacuous
         # exactly there. That cannot be repaired by a better test — FullProf's
         # Occ carries one arbitrary common factor per phase, so one site is one
-        # equation in two unknowns — so it is reported rather than fixed.
-        if len(ph.atoms) == 1:
+        # equation in two unknowns — so it is reported rather than fixed, and
+        # only where an origin was chosen: a symbol with one origin setting
+        # leaves the check nothing to license (WP-2006 Ruling 8).
+        if (len(ph.atoms) == 1 and ph.space_group.endswith((":1", ":2"))
+                and ":" not in ph.space_group_raw):
             unchecked_occupancy.append(
                 (f"phases.{structure_index}", ph.space_group))
         # Only the *setting* suffix is reported, not the case repair beside it:
@@ -4160,7 +4163,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 level="warning", code="FULLPROF_OCCUPANCY_UNCHECKED",
                 message=(f"The occupancy-ratio check on {path} of {named} "
                          f"compared a single site with itself, so it passed "
-                         f"for {sg!r} without testing the setting."),
+                         f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
                 where=[f"{path}.atoms.0.occ"]))

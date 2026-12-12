@@ -2857,12 +2857,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_OCCUPANCY_UNCHECKED": HelpEntry(
         title="The setting check had nothing to compare",
         description=(
-            "FullProf does not write the origin choice or axes of a space group, so the "
-            "reader picks one and tests the pick against the site occupancies. A phase "
-            "with one site gives that test nothing to compare, because FullProf's "
-            "occupancy carries an arbitrary factor for each phase. The setting passed "
+            "FullProf does not write the origin choice of a space group that has two, so "
+            "the reader picks one and tests the pick against the site occupancies. A "
+            "phase with one site gives that test nothing to compare, because FullProf's "
+            "occupancy carries an arbitrary factor for each phase. The origin passed "
             "without being verified, so it may be the wrong one. Check it against the "
-            "published structure."
+            "published structure. A group with one origin setting raises nothing."
         ),
     ),
     "FULLPROF_ORIGIN_CHOICE": HelpEntry(
