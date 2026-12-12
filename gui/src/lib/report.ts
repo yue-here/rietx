@@ -272,7 +272,8 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
  * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
  * in memory only, so the document is their one carrier, and a repair such as
  * a declared range restored to an old log changes how the next fit moves.
- * They carry no `warning_under`: no purpose was asked when the files were read.
+ * The server stamps each with `full` and `warning_under` from the filter the
+ * result's rows go through, so a panel folds them as it folds a fit's.
  */
 export function readDiagnostics(project: any): FitDiagnostic[] {
   return orderDiagnostics([...(project?.data_diagnostics ?? []),

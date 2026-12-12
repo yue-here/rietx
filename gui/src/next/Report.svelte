@@ -179,15 +179,18 @@
 
   <!-- what the readers repaired or assumed when the project was opened
        (WP-1522), before any fit's report: a repair changes how the next fit
-       moves, so it reads here before one runs. Every row opens, since there
-       is no purpose to fold it to and the message is the point -->
+       moves, so it reads here before one runs. A row folds as a fit's does:
+       the server's `full` opens the errors, the rest name what they are a
+       warning under -->
   {#if read.length}<div class="onopen">
     <h3>Diagnostics on open</h3>
     {#each read as d, i (`${i}:${d.code}`)}
-      <details class="fitdiag readdiag" open>
+      {@const under = underNote(d)}
+      <details class="fitdiag readdiag" open={d.full === true}>
         <summary>
           <span class={diagnosticTone(d.level)}>{d.level}</span>
           <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
+          {#if under}<span class="muted">{under}</span>{/if}
           {#if d.where?.length}<span class="paths mono muted">{d.where.join("  ")}</span>{/if}
         </summary>
         <p>{d.message}</p>
