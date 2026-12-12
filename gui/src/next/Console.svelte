@@ -115,7 +115,7 @@
             {@const prompt = prompt_of[i]}
             <div class="ln {line.kind}" data-kind={line.kind}>
               {#if prompt}<span class="pr" aria-hidden="true">{prompt} </span>{/if}{#if line.kind === "call"}{#each pieces(line.text) as piece, j (j)}{#if piece.cls}<span
-                class={piece.cls}>{piece.text}</span>{:else}{piece.text}{/if}{/each}{:else}{line.text}{/if}
+                class="tok-{piece.cls}">{piece.text}</span>{:else}{piece.text}{/if}{/each}{:else}{line.text}{/if}
             </div>
           {/each}
           {#if e.events.length}
@@ -205,14 +205,10 @@
     color: var(--muted);
   }
 
-  /* a comment and a string literal in the Text tab's code colours (WP-2252) */
-  .comment,
-  .cm {
+  /* a comment line in the Text tab's comment colour (WP-2252); a call's words
+     take `app.css`'s `.tok-*` classes, the Text tab's own (WP-2253) */
+  .comment {
     color: var(--code-comment);
-  }
-
-  .str {
-    color: var(--code-string);
   }
 
   .event {

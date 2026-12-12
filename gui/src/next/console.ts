@@ -203,18 +203,47 @@ export function clock(t: number): string {
     .map((v) => String(v).padStart(2, "0")).join(":");
 }
 
-/** A call cut into plain runs, string literals and a trailing comment: the
- *  two syntax classes the Console colours. */
-export type Piece = { text: string; cls: "" | "str" | "cm" };
+/** A call cut into Python's kinds of word, each named for the Text tab's code
+ *  token that colours it (`app.css`'s `.tok-*`, the maintainer's scheme B,
+ *  WP-2252): a keyword in the format's orange, a number blue, a string green,
+ *  a name in the ink, and a comment and an operator muted. A comma is an
+ *  operator, as the Text tab's highlighter counts it (`lib/rxt.ts`
+ *  `OPERATORS`); brackets and dots are plain, as VS Code draws Python's
+ *  punctuation (WP-2253, the maintainer's look pending). */
+export type Piece = {
+  text: string;
+  cls: "" | "keyword" | "number" | "string" | "comment" | "path" | "operator";
+};
+
+/** Python's keywords (`keyword.kwlist`, 3.12) */
+const KEYWORDS = new Set([
+  "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class",
+  "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global",
+  "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return",
+  "try", "while", "with", "yield",
+]);
+
+const TOKENS = new RegExp([
+  // a string, its prefix (f, r, b, rb …) included
+  /((?:[rRbBuUfF]{1,2})?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))/.source,
+  /(#.*$)/.source,
+  // a name, Greek and other letters included, as Python allows (`two_θ`)
+  /([\p{L}_][\p{L}\p{N}_]*)/u.source,
+  // a number: 12, 1_000, 0.5, .5, 1e-3, 0x1f, 2j
+  /(0[xXoObB][0-9a-fA-F_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?[jJ]?)/.source,
+  /([-+*/%@=<>!&|^~]+|,)/.source,
+].join("|"), "gu");
 
 export function pieces(text: string): Piece[] {
   const out: Piece[] = [];
-  const re = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(#.*$)/g;
   let at = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(TOKENS)) {
     const start = m.index ?? 0;
     if (start > at) out.push({ text: text.slice(at, start), cls: "" });
-    out.push({ text: m[0], cls: m[1] ? "str" : "cm" });
+    const cls = m[1] ? "string" : m[2] ? "comment"
+      : m[3] ? (KEYWORDS.has(m[3]) ? "keyword" : "path")
+      : m[4] ? "number" : "operator";
+    out.push({ text: m[0], cls });
     at = start + m[0].length;
   }
   if (at < text.length) out.push({ text: text.slice(at), cls: "" });
