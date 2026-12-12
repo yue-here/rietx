@@ -124,8 +124,8 @@ def test_bond_restraint_recovers_perturbed_coordinate():
     assert o.x.value == pytest.approx(RUTILE_OX, abs=max(5 * x_par.stderr, 5e-4))
     assert o.y.value == o.x.value  # site-symmetry [110] tie held throughout
 
-    # no spurious tension when data and restraint agree
-    assert not [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
+    # data and restraint agree: the row sits inside a few sigma
+    assert max(abs(r.deviation_over_sigma) for r in result.restraints.rows) < 3.0
     _save(result, "restraint_bond_rutile.png")
 
 
@@ -734,7 +734,6 @@ def test_a_flat_weak_weight_lets_the_geometry_go(schedule_case):
     assert worst > 50.0, "the control was supposed to leave the geometry behind"
     assert max(r.computed for r in result.restraints.rows) > 4.0
     assert _sched_error(result) > 0.1
-    assert [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
     _save(result, "restraint_schedule_flat.png")
 
 
@@ -766,24 +765,22 @@ def test_stiff_then_relaxed_holds_the_geometry_and_converges(schedule_case):
     assert worst < 3.0, "the relaxed stage threw the geometry away again"
     assert _sched_error(result) < 0.01
     assert result.restraints.weight_scale == 1.0
-    assert not [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
     _save(result, "restraint_schedule_stiff_then_relaxed.png")
 
 
 # ---------------------------------------------------------- diagnostics/guards
-def test_restraint_tension_flags_conflict_with_data():
+def test_a_restraint_fighting_the_data_shows_on_its_row():
     """A restraint fighting the data (tight σ, target far from the true bond)
-    fires RESTRAINT_TENSION — a bad sub-fit is never hidden."""
+    shows as a large deviation on its row, and no code restates it (WP-2005
+    removed RESTRAINT_TENSION) — a bad sub-fit is never hidden."""
     pattern = synthesize_rutile()
     s = _rutile_with_bond(RUTILE_OX, target=_true_ti_o_bond() + 0.10, sigma=0.004)
     s.phases[0].scale.value = 8e-3
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 1.2e-2
     result = Refinement(s, ins, history=False).fit(pattern, plan="mccusker_structural")
-    flagged = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
-    assert flagged, "restraint fighting the data was not flagged"
-    assert "rutile" in " ".join(flagged[0].where)
     assert abs(result.restraints.rows[0].deviation_over_sigma) > 3.0
+    assert "RESTRAINT_TENSION" not in {d.code for d in result.diagnostics}
 
 
 def test_multi_histogram_restraints_raise():

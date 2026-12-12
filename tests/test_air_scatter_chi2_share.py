@@ -1,5 +1,6 @@
-"""``AIR_SCATTER_UNDECLARED`` (issue #636): a P-spline background without its
-1/(2θ) term, on a fit whose own residual the term would cut.
+"""``RefinementResult.air_scatter_chi2_share`` (issue #636): the share of χ² a 1/(2θ)
+column would remove from a P-spline background that declares none.  It is the number
+the removed ``AIR_SCATTER_UNDECLARED`` code carried (WP-2005); nothing compares it with a bar.
 
 ``auto_background`` declares the term on ``PatternDiagnostics.air_scatter_gain``,
 an envelope test that a broad hump on a line-dense synchrotron pattern blinds,
@@ -17,16 +18,12 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.refine import (
-    AIR_SCATTER_UNDECLARED_FRACTION,
-    AIR_SCATTER_UNDECLARED_SCORE,
-)
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev, BackgroundPSpline
 
 CIF = Path(__file__).parent / "data" / "cod_1000236.cif"
 WAVELENGTH = 0.4133
-CODE = "AIR_SCATTER_UNDECLARED"
+CODE = "AIR_SCATTER_UNDECLARED"  # removed: no fit may print it
 
 
 def _instrument() -> rx.Instrument:
@@ -69,8 +66,8 @@ def _fit(data: rx.PatternData, background=None):
     return ins.background, ref.fit(data)
 
 
-def _found(result):
-    return [d for d in result.diagnostics if d.code == CODE]
+def _share(result):
+    return result.air_scatter_chi2_share
 
 
 @pytest.fixture(scope="module")
@@ -81,72 +78,62 @@ def rise():
     return data, background, result
 
 
-def test_thresholds_are_the_registered_constants():
-    assert AIR_SCATTER_UNDECLARED_FRACTION == 0.005
-    assert AIR_SCATTER_UNDECLARED_SCORE == 25.0
+def test_no_fit_prints_the_removed_code(rise):
+    assert not [d for d in rise[2].diagnostics if d.code == CODE]
 
 
-def test_a_declined_rise_under_a_hump_fires(rise):
+def test_a_declined_rise_under_a_hump_leaves_its_share(rise):
     """The trigger declines the term (the defect #636 reports), and the fit's
-    own residual says so: the score reads about 0.14 against the 0.005 bar."""
+    own residual still says what it would remove: about 0.14 here."""
     _, background, result = rise
     assert background.air_scatter is None, "the envelope trigger declined it"
-    found = _found(result)
-    assert len(found) == 1, [d.code for d in result.diagnostics]
-    d = found[0]
-    assert d.level == "warning"
-    assert d.value > 10 * AIR_SCATTER_UNDECLARED_FRACTION
-    assert "air_scatter = Parameter(" in d.suggestion
+    assert _share(result) > 0.05
 
 
-def test_declaring_the_term_clears_it_and_cuts_chi2(rise):
-    """The remedy it names is the one that works: the declared refit is
-    silent, and its χ² is materially lower (25 % on this pattern)."""
+def test_declaring_the_term_cuts_chi2_and_the_field_goes_none(rise):
+    """The remedy works (χ² 25 % lower), and a declared term has no share."""
     data, _, before = rise
     background = rx.auto_background(data).background
     background.air_scatter = Parameter(value=1e-3, min=0.0, transform="softplus")
     _, after = _fit(data, background)
-    assert not _found(after)
+    assert _share(after) is None
     assert after.statistics.chi2 < 0.85 * before.statistics.chi2
 
 
-def test_fires_where_the_low_angle_region_is_silent():
-    """A weaker rise: ``LOW_ANGLE_UNMODELLED`` reads only below the first
-    reflection and stays silent, while the whole residual still carries the
-    rise (0.015 against the 0.005 bar)."""
+def test_a_weaker_rise_that_the_low_angle_region_misses_still_reads():
+    """``LOW_ANGLE_UNMODELLED`` reads only below the first reflection and
+    stays silent; the whole residual still carries the rise (about 0.015)."""
     _, result = _fit(_pattern(180.0, step=0.01))
-    codes = {d.code for d in result.diagnostics}
-    assert "LOW_ANGLE_UNMODELLED" not in codes
-    assert CODE in codes
+    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+    assert _share(result) > 0.005
 
 
 @pytest.mark.parametrize("seed", [7, 8])
-def test_silent_without_a_rise(seed):
-    """The control: the same hump and lines with no rise.  Declaring the term
-    there cuts nothing, and the column's best coefficient is negative."""
+def test_a_control_without_a_rise_reads_small(seed):
+    """The same hump and lines with no rise: the share is under a third of the
+    weakest planted rise's (0.0045 against 0.015 and 0.14 measured)."""
     background, result = _fit(_pattern(0.0, step=0.01, seed=seed))
     assert background.air_scatter is None
-    assert not _found(result)
+    assert _share(result) < 0.005
 
 
-def test_silent_where_the_spline_already_draws_the_rise():
-    """From 3.2° a 3°-knot spline follows 1/(2θ) on its own, so declaring the
-    term buys nothing, and the projected column is small: silent."""
+def test_small_where_the_spline_already_draws_the_rise():
     data = _pattern(600.0, lo=3.2, step=0.01)
     _, result = _fit(data, BackgroundPSpline.for_range(3.2, 49.99, knot_step_deg=3.0))
-    assert not _found(result)
+    assert _share(result) < 0.005
 
 
-def test_silent_on_a_background_that_cannot_carry_the_term():
-    """A Chebyshev has no air term to declare, so there is nothing to suggest."""
+def test_none_on_a_background_that_cannot_carry_the_term():
+    """The likeliest misuse: reading the field on a Chebyshev fit as "no rise".
+    It is None, never a number that reads as an answer."""
     _, result = _fit(_pattern(600.0, step=0.01), BackgroundChebyshev.with_terms(8))
-    assert not _found(result)
+    assert _share(result) is None
 
 
 def test_one_sided_the_bounded_term_cannot_take_a_negative_direction():
-    """The sign rule, on a fit with the background block solved: push the
-    residual along +1/(2θ) and it fires; push it the other way by the same
-    amount and it is silent, where a two-sided score would fire on both."""
+    """Push the residual along +1/(2θ) and the share is positive; push it the
+    other way by the same amount and it is 0.0, where a two-sided score would
+    read the same on both."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
     rfn = __import__("sys").modules["rietx.refine"]
@@ -163,5 +150,5 @@ def test_one_sided_the_bounded_term_cannot_take_a_negative_direction():
     y_calc = model.evaluate(values)
     stats = result.statistics
     push = 300.0 / np.maximum(model.tt, 1e-3)
-    assert rfn._air_scatter_undeclared_diagnostics(model, values, y_calc - push, stats)
-    assert not rfn._air_scatter_undeclared_diagnostics(model, values, y_calc + push, stats)
+    assert rfn._air_scatter_chi2_share(model, values, y_calc - push, stats) > 0.0
+    assert rfn._air_scatter_chi2_share(model, values, y_calc + push, stats) == 0.0

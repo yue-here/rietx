@@ -195,10 +195,11 @@ The weight is a small fraction, it correlates with the background, and the scale
 Freed early, it takes intensity that belongs to the profile, and nothing in the result shows that it did.
 Freed after the profile and the scale have settled, it gets only the intensity nothing else claimed.
 
-Three diagnostics report the outcome.
+The refined weight is the outcome: its value is the fraction of the fundamental, since line 0's weight is held at 1, and it comes back with its esd in `result.parameters`.
+The fractions reported for real instruments are a few per cent, and a fraction far above that usually means the line is absorbing something else: an unindexed impurity, a magnetic contribution or a background too stiff to follow.
+A weight within its esd of zero says the beam carries no measurable order-n component, as a monochromator whose nth order is extinct must give.
+One diagnostic reports a case the parameter list cannot show.
 
-- [`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) gives the refined weight as a percentage of the fundamental with its esd. The fractions reported for real instruments are a few per cent. Above 15 % it is reported at `warning`, since a fraction that large usually means the line is absorbing something else: an unindexed impurity, a magnetic contribution or a background too stiff to follow.
-- [`HARMONIC_ABSENT`](diagnostics-corrections.md#harmonic_absent) means the weight refined below 0.1 % of the fundamental. The beam carries no measurable order-n component, as a monochromator whose nth order is extinct must give, and the declaration can be dropped.
 - [`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) means the weight was never freed, so the reported fraction is the declared value and is not a result.
 
 `diagnose(data)` runs a related check before any fit ([Contamination](pattern-diagnostics.md#contamination)).

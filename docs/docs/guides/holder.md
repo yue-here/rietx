@@ -109,7 +109,7 @@ The fit reports [`EXTRA_PEAK_ON_REFLECTION`](../reference/diagnostics-correction
 
 <!-- output of examples/guides/holder.py -->
 ```text
-warning[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.041 deg from a position this model already predicts.
+info[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.041 deg from a position this model already predicts.
   at: instrument.extra_components.0.center, instrument.extra_components.0.area
   help: If the component stands in for a misfitting reflection, fix the phase's scale, profile and preferred orientation instead.
 ```

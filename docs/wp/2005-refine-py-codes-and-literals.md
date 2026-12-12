@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-08 — 44 of 75 codes tiered; the other 31 in `2005-batch/rulings.md`: 9 settled by Claude, the 19 consent lines and the brief answered 2026-11-22 (`HIGH_CORRELATION` deferred to WP-2008's agent run), 2 with Mike; dating the answers into the table is open
+Milestone: generality · Status: 🔄 2026-12-09 — PR #2136: rulings dated, 6 codes removed, 4 to info; 18 codes left, each itemised in the 2026-12-09 handover entry
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -145,18 +145,28 @@ its tier.
       *2026-11-17:* 32 tier-1 literals now (three new counts in `_owner_words`). Each of
       the 4 thresholds waits on its code's ruling in `2005-batch/batch.md`, since a code
       that goes takes its literal with it.
+      *2026-12-09:* the `0.7` went with `ABSORPTION_PLATE_THICKNESS`. Left: the 2σ channel
+      test and the two-FWHM edge go with `LOW_ANGLE_UNMODELLED`'s removal, and the half of
+      sin θ_min becomes `ROUGHNESS_PAST_TURNOVER`'s line in the split.
 - [ ] Tier each code per part, with evidence and families. *2026-11-17:* 44 of 75 tiered
       (33 this session); the other 31 need a ruling (`2005-batch/batch.md`).
-- [ ] The batch to the maintainer; rulings dated into the table. *2026-11-17:* written,
-      `2005-batch/batch.md`; no ruling yet.
+      *2026-12-09:* of the 75, 6 removed and 51 of the other 69 tiered; 18 left, each
+      itemised in the handover entry.
+- [x] The batch to the maintainer; rulings dated into the table. *2026-11-17:* written,
+      `2005-batch/batch.md`; no ruling yet. *2026-12-09:* all 31 ruled (`2005-batch/rulings.md`,
+      Mike's of 2026-11-25 added); each landed row carries its ruling's date, and the three
+      magnetic rows carry Mike's while they wait for his removal PR.
 - [ ] Approved demotions: `level` to `info`, or, where the threshold was the trigger, the
       code replaced by an `info` record with no threshold that states the number (the
       record § Demotion); the explanation's observation sentence updated where the verdict
       went; the release notes staged for every removed or renamed code.
-- [ ] Goldens re-pinned only if no further from reference (a code change moves no number;
+      *2026-12-09:* 6 removed and 4 to `info` (`2136.code-to-check.md`); the splits, the two
+      fields and the measure-first rows are itemised in the handover entry.
+- [x] Goldens re-pinned only if no further from reference (a code change moves no number;
       a lifted literal must not either, pinned by a bit-identity check before and after).
+      *2026-12-09:* no golden moved; the SRM 660c probe is bit-identical before and after.
 - [ ] Tests; the fast count moved by exactly the tests added.
-- [ ] Skill: none here. A code that keeps a verdict is explained by its
+- [x] Skill: none here. A code that keeps a verdict is explained by its
       `DIAGNOSTIC_HELP` entry (DESIGN.md § Rules, 3). List each skill row that names a
       demoted code, for 2008 (the record § Decisions, the skill's role).
 
@@ -173,6 +183,127 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2026-12-09** — the rulings dated into the table and the first approved demotions, in PR
+  #2136 (ghostshift runner, unattended). Six codes are gone, four warnings are `info`, and
+  three tier-3 rows carry their approval dates. Of the WP's 75 codes, 51 are tiered, 6 removed
+  and 18 left; each of the 18 is below with why. No fitted number moved: the SRM 660c probe
+  (Rietveld, and with `dispersion=None`) returns the same 24 parameters and Rwp bit for bit
+  before and after, and `tests.reader_output` is unchanged.
+  *Done*: (1) Rulings dated: `MODEL_FAR_FROM_DATA` and `PHASE_UNCONSTRAINED` at tier 3,
+  approved 2026-11-22; `RESOLUTION_UNCONSTRAINED` tier 2 (McCusker et al. 1999 § 5);
+  `ABSORPTION_MU_R_OUT_OF_RANGE` and `BRINDLEY_OUTSIDE_REGIME` to tier 1 under Question E;
+  Mike's ruling of 2026-11-25 on #1075 quoted in `2005-batch/rulings.md` and in the evidence
+  of the three magnetic rows it names. (2) Removed with their thresholds, help entries, skill
+  rows and tests: `AIR_SCATTER_UNDECLARED` (+`_FRACTION`, `_SCORE`), `HARMONIC_FRACTION` and
+  `HARMONIC_ABSENT` (+`HARMONIC_ABSENT_FRAC`, `HARMONIC_IMPLAUSIBLE_FRAC`; `HARMONIC_HELD`
+  stays), `RESTRAINT_TENSION` (+`RESTRAINT_TENSION_SIGMA`; the row's `deviation_over_sigma`
+  carries it), `ABSORPTION_THICKNESS_MATTERS` and `ABSORPTION_PLATE_THICKNESS`
+  (+`FLAT_PLATE_BIAS_MIN`, the inline 0.7; `result.absorption` carries both numbers).
+  `tests/test_air_scatter_undeclared.py` is deleted. (3) To `info`: `BISO_UNUSUALLY_LARGE`
+  (tier 1 under Question E, `LINDEMANN_RHO` keeping its tier-2 row), `EXTRA_PEAK_ON_REFLECTION` (tier 1, Question E on
+  `LAYER0_MATCH_TOL_DEG`), `DISPERSION_NEGLECTED` (tier 1, one record with no threshold,
+  `value` the largest change; `DISPERSION_NEGLECT_FRAC` and `_SEVERE` removed),
+  `LEBAIL_ALTERNATION_STOPPED` (tier 1, one level for every stop reason; #1830's rejected-pass
+  Rwp is in the message beside the kept one). `THRESHOLDS_VERSION` 1.16 → 1.17, noted in
+  `docs/contracts/report-thresholds.md`; release fragment `2136.code-to-check.md`.
+  *Measured*: (1) `FROZEN_COMPILE_STALE`'s gap re-measured: the relative χ² gap
+  between the frozen and the fresh compile, computed as `_frozen_compile_diagnostics` does,
+  over 151 compiles in eight files (`-m "slow or not slow"`, serial, `[dev]` venv, darwin
+  arm64, Python 3.12.13). Median 1.3e-5, maximum 1.65e-2; 24 above 1e-3, 5 above 5e-3, 1
+  above `FROZEN_COMPILE_CHI2_REL` (1e-2). Per file, the maximum: si640c 6.3e-6, FAP 1.3e-5,
+  QPA round robin 5.9e-5, series preset ramp 7.8e-4, absent phase 1.2e-3, Stephens brucite
+  2.8e-3 (2.5e-3 in the 2026-09-23 comment), held phase 8.2e-3, and the one past the bar,
+  `test_result_reproduces_itself`'s fixture fit, 1.65e-2. The QPA round robin's 1.3-2.1e-2 of
+  2026-09-23 came from a chain this file does not run, so that family is not re-measured;
+  the row stays unaudited until it is. (2) `SPECIES_FALLBACK_NEUTRAL`'s survey (an X-ray ion
+  absent from the form-factor table): FullProf 8.20, run black-box, stops on Fe⁵⁺ with
+  "Scattering coefficients NOT FOUND" and no refinement, while the controls La³⁺ and Fe³⁺
+  run; the TOPAS v6 Technical Reference (§ 10.13, pp. 92-93) does not say; GSAS-II,
+  RIETAN-FP, BGMN, MAUD and EasyDiffraction are not checked (no install or manual here).
+  One program refuses where rietx substitutes the neutral atom and says so, so the row stays
+  unaudited until the survey is complete.
+  *Left, and why*:
+  - `HIGH_CORRELATION`: Yue deferred it to WP-2008.
+  - `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`: they land after Michael's PR #1477.
+  - `MAGNETIC_WIDTH_MOVED_MOMENT`, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`,
+    `MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA` and the rung field: Mike sends the wording with his
+    removal PR; the rows carry his ruling meanwhile.
+  - `LOW_ANGLE_UNMODELLED` to a field: it needs `result.fit_range`, which PR #1480 builds.
+  - From the generality judge, for the maintainer: a separate warning code for the Le Bail
+    stop at the pass cap and a numeric per-pass Rwp field; the χ² share a 1/(2θ) term would
+    remove, kept as a field in place of `AIR_SCATTER_UNDECLARED`; a help sentence for
+    `intensity_fraction_of_optimal`; the boundary of `RESOLUTION_UNCONSTRAINED` at tier 3.
+  - `ROUGHNESS_UNCONSTRAINED` to a field, and the three splits (`NEUTRON_RESONANT_ABSORBER` /
+    `NEUTRON_STRONG_ABSORBER`, `ROUGHNESS_OUTSIDE_REGIME` / `ROUGHNESS_PAST_TURNOVER`,
+    `DATA_SUPPORT_LOW` / `DATA_SUPPORT_BELOW_PREFERRED`): each adds a code or a field with its
+    help, audit and skill rows; kept out so this PR stays one coherent change (removals and
+    demotions). The next session lands them as one PR.
+  - Measure first, per the rulings: `BACKGROUND_ABSORPTION`, `ROUGHNESS_ABSORPTION`,
+    `HUMP_TOO_NARROW`, `PATTERN_DEAD_CHANNELS`, `PAWLEY_OVERLAP_UNRESOLVED`,
+    `PATTERN_UNDERSAMPLED` (three-family measurements), `FROZEN_COMPILE_STALE` and
+    `SPECIES_FALLBACK_NEUTRAL` (measured below, not yet enough to tier).
+  *Skill rows naming a demoted code, for WP-2008*: `SKILL.md` l. 102 (extra peak,
+  `EXTRA_PEAK_ON_REFLECTION`); `references/diagnostics.md` rows for
+  `EXTRA_PEAK_ON_REFLECTION`, `BISO_UNUSUALLY_LARGE`, `DISPERSION_NEGLECTED` and
+  `LEBAIL_ALTERNATION_STOPPED` (its "(info at a fixed point, else warning)" is now wrong);
+  `references/surprises.md` l. 123 (hematite "a `warning` at Co Kα", now `info` at both), l.
+  395 and l. 510. The rows of the six removed codes are already deleted here, in all three
+  copies, because they named codes that no longer exist.
+  *Gotchas*: `AIR_SCATTER_TRIGGER`'s approved tier-3 evidence now says the removed code
+  reported until 2026-12-09; PR #1577 edits neighbouring rows of `_audit.py`, so expect a
+  textual conflict there.
+  *Gates* (my runs): fast selection on pearl (linux, `~/venvs/rietx-py312`, tree at the merged
+  head, `-m "not slow" -n 8 --dist loadgroup`): 17 582 passed, 323 skipped, 31 xfailed, 0 failed in 403 s (6:43), peak 25.9 GB. The branch adds no test; it deletes `test_air_scatter_undeclared.py` (8 functions), one planarity test and one `test_diagnostic_views` case, and the merge brought origin/main's own. The first run, at `ce271015a`, failed
+  two tests that quoted `EXTRA_PEAK_ON_REFLECTION` at warning (the holder guide's output and
+  `test_extra_components`); both fixed in `2e88d9e60`, 115 passed on the Mac. Targeted Mac
+  runs (worktree `.venv` `[dev]`, darwin arm64, `-m "slow or not slow"`, serial): 77, 62, 53
+  and 342 passed. `tests.reader_output`: unchanged, exit 0. `tests.audit_delta`: 0 added, 13
+  changed, 19 deleted, 0 new at `unaudited`. ruff clean. Vale 3.24.0 (CI's pinned tarball,
+  sha256 checked, run on pearl because the Mac has neither Vale nor Homebrew): 0 errors, 306
+  warnings, none on a line this branch wrote.
+  *Generality* (the judge, general-purpose on Opus following `.claude/agents/generality-review.md`,
+  over the branch diff; its verdicts and would-change lines, summarised):
+  - `BISO_UNUSUALLY_LARGE`: **weak**. `info` holds, but tier 2 contradicts Question E.
+    *Author*: fixed on this branch. The row is tier 1, and `LINDEMANN_RHO` keeps its tier-2 row.
+  - `EXTRA_PEAK_ON_REFLECTION`: **holds**. Tier 1 under Question E, and the against case is stronger.
+    Would change: a declared peak on a reflection that moved a weight fraction by more than its esd.
+  - `DISPERSION_NEGLECTED`, with its two thresholds deleted: **holds**. The caller switched the
+    correction off by name; the 2 % rests on one family (WP-0504), and the 5 % was never
+    measured.
+  - `LEBAIL_ALTERNATION_STOPPED`: **weak**. For the stop at the pass cap, keeping the warning
+    has the stronger case: the plan did not reach what it asked, and `LEBAIL_CYCLES_AT_CAP` and
+    `STAGE_MAX_ITER` are warnings. The per-pass Rwp sits only in the message, not in a field.
+    *Author*: one `info` level was the 2026-11-22 ruling as written. A separate cap code and a
+    numeric per-pass field are for the maintainer, and are itemised under Left.
+  - `MODEL_FAR_FROM_DATA`, `PHASE_UNCONSTRAINED` (tier 3, ruled 2026-11-22): **holds**. The
+    judge checked by hand that a mean of 1 count per step gives Rwp = 0.77.
+    Would change: a real low-count series on disk that this code quarantines.
+  - `RESOLUTION_UNCONSTRAINED`: **weak** on the boundary. The rule "Lorentzian FWHM > Gaussian
+    FWHM at most points" is one reading of McCusker's "predominantly"; the η reading differs
+    between 0.5 and 0.68. *Author*: tier 2 is the ruling; tiering the boundary at 3 is the
+    maintainer's listed alternative.
+  - `ABSORPTION_MU_R_OUT_OF_RANGE`, `BRINDLEY_OUTSIDE_REGIME` (tier 2 → 1): **holds**.
+  - The evidence-only edits (three magnetic rows, `AIR_SCATTER_TRIGGER`): **holds**. Each
+    record matches its source; the trigger's approval did not rest on the after-fit report.
+  - Deleted `AIR_SCATTER_UNDECLARED` and its two thresholds: **weak**. Dropping the warning
+    holds, but § Demotion asks for the statistic to stay as a field: the χ² share a 1/(2θ) term
+    would remove. *Author*: not kept here. That field is for the maintainer, itemised under Left.
+  - Deleted `HARMONIC_*`, `RESTRAINT_TENSION`, `ABSORPTION_THICKNESS_MATTERS`,
+    `ABSORPTION_PLATE_THICKNESS` and their thresholds: **holds**. Each number is on the
+    result. One gap the judge found: `intensity_fraction_of_optimal` has no help sentence.
+  *Design rules*:
+  - § Demotion (a threshold deciding whether a code fires goes; the number stays in a
+    field): applied to the six removals and to `DISPERSION_NEGLECTED`.
+  - Question E (a code stating a tiered threshold's outcome is tier 1): applied to
+    `EXTRA_PEAK_ON_REFLECTION`, and to `ABSORPTION_MU_R_OUT_OF_RANGE` and
+    `BRINDLEY_OUTSIDE_REGIME` as re-tiers.
+  - A response equals the raise site's level, and two consequences make two codes, never a
+    threshold between levels: `DISPERSION_NEGLECTED` and `LEBAIL_ALTERNATION_STOPPED` lose
+    theirs.
+  - A new correction ships with a record field, never an Rwp comparison: upheld, since
+    `restraints.rows[i].deviation_over_sigma` and `result.absorption` carry the removed codes'
+    numbers.
 
 - **2026-11-21** — the batch's 31 codes answered, docs only (ghostshift runner, unattended, a
   rulings job). The maintainer asked for the clear calls to be ruled and only the hard ones

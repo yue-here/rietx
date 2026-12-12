@@ -305,9 +305,8 @@ On a restrained refinement it is the first thing to read, before Rwp.
 
 The deviations are always reported unscaled.
 "Is this restraint satisfied?" is a question about the geometry, and c<sub>w</sub> is a choice about how hard to insist on the answer.
-A row past three σ raises [`RESTRAINT_TENSION`](diagnostics-refinement.md#restraint_tension).
-A plane raises one between its rows, naming the atoms past three σ, worst first.
-The restraint and the data are then pulling against each other, and one of them is wrong.
+A row many σ from its target says the restraint and the data are pulling against each other, and one of them is wrong.
+No diagnostic restates the deviation: the row is the report.
 A joint fit reports the same object per pattern, on `PatternResult.restraints`.
 
 ## Absorption correction

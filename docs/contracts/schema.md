@@ -1082,6 +1082,12 @@ bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
 0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
 refuses a result carrying either key.
 
+Also in 0.63 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
+the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
+the number the removed ``AIR_SCATTER_UNDECLARED`` code carried.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule: ``None`` for any other background, for a joint fit and in a
+result written before the field.  An older build refuses a result carrying the key.
+
 Also in 0.63 (WP-2368, the maintainer's ruling of 2026-12-11, decision 5):
 ``RefinementResult.y_background_esd``, the esd of the background curve at each
 fitted channel from the data rows alone, on a Pawley result. An element is

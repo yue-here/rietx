@@ -2170,6 +2170,17 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.w")
 
 
+#: The share of fitted points at which the pattern is "predominantly
+#: Lorentzian" for :func:`check_resolution_supported`: more than this fraction
+#: of the points have Γ_L > Γ_G.  McCusker et al. (1999) print no number, so
+#: the half (a majority) is rietx's reading of "predominantly"; the maintainer
+#: approved it at tier 3 on 2026-12-12.  The named alternative is the
+#: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
+#: compare`` reference fits instead of 1, NAC among them, where U, V and W come
+#: out physical.
+RESOLUTION_LORENTZIAN_MAJORITY = 0.5
+
+
 def check_resolution_supported(table, model) -> list[GuardFinding]:
     """U, V, W refined on a pattern whose peaks are predominantly Lorentzian.
 
@@ -2190,8 +2201,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half
+    (:data:`RESOLUTION_LORENTZIAN_MAJORITY`): the paper prints no number, so
+    "predominantly" read as a majority of the points is rietx's own reading,
+    approved at tier 3 on 2026-12-12.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so
@@ -2237,7 +2250,7 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
         return []
 
     lorentzian = lo > g
-    if lorentzian.sum() * 2 <= tt.size:      # not predominantly, so no claim
+    if lorentzian.sum() <= RESOLUTION_LORENTZIAN_MAJORITY * tt.size:  # not predominantly, so no claim
         return []
     share = float(np.median(g / (g + lo))) if np.all(g + lo > 0.0) else 0.0
     return [GuardFinding.unsupported_resolution(

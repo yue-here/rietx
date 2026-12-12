@@ -9341,9 +9341,9 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     for finding in guard.large_biso:
         msg = str(finding)
         out.append(Diagnostic(
-            level="warning", code="BISO_UNUSUALLY_LARGE",
+            level="info", code="BISO_UNUSUALLY_LARGE",
             where=list(finding.paths), value=finding.value,
-            message=f"The displacement parameter {msg} is implausibly large.",
+            message=f"The displacement parameter {msg} is past the melting estimate.",
             suggestion="Check the species and occupancy on that site, the "
                        "absorption correction and the background flexibility "
                        "before you read it as motion. If the site is "
@@ -11095,17 +11095,6 @@ def _resolve_specimen_absorption(structure: Structure,
     return "estimated", None
 
 
-#: |ΔBiso| (Å²) above which a declared flat-specimen thickness is worth telling
-#: the user about.  Gated on the **bias**, not on the identifiable fraction:
-#: that fraction is 3-47 % for every flat-plate µt worth declaring — including
-#: µt ≥ 2, where A is within 1 % of 1 everywhere and there is nothing to say —
-#: so a fence on it would fire always, which WP-0502 established is a fence
-#: that measures nothing.  0.05 Å² is roughly a typical Biso esd and ~10 % of a
-#: typical Biso: below it the correction cannot move a quoted displacement
-#: parameter outside its own uncertainty.
-FLAT_PLATE_BIAS_MIN = 0.05
-
-
 def _absorption_record(model: CompiledModel, source: str, skipped: str | None,
                        values: dict[str, float] | None = None):
     """The :class:`AbsorptionCorrection` record, or None when nothing applies.
@@ -11352,32 +11341,12 @@ def _absorption_diagnostics(record) -> list[Diagnostic]:
             suggestion=("Dilute the specimen, use a narrower capillary, or "
                         "use a shorter wavelength. Call rietx.estimate_mu_r() "
                         "to see what each choice buys.")))
-    if flat and abs(record.equivalent_delta_biso) > FLAT_PLATE_BIAS_MIN:
-        # Not a fence — the opposite.  It says the correction is doing something
-        # to the displacement parameters that is worth the user knowing the size
-        # of, so µt is worth measuring rather than taken from a nominal
-        # thickness and a guessed packing.  "At least" because the projected
-        # bias understates what a weighted fit absorbs, by a factor that grows
-        # with the unabsorbed fraction quoted beside it (model/absorption.py).
-        residue = record.identifiable_fraction or 0.0
-        out.append(Diagnostic(
-            level="info", code="ABSORPTION_THICKNESS_MATTERS", where=where,
-            message=(f"µt = {record.mu_r:.3f} shifts every Biso by at least "
-                     f"{record.equivalent_delta_biso:+.3f} Å², and "
-                     f"{100 * residue:.0f} % of its angular signature is not "
-                     "reproducible by the scale and the displacement "
-                     "parameters."),
-            suggestion=("Measure the specimen thickness and packing density "
-                        "instead of assuming nominal values.")))
-    if record.method == "flat_plate_transmission" \
-            and record.intensity_fraction_of_optimal is not None \
-            and record.intensity_fraction_of_optimal < 0.7:
-        out.append(Diagnostic(
-            level="info", code="ABSORPTION_PLATE_THICKNESS", where=where,
-            message=(f"This transmission plate (µt = {record.mu_r:.3f}) "
-                     f"delivered "
-                     f"{100 * record.intensity_fraction_of_optimal:.0f} % of the "
-                     "counts it could have at µt = 1.")))
+    # A declared flat-plate thickness's size is in the record, never a code:
+    # AbsorptionCorrection.equivalent_delta_biso and
+    # intensity_fraction_of_optimal hold the two numbers the former
+    # ABSORPTION_THICKNESS_MATTERS (|ΔBiso| > 0.05 Å²) and
+    # ABSORPTION_PLATE_THICKNESS (< 0.7 of µt = 1's counts) fired on, and
+    # their thresholds were rietx's own (WP-2005, settled 2026-11-22).
     return out
 
 
@@ -11725,13 +11694,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # Soft-restraint summary (bond/angle/value deviations).  Rietveld-only, so
     # model.restraints is None outside it and this is naturally skipped.  A
-    # restraint fighting the data (|dev/σ| large) becomes a RESTRAINT_TENSION
-    # diagnostic — never hide a bad sub-fit.
+    # restraint fighting the data shows as a large deviation_over_sigma on its
+    # row; no threshold of rietx's own turns that into a code (WP-2005).
     restraints_report = summarise_restraints(model.restraints, values,
                                              model.restraint_weight_scale)
-    if restraints_report is not None:
-        diagnostics = diagnostics + _restraint_tension_diagnostics(
-            restraints_report, structure)
     if model.restraints is not None:
         # compile-time findings about the declared rows (WP-1814 C1)
         diagnostics = diagnostics + model.restraints.findings
@@ -11930,12 +11896,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         diagnostics = diagnostics + _low_angle_diagnostics(
             model, values, y_calc, stats, ticks, tick_support)
 
-    # The whole residual's half of the same question, for a P-spline whose
-    # air term was declined: the region above reads only below the first
-    # reflection, and auto_background's trigger reads the envelope (#636).
-    diagnostics = diagnostics + _air_scatter_undeclared_diagnostics(
-        model, values, y_calc, stats)
-
     # What a declared sharp peak did, once the fit has an answer about it
     # (WP-1103).  Built after ``ticks`` because "is this component sitting on a
     # reflection" is asked against the same predicted positions Layer 0 uses,
@@ -11998,6 +11958,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         phase_agreement=_phase_agreement(model, values, structure),
         texture=_phase_texture(model, values, structure),
         data_support=support,
+        air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
         absorption=absorption, identifiability=identifiability,
         instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
@@ -12025,16 +11986,21 @@ def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
                             cap: int) -> Diagnostic:
     """``LEBAIL_ALTERNATION_STOPPED``: why the passes stopped, and which was kept (WP-1323).
 
-    ``info`` when the alternation ended at a fixed point, ``warning`` when it
-    did not: a run that hit the cap with Rwp still falling is truncated rather
-    than finished, and one that wandered has a start-state-dependent answer.
+    One ``info`` record whatever the reason (WP-2005, settled 2026-11-22):
+    every stop reason rests on an Rwp change (:data:`LEBAIL_CONVERGED_REL`),
+    and the kept pass is the best one the alternation visited.  The message
+    names the reason and carries every pass's Rwp, the rejected pass's
+    beside the kept one's, so a caller who wants a gate on the rise (issue
+    #1830) writes it.  A run that hit the cap with Rwp still falling is
+    truncated rather than finished, and one that wandered has a
+    start-state-dependent answer; the reason says which.
     """
     table = ", ".join(f"{100 * r:.3f}" for r in rows)
     said = {"converged": "reached a fixed point",
             "non_monotone": "stopped at the first pass that did not lower Rwp",
             "cap": f"reached the cap of {cap} passes with Rwp still falling"}[reason]
     return Diagnostic(
-        level="info" if reason == "converged" else "warning",
+        level="info",
         code="LEBAIL_ALTERNATION_STOPPED", where=[],
         message=(f"The Le Bail alternation {said}. Pass {kept} of {len(rows)} "
                  f"was kept (Rwp % per pass: {table})."),
@@ -12339,17 +12305,6 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     ) for ip, labels in by_phase.items()]
 
 
-#: a species whose |f|² at k = 0 moves by more than this fraction when f′, f″
-#: are applied is reported as a neglected correction.  2 % is set by what it
-#: costs: the v0.3 QPA acceptance carries a several-wt-% bias whose sign and
-#: size the neglected corrections reproduce (WP-0504), and the phases driving
-#: it sit at 5-16 %.
-DISPERSION_NEGLECT_FRAC = 0.02
-#: above this the effect is large enough that the numbers should not be
-#: quoted without it, so the diagnostic escalates from info to warning
-DISPERSION_NEGLECT_SEVERE = 0.05
-
-
 def _symmetry_silence_diagnostics(structure: Structure,
                                   mode: str = "rietveld") -> list[Diagnostic]:
     """The two ways a structure's symmetry can be wrong without saying so.
@@ -12427,9 +12382,13 @@ def _dispersion_diagnostics(structure: Structure,
     needs saying out loud, and the two legitimate reasons for it (reproducing
     a pre-v1.0 number, or a wavelength inside an absorption-edge interval
     where the table is wrong in principle) both leave a fit whose intensities
-    are knowingly mis-scaled.  The size reported is the change in |f|² at k = 0,
+    are knowingly mis-scaled.  The size reported is the change in |f|² at sinθ/λ = 0,
     ((Z + f′)² + f″²)/Z², which is the fraction by which every reflection of
-    that species' contribution is mis-scaled.  A refinement is never blocked
+    that species' contribution is mis-scaled, for every element, largest
+    first.  One ``info`` record with no threshold (WP-2005, settled
+    2026-11-22): the 2 % and 5 % that once decided whether it fired and at
+    which level were rietx's own, and whether a given change matters is the
+    caller's to weigh against the number they quote.  A refinement is never blocked
     by a lookup failure here: an untabulated element or an on-edge wavelength
     is skipped, because enabling the block is what should raise, not
     describing it.
@@ -12462,17 +12421,15 @@ def _dispersion_diagnostics(structure: Structure,
             if z <= 0.0:
                 continue
             effects[sym] = abs(((z + fp) ** 2 + fpp ** 2) / z ** 2 - 1.0)
-    flagged = {s: v for s, v in effects.items() if v >= DISPERSION_NEGLECT_FRAC}
-    if not flagged:
+    if not effects:
         return []
-    worst = max(flagged.values())
-    named = ", ".join(f"{s} {v:.0%}" for s, v in
-                      sorted(flagged.items(), key=lambda kv: -kv[1]))
+    worst = max(effects.values())
+    named = ", ".join(f"{s} {v:.1%}" for s, v in
+                      sorted(effects.items(), key=lambda kv: -kv[1]))
     return [Diagnostic(
-        level="warning" if worst >= DISPERSION_NEGLECT_SEVERE else "info",
-        code="DISPERSION_NEGLECTED",
-        message=(f"Anomalous scattering is off, but at lambda = {lam:.5f} A it "
-                 f"changes the scattering power of {named}."),
+        level="info", code="DISPERSION_NEGLECTED", value=worst,
+        message=(f"Anomalous scattering is off. At lambda = {lam:.5f} A it "
+                 f"would change |f|^2 at sin(theta)/lambda = 0 by {named}."),
         suggestion="Restore it with Dispersion(). If the wavelength sits in "
                    "an absorption-edge interval, supply the measured pair "
                    "through Dispersion.overrides instead.",
@@ -12635,107 +12592,49 @@ def _species_fallback_diagnostics(structure: Structure,
     return out
 
 
-#: Below this refined fraction a declared λ/n harmonic is reported as **not
-#: detected** rather than measured.  Not a tuning and not a detection limit:
-#: the weight's own esd is the detection limit and the diagnostic quotes it.
-#: This is the band inside which the fitted value is indistinguishable from the
-#: zero its bound sits at, so calling it a measurement of the beam would be the
-#: confident wrong singleton the FitReport rules exist to prevent.  0.1 % is one
-#: tenth of :data:`~rietx.schemas.instrument.HARMONIC_WEIGHT_SEED`, i.e. the
-#: refinement travelled *away* from its seed toward zero and stayed there.
-HARMONIC_ABSENT_FRAC = 1e-3
-
-#: Above this refined fraction the number is reported as evidence about the
-#: **model**, not about the beam.  Reported values for real monochromators are a
-#: few per cent — the published Nd₂Ru₂O₇ pyrochlore refinement carried its λ/2
-#: entry at 1.2 % of the fundamental's scale — and a harmonic an order above
-#: that is a line being used as a general-purpose intensity sink for peaks the
-#: model puts nowhere: an unindexed impurity, a magnetic contribution, a
-#: background too stiff to follow. Placed an order of magnitude above the
-#: reported band rather than at its edge, so a genuinely strong harmonic is
-#: still reported as one.
-HARMONIC_IMPLAUSIBLE_FRAC = 0.15
-
-
 def _harmonic_diagnostics(model: CompiledModel, values: dict[str, float],
                           free_paths: set[str],
                           stderr: dict[str, float]) -> list[Diagnostic]:
-    """``HARMONIC_FRACTION``: what a declared λ/n line refined to, in per cent.
+    """``HARMONIC_HELD``: a declared λ/n line whose weight was never refined.
 
-    The number a user judges this correction by is the fraction of the
-    fundamental the harmonic carries, so that is what is reported — not the
-    internal weight, and never an Rwp comparison (which is not evidence for a
-    correction; see CLAUDE.md).  Three distinct statements, because a fitted
-    fraction can fail in three different ways and only one of them is a
-    measurement:
+    The value is then the caller's assumption dressed as a result, and is
+    reported so it cannot be quoted.  A *refined* weight is a parameter like
+    any other: its value and esd are in :attr:`RefinementResult.parameters`
+    (the fraction of the fundamental, since line 0's weight is locked at 1),
+    and a weight on its bound is ``BOUND_HIT``'s.  The fraction once also came
+    back as ``HARMONIC_FRACTION``/``HARMONIC_ABSENT``, at warning past 15 % and
+    as "absent" under 0.1 %; both thresholds were rietx's own and decided
+    whether a code fired, so the codes went and the number stayed in the
+    parameter (WP-2005, settled 2026-11-22 under the rulings of 2026-11-03 and
+    2026-11-16, "a field, and the caller decides").
 
-    * **held** — the weight never entered θ, so the value is the caller's
-      assumption dressed as a result.  Reported so it cannot be quoted.
-    * **absent** — refined to within :data:`HARMONIC_ABSENT_FRAC` of zero.  A
-      *positive* result about the beam, and the one this correction's negative
-      control turns on: a Ge monochromator cut on all-odd indices has an
-      extinct second order, and the fit should find nothing.
-    * **implausible** — past :data:`HARMONIC_IMPLAUSIBLE_FRAC`, or sitting on
-      the parameter's upper bound.  The line is absorbing something that is not
-      a harmonic.
-
-    This is the *post-fit, refined* counterpart of the **pre-fit, model-free**
+    This is the *post-fit* counterpart of the **pre-fit, model-free**
     contamination flags in :mod:`rietx.background.diagnostics`
-    (``ContaminationFlag``, ``kind="kbeta"``/``"tungsten_la"``), and the
-    difference is what each can be used for.  Those look for a weak peak at a
-    known ghost wavelength in the *raw* pattern, need no structure and no
-    refinement, and answer "is there something here that looks like a known
-    contaminant?".  This one needs a converged model and answers "how much of
-    the intensity did the model attribute to the harmonic once everything else
-    had its chance?".  Neither substitutes for the other: the pre-fit check
-    fires on a pattern nobody has modelled, and this one sees a contamination
-    whose peaks overlap the fundamental's too closely for a peak search to
-    separate.
+    (``ContaminationFlag``, ``kind="kbeta"``/``"tungsten_la"``): those look for
+    a weak peak at a known ghost wavelength in the raw pattern, and the refined
+    weight sees a contamination whose peaks overlap the fundamental's too
+    closely for a peak search to separate.
     """
     out: list[Diagnostic] = []
     for il, order in sorted(model.harmonic_orders.items()):
         path = f"instrument.source.lines.{il}.weight"
+        if path in free_paths:
+            continue
         frac = float(values.get(path, 0.0))
         # ``line_lambdas`` and not ``line_wavelengths``: the latter is the
         # compile-time tuple, and a derived harmonic's entry in it goes stale
-        # as soon as the fundamental refines.  Reporting a lambda/n the fit did
-        # not use is the shape this package's evidence rule exists to prevent.
+        # as soon as the fundamental refines.
         lam = model.line_lambdas(values)[il]
         esd = stderr.get(path)
-        pct = 100.0 * frac
-        where = [path]
         esd_txt = f" ± {100.0 * esd:.2f}" if esd is not None else ""
         head = (f"The lambda/{order} line ({lam:.5f} A) carries "
-                f"{pct:.2f}{esd_txt} % of the fundamental")
-        if path not in free_paths:
-            out.append(Diagnostic(
-                level="info", code="HARMONIC_HELD", where=where,
-                message=(f"{head}, but the weight was never refined, so this "
-                         f"is the declared value."),
-                suggestion=("Free instrument.source.lines.*.weight in a stage "
-                            "after the profile and the scale have settled.")))
-            continue
-        if frac < HARMONIC_ABSENT_FRAC:
-            out.append(Diagnostic(
-                level="info", code="HARMONIC_ABSENT", where=where,
-                message=(f"The declared lambda/{order} line refined to "
-                         f"{pct:.3f}{esd_txt} % of the fundamental."),
-                suggestion=("Drop the declaration to remove a parameter the "
-                            "data do not support.")))
-            continue
-        implausible = frac > HARMONIC_IMPLAUSIBLE_FRAC
+                f"{100.0 * frac:.2f}{esd_txt} % of the fundamental")
         out.append(Diagnostic(
-            level="warning" if implausible else "info",
-            code="HARMONIC_FRACTION", where=where,
-            message=(head + "." + (" That is far above the few per cent a "
-                                   "monochromator harmonic is reported at."
-                                   if implausible else "")),
-            suggestion=("Check the tick marks against the unfitted peaks "
-                        "before you believe it."
-                        if implausible else
-                        "Quote this as a property of this beam on this "
-                        "monochromator, and do not transfer it to another "
-                        "pattern.")))
+            level="info", code="HARMONIC_HELD", where=[path],
+            message=(f"{head}, but the weight was never refined, so this "
+                     f"is the declared value."),
+            suggestion=("Free instrument.source.lines.*.weight in a stage "
+                        "after the profile and the scale have settled.")))
     return out
 
 
@@ -12844,67 +12743,6 @@ def _declared_wavelengths(instrument: Instrument) -> list[float]:
             for p in getattr(instrument.source, "wavelength_parameters", ())]
 
 
-#: a soft restraint is flagged in tension when its computed value sits more
-#: than this many σ from the target — the data and the prior disagree, which
-#: must be visible rather than silently averaged into a slightly-worse Rwp
-RESTRAINT_TENSION_SIGMA = 3.0
-
-
-def _restraint_tension_diagnostics(report, structure: Structure) -> list[Diagnostic]:
-    """Flag restraints the data fights (|deviation/σ| beyond the threshold).
-
-    One finding per restraint, a plane included: its rows are one per atom
-    (each atom's distance to the plane, consecutive in the report, as many as
-    the plane has atoms), so a strained plane is one finding whose ``where``
-    is the atoms out of it past the threshold, worst first, rather than one
-    finding per atom each naming the whole plane.
-    """
-    out: list[Diagnostic] = []
-    rows = report.rows
-    k = 0
-    while k < len(rows):
-        row = rows[k]
-        if row.kind == "planarity":
-            plane = rows[k:k + len(row.atoms)]
-            k += len(plane)
-            found = _plane_tension(plane, structure)
-        else:
-            k += 1
-            found = (None if abs(row.deviation_over_sigma) <= RESTRAINT_TENSION_SIGMA
-                     else (_restraint_where(row, structure),
-                           f"The {row.kind} restraint deviates "
-                           f"{row.deviation_over_sigma:+.1f}σ from its target "
-                           f"({row.computed:.4g} vs {row.target:.4g})."))
-        if found is None:
-            continue
-        where, message = found
-        out.append(Diagnostic(
-            level="warning", code="RESTRAINT_TENSION", where=where, message=message,
-            suggestion="Loosen its sigma, correct the target, or raise sigma "
-                       "so the measured pattern overrides the prior.",
-        ))
-    return out
-
-
-def _plane_tension(plane: list, structure: Structure) -> tuple | None:
-    """``(where, message)`` for a planarity restraint's rows past the
-    threshold, worst first, or ``None`` where none is."""
-    out = sorted((r for r in plane
-                  if abs(r.deviation_over_sigma) > RESTRAINT_TENSION_SIGMA),
-                 key=lambda r: -abs(r.deviation_over_sigma))
-    if not out:
-        return None
-    phase = structure.phases[plane[0].phase_index]
-    lab = [a.label for a in phase.atoms]
-    shown = ", ".join(f"{lab[r.atoms[0]]} {r.deviation_over_sigma:+.1f}σ "
-                      f"({r.computed:+.4g} Å)" for r in out)
-    return (list(dict.fromkeys(f"{phase.name} {lab[r.atoms[0]]}" for r in out)),
-            f"The planarity restraint on "
-            f"{', '.join(lab[j] for j in plane[0].atoms)} has {len(out)} of "
-            f"{len(plane)} atoms more than {RESTRAINT_TENSION_SIGMA:g}σ from "
-            f"its plane: {shown}.")
-
-
 #: Rwp above which a fit is reported as a **model/data mismatch** rather than
 #: a converged refinement.  Not a quality bar — an honestly bad Rietveld fit
 #: lands at 0.2-0.5 — and its placement is fixed at both ends by measurement
@@ -12982,8 +12820,10 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     impurity-shortcut use, and it is a scale/intensity degeneracy by
     construction: two terms describing one peak, with nothing in Rwp to say
     which owns the counts.  It may be exactly right (a holder line genuinely
-    overlapping a reflection is the design case), which is why it is a warning
-    about interpretation and not a refusal.
+    overlapping a reflection is the design case), which is why it is an
+    ``info`` record about interpretation and not a refusal: a refiner modelling
+    a shoulder or a stacking-fault peak at a Bragg position quotes the fit
+    anyway (WP-2005, settled 2026-11-22).
 
     ``EXTRA_PEAK_NO_INTENSITY`` — the area refined onto its zero bound.  A peak
     reaches the pattern only through ``area x profile``, so at zero area
@@ -13060,7 +12900,7 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
             gap = float(np.min(np.abs(predicted_arr - centre)))
             if gap <= LAYER0_MATCH_TOL_DEG:
                 out.append(Diagnostic(
-                    level="warning", code="EXTRA_PEAK_ON_REFLECTION",
+                    level="info", code="EXTRA_PEAK_ON_REFLECTION",
                     message=(
                         f"Declared peak {name!r} sits {gap:.3f} deg from a "
                         "position this model already predicts."),
@@ -13262,25 +13102,6 @@ LOW_ANGLE_UNMODELLED_RATIO = 3.0
 #: as "no region" rather than as a level computed on three points.
 LOW_ANGLE_MIN_CHANNELS = 10
 
-#: fraction of the fit's own weighted residual sum of squares that a 1/(2θ)
-#: column would remove, at or above which ``AIR_SCATTER_UNDECLARED`` fires on a
-#: P-spline background that declares no air term (issue #636).  Measured on
-#: the issue's synthetic NAC capillary pattern (λ 0.4133 Å, 2θ 0.5-50°, 3°
-#: knots, a broad hump under an A/(2θ) rise): 0.127, 0.035 and 0.0063 at
-#: A = 600, 300 and 150, where declaring the term cuts χ² by 24 %, 11 % and
-#: 4.3 %; 0 at A = 50 and on five seeds without the rise, where declaring it
-#: cuts nothing and the column's best coefficient is negative, a direction
-#: the bounded term cannot take.  The same at a 0.001° step.  A = 150 is
-#: the case ``LOW_ANGLE_UNMODELLED`` is already silent on.
-AIR_SCATTER_UNDECLARED_FRACTION = 0.005
-
-#: the same removal in units of the fit's reduced χ², i.e. the score
-#: statistic, which is χ²(1)-distributed when the column explains nothing.  25
-#: is 5σ, so a short pattern whose 1/N noise floor sits near the fraction
-#: above cannot fire on noise alone.
-AIR_SCATTER_UNDECLARED_SCORE = 25.0
-
-
 def _first_reflection_fwhm(model: CompiledModel, values: dict[str, float],
                            ticks: dict[str, list[float]],
                            support: dict[str, list[float]] | None = None
@@ -13440,63 +13261,57 @@ def _low_angle_diagnostics(model: CompiledModel, values: dict[str, float],
     )]
 
 
-def _air_scatter_undeclared_diagnostics(model: CompiledModel,
-                                        values: dict[str, float],
-                                        y_calc, stats) -> list[Diagnostic]:
-    """``AIR_SCATTER_UNDECLARED``: a P-spline background with no air term,
-    on a fit whose residual a 1/(2θ) column would cut materially (#636).
+def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
+                            y_calc, stats) -> float | None:
+    """The fraction of χ² a 1/(2θ) column would remove, for a P-spline with none (#636).
+
+    Written as :attr:`RefinementResult.air_scatter_chi2_share`; it was the
+    value of ``AIR_SCATTER_UNDECLARED`` until WP-2005 removed that code (its
+    two thresholds were rietx's own, and it fired on 20 of 20 clean patterns,
+    #1215), and it is kept as a number because a withheld verdict leaves its
+    statistic (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
 
     ``auto_background`` declares the term only on
-    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test
-    on the rolling low-quantile envelope over the whole range, and since
-    WP-1454 a declined term is absent.  That envelope is blind on exactly the
-    pattern the term is for: on a peak-dense synchrotron capillary scan its
-    3° windows miss a rise confined to the first few degrees and read far
-    above the true background where the lines crowd, so the gain is set by the
-    hump and the line density rather than by the rise (#636's synthetic
-    pattern: 0.0035 with the rise, 0.047 without it).
-    ``LOW_ANGLE_UNMODELLED`` reads the fit's residual instead, but only below
-    the first reflection, so a rise that runs on under the first lines is
-    outside its region.
+    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on
+    the rolling low-quantile envelope over the whole range, and a declined
+    term is absent (WP-1454).  That envelope is blind on exactly the pattern
+    the term is for: on a peak-dense synchrotron capillary scan its 3°
+    windows miss a rise confined to the first few degrees and read far above
+    the true background where the lines crowd (#636's synthetic pattern:
+    0.0035 with the rise, 0.047 without it).  ``LOW_ANGLE_UNMODELLED`` reads
+    the fit's residual instead, but only below the first reflection.
 
-    This reads the fit's whole residual.  It is the one-column score test:
-    with r the weighted residual, penalty rows appended, and a the weighted
-    1/(2θ) row ``compile_model`` would build, projected off the background
-    block the fit already has, the column removes (a⊥·r)²/(a⊥·a⊥) of χ² at
-    coefficient t = a⊥·r/(a⊥·a⊥).  At the solution r is orthogonal to the
-    background block, so this is what one Gauss-Newton step on the extended
-    model buys with the Bragg model held, and projecting off the background
-    block alone, rather than every free column, makes it a lower bound on
-    that step.  It is not a bound on what a fresh run of a staged plan with
-    the term declared reaches, which is path-dependent: on round-robin
-    sample 2 (``tests/data/qarr/cpd-2.prn``), where the trigger declares the
-    term, taking it away again reads 0.028 here, while the declared refit's
-    χ² moves 1.5 % with nothing but the term's seed and sits 0.75 % under
-    the undeclared one.  **One-sided**:
-    the term is bounded at zero, so a negative t is a direction the declared
-    term cannot take, and it does not fire.  That is what separates the arms
-    on #636's pattern, where every no-rise seed has t < 0.  Where the spline
-    can already draw 1/(2θ) (fine knots), a⊥ is small and so is the score,
-    which is the flat direction WP-1454 and WP-1460 describe.
+    This reads the fit's whole residual, as a one-column score test.  With r
+    the weighted residual, penalty rows appended, and a the weighted 1/(2θ)
+    row ``compile_model`` would build, projected off the background block the
+    fit already has, the column removes (a⊥·r)²/(a⊥·a⊥) of χ² at coefficient
+    t = a⊥·r/(a⊥·a⊥).  At the solution r is orthogonal to the background
+    block, so this is what one Gauss-Newton step on the extended model buys
+    with the Bragg model held; projecting off the background block alone,
+    rather than every free column, makes it a lower bound on that step.  It is
+    not a bound on what a fresh run of a staged plan with the term declared
+    reaches, which is path-dependent.  **One-sided**: the term is bounded at
+    zero, so a negative t is a direction the declared term cannot take, and
+    the share is ``0.0`` there (measured, nothing to remove).  Where the
+    spline can already draw 1/(2θ) (fine knots), a⊥ is small and so is the
+    share.
 
-    Fires when the removal is at least :data:`AIR_SCATTER_UNDECLARED_FRACTION`
-    of χ² **and** at least :data:`AIR_SCATTER_UNDECLARED_SCORE` reduced-χ²
-    units.  Silent on any background without penalty rows: only a P-spline
-    carries the term, and a λ = 0 spline has no rows to tell it from a
-    Chebyshev by.
+    ``None`` where the question has no answer: a time-of-flight bank (its
+    P-spline air row is refused at compile, being a statement about an
+    angle), a background without penalty rows (only a P-spline carries the
+    term, and a λ = 0 spline has no rows to tell it from a Chebyshev by), a
+    background that already declares the term, or a fit with no residual.
     """
-    # a bank has no 1/(2θ) column to test: its P-spline air row is refused
-    # at compile (``compile_tof_model``), being a statement about an angle
     if _is_tof(model) or model.bkg_penalty is None or any(
             p.endswith("background.air") for p in model.bkg_paths):
-        return []
+        return None
     w = 1.0 / model.sigma
     r = (model.y_obs - np.asarray(y_calc)) * w
     pen = model.penalty_residual(values)
     pen = np.zeros(0) if pen is None else np.asarray(pen, dtype=np.float64)
     total = float(r @ r)
     if not (total > 0.0 and stats.chi2 > 0.0):
-        return []
+        return None
     r_aug = np.concatenate([r, -pen])
     block = np.vstack([(model.bkg_design * w).T, model.bkg_penalty])
     air = np.concatenate([w / np.maximum(model.tt, 1e-3),
@@ -13505,27 +13320,11 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     perp = air - block @ beta
     norm = float(perp @ perp)
     lean = float(perp @ r_aug)
-    if not (norm > 0.0 and lean > 0.0):
-        return []
-    removed = lean * lean / norm
-    fraction = removed / total
-    if (fraction < AIR_SCATTER_UNDECLARED_FRACTION
-            or removed / stats.chi2 < AIR_SCATTER_UNDECLARED_SCORE):
-        return []
-    return [Diagnostic(
-        level="warning", code="AIR_SCATTER_UNDECLARED",
-        message=(
-            "The P-spline background declares no 1/(2θ) air-scatter term. "
-            "Re-fitting the background with one, the Bragg model held, "
-            f"would remove at least {fraction:.1%} of this fit's χ² "
-            f"({removed / stats.chi2:.0f}× its reduced χ², from a score test "
-            "on the fit's own residual)."),
-        suggestion=(
-            "Declare the term with instrument.background.air_scatter = "
-            "Parameter(value=1e-3, min=0.0) and refit. If the rise is not "
-            "air scatter, raise the pattern's lower limit instead."),
-        value=fraction,
-    )]
+    if not norm > 0.0:
+        return None
+    if not lean > 0.0:
+        return 0.0
+    return float(lean * lean / norm / total)
 
 
 def _pawley_phase_indices(model, structure=None) -> set[int]:
@@ -14993,15 +14792,6 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
                             "minimum, or restrain or hold the torsion; a floor "
                             "on a torsion's own two ends pushes it towards anti")))
     return out
-
-
-def _restraint_where(row, structure: Structure) -> list[str]:
-    if row.path is not None:
-        return [row.path]
-    if row.phase_index is None or row.atoms is None:
-        return []
-    phase = structure.phases[row.phase_index]
-    return [f"{phase.name} {phase.atoms[j].label}" for j in row.atoms]
 
 
 def _pawley_label(pb, model: CompiledModel, structure: Structure, col: int) -> str:

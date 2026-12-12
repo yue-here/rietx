@@ -4,7 +4,7 @@ A rigid body imposes a geometry, and a wrong one still refines to a converged
 fit with sensible esds.  Measured on a synthetic pattern of a small organic
 molecule: the right body fitted at GOF 1.01, the same body with one C–C bond 0.3 Å too long at GOF 2.33
 (Δχ² ≈ 1.7×10⁴ at equal parameter count), and nothing named the body —
-``RESTRAINT_TENSION`` cannot fire for a body, which has no restraint rows.
+a body has no restraint rows, so no ``deviation_over_sigma`` speaks for it.
 
 **The check.**  Per body, two short refinements from the fitted state, each an
 internal trial (``telemetry=False``, no history):

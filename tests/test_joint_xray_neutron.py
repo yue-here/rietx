@@ -607,8 +607,7 @@ def test_the_dispersion_diagnostic_fires_on_the_xray_histogram_alone():
     test used to pin: `joint.py` never called `_dispersion_diagnostics`, so a
     joint fit raised it at no count while a single-pattern `Refinement` on
     the same structure and instrument raised it once (corundum's Al at this
-    wavelength carries ~3.3 % of its scattering power in f′, past
-    `DISPERSION_NEGLECT_FRAC`).  WP-1344 placed it: the code asks one
+    wavelength carries ~3.3 % of its scattering power in f′).  WP-1344 placed it: the code asks one
     pattern's source, so it is that pattern's (`joint.DIAGNOSTIC_SCOPES`),
     the neutron pattern abstains, and the top-level list stays clear of it.
     `tests/test_multi_diagnostics.py` carries the siblings and the meta-test.
