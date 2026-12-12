@@ -1,8 +1,9 @@
 # WP-1313 — the GUI dist belongs to main
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-12 — landed inert in PR #2195; waits on the maintainer's
+§ By hand, then the interim's removal
 Track: The repo's own process
-Depends on: — (the branch-protection toggles are the maintainer's to flip by hand)
+Depends on: — (the token, environment and switch are the maintainer's to set, § By hand; no branch-protection change)
 Priority: P4 2026-09-23 — CI bookkeeping; a merge conflict on bundler output is the whole cost
 
 ## Goal
@@ -55,65 +56,53 @@ app) allowed to push, which interacts with the protection rules only the
 maintainer can edit. The WP's deliverable therefore includes a short written
 instruction for the by-hand half, not an automation of it.
 
-### Inherited
+### Findings, checked against the tree on 2026-12-12
 
-**From WP-1986 (2026-10-19).** The GUI screenshots and their script moved: they are now
-`docs/docs/screenshots/*.png` and `docs/docs/make_screenshots.py`, with `.gitignore`'s
-negation following them. The churn noted below (sixteen of eighteen files move on any
-regeneration) moved with them.
+The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
+1462 and 1986). Each claim below was checked against `origin/main` at 5be8fbe31.
 
-**From [1506](1506-a-planning-doc-pr-runs-what-reads-it.md) (2026-09-27).**
-Measured over the PRs merged 2026-08-27 to 2026-09-27: 91 changes to files
-under `src/rietx/gui/static/` (32 to `build-info.json`, 27 to
-`assets/app.js`). A replay of every two-parent merge since 2026-08-15 found
-3 conflicted on the dist. WP-1506 moves the required checks to `lint` and a
-`ci-ok` summary job, which is a branch-protection change by hand. This WP's
-write path to main is another. Both are the maintainer's, and both are
-cheapest done in one sitting. Later the same day `ci-ok` landed on PR #504,
-and 1506 § By hand: branch protection holds the exact `gh api` call.
-
-**From WP-1438 (2026-09-17).** The dist went stale twice in one session and
-the gate caught it both times, which is a cost this WP has not counted.
-`build-info.json`'s `source_hash` covers **all 74 source files under
-`gui/src`, tests included** — so editing a `.test.ts` and not rebuilding
-fails `test_gui_dist.py`, although no shipped byte moved. Whatever this WP
-puts on main has to decide whether a test-only edit is a reason to rebuild
-and commit a bundle; if the post-merge rebuild is unconditional it will
-produce commits that change nothing a user installs.
-
-Second, smaller: the screenshots in `docs/manual/using/screenshots/` are not
-reproducible byte for byte — the console pane in frame shows wall-clock
-times, so regenerating moves sixteen of the eighteen files whatever changed.
-Anything that regenerates committed artefacts on main inherits that churn.
-
-**From WP-1461 (2026-09-25, landed the same day).** The GUI build now
-writes a second committed output. `gui/package.json` pins uPlot exactly, and
-`npm run build` starts with `gui/scripts/vendor.py`, which copies its files
-into `src/rietx/viz/static/`. `test_gui_dist.py` holds the vendored banner's
-version equal to the pin. `.github/dependabot.yml` opens a pull request for
-each uPlot release, and the stale-dist check turning it red is what makes
-someone rebuild. Two consequences for this WP. The digest now covers
-`src/rietx/viz/static/` whole, so an edit to the chart module
-`rxplot.mjs` there stales the dist exactly as a `gui/src` edit does, and
-`gui.yml` diffs that directory after a fresh build. If this WP makes the dist
-check advisory and rebuilds on main, the rebuild must take the vendored
-directory too, and the version test must not stay red on a pull request
-nobody is asked to rebuild. WP-1462 adds three.js to the same allow list,
-bundled only.
-
-**From WP-1462 (2026-09-25).** It does not, after all. The structure viewer
-draws with its own WebGL2 renderer, compiled into `app.js` with no
-dependency, so the allow list stays as WP-1461 left it. three.js joins it only
-if WP-1462's GPU gate sends its D1 to the fallback.
-
-**From WP-1462 (2026-09-26, closed).** The gate passed, as partial, on the
-software drivers of GitHub's Windows and Linux runners. D1 stands, and three.js
-joins no allow list.
+- **Branch protection requires `lint` and `ci-ok` only** (read with
+  `gh api repos/yue-here/rietx/branches/main/protection`), with
+  `enforce_admins` off and no pull-request or push restriction. So `gui.yml`'s
+  `build, diff, test` was never a required check. What blocks a pull request
+  with a stale dist is `tests/test_gui_dist.py` in the fast suite, which
+  `ci-ok` summarises. Making the PR side advisory therefore means that test,
+  not only `gui.yml`.
+- **A direct push to main must carry the required statuses, unless the pusher
+  is an admin.** GitHub's "About protected branches" says admins are exempt by
+  default, and `enforce_admins` is off here. `GITHUB_TOKEN` is not an admin,
+  so the default workflow token is refused (GH006). No branch-protection
+  setting lets an app or a deploy key skip a required check under classic
+  protection; a ruleset's bypass list could. Hence the write path below needs
+  a secret, and no protection change.
+- **A push made with `GITHUB_TOKEN` starts no workflow; one made with a
+  personal access token or an app token does** (GitHub, "Triggering a
+  workflow"). So the bot's push runs `ci.yml` on main, which cancels the
+  merge commit's run in flight, and runs `gui.yml` once more. That run finds
+  nothing to commit and stops, so it cannot loop.
+- **The digest covers every file under `gui/src`, tests included, and the
+  whole of `src/rietx/viz/static`** (`gui/scripts/build_info.py`, asserted by
+  `test_the_sources_the_digest_covers_are_the_ones_that_matter`). A test-only
+  edit therefore makes main commit a new `build-info.json` and nothing else.
+  That commit is kept: one six-line file, and narrowing the digest would undo
+  WP-1425's reason for covering tests.
+- **The build writes two committed outputs**: the dist under
+  `src/rietx/gui/static` and the vendored uPlot and svgcanvas copies under
+  `src/rietx/viz/static` (`gui/scripts/vendor.py`, WP-1461). The rebuild
+  commits both. `rxplot.mjs` in the second directory is source, so a branch
+  still commits its own edits there. `test_the_vendored_chart_library_is_the_pinned_release`
+  goes advisory with the digest test, since a dependabot pin bump now leaves
+  the copies to main.
+- **A release cannot ship a stale dist.** `docs/RELEASING.md` step 4 requires
+  the nightly green on the tagged commit, and the nightly runs
+  `test_gui_dist.py`, where a stale dist fails.
+- **Dropped as stale**: the screenshot churn (the rebuild regenerates no
+  screenshot) and the three.js allow-list question (WP-1462 closed it).
 
 ## Non-goals
 
 - **Not the `.gitattributes` interim** — merged (issue #163); it stays until
-  this lands and is removed by this WP when it does.
+  the switch is on and is removed by this WP then.
 - **Not touching how the wheel is built** — `docs/RELEASING.md`'s rule
   stands: the workflow builds from the tag; nothing here changes a release
   artefact.
@@ -123,20 +112,56 @@ joins no allow list.
 
 ## Tasks
 
-- [ ] The post-merge workflow: rebuild, diff, commit-if-changed on main;
+- [x] The post-merge workflow: rebuild, diff, commit-if-changed on main;
       idempotent, and a no-op commit is never created.
-- [ ] The PR check turns advisory: still builds, still reports "bundle
+- [x] The PR check turns advisory: still builds, still reports "bundle
       would change: yes/no", never blocks; the useful signal survives.
-- [ ] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
-      Commands block's rebuild line updated to say whose obligation
-      freshness now is.
-- [ ] The by-hand instruction: exactly which branch-protection settings the
+- [x] `gui/CLAUDE.md` and the Commands block's rebuild line updated to say
+      whose obligation freshness now is.
+- [ ] Remove the interim `.gitattributes` entry once the maintainer has
+      turned the switch on (§ By hand, step 3). Until then branches still
+      commit bundles, and the entry is what stops two builds splicing.
+- [x] The by-hand instruction: exactly which branch-protection settings the
       maintainer must change, written next to the workflow file; land the
       workflow disabled-or-inert until that is done.
-- [ ] Tests where they can exist (workflow lint/dry-run; the check's
+- [x] Tests where they can exist (workflow lint/dry-run; the check's
       advisory output asserted in CI config review) + a full local
       `npm --prefix gui ci && npm --prefix gui run build` proving the
       committed dist reproduces.
+
+## By hand
+
+The workflow landed inert. The repository variable `GUI_DIST_PUBLISH` is the
+switch, and `.github/workflows/gui.yml`'s header is the authority for the
+steps. They are copied here so the maintainer can act from this file.
+
+1. Create a fine-grained personal access token as the repository's admin
+   (github.com/settings/personal-access-tokens/new): resource owner
+   yue-here, repository access "Only select repositories" set to rietx,
+   repository permission Contents: Read and write, the longest expiry offered.
+   Main requires `lint` and `ci-ok`. A commit pushed straight to main carries
+   neither, and only an admin may push past them (`enforce_admins` is off).
+   No branch-protection setting changes.
+2. Create the environment and give it the token, so that only a job running
+   on a protected branch (today, main alone) can read it:
+   ```sh
+   gh api -X PUT repos/yue-here/rietx/environments/gui-dist \
+     --input - <<< '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}'
+   gh secret set GUI_DIST_TOKEN --env gui-dist --repo yue-here/rietx   # prompts for the token
+   ```
+3. Turn the switch on and run the workflow once:
+   ```sh
+   gh variable set GUI_DIST_PUBLISH --body on --repo yue-here/rietx
+   gh workflow run gui.yml --ref main --repo yue-here/rietx
+   ```
+   The `publish` job then reports that main's dist is current, or pushes one
+   commit, "Rebuild the GUI dist from main". If its push is refused with
+   GH006, the fine-grained token did not carry the admin's bypass. Replace it
+   with a classic token with the `repo` scope, by step 2's second command.
+
+To turn it off, `gh variable delete GUI_DIST_PUBLISH --repo yue-here/rietx`.
+A branch then rebuilds the dist itself again, and the checks fail on a stale
+one.
 
 ## Acceptance
 
@@ -160,6 +185,84 @@ The shipping PR carries `Closes #159`.
 - `docs/RELEASING.md` — why the wheel path is untouched.
 
 ## Handover log
+
+- **2026-12-12** — Main can now own the GUI dist, behind one switch the
+  maintainer turns on. Once the repository variable `GUI_DIST_PUBLISH` is on,
+  `gui.yml` rebuilds main after each merge touching the GUI and commits any
+  difference, and a branch carries GUI sources without the bundle. Nothing
+  changes for any pull request until then, because the switch moves the
+  pull-request checks and the rebuild together. Turning it on needs a token,
+  an environment and the variable (§ By hand), and no branch-protection
+  change: main requires only `lint` and `ci-ok`, and an admin's push is exempt
+  from both. PR #2195. (Ghostshift runner, team shift MacBook-Air-9db21f.)
+
+  *Done.* `gui.yml`: the `publish` job (main only, after `build`, skipped on
+  its own commit, three tries if main moves) and the `build` job's report
+  "Bundle would change: yes/no", failing only while the switch is off; `build`
+  also runs `tests/test_gui_dist.py` on the branch's own fresh build. `ci.yml`
+  sets `RIETX_STALE_DIST=skip` once the switch is on, and then
+  `test_gui_dist.py` skips its three freshness tests and four content tests
+  on a stale dist (the content tests would otherwise read main's older build
+  against the branch's expectations). Unset, a stale dist fails, so the
+  nightly, which gates a release, fails on a stale main. Rulebooks:
+  `gui/CLAUDE.md`, root `CLAUDE.md`'s Commands line, `CONTRIBUTING.md`, the
+  pr-review skill, `dependabot.yml`. The `.gitattributes` `-merge` interim
+  stays until the switch is on (open task).
+
+  *Measured* ([dev] venv, macOS arm64, node v24.22.1).
+  `npm --prefix gui ci && npm --prefix gui run build` on this tree reproduces
+  the committed dist and vendored copies byte for byte. `test_gui_dist.py`:
+  fresh 17 passed; stale under the default 2 failed, 15 passed; stale under
+  `skip` 11 passed, 6 skipped. vitest 1185 passed. Fast selection: 17 827 passed, 536 skipped, 31 xfailed in 9 min 21 s; it
+  ran while the review's fixes landed, so `test_gui_dist.py` was rerun on the
+  final tree (the counts above). The added test costs milliseconds, so no
+  junit timing was taken.
+  CI lint steps (ruff, format, skill caps and surface, audit delta, code
+  references, rulebook limits, Vale 0 errors) clean. +1 test
+  (`test_a_stale_dist_fails_unless_it_is_mains_to_rebuild`).
+
+  *Review.* `/code-review high --fix` found four; three landed (`publish`
+  waits for `build`; `publish` skips the run its own commit starts, so a
+  build that stopped reproducing its bytes cannot commit in a loop; the
+  content tests skip on main's stale build under `skip`). The fourth, keep the
+  `-merge` interim, landed by the blind check below.
+
+  *Settled by Claude* (checked blind by the `decision-check` agent, which
+  agreed on all but call 5, where its reason decided):
+  1. Write path: a fine-grained admin token in a `gui-dist` environment
+     limited to protected branches, under GitHub's admin exemption and
+     python-semantic-release's documented practice. Alternatives: a GitHub App
+     with a ruleset bypass (needs a protection migration), a classic `repo`
+     token (kept as the written fallback if the fine-grained one is refused),
+     a bot pull request (a human merge per GUI merge).
+  2. One variable activates both halves, so the pull-request checks never
+     relax while main does not rebuild. Alternative: relax at merge.
+  3. The bot commit runs CI (no `[skip ci]`), so main's merged bundle is
+     tested the same hour. It cancels the merge commit's in-flight `ci.yml`
+     run. Alternative: `[skip ci]`, tested next morning.
+  4. A test-only `gui/src` edit makes main commit a new `build-info.json`;
+     kept, since WP-1425 covers tests on purpose and the commit is six lines.
+  5. The `-merge` interim stays until the switch is on. I had removed it;
+     the checker's fact decided: while the switch is off branches still
+     commit bundles, and a spliced `app.js` beside a matching hash passes
+     every freshness check, so a release cut in that window could ship one.
+  6. `RIETX_STALE_DIST` defaults to `fail` (a guard fails loud by default).
+  7. `gui.yml`'s advisory job runs the dist tests on the branch's build
+     (+1-2 min, GUI pull requests only), keeping the pre-merge structural
+     checks.
+  The checker also judged the freshness tests' skip within issue #159's
+  ruling: it is the same digest comparison as `gui.yml`'s, and it is the
+  check that actually blocks a pull request.
+
+  *Gotchas.* The auto-mode classifier refused `uvx actionlint` twice
+  ("Undermining Oversight"), so the workflows were checked by
+  `yaml.safe_load` only. That the fine-grained token carries the admin's
+  exemption is not measured; step 3's first run measures it, with the
+  classic-token fallback written.
+
+  *Next.* The maintainer: § By hand, steps 1-3. Then one session: remove the
+  `.gitattributes` interim, tick the last task, and close the WP with
+  `Closes #159`. Until then this PR does not close #159.
 
 - **2026-11-17** — Settled by Claude 2026-11-17 under this WP's own Depends line: the WP is
   runnable now. Only the branch-protection toggles are Yue's, and they come last, after the

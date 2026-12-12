@@ -6,9 +6,10 @@
 # would notice a new release: a Python dependency moves when pip resolves it,
 # while a vendored copy stays frozen until someone moves the pin.
 #
-# A bump's pull request stays red until someone runs the build, because the
-# lockfile is in the dist's digest (tests/test_gui_dist.py). Running it also
-# refreshes the vendored copy, so the pin and the copy land together.
+# The lockfile is in the dist's digest (tests/test_gui_dist.py). While
+# gui.yml's switch is off, a bump's pull request stays red until someone runs
+# the build, which refreshes the vendored copy, so the pin and the copy land
+# together. With it on, main's rebuild after the merge refreshes the copy.
 version: 2
 updates:
   - package-ecosystem: npm

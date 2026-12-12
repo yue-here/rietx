@@ -13,6 +13,7 @@ names hard dependencies, and *soft* marks a preferred order.
 
 | WP | Title | Since | Priority | Section |
 |---|---|---|---|---|
+| [1313](1313-dist-belongs-to-main.md) | The GUI dist belongs to main | 2026-12-12 | P4 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [1317](1317-series-scrubber.md) | Scrub the series along its own trace | 2026-11-04 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [1327](1327-magnetic-structure.md) | A magnetic structure: state it, refine it, report what the powder cannot see | 2026-12-07 | P2 | [magnetic](#magnetic) |
 | [1335](1335-the-report-costs-more-than-the-fit.md) | The report costs more than the fit | 2026-11-02 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
@@ -918,7 +919,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [1313](1313-dist-belongs-to-main.md) | The GUI dist belongs to main | ⬜ | P4 | — |
+| [1313](1313-dist-belongs-to-main.md) | The GUI dist belongs to main | 🔄 2026-12-12 | P4 | — |
 | [1330](1330-skill-references-by-shape.md) | The skill grows by reference: one file per task shape, and the row an agent can write | ✅ 2026-09-02 | — | [1304](1304-protocol-as-skill.md), [1308](1308-skill-documents-its-doors.md) |
 | [1331](1331-landing-page-in-repo.md) | The landing page enters the repository, and the data comes redacted | ✅ 2026-09-03 | — | — ([1003](1003-api-freeze-pypi.md) soft) |
 | [1338](1338-the-skills-own-gates.md) | The skill's own gates: the references, the private corpus, the cap race | ✅ 2026-09-28 | — | — |
