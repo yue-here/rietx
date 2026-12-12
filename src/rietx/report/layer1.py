@@ -41,6 +41,7 @@ import numpy as np
 
 from ..model.forward import CompiledModel, DerivativeBases
 from ..optimize import lapack
+from ..schemas.pattern import is_tof_model
 from .schemas import (
     CONTENTS_MAX_TEMPLATE_R2,
     CONTENTS_MIN_INTENSITY_SHARE,
@@ -280,7 +281,18 @@ def attribute_regions(model: CompiledModel, values: dict[str, float],
     (``report._reading_models``).  ``axial_bases`` is the bases of a twin at the
     nominal aperture, which the report hands in when the model's apertures are
     both zero (:func:`nominal_axial_columns`).
+
+    **Empty on a model whose grid is not an angle**, checked here at the entry
+    point rather than deeper in: every template below is a function of
+    θ = radians(2θ/2), and ``np.radians`` of a flight time in the tens of
+    thousands does not fail — it returns a plausible angle and attributes the
+    misfit against shapes that describe nothing.  ``build_report`` already
+    returns before reaching this on such a result and says so in the summary;
+    this is the module's own boundary, so calling it directly cannot produce
+    the silent nonsense either.
     """
+    if is_tof_model(model):
+        return []
     y_calc = model.evaluate(values)
     delta = model.y_obs - y_calc
     sqrt_w = 1.0 / model.sigma
@@ -445,7 +457,13 @@ def contents_signature(trends: list[TrendAnalysis],
 #: parameter was.  WP-1003 settled the split 1073 left open: the shape stays
 #: here, and layer 2's action map carries no entry for it, so the trend is
 #: reported with no suggestion rather than naming a force-fixed parameter.
+#:
+#: ``unstated`` (WP-2015) offers all five: with no geometry stated every cause
+#: is possible, so each shape is reported as the shape it is, and layer 2
+#: maps only the two that exist on every instrument (the zero and the cell).
 POSITION_TEMPLATES: dict[str, tuple[str, ...]] = {
+    "unstated": ("constant", "cos_theta", "sin_2theta", "cos_2theta",
+                 "tan_theta"),
     "bragg_brentano": ("constant", "cos_theta", "sin_2theta", "tan_theta"),
     "debye_scherrer": ("constant", "sin_2theta", "cos_2theta", "tan_theta"),
     "flat_plate_transmission": ("constant", "cos_theta", "sin_2theta",

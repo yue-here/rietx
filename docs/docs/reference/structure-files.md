@@ -63,6 +63,12 @@ A reader repairs a stranger's file only where it can say that it did, and each r
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
 
+Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
+A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
+A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only is renamed too, in every loop that names it: `O1.a` becomes `O1_a`, and `3` on an iron site becomes `Fe3`.
+The same report names each rename.
+Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
 Past `rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` the symbol and the angle contradict each other, and one of the two is wrong.
@@ -214,9 +220,14 @@ The magnetic dictionary defines none of them under any name or alias, and readin
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
 
-A structure stated in a supercell of its parent is refused by name.
-This is the generic commensurate k ≠ 0 record.
-The asymmetric unit of the magnetic group in that cell splits one nuclear orbit into several sites with different moments, and the model stores one moment per nuclear site.
+A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
+The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:
+
+- a commensurate k ≠ 0 structure in its magnetic supercell, the generic MAGNDATA record. Whether k repeats in that cell is computed exactly: k in the child cell's basis, Pᵀk, is integral or it is not, with no tolerance. Integral, k is commensurate with that cell, and a k written as decimals (`[0.5 0.5 0.5]`) is quoted as written and never called incommensurate. Not integral with k written as rationals (`[0 0 1/3]` with `a,b,2c`), the file contradicts itself, and the refusal names k, the transform and Pᵀk. Not integral with k written as decimals (`0.3333` with `3c` may round a k that repeats), the refusal says the file states this k with that supercell, so it is treated as commensurate with that cell;
+- a k = 0 nuclear superstructure: the child transform enlarges the cell and k is 0, so the enlargement is the nuclear structure's own. A child cell smaller than the parent's, such as the primitive cell of a centred parent, is named as that, whatever k the file states;
+- a k written as decimals with no supercell stated, which is not judged commensurate or incommensurate. What it needs is a modulated-moment (superspace) model, which this version does not have (#678), or the file restated in its supercell;
+- a rational k ≠ 0 with no child transform enlarging the cell, where the transform is what is missing.
+
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
 The parent k is read for this test alone, and is not stored or written back.

@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-07 — the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069); the GUI channel remains
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
@@ -56,14 +56,17 @@ Tier: none. The warning reports a fact about the call.
 
 ## Tasks
 
-- [ ] Read each internal caller above; route those that may match nothing through the table.
-- [ ] Warn on a caller's pattern that matches nothing, in the five verbs, through the
+- [x] Read each internal caller above; route those that may match nothing through the table.
+- [x] Warn on a caller's pattern that matches nothing, in the five verbs, through the
   existing `_set_vary_findings` channel; keep "matched, changed nothing" silent.
 - [ ] The GUI callers report the same fact in the GUI's message channel.
-- [ ] Count warnings the change adds to the fast suite before and after; each new one is either
+- [x] Count warnings the change adds to the fast suite before and after; each new one is either
   a real typo in a test (fix the test) or a caller to route.
-- [ ] Tests: each verb warns on an empty match, stays silent on a repeat and on a plan.
-- [ ] Skill: a trap row only if the skill describes these verbs as silent; else none.
+- [x] Tests: each verb warns on an empty match, stays silent on a repeat and on a plan.
+- [x] Skill: a trap row only if the skill describes these verbs as silent; else none.
+- [x] The same warning on the two other surfaces that take a caller's fnmatch patterns:
+  `Refinement.suggest(include=, exclude=)` and `refine_sequential(carry=)` (found by
+  the 2026-11-28 review; Rule 5's change-everywhere clause).
 
 ## Acceptance
 
@@ -81,6 +84,128 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-07** — `Refinement.suggest` and a series' `carry` now warn on a pattern that
+  matches no parameter, as the five glob verbs have since #1885. Before, a misspelt
+  `include` scored nothing, a misspelt `exclude` let its candidates through, and a misspelt
+  `carry` glob restarted the parameter from the starting model on every pattern, each with no
+  word. A single string passed as `exclude` or `carry` is now one pattern; before, it was
+  split into characters, and the `*` among them matched everything. What is left is the
+  GUI channel. PR #2069.
+  - *Done.* `_empty_match_findings` gained `literals=True` for these two surfaces, since
+    neither raised on an unknown literal; a literal there takes the nearest-path hint the
+    raising verbs give (`_path_hint`). `suggest` judges both lists against its
+    `parameters()` rows before any work. A series judges `carry` once, at the top of `fit`,
+    against both numberings (declared, as `_carry_into` matches, and twin-merged, as the
+    hook runs), and leaves `vars.` patterns to the hook, as `_check_declaration` does. The
+    pointer names `Refinement(structure, instrument).parameters()`, a call a series caller
+    can make. Manual: one sentence in `reference/parameter-table.md`; the `vars.`
+    exception is in `SequentialRefinement`'s docstring.
+  - *Review* (`/code-review high`, applied by hand since the fast suite was running): six
+    findings. Fixed: the nearest-path hint for a literal, both numberings, the pointer, the
+    bare-string split (pre-existing, same class). Declined: the finding that `carry` should
+    keep a plan's silence; a blind check settled it (below). The variable-glob finding led
+    first to a leading-`*` skip, which the blind check reversed.
+  - *Settled* (blind `decision-check` agent, given the evidence without the pick):
+    (A) `carry` warns as the verbs do, not silent as plan globs are, on Rule 4's "a pattern
+    the caller passed" and this WP's last task; the default `["*"]` always matches, so a
+    clean fit is silent. (B) Only `vars.` patterns are skipped, on Rule 5's convention
+    clause and `_check_declaration`'s precedent; the alternative, skipping any pattern with
+    a `*` in its first segment, would have silenced `*.cel.*`. A variable reached only
+    through `*B_site` now warns falsely; checking after the first pattern's hook is the
+    fallback if a real case appears. (C) A bare string is one pattern, as `include`,
+    `tie_equal`, `untie`, `set_vary` and the joint verbs take it.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite on `fb472ab13` (the last commit,
+    `a8becdbe4`, landed mid-run and touched only `_carry_findings` and one test): 17314
+    passed, 497 skipped, 31 xfailed, 2 failed. Both failures were the manual's
+    50 000-character page cap, fixed by `4d0f07dfa`. None of the new sentences appeared
+    in the run's warnings. A base run was not made; the branch adds 2 tests. Touched files
+    on the final tree (`test_sequential.py`, `test_suggest.py`, `test_params_surface.py`,
+    `test_joint_verbs.py`, `test_manual.py`): 450 passed. Added-test times not taken.
+    `tests.reader_output`: unchanged (exit 0). Ruff clean. Vale 0 errors; none of its 306
+    warnings on a line this entry's commits wrote.
+  - *Gotchas.* `reference/series.md` sits 30 characters under the manual's page cap, and
+    `parameter-table.md`'s built twin about 15 under it, so a sentence added to either
+    needs a cut beside it.
+    `test_carrying_every_entry_equals_carrying_the_refined_ones` passes the
+    McCusker plan's `turn_on` globs as `carry`; it now drops the ones LaB6 cannot match,
+    which carried nothing before either.
+  - Next: the GUI channel. `PATCH /api/params` (`session._apply_param_arms`), `.rxt` apply
+    (`textdoc.apply`) and the GUI's series run (`session.py`, `carry=setup.carry`) can catch
+    these warnings and return them beside `changed`. The client already has a console channel,
+    `say(kind, …)` with kinds `call`, `comment`, `output` and `refusal`; a new kind or a reuse
+    is a visual question for Yue. That means a rebuilt dist and the GUI tests.
+
+- **2026-12-03** — PR #1885 is brought up to date with `main` by a merge, and two warning
+  sentences changed after a blind check. A pattern written with `[0]` now names the same
+  pattern written with dots, when that pattern matches a parameter. `set_vary`'s sentence for a
+  retired spelling now says "matches no parameter", as the other four verbs do. The GUI channel
+  and the two sibling surfaces remain, as on 2026-11-28.
+  - *Merge.* `origin/main` at `c3a95a054` merged clean through the `wpindex` driver, and
+    `wp_index.py --check` passes. No caller of the five verbs is new on `main`: the internal
+    callers are the ones read on 2026-11-28, plus message text in `io/projects/fullprof.py`
+    and `params/vector.py`. #1885 had no review comments.
+  - *Blind check.* A fresh subagent judged the new sentences against this WP's Goal and
+    Rule 4's empty-match clause, without the implementer's verdict. It accepted all five verbs
+    and the silent cases, and required the two wording changes above. Its optional change, a
+    hint naming the segment where the pattern stopped matching, is not done: the constant
+    pointer to `Refinement.parameters()` still names an action.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite on the merge (`7c0006026`):
+    16671 passed, 480 skipped, 31 xfailed, 1 failed. The failure was
+    `test_the_wp_index_is_the_generators_output`, because this entry's status date was
+    edited while the suite ran; after `wp_index.py`, `test_docs_consistency.py` passed 62.
+    The fast suite was not rerun on the wording commit; no test outside
+    `test_params_surface.py` pins either sentence (grepped).
+    The touched files on the final head (`test_params_surface.py`, `test_gui_background.py`,
+    `test_gui_server.py`): 360 passed, +2 bracket tests. `tests.reader_output`: unchanged
+    (exit 0). Ruff clean; Vale 0 errors, none of its warnings on a line this WP wrote.
+  - Next: as on 2026-11-28, the GUI channel, then `suggest(include=, exclude=)` and
+    `refine_sequential(carry=)`.
+
+- **2026-11-28** — A misspelt glob passed to `set_vary`, `hold`, `unhold`, `untie` or
+  `tie_equal` now warns, naming the pattern, where before it returned `[]` and the parameter
+  went on refining. A pattern that matched rows and changed none, such as a repeated `hold`,
+  stays silent, and a plan's globs keep WP-1414's silence because a stage never calls the
+  verbs. `tie_equal` now also refuses a literal path the model lacks, as its four siblings
+  already did; before, such a path dropped out of the group without a word. What is left is
+  the GUI, where these warnings still reach only the server's stderr, and two other surfaces
+  that take a caller's patterns. PR #1885.
+  - *Done.* One helper, `refine._empty_match_findings`, builds the sentence for all five
+    verbs; `set_vary` routes it through `_set_vary_findings` and skips a pattern that #896's
+    retired-spelling or site-glob message already answered, so no pattern warns twice. Each
+    verb warns after it commits, as `set_vary` did. "Matches nothing" is judged against the
+    table's paths for every verb, never against the declared holds or ties, so a repeated
+    `unhold` or `untie` matches and stays silent. A pattern with `[` is told that brackets are
+    a character set. Manual: `reference/parameter-table.md`.
+  - *Internal callers read* (task 1): `layer2.py`, `parameter_interval.py`,
+    `fraction_profile.py` and `topas_ties.py` pass literal paths; `magnetic.py` passes
+    `phases.*.cell.*`, which always matches; `sequential.py` calls none of the five (its matches are docstring examples). None
+    needed routing through the table. The GUI's `PATCH /api/params` and `.rxt` apply pass the
+    user's own globs, so the warning is right there and only its channel is missing.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite before the review fixes,
+    warnings shown: 15936 passed, 467 skipped, 30 xfailed. The new sentence appeared twice,
+    both in GUI tests passing an empty pattern on purpose
+    (`test_a_pending_glob_hold_is_held_as_the_hold_verb_resolves_it`,
+    `test_a_bulk_glob_is_one_round_trip_and_one_history_node`); both now assert it. Net +10
+    tests by construction (11 added, one silent case moved to the warning list); a base run
+    was not made, so the count check rests on that. Touched files after the review: 351
+    passed. `tests.reader_output`: unchanged. Added-test times were not taken with a junit
+    file; `test_params_surface.py` whole ran 130 tests in 6.9 s.
+  - *Acceptance gotcha.* The WP's `-W error::UserWarning -k "hold or vary or tie"` selection
+    cannot pass on `main` either: `test_magnetic_group_symmetry.py` errors at collection
+    (pytest's `PytestRemovedIn10Warning` for a generator passed to `parametrize`, a
+    `UserWarning` subclass), and `test_an_extension_releases_a_hold_no_row_shows` trips
+    `_apply_holds`' existing vanished-hold warning. Measured on an `origin/main` snapshot
+    (`300853e90`). The selection otherwise ran 1042 passed with none of this WP's warnings.
+  - *Review* (`/code-review high --fix`): four nits fixed (shared retired-spelling clause, the
+    bracket sentence, `tie_equal`'s own manual sentence, two docstrings calling the hold verb
+    silent); one sibling filed as the new last task. Generality judge not dispatched:
+    `_audit.py` is untouched and the warning reports a fact about the call (tier none).
+  - *Overlap.* No file overlaps open PR #1881 (`strategy/staged.py`, `lm.py`).
+  - Next: (1) the GUI channel: `_apply_param_arms` and `textdoc.apply` could catch the verbs'
+    warnings and return them beside `changed`, and the client must show them, which means a
+    rebuilt dist; (2) `suggest(include=, exclude=)` and `refine_sequential(carry=)` through
+    `_empty_match_findings`.
 
 - **2026-11-23** — created from the API review (2302-batch/plans.md). No open WP owns the
   glob verbs' silence: WP-2300 owns how a series declares a parameter, and WP-1435's hold is

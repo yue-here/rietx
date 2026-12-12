@@ -2,8 +2,8 @@
 
 An in-situ ramp, a parametric sweep, a tray of related specimens: N patterns
 refined one at a time, each warm-started from its predecessor's converged
-state.  **Not** one joint residual — that is :mod:`rietx.multi`, which stacks
-histograms that *share* structural parameters.  Here nothing is shared; the
+state.  **Not** one joint residual — that is :mod:`rietx.joint`, which stacks
+patterns that *share* structural parameters.  Here nothing is shared; the
 only thing that crosses a pattern boundary is the starting point.
 
 Two consequences shape this module.
@@ -48,7 +48,7 @@ independently, and writes what the pair reproduces as
 ``SeriesStep.cold_ratio`` on each of its rows (WP-1305's check; pairs,
 not rows, since issue #1590).
 
-Two more belong to the magnetic arm (WP-1329), and they are fences of exactly
+Four more belong to the magnetic arm (WP-1329), and they are fences of exactly
 the same kind — a series through an ordering transition is a series whose
 answer *changes character* part-way along, and warm-starting is how that gets
 hidden:
@@ -60,16 +60,32 @@ hidden:
     to its floor instead of warm-started from the value before it.  A moment a
     pattern does not support must not become the *starting point* of the next
     pattern, because |F_m|² ∝ m² makes a stale modulus a local minimum the
-    next fit has no gradient to leave.
+    next fit has no gradient to leave.  It fires only where a pattern came
+    back unsupported, never on patterns that gave no verdict alone, and names
+    up to four labels per list, the record naming each (#1411 items 1, 10).
 ``SEQUENTIAL_MOMENT_ONSET``
     where along the axis the moment stops being supported, as a bracket
     between the last released pattern and the first held one — read off the
     per-pattern verdicts and never off the |m| column, which a warm-started
-    chain smooths straight through the transition.  Under ``direction="both"``
-    it also carries the other chain's bracket and says whether the two agree;
-    disagreement is the signature of a chain that carried a moment across the
-    transition in one direction and not the other, which is the one thing a
-    single chain cannot see.
+    chain smooths straight through the transition.  Always ``info``: it
+    states the bracket, and the reasons not to quote it are the next code's.
+    Under ``direction="both"`` it carries the other chain's bracket when the
+    two agree, and once the comparison has run no row of either chain asks
+    for it again.
+``SEQUENTIAL_MOMENT_ONSET_UNRESOLVED``
+    every reason the onset is not quotable, at ``warning`` (WP-2003 C8 split
+    it off the bracket, which used to raise at a level computed between the
+    two): the supported side of the bracket stopped early, the verdicts switch
+    back and forth so there is no single bracket (the message gives the
+    switches' envelope), or under ``direction="both"`` the two chains
+    disagree.  Disagreement is the signature of a chain that carried a moment
+    across the transition in one direction and not the other, which is the
+    one thing a single chain cannot see.
+``SEQUENTIAL_MOMENT_ONSET_UNCHECKED``
+    under ``direction="both"``, a chain that gave no verdict on any pattern,
+    so the other chain's reading went unchecked: ``info``, the shape of
+    ``SEQUENTIAL_PATH_CHECK_INCOMPLETE``, since a check that could not run
+    must leave the reader no worse off than not asking for it (#1411 item 8).
 
 **The fallback is a ladder, and a pattern it cannot rescue is quarantined**
 (WP-1051).  A rejected warm fit escalates one rung at a time — collapsed warm
@@ -173,6 +189,8 @@ from .crystallography.twins import (
     merge_site_twins,
     numbering_moves,
     renumber_path,
+    restraint_images_moved,
+    restraint_images_moved_message,
     restraints_dropped_message,
 )
 from .history.events import EventStream, _attach_progress, as_event_stream
@@ -184,7 +202,9 @@ from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
 from .refine import (
     _VERSION,
     Refinement,
+    _check_declaration,
     _declared_wavelengths,
+    _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
@@ -193,6 +213,7 @@ from .refine import (
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Provenance, check_mode
+from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -200,6 +221,7 @@ from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
     _NAMED_PATH,
+    DirectionCost,
     DirectionGap,
     SeriesCodeCount,
     SeriesEntry,
@@ -212,6 +234,7 @@ from .schemas.structure import (
     MOMENT_COMPONENTS,
     MOMENT_FLOOR_MU_B,
     Structure,
+    repeated_labels,
 )
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import REFIT_MODES, _collapse, _unseeded
@@ -578,8 +601,9 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
             f"{where}: the phase name(s) {twice} are used more than once. A series "
             f"follows each phase by its name, so give every phase its own name.")
     for ph in structure.phases:
-        labels = [a.label for a in ph.atoms]
-        twice = sorted({n for n in labels if labels.count(n) > 1})
+        # a phase refuses this at construction (WP-2140); a label changed in
+        # place since, or a stored structure read as it was, reaches here
+        twice = repeated_labels(a.label for a in ph.atoms)
         if twice:
             raise ValueError(
                 f"{where}: phase {ph.name!r} uses the atom label(s) {twice} more than "
@@ -856,6 +880,31 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
         ref._write_back(table)
 
 
+def _carry_findings(structure: Structure, instrument: Instrument,
+                    carry: Sequence[str]) -> list[str]:
+    """What ``fit`` warns for each ``carry`` pattern matching no parameter (WP-2303).
+
+    Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
+    glob carries nothing, and every parameter it meant restarts from the
+    initial models on every pattern.  Literals are judged too, since
+    ``carry`` never raised on an unknown one.  ``known`` is both numberings,
+    the declared one :func:`_carry_into` matches and the twin-merged one the
+    ``constrain`` hook runs in, so neither warns on a path the other carries.
+
+    A ``vars.`` pattern is left out, because a series declares a variable
+    in its hook, after this check, and :func:`~rietx.refine._check_declaration`
+    leaves the same patterns for the same reason.  A variable is carried
+    under its ``vars.`` name, so a pattern reaching one only through a
+    leading ``*`` (``*B_site``) is judged against the model and warns.
+    """
+    known = {e.path for model in (structure, merge_site_twins(structure))
+             for e in ParameterTable(model, instrument).entries}
+    return _empty_match_findings(
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
+        lists="Refinement(structure, instrument).parameters()", literals=True,
+        instrument=instrument)
+
+
 def _carry_variables(ref: Refinement, previous: dict[str, float],
                      carry: Sequence[str]) -> None:
     """Warm this pattern's named variables from the last accepted one.
@@ -975,6 +1024,38 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
+
+
+def _held_shift_over_esd(ref: Refinement, data: PatternData,
+                         moves: dict[str, str | None]
+                         ) -> dict[str, float | None] | None:
+    """Each held path's shift/esd were it freed, in the series numbering.
+
+    The writer of :attr:`SeriesEntry.held_shift_over_esd` (WP-2336): the
+    pattern's own :meth:`~rietx.refine.Refinement._held_shift_over_esd` at its
+    kept answer, renumbered as :func:`_held_values` renumbers.  The fit is
+    finished, so a probe the model refuses (a ``ValueError``, which a singular
+    solve's ``LinAlgError`` is) costs the pattern nothing: each held path in
+    the model then reads ``None``, unmeasured, and a warning names the
+    exception, as
+    :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
+    catches the same class and says no interval was computed.  Anything else
+    is a defect and raises.
+    """
+    try:
+        shifts = ref._held_shift_over_esd(data)
+    except ValueError as exc:
+        holds = getattr(ref, "_user_holds", None) or set()
+        # the paths the measurement would have keyed: a held path absent
+        # from this model is left out either way
+        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        warnings.warn(
+            f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
+            f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
+        shifts = dict.fromkeys(present) if present else None
+    if shifts is None:
+        return None
+    return {renumber_path(path, moves) or path: v for path, v in shifts.items()}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -1125,7 +1206,9 @@ class SequentialRefinement:
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
-    *initial* models on every pattern.
+    *initial* models on every pattern.  A pattern matching no parameter warns
+    before the first fit, except a ``vars.`` one, which the ``constrain`` hook
+    declares later (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
@@ -1168,7 +1251,9 @@ class SequentialRefinement:
         _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
-        self.carry = list(carry)
+        # a bare string is one pattern: split into characters, its ``*``
+        # carried everything whatever the caller narrowed it to
+        self.carry = [carry] if isinstance(carry, str) else list(carry)
         self.carry_hkl_intensities = bool(carry_hkl_intensities)
         self._history = history
         self.results_: list[RefinementResult] = []
@@ -1209,6 +1294,7 @@ class SequentialRefinement:
             reseed_factor: float | None = None,
             first_rung_factor: float | None = None,
             verify_steps: int = 0,
+            declare: Declaration | None = None,
             prepare: Callable[[int, PatternData, Structure, Instrument],
                               None] | None = None,
             constrain: Callable[[int, Refinement], None] | None = None,
@@ -1333,6 +1419,28 @@ class SequentialRefinement:
             :class:`~rietx.refine.Refinement` runs writing to their own
             ``<label>.verify`` histories, and no fitted value, entry, ``rung``
             or median in the reported chain moves because of one.
+        declare:
+            A :class:`~rietx.schemas.declaration.Declaration` of each
+            parameter's kind, by glob (WP-2300, series rule 1).  A series
+            honours two kinds.  Every parameter is refined on each pattern
+            unless declared otherwise, so ``per_pattern`` changes nothing.
+            ``held`` holds its paths on every pattern at the value the models
+            passed in carry, through every rung, the cold one included::
+
+                instrument.zero_shift.value = 0.00797   # from a calibration
+                series.fit(patterns, declare=rx.Declaration(
+                    held=["instrument.zero_shift"]))
+
+            ``SeriesEntry.held_values`` records each held value on each
+            pattern.  ``shared`` and ``parametric`` raise before any fit,
+            naming :func:`rietx.refine_joint`, which takes the same object:
+            a series cannot refine one value across the patterns, and does
+            not stand in for one by holding a single pattern's (series
+            rule 2).  An unknown literal path raises, and a glob matching no
+            parameter warns.  A hold declared here is the ``constrain``
+            hook's ``ref.hold`` on every pattern, so the hook is for what the
+            declaration cannot say: ties, named variables, a hold from some
+            patterns on.
         prepare:
             ``(index, data, structure, instrument) -> None``, called on the
             warmed models just before each pattern's fit.  The hook exists for
@@ -1454,6 +1562,10 @@ class SequentialRefinement:
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
+        if declare is not None:
+            constrain = self._declared(declare, constrain)
+        for message in _carry_findings(self.structure, self.instrument, self.carry):
+            warnings.warn(f"refine_sequential: {message}", UserWarning, stacklevel=2)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -1467,8 +1579,10 @@ class SequentialRefinement:
         xs = [None] * len(patterns) if x is None else [float(v) for v in x]
         if x is not None and x_label == "index":
             x_label = "x"
-        base_plan = resolve_plan(plan, mode)
-        if (mode == "pawley" and self.carry_hkl_intensities
+        base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+        pawley_any = mode == "pawley" or any(
+            ph.intensities == "pawley" for ph in self.structure.phases)
+        if (pawley_any and self.carry_hkl_intensities
                 and base_plan.closing_window_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
@@ -1588,12 +1702,14 @@ class SequentialRefinement:
                                   report_thresholds_version=THRESHOLDS_VERSION))
         relative = _relative_paths(self.structure, self.instrument)
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         # recorded, so a judgement across patterns made outside this run
         # (``SeriesResult.moved_paths``) skips and wraps what the fences do
         series.relative_paths = sorted(relative)
         series.angle_paths = sorted(angles)
+        series.dihedral_paths = sorted(dihedrals)
         # every step, largest first, and no threshold (WP-2003)
-        series.steps = _series_steps(series, relative, angles)
+        series.steps = _series_steps(series, relative, angles, dihedrals)
         # WP-1305 (c): the cold re-measurement, on the caller's k largest.  A
         # cancelled chain gets none — it starts new fits, and a chain that
         # stopped early is not the trajectory the steps were measured on.
@@ -1660,13 +1776,14 @@ class SequentialRefinement:
                                 direction="backward", failures=back_failures,
                                 n_failed=len(back_failures),
                                 relative_paths=sorted(relative),
-                                angle_paths=sorted(angles))
+                                angle_paths=sorted(angles),
+                                dihedral_paths=sorted(dihedrals))
             diagnostics += [_series_pattern_failed_diagnostic(f, pass_name="backward")
                             for f in back_failures]
             back.diagnostics = _moment_diagnostics(back)
             # the reverse chain's own steps, measured as the reported chain's
             # are; never verified, as the reverse chain is itself the check
-            back.steps = _series_steps(back, relative, angles)
+            back.steps = _series_steps(back, relative, angles, dihedrals)
             back.code_counts = _code_counts(back)
             if cancel is not None and bool(cancel):
                 diagnostics.append(
@@ -1681,11 +1798,15 @@ class SequentialRefinement:
                     f"{in_flight}"))
             else:
                 series.direction_gaps, coverage = _direction_gaps(
-                    series, back, relative, angles)
+                    series, back, relative, angles, dihedrals)
+                # and each pattern's two costs, once per pattern beside the
+                # gaps (WP-1453, option 1)
+                series.direction_costs = _direction_costs(series, back)
                 diagnostics += coverage
                 # the onset in *each direction of the chain*, compared: the one
                 # reading a single pass cannot produce (WP-1329)
                 diagnostics = _with_onset_agreement(diagnostics, series, back)
+                back.diagnostics = _as_reverse_chain(back.diagnostics)
             self.backward_ = back
             # …and on the result, so `refine_sequential` — the one-shot API the
             # manual recommends — hands back the trajectory its
@@ -1973,6 +2094,7 @@ class SequentialRefinement:
             moves = self._numbering.moves(best_ref.structure)
             _into_series_numbering(entry, moves)
             entry.held_values = _held_values(best_ref, moves)
+            entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
                 # only the *cold* rung breaks the chain — a staged refit from
@@ -2092,6 +2214,9 @@ class SequentialRefinement:
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry)
         if prepare is not None:
+            # the images are judged against the warm start, so a site the
+            # previous fit landed on a mirror is not blamed on the hook
+            warm = structure.model_copy(deep=True)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
@@ -2103,6 +2228,9 @@ class SequentialRefinement:
             try:
                 structure, dropped = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
+                moved = restraint_images_moved(warm, structure)
+                if moved:
+                    raise ValueError(restraint_images_moved_message(moved))
             except ValueError as exc:
                 raise ValueError(
                     f"pattern {index} ({label!r}), after prepare: {exc}") from None
@@ -2132,7 +2260,9 @@ class SequentialRefinement:
         root_declared = _declared_wavelengths(self.instrument)
         if len(root_declared) == len(ref._declared_wavelengths):
             ref._declared_wavelengths = list(root_declared)
-        if previous_hkl and mode in ("lebail", "pawley") and self.carry_hkl_intensities:
+        # a Pawley phase beside Rietveld ones carries its intensities too
+        # (WP-2321); ``previous_hkl`` holds only structure-free phases
+        if previous_hkl and self.carry_hkl_intensities:
             # Le Bail/Pawley per-hkl intensities are path-dependent state that
             # lives *outside* θ, so `_carry_into` cannot reach them — and a flat
             # re-seed would throw away everything the previous pattern learned,
@@ -2256,6 +2386,7 @@ class SequentialRefinement:
             return series_paths[k].get(path)
 
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         for s in steps:
             if cancel is not None and bool(cancel):
                 return
@@ -2280,7 +2411,55 @@ class SequentialRefinement:
             if path in angles:
                 # measured as the chain's step was measured (#604)
                 cold_step = float(_angle_difference(cold_step))
+            elif path in dihedrals:
+                cold_step = float(_angle_difference(cold_step, 360.0))
             s.cold_ratio = cold_step / s.step
+
+    def _declared(self, declare: Declaration, constrain):
+        """The ``constrain`` hook that honours ``declare`` on every pattern (WP-2300).
+
+        Series rule 2: a series accepts the per-pattern and held kinds only,
+        so a shared or parametric declaration raises here, before any fit,
+        naming the joint call.  A series never stands in for a shared value by
+        holding one pattern's.  The globs are checked once against the
+        series' own models (:func:`~rietx.refine._check_declaration`).
+
+        ``per_pattern`` is what a series does to every parameter, so it adds
+        nothing to the hook.  ``held`` becomes a hold on each pattern's
+        :class:`~rietx.refine.Refinement`, declared after the caller's own
+        hook so a variable that hook adds can be held.  A hold is what
+        :func:`_keep_held_values` keeps on the cold rung and a
+        ``verify_steps`` refit, and what :attr:`SeriesEntry.held_values`
+        records, so the declaration inherits WP-2081's rule 6 behaviour.
+        """
+        if not isinstance(declare, Declaration):
+            raise _not_a_declaration(declare, "rx.Declaration(held=[...])")
+        for field, what in (("shared", "a value shared by every pattern"),
+                            ("parametric", "a value computed from an equation")):
+            if getattr(declare, field):
+                raise ValueError(
+                    f"refine_sequential cannot honour Declaration.{field}: a "
+                    "series fits each pattern alone, and "
+                    f"{what} needs one least-squares problem over all of them. "
+                    "Fit it with rietx.refine_joint, which takes the same "
+                    "Declaration")
+        # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
+        known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
+                                                self.instrument).entries}
+        _check_declaration(declare, known, self.instrument, "refine_sequential",
+                           stacklevel=4)
+        # a glob the check warned about would warn again on every pattern
+        held = [g for g in declare.held
+                if is_variable_path(g) or any(fnmatch.fnmatchcase(p, g) for p in known)]
+        if not held:
+            return constrain
+
+        def declared(index: int, ref: Refinement) -> None:
+            if constrain is not None:
+                constrain(index, ref)
+            ref.hold(held)
+
+        return declared
 
     def _refuse_a_reused_history(self, names: Sequence[str]) -> None:
         """Refuse a history directory holding a log this run could write.
@@ -2385,6 +2564,9 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
     if not (a.stages and b.stages and a.sigma and b.sigma):
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
+        return False
+    # a Pawley phase beside Rietveld ones carries the block too (WP-2321)
+    if any(r.qpa is not None and r.qpa.structure_free_phases for r in (a, b)):
         return False
     ra, rb = a.restraints, b.restraints
     if (ra is None) != (rb is None):
@@ -2859,20 +3041,34 @@ def _angle_paths(structure: Structure, instrument: Instrument) -> frozenset[str]
     return ParameterTable(structure, instrument).angle_dof_paths
 
 
-def _angle_difference(delta: np.ndarray) -> np.ndarray:
-    """A difference of two angles, in radians, moved by whole turns into (−π, π].
+def _dihedral_paths(structure: Structure, instrument: Instrument) -> frozenset[str]:
+    """The Z-matrix dihedrals (:attr:`ParameterTable.dihedral_paths`, WP-1814).
 
-    Issue #604: a moment along −a refined to φ = 3.13 in one pattern and
-    −3.14 in the next, and both fences read the 2π between the two numbers as
-    a jump in the specimen.  The direction moved by 0.01 rad.
+    The sibling of :func:`_angle_paths` in degrees: wrapped into (−180, 180]
+    at every commit, so a chain crossing ±180° steps by a turn in value while
+    the dihedral barely moves, and its differences are taken modulo 360°.
+    """
+    return ParameterTable(structure, instrument).dihedral_paths
+
+
+def _angle_difference(delta: np.ndarray, turn: float = 2.0 * np.pi) -> np.ndarray:
+    """A difference of two angles moved by whole turns into (−turn/2, turn/2].
+
+    In radians by default (a moment's angles); ``turn=360.0`` for degrees (a
+    Z-matrix dihedral, WP-1814).  Issue #604: a moment along −a refined to
+    φ = 3.13 in one pattern and −3.14 in the next, and both fences read the
+    2π between the two numbers as a jump in the specimen.  The direction
+    moved by 0.01 rad.
     """
     d = np.asarray(delta, dtype=np.float64)
-    return np.pi - np.mod(np.pi - d, 2.0 * np.pi)
+    half = turn / 2.0
+    return half - np.mod(half - d, turn)
 
 
 def _series_steps(series: SeriesResult,
                   relative: frozenset[str] = frozenset(),
-                  angles: frozenset[str] = frozenset()) -> list[SeriesStep]:
+                  angles: frozenset[str] = frozenset(),
+                  dihedrals: frozenset[str] = frozenset()) -> list[SeriesStep]:
     """Every refined path's step between consecutive patterns, largest first.
 
     The one writer of ``SeriesResult.steps`` (WP-2003), and the arithmetic of
@@ -2935,6 +3131,8 @@ def _series_steps(series: SeriesResult,
         signed = np.diff(value)
         if path in angles:
             signed = _angle_difference(signed)
+        elif path in dihedrals:
+            signed = _angle_difference(signed, 360.0)
         floor = _noise_floor(value[kept]) if kept.any() else 0.0
         # consecutive *entries* only: a pattern the path is absent from (a
         # held cell) is not in the trajectory at all, and the two points
@@ -3047,7 +3245,7 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
 
 
 def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
-    """``SEQUENTIAL_MOMENT_HOLD`` and ``SEQUENTIAL_MOMENT_ONSET``, per site.
+    """``SEQUENTIAL_MOMENT_HOLD`` and the onset's two codes, per site.
 
     Both read the per-pattern verdicts on
     :attr:`~rietx.schemas.sequential.SeriesEntry.magnetic` and nothing else.
@@ -3083,7 +3281,11 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
                    if any(d.code == "PLAN_FREES_NO_MOMENT"
                           and (e.pattern_paths or {}).get(site, site) in d.where
                           for d in e.diagnostics)}
-        if n_held or blind:
+        # The hold fires on an unsupported pattern only (#1411 item 1, ruled
+        # 2026-11-12): a pattern that gives no verdict is no evidence of a held
+        # moment, so a series of them alone writes no hold.  A floored
+        # successor needs an unsupported predecessor, so it implies one.
+        if n_held:
             message = (
                 f"{name}: the moment is unsupported on {n_held} of {n} pattern(s) "
                 f"({100.0 * n_held / n:.0f}% of the series), with |m| at or "
@@ -3097,19 +3299,17 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
                 if labels:
                     message += (
                         f" {len(labels)} more pattern(s) give no verdict at "
-                        f"all ({', '.join(labels[:4])}"
-                        f"{' …' if len(labels) > 4 else ''}), {why}.")
+                        f"all ({_some_labels(labels, _MEASURED_MARKS_EACH)}), "
+                        f"{why}.")
             if blind:
                 message += " They are left out of the onset."
             if reseeded:
                 message += (
                     f" The modulus was reseeded to its floor "
                     f"({MOMENT_FLOOR_MU_B:g} μ_B) on {len(reseeded)} successor "
-                    f"pattern(s) ({', '.join(reseeded[:4])}"
-                    f"{' …' if len(reseeded) > 4 else ''}; every one is on "
-                    f"SeriesEntry.floored) instead of "
-                    f"warm-starting from a value the pattern before did not "
-                    f"support.")
+                    f"pattern(s) ({_some_labels(reseeded, _FLOORED_NAMES_EACH)}) "
+                    f"instead of warm-starting from a value the pattern before "
+                    f"did not support.")
             out.append(Diagnostic(
                 level="warning", code="SEQUENTIAL_MOMENT_HOLD", where=[site],
                 value=float(n_held), message=message,
@@ -3119,6 +3319,11 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         onset = traj.onset
         if onset is None:                        # pragma: no cover - shape
             continue
+        # Two consequences, two codes (WP-2003 C8; generality.md § The rule,
+        # "Attention is a cost"): the bracket is read off the verdicts and is
+        # always ``info``; every reason not to quote it is
+        # ``…_ONSET_UNRESOLVED`` at ``warning``.  The one code used to raise
+        # at a level computed between the two.
         if onset.x is not None:
             message = (
                 f"{name}: the moment stops being supported between "
@@ -3131,22 +3336,61 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
             if spans:
                 message += " The bracket spans " + spans.partition(". ")[0] + "."
             unquotable = onset.bracket_verdicts_final is False
-            if unquotable:
-                message += (" Do not quote it: "
-                            + onset.note.split(". Do not quote it: ")[-1] + ".")
+            # an unquotable bracket points at the row that says why, as the
+            # fold does; running the reverse chain cannot finish this one's fit
             out.append(Diagnostic(
-                level="warning" if unquotable else "info",
-                code="SEQUENTIAL_MOMENT_ONSET", where=[site],
+                level="info", code="SEQUENTIAL_MOMENT_ONSET", where=[site],
                 value=float(onset.x), message=message,
-                suggestion=_RAISE_MAX_ITER if unquotable else _RUN_BOTH))
+                suggestion=_SEE_UNRESOLVED if unquotable else _RUN_BOTH))
+            if unquotable:
+                out.append(Diagnostic(
+                    level="warning", code="SEQUENTIAL_MOMENT_ONSET_UNRESOLVED",
+                    where=[site],
+                    message=(
+                        f"{name}: the onset bracket {onset.bracket_labels[0]} "
+                        f"→ {onset.bracket_labels[1]} is not quotable. Do not "
+                        f"quote it: "
+                        + onset.note.split(". Do not quote it: ")[-1] + "."),
+                    suggestion=_RAISE_MAX_ITER))
         elif not onset.monotone:
+            # the switches' envelope (#1411 item 8, ruled 2026-11-12): where
+            # one onset would lie, never quoted as one
+            low, high = onset.boundaries[0][0], onset.boundaries[-1][1]
             out.append(Diagnostic(
-                level="warning", code="SEQUENTIAL_MOMENT_ONSET", where=[site],
-                message=f"{name}: {onset.note}.",
-                suggestion=(
-                    "Open the patterns either side of each switch, and check "
-                    "each entry's rung and magnetic row.")))
+                level="warning", code="SEQUENTIAL_MOMENT_ONSET_UNRESOLVED",
+                where=[site],
+                message=(f"{name}: {onset.note}. If the series has one onset, "
+                         f"it lies inside the envelope the switches span, "
+                         f"{series.x_label} {low:g} → {high:g}."),
+                suggestion=_OPEN_THE_SWITCHES))
     return out
+
+
+def _some_labels(labels: list[str], record: str) -> str:
+    """Pattern labels as a series message lists them (#1411 item 10, ruled
+    2026-11-12): every one up to four, else the first four, "and N more", and
+    the record that names each.  The record names every pattern, so the
+    message does not have to, and a long ramp's list does not run to hundreds.
+    """
+    if len(labels) <= 4:
+        return ", ".join(labels)
+    return f"{', '.join(labels[:4])} and {len(labels) - 4} more; {record}"
+
+
+_FLOORED_NAMES_EACH = "SeriesEntry.floored names each"
+
+_MEASURED_MARKS_EACH = "series.magnetic_trajectory().measured marks each"
+
+_ONSET_FAMILY = ("SEQUENTIAL_MOMENT_ONSET", "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED")
+
+_OPEN_THE_SWITCHES = ("Open the patterns either side of each switch, and check "
+                      "each entry's rung and magnetic row.")
+
+_SEE_UNRESOLVED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row on this "
+                   "site before quoting the bracket.")
+
+_QUOTE_THE_BRACKET = ("Quote the bracket, with half the pattern spacing as "
+                      "its uncertainty.")
 
 
 _RAISE_MAX_ITER = "Raise the moment stage's max_iter and re-run."
@@ -3157,11 +3401,34 @@ _RUN_BOTH = ("Run the series with direction='both' to check this onset "
 _NO_VERDICT = ("Read the status and magnetic row of the entries in the chain "
                "that gave no verdict.")
 
+_SEE_UNCHECKED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNCHECKED row on this "
+                  "site: the reverse chain ran and gave no verdict. Until its "
+                  "entries say why, quote this bracket as the forward pass's "
+                  "alone.")
+
+_SEE_FORWARD_ROWS = ("Read the forward series' onset rows on this site, "
+                     "which compare this bracket with the forward chain's.")
+
+_NOT_CROSS_CHECKED = ("The backward chain gave no verdict, so this bracket "
+                      "was not cross-checked against it.")
+
 _COMPARE_CHAINS = (
     "Compare the two chains' magnetic rows pattern by pattern "
     "(series.magnetic_trajectory() against "
     "series.backward.magnetic_trajectory()). Look for the pattern that one "
     "chain supports and the other holds.")
+
+
+def _as_reverse_chain(diagnostics: list[Diagnostic]) -> list[Diagnostic]:
+    """The backward chain's own onset rows, once the comparison ran.
+
+    Written by :func:`_moment_diagnostics` as if the chain stood alone, its
+    bracket would ask for ``direction="both"``, the run it is half of, so
+    that advice points at the forward rows the comparison was folded into
+    (#1411 item 8, amended 2026-11-18).  Any other advice stands.
+    """
+    return [d.model_copy(update={"suggestion": _SEE_FORWARD_ROWS})
+            if d.suggestion == _RUN_BOTH else d for d in diagnostics]
 
 
 def _supported_kind(onset) -> tuple[bool, bool]:
@@ -3180,17 +3447,21 @@ def _no_verdict(onset) -> bool:
 
 def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
                           back: SeriesResult) -> list[Diagnostic]:
-    """Fold the backward chain's onset into the forward ``…_ONSET`` rows.
+    """Fold the backward chain's onset into the forward onset rows.
 
     "The onset in each direction of the chain" (WP-1329) is one statement about
-    two passes, so it is one diagnostic carrying both brackets rather than two
-    diagnostics a reader has to notice are about the same thing.  The two
-    **agree** when their brackets overlap — which is the WP's "within one
-    pattern", since adjacent brackets share an endpoint — and their ``sense``
-    is the same, so both read the same side as ordered; a disagreement
-    raises the row to ``warning``: a moment carried across the transition by
-    one chain's warm start and not the other's is exactly what a single pass
-    cannot see, and it is the failure this whole comparison is for.
+    two passes, so the backward bracket is folded into the forward rows rather
+    than written as rows a reader has to notice are about the same thing.  The
+    two **agree** when their brackets overlap — which is the WP's "within one
+    pattern", since adjacent brackets share an endpoint — their ``sense`` is
+    the same, so both read the same side as ordered, and neither bracket's
+    supported side stopped early.  Agreement is folded into the ``info``
+    bracket row.  Anything else is a reason not to quote the onset, so it is
+    folded into the site's ``SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`` row, written
+    here when the forward pass gave none: a moment carried across the
+    transition by one chain's warm start and not the other's is exactly what a
+    single pass cannot see, and it is the failure this whole comparison is
+    for.  No row changes its level here (WP-2003 C8): each code raises at one.
 
     A folded row is the *answer* to ``direction="both"``, so it never keeps the
     forward row's advice to run it — and replaces only that advice: an
@@ -3198,105 +3469,81 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
     max_iter"), which the comparison does not address, and so does an
     interleaved forward verdict ("open the patterns either side of each
     switch"), which never asked for the comparison.  A chain that gave no
-    verdict on any pattern is said to, with no cause attached: nothing was
-    compared, so nothing was found carried or floored.
+    verdict on any pattern is ``SEQUENTIAL_MOMENT_ONSET_UNCHECKED`` at
+    ``info``, with no cause attached: nothing was compared, so nothing was
+    found carried or floored, and the forward rows keep their own level
+    (#1411 item 8).  Their advice stands too, bar a quotable bracket's to run
+    ``direction="both"``: the run happened, so that bracket points at the
+    ``…_UNCHECKED`` row and says to quote it as one pass's alone (amended
+    2026-11-18).
     """
     by_site = {}
     for site in back.magnetic_sites():
         by_site[site] = back.magnetic_trajectory(site)
-    out: list[Diagnostic] = []
-    seen: set[str] = set()
+    # the forward pass's onset rows, per site the backward chain also reads
+    rows: dict[str, dict[str, Diagnostic]] = {}
     for d in diagnostics:
-        back_traj = by_site.get(d.where[0]) if d.where else None
-        if d.code != "SEQUENTIAL_MOMENT_ONSET" or back_traj is None:
-            out.append(d)
-            continue
-        seen.add(d.where[0])
-        other = back_traj.onset
-        mine = forward.magnetic_trajectory(d.where[0]).onset
-
-        def advise(new: str, d=d) -> dict:
-            # only the advice to run what just ran is replaced
-            return {"suggestion": new} if d.suggestion == _RUN_BOTH else {}
-
+        if (d.code in _ONSET_FAMILY and d.where and d.where[0] in by_site
+                and by_site[d.where[0]].onset is not None):
+            rows.setdefault(d.where[0], {})[d.code] = d
+    folded: dict[str, list[Diagnostic]] = {}
+    for site, found in rows.items():
+        other = by_site[site].onset
+        mine = forward.magnetic_trajectory(site).onset
+        bracket = found.get("SEQUENTIAL_MOMENT_ONSET")
+        unresolved = found.get("SEQUENTIAL_MOMENT_ONSET_UNRESOLVED")
+        out_site: list[Diagnostic] = []
         if _no_verdict(other):
-            out.append(d.model_copy(update={
-                "level": "warning",
-                "message": (f"{d.message} The backward chain gave no verdict "
-                            f"on any pattern ({other.note}), so this reading "
-                            f"has not been checked against it."),
-                **advise(_NO_VERDICT)}))
+            # A check that could not run leaves the reader no worse off than
+            # not asking for it (#1411 item 8): the forward rows keep their
+            # own level, the bracket gains that it went unchecked, and the
+            # reason is an ``info`` row of its own.  Advice never asks for
+            # the run that just ran (amended 2026-11-18), so a quotable
+            # bracket's "run direction='both'" points at that row instead.
+            if bracket is not None:
+                update = {"message": f"{bracket.message} {_NOT_CROSS_CHECKED}"}
+                if bracket.suggestion == _RUN_BOTH:
+                    update["suggestion"] = _SEE_UNCHECKED
+                out_site.append(bracket.model_copy(update=update))
+            if unresolved is not None:
+                out_site.append(unresolved)
+            name = by_site[site].atom or site
+            out_site.append(Diagnostic(
+                level="info", code="SEQUENTIAL_MOMENT_ONSET_UNCHECKED",
+                where=[site],
+                message=(f"{name}: the backward chain gave no verdict on any "
+                         f"pattern ({other.note}), so the forward reading has "
+                         f"not been checked against it."),
+                suggestion=_NO_VERDICT))
+            folded[site] = out_site
             continue
-        # three ways of lacking an onset, each blaming the chain that lacks it
-        if mine.x is None and other.x is None:
-            out.append(d.model_copy(update={
-                "level": "warning",
-                "message": (f"{d.message} The backward chain located no "
-                            f"single onset either ({other.note}), so neither "
-                            f"pass has a bracket to quote."),
-                **advise(_COMPARE_CHAINS)}))
-            continue
-        if mine.x is None:
-            out.append(d.model_copy(update={
-                "level": "warning",
-                "message": (f"{d.message} The backward chain brackets it "
-                            f"{other.bracket[0]:g} → {other.bracket[1]:g} "
-                            f"({other.x:g} ± {other.x_esd:g}), so the two "
-                            f"passes do not agree on whether there is one "
-                            f"onset."), **advise(_COMPARE_CHAINS)}))
-            continue
-        if other.x is None:
-            out.append(d.model_copy(update={
-                "level": "warning",
-                "message": (f"{d.message} The backward chain located no "
-                            f"{'onset at all' if other.monotone else 'single onset'}"
-                            f" ({other.note}), so the two passes do not agree "
-                            f"on whether there is one."),
-                **advise(_COMPARE_CHAINS)}))
-            continue
-        overlap = (max(mine.bracket[0], other.bracket[0])
-                   <= min(mine.bracket[1], other.bracket[1]))
-        text = (f"{d.message} The backward chain brackets it "
-                f"{other.bracket[0]:g} → {other.bracket[1]:g} "
-                f"({other.x:g} ± {other.x_esd:g})")
-        # agreement can only *keep* the row at info: an unconverged bracket is
-        # a separate reason to warn and two chains agreeing about an
-        # unconverged bracket is two readings of the same intermediate state
-        early = [chain for chain, o in (("forward", mine), ("backward", other))
-                 if o.bracket_verdicts_final is False]
-        # a bracket in the same place with the ordered side on the other end
-        # is not agreement: the two chains disagree about which side it is
-        same_side = mine.sense == other.sense
-        agrees = overlap and same_side and not early
-        if agrees:
-            tail = (". It overlaps the forward bracket, so the onset is the "
-                    "data's.")
-            advice = ("Quote the bracket, with the pattern spacing as its "
-                      "uncertainty.")
-        elif overlap and not same_side:
-            side = {"falls": "below", "rises": "above"}
-            tail = (f". It overlaps the forward bracket, but the forward "
-                    f"chain supports the moment {side[mine.sense]} it and the "
-                    f"backward chain {side[other.sense]} it. The two disagree "
-                    f"about which side is ordered, so neither bracket is a "
-                    f"measurement of the onset.")
-            advice = _COMPARE_CHAINS
-        elif overlap:
-            tail = (f". It overlaps the forward bracket, but the "
-                    f"{' and the '.join(early)} bracket"
-                    f"{' is' if len(early) == 1 else 's are'} not quotable "
-                    f"because a supported side stopped early. The two chains "
-                    f"agree about an unfinished fit.")
-            advice = _RAISE_MAX_ITER
-        else:
-            tail = (". The two brackets do not overlap. One chain carried a "
-                    "moment across the transition that the other never found, "
-                    "so this onset is path-dependent and neither bracket is a "
-                    "measurement of it.")
-            advice = _COMPARE_CHAINS
-        out.append(d.model_copy(update={
-            "level": "info" if agrees else "warning",
-            "message": text + tail, **advise(advice)}))
+        agrees, sentence, advice = _fold_onset(mine, other)
+        if bracket is not None:
+            out_site.append(bracket.model_copy(update=(
+                {"message": f"{bracket.message} {sentence}",
+                 "suggestion": _QUOTE_THE_BRACKET} if agrees else
+                {"suggestion": _SEE_UNRESOLVED})))
+        # agreement: the bracket row says it all
+        if not agrees and unresolved is not None:
+            # its own advice stands: it never asked for the comparison
+            out_site.append(unresolved.model_copy(update={
+                "message": f"{unresolved.message} {sentence}"}))
+        elif not agrees:
+            name = by_site[site].atom or site
+            out_site.append(Diagnostic(
+                level="warning", code="SEQUENTIAL_MOMENT_ONSET_UNRESOLVED",
+                where=[site],
+                message=(f"{name}: the forward chain brackets the onset "
+                         f"{_bracket_text(mine)}. {sentence}"),
+                suggestion=advice))
+        folded[site] = out_site
+    out: list[Diagnostic] = []
+    for d in diagnostics:
+        site = d.where[0] if d.where else None
+        if d.code in _ONSET_FAMILY and site in folded:
+            out.extend(folded.pop(site))     # the site's rows, once, in place
+        elif not (d.code in _ONSET_FAMILY and site in rows):
+            out.append(d)
     # The forward pass writes an onset row only for a bracket or an interleaved
     # verdict, so a forward chain that reads "supported everywhere" (a warm
     # start carrying the moment past the transition) wrote nothing to fold the
@@ -3309,7 +3556,7 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
     # a held point's esd and has no size).
     for site, back_traj in by_site.items():
         other = back_traj.onset
-        if site in seen or other is None:
+        if site in rows or other is None:
             continue
         mine = forward.magnetic_trajectory(site).onset
         name = back_traj.atom or site
@@ -3328,7 +3575,7 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
                                  if _no_verdict(other) else
                                  (("forward", mine), ("backward", other)))
                 out.append(Diagnostic(
-                    level="warning", code="SEQUENTIAL_MOMENT_ONSET",
+                    level="info", code="SEQUENTIAL_MOMENT_ONSET_UNCHECKED",
                     where=[site],
                     message=(
                         f"{name}: the {silent[0]} chain gave no verdict on any "
@@ -3340,7 +3587,8 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
                 continue
 
             out.append(Diagnostic(
-                level="warning", code="SEQUENTIAL_MOMENT_ONSET", where=[site],
+                level="warning", code="SEQUENTIAL_MOMENT_ONSET_UNRESOLVED",
+                where=[site],
                 message=(
                     f"{name}: the backward chain {reading(other)}, while the "
                     f"forward chain {reading(mine)}. The two passes "
@@ -3351,14 +3599,13 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
                     f"climbed out of the floor to one the data does carry."),
                 suggestion=_COMPARE_CHAINS))
             continue
-        found = (f"brackets the onset {other.bracket[0]:g} → "
-                 f"{other.bracket[1]:g} ({other.x:g} ± {other.x_esd:g})"
+        found = (f"brackets the onset {_bracket_text(other)}"
                  if other.x is not None else
                  f"has no single onset ({other.note})")
         if _no_verdict(mine):
             out.append(Diagnostic(
-                level="warning", code="SEQUENTIAL_MOMENT_ONSET", where=[site],
-                value=None if other.x is None else float(other.x),
+                level="info", code="SEQUENTIAL_MOMENT_ONSET_UNCHECKED",
+                where=[site],
                 message=(
                     f"{name}: the backward chain {found}, while the forward "
                     f"chain gave no verdict on any pattern ({mine.note}). "
@@ -3366,8 +3613,8 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
                 suggestion=_NO_VERDICT))
             continue
         out.append(Diagnostic(
-            level="warning", code="SEQUENTIAL_MOMENT_ONSET", where=[site],
-            value=None if other.x is None else float(other.x),
+            level="warning", code="SEQUENTIAL_MOMENT_ONSET_UNRESOLVED",
+            where=[site],
             message=(
                 f"{name}: the backward chain {found}, while the forward chain "
                 f"located none ({mine.note}). The two passes do not agree "
@@ -3376,10 +3623,75 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
     return out
 
 
+def _bracket_text(onset) -> str:
+    """A located onset as the fold's sentences quote it: ``a → b (x ± esd)``."""
+    return (f"{onset.bracket[0]:g} → {onset.bracket[1]:g} "
+            f"({onset.x:g} ± {onset.x_esd:g})")
+
+
+def _fold_onset(mine, other) -> tuple[bool, str, str]:
+    """The backward chain's reading of one forward onset row's site.
+
+    ``(agrees, the sentence the forward row gains, the advice a new
+    unresolved row takes)``.  The forward chain has a row, so it located a
+    bracket or an interleaved verdict.
+    """
+    # (a backward chain that gave no verdict never reaches here: the fold
+    # writes it as SEQUENTIAL_MOMENT_ONSET_UNCHECKED, #1411 item 8)
+    # three ways of lacking an onset, each blaming the chain that lacks it
+    if mine.x is None and other.x is None:
+        return (False, f"The backward chain located no single onset either "
+                       f"({other.note}), so neither pass has a bracket to "
+                       f"quote.", _COMPARE_CHAINS)
+    if mine.x is None:
+        return (False, f"The backward chain brackets it {_bracket_text(other)}, "
+                       f"so the two passes do not agree on whether there is "
+                       f"one onset.", _COMPARE_CHAINS)
+    if other.x is None:
+        return (False, f"The backward chain located no "
+                       f"{'onset at all' if other.monotone else 'single onset'}"
+                       f" ({other.note}), so the two passes do not agree on "
+                       f"whether there is one.", _COMPARE_CHAINS)
+    overlap = (max(mine.bracket[0], other.bracket[0])
+               <= min(mine.bracket[1], other.bracket[1]))
+    text = f"The backward chain brackets it {_bracket_text(other)}"
+    # agreement needs both brackets final: two chains agreeing about an
+    # unconverged bracket are two readings of the same intermediate state
+    early = [chain for chain, o in (("forward", mine), ("backward", other))
+             if o.bracket_verdicts_final is False]
+    # a bracket in the same place with the ordered side on the other end
+    # is not agreement: the two chains disagree about which side it is
+    same_side = mine.sense == other.sense
+    if overlap and same_side and not early:
+        return (True, text + ". It overlaps the forward bracket, so the onset "
+                             "is the data's.", _QUOTE_THE_BRACKET)
+    if overlap and not same_side:
+        side = {"falls": "below", "rises": "above"}
+        return (False, text + (
+            f". It overlaps the forward bracket, but the forward chain "
+            f"supports the moment {side[mine.sense]} it and the backward chain "
+            f"{side[other.sense]} it. The two disagree about which side is "
+            f"ordered, so neither bracket is a measurement of the onset."),
+            _COMPARE_CHAINS)
+    if overlap:
+        return (False, text + (
+            f". It overlaps the forward bracket, but the "
+            f"{' and the '.join(early)} bracket"
+            f"{' is' if len(early) == 1 else 's are'} not quotable because a "
+            f"supported side stopped early. The two chains agree about an "
+            f"unfinished fit."), _RAISE_MAX_ITER)
+    return (False, text + (
+        ". The two brackets do not overlap. One chain carried a moment across "
+        "the transition that the other never found, so this onset is "
+        "path-dependent and neither bracket is a measurement of it."),
+        _COMPARE_CHAINS)
+
+
 def _direction_gaps(forward: SeriesResult,
                     backward: SeriesResult,
                     relative: frozenset[str] = frozenset(),
-                    angles: frozenset[str] = frozenset()
+                    angles: frozenset[str] = frozenset(),
+                    dihedrals: frozenset[str] = frozenset()
                     ) -> tuple[list[DirectionGap], list[Diagnostic]]:
     """Every path's gap between the forward and backward chains, largest first.
 
@@ -3417,7 +3729,7 @@ def _direction_gaps(forward: SeriesResult,
     neighbours, so a coordinate DOF's value has opposite signs in the two by
     construction (WP-1333).  The coordinate rows are compared instead.
     ``angles`` paths are compared modulo a turn (:func:`_angle_difference`,
-    #604).
+    #604), and ``dihedrals`` modulo 360° (WP-1814).
 
     The second return is ``SEQUENTIAL_PATH_CHECK_INCOMPLETE`` at ``info``
     (:func:`_path_check_coverage`): the patterns one chain has no entry for,
@@ -3460,7 +3772,9 @@ def _direction_gaps(forward: SeriesResult,
         vb, sb = vb_all[bj], sb_all[bj]
         comparable = np.isfinite(sf) & np.isfinite(sb)
         combined = np.sqrt(np.nan_to_num(sf) ** 2 + np.nan_to_num(sb) ** 2)
-        signed = _angle_difference(vf - vb) if path in angles else vf - vb
+        signed = (_angle_difference(vf - vb) if path in angles
+                  else _angle_difference(vf - vb, 360.0) if path in dihedrals
+                  else vf - vb)
         floor = _noise_floor(vf, vb)
         if measured and not np.any(comparable & (combined > 0.0)) \
                 and np.any(np.abs(signed) > floor):
@@ -3485,6 +3799,76 @@ def _direction_gaps(forward: SeriesResult,
     out.sort(key=lambda g: (g.gap_esd is None,
                             0.0 if g.gap_esd is None else -abs(g.gap_esd)))
     return out, _path_check_coverage(missing, len(known), unjudged)
+
+
+def _entry_cost(entry: SeriesEntry) -> tuple[float | None, int | None, int | None]:
+    """``entry``'s S_y = Σ w·Δ², its ``n_points`` and its free-parameter count.
+
+    S_y is read back from the entry's ``Statistics`` as
+    ``chi2 · max(n_points − n_free_parameters, 1)``, the inverse of
+    :func:`~rietx.optimize.statistics.compute_statistics`; ``(None, None,
+    None)`` where the entry carries no ``statistics``.  A non-finite χ² (a
+    diverged attempt can carry one) is no cost, so it reads ``None`` too: a
+    NaN gap compares false both ways and would name a chain at random.
+    """
+    st = entry.statistics
+    if st is None:
+        return None, None, None
+    dof = max(st.n_points - st.n_free_parameters, 1)
+    cost = float(st.chi2) * dof
+    return (cost if math.isfinite(cost) else None), st.n_points, st.n_free_parameters
+
+
+def _direction_costs(forward: SeriesResult,
+                     backward: SeriesResult) -> list[DirectionCost]:
+    """Each pattern's least-squares cost in both chains, largest gap first.
+
+    The one writer of ``SeriesResult.direction_costs`` (WP-1453, option 1,
+    ruled by the maintainer 2026-11-21: "once per pattern beside the
+    ``direction_gaps`` rows ... a projection of the costs
+    ``series.backward`` already carries, saying which pass is lower and by
+    how much").  One row per pattern both chains have an entry for, paired
+    by label as :func:`_direction_gaps` pairs them, never by position: a
+    chain that failed a pattern is one entry shorter from there on.
+
+    The cost is :func:`_entry_cost`'s S_y.  ``gap`` is forward minus
+    backward, so negative is a forward fit with the lower cost, and
+    ``gap_over_lower`` is it over the lower cost.  Both are ``None`` where
+    either cost is, and where the two fits counted different ``n_points``:
+    two sums over different channels are not one quantity.  ``lower`` says
+    the sign in words and picks nothing; nothing here thresholds the gap,
+    since the noise a gap is read against depends on the pattern, and the
+    two free-parameter counts ride beside it because a lower cost at a
+    different count is not a better fit (WP-1453 § Context).  Sorted by
+    ``|gap_over_lower|``, largest first, ``None`` after every number, ties
+    in series order.
+    """
+    first_in_b: dict[str, SeriesEntry] = {}
+    for e in backward.entries:
+        first_in_b.setdefault(e.label, e)
+    out: list[DirectionCost] = []
+    for fe in forward.entries:
+        be = first_in_b.get(fe.label)
+        if be is None:
+            continue
+        cf, nf, pf = _entry_cost(fe)
+        cb, nb, pb = _entry_cost(be)
+        gap = rel = lower = None
+        if cf is not None and cb is not None and nf == nb:
+            gap = cf - cb
+            lower = ("equal" if gap == 0.0 else
+                     "forward" if gap < 0.0 else "backward")
+            low = min(cf, cb)
+            rel = gap / low if low > 0.0 else None
+        out.append(DirectionCost(
+            label=fe.label, index=fe.index, forward=cf, backward=cb, gap=gap,
+            gap_over_lower=rel, lower=lower, forward_n_free=pf,
+            backward_n_free=pb, forward_rung=fe.rung, backward_rung=be.rung))
+    # stable, so equal sizes keep series order
+    out.sort(key=lambda c: (c.gap_over_lower is None,
+                            0.0 if c.gap_over_lower is None
+                            else -abs(c.gap_over_lower)))
+    return out
 
 
 def refine_sequential(patterns: Sequence[PatternData], structure: Structure,

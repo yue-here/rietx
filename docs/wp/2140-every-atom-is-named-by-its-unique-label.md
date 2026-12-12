@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — assessment landed (#1625); label paths or renumbering waits on Yue's ruling, uniqueness and restraints-on-labels can start
+Milestone: unscheduled · Status: 🔄 2026-12-11 — path-segment labels, GUI/edit agreement and op_index refusal landed (#2183); Yue ruled the bumps covered (Q1, 12-11), so restraints on labels and label paths are next; Q2 ruled 12-11: labels are ASCII letters, digits and `_` only
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -217,6 +217,18 @@ sub-call is settled. If (A) is chosen, `events.jsonl` keeps the old spelling, si
 with Yue's call. Settled by Claude under DESIGN.md Rule 5 Convention and that comment, 2026-11-23;
 checked blind.
 
+*2026-12-02:* **Ruled by Yue, 2026-12-02: (A), label dot-paths** (`phases.0.atoms.O1.biso`),
+landed in the two steps recommended above. The uniqueness and restraint step is #1956. The
+paths are tasks 4-7 below. Two sub-calls were settled by Claude under the recommendation Yue
+accepted:
+- A label holding `.`, `*`, `?`, `[` or `]`, or made only of digits, is renamed at read with a
+  `Diagnostic` naming each rename. This follows how #1956 treats a repeated label from a file. A
+  `Phase` built in python with such a label is refused, as one with a repeated label is.
+  Alternative: refusing the file at read.
+- A result's JSON keeps the old spelling, as `events.jsonl` does (the 2026-11-23 sub-call). A
+  result is an answer already given, and `schemas/migrate.py` leaves `RefinementResult` outside
+  `READ_POINTS` on purpose. Alternative: a fourth read point that migrates it like a project.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -227,6 +239,9 @@ checked blind.
 
 ## Tasks
 
+Yue ruled (A) on 2026-12-02. Tasks 4-7 (every reference by label, migration at read, the format
+bumps and the renumbering record) and the path-segment task no longer wait on anything.
+
 - [x] **Assess the remedy.** (2026-11-16, #1625: § Findings; not clear at comparable cost, so
       the brief for Yue closes that section.) Compare (A) label dot-paths against (B) index dot-paths with
       renumbering and only stored references on labels. For each, measure what it touches (the
@@ -235,10 +250,20 @@ checked blind.
       Check TOPAS's and GSAS-II's manuals and save the survey to `docs/practice.md`. Settle it if
       one remedy closes the class at comparable cost. Bring it to Yue only if it is not clear,
       as a full brief.
-- [ ] **Labels unique per phase, at construction.** A `Phase` with a repeated label is refused,
-      naming the labels, as `sequential._refuse_duplicate_names` does today. A label that cannot
-      be a path segment (`.`, `*`, `?`, `[`, `]`, or digits only) is refused too, if (A) wins.
-- [ ] **Labels unique per phase, at read.** For each reader that builds atoms (CIF, the foreign
+- [x] **Labels unique per phase, at construction.** (2026-12-02, #1956: `Phase._labels_are_unique`;
+      a stored history skips it and says so as `HISTORY_ATOM_REFERENCES_KEPT`.) A `Phase` with a
+      repeated label is refused, naming the labels, as `sequential._refuse_duplicate_names` does
+      today.
+- [x] **A label that cannot be a path segment** (`.`, `*`, `?`, `[`, `]`, or digits only) is refused
+      at construction, as a repeated one is, and renamed at read with a `Diagnostic` naming each
+      rename. Split from the task above on 2026-12-02; unblocked by the (A) ruling the same day
+      (§ Findings, 2026-12-02). (2026-12-11: `structure.label_segment_fault`, an empty label
+      included; `twins.renamed_labels` for the five readers and the recipe, a CIF renaming in
+      every loop that names the label; `ATOM_LABELS_RENAMED` widened.)
+- [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
+      `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
+      moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)
+      For each reader that builds atoms (CIF, the foreign
       project formats, the GSAS-II `.gpx`), decide by name what a duplicate label does: refused
       naming the file and the labels, or renamed with a `Diagnostic` naming each rename. Never a
       silent rename.
@@ -249,10 +274,16 @@ checked blind.
 - [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
 - [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
-- [ ] **Construction checks every atom a restraint names**, and a saved history holding a bad
-      reference opens with a warning (Context). The GUI upload and `edit()` agree.
-- [ ] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
-      position, or a refusal that names the restraint.
+- [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
+      reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
+      `ValueRestraint` path at `Structure`; `HISTORY_ATOM_REFERENCES_KEPT` on load.)
+- [x] **The GUI upload and `edit()` agree** on a removed restrained atom. Split from the task
+      above on 2026-12-02 and still open: see the 2026-12-02 handover entry. (2026-12-11:
+      `PATCH /api/structure` validates under `schemas.common.EDIT_CANDIDATE`, which leaves the
+      restraint indices to `edit()`'s check after the carry.)
+- [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
+      position, or a refusal that names the restraint. (2026-12-11: the refusal,
+      `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
 - [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
       and at read, an old project opening.
@@ -274,6 +305,285 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-11** — question 2 ruled, docs only, recorded by a cloud session. Asked whether to
+  refuse spaces, commas and `#` too, Yue asked "should we just limit to alphanumeric?". Claude
+  recommended an allow-list of ASCII letters, digits and `_` (the readers' renames write `_`),
+  digits-only still refused. **Ruled by Yue, 2026-12-11: "2 confirm".** So a label is ASCII
+  letters, digits and `_`, not digits only, and not empty. A file from another program that
+  holds any other character, such as `O(1)`, `C1'`, a space or a non-ASCII letter, is renamed at
+  read with `ATOM_LABELS_RENAMED`, as now. The allow-list replaces the refuse-list
+  (`.`, `*`, `?`, `[`, `]`) of `structure.label_segment_fault`. Measured: the 300 atom-site
+  labels of the 22 CIFs in `tests/data` and `src/rietx/data` already pass. *Next:* land the
+  allow-list before the label paths, so stored histories meet one round of renames.
+- **2026-12-11** — rulings on the 12-11 handover's questions, docs only, recorded by a cloud
+  session. **Question 1 ruled by Yue, 2026-12-11: (a)** ("1. a."). The 2026-12-02 label ruling
+  covers the four format bumps (history schema, project settings, `.rxt`, GUI recovery copy) and
+  the per-node migration at read, so the runner that lands tasks 4-7 ships them without asking
+  again. **Question 3 ruled by Yue, 2026-12-11: keep the refusal** ("your lean"). A recipe site
+  key that cannot be a path segment stays refused, naming the key, and `write_recipe_tables`
+  gains no argument. **Question 2 is open.** Yue: "It seems reasonable. is there practice for
+  this? surely it must come up a lot." The survey went back to Yue the same day: DDLm's `Code`
+  type, which `_atom_site.label` is expected to carry, forbids ASCII white space (checked
+  (dictionary), COMCIFS `ddl.dic`; that the label carries `Code` sits in `templ_attr.cif`, not
+  reached). GSAS-II's `MakeUniqueLabel` strips non-ASCII characters only, and its callers are
+  phase names, not atoms (checked (source), `GSASIIobj.py`). SHELXL, TOPAS and FullProf split
+  fields on white space (recall). Nothing checked forbids a comma or `#` in a label.
+  *Next:* task 4 (the seven restraint kinds on labels, with the schema bump), then the paths.
+  Question 2's answer is needed before the paths land.
+- **2026-12-11** — the path-segment refusal, the GUI/edit agreement and the `op_index`
+  refusal, by a ghostshift runner; PR #2183. An atom label must now be usable as one piece
+  of a parameter path, as your label ruling needs: a phase built in python refuses a label
+  that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only, and the file readers
+  rename such a label (`O1.a` to `O1_a`, `3` on an iron site to `Fe3`) and say so. Removing
+  a restrained atom in the GUI now drops its restraint, as the python edit does, instead of
+  refusing. An edit that moves a restrained atom onto or off a special position, so that a
+  restraint's chosen symmetry copy would silently become another, is refused and names the
+  restraint. Restraints on labels, label paths, the migration and the format bumps are not
+  started: they change stored files, and the bump approval is the first question below.
+  *Done:* `schemas.structure.label_segment_fault` and its refusal in
+  `Phase._refuse_repeated_labels` (construction and edit; a stored history keeps the label
+  and says so through `HISTORY_ATOM_REFERENCES_KEPT`). `twins.renamed_labels` (was
+  `renamed_repeats`) and `_label_stem` for the `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF
+  readers; the CIF renames a label stated once in every loop naming it (`cif._rename_labels`).
+  The PowderLine recipe refuses such a site key (question 3). `ATOM_LABELS_RENAMED` widened:
+  help, audit evidence, skill row, `reference/structure-files.md`; `reference/recipe.md` gains
+  the refusal row. `schemas.common.EDIT_CANDIDATE`: `PATCH /api/structure` validates its body
+  under it, which leaves the restraint indices to `Refinement.edit`'s check after
+  `carry_restraints`. `twins.restraint_images_moved`, called by `edit` and by a series'
+  `prepare` hook (judged against the warm start): a carried restraint, found by kind, atom
+  labels and images anywhere in the list, whose `op_index` names a different operation in its
+  atom's new orbit split, refuses with both operation counts.
+  *Settled by Claude* (decision-check run blind on seven calls; it agreed on six): the empty
+  label is refused too, since `atoms..biso` is no path; the rename spelling (`_` for each
+  character, the element in front of digits, `_2` on a clash); one widened code rather than a
+  second; a CIF renames a label stated once in its aniso and moment loops rather than refusing;
+  the GUI defers the restraint check to `edit()` rather than renumbering in the front end,
+  where `carry_restraints` would refuse every later row as ambiguous; `op_index` is refused
+  rather than re-read, since off a special position one copy splits into several and the
+  re-read would be a guess. On the seventh, the recipe, the checker picked rename with the
+  original key written back to the output tables; that needs a new public argument, so the
+  refusal landed and the choice is question 3.
+  *Measured* ([dev], darwin arm64, `.venv` cpython 3.12): `tests/test_unique_labels.py` 18 →
+  45 cases; one GUI test in `tests/test_gui_server.py`, so +28 in the fast selection. Targeted runs at `-n 4 -m "not slow"`:
+  2795 passed, 2 skipped (readers, CIF, audit, help, skill, recipe, restraint and series
+  files, before item 2); 639 passed (restraint, rigid-body and GUI server files); 266 passed
+  (labels, audit, series, renumbering) after the judge fixes. The fast suite did not run: four
+  suites were queued ahead of it on the machine lock, the oldest for 34 min, so it was
+  stopped and CI's fast matrix is the gate. In its place, on main merged in (`6d35dd8ff`), the
+  touched files and the tree-wide meta-tests (portability, manual API, API choices,
+  capabilities, GUI manual, help, skill, audit, docs consistency, 28 files): 2713 passed, 1
+  skipped. No passed+skipped delta is quoted, since that is not the fast selection.
+  `python -m tests.reader_output`: unchanged (exit 0).
+  *Review:* `/code-review high --fix` (`99a8ae103`): the `op_index` check refused an edit
+  that did not move the atom when an `op_index` was already out of range, paid two orbit
+  computations per anti-bump row on every edit, blamed the hook for a move the warm start
+  made, and let an unknown group symbol escape the table's wording; all fixed. Left alone: the
+  list form of `_as_structure` (several CIFs at project creation) keeps the strict check, as
+  each member is its own document.
+  *Generality* (the `generality-review` judge; verdicts and findings abridged, the author's
+  answers in italics): `ATOM_LABELS_RENAMED` **weak**, holds once its evidence credits the
+  rename at read to Claude's settlement rather than to the ruling *(fixed in `cc45e4712`)*.
+  The rename spelling **holds**. The construction refusal **weak**: the forbidden set was
+  taken from the path and glob syntax and not checked against the `.rxt` text document, whose
+  rows split on whitespace and `,` and treat `#` as a comment, and `HISTORY_ATOM_REFERENCES_KEPT`'s
+  evidence was stale *(row widened; the set is question 2; the test no longer pins `O 1` as
+  kept)*. The recipe refusal **holds**. The `op_index` refusal **weak**: it compared the
+  whole split rather than the one operation, missed a restraint moved up by a dropped one,
+  and the series hook skipped it *(all three fixed in `cc45e4712`, with tests)*. The GUI
+  context **weak**: the dropped restraint's warning never reaches the page *(not done; the
+  GUI shows no python warnings from an edit today, and a new display is a visual question)*.
+  *Gotchas:* `EDIT_CANDIDATE` skips only the two restraint-index checks; everything it skips
+  `edit()` reruns. An `op_index` is an index into `symmetry.site_orbit`'s coset list, which
+  keeps the identity at 0, so a low index often names the same operation across a move.
+  *Not done:* restraints on labels, label dot-paths, the migration at read, the bumps, the
+  renumbering record, and the reference tests (tasks 4-7 and 11-12). The GUI does not show
+  the dropped-restraint warning. A fit moving a restrained atom within `SITE_TOL` of a special
+  position changes the next fit's orbit split with no edit, so `restraint_images_moved` does
+  not see it. For Mike (the magnetic path is his): the CIF reader now renames a label that
+  cannot be a path segment in the moment loops too, one-to-one; recorded here for #1075,
+  since a runner posts nothing.
+
+  > **Question 1, for Yue: do the format bumps need a second approval?**
+  > *The decision.* Whether your 2026-12-02 ruling for label paths covers the version bumps
+  > it costs, so the next runner can ship them without asking again. Trigger: a stored-format
+  > change.
+  > *Why it matters.* Restraints store atoms as numbers, and every parameter path stores an
+  > atom's place in the list (`phases.0.atoms.3.biso`). Under the ruling both become labels
+  > (`phases.0.atoms.O1.biso`), so the history log, the project settings file, the `.rxt`
+  > text document and the GUI's recovery copy store a new spelling. Each format's version
+  > string moves by one (history schema 0.63, project 1.7, `.rxt` 1, recovery 1), and a
+  > migration at read turns old numbers into labels node by node from the structure each
+  > node stores. Old files keep opening; a file written after the change does not open in an
+  > older rietx, as with every bump. Moderate.
+  > *Options.* (a) The ruling covers the bumps: the next runner lands restraints on labels
+  > with the schema bump, then the paths with the other three. (b) Each bump comes back to
+  > you before it lands. Doing nothing leaves the paths on numbers, so a reorder can still put
+  > a hold or a plan glob on the wrong atom.
+  > *Practice.* Not a field question: rietx's own rule is one version step per observable
+  > change, its comment the changelog.
+  > *Recommendation.* (a), clear call: the brief you ruled on named the four bumps and the
+  > per-node migration as the cost of label paths.
+
+  > **Question 2, for Yue: may the label rule also refuse spaces, commas and `#`?**
+  > The ruled list is `.`, `*`, `?`, `[`, `]` and digits only (with empty added here). The
+  > `.rxt` text document reads a parameter row's path up to the first space, splits a stage's
+  > globs on spaces and commas, and starts a comment at `#`. Once paths hold labels, a label
+  > `O 1`, `O1,a` or `O#1` breaks that document. Adding them amends your list, so it is
+  > yours. Recommendation: add them before label paths land, renamed at read like the rest
+  > (`O 1` to `O_1`), so stored histories meet one round of renames, not two. Lean.
+
+  > **Question 3, for Yue: should a recipe rename a bad site key rather than refuse it?**
+  > Landed: refuse, naming the key. The blind checker preferred renaming, as the other
+  > readers do, with the recipe's original key written back to the output tables' atom
+  > column; that needs a new argument on `write_recipe_tables`, a name on the public API,
+  > so it is yours. Minor; recommendation: keep the refusal, since a recipe author can
+  > rename the key in one edit.
+
+  *Next:* Yue's answer to question 1. On (a), task 4 begins with the seven restraint kinds
+  on labels (fields typed `str`, a `mode="before"` validator reading the sibling atom list for
+  old documents, the schema bump), then the paths. Question 2 should be answered before the
+  paths land.
+
+- **2026-12-02** — the (A)/(B) ruling recorded, docs only, by the ghostshift runner landing
+  WP-2317 R10 (PR #1973 carries this commit). Ruled by Yue, 2026-12-02: (A), label dot-paths.
+  § Findings holds the ruling and the two sub-calls settled under it; the Status line and the
+  task list say what is unblocked. No code changed for WP-2140. *Next:* task 4, every atom
+  reference by label, then migration at read and the format bumps in the same change.
+- **2026-12-02** — tasks 2, 3 and 8, the three that wait on no ruling, by a ghostshift runner;
+  PR #1956. A phase can no longer hold two atoms with one label, and every restraint must name
+  an atom the phase has, whatever its kind. A file from another program that repeats a label
+  still reads: the repeat is renamed (`O1` to `O1_2`) and the reader says so. A CIF whose
+  anisotropic or moment rows name a repeated label is refused instead, because the file does not
+  say which site those rows belong to. Saved histories written before this open as stored, with
+  a note, and a repeated label in one fits from its head as before. Label dot-paths, renumbering, migration and any
+  format bump are untouched and still wait on the (A)/(B) ruling.
+  *Done:* `Phase._labels_are_unique` (construction) and `_refuse_repeated_labels` in
+  `_check_atom_references` (edit time, for a label changed in place). `_check_restraint_indices`
+  now checks all pair kinds at construction, and `Structure._value_restraints_valid` checks a
+  `ValueRestraint`'s atom path; the `every_kind` flag is gone. All three are skipped under
+  `STORED_DOCUMENT`, the hump-position precedent (WP-2013), and `RefinementTree.load` reports
+  what it skipped as `HISTORY_ATOM_REFERENCES_KEPT` (info). Readers:
+  `twins.renamed_repeats` and `twins.labels_renamed` (`ATOM_LABELS_RENAMED`, info), called by
+  the `.gpx`, `.EXP`, `.pcr` and `.inp` builds and by `cif._rename_repeated_labels`, which
+  renames in the gemmi block before any label-keyed column is read. The recipe reader refuses a
+  JSON key stated twice (`recipe._refuse_repeated_keys`): json keeps the last of two equal keys,
+  so a recipe repeating a site label dropped a site without a word. `sequential` reuses
+  `repeated_labels`. Audit, help and skill rows for both codes; a manual paragraph in
+  `reference/structure-files.md`.
+  *Settled by Claude:* (1) rename rather than refuse for the four project formats, under root
+  CLAUDE.md's reader rule (a report, not a contradiction): GSAS-II, GSAS and FullProf key atoms
+  by number, TOPAS writes a mixed site as two sites with one name (the reader's own account,
+  `topas._site_occupancies`),
+  and nothing those readers read names a site afterwards. The alternative was refusing, which
+  would have refused TOPAS's own mixed-site spelling, read today by
+  `test_a_mixed_site_with_several_occ_tokens_builds_one_atom_per_species`. (2) CIF: rename unless
+  the aniso or moment loop names a repeated label, then refuse, under memory
+  "ambiguity is warned, not guessed" (refuse where a wrong pick fits the wrong data). The
+  alternative was refusing every repeat, since the core dictionary makes the label the category
+  key. (3) Both new codes are info: neither moves a number, and a warning must name the number it
+  guards (`_audit.py` docstring; the judge, below). (4) The restraint check moved into construction for all kinds,
+  as Context settled; the stored-document context, rather than leaving construction lax, is how
+  old histories open.
+  *Measured* ([dev], darwin arm64, `.venv` cpython 3.12): new file `tests/test_unique_labels.py`,
+  17 tests. The fast suite through `serial.py` waited over an hour behind the machine lock and
+  was stopped, so per the runner's rule the touched files and their siblings ran instead:
+  three runs of the touched and sibling files, each at
+  `-n 4 --dist loadgroup -m "not slow"`: 3509 passed and 3 failed (the three pinned the old
+  lax construction in `tests/test_restraint_renumbering.py`, updated in `e0758bcf0`); 1133
+  passed, 1 skipped, 1 xfailed (meta-tests, docs, manual API, examples, readers, multi); after
+  the review fixes, 2239 passed, 1 skipped. `tests.added_test_times`: 14 added tests (18
+  cases), 0.90 s, the slowest the fit from a repeated-label head at 0.54 s. Not the fast suite,
+  so no passed+skipped delta is quoted. `python -m tests.reader_output`: unchanged (exit 0). Vale over the manual: no alert
+  on a line this branch wrote.
+  *Gotchas:* `validate_assignment` reruns a `Phase`'s after-validators on any field assignment,
+  without the stored context; the fit from a duplicate-label head passed
+  (`test_a_project_holding_a_repeated_label_fits_from_its_head`), but code that assigns a field
+  on such a phase would raise. A reader passing no `diagnostics=` list renames without a record,
+  as every reader's repairs do; the channel is opt-in.
+  *Not done:* the TOPAS reader merges a magnetic part into its nuclear phase by site label
+  (`topas_ties.split_magnetic_parts`) before the rename, so a repeated nuclear label there gives
+  both sites the moment; this predates the branch and is untested. And the GUI upload and `edit()` still disagree on a removed restrained atom.
+  `withoutAtom` (`gui/src/lib/model.ts`) leaves restraint indices in the old numbering, and
+  `PATCH /api/structure` validates them against the new atom count before `edit()` renumbers by
+  label, so the GUI refuses removing the last-listed restrained atom while `edit()` drops the
+  restraint with a warning. Construction now refuses it for all seven kinds, which widens that
+  GUI refusal from four kinds to seven. Split into its own unticked task. The path-segment half
+  of task 2 is split out too, since it applies only if (A) wins.
+  *Review* (`/code-review high --fix`, applied in `6504ca8e1`): the `.pcr` writer's per-phase
+  flag read built a one-phase `Structure` that the new value-restraint check refused for a phase
+  past the first; the CIF rename note's `where` used file rows, wrong once a twin is dropped;
+  the GSAS and GSAS-II symmetry-fixed notes found atoms by label, the class this WP closes;
+  two refusal messages and a docstring said untrue things; the CIF column took an unquoted
+  label. Left alone, from the review: `gui/textdoc._schema_keeps` re-checks a phase and, for a
+  stored phase with a repeated label, now skips its bounds clean-up without saying so; the
+  magnetic search and the GUI's structure list-join build one-phase structures that could meet
+  the value-restraint check (not traced to a failure).
+  *Generality* (the `generality-review` judge, on `07a0ae879`; the first and third rows verbatim, the rest abridged to
+  their verdicts and findings; the author's answers in italics):
+
+  ## ATOM_LABELS_RENAMED (code, tier 1, ambiguity 1, info)
+
+  **Verdict: holds.** The case for renaming is stronger: refusing would block project files that GSAS-II, GSAS and FullProf treat as legal, and the rename moves no number. One weakness: in one CIF path the record can point at the wrong atom.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `_audit.py` row `responds`: "nothing: no number moved; refer to the renamed atoms by their new labels". WP task line: "renamed with `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF". | The package decides two things. A repeated label is renamed rather than refused. The first atom keeps the label and each repeat gets a suffix. The caller asked for neither. | clear |
+  | 2. Ambiguity kind | `ambiguity=1`. Evidence: "arithmetic: fires exactly when a reader meets an atom label stated twice". | Kind 1 fits. Given the maintainer's ruling that labels are unique (WP Context, 2026-11-09), the choice is only rename or refuse. Neither changes a position, an occupancy or a displacement. | agrees |
+  | 3. Case against acting | none given | GSAS-II 5.8.4 does neither. Its CIF import keeps the repeated label and warns "note: repeated atom label" (`rietx-bench/tools/gsas2/GSAS-II-5.8.4/GSASII/imports/G2phase_CIF.py:583-586`, source read). rietx cannot keep the repeat, because the ruling forbids it. I found no program that refuses such a file. | none found |
+  | 4. Case for acting | Row: "renaming a repeat after the first changes no number, and a phase refuses the repeat otherwise". `help.py`: "GSAS-II, GSAS and FullProf name an atom by its number". | Refusing would block a GSAS-II, GSAS or FullProf project that is legal in its own program, and the caller would have to hand-edit a foreign file. Tests confirm no number moves: `tests/test_unique_labels.py::test_a_cif_repeating_a_label_reads_with_the_repeat_renamed` asserts the renamed site keeps its own y. The cost was not measured. | strong |
+  | 5. Tier | Tier 1, "arithmetic". | Tier 1 is right for the fact the code reports (a label stated twice). The `.inp` half of "reads no later reference to the label" is not exact. `to_structure` merges a TOPAS magnetic part into its nuclear phase by site label at `topas.py:4336` (`topas_ties.py:104,186-189`), before the rename at `topas.py:4530`. With a repeated nuclear label, both sites would take the moment and the part's species. I read this code and did not run it, and no test covers it. The help text also says "TOPAS writes a mixed site as two sites with one name". `docs/practice.md` § Naming an atom does not support this: it says neither manual states what a duplicate label does. | holds; evidence partly inexact |
+  | 6. Dataset families | none given | There is no threshold, so families do not apply. No real file with a repeated label has been read. The 19 committed CIFs carry none (WP § Findings). The tests use real `.gpx` and `.EXP` files with one label overwritten, plus synthetic CIF, `.pcr` and `.inp` text. | n/a |
+  | 7. Record that it fired | `where=[f"{prefix}.atoms.{k}.label"]`, `value=` the number of renames (`twins.labels_renamed`). | In the CIF reader, `k` is the row's place in the file. The rename runs at `cif.py:1017`, before `_drop_listed_twice` removes duplicate sites (`cif.py:1177-1179`). `ATOM_LABELS_RENAMED` is not among the codes `_locate` rewrites to final positions (`cif.py:1324`). It is also appended before `first_own` is taken (`cif.py:1161`). So if a site earlier in the list is dropped, `where` names its neighbour, or an index past the end. The project readers drop no atoms, so their `where` is right. | weak |
+
+  Evidence that would change the verdict: a real project file whose repeated label is read again later, or a test of the TOPAS magnetic-part merge with a repeated nuclear label.
+
+  *Author: Q7 was fixed by the code review in `6504ca8e1` (the note is built from the final atom
+  list). Q5's TOPAS magnetic-part merge by label predates this branch and is recorded under Not
+  done. The mixed-site claim is the reader's own (`topas._site_occupancies` docstring), not the
+  manual's.*
+
+  ## ATOM_LABELS_RENAMED.suggestion (suggestion, tier 1, ambiguity 1, value 1)
+
+  **Verdict: holds.** Neither side has much at stake. The text offers two ways forward and picks neither. (Q2: kind 3 is arguable, since the path depends on the caller's purpose; the table has precedents both ways. Minor disagreement.)
+
+  ## HISTORY_ATOM_REFERENCES_KEPT (code, tier 1, ambiguity 1, warning, scope all)
+
+  **Verdict: weak.** Keeping an old history as stored and saying so holds firmly. The `warning` level applied to every purpose is not argued. For the repeated-label half, the row's own evidence says nothing moves. Q4: nothing tests that a node holding an out-of-range tether "fits as before"; `model/restraints.py` reads `_atom_xyz(phase, r.atom_j)` directly, so such a fit may raise rather than run. Q5: a warning's `responds` names a result number or a plan outcome, and this one names neither; its sibling `HISTORY_CELL_TIE_CORRECTED` is `info`; two consequences get two codes, never one shared level. Q7: a docstring named `HISTORY_LABELS_REPEATED`, which no code produces.
+
+  Evidence that would change the verdict: a stated reason why a repeated label owes a `warning` under every purpose, or a split into two codes. A test that fits from a node holding an out-of-range tether.
+
+  *Author: taken in `6504ca8e1`. The code is now `info`, its suggestion no longer promises a fit
+  ("to edit this structure, first ..."), and the docstring names the real code. A fit from a node
+  holding an out-of-range restraint does whatever it did before this branch; that behaviour is
+  not changed or tested here.*
+
+  ## HISTORY_ATOM_REFERENCES_KEPT.suggestion (suggestion, tier 1, ambiguity 1, value 1)
+
+  **Verdict: holds.** It offers both repairs and picks neither. Its "fit as before" is unverified for the restraint half. *(Author: reworded, as above.)*
+
+  ## (a) The rename scheme (`twins.renamed_repeats`)
+
+  **Verdict: holds.** It matches GSAS-II's own suffix habit (`MakeUniqueLabel`, `GSASIIobj.py:59-89`; its CIF writer at `exports/G2export_CIF.py:488-490`, `2116-2137`) and moves no number. One edge case is open: `taken` holds only the `_atom_site` labels, so an orphan aniso row labelled `O1_2` with no site of its own would attach to a newly renamed `O1_2` site. This needs a malformed file and is untested.
+
+  ## (b) CIF: rename unless the aniso or moment loop names a repeated label, then refuse
+
+  **Verdict: holds.** Refusing where the file does not say which site a row belongs to follows Rule 1's rule that an open choice is surfaced, not settled by the package. GSAS-II's silent assignment (`G2phase_CIF.py:562-567`) is the only dissent, and it is a silent pick. An exact duplicate row (one site listed twice) plus an aniso row is now refused, though that row is unambiguous; untested both ways. `_rietx_atom_site_moment.label` was missing from the list *(author: added in `6504ca8e1`, with a moment-loop test)*.
+
+  ## (c) The recipe reader refuses any JSON key stated twice in one object
+
+  **Verdict: holds.** A key stated twice is a statement made two ways, which the recipe rules refuse. The refusal is broader than sites and was measured on no recipe. The error text spoke of sites for any key *(author: reworded by the review in `6504ca8e1`)*.
+
+  ## (d) Construction refuses a repeated label and every restraint kind's missing atom, skipped under `STORED_DOCUMENT`
+
+  **Verdict: holds.** It rests on the maintainer's 2026-11-09 ruling for labels, and on WP-2121's Claude-settled item for restraints. It is skipped only where a stored history is read. The GUI upload (`gui/session.py:4874`) validates without the context, so it now refuses an old structure; the WP leaves that open as a split task.
+  Next: Yue's answer to the (A)/(B) brief in § Findings decides tasks 4 to 7. Without it, the
+  startable work left is the seven restraint kinds on labels (part of task 4) and the GUI/edit
+  agreement, whose fix is to validate the candidate's restraints after `edit()` renumbers them
+  rather than before.
+  CI (run 46832138508) found one test the new check rightly refuses: `_two_site_table` in
+  `tests/test_magnetic_moment_frame.py` added a second site at (½, 0, ½) also labelled `Mn`; it is
+  now `Mn2`, a test-only fix with the physics unchanged.
 
 - **2026-11-28** — **Repair, close-only bookkeeping** (ghostshift runner; PR #1886). PR #1625
   merged on 2026-11-23, and a decision record landed on the same day. Neither had an entry, so

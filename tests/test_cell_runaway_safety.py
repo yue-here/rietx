@@ -42,7 +42,6 @@ digit.
 from __future__ import annotations
 
 import math
-import sys
 
 import numpy as np
 import pytest
@@ -1120,15 +1119,13 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
     that is kept in the nightly's full suite.
 
     ``nudged`` multiplies cell ``a`` by 1 - 2e-14 (WP-1930's nudge, two
-    steps).  On macOS arm64 a nudged start's second plan met a Jacobian that
-    was not finite and raised ``ValueError`` out of ``fit``, as the Linux
-    nightly did on the unnudged start once (WP-2048).  It now ends the stage
-    with ``STAGE_NOT_FINITE``, asserted where the trajectory was measured,
-    since elsewhere rounding picks another one.  The nudge was 1 - 1e-14 until
-    WP-2317 R7 sized the intermediate stages' windows, which moved the
-    trajectory: of the starts -4 to +3 (× 1e-14) only +3 and -4 still reached
-    the non-finite model there.  WP-2316's Newton partition moved it again: of
-    -6 to +6, -5, -2, +2 and +4 reach it, -2 twice."""
+    steps), a second rounding path through the same claim.  A nudged start's
+    second plan once met a Jacobian that was not finite and raised
+    ``ValueError`` out of ``fit``, as the Linux nightly did on the unnudged
+    start once (WP-2048).  Such a stage now ends with ``STAGE_NOT_FINITE``.
+    Which nudge reaches it is a rounding accident, so this row does not assert
+    that one does (WP-2048, 2026-12-09); ``test_non_finite_stage.py`` injects
+    the non-finite model through ``fit`` on every platform."""
     import rietx as rx
     from rietx.schemas.structure import lebail_scaffold
     from tests._synthetic_silicon import silicon_pattern
@@ -1144,7 +1141,7 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
     cell = list(TRICLINIC)
     cell[0] *= 1 + nudge * 1e-14
     structure = lebail_scaffold("P 1", cell)
-    findings, stops = [], []
+    findings = []
     for plan in ("profile_only", "lab_bragg_brentano"):
         # TRF, because its trajectory is the one that reaches the guard, on
         # every start tried.  Under LM, the default since WP-1938, the wrong
@@ -1162,7 +1159,6 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
         assert math.isfinite(float(result.statistics.rwp))
         assert float(result.statistics.rwp) > 0.0
         findings += [d for d in result.diagnostics if d.code == "CELL_RUNAWAY"]
-        stops += [d for d in result.diagnostics if d.code == "STAGE_NOT_FINITE"]
         # fit plot for visual inspection (tests/output/, gitignored)
         from pathlib import Path
 
@@ -1175,9 +1171,6 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
     assert findings, "no CELL_RUNAWAY fired: the fit no longer reaches the guard"
     assert all("restored to this stage's starting values" in d.message
                for d in findings), [d.message for d in findings]
-    import platform
-    if nudge and (sys.platform, platform.machine()) == ("darwin", "arm64"):
-        assert stops, "the nudged start no longer reaches a non-finite model"
 
 
 def test_two_solves_driven_escapes_merge_by_driver_once():
@@ -1192,13 +1185,13 @@ def test_two_solves_driven_escapes_merge_by_driver_once():
     import sys
 
     refine = sys.modules["rietx.refine"]
-    multi = sys.modules["rietx.multi"]
-    assert multi._merge_unresolved is refine._merge_unresolved
+    joint = sys.modules["rietx.joint"]
+    assert joint._merge_unresolved is refine._merge_unresolved
     first = [("vars.a_0", ["phases.0.cell.a"]), ("vars.c_1", ["phases.0.cell.c"])]
-    second = [("vars.a_0", ["hist.1.phases.0.cell.a"]),
+    second = [("vars.a_0", ["pattern.1.phases.0.cell.a"]),
               ("vars.b_0", ["phases.0.cell.b"])]
     assert refine._merge_unresolved(first, second) == [
-        ("vars.a_0", ["hist.1.phases.0.cell.a", "phases.0.cell.a"]),
+        ("vars.a_0", ["pattern.1.phases.0.cell.a", "phases.0.cell.a"]),
         ("vars.c_1", ["phases.0.cell.c"]),
         ("vars.b_0", ["phases.0.cell.b"])]
     assert refine._merge_unresolved(first, []) == first

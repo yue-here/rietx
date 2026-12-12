@@ -30,7 +30,7 @@ from typing import Any
 
 from pydantic import Field, field_validator, model_validator
 
-from .common import Base
+from .common import Base, check_mode
 
 #: What :attr:`PlanSpec.intermediate_ftol` and
 #: ``strategy.staged.RefinementPlan.intermediate_ftol`` both default to.
@@ -63,7 +63,7 @@ from .common import Base
 #: stage, with the last declared stage converged (WP-2045,
 #: ``docs/wp/2045-batch/probe7.py``): 1.06-1.58× fewer evaluations on the
 #: fluorapatite, 11-BM NAC and cpd-1a protocols, answers within 0.0004 esd;
-#: 1.29× on SRM 660c, whose 8.82 esd is its mirrored axial minima (WP-2012).
+#: 1.36× on SRM 660c at 0.000 esd since WP-2012 held its H/L (WP-2084).
 #: **The bound is for one fit**: in a warm *chain*
 #: each pattern seeds the next, and the effect there is unbounded and not even
 #: fixed in sign.  Looser is a real choice and not a silly one — 1e-5 and 1e-4
@@ -198,13 +198,23 @@ CLOSING_WINDOW_TOL = 1e-3
 #: 17-pattern CuCr₂O₄ ramp took 848 evaluations against 1 326, its worst
 #: quantity the cell of a 1 wt% CuO phase 0.68 esd off and the main phase
 #: within 0.006 esd; the 8-pattern cpd-1 chain took 453 against 504, worst
-#: 0.13 esd (the axial term), weight fractions within 0.03 esd.  Single fits
-#: stay under 0.04 esd, saving 5-14 % of a fit's evaluations.  The esd the
-#: test reads takes χ²_red at no more than 1 (``lm._max_shift_over_esd``),
-#: so a fit far from the data cannot stop on it.  An ordinary
-#: series keeps the test: neither chain's departure grew from one pattern to
-#: the next, so it is not one of the compounding places below.
-#: A departure of one esd sits inside the error bar the user is shown.
+#: 0.13 esd (the axial term), weight fractions within 0.03 esd.  On eleven
+#: single fits re-measured 2026-12-10 it saves 3-28 % of a fit's iterations,
+#: and ten land within 0.04 esd of the 1e-9 answer.  The eleventh, a
+#: large-cell Pawley fit with half its 1 650 intensities on their zero floor,
+#: saves 68 % and stops up to 1.08 esd short on its cell lengths and zero
+#: shift: its undamped step was exact, so the quadratic model saw no further
+#: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
+#: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
+#: own program on the same fit, reports convergence 5.7-16.8 of its own esds
+#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
+#: checks on the realised last step left that fit 1.05 and 1.07 esd short,
+#: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.
+#: The esd the test reads takes χ²_red at no more than 1
+#: (``lm._max_shift_over_esd``), so a fit far from the data cannot stop on it.
+#: An ordinary series keeps the test: neither chain's departure grew from one
+#: pattern to the next, so it is not one of the compounding places below.
 #: ``None`` stops on the solver's 1e-9 alone, every fit before WP-2317 bit for
 #: bit, and is what the three places an error compounds declare: the
 #: ``lab_calibrate`` preset, a Pawley series carrying its intensities, and the
@@ -254,6 +264,47 @@ def check_closing_window_tol(value: Any) -> float | None:
     return float(value)
 
 
+#: What :attr:`PlanSpec.intermediate_lorentz_window_tol` and
+#: ``strategy.staged.RefinementPlan.intermediate_lorentz_window_tol`` both
+#: default to (issue #193) — the per-side area fraction a time-of-flight
+#: bank's frozen windows may leave outside themselves **in the Lorentzian
+#: component alone**, in every declared stage but the last.  Here for the
+#: reason :data:`INTERMEDIATE_FTOL` is: the pydantic field needs it at
+#: class-definition time.
+#:
+#: The last declared stage and the closing stage always size their windows at
+#: ``model.forward_tof.TOF_WINDOW_AREA_TOL`` (1e-4, one rule for every
+#: component), so the reported numbers are never a coarse stage's
+#: (``RefinementPlan.stage_lorentz_window_tols`` takes ``stage_ftols``'
+#: endpoints verbatim).  The exponential wings and the Gaussian extent stay at
+#: that 1e-4 in every stage too: on a real standard's bank with a flat
+#: direction, a coarse *whole* window at 1e-2 prefers a state measurably off
+#: the true minimum, and the Gaussian branch is cheap anyway.  The Lorentzian
+#: tail is the one that is not: at 1e-4 it is ~η/(π·tol) FWHM long, which on
+#: the committed synthetic Si bank at γ₁ = 10 µs/Å is most of the grid and
+#: 1.4 s an evaluation against 0.7 ms on the Gaussian branch.
+#:
+#: Measured on the committed synthetic Si bank (``tests/test_tof_refine.py``):
+#: three noise seeds at γ₁ = 2 and 10, the five-stage TOF acceptance plan,
+#: every final parameter within **0.006 esd** of the all-1e-4 plan (bar 0.1),
+#: stage count identical; and on a real standard's bank with a flat
+#: direction, a staged plan (1e-2 on the *whole* window, the
+#: harsher test) lands on the same minimum from the state a coarse window
+#: prefers.  The
+#: coarse stages cost 10-50× less; the whole fit 1.2-3.6× less in wall clock
+#: under load (CPU 0.33-0.72× of the all-1e-4 fit on three counted fits),
+#: because the answer stage frees every parameter at 1e-4, is most of what is
+#: left, and after a coarse start takes anywhere from 0.6× to 1.9× the
+#: evaluations it took after a fine one.  Those fits ran before the closing
+#: stage (WP-2002) existed; it adds one more solve at 1e-4 to both arms,
+#: which narrows the whole-fit ratio.  **Not renormalised**: a truncated
+#: Lorentzian's lost area lives in wings far from the core, and putting it back
+#: raises the peak 1.6 % of its height at η = 0.27 (against 0.18 % left
+#: unrenormalised) while buying no measured parameter agreement.
+#: ``None`` = 1e-4 in every stage, bit for bit the pre-schedule windows.
+INTERMEDIATE_LORENTZ_WINDOW_TOL = 1e-2
+
+
 class StageSpec(Base):
     """One stage of a staged plan as data that round-trips through JSON, mirroring ``Stage``."""
 
@@ -279,8 +330,8 @@ class StageSpec(Base):
         "when the plan has one)"))
     lebail_cycles: int = Field(25000, description=(
         "the most intensity-partitioning cycles run before and after the "
-        "solve in lebail mode, a Newton iteration counting as one, and for "
-        "the seed in pawley mode"))
+        "solve in lebail mode, a Newton iteration counting as one; unread in "
+        "pawley and rietveld mode"))
     lebail_tol: float = Field(1e-7, ge=0.0, description=(
         "the share of the Bragg counts a Newton step may still move and end "
         "the partition; 0 runs exactly lebail_cycles plain cycles"))
@@ -298,8 +349,16 @@ class StageSpec(Base):
     window_slack_deg: float | None = Field(None, ge=0.0, description=(
         "absolute window capture slack in deg 2-theta this stage compiles "
         "with, replacing the default WINDOW_MIN_DEG — declared by fits whose "
-        "start may sit far from the data (the indexing Le Bail validation); "
+        "start may sit far from the data (the indexing Pawley validation); "
         "null = the default"))
+    lorentz_window_tol: float | None = Field(None, gt=0.0, lt=0.5, description=(
+        "time-of-flight only: the per-side area fraction of a peak's "
+        "Lorentzian component this stage's frozen windows may leave outside, "
+        "overriding the plan's schedule; null = take it from the plan "
+        "(intermediate_lorentz_window_tol for every declared stage but the "
+        "last, TOF_WINDOW_AREA_TOL = 1e-4 for the last declared stage and for "
+        "the closing stage when the plan has one).  Ignored on a "
+        "constant-wavelength pattern and on a Gaussian-branch bank"))
 
     @model_validator(mode="before")
     @classmethod
@@ -317,7 +376,8 @@ class StageSpec(Base):
                    lebail_cycles=stage.lebail_cycles, lebail_tol=stage.lebail_tol,
                    seed=stage.seed, strain_seed=stage.strain_seed,
                    restraint_weight_scale=stage.restraint_weight_scale,
-                   window_slack_deg=stage.window_slack_deg)
+                   window_slack_deg=stage.window_slack_deg,
+                   lorentz_window_tol=stage.lorentz_window_tol)
 
     def to_stage(self) -> Any:
         from ..strategy.staged import Stage
@@ -328,7 +388,8 @@ class StageSpec(Base):
                      lebail_cycles=self.lebail_cycles, lebail_tol=self.lebail_tol,
                      seed=self.seed, strain_seed=self.strain_seed,
                      restraint_weight_scale=self.restraint_weight_scale,
-                     window_slack_deg=self.window_slack_deg)
+                     window_slack_deg=self.window_slack_deg,
+                     lorentz_window_tol=self.lorentz_window_tol)
 
 
 class PlanSpec(Base):
@@ -391,6 +452,15 @@ class PlanSpec(Base):
             "the solver's 1e-9 change in chi2 alone, every fit before "
             "WP-2317; on a 17-pattern series 0.1 took 848 evaluations "
             "against 1 326, its worst quantity 0.68 esd off"))
+    intermediate_lorentz_window_tol: float | None = Field(
+        INTERMEDIATE_LORENTZ_WINDOW_TOL, gt=0.0, lt=0.5, description=(
+            "time-of-flight only: the per-side area fraction of a peak's "
+            "Lorentzian component every declared stage but the last may leave "
+            "outside its frozen window, unless it declares its own "
+            "lorentz_window_tol; the last declared stage runs at 1e-4 unless "
+            "it sets its own, and the closing stage always does.  null = 1e-4 "
+            "in every stage that sets none, bit for "
+            "bit the unscheduled windows (issue #193)"))
 
     @field_validator("phase_support_sigma")
     @classmethod
@@ -447,7 +517,8 @@ class PlanSpec(Base):
                    lebail_passes=plan.lebail_passes,
                    phase_support_sigma=plan.phase_support_sigma,
                    closing_window_tol=plan.closing_window_tol,
-                   shift_over_esd_tol=plan.shift_over_esd_tol)
+                   shift_over_esd_tol=plan.shift_over_esd_tol,
+                   intermediate_lorentz_window_tol=plan.intermediate_lorentz_window_tol)
 
     def to_plan(self) -> Any:
         from ..strategy.staged import RefinementPlan
@@ -458,9 +529,12 @@ class PlanSpec(Base):
                               lebail_passes=self.lebail_passes,
                               phase_support_sigma=self.phase_support_sigma,
                               closing_window_tol=self.closing_window_tol,
-                              shift_over_esd_tol=self.shift_over_esd_tol)
+                              shift_over_esd_tol=self.shift_over_esd_tol,
+                              intermediate_lorentz_window_tol=(
+                                  self.intermediate_lorentz_window_tol))
 
-    def preset_name(self) -> str | None:
+    def preset_name(self, mode: str | None = None,
+                    geometry: str | None = None) -> str | None:
         """The registered preset this plan equals, or ``None`` if it was edited.
 
         **Derived, never stored.**  A project records the *expanded* plan (that
@@ -469,10 +543,32 @@ class PlanSpec(Base):
         the stages beside it.  Two consumers already ask: the GUI's plan editor,
         which labels the menu, and the text document, which prints
         ``plan mccusker_default`` instead of eight stage lines.
-        """
-        from ..strategy.staged import PLAN_PRESETS
 
+        ``mode`` and ``geometry`` are the project's: a name stored through
+        ``resolve_plan`` under a declared geometry carries that geometry's
+        additions (WP-2015), so the bare preset alone no longer matches it.
+        """
+        from ..strategy.staged import PLAN_PRESETS, resolve_plan
+
+        if mode is not None:
+            check_mode(mode)
         for name, build in PLAN_PRESETS.items():
+            if geometry is not None and PlanSpec.from_plan(
+                    resolve_plan(name, "rietveld", geometry)
+            ) != PlanSpec.from_plan(build()):
+                # under this geometry the name no longer runs its bare plan, so
+                # a stored bare expansion (made before the name swapped) must
+                # not wear it: a fresh pick of the name would run something else
+                continue
             if PlanSpec.from_plan(build()) == self:
+                return name
+        if geometry is None:
+            return None
+        for name in PLAN_PRESETS:
+            try:
+                plan = resolve_plan(name, mode or "rietveld", geometry)
+            except ValueError:
+                continue
+            if PlanSpec.from_plan(plan) == self:
                 return name
         return None

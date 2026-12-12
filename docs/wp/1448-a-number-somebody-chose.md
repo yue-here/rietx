@@ -208,6 +208,21 @@ remembers, and the alternatives are the first thing lost.
 
 ## Handover log
 
+### 2026-11-29 — #1629 item 1 settled: a pointer on each row, no CI check
+
+A correction to this WP's record, closing the question the entry below held for the
+maintainer. Yue asked on 2026-11-29 whether the tier-3 rows are traceable now. On `main` at
+`f8ebb95b0`, 32 tier-3 rows name no WP, issue or `docs/` path, and all 32 are traceable: 27
+through a WP-2002 batch label and ruling date into `docs/wp/2002-batch/rulings.md`, 3 through
+`2003-batch/batch.md` § C2 or C9, and 2 carrying their argument inline.
+
+**Decided 2026-11-29 (settled by Claude under the trace measurement and `generality.md`
+§ The rule, at Yue's request to check traceability):** no check in `tests/test_audit_table.py`. Its shrink-only baseline would only freeze rows that are
+already traceable, and the requirement would amend `generality.md` § The rule. Instead each
+of the 32 rows gets a direct pointer in a one-off edit, WP-2089. Alternative not taken: the
+shrink-only CI check this issue proposed. A blind reviewer preferred the one-off edit (close
+call). WP-2089's log has the counts and the `TCHZ_CEILING_DEG` tier check.
+
 ### 2026-11-28 — issue triage: #1629's four questions placed
 
 Checked against the tree at `300853e90`. The issue's mechanical item is done (PR #1807

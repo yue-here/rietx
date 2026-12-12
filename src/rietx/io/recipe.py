@@ -134,6 +134,7 @@ from ..schemas.structure import (
     Cell,
     Phase,
     Structure,
+    label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
 
@@ -343,6 +344,20 @@ def read_recipe(source: str | Path | dict,
                   phase_names=tuple(phase_names))
 
 
+class _RepeatedKey(ValueError):
+    pass
+
+
+def _refuse_repeated_keys(pairs: list[tuple[str, object]]) -> dict:
+    """``json.loads``' object hook: a key stated twice in one object raises (WP-2140)."""
+    out: dict = {}
+    for key, value in pairs:
+        if key in out:
+            raise _RepeatedKey(key)
+        out[key] = value
+    return out
+
+
 def _load(source: str | Path | dict) -> dict:
     if isinstance(source, dict):
         return source
@@ -352,7 +367,14 @@ def _load(source: str | Path | dict) -> dict:
     except OSError as exc:
         raise RecipeError(f"{path}: cannot be read ({exc.strerror})") from exc
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=_refuse_repeated_keys)
+    except _RepeatedKey as exc:
+        raise RecipeError(
+            f"{path}: the key {exc.args[0]!r} is stated twice in one object. "
+            f"A JSON reader keeps only the last of two equal keys, so one of "
+            f"the two would be dropped without a word; a recipe keys each "
+            f"site by its label, so two sites with one label are this case. "
+            f"Give each its own key") from None
     except json.JSONDecodeError as exc:
         raise RecipeError(
             f"{path}: not valid JSON — {exc.msg} at line {exc.lineno} "
@@ -1127,6 +1149,21 @@ def _read_atoms(key: str, st: dict, par: dict,
                 f"{pbase}.Uaniso: anisotropic displacement through a recipe is "
                 f"not read yet — see the ADP refusal above")
         out.append(atom)
+    # A phase refuses a label that cannot be a path segment (WP-2140).  A
+    # recipe's site key is also the ``atom_name`` the output tables join on
+    # (``_describe``), so a renamed key would write rows no reference
+    # engine's table joins with; the key is refused instead, as a key
+    # stated twice is (``_refuse_repeated_keys``).
+    for atom in out:
+        fault = label_segment_fault(atom.label)
+        if fault is not None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.atoms: the site key "
+                f"{atom.label!r} {fault}. A site's key is its atom label, and a "
+                f"label is a segment of a parameter path here, so it may not be "
+                f"empty, hold '.', '*', '?', '[' or ']', or be digits only. "
+                f"Rename the site, in structure.atoms and parameterization.atoms "
+                f"alike, and read the recipe again")
     return out
 
 
@@ -1777,9 +1814,12 @@ def _write_fit_profile(refinement, result, out: Path) -> Path:
     ``result.two_theta`` holds and the one every other number in the file
     belongs to.
     """
+    from ..schemas.results import require_two_theta_grid
+
+    # before the wavelength, which a bank's source does not have
+    tth = require_two_theta_grid(result, "write_recipe_tables()")
     path = out / "fit_profile.txt"
     lam = refinement.fitted_instrument.source.lines[0].wavelength.value
-    tth = np.asarray(result.two_theta, dtype=float)
     obs = np.asarray(result.y_obs, dtype=float)
     calc = np.asarray(result.y_calc, dtype=float)
     bkg = np.asarray(result.y_background, dtype=float)

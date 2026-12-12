@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { GRIP, MODEL_MIN, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
-         fitColumns, modelStacks, modelThreshold, seriesCompact, shellStacks,
-         shellThreshold } from "./resize";
+import { FRAME_MIN, GRIP, MODEL_MIN, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
+         fitColumns, frameStacks, frameThreshold, modelStacks, modelThreshold, seriesCompact,
+         shellStacks, shellThreshold } from "./resize";
 
 // --- ported cases: the table below is copied verbatim into
 // tests/watch_core.test.mjs, because `rietx watch`'s page cannot import this
@@ -193,5 +193,38 @@ describe("the window's one-column threshold (WP-2123)", () => {
 
   it("stays side by side while nothing is measurable", () => {
     expect(shellStacks(0)).toBe(false);
+  });
+});
+
+describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
+  it("is the sum of the two panels' floors", () => {
+    expect(frameThreshold()).toBe(FRAME_MIN.graphs + FRAME_MIN.model);
+    expect(frameThreshold()).toBe(742);
+    expect(frameStacks(frameThreshold() - 1)).toBe(true);
+    expect(frameStacks(frameThreshold())).toBe(false);
+  });
+
+  it("takes the model's floor from the grip that holds it", () => {
+    // the grip's `min` is the number, read off the frame: a floor restated in
+    // two places goes stale in one of them (WP-1215)
+    const svelte = readFileSync(
+      fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
+    expect(svelte).toContain("min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}");
+    expect(svelte).not.toMatch(/keep=\{360\}|min=\{360\}/);
+  });
+
+  it("hands the graphs' floor to the window as one custom property", () => {
+    // `main.ts` writes it and `next.css` reads it; a rename on one side drops
+    // the floor in silence, and no browser test runs in CI (WP-2231)
+    const main = readFileSync(
+      fileURLToPath(new URL("../next/main.ts", import.meta.url)), "utf-8");
+    const css = readFileSync(
+      fileURLToPath(new URL("../next/next.css", import.meta.url)), "utf-8");
+    expect(main).toContain('setProperty("--frame-min-width", `${FRAME_MIN.graphs}px`)');
+    expect(css).toMatch(/#app \{[^}]*min-width: var\(--frame-min-width\);/);
+  });
+
+  it("stays side by side while nothing is measurable", () => {
+    expect(frameStacks(0)).toBe(false);
   });
 });

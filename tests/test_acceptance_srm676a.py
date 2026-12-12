@@ -1,21 +1,22 @@
 """v0.3 acceptance: lab corundum against the NIST SRM 676a certified cell.
 
 The certificate (04 Nov 2015 issue; lattice values 23 Apr 2012) is the
-**absolute anchor**: a = 4.759355 ± 0.000080 Å, c = 12.99231 ± 0.00015 Å at
+reference value: a = 4.759355 ± 0.000080 Å, c = 12.99231 ± 0.00015 Å at
 22.5 °C (k = 2), on the Hölzer (1997) Cu Kα1 wavelength scale — the same
 scale the ``CuKa`` instrument preset ships.  Two honesty caveats, both from
 the WP-0310 brief:
 
 * NIST publishes **no raw 676a pattern**, so the fit runs on the IUCr
   round-robin's pure-corundum lab pattern (``qarr/corundum.prn``), whose
-  provenance is *not* documented as SRM 676a.  It stands in as a lab corundum
-  *specimen*; the certified cell anchors the comparison, not the specimen's
-  identity.
+  provenance is *not* documented as SRM 676a.  The certified cell belongs to
+  another specimen, so the comparison measures drift and claims no accuracy:
+  the validation matrix tiers it `characterisation` and `ceiling`, not
+  `certificate` (WP-2308, ruled 2026-12-08).
 * On an ordinary Bragg-Brentano pattern the {zero, displacement, cell} triple
   is decorrelated only by *holding* a certified cell (the ``lab_calibrate``
   lesson), which is exactly what a cell-accuracy test cannot do.  The
   practical absolute tolerance is therefore lab-realistic (6×10⁻⁴ relative),
-  nowhere near the certificate's ~17 ppm, and the sharp certificate-grade
+  nowhere near the certificate's ~17 ppm, and the sharp
   assertion is the **axial ratio c/a** — uniform d-scale systematics (zero,
   displacement, wavelength convention) cancel in it, so it survives lab data
   unharmed.  The same shape-vs-magnitude reasoning as the v0.2 FAP test.
@@ -38,7 +39,7 @@ Biso(Al) = 0.23, Biso(O) = 0.22 Å² — both physical.
 
 Dispersion is **declined**, inherited from ``qarr_instrument`` in
 ``test_acceptance_qpa_roundrobin``.  WP-1001 measured what the (now default)
-block does to this suite's certificate-grade assertion and it is safe either
+block does to this suite's c/a assertion and it is safe either
 way — c/a moves +29.8 → +30.2 ppm against a 100 ppm bar — but Rwp rises
 14.374 → 14.531 % and Biso(Al) 0.232 → 0.314 Å², so the recorded numbers below
 are dispersion-off ones and say so.
@@ -88,9 +89,9 @@ def test_srm676a_corundum_cell_anchor():
     assert abs(da) < 6e-4 and abs(dc) < 6e-4
     # the offset must be a *uniform* d-scale, the same on both axes…
     assert abs(da - dc) < 1.5e-4
-    # …which is why c/a carries the certificate-grade comparison: its k = 2
-    # relative uncertainty is ~21 ppm, and the fit must land within a small
-    # multiple of it (measured +30 ppm)
+    # …which is why c/a carries the sharp comparison: the certificate's k = 2
+    # relative uncertainty is ~21 ppm, and the fit lands within a small
+    # multiple of it (measured +30 ppm), on another specimen (WP-2308)
     assert (c / a) / (C_CERT / A_CERT) - 1.0 == pytest.approx(0.0, abs=1e-4)
     # hexagonal tie: b tracks a; symmetry-fixed angles never moved
     assert phase.cell.b.value == pytest.approx(a, rel=1e-12)

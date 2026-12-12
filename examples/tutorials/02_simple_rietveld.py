@@ -1,7 +1,7 @@
 # %% [markdown]
 # # A simple Rietveld refinement
 #
-# We refine the fluorapatite structure against the pattern notebook 01 fitted with Le Bail.
+# We refine the fluorapatite structure against the pattern notebook 01 fitted with Pawley.
 # This time the peak intensities come from the atoms, so the fit can move them.
 # Along the way we read the plan's stages, the parameter table and the bond lengths, draw the refined structure, and save the work as a project.
 #

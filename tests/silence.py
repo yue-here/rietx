@@ -553,14 +553,41 @@ def _weight_unusable_silent() -> list:
     return _weight_read(list(_W))
 
 
+
+def _wide_read(width: int) -> list:
+    """Fifty rows of 2θ, y and σ, then ``width`` − 3 more numbers a row, read
+    (``test_readers.py``'s wide-file test, WP-2309 (a′))."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pathlib.Path(tmp) / "wide.dat"
+        p.write_text("".join(
+            "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
+                      + [f"{i}"] * (width - 3)) + "\n"
+            for i in range(50)), encoding="utf-8")
+        rx.read_pattern(p, diagnostics=found)
+    return found
+
+
+def _columns_ignored_fires() -> list:
+    """Five numbers a row, the first three a scan."""
+    return _wide_read(5)
+
+
+def _columns_ignored_silent() -> list:
+    """The same rows at three numbers, x, y and σ."""
+    return _wide_read(3)
+
+
 # ------------------------------------------------------------ the series and joint fit
 
 
 def _parametric_range(w_slope: float) -> list:
-    """``multi._parametric_range_diagnostics`` on a three-histogram table whose
+    """``joint._parametric_range_diagnostics`` on a three-pattern table whose
     equation sets Caglioti W = 1e-3 + ``w_slope``·u over the ramp, never fitted
     (``tests/test_parametric_series.py``'s fixture)."""
-    from rietx.multi import _parametric_range_diagnostics
+    from rietx.joint import _parametric_range_diagnostics
     from rietx.params.multi import MultiParameterTable
     from tests.test_parametric_series import (
         _coords,
@@ -597,7 +624,7 @@ def _not_freed(freed: list[str]) -> list:
     from types import SimpleNamespace
 
     import rietx as rx
-    from rietx.multi import _parametric_not_freed_diagnostics
+    from rietx.joint import _parametric_not_freed_diagnostics
     from rietx.refine import _variable_not_freed_diagnostics
     from rietx.schemas.parametric import ParametricCoefficient
     from rietx.schemas.results import StageResult
@@ -616,7 +643,7 @@ def _not_freed(freed: list[str]) -> list:
                                   path=f"vars.b_{j}", value=0.4 * (1 - j), esd=None,
                                   vary=False, unit=None, reference=None)
             for j, term in enumerate(("1", "T"))]
-    mtable = SimpleNamespace(parametric=[line], expressions=[])
+    mtable = SimpleNamespace(parametric=[line], expressions=[], held_by=lambda path: None)
     return (_variable_not_freed_diagnostics([stage], ref._working_table())
             + _parametric_not_freed_diagnostics(mtable, rows, [stage]))
 
@@ -755,6 +782,61 @@ def _unrecovered_silent() -> list:
     none: neither is a rejected fit."""
     return (_unrecovered("converged", "warning:FLOOR_HIT")
             + _unrecovered("max_iter"))
+
+
+def _onset_fires() -> list:
+    """Verdicts that switch more than once: no single onset to quote."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _INTERLEAVED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_INTERLEAVED))
+
+
+def _onset_silent() -> list:
+    """One clean 60 → 75 bracket, a moment supported everywhere, and that
+    bracket beside a backward chain that gave no verdict: the bracket is
+    ``info``, never the warning, and a check that could not run is not a
+    reason to withhold it (#1411 item 8)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_BRACKETED))
+            + _moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _fold_rows(_verdicts(_BRACKETED), _quiet(None)))
+
+
+def _unchecked_fires() -> list:
+    """A clean forward bracket and a backward chain whose every fit diverged."""
+    from tests.test_magnetic_series import _BRACKETED, _fold_rows, _quiet, _verdicts
+
+    return _fold_rows(_verdicts(_BRACKETED), _quiet(None))
+
+
+def _unchecked_silent() -> list:
+    """The same bracket against a backward chain that agrees, and against one
+    that disagrees: both chains judged, so the comparison ran."""
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _verdicts
+
+    return (_fold_rows(_verdicts(_BRACKETED), _verdicts(_BRACKETED))
+            + _fold_rows(_verdicts(_BRACKETED), _verdicts(_EVERYWHERE)))
+
+
+def _hold_fires() -> list:
+    """Two of five patterns unsupported."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_BRACKETED))
+
+
+def _hold_silent() -> list:
+    """A moment supported everywhere, and a series whose every fit diverged:
+    a pattern that gives no verdict is no held moment (#1411 item 1)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _EVERYWHERE, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _moment_diagnostics(_quiet(None)))
 
 
 def _short_series(*, cancel_after_first: bool) -> list:
@@ -1066,11 +1148,11 @@ def _unsupported_silent() -> list:
 
 def _restraint_compile(*restraints) -> list:
     """``RESTRAINT_ON_FIXED_BODY_GEOMETRY`` from ``resolve_phase_restraints``
-    on the bodies of ``tests/test_restraint_body_refusal.py``, one restraint
+    on the bodies of ``tests/test_restraint_body_warning.py``, one restraint
     at a time: the warning arrives with the compiled restraints."""
     from rietx.crystallography.structure_factor import compile_phase_sites
     from rietx.model.restraints import resolve_phase_restraints
-    from tests.test_restraint_body_refusal import _phase
+    from tests.test_restraint_body_warning import _phase
 
     found: list = []
     for r in restraints:
@@ -1083,7 +1165,7 @@ def _restraint_compile(*restraints) -> list:
 def _fixed_body_fires() -> list:
     """A bond inside a body with no torsion, and one no declared torsion splits."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("T0"), atom_j=_index("T1"), target=1.2, sigma=0.01),
@@ -1094,7 +1176,7 @@ def _fixed_body_silent() -> list:
     """A bond a torsion splits, one to a free atom, one across two bodies and
     one between two copies of the body."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01),
@@ -1135,6 +1217,69 @@ def _sigma_nonpositive_silent() -> list:
                          nonpositive_sigma="poisson"))
 
 
+# ------------------------------------------------------- the unstated geometry
+
+
+def _geometry_diagnostics(*kinds: str) -> list:
+    """``refine._geometry_unstated_diagnostics`` on the suite's LaB6 compiled
+    under each geometry kind, never fitted: the code reads the compiled kind
+    alone."""
+    from rietx.model.forward import compile_model
+    from rietx.refine import _geometry_unstated_diagnostics
+    from rietx.schemas.instrument import Instrument
+    from tests.test_data_support import _lab6, _sampled
+
+    structure, _ = _lab6()
+    data = _sampled(0.005, 2.5e-4)
+    out: list = []
+    for kind in kinds:
+        instrument = {
+            "unstated": lambda: Instrument(source=Instrument.bragg_brentano().source),
+            "bragg_brentano": Instrument.bragg_brentano,
+            "debye_scherrer": lambda: Instrument.debye_scherrer(wavelength=0.4139),
+            "flat_plate_transmission": Instrument.flat_plate_transmission,
+        }[kind]()
+        model = compile_model(structure, instrument, data, mode="rietveld")
+        out += _geometry_unstated_diagnostics(model)
+    return out
+
+
+def _geometry_unstated_fires() -> list:
+    """A hand-built instrument, which states no geometry (WP-2015)."""
+    return _geometry_diagnostics("unstated")
+
+
+def _geometry_unstated_silent() -> list:
+    """Each of the three presets, every one of which states its geometry."""
+    return _geometry_diagnostics("bragg_brentano", "debye_scherrer",
+                                 "flat_plate_transmission")
+
+
+def _not_counts_xy(y: list[float]) -> list:
+    """Twelve points of an ``.xy`` with no σ column whose intensities are ``y``, read."""
+    from rietx.io.readers import read_pattern
+    from tests.test_readers import write_xy
+
+    tt = [10.0 + 0.02 * i for i in range(12)]
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        read_pattern(write_xy(pathlib.Path(tmp) / "n.xy", tt, y), diagnostics=found)
+    return found
+
+
+def _not_counts_fires() -> list:
+    """A pattern normalised below one count, and one point below zero."""
+    return (_not_counts_xy([(500.0 + i % 7) / 1000.0 for i in range(12)])
+            + _not_counts_xy([-3.0 if i == 4 else 500.0 + i % 7 for i in range(12)]))
+
+
+def _not_counts_silent() -> list:
+    """Integer counts with a zero among them, and a column scaled by 1.37 that
+    never drops below one: the floor binds on no value that is not a count."""
+    return (_not_counts_xy([0.0 if i == 4 else 500.0 + i % 7 for i in range(12)])
+            + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1158,6 +1303,70 @@ def _binding_limit_silent() -> list:
     """The same scale inside its limit (info), and cell a = 5.0 on a limit
     that maps, so it is applied rather than reported."""
     return _pcr_limits((7, 1.0, 10.0), (5, 4.9, 5.0))
+
+
+# ------------------------------------------------- a flight-time bank's ordinate
+
+
+def _gsas_bank(header: tuple[str, ...] = (), *, time_map: bool = False) -> list:
+    """``read_pattern``'s diagnostics for a small GSAS flight-time bank, as
+    ``tests/test_tof_intensity_basis.py`` writes one: a ``RALF`` ``FXYE`` bank,
+    or a ``TIME_MAP`` ``ESD`` bank (a raw histogram by its bintype, #1980)."""
+    import rietx as rx
+
+    if time_map:
+        rows = ["".join(f"{float(10 + j):8.1f}{float(1 + j):8.1f}"
+                        for j in range(i, i + 5)) for i in range(0, 50, 5)]
+        text = ("a synthetic TIME_MAP bank\n"
+                "TIME_MAP    1    4    1 TIME_MAP  100\n"
+                + "".join(f"{v:8d}" for v in (1, 20000, 10, 20490)) + "\n"
+                "BANK   1  50 10 TIME_MAP  1 ESD\n" + "\n".join(rows) + "\n")
+    else:
+        rows = [f"{1000.0 * (1.002 ** i):15.5f}{10.0:15.5f}{1.0:10.5f}"
+                for i in range(60)]
+        text = ("a title line\n" + "".join(f"{h}\n" for h in header)
+                + "BANK 1 60 60 RALF    35328      141    35328 0.00400 FXYE\n"
+                + "\n".join(rows) + "\n")
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "bank.gss"
+        path.write_text(text, encoding="utf-8")
+        rx.read_pattern(str(path), diagnostics=found)
+    return found
+
+
+def _basis_unknown_fires() -> list:
+    """A bare ``RALF`` ``FXYE`` bank: nothing says counts or density."""
+    return _gsas_bank()
+
+
+def _basis_unknown_silent() -> list:
+    """The same bank under Mantid's bin-width header, and a raw ``TIME_MAP``
+    ``ESD`` histogram: each declares counts."""
+    return (_gsas_bank(("# File generated by Mantid:", "# Instrument: GEM",
+                        "# with Y multiplied by the bin widths."))
+            + _gsas_bank(time_map=True))
+
+
+# ------------------------------------------------------- the TOPAS bank build
+
+
+def _topas_tof_flags(flag: str) -> list:
+    """``to_tof_refinement``'s diagnostics for the synthetic TOPAS bank of
+    ``tests/test_projects_topas_tof.py``, its ``TOF_PV`` width and fraction
+    carrying ``flag`` (``@`` refines them, ``!`` holds them)."""
+    from rietx.io.projects import topas_tof
+    from rietx.io.projects.topas import read_topas_inp
+    from tests.test_projects_topas_tof import _HEAD, _PHASE, _SHAPE
+
+    shape = _SHAPE.replace("TOF_PV(@, 50, @, 0.3", f"TOF_PV({flag}, 50, {flag}, 0.3")
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "tof.inp"
+        path.write_text(_HEAD + _PHASE + shape, encoding="utf-8")
+        topas_tof.to_tof_refinement(read_topas_inp(path), dataset=0,
+                                    two_theta_bank_deg=90.0, diagnostics=found)
+    return found
 
 
 # ------------------------------------------------------------ peak equations
@@ -1247,6 +1456,39 @@ def _qpa_factor_silent() -> list:
     return _qpa_factor(0.7, [1])
 
 
+# ------------------------------------------------------------ the low-angle asymmetry
+
+
+def _low_angle(ref, res) -> list:
+    """``low_angle_asymmetry_findings`` on a fitted model, read at its answer
+    (``tests/test_low_angle_asymmetry.py`` reads the line shifts the same way)."""
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    return low_angle_asymmetry_findings(ref._model, ref._answer["values"])
+
+
+def _low_angle_fires() -> list:
+    """CrSBr's child with an axial asymmetry the start model lacks: the lowest
+    lines the data sees are magnetic-only."""
+    from tests import test_low_angle_asymmetry as T
+
+    return _low_angle(*T._fit(T._truth(T.ASYMMETRY)))
+
+
+def _low_angle_silent() -> list:
+    """The same data cut above 12°, where the lowest line is nuclear, and the
+    paramagnetic pattern fitted with no moment."""
+    import rietx as rx
+    from tests import _synthetic_crsbr as G
+    from tests import test_low_angle_asymmetry as T
+
+    nuc = rx.Refinement(rx.Structure(phases=[G.nuclear_phase()]), G.instrument())
+    res = nuc.fit(G.pattern("paramagnetic"), plan=rx.RefinementPlan(stages=[rx.Stage(
+        "nuclear", ["phases.*.scale", "instrument.background.c*"])]))
+    return (_low_angle(*T._fit(T._truth(T.ASYMMETRY), limits=(12.0, 130.0)))
+            + _low_angle(nuc, res))
+
+
 # ------------------------------------------------------------ a nested comparison
 
 
@@ -1285,6 +1527,121 @@ def _comparison_silent() -> list:
             + _comparison("converged", "converged", 5886.2, 5888.199))
 
 
+# ---------------------------------------------------- the indexing volume caveats
+def _volume_diagnostics(volume: float, volume_max: float | None) -> list:
+    """``candidate_diagnostics`` for a cubic candidate of ``volume`` Å³, its
+    caveats written by ``consensus.caveats_for`` against ``volume_max``."""
+    from rietx.indexing.consensus import caveats_for
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.schemas.indexing import CellCandidate
+
+    a = volume ** (1 / 3)
+    cand = CellCandidate(cell=(a, a, a, 90.0, 90.0, 90.0), cell_esd=(1e-5,) * 6,
+                         system="cubic", centring="P", volume=volume,
+                         found_by=["svd"])
+    cand.confidence_caveats = caveats_for(
+        cand, engines_run=["svd"], panel_disagrees=False, validated=False,
+        search_complete={"cubic": True}, shift_allowance_assumed=False,
+        volume_max=volume_max)
+    return candidate_diagnostics(cand)
+
+
+def _volume_small_fires() -> list:
+    return _volume_diagnostics(10.0, None)
+
+
+def _volume_large_fires() -> list:
+    return _volume_diagnostics(80.0, 40.0)
+
+
+def _volume_silent() -> list:
+    """On the floor, and just inside 1.5 times the estimate."""
+    return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
+
+
+def _strain_face(on_face: bool) -> list:
+    """Synthetic brucite's Stephens findings at the truth: with its l⁴
+    pattern at zero the 00l reflections sit on the cone's face and that
+    column's esd is the floor's; at the full truth no reflection is there."""
+    import importlib
+    from types import SimpleNamespace
+
+    from rietx.optimize.least_squares import _face_esd_ratios
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+
+    coef = _brucite_coef(600.0)
+    if on_face:
+        coef[_L4_ROW] = 0.0
+    model, table, jacobian, x, fun, stderr = _face_state(coef)
+    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
+                              backend="numpy")
+    build = importlib.import_module("rietx.refine")._strain_face_diagnostics
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+
+
+# ------------------------------------------- WP-2006's tier-3 rows (Rulings 16-17)
+
+
+def _exp_flags(*, narrow: bool) -> list:
+    """``write_gsas_exp``'s diagnostics for the hexagonal fixture, with a cell
+    angle and one site's z held against the rest of their GSAS groups when
+    ``narrow``."""
+    import rietx as rx
+    from tests.test_projects_gsas import _hexagonal
+
+    structure = _hexagonal()
+    if narrow:
+        phase = structure.phases[0]
+        phase.cell.alpha.vary = False
+        phase.atoms[0].z.vary = False
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rx.write_gsas_exp(structure, pathlib.Path(tmp) / "out.EXP", diagnostics=found)
+    return found
+
+
+def _rows_dropped_fires() -> list:
+    """A numeric header row (the detector table's values) above the data."""
+    from tests.test_readers_robust import _HEADER_ROW_XY
+
+    return _read_text_pattern("header_row.xy", _HEADER_ROW_XY)
+
+
+def _rows_dropped_silent() -> list:
+    """The same file without that row: its text header lines are no data row."""
+    from tests.test_readers_robust import _HEADER_ROW_XY
+
+    text = _HEADER_ROW_XY.replace("  0    1    0    1    5.0   50.0\n", "")
+    return _read_text_pattern("header_row.xy", text)
+
+
+def _recipe_hump(sigma_centideg: float | None) -> list:
+    """The LaB6 recipe's diagnostics, its background peak's Gaussian σ set to
+    ``sigma_centideg`` (``None`` leaves the committed 1000, a 23.5° FWHM on a
+    14° range)."""
+    import copy
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if sigma_centideg is not None:
+        doc = copy.deepcopy(doc)
+        doc["payload"]["background"]["single_peaks"]["pv_gaussian_sigma"][0][0] = (
+            sigma_centideg)
+    return list(read_recipe(doc).diagnostics)
+
+
+def _hump_silent() -> list:
+    """The same peak at σ = 100 centideg, a 2.35° FWHM inside the range, and the
+    DRX_33 recipe, which declares no peak."""
+    from rietx.io.recipe import read_recipe
+
+    drx = ROOT / "tests" / "data" / "powderline" / "example_DRX_33" / "input.json"
+    return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1305,6 +1662,9 @@ SILENCE: dict[str, Pair] = {
     "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED": Pair(
         _rhombohedral_axes_fires, _rhombohedral_axes_silent,
         "tests/test_projects_fullprof.py"),
+    "GEOMETRY_UNSTATED": Pair(
+        _geometry_unstated_fires, _geometry_unstated_silent,
+        "tests/test_geometry_unstated.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
     "GSAS2_INSTPRM_GEOMETRY_ASSUMED": Pair(
@@ -1313,18 +1673,30 @@ SILENCE: dict[str, Pair] = {
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "INDEX_VOLUME_TOO_LARGE": Pair(
+        _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
+    "INDEX_VOLUME_TOO_SMALL": Pair(
+        _volume_small_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),
+    "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": Pair(
+        _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
+    "PATTERN_INTENSITY_NOT_COUNTS": Pair(
+        _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
+    "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
+        _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(
         _not_freed_fires, _not_freed_silent,
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_COLUMNS_IGNORED": Pair(
+        _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
@@ -1348,7 +1720,7 @@ SILENCE: dict[str, Pair] = {
     "QPA_INTENSITY_FACTOR": Pair(
         _qpa_factor_fires, _qpa_factor_silent, "tests/test_peak_equations.py"),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": Pair(
-        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_refusal.py"),
+        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_warning.py"),
     "RESOLUTION_UNCONSTRAINED": Pair(
         _resolution_fires, _resolution_silent,
         "strategy.staged.check_resolution_supported (no test pinned it before)"),
@@ -1356,6 +1728,12 @@ SILENCE: dict[str, Pair] = {
         _dofs_renumbered_fires, _dofs_renumbered_silent, "tests/test_site_twins_merged.py"),
     "SEQUENTIAL_CANCELLED": Pair(
         _cancelled_fires, _cancelled_silent, "tests/test_sequential.py"),
+    "SEQUENTIAL_MOMENT_HOLD": Pair(
+        _hold_fires, _hold_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNCHECKED": Pair(
+        _unchecked_fires, _unchecked_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": Pair(
+        _onset_fires, _onset_silent, "tests/test_magnetic_series.py"),
     "SEQUENTIAL_PATH_CHECK_NOT_RUN": Pair(
         _path_not_run_fires, _path_not_run_silent,
         "tests/test_sequential.py, tests/test_series_error_policy.py"),
@@ -1392,6 +1770,23 @@ SILENCE: dict[str, Pair] = {
     "STAGE_WINDOWS_STALE": Pair(
         functools.partial(_windows_stale, 0.3), functools.partial(_windows_stale, None),
         "tests/test_window_loss.py"),
+    "STEPHENS_ESD_UNAVAILABLE": Pair(
+        functools.partial(_strain_face, True), functools.partial(_strain_face, False),
+        "tests/test_stephens.py"),
+    "GSAS_EXP_REFINE_FLAG_MERGED": Pair(
+        functools.partial(_exp_flags, narrow=True),
+        functools.partial(_exp_flags, narrow=False),
+        "tests/test_projects_gsas.py::test_a_flag_that_is_narrower_than_the_model_merges_and_says_so"),
+    "PATTERN_ROWS_DROPPED": Pair(
+        _rows_dropped_fires, _rows_dropped_silent,
+        "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),
+    "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
+        functools.partial(_recipe_hump, None), _hump_silent,
+        "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),
+    "TOPAS_TOF_FLAG_HELD": Pair(
+        functools.partial(_topas_tof_flags, "@"),
+        functools.partial(_topas_tof_flags, "!"),
+        "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
 }
 
 

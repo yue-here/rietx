@@ -1,0 +1,24 @@
+probe crowded         crowding  13.0 over 127 end reflections of 558
+probe very crowded    crowding  21.0 over 129 end reflections of 560
+probe few peaks       crowding   1.0 over 3 end reflections of 10
+pbso4 xray       Rietveld Rwp  9.72  crowding   6.0 over 31 end reflections of 384  end background 249 counts, tallest peak 129x  rietx vs GSAS-II background at the end +2.3%  arPLS held: end +14.4% Rwp 10.18  (1.0 s)
+pbso4 neutron    Rietveld Rwp  4.43  crowding   6.0 over 21 end reflections of 203  end background 234 counts, tallest peak 10x  rietx vs GSAS-II background at the end -2.7%  arPLS held: end +13.1% Rwp 3.56  (0.2 s)
+ba2fesbse5 200K  Rietveld Rwp  5.23  crowding   5.0 over 18 end reflections of 99  end background 2283 counts, tallest peak 10x  arPLS held: end +0.4% Rwp 5.35  (0.3 s)
+pbso4 xray       chebyshev 6    Rwp  8.04 end   -18.7%  kept esd   5.54%  data-only    1.60% (max    2.87%)  fit 1.4 s esd 138 ms
+    shift w 0.1:  +0.35%  w 0.3:  +0.96%  w 1.0:  +2.63%  | then held: w 0.1: end  -18.3% Rwp 8.04  w 0.3: end  -17.7% Rwp 8.05  w 1.0: end  -16.0% Rwp 8.06
+pbso4 xray       chebyshev 13   Rwp  8.02 end   -18.5%  kept esd   7.84%  data-only    2.38% (max    6.94%)  fit 1.5 s esd 118 ms
+    shift w 0.1:  +0.24%  w 0.3:  +0.68%  w 1.0:  +1.80%  | then held: w 0.1: end  -18.2% Rwp 8.02  w 0.3: end  -17.8% Rwp 8.02  w 1.0: end  -16.7% Rwp 8.04
+pbso4 xray       auto p-spline  Rwp  7.98 end   -17.1%  kept esd   5.81%  data-only    7.52% (max   78.46%)  fit 1.6 s esd 156 ms
+    shift w 0.1:  +0.22%  w 0.3:  +0.64%  w 1.0:  +1.76%  | then held: w 0.1: end  -16.9% Rwp 7.97  w 0.3: end  -16.5% Rwp 7.98  w 1.0: end  -15.4% Rwp 7.99
+pbso4 neutron    chebyshev 6    Rwp  2.86 end    -3.2%  kept esd   3.65%  data-only    1.65% (max    3.04%)  fit 0.4 s esd 33 ms
+    shift w 0.1:  +0.22%  w 0.3:  +0.65%  w 1.0:  +1.93%  | then held: w 0.1: end   -3.0% Rwp 2.86  w 0.3: end   -2.6% Rwp 2.86  w 1.0: end   -1.3% Rwp 2.88
+pbso4 neutron    chebyshev 13   Rwp  2.78 end    -4.4%  kept esd   6.65%  data-only    2.72% (max   10.49%)  fit 0.4 s esd 37 ms
+    shift w 0.1:  +0.21%  w 0.3:  +0.72%  w 1.0:  +2.50%  | then held: w 0.1: end   -4.1% Rwp 2.78  w 0.3: end   -3.6% Rwp 2.78  w 1.0: end   -1.8% Rwp 2.81
+pbso4 neutron    auto p-spline  Rwp  2.75 end    -2.4%  kept esd   3.71%  data-only   29.05% (max  434.37%)  fit 0.5 s esd 34 ms
+    shift w 0.1:  +0.27%  w 0.3:  +0.89%  w 1.0:  +2.89%  | then held: w 0.1: end   -2.1% Rwp 2.75  w 0.3: end   -1.5% Rwp 2.75  w 1.0: end   +0.5% Rwp 2.77
+ba2fesbse5 200K  chebyshev 6    Rwp  4.55 end    -1.2%  kept esd   8.59%  data-only    1.36% (max    2.18%)  fit 1.0 s esd 5 ms
+    shift w 0.1:  +0.52%  w 0.3:  +5.35%  w 1.0:  +6.65%  | then held: w 0.1: end   -0.7% Rwp 4.55  w 0.3: end   +4.1% Rwp 4.79  w 1.0: end   +5.4% Rwp 4.85
+ba2fesbse5 200K  chebyshev 13   Rwp  4.42 end    -4.6%  kept esd  25.23%  data-only    4.59% (max   16.60%)  fit 1.5 s esd 4 ms
+    shift w 0.1:  +1.08%  w 0.3:  +1.74%  w 1.0:  +3.87%  | then held: w 0.1: end   -3.5% Rwp 4.43  w 0.3: end   -2.8% Rwp 4.43  w 1.0: end   -0.7% Rwp 4.45
+ba2fesbse5 200K  auto p-spline  Rwp  4.33 end    +0.4%  kept esd   6.89%  data-only   14.18% (max   46.98%)  fit 0.7 s esd 7 ms
+    shift w 0.1:  +3.52%  w 0.3:  +4.48%  w 1.0:  +5.32%  | then held: w 0.1: end   +3.9% Rwp 4.34  w 0.3: end   +4.9% Rwp 4.37  w 1.0: end   +5.7% Rwp 4.49

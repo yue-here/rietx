@@ -259,8 +259,8 @@ def parameter_map(body: str = "parameters.md") -> str:
 # ----------------------------------------------------------------------
 # The other vocabularies
 #
-# `rietx.help` holds eleven.  Parameters, plans, diagnostic codes and result
-# fields have pages of their own, and the other seven share
+# `rietx.help` holds thirteen.  Parameters, plans, diagnostic codes and result
+# fields have pages of their own, and the other nine share
 # `reference/settings.md`, in the
 # order and under the lead sentences `_VOCABULARIES` gives (the old tree's
 # glossary, WP-1986).  That list is the one hand-written thing here, so an arm
@@ -288,6 +288,14 @@ _VOCABULARIES = [
      "How the GUI's candidate table relates one indexing candidate to another "
      "reported row. The table writes a mark and the row it names, such as "
      "`2× #1`."),
+    ("indexing_caveats", "Indexing caveats",
+     "The reasons an indexing candidate's grade falls short, as "
+     "`CellCandidate.confidence_caveats` names them. Each refutes the "
+     "candidate or caps its grade, and the GUI's Judge step prints the words."),
+    ("indexing_engines", "Indexing engines",
+     "The search engines this build registers, as `CellCandidate.found_by` "
+     "and `IndexingControls.engines` name them. Each description is the "
+     "registry's own, the one `capabilities()` quotes."),
     ("reader_options", "Reader options",
      "Keyword arguments `read_pattern` accepts. A project records which ones "
      "claimed its file, because the same file can hold more than one pattern."),
@@ -431,7 +439,12 @@ def _ftol_sentence(ftol: float | None) -> str:
 
 def plan_ladder() -> str:
     """The body of `reference/plans.md`: a summary table, then one ladder per preset."""
-    from rietx.strategy.staged import _MODE_SUBSTITUTES, PLAN_INFO, PLAN_PRESETS
+    from rietx.strategy.staged import (
+        _GEOMETRY_SWAPS,
+        _MODE_SUBSTITUTES,
+        PLAN_INFO,
+        PLAN_PRESETS,
+    )
 
     plans = {name: build() for name, build in PLAN_PRESETS.items()}
     out = [_BANNER.format(source="PLAN_PRESETS and PLAN_INFO"), "",
@@ -444,6 +457,11 @@ def plan_ladder() -> str:
     out.append("")
     for (name, mode), twin in _MODE_SUBSTITUTES.items():
         out.append(f"Under `{mode}`, `{name}` runs as `{twin}`.")
+    for (name, kind), (freed, held) in _GEOMETRY_SWAPS.items():
+        out.append(f"On a `{kind}` geometry, `{name}` frees "
+                   f"{', '.join(f'`{g}`' for g in freed)} in place of "
+                   f"{', '.join(f'`{g}`' for g in held)} in the stage that "
+                   "frees the zero, under every mode.")
     ftols = {plan.intermediate_ftol for plan in plans.values()}
     shared = len(ftols) == 1
     if shared:
@@ -569,13 +587,14 @@ DIAGNOSTIC_GROUPS = (
     ("diagnostics-structures", "Structures and magnetism",
      ("rietx/crystallography/", "rietx/strategy/magnetic",
       "rietx/report/magnetic")),
-    ("diagnostics-series", "Series and joint fits", ("rietx/sequential", "rietx/multi")),
+    ("diagnostics-series", "Series and joint fits", ("rietx/sequential", "rietx/joint")),
     # out of the catch-all, whose page reached the cap with its second code (WP-1931)
     ("diagnostics-background", "Background selection", ("rietx/background/",)),
     # no area: STAGE_CODE_PREFIXES files its codes
     ("diagnostics-stages", "Stages and plans", ()),
     # no area: CORRECTION_CODE_PREFIXES files its codes
     ("diagnostics-corrections", "Corrections", ()),
+    ("diagnostics-tof", "Time-of-flight banks", ("rietx/report/tof",)),
     ("diagnostics-refinement", "Refinement", ("",)),
 )
 

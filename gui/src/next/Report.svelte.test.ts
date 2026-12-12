@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+// The Report tab at /next (WP-2247): the report is read only while the tab
+// shows; the summary leads, the flags are words with no chip and no thresholds
+// version; a vetoed suggestion stays, greyed with its reason; Apply hands the
+// call up and the toast puts the predicted Δχ² beside the observed one once the
+// run's result arrives; Undo checks out the node it came from; a region frames
+// its padded window. That no click moves the layout is a real browser's
+// question (`tests/test_gui_layout_browser.py`).
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const REPORT = {
+  summary: "Rwp 9.1 %.\nTwo regions hold most of the misfit.",
+  rwp: 0.091, gof: 1.8, thresholds_version: 7, abstained_reason: null,
+  attribution: [
+    { two_theta_lo: 20, two_theta_hi: 22, gates_passed: true, r2: 0.9, gram_condition: 12,
+      coefficients: [{ kind: "zero", value: 0.01, significant: true }], gate_failures: [] },
+    { two_theta_lo: 40, two_theta_hi: 42, gates_passed: false, r2: 0.2, gram_condition: 300,
+      coefficients: [], gate_failures: [{ code: "VALIDITY", message: "too far off" }] },
+  ],
+  suggested_actions: [
+    { kind: "refine_zero_shift", confidence: 0.82, rationale: "Peaks lean one way.",
+      parameter_paths: ["instrument.zero"], alternatives: ["refine_sample_displacement"],
+      expected_delta_chi2: 16.19, two_theta_range: [20, 22] },
+    { kind: "refine_background", confidence: 0.4, rationale: "The foot is bent.",
+      parameter_paths: ["instrument.background.c3"], alternatives: [],
+      expected_delta_chi2: 16.19, two_theta_range: null },
+  ],
+  regions: [
+    { two_theta_lo: 20, two_theta_hi: 22, chi2_share: 0.4, local_rwp: 0.2,
+      max_abs_delta_over_sigma: 14, n_reflections: 3 },
+  ],
+  unmatched: [{ two_theta: 31.5, kind: "unmatched_obs", height_over_sigma: 9 }],
+  trends: [], texture: [], strain: [],
+};
+const APPLY = [
+  { can_apply: true, how: "stage", api_call: 'ref.run_stage(Stage("zero"))', refusal: null },
+  { can_apply: false, how: "stage", api_call: null, refusal: "vetoed: the engine already holds it" },
+];
+const report = vi.fn(async () => ({ report: REPORT, apply: APPLY }));
+const checkout = vi.fn(async (_id: string) => ({}));
+
+vi.mock("../api", () => ({
+  ApiError: class extends Error { get empty() { return false; } get busy() { return false; } },
+  api: { report: () => report(), checkout: (id: string) => checkout(id) },
+}));
+
+import Report from "./Report.svelte";
+import { followApplied, type Applied } from "../lib/report";
+
+let app: any = null;
+
+async function settle() {
+  for (let i = 0; i < 24; i++) await tick();
+  flushSync();
+}
+
+const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+function open(extra: Record<string, unknown> = {}) {
+  const calls = { applied: [] as any[], framed: [] as number[][], moved: 0, said: [] as string[] };
+  const props: any = $state({
+    head: "n0004", busy: false, shown: true, chi2: 120,
+    diagnostics: [{ level: "warning", code: "BOUND_HIT", message: "zero sits on its bound", where: ["instrument.zero"] }],
+    say: (_kind: string, l: string) => calls.said.push(l),
+    onapply: async (kind: string, paths: string[], call: string) => {
+      calls.applied.push([kind, paths, call]);
+      return { applied: { kind, expected_delta_chi2: 16.19, stage: { name: "zero" } },
+               chi2_before: 120, undo: "n0004" };
+    },
+    onframe: (lo: number, hi: number) => calls.framed.push([lo, hi]),
+    onmoved: () => (calls.moved += 1),
+    ...extra,
+  });
+  app = mount(Report, { target: document.body, props });
+  return { calls, props };
+}
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  document.body.innerHTML = "";
+  report.mockClear();
+  checkout.mockClear();
+});
+
+describe("the Report tab", () => {
+  it("reads nothing while hidden, and reads once it shows", async () => {
+    const { props } = open({ shown: false });
+    await settle();
+    expect(report).not.toHaveBeenCalled();
+    props.shown = true;
+    await settle();
+    expect(report).toHaveBeenCalledTimes(1);
+    // the same head shown again reads nothing new
+    props.shown = false;
+    await settle();
+    props.shown = true;
+    await settle();
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("leads with the summary and says its flags in words, with no version", async () => {
+    open();
+    await settle();
+    expect(report).toHaveBeenCalledTimes(1);
+    const first = document.querySelector(".report > p");
+    expect(first?.className).toContain("summary");
+    const head = text(document.querySelector(".head"));
+    expect(head).toContain("9.100 %");
+    expect(head).toContain("1 unindexed");
+    expect(document.body.textContent).not.toContain("v7");
+    expect(document.querySelector(".chip")).toBeNull();
+    expect(text(document.querySelector(".fitdiag summary"))).toContain("BOUND_HIT");
+  });
+
+  it("keeps a vetoed suggestion, greyed with the veto, and prints the prediction once", async () => {
+    open();
+    await settle();
+    const actions = document.querySelectorAll(".action");
+    expect(actions).toHaveLength(2);
+    expect(actions[1].classList.contains("off")).toBe(true);
+    expect(text(actions[1])).toContain("vetoed: the engine already holds it");
+    expect([...actions[1].querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Apply");
+    expect((document.body.textContent?.match(/16\.19/g) ?? []).length).toBe(1);
+  });
+
+  it("applies through the frame, then shows the observed Δχ² once the result arrives", async () => {
+    const { calls, props } = open();
+    await settle();
+    const apply = [...document.querySelectorAll<HTMLButtonElement>(".action button")]
+      .find((b) => b.textContent === "Apply")!;
+    apply.click();
+    await settle();
+    expect(calls.applied).toEqual([["refine_zero_shift", ["instrument.zero"], 'ref.run_stage(Stage("zero"))']]);
+    expect(text(document.querySelector(".toast"))).toContain("running…");
+    props.busy = true;
+    await settle();
+    // the run ended and its result arrived: 120 − 104
+    props.busy = false;
+    props.head = "n0005";
+    props.chi2 = 104;
+    await settle();
+    expect(text(document.querySelector(".toast"))).toContain("observed 16.00");
+    const undo = [...document.querySelectorAll<HTMLButtonElement>(".toast button")]
+      .find((b) => b.textContent === "Undo")!;
+    undo.click();
+    await settle();
+    expect(checkout).toHaveBeenCalledWith("n0004");
+    expect(calls.said).toEqual(['ref.checkout("n0004")']);
+    expect(calls.moved).toBe(1);
+    expect(document.querySelector(".toast")).toBeNull();
+  });
+
+  it("keeps a refusal apart from the report's own load", async () => {
+    const { props } = open({ onapply: async () => { throw new Error("vetoed by the engine"); } });
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".action button")]
+      .find((b) => b.textContent === "Apply")!.click();
+    await settle();
+    expect(document.body.textContent).toContain("vetoed by the engine");
+    // a reload at a new head leaves the refusal standing
+    props.head = "n0005";
+    await settle();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain("vetoed by the engine");
+  });
+
+  it("frames a region at its padded window", async () => {
+    const { calls } = open();
+    await settle();
+    document.querySelector<HTMLButtonElement>(".regions tbody button")!.click();
+    expect(calls.framed).toHaveLength(1);
+    const [lo, hi] = calls.framed[0];
+    expect(lo).toBeCloseTo(19.3);
+    expect(hi).toBeCloseTo(22.7);
+  });
+});
+
+describe("the applied toast follows the head (followApplied)", () => {
+  const A: Applied = { kind: "refine_zero_shift", chi2_before: 120, predicted: 16.19,
+                       undo: "n0004", after: null, ran: false };
+
+  it("takes the run's node as its own, and goes once the head moves past it", () => {
+    const running = followApplied(A, "n0004", true)!;
+    expect(running.ran).toBe(true);
+    const ended = followApplied(running, "n0005", false)!;
+    expect(ended.after).toBe("n0005");
+    expect(followApplied(ended, "n0005", false)).toBe(ended);
+    expect(followApplied(ended, "n0006", false)).toBeNull();
+  });
+
+  it("goes when the run ended where it started: cancelled, with nothing to undo", () => {
+    const running = followApplied(A, "n0004", true)!;
+    expect(followApplied(running, "n0004", false)).toBeNull();
+  });
+
+  it("waits, before the run is seen in flight", () => {
+    expect(followApplied(A, "n0004", false)).toBe(A);
+  });
+});

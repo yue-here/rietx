@@ -72,7 +72,7 @@ export const WORKFLOWS: readonly Workflow[] = [
     graphs: ["pattern", "trends", "map"],
     steps: [
       { name: "Patterns", body: "The files in series order, and what each pattern after the first refines.", built: true },
-      { name: "First fit", body: "Refine the walk's first pattern alone; the series starts from that result." },
+      { name: "First fit", body: "Refine the walk's first pattern alone; the series starts from that result.", built: true },
       { name: "Run", body: "Each fit as it lands.", built: true },
       { name: "Results", body: "One row per pattern, with trends and a map.", built: true },
     ],
@@ -128,5 +128,5 @@ export function stepGraph(id: WorkflowId, step: number): "pattern" | "peaks" | n
 
 /** The menu's label for an entry: its name, and the mark when it is not built. */
 export function menuLabel(w: Workflow): string {
-  return isNotBuilt(w.id) ? `${w.name} · ${NOT_BUILT_MARK}` : w.name;
+  return isNotBuilt(w.id) ? `${w.name} (${NOT_BUILT_MARK})` : w.name;
 }

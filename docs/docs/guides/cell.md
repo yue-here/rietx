@@ -51,7 +51,7 @@ Neighbouring points of a step scan have correlated residuals, so they carry less
 The Bérar-Lelann factor widens the esds to account for it.
 The esds above already include it, so do not multiply them by it, or by the goodness of fit, again.
 GSAS's esds do not include it, so compare them with `stderr_uncorrected`, the same esd without the factor.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) gives the formula.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) gives the formula.
 
 ## Check what the esd leaves out
 

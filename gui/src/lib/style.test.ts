@@ -124,6 +124,9 @@ const REGISTERS: Array<[string, RegExp]> = [
   // the icon button, a kind in `gui/STYLE.md` § Components (WP-2246); the
   // rebuild draws it in `next/next.css`
   [".ib", /\.ib(?![\w-])/],
+  // the menu button, a kind since the maintainer's ruling of 2026-12-01
+  // (WP-2246); the rebuild draws it in `next/next.css`
+  [".mbtn", /\.mbtn(?![\w-])/],
 ];
 
 // `font` is the shorthand and sets a size; the long-hand paddings and corner
@@ -162,27 +165,19 @@ describe("the control registers are declared once, in app.css", () => {
   });
 
   it("every font-size in a panel names a step of the type scale", () => {
+    // Three steps in app.css: --text (prose), --text-sm (a control and its
+    // row), --text-xs (a chip and a section heading); and the rebuild's band
+    // name, --text-band in next.css (the prototype's 17 px).  Any other
+    // `var(--text…)` is a new step, a decision taken where the scale is set.
+    const STEPS = ["var(--text)", "var(--text-sm)", "var(--text-xs)", "var(--text-band)"];
     const found: string[] = [];
     for (const rel of styledFiles()) {
       for (const m of styleBlock(read(rel)).matchAll(/font-size\s*:\s*([^;}]+)/g)) {
         const value = m[1].trim();
-        if (!value.startsWith("var(--text")) found.push(`${rel}: font-size: ${value}`);
+        if (!STEPS.includes(value)) found.push(`${rel}: font-size: ${value}`);
       }
     }
-    // Three steps: --text (prose), --text-sm (a control and its row),
-    // --text-xs (a chip and a section heading).  A fourth is a decision, and
-    // it is taken in app.css or not at all.
-    //
-    // Two sizes in the rebuild are no step, and each is a visual question
-    // for the maintainer (WP-2246), so they are listed rather than moved:
-    // the space group after a phase's name in Parameters, 6 % over the
-    // words, and a unit beside its number, at 0.87 of it.  Ruling either
-    // removes its line here.
-    const OFF_SCALE = [
-      "next/Params.svelte: font-size: calc(var(--text) * 1.06)",
-      "next/Params.svelte: font-size: 0.87em",
-    ];
-    expect(found).toEqual(OFF_SCALE);
+    expect(found).toEqual([]);
   });
 });
 
@@ -285,7 +280,8 @@ describe("one filled primary per view", () => {
       // a step's or a form's own primary, each in a branch of its own:
       // Ask's send, Candidates' Judge ›, Index, Apply and Adopt as a Pawley
       // start, Indexing's Pick peaks twice, Instrument's Apply, Plan's
-      // Done, Series' Run series twice and See results, SpaceGroup's
+      // Done, Series' Run series three times, See results and First fit's
+      // Fit <pattern> (WP-2243 task 9), SpaceGroup's
       // Change and Structure's Save.  Whether each may stand beside the
       // action bar's filled Refine is the maintainer's look, not this
       // test's; the table holds the count so a new one is seen.
@@ -295,7 +291,7 @@ describe("one filled primary per view", () => {
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
-      "next/Series.svelte": 3,
+      "next/Series.svelte": 5,
       "next/SpaceGroup.svelte": 1,
       "next/Start.svelte": 1,
       "next/Structure.svelte": 1,
@@ -424,5 +420,34 @@ describe("the Refine choice's label", () => {
   it("would see the label the GUI shows", () => {
     expect(/one cycle/i.test(uncommented('/** x */\n<span title="t">One cycle</span>'))).toBe(true);
     expect(/one cycle/i.test(uncommented("// One cycle\n/* One cycle */\n<!-- One cycle -->"))).toBe(false);
+  });
+});
+
+/**
+ * No centre dot separates two facts (the maintainer, 2026-12-09, `gui/STYLE.md`
+ * § Numbers and words on screen): a row of values joined by dots has to be
+ * parsed. A dot with no space on either side is a symbol and passes: a
+ * product (`k·σ`), a hydrate's formula, an unknown hold's mark.
+ */
+describe("centre dots", () => {
+  const DOT = /\s·|·\s|[}>]·|·[{<]/;
+  const uncommented = (text: string) =>
+    text
+      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+      .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "))
+      .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+
+  it("separate no two facts on screen", () => {
+    const found: string[] = [];
+    for (const rel of allSources().filter((r) => !/\.test\.ts$|(^|\/)test-/.test(r)))
+      uncommented(read(rel)).split("\n").forEach((line, i) => {
+        if (DOT.test(line)) found.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    expect(found).toEqual([]);
+  });
+
+  it("would see one, and passes a symbol", () => {
+    for (const bad of ["`${a} · ${b}`", "{/if}· pass", "· {x}"]) expect(DOT.test(bad)).toBe(true);
+    for (const good of ["k·σ window", "CuSO4·5H2O", '"·"']) expect(DOT.test(good)).toBe(false);
   });
 });

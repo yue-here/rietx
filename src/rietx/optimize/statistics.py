@@ -401,7 +401,7 @@ class DiscardedSubspace:
     ``stderr`` is the pseudo-inverse's own esd of every column, before
     WP-2219 marked the touched ones ``inf``: a dead column alone is ``inf``
     here.  Both are indexed by the solve's columns, and :meth:`take` selects
-    the rows a narrower consumer (a table's columns, one histogram's) reads.
+    the rows a narrower consumer (a table's columns, one pattern's) reads.
     """
 
     lost: np.ndarray     # (n_cols, n_gone)
@@ -1078,6 +1078,75 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     return out
 
 
+def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
+                     noise2: float) -> tuple[float, float] | None:
+    """``(j̃ᵀr̃, j̃ᵀj̃)`` for one column with span(F) projected out.
+
+    The single-column half of :func:`one_parameter_gains`, shared with
+    :func:`one_parameter_shifts` so the gain and the shift cannot disagree
+    about the projection.  ``r`` arrives already projected.  ``None`` for a
+    column with no gradient; ``(0.0, 0.0)`` for one span(F) absorbs to within
+    projection rounding (that function's docstring has the floor).
+    """
+    # scale-free, and a column of 1e-170 squares to zero
+    j = _column_in_range(col)
+    raw = float(j @ j)
+    if raw <= 0.0:
+        return None
+    jt = _off_span(q, j) if q is not None else j
+    denom = float(jt @ jt)
+    if denom <= noise2 * raw:
+        return 0.0, 0.0
+    return float(jt @ r), denom
+
+
+def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
+                         targets: list[tuple[int, str]],
+                         ) -> dict[str, float | None]:
+    """Each held target's shift over its esd, were it freed alone, keyed.
+
+    One Gauss-Newton step from the current point on ``[F | j]`` moves the
+    target by δ = −j̃ᵀr̃ / j̃ᵀj̃ (``r`` = w(y_obs − y_calc), ``J`` = ∂r/∂θ),
+    and [(JᵀJ)⁻¹]_jj = 1/j̃ᵀj̃ by the Frisch-Waugh-Lovell theorem, so
+
+        δ/σ = −j̃ᵀr̃ / √(χ̄² · j̃ᵀj̃),   χ̄² = min(χ²_red, 1),
+
+    the signed square root of :func:`one_parameter_gains`' Rao score
+    statistic (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) over χ̄².  Units
+    cancel.
+
+    σ is the esd the package's own shift test reads
+    (``lm._max_shift_over_esd``, McCusker et al., 1999, J. Appl. Cryst. 32,
+    36, §7): χ²_red over every row with the target counted free, read at no
+    more than 1, and no Bérar-Lelann factor.  So this is the shift/esd the
+    first cycle of a fit freeing the target would read, on the scale of
+    ``Statistics.max_shift_over_esd``.  The cap matters where the held value
+    is wrong: its misfit raises χ²_red, which would widen σ and shrink the
+    number just where it grows.
+
+    ``None`` where it cannot be measured: a column with no gradient, or one
+    span(F) absorbs, since a freed fit would have no esd for either.
+    """
+    from .lm import _SHIFT_CHI2_CAP
+
+    jac = np.asarray(jac)
+    r = np.asarray(resid, dtype=np.float64)
+    chi2 = min(float(r @ r) / max(len(r) - len(block) - 1, 1), _SHIFT_CHI2_CAP)
+    q = _span_basis(jac, block) if block else None
+    if q is not None:
+        r = _off_span(q, r)
+    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    out: dict[str, float | None] = {}
+    for col, key in targets:
+        pair = _column_products(jac[:, col], q, r, noise2)
+        if pair is None or pair[1] <= 0.0 or chi2 <= 0.0:
+            out[key] = None
+            continue
+        num, denom = pair
+        out[key] = -num / float(np.sqrt(chi2 * denom))
+    return out
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]],
                         ) -> dict[str, float]:
@@ -1130,18 +1199,11 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     out: dict[str, float] = {}
     for cols, key in targets:
         if isinstance(cols, (int, np.integer)):
-            # the gain is scale-free, and a column of 1e-170 squares to zero
-            j = _column_in_range(jac[:, cols])
-            raw = float(j @ j)
-            if raw <= 0.0:
+            pair = _column_products(jac[:, cols], q, r, noise2)
+            if pair is None:
                 continue
-            jt = _off_span(q, j) if q is not None else j
-            denom = float(jt @ jt)
-            if denom <= noise2 * raw:
-                out[key] = 0.0
-                continue
-            num = float(jt @ r)
-            out[key] = num * num / denom
+            num, denom = pair
+            out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
             jg = jac[:, list(cols)]
             # scale-free too: a tiny member squares to zero and would be
@@ -1318,6 +1380,16 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
 
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
                        n_free: int, y_background: np.ndarray | None = None) -> Statistics:
+    """The agreement indices of one fit (McCusker, Von Dreele, Cox, Louër &
+    Scardi 1999, *J. Appl. Cryst.* **32**, 36-50, eqs 1-5).
+
+    Raises ``ValueError`` when no channel carries a nonzero count with a
+    nonzero weight, since Rwp, Rp and the expected R then have no
+    denominator.  Indices a valid fit can leave unmeasured are ``None``
+    instead: the background-subtracted Rwp where the net counts are zero, the
+    Durbin-Watson d where the residual is, and both the Durbin-Watson d and
+    the Bérar-Lelann factor on two channels or fewer.
+    """
     y_obs = np.asarray(y_obs, dtype=np.float64)
     y_calc = np.asarray(y_calc, dtype=np.float64)
     w = 1.0 / np.asarray(sigma, dtype=np.float64) ** 2
@@ -1325,6 +1397,20 @@ def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     diff = y_obs - y_calc
 
     swyo2 = float(w @ (y_obs * y_obs))
+    if np.isnan(swyo2):
+        raise ValueError(
+            f"compute_statistics: Σw·y² over the {n} channels is NaN, so a "
+            f"count or a σ is not a number; Rwp, Rp and the expected R cannot "
+            f"be formed")
+    if not swyo2 > 0.0:
+        # the doors that fit refuse this first, naming the pattern
+        # (``schemas.pattern.require_counts``); this is the backstop for a
+        # caller who reached here another way, which used to meet a bare
+        # ZeroDivisionError two lines down (WP-2334)
+        raise ValueError(
+            f"compute_statistics: none of the {n} channels holds a nonzero "
+            f"count with a nonzero weight, so Rwp, Rp and the expected R "
+            f"have no denominator")
     swd2 = float(w @ (diff * diff))
     rp = float(np.abs(diff).sum() / np.abs(y_obs).sum())
     rwp = float(np.sqrt(swd2 / swyo2))
@@ -1511,6 +1597,16 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
     interval.
+
+    **Axis-blind, and it has to be**: the census is a count of resolved
+    reflections and an integral of one profile against its neighbours, neither
+    of which is a statement about an angle.  So the position is read as slot 0,
+    the intensity as the last slot and *everything between* as the shape's own
+    width parameters — two on the constant-wavelength pseudo-Voigt, four on a
+    time-of-flight bank's back-to-back pair — and handed straight back to the
+    model's own ``peak_fwhm`` and ``profile_at``.  Nothing here knows how many
+    there are, which is what stops this function acquiring a second opinion
+    about the profile.
     """
     out = []
     alpha = EFFECTIVE_OBS_ALPHA
@@ -1531,22 +1627,22 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for pos, w1, w2, intensity in lines:
-            pos = np.asarray(pos, dtype=np.float64)
-            fwhm = model.peak_fwhm(w1, w2)
-            ok = measured_mask(model.tt, pos, fwhm)
+        for line in lines:
+            pos = np.asarray(line[0], dtype=np.float64)
+            widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
+            fwhm = model.peak_fwhm(*widths)
+            ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
-            cooked.append((pos, np.asarray(w1, dtype=np.float64),
-                           np.asarray(w2, dtype=np.float64),
-                           np.asarray(intensity, dtype=np.float64), fwhm))
+            cooked.append((pos, widths,
+                           np.asarray(line[-1], dtype=np.float64), fwhm))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, a, b, i, f in cooked:
+            for p, ws, i, f in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
-                peaks.append((float(p[k]), float(a[k]), float(b[k]),
+                peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
                               float(i[k])))
                 edges.append((float(p[k]) - alpha * float(f[k]),
                               float(p[k]) + alpha * float(f[k])))
@@ -1618,7 +1714,7 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
 def _effective_from_census(model: "CompiledModel", census) -> float | None:
     """:func:`effective_observations` on a census already taken — so
     :func:`data_support` pays for one pass rather than two."""
-    tt = np.asarray(model.tt, dtype=np.float64)
+    tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
@@ -1659,9 +1755,9 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, w1, w2, intensity in peaks:
+    for pos, widths, intensity in peaks:
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, w1, w2), dtype=np.float64)
+            model.profile_at(x - pos, *widths), dtype=np.float64)
     return out
 
 

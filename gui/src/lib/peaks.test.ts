@@ -41,7 +41,7 @@ const HELP_KEYS: string[] = JSON.parse(readFileSync(
   "utf-8")).keys;
 
 describe("the table's numbers (WP-1209)", () => {
-  // the certified corundum pattern, as the picker leaves it: two components
+  // the round-robin corundum pattern, as the picker leaves it: two components
   // on their zero bound (2.1e-49 and 5.5e-19 — the bound, not an area), one
   // with the degenerate σ the equilibrated covariance now reports (111°),
   // one whose position esd underflows the fourth place (1e-13)
@@ -217,7 +217,7 @@ const CANDIDATE: Candidate = {
   confidence: "medium",
   confidence_caveats: ["shift_allowance_assumed"],
   ambiguity: [],
-  lebail: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
+  pawley: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
   diagnostics: [],
 };
 
@@ -237,16 +237,19 @@ describe("the candidate table's shape", () => {
   });
 
   it("reads the absent column off the lines screened, with the windowed count", () => {
-    const fitted = CANDIDATE.lebail!;
+    const fitted = CANDIDATE.pawley!;
     expect(absentText(fitted)).toBe("0/28");
     const screened = { ...fitted, predicted_but_absent: 6, n_reflections: 87,
       absent_source: "line_screen" as const, n_lines_screened: 23,
       predicted_but_absent_uncancellable_in_window: 0 };
-    expect(absentText(screened)).toBe("6/23 lines · 0 in window");
+    expect(absentText(screened)).toBe("6/23 lines, 0 in window");
+    // a failed check counted nothing, so the cell names the failure (WP-2329)
+    expect(absentText({ ...fitted, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" })).toBe("failed");
   });
 
   it("summarises a cell as lengths and angles", () => {
-    expect(cellText(CANDIDATE.cell)).toBe("4.7594 4.7594 12.9920 Å · 90.00 90.00 120.00°");
+    expect(cellText(CANDIDATE.cell)).toBe("4.7594 4.7594 12.9920 Å, 90.00 90.00 120.00°");
   });
 
   it("finds the furthest discriminating 2θ — the collect-to-here annotation", () => {

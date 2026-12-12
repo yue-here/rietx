@@ -9,6 +9,10 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 - [How to check a pattern before fitting](check.md) reads `rietx.diagnose` and draws the reflection ticks.
 - [How to limit the fit range or leave out a region](range.md) sets `two_theta_limits` and `PatternData.excluded_regions`.
 
+## An unknown phase
+
+- [How to index an unknown cell](indexing.md) picks the peaks, searches for cells with `rx.index_pattern`, tests the leading cell with a Pawley fit and screens its extinction symbol.
+
 ## Instrument
 
 - [How to calibrate an instrument on a standard and reuse it](calibrate.md) saves the widths a standard measured and loads them for each sample.
@@ -60,13 +64,14 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 
 ## Several radiations
 
-- [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `MultiHistogramRefinement`, and refines the neutron wavelength.
+- [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `JointRefinement`, and refines the neutron wavelength.
 
 ```{toctree}
 :hidden:
 
 Check a pattern before fitting <check>
 Limit the fit range or leave out a region <range>
+Index an unknown cell <indexing>
 Calibrate an instrument on a standard and reuse it <calibrate>
 Use a measured blank as the background <blank>
 Add a hump to the background <hump>

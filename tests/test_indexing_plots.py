@@ -411,13 +411,13 @@ def test_plot_indexing_composes_the_gallery_from_a_result_alone(
 
 def test_plot_indexing_draws_the_stored_validation_without_a_refit(
         bcc_candidates, bcc_peaks):
-    """The positions-only panel needs no pattern: a stored ``lebail`` verdict
+    """The positions-only panel needs no pattern: a stored ``pawley`` verdict
     carries both detector lists, and a candidate index past the list is
     addressed, never clamped."""
-    from rietx.schemas.indexing import LeBailValidation
+    from rietx.schemas.indexing import PawleyValidation
     from rietx.viz import plot_indexing
 
-    stored = bcc_candidates[0].model_copy(update={"lebail": LeBailValidation(
+    stored = bcc_candidates[0].model_copy(update={"pawley": PawleyValidation(
         rwp=0.21, gof=1.4, space_group="I m -3 m", n_reflections=23,
         predicted_but_absent=2, unmatched_observed=1,
         predicted_but_absent_two_theta=[41.2, 77.9],
@@ -477,17 +477,17 @@ def test_an_ungated_candidate_is_not_labelled_with_a_verdict(bcc_candidates,
     assert "[medium: shift_allowance_assumed]" in caption, caption
 
 
-def test_validate_by_lebail_hands_back_the_result_it_already_built(
+def test_validate_by_pawley_hands_back_the_result_it_already_built(
         bcc_peaks, tmp_path):
     """The WP's one structural change, and the default it must not disturb.
 
-    ``validate_by_lebail`` builds a whole ``RefinementResult`` and discarded it
+    ``validate_by_pawley`` builds a whole ``RefinementResult`` and discarded it
     two lines before returning, consuming it only for scalars — so a real
     obs/calc/diff panel of the fit behind the gate was impossible to draw.  The
-    return is opt-in rather than a field on ``LeBailValidation`` for the reason
+    return is opt-in rather than a field on ``PawleyValidation`` for the reason
     history nodes store state and not curves.
     """
-    from rietx.indexing.workflow import validate_by_lebail
+    from rietx.indexing.workflow import validate_by_pawley
     from rietx.schemas.indexing import CellCandidate
     from rietx.schemas.results import RefinementResult
 
@@ -499,10 +499,10 @@ def test_validate_by_lebail_hands_back_the_result_it_already_built(
                          n_indexed=len(bcc_peaks.usable()),
                          n_lines=len(bcc_peaks.usable()), chi2_red=1.0)
 
-    plain = validate_by_lebail(cand, data, instrument, peaks=bcc_peaks)
+    plain = validate_by_pawley(cand, data, instrument, peaks=bcc_peaks)
     assert not isinstance(plain, tuple), "the default return shape must not move"
 
-    validation, result = validate_by_lebail(cand, data, instrument,
+    validation, result = validate_by_pawley(cand, data, instrument,
                                             peaks=bcc_peaks, with_result=True)
     assert isinstance(result, RefinementResult)
     assert validation.rwp == pytest.approx(result.statistics.rwp)

@@ -134,7 +134,11 @@ FEATURES: dict[str, Feature] = {
             "instrument.source.profile_tof.gam2",
             "instrument.source.incident_spectrum.p*",
         ),
-        no_theory="read from a GSAS or GSAS-II file and carried, never evaluated: no flight-time forward model ships, and fit refuses a TOF pattern, so there is no equation of rietx's to state",
+        theory=(
+            "profiles § Time-of-flight: the back-to-back exponentials",
+            "corrections § The incident spectrum of a time-of-flight bank",
+            "corrections § The channel width",
+        ),
     ),
     "instrument_profile": Feature(
         "Caglioti/TCH pseudo-Voigt and true Voigt",
@@ -150,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
@@ -176,6 +181,7 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "corrections § Lorentz-polarisation",
+            "corrections § The time-of-flight Lorentz factor",
             "intensities § The species scattering factor",
             "intensities § The structure factor",
             "forward-model § Three intensity models",
@@ -224,7 +230,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -232,10 +238,14 @@ FEATURES: dict[str, Feature] = {
             "phases.*.rigid_bodies.*.origin.dof.*",
             "phases.*.rigid_bodies.*.rotation.*",
             "phases.*.rigid_bodies.*.torsions.*.twist",
+            "phases.*.rigid_bodies.*.zmatrix.*.r",
+            "phases.*.rigid_bodies.*.zmatrix.*.angle",
+            "phases.*.rigid_bodies.*.zmatrix.*.dihedral",
         ),
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
@@ -252,6 +262,7 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "corrections § Primary extinction",
+            "corrections § Extinction across a time-of-flight bank",
         ),
     ),
     "march_dollase": Feature(
@@ -298,6 +309,7 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "corrections § Capillary (cylindrical) absorption",
+            "corrections § Absorption across a time-of-flight bank",
             "method § Rouse b₂: validate against the integral",
         ),
     ),
@@ -334,8 +346,11 @@ FEATURES: dict[str, Feature] = {
         ),
         theory=(
             "microstructure § Isotropic size and strain",
+            "microstructure § The same two quantities on a time-of-flight bank",
             "profiles § The strain width bound",
+            "profiles § The same rule on a flight-time bank",
             "profiles § The size coefficient bound",
+            "profiles § The same bound on a flight-time bank",
         ),
     ),
     "microstructure_readings": Feature(
@@ -343,6 +358,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
@@ -371,7 +387,7 @@ FEATURES: dict[str, Feature] = {
             "intensities § The dipole approximation",
             "parameterisation § Magnetic moment constraints",
             "parameterisation § Moment degrees of freedom",
-            "estimation § A moment angle at a direction the symmetry fixes",
+            "esds § A moment angle at a direction the symmetry fixes",
         ),
     ),
     "magnetic_determination": Feature(
@@ -438,6 +454,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "forward-model § Le Bail mode",
             "forward-model § Pawley mode",
+            "forward-model § A Pawley phase beside Rietveld phases",
         ),
     ),
     "indexing": Feature(
@@ -480,31 +497,33 @@ FEATURES: dict[str, Feature] = {
     "derived_geometry": Feature(
         "Bond lengths and angles with esds",
         theory=(
-            "estimation § Esds of derived quantities",
+            "esds § Esds of derived quantities",
         ),
     ),
     "esds": Feature(
         "Esds: Berar-Lelann inflation, intervals at a bound, scale-B separation",
         theory=(
-            "estimation § Esds and the Bérar-Lelann inflation",
-            "estimation § A derived esd describes one basin",
-            "estimation § An interval for a parameter on its bound",
-            "estimation § A scale and a B the range cannot separate",
-            "estimation § A combination of three or more",
-            "estimation § Why the uncorrected esd is too small",
-            "estimation § The factor",
-            "estimation § What other programs report",
+            "esds § Esds and the Bérar-Lelann inflation",
+            "esds § A derived esd describes one basin",
+            "esds § An interval for a parameter on its bound",
+            "esds § A scale and a B the range cannot separate",
+            "esds § A combination of three or more",
+            "esds § Why the uncorrected esd is too small",
+            "esds § The factor",
+            "esds § What other programs report",
+            "esds § The background curve of a Pawley fit",
         ),
     ),
     "sequential_series": Feature(
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(
-        "Joint multi-histogram refinement (refine_multi)",
-        no_theory="one objective summed over histograms, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
+        "Joint refinement (refine_joint)",
+        no_theory="one objective summed over patterns, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
     ),
     "parametric_refinement": Feature(
         "A parameter as a function of each pattern's coordinates",
@@ -539,6 +558,7 @@ FEATURES: dict[str, Feature] = {
             "subgroups § The k-subgroups over a prime field",
             "subgroups § Conjugacy classes",
             "subgroups § The transformation to a standard setting",
+            "subgroups § A phase in its standard setting",
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",
