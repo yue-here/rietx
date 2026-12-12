@@ -1229,8 +1229,10 @@ class PawleyValidation(Base):
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
     #: the fit's own background (``absent_source``).  ``None`` when the check
-    #: did not run (``status="failed"``), since a count of 0 reads as "none
-    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    #: did not run (``status="failed"``) or the screen was asked and measured
+    #: nothing (``absent_source="line_screen"`` with ``n_lines_screened``
+    #: ``None``), since a count of 0 reads as "none absent" (WP-2329, #1612;
+    #: a record written before schema 0.63 carries 0 there)
     predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
@@ -1239,7 +1241,10 @@ class PawleyValidation(Base):
     #: Q of the 20th usable line, where a true cell's lines are strong enough
     #: to be detected.  The ``predicted_but_absent`` caveat fires on this one.
     predicted_but_absent_uncancellable_in_window: int | None = None
-    #: which detector produced the count
+    #: which detector produced the count.  "line_screen" with
+    #: n_lines_screened None means the screen was asked and measured
+    #: nothing (a peak list with no usable line): predicted_but_absent is
+    #: then ``None``, not a count, and every absence count below is None
     absent_source: Literal["line_screen", "fitted_background"] = "fitted_background"
     #: the screen's denominator: predicted lines merged at the resolution in
     #: the peak list's range.  ``n_reflections`` is the fit's and counts every
@@ -1973,6 +1978,13 @@ class CandidateEvidence(Base):
     ambiguity_partners: int = 0
 
 
+def _screen_declined(v: PawleyValidation) -> bool:
+    """The line screen was asked and measured nothing: a peak list with no
+    usable line (#1612).  The fit ran, so ``rwp`` is a measurement; the
+    absence count is ``None``."""
+    return v.absent_source == "line_screen" and v.n_lines_screened is None
+
+
 def candidate_evidence(index: int, c: CellCandidate) -> CandidateEvidence:
     """One candidate's evidence-view row — the **one** projection (WP-1042/43).
 
@@ -2157,12 +2169,18 @@ class IndexingResult(Base):
                             # written before 0.63 carries 0 there, so the
                             # status is read too
                             f";  {_MODE_NAMES[c.pawley.mode]} check {c.pawley.status}"
-                            if (c.pawley.predicted_but_absent is None
-                                or c.pawley.status == "failed") else
+                            if (c.pawley.status == "failed"
+                                or (c.pawley.predicted_but_absent is None
+                                    and not _screen_declined(c.pawley))) else
                             f";  {_MODE_NAMES[c.pawley.mode]} Rwp {c.pawley.rwp:.4f}, "
-                            f"{c.pawley.predicted_but_absent} of "
-                            + (f"{c.pawley.n_lines_screened} lines absent"
+                            + (f"{c.pawley.predicted_but_absent} of "
+                               f"{c.pawley.n_lines_screened} lines absent"
                                if c.pawley.n_lines_screened is not None else
+                               # asked and measured nothing (#1612): the fit
+                               # ran, and its absence count is None
+                               "absences not screened (no usable line)"
+                               if _screen_declined(c.pawley) else
+                               f"{c.pawley.predicted_but_absent} of "
                                f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
