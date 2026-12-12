@@ -2373,9 +2373,10 @@ def _parameter_limit(path: Path, line: _Line, nre: int) -> ParameterLimit:
 #: How far the magnetic Scale x f^2 match (:func:`_magnetic_reading`) lets
 #: its ratios spread, and the nuclear occupancy gate's fallback for a site
 #: built in code rather than read, which carries no printed ``Occ``.  A read
-#: site's ratios agree to the file's own printing instead
-#: (:func:`_occ_rounding`, WP-2006 Ruling 7): the corpus states ``Occ`` to five
-#: decimals, so 5e-3 let a 0.4 % vacancy through as a full site, unrecorded.
+#: site's ratios agree to the file's own printing instead, never wider than
+#: this band (:func:`_occ_rounding`, WP-2006 Ruling 7): the corpus states
+#: ``Occ`` to five decimals, so 5e-3 let a 0.4 % vacancy through as a full
+#: site, unrecorded, and an ``Occ`` printed ``1.`` would reach a factor of two.
 _OCCUPANCY_RTOL = 5e-3
 
 
@@ -2476,16 +2477,20 @@ def occupancy_factor(phase: FullProfPhase, where: str | None = None) -> float:
     # Each ratio is Occ x M/m, so its rounding is the printed Occ's times M/m,
     # and two ratios agree when they differ by no more than the two roundings
     # together (WP-2006 Ruling 7).  A site built in code carries no printing
-    # and takes the old relative band.
+    # and takes the old relative band.  The printing only ever narrows that
+    # band: an Occ spelled ``1.`` or ``1`` prints to the units place, and its
+    # half-unit reach would let the factor-of-two origin error through.
     printed = [a._occ_rounding for a in phase.atoms]
+    band = _OCCUPANCY_RTOL * abs(reference)
     if all(p is not None and math.isfinite(p) for p in printed):
-        slack = [p * r / o if (o := a.values["occ"].value) else 0.0
+        slack = [abs(p * r / o) if (o := a.values["occ"].value) else 0.0
                  for p, r, a in zip(printed, ratios, phase.atoms, strict=True)]
         ref = ratios.index(reference)
-        apart = [abs(r - reference) > slack[j] + slack[ref] + 1e-12 * abs(reference)
+        apart = [abs(r - reference) > min(slack[j] + slack[ref] + 1e-12 * abs(reference),
+                                          band)
                  for j, r in enumerate(ratios)]
     else:
-        apart = [abs(r - reference) > _OCCUPANCY_RTOL * abs(reference) for r in ratios]
+        apart = [abs(r - reference) > band for r in ratios]
     if reference == 0.0 or any(apart):
         stated = ", ".join(f"{a.label}={r:.6f}"
                            for a, r in zip(phase.atoms, ratios, strict=True))

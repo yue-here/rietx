@@ -1125,6 +1125,21 @@ def test_a_vacancy_of_four_parts_in_a_thousand_is_refused_not_built_full(tmp_pat
     assert [a.occ.value for a in to_structure(model).phases[0].atoms] == [1.0] * 4
 
 
+def test_a_coarse_occ_printing_cannot_hide_a_factor_of_two(tmp_path):
+    """The printing only narrows the relative band, never widens it.  An
+    ``Occ`` spelled ``1.`` prints to the units place, so its half-unit reach
+    is half the ratio itself, and two sites a factor of two apart (the size a
+    wrong origin choice leaves) agreed inside it and were built full.  Here
+    Cr reads 4 and O2 reads 2 (Occ x M/m); refused under the relative band."""
+    sites = "\n".join(_PHASE_SITES.splitlines()[0:2] + _PHASE_SITES.splitlines()[6:8])
+    sites = (sites.replace("0.31111  0.21111   0.50000", "0.31111  0.21111   1.     ", 1)
+                  .replace("0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1))
+    model = read_fullprof_pcr(_pcr(tmp_path, "coarse.pcr", _phase(nat=2, atoms=sites)))
+    assert [a._occ_rounding for a in model.phases[0].atoms] == [0.5, 0.5]
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
+
+
 def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path):
     """A partially occupied site's chemical occupancy is **not in the file** —
     it is inseparable from the arbitrary common factor — so it is refused.
