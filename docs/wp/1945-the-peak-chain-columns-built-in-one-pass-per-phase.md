@@ -284,7 +284,7 @@ first.
       cache). Extend `tests/test_scalar_memo.py` with a phase of two cell
       columns that must hit at the expansion point. Bit-neutral, asserted as
       1121 asserted it: nfev, njev and Rwp unchanged on the four bench cases.
-- [ ] The A/B harness lands as `examples/bench_batched_columns.py` from
+- [x] The A/B harness lands as `examples/bench_batched_columns.py` from
       `1945-prototype/batchprobe.py`, its arm B calling the package once
       task 4 lands.
 - [x] One decode for every column of a Jacobian: one CSR product, bit-equal
