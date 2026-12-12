@@ -2222,6 +2222,8 @@ class DistortionCandidate:
     def driving(self):
         """The basis component of the irrep this candidate was built from (an ``IrrepModes``).
 
+        That is the word's only meaning in the package: a result's irrep block
+        says ``DistortionTotal.primary``, renamed from ``driving`` in #2020.
         Not ``IrrepModes.primary``, which asks whether a component's own isotropy
         group is the child's: the two can disagree (a secondary irrep whose group
         is the child's reads ``primary=True`` there and is in :attr:`rest` here).

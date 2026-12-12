@@ -51,9 +51,12 @@ SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 #: ``for_pattern``.  WP-2062 renamed the indexer's cell check for the Pawley fit
 #: it runs, so ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
 #: ``pawley_rwp``; Le Bail names that still describe Le Bail keep the word, and
-#: a name that exists is never respelled
+#: a name that exists is never respelled.  #2020 renamed
+#: ``DistortionTotal.driving`` to ``primary``, the word ``IrrepModes`` uses for
+#: the same question; ``DistortionCandidate.driving`` exists, so it keeps it
 RENAMED_WORDS: dict[str, str] = {
     "histogram": "pattern", "histograms": "patterns", "lebail": "pawley",
+    "driving": "primary",
 }
 
 
