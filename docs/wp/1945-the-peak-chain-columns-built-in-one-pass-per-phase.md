@@ -291,7 +291,7 @@ first.
       to K decodes, on whichever `decode` 1938 left.
 - [x] `phase_peaks` takes a column axis, width and position-shift families
       first; K = 1 is today's call, a group of one takes it.
-- [ ] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
+- [x] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
       widths, |F|² on tiled hkl, Lp, absorption and the intensity assembly.
 - [ ] Each refused correction covered or routed per column (design rule 6).
 - [ ] Measured first, kept only if bit-identical: |F|² orbit sums shared

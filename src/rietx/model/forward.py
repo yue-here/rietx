@@ -102,6 +102,7 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     d_f2_d_sites,
     structure_factors_squared,
+    structure_factors_squared_columns,
 )
 from ..crystallography.symmetry import (
     ReflectionSet,
@@ -651,6 +652,14 @@ class ColumnBatch(dict):
         if self.keying and key in self.varied:
             raise _BatchedRead(key)
         return dict.get(self, key, default)
+
+
+def _column_cells(cell: tuple) -> list[tuple]:
+    """A batched cell's six entries, (K, 1) arrays or floats, as K tuples of
+    floats: each column's own cell (WP-1945)."""
+    n = max(len(c) for c in cell if type(c) is np.ndarray)
+    return [tuple(float(c[k, 0]) if type(c) is np.ndarray else c for c in cell)
+            for k in range(n)]
 
 
 #: the :class:`ColumnBatch` a :meth:`CompiledModel.phase_peaks` call is
@@ -2315,7 +2324,15 @@ class CompiledModel:
         per-line angles are where λ enters the model at all, which is why a free
         λ moves every peak of its pattern and nothing else does.
         """
-        d = d_spacings(cp.reflections.index, *cell)
+        if _COLUMN_BATCH.get() is not None and any(
+                type(c) is np.ndarray for c in cell):
+            # a batch of cell columns (WP-1945): each column's d is its own
+            # call, so a degenerate cell raises as it would alone, and every
+            # later block broadcasts the (K, n) result
+            d = np.stack([d_spacings(cp.reflections.index, *one)
+                          for one in _column_cells(cell)])
+        else:
+            d = d_spacings(cp.reflections.index, *cell)
         return d, [two_theta_deg(d, lam) for lam in lams]
 
     def _memo(self, cp: "CompiledPhase", slot: str, key_fn, build):
@@ -2545,9 +2562,22 @@ class CompiledModel:
             # an hkl phase's held table (PONKCS): a constant of the stage,
             # lifted onto the backend like any frozen factor
             return get_backend().asarray(cp.f2_table, dtype=np.float64)
-        f2 = structure_factors_squared(
-            cp.reflections.hkl, d, cp.sites,
-            *self._site_values(ip, values, cell))
+        if type(d) is np.ndarray and d.ndim == 2:
+            # a batch of cell columns (WP-1945): the orbit sums once, each
+            # column's amplitudes at its own d
+            if cp.sites.any_aniso:
+                f2 = np.stack([structure_factors_squared(
+                    cp.reflections.hkl, dk, cp.sites,
+                    *self._site_values(ip, values, one))
+                    for dk, one in zip(d, _column_cells(cell), strict=True)])
+            else:
+                f2 = structure_factors_squared_columns(
+                    cp.reflections.hkl, d, cp.sites,
+                    *self._site_values(ip, values, cell)[:3])
+        else:
+            f2 = structure_factors_squared(
+                cp.reflections.hkl, d, cp.sites,
+                *self._site_values(ip, values, cell))
         nuc = self._nuclear_mask(ip)
         return f2 if nuc is None else f2 * nuc
 
@@ -2957,6 +2987,11 @@ class CompiledModel:
         # constant-extended tuple, so the hit/miss pattern and every value are
         # bit-identical to before.
         def cell_key():
+            if type(values) is ColumnBatch and any(
+                    type(c) is np.ndarray for c in cell):
+                # the cell was read before the key: a batched one says so
+                # here, as a varied read inside the key would (WP-1945)
+                raise _BatchedRead("cell")
             return (tuple(float(c) for c in cell)
                     + tuple(float(x) for x in lams))
 
@@ -3048,7 +3083,9 @@ class CompiledModel:
             # state stays bit-identical anyway (purity (b)).
             # V moves with the cell, hence recomputed here rather than cached.
             ext = values.get(f"phases.{ip}.extinction", 0.0)
-            vol = cell_volume(*cell)
+            # read by extinction alone, so built only where it is evaluated:
+            # a column batch's cell (WP-1945) reaches this with arrays
+            vol = None if cp.skip_extinction else cell_volume(*cell)
 
         # anisotropic strain is line-independent (it depends on hkl and the
         # cell, not on λ), so Λ is computed once and reused across the lines

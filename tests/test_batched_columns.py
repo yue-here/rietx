@@ -27,7 +27,6 @@ from rietx.schemas.structure import (
     Phase,
     PreferredOrientation,
     StephensStrain,
-    Structure,
 )
 from tests.test_biso_occ_columns import _atom, _structure
 
@@ -43,11 +42,12 @@ def _numpy_path():
         compiled.set_enabled(was)
 
 
-#: the batched families, and three columns that stay per column beside them
+#: the batched families, and two columns that take other branches beside them
 WIDTH = ("instrument.profile.*", "phases.*.gauss_size", "phases.*.gauss_strain",
          "phases.*.lor_size", "phases.*.lor_strain")
 SHIFT = ("instrument.zero_shift", "instrument.geometry.sample_*")
-OTHER = ("phases.0.scale", "phases.0.cell.*", "phases.0.atoms.1.biso")
+CELL = ("phases.*.cell.*",)
+OTHER = ("phases.0.scale", "phases.0.atoms.1.biso")
 
 
 def _cubic() -> Phase:
@@ -64,7 +64,7 @@ def _cubic() -> Phase:
 
 def _state(*, geometry="bb", corrections=False, two_phases=False,
            stephens=False, shape="tchz_pv", mode="rietveld",
-           free=WIDTH + SHIFT + OTHER, ties=()):
+           free=WIDTH + SHIFT + CELL + OTHER, ties=(), dispersion=True):
     """``(model, table)`` on ``test_biso_occ_columns``' P2₁/c phase.
 
     ``corrections`` turns on the intensity chain's factors a width or shift
@@ -92,6 +92,8 @@ def _state(*, geometry="bb", corrections=False, two_phases=False,
         ins.source.dispersion = Dispersion()
         structure.phases[0].preferred_orientation = PreferredOrientation(
             axis=(0, 0, 1), r=Parameter(value=0.85))
+    if not dispersion:
+        ins.source.dispersion = None
     ins.profile.w.value = 1e-2
     ins.profile.shape = shape
     grid = np.arange(10.0, 90.0, 0.02)
@@ -142,9 +144,10 @@ def _assert_bytes(batched, oracle, table):
     assert not differ, differ
 
 
-def _n_family(table) -> int:
-    return sum(bool(LS._BATCH_WIDTH.match(p) or LS._BATCH_SHIFT.match(p))
-               for p in table.free_paths)
+def _n_admitted(model, table) -> int:
+    """How many of the table's columns the batch should take."""
+    identities = LS._column_identities(table, LS._column_extras(table))
+    return sum(LS._batch_admits(model, table, ident) for ident in identities)
 
 
 @pytest.mark.parametrize("geometry", ["bb", "ds"])
@@ -153,8 +156,9 @@ def test_width_and_shift_columns_are_the_per_column_bytes(geometry, corrections,
                                                           monkeypatch):
     model, table = _state(geometry=geometry, corrections=corrections)
     batched, oracle, sizes = _both(model, table, monkeypatch)
-    assert sizes == [_n_family(table)]
-    assert sizes[0] >= 10
+    assert sizes == [_n_admitted(model, table)]
+    # March-Dollase and extinction route the four cell columns per column
+    assert sizes[0] >= (10 if corrections else 14)
     _assert_bytes(batched, oracle, table)
     assert np.any(batched != 0.0)
 
@@ -162,15 +166,16 @@ def test_width_and_shift_columns_are_the_per_column_bytes(geometry, corrections,
 @pytest.mark.parametrize("case", ["two_phases", "stephens", "voigt", "lebail"])
 def test_each_admitted_correction_keeps_the_bytes(case, monkeypatch):
     """Two phases (an instrument column reaches both, a phase's own column
-    one), a Stephens block (Λ(hkl) in every width), the true Voigt's width
-    pair, and Le Bail's extracted intensities."""
+    one, and the rock-salt phase's cell shares its orbit sums), a Stephens
+    block (Λ(hkl) in every width, and d in Λ), the true Voigt's width pair,
+    and Le Bail's extracted intensities."""
     kwargs = {"two_phases": dict(two_phases=True),
               "stephens": dict(stephens=True),
               "voigt": dict(shape="voigt"),
-              "lebail": dict(mode="lebail", free=WIDTH + SHIFT)}[case]
+              "lebail": dict(mode="lebail", free=WIDTH + SHIFT + CELL)}[case]
     model, table = _state(**kwargs)
     batched, oracle, sizes = _both(model, table, monkeypatch)
-    assert sizes == [_n_family(table)]
+    assert sizes == [_n_admitted(model, table)]
     _assert_bytes(batched, oracle, table)
 
 
@@ -181,7 +186,7 @@ def test_a_tie_across_phases_is_batched_on_what_it_reaches(monkeypatch):
                           ties=[("phases.1.lor_size", "phases.0.lor_size")])
     assert "phases.1.lor_size" not in table.free_paths
     batched, oracle, sizes = _both(model, table, monkeypatch)
-    assert sizes == [_n_family(table)]
+    assert sizes == [_n_admitted(model, table)]
     _assert_bytes(batched, oracle, table)
 
 
@@ -254,14 +259,16 @@ def test_the_refused_corrections_route_per_column():
     shift = ("instrument.zero_shift", [], True)
     assert LS._batch_admits(model, table, width)
     assert LS._batch_admits(model, table, shift)
-    assert not LS._batch_admits(model, table, ("phases.0.cell.a", [], True))
+    cell = ("phases.0.cell.a", [], True)
+    assert LS._batch_admits(model, table, cell)
     assert not LS._batch_admits(model, table, ("phases.0.scale", [], True))
-    # a width column moving a cell row through a tie is not all width
+    # a width column moving a scale through a tie is not all batched families
     assert not LS._batch_admits(model, table,
-                                ("phases.0.lor_size", ["phases.0.cell.a"], False))
+                                ("phases.0.lor_size", ["phases.0.scale"], False))
     # an instrument shift equation reads the shift scalar by scalar
     model.inst_shift = object()
     assert not LS._batch_admits(model, table, shift)
+    assert not LS._batch_admits(model, table, cell)
     assert LS._batch_admits(model, table, width)
     model.inst_shift = None
     # a phase equation or a magnetic family on any phase the column reaches
@@ -272,6 +279,41 @@ def test_the_refused_corrections_route_per_column():
     model.mag_split = lambda ip: True
     assert not LS._batch_admits(model, table, width)
     model.mag_split = monkey
+    # a cell column of a phase whose intensity reads the cell outside d
+    cp = model.phases[0]
+    for name, value in (("po_axis", (0, 0, 1)), ("tex_basis", object()),
+                        ("magnetic", object()), ("skip_extinction", False)):
+        was = getattr(cp, name)
+        setattr(cp, name, value)
+        assert not LS._batch_admits(model, table, cell), name
+        assert LS._batch_admits(model, table, width), name
+        setattr(cp, name, was)
     # a table with derived rows decodes them in python per column
     table.derived = True
     assert not LS._batch_admits(model, table, width)
+
+
+@pytest.mark.parametrize("dispersion", [True, False], ids=["dispersion", "none"])
+@pytest.mark.parametrize("blocks", [False, True], ids=["one-block", "split"])
+def test_the_shared_orbit_sums_are_each_cell_alone(dispersion, blocks, monkeypatch):
+    """``structure_factors_squared_columns`` against one
+    ``structure_factors_squared`` per row of d, byte for byte, with the
+    sites split over several orbit blocks or in one."""
+    from rietx.crystallography import structure_factor as SF
+    from rietx.crystallography.lattice import d_spacings
+
+    if blocks:
+        monkeypatch.setattr(SF, "_SITE_BLOCK_ELEMENTS", 64)
+    model, table = _state(two_phases=True, dispersion=dispersion)
+    assert (model.phases[1].sites.f_anom is not None) == dispersion
+    cp = model.phases[1]
+    values = table.decode(_theta(table))
+    xyz, occ, biso, _u, _a = model._site_values(1, values, model._phase_cell(1, values))
+    d = np.stack([d_spacings(cp.reflections.index, a, a, a, 90.0, 90.0, 90.0)
+                  for a in (5.60, 5.64, 5.6400001, 5.70)])
+    rows = SF.structure_factors_squared_columns(cp.reflections.hkl, d, cp.sites,
+                                                xyz, occ, biso)
+    for k, dk in enumerate(d):
+        one = SF.structure_factors_squared(cp.reflections.hkl, dk, cp.sites,
+                                           xyz, occ, biso)
+        assert one.tobytes() == rows[k].tobytes(), k

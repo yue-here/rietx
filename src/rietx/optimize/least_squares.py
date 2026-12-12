@@ -2714,23 +2714,29 @@ _BATCH_WIDTH = re.compile(
     r"instrument\.profile\.[uvwxy]$|phases\.\d+\.(gauss|lor)_(size|strain)$")
 _BATCH_SHIFT = re.compile(
     r"instrument\.zero_shift$|instrument\.geometry\.sample_(displacement|transparency)$")
+#: and a phase's cell, whose d every later block reads (WP-1945 task 5)
+_BATCH_CELL = re.compile(r"phases\.(\d+)\.cell\.(a|b|c|alpha|beta|gamma)$")
 
 
 def _batch_admits(model: CompiledModel, table: ParameterTable,
                   identity: tuple[str, list[str], bool]) -> bool:
     """Whether a lone peak-chain column joins the Jacobian's column batch.
 
-    Every path it moves is a width or position-shift parameter, the families
-    whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``).  Routed
-    per column instead, each by its own reason:
+    Every path it moves is a width, position-shift or cell parameter, the
+    families whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``,
+    ``_BATCH_CELL``).  Routed per column instead, each by its own reason:
 
     * a table with derived rows: ``decode`` writes them in python per
       column, and the batched decode is the affine product alone;
-    * a position column under an instrument shift equation, which an
-      evaluator reads scalar by scalar;
+    * a position or cell column under an instrument shift equation, which
+      an evaluator reads scalar by scalar;
     * a column reaching a phase with peak equations (WP-2107) or a magnetic
       component drawn on its own family (WP-1343), whose width builders
-      are not held to the column axis by any test.
+      are not held to the column axis by any test;
+    * a cell column of a phase whose intensity reads the cell outside d:
+      March-Dollase or texture (the angle to the axis), Sabine extinction
+      evaluated (the cell volume), or a moment (the magnetic structure
+      factor reads the cell itself).
 
     A named variable is admitted on what it reaches, as the dispatch reads
     it (``_column_identities``).
@@ -2739,10 +2745,19 @@ def _batch_admits(model: CompiledModel, table: ParameterTable,
         return False
     path, extra, _ = identity
     reached = (path, *extra)
-    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) for q in reached):
+    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q)
+               for q in reached):
         return False
-    if model.inst_shift is not None and any(_BATCH_SHIFT.match(q) for q in reached):
+    if model.inst_shift is not None and any(
+            _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q) for q in reached):
         return False
+    for q in reached:
+        if (m := _BATCH_CELL.match(q)) is not None:
+            cp = model.phases[int(m.group(1))]
+            if (cp.po_axis is not None or cp.tex_basis is not None
+                    or cp.magnetic is not None
+                    or (cp.mode == "rietveld" and not cp.skip_extinction)):
+                return False
     return all(model.phases[ip].peq is None and not model.mag_split(ip)
                for ip in _affected_phases(model, path, extra))
 
