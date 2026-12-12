@@ -151,9 +151,16 @@ with a planted clash and on none of the bundled acceptance structures.
   - *Forward.* WP-1517's `### Inherited` now says row 8 (the ring clash) has
     a census and no diagnostic, so it counts as raised only if the agent
     calls the census unprompted.
-  - *Gates* are in the PR body (Apple M4, macOS arm64, `.[dev]` venv).
-    `/code-review` skipped: the `.py` diff is docstrings only. No audit row
-    or heuristic was added, so no generality review.
+  - *Gates* (Apple M4, macOS arm64, `.[dev]` venv, on `a32e09cdc`). Fast
+    selection: 17826 passed, 536 skipped, 31 xfailed, 0 failed, in 724 s.
+    No test was added. `test_manual_api`, `test_manual`,
+    `test_geometry_table` and `test_docs_consistency` together: 192 passed,
+    1 skipped. Sphinx `-W` clean. Ruff and ruff format clean. CI's vale
+    steps: 0 errors, and this branch writes no line under `docs/docs`.
+    `skill_caps`, `skill_surface`, `audit_delta`, `rulebook_limits`,
+    `code_references --delta`: exit 0. `tests.reader_output`: exit 0,
+    unchanged. `/code-review` skipped: the `.py` diff is docstrings only. No
+    audit row or heuristic was added, so no generality review.
   - *Next.* None for this WP. Reopen the warning only on the observation the
     12-11 entry names: a user who hits a clash a full-occupancy warning would
     have caught.
