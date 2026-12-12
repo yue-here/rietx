@@ -114,7 +114,7 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
       idempotent, and a no-op commit is never created.
 - [x] The PR check turns advisory: still builds, still reports "bundle
       would change: yes/no", never blocks; the useful signal survives.
-- [ ] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
+- [x] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
       Commands block's rebuild line updated to say whose obligation
       freshness now is.
 - [ ] The by-hand instruction: exactly which branch-protection settings the

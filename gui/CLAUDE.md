@@ -28,11 +28,11 @@ read it before changing either. A visual question goes as
 `gui/package.json`, `gui/scripts/`, the committed dist under `src/rietx/gui/static`.
 
 - **The dist is committed, so installing the wheel never needs node** (WP-1010).
-  `tests/test_gui_dist.py` holds it in the node-free suite: the digest is recomputed,
-  nothing may gitignore the dist, the built files are in the wheel, and no built file
-  names a remote host. The digest lives once, in `gui/scripts/build_info.py`, called by
-  the build and the test. `build-info.json` carries no timestamp, so
-  `git diff --exit-code src/rietx/gui/static` means stale and never merely rebuilt.
+  With the repository variable `GUI_DIST_PUBLISH` on, `gui.yml` rebuilds main after each
+  merge, so a branch leaves the build's output out of its commits. Off, a branch rebuilds
+  with its `gui/src` edit (WP-1313; `gui.yml`'s header). `test_gui_dist.py`
+  checks the dist without node, the digest defined once in `scripts/build_info.py`.
+  `build-info.json` has no timestamp, so a dist diff means stale, never merely rebuilt.
 - **`build_info.py` hashes `gui/src/**/*`, test files included** (WP-1425). Editing any
   file there, a test too, marks the dist stale and costs `npm run build`.
 - **The chart module, uPlot, svgcanvas and CodeMirror are chunks off the boot path**

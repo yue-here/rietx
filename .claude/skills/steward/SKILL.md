@@ -44,7 +44,7 @@ side, where the file is built from others:
 - The schema number and `docs/releases/<next>.md` — exactly as the **Sync a
   bookkeeping conflict yourself** paragraph of `.claude/skills/pr-review/SKILL.md`
   says; it is the one authority, so it is not restated here.
-- `src/rietx/gui/static/**` (marked `-merge`) — rebuild with
+- `src/rietx/gui/static/**` — rebuild with
   `npm --prefix gui ci && npm --prefix gui run build`; `gui/src/tokens.css`
   with `.venv/bin/python -m rietx.viz.theme > gui/src/tokens.css`.
 - The skill's committed copies — `.venv/bin/rietx skill --install . --copy`.
