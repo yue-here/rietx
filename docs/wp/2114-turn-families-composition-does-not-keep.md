@@ -1,9 +1,8 @@
 # WP-2114 — turn families composition does not keep: cross-body ties, a late hold, a profile
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: ✅ 2026-12-12 — cross-body rotation ties refused where no commit can carry them (items 2-3); a profile of one turn direction of three keeps its "error" stops and names the pinned direction in one line (item 4); item 1 went to WP-1811
 Track: What fires, and what stays silent
 Depends on: 1805 (PR #1388 lands the refusal these items extend)
-Priority: P4 2026-12-10 — was P3: items 2-4 landed or settled; one wording task on a profile's stop reason is left
 
 ## Goal
 
@@ -102,6 +101,53 @@ same classes as #801's partial turn, which the maintainer answered by refusing (
 - Issue #1390; WP-1805, WP-1811, WP-2060; PR #1388.
 
 ## Handover log
+
+- **2026-12-12** — Asking for the profile interval of one turn direction of
+  a rigid body that turns in three directions now says in one line why there
+  is none. Pinning that direction leaves the body free to turn in the other
+  two, and every refit refuses that shape. Each side's point used to carry
+  the whole refusal, with three remedies that each undo the pin. The line now
+  names the pinned rotation DOF and each body the pin splits. Nothing else
+  moved: the refits run and stop as before, and a fit prints the same text.
+  This was the WP's last task, so it closes. PR #2197.
+
+  *Done.* `strategy.parameter_interval._pinned_turn` builds the line from
+  `free_turn_directions`, counting the pinned path, and what the fit's answer
+  stage held, as held. `_walk` records it in place of a refit's refusal text
+  when that text starts with `RIGID_BODY_PARTIAL_TURN:`. The profile test now
+  pins the exact text, and
+  `test_a_pinned_turn_direction_names_every_body_it_splits` covers the other
+  shapes: a shared equal turn names both bodies, and a turn tied to one axis
+  or a pin off the turn gives no line. Release note `wp2114.changed.md`.
+  Siblings: the profile is the only refit the package runs with a rotation
+  DOF pinned. A pin reaches `RIGID_BODY_PARTIAL_TURN` before
+  `RIGID_BODY_SHARED_TURN`, and the Z-matrix refusals refuse a free internal,
+  which a pin cannot create.
+
+  *Measured.* The point's text went from 450 to 190 characters on the test
+  body. Fast selection on this branch with main merged at `c7ad3fc20` (`[dev]` venv, darwin/arm64, beside another shift's runs): 17835 passed, 536 skipped, 31 xfailed in 11 min 6 s. The branch adds one test of one case, 0.03 s in that run. `tests.reader_output`: unchanged (exit 0); the
+  standard fit runs no profile.
+
+  *Review.* `/code-review high --fix` found two nits. Taken: the match reads
+  the code with its colon, so a later code sharing the prefix keeps its own
+  text. Declined: a clause in the skill's `RIGID_BODY_PARTIAL_TURN` row for a
+  profile point. The point's own line says the direction has no interval,
+  and the package's output is the cheapest place that holds it (WP-1338).
+
+  *Settled* (blind `decision-check`, which picked the same option and revised
+  the wording; its wording was adopted). The options were to leave the
+  refusal text, to replace it with one computed line while the refits still
+  run (taken), to do that and skip the refits, or to refuse the call up
+  front. Grounds: the reader-output rulings in `docs/rulings.md` (a line
+  that gives no action is junk) and Rule 4. Skipping the refits saves only a
+  refusal at stage start, which costs nothing. Refusing up front would undo
+  item 4's kept `"error"` stops.
+
+  *Generality.* Not dispatched: no `_audit.py` change, and the line is
+  computed from the table with no threshold.
+
+  Next: nothing in this WP. Issue #1390 stays open for its item 1, the series
+  carry, which is a task in WP-1811.
 
 - **2026-12-10** — Two rigid bodies can no longer share a turn in a form
   that makes their esds wrong. Before, tying one body's rotation to another's
