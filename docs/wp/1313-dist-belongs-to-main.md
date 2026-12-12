@@ -1,6 +1,6 @@
 # WP-1313 — the GUI dist belongs to main
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by ghostshift MacBook-Air-9db21f
 Track: The repo's own process
 Depends on: — (the branch-protection toggles are the maintainer's to flip by hand)
 Priority: P4 2026-09-23 — CI bookkeeping; a merge conflict on bundler output is the whole cost
