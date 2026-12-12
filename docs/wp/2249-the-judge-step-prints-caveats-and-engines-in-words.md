@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-05 — task 5 (both volume caveats cap) in PR #2038; two questions to Yue: the iron case against ruling B, and the small side's label
+Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 5 (both volume caveats cap) in PR #2038; the iron case settled (ruling B stands); one question to Yue: the small side's label
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -140,6 +140,30 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-12 — the iron case settled: ruling B stands (PR #NNNN)
+
+The first of the two questions the sixth session left for Yue is settled without him. A wrong
+8.33 Å³ cell on a synthetic iron pattern now grades `medium`, as the true cell does, but that
+case lies inside Yue's ruling B, which names bcc Fe as its reason. So both volume caveats keep
+capping the grade, and nothing in the code changes. The other fix on offer, refuting a cell
+whose declared formula fits less than once, is ruled out as unsound. Only the label question
+is left.
+
+- *Q1 settled by Claude under ruling B (2026-12-03), whose text names bcc Fe as its reason;
+  checked blind, agreed:* ruling B stands as built. The iron cell is wrong by composition, not
+  by the 15 Å³ floor. The checker found the formula test unsound: `formula_units` reads
+  0.38-0.87 of Z on inorganic cells, so it bounds Z only from below (its docstring in
+  `schemas/indexing.py`). Alternatives: the small side refutes again; the formula test. Q2,
+  the label, is with Yue.
+- *Done.* This entry and the Status line, recorded by a ghostshift runner from the shift's
+  decision funnel of 2026-12-12. No code changed. WP-2007's § Inherited still calls the
+  formula test "tier 1"; that line is Mike's WP and goes to him through the shift lead.
+- *Verified on main before writing.* `formula_units`'s comment still reads "0.38-0.87 of
+  their Z" (`schemas/indexing.py` ~1404).
+
+Next: Yue's answer to the label question below (For Yue (2)); then the one-line change in
+`src/rietx/help.py` it names, and close this WP.
 
 ### 2026-12-05 (sixth session) — both volume caveats cap, per Yue's ruling B
 
