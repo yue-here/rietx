@@ -26,12 +26,14 @@ restraint rows among them: the GUI's band, unchanged since WP-2129.
 ``data_rows_only=True`` keeps the data rows alone. The penalty is a prior on
 smoothness and not a measurement, and kept it hides a fallen P-spline: 3.6 %
 on a curve 85 % low (WP-2368 § Part A). The data-only number is the spread the
-data allow the curve without that prior. For an unpenalised background it is
-how far the curve would move over a refit to fresh counting noise; for a
-P-spline it is larger than a refit's spread, since the refit keeps the prior.
+data allow the curve without that prior, scaled by χ²_red and f as every
+esd is. Where those are near 1, for an unpenalised background, it is how far
+the curve would move over a refit to fresh counting noise; for a P-spline it
+is larger than a refit's spread, since the refit keeps the prior.
 **It is not a check that the curve is right**: a background the data fix
-in the wrong place reads small (GSAS-II's PbSO₄ X-ray tutorial pattern, 17 %
-low at an esd of 1.6-7 %), and so does one too stiff to follow the data.
+in the wrong place reads small (GSAS-II's PbSO₄ X-ray tutorial pattern, 16-17 %
+low at 4.5-6.3 % of the observed intensity with a Chebyshev background), and
+so does one too stiff to follow the data.
 
 **Absent rather than small.** A channel that a direction the data do not fix
 reaches has no esd. Two cases: a column with no gradient that moves the curve

@@ -238,7 +238,7 @@ No threshold separates a healthy reading from a fallen one, so the field carries
 A small reading does not say that the curve is right.
 Two failures pass it.
 
-- A background fixed in the wrong place. On GSAS-II's PbSO₄ lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one two Rietveld codes agree on, at a reading of 4.5-18 %.
+- A background fixed in the wrong place. On GSAS-II's PbSO₄ lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one two Rietveld codes agree on, at a reading of 4.5-6.3 % with a Chebyshev background and 18 % with a P-spline, within the range of healthy fits.
   Drawn, the Pawley curve runs under the minima between peaks.
 - A background too stiff to follow the data. The esd measures the freedom the curve was given.
   A P-spline on a simulated fluorapatite pattern that is not crowded ended 26-28 % low.
