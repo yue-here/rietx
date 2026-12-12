@@ -132,10 +132,17 @@ npm --prefix gui test && npm --prefix gui run check
     scrolls). I verified the first claim against `refine._reader_diagnostics`.
     The layout fix changed no pixel of today's page with three rows.
   - *Measured* (Mac arm64, worktree `.venv` `[dev]` plus playwright 1.66,
-    node v24.22.1, on the branch merged with `origin/main`): FAST_LINE.
-    vitest 1195 passed (77 files); svelte-check 520 files, 0 errors. BROWSER_LINE.
-    MANUAL_LINE. ruff clean, `ruff format --check examples/tutorials` clean,
-    Vale 0 errors (no warning on the changed lines). ADDED_LINE
+    node v24.22.1, on the branch merged with `origin/main`): fast suite
+    (`-m "not slow" -n auto`, through the shift's serialiser) 18048 passed,
+    524 skipped, 31 xfailed, 0 failed, 10:42 beside other sessions; playwright
+    puts the browser files in that selection. The first run, before the last
+    two fixes, failed the page cap and the review page's heading; both now
+    pass. vitest 1195 passed (77 files); svelte-check 520 files, 0 errors.
+    Every `tests/*_browser.py` (13 files) with `test_gui_manual.py`,
+    `test_gui_server.py` and `test_docs_consistency.py`, `-n 4`: 501 passed,
+    1 skipped. ruff clean, `ruff format --check examples/tutorials` clean,
+    Vale 0 errors (no warning on the changed lines). No Python test was added
+    this session (`tests.added_test_times`: 0); the vitest cases grew by one.
   - *Gotchas:* `reference/gui-guide.md` sat at 49 999 of the manual's 50 000-
     character page cap on main. To fit, the Report section's two diagnostics
     paragraphs became one, and the Python names moved out (they are in
