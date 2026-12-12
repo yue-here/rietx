@@ -526,10 +526,107 @@ def test_the_default_cap_is_half_an_angstrom():
     assert reach(0.6) == (0.6, None)
 
 
-@pytest.mark.parametrize("value", [1, "yes", None])
+#: a float is what a keyword ending in ``_dmin`` most invites
+_NOT_A_BOOL = [1, "yes", None, 0.3]
+
+
+@pytest.mark.parametrize("value", _NOT_A_BOOL)
 def test_the_override_takes_a_bool_only(value):
     with pytest.raises(ValueError, match="magnetic_check_to_data_dmin must be True or False"):
         _bct_refinement(magnetic_check_to_data_dmin=value)
+
+
+@pytest.mark.parametrize("value", _NOT_A_BOOL)
+def test_the_series_and_joint_overrides_take_a_bool_only(value):
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    for build in (rx.SequentialRefinement, lambda st, ins, **kw: rx.JointRefinement(
+            st, [ins], **kw)):
+        with pytest.raises(ValueError,
+                           match="magnetic_check_to_data_dmin must be True or False"):
+            build(structure, instrument, magnetic_check_to_data_dmin=value)
+
+
+def test_the_one_shot_functions_pass_the_override_through(monkeypatch):
+    """``refine``, ``refine_sequential`` and ``refine_joint`` forward
+    ``magnetic_check_to_data_dmin`` to their constructors, so the override the
+    warning names is reachable from them; a non-bool raises at the call."""
+    from rietx import joint as joint_mod
+    from rietx import sequential as seq_mod
+
+    class _Done(Exception):
+        pass
+
+    seen = {}
+
+    def spy_init(label):
+        def init(self, *args, **kwargs):
+            seen[label] = kwargs.get("magnetic_check_to_data_dmin")
+            raise _Done
+        return init
+
+    refine_mod = sys.modules["rietx.refine"]
+    monkeypatch.setattr(refine_mod.Refinement, "__init__", spy_init("refine"))
+    monkeypatch.setattr(seq_mod.SequentialRefinement, "__init__", spy_init("sequential"))
+    monkeypatch.setattr(joint_mod.JointRefinement, "__init__", spy_init("joint"))
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    pattern = _pattern(140.0)
+    calls = {
+        "refine": lambda **kw: rx.refine(pattern, structure, instrument, **kw),
+        "sequential": lambda **kw: rx.refine_sequential([pattern], structure,
+                                                        instrument, **kw),
+        "joint": lambda **kw: rx.refine_joint([pattern], structure, [instrument], **kw),
+    }
+    for label, call in calls.items():
+        for value in (True, False):
+            with pytest.raises(_Done):
+                call(magnetic_check_to_data_dmin=value)
+            assert seen[label] is value
+        with pytest.raises(_Done):
+            call()
+        assert seen[label] is False
+
+
+@pytest.mark.parametrize("value", _NOT_A_BOOL)
+def test_the_one_shot_functions_refuse_a_non_bool_override(value):
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    pattern = _pattern(140.0)
+    match = "magnetic_check_to_data_dmin must be True or False"
+    with pytest.raises(ValueError, match=match):
+        rx.refine(pattern, structure, instrument, magnetic_check_to_data_dmin=value)
+    with pytest.raises(ValueError, match=match):
+        rx.refine_sequential([pattern], structure, instrument,
+                             magnetic_check_to_data_dmin=value)
+    with pytest.raises(ValueError, match=match):
+        rx.refine_joint([pattern], structure, [instrument],
+                        magnetic_check_to_data_dmin=value)
+
+
+def test_the_datas_lowest_d_on_a_time_of_flight_bank():
+    """The TOF branch of ``_data_d_min`` reads the shortest fitted flight time
+    through ``d_from_tof``, with the three-term relation inverted (DIFA, TZERO),
+    and a bank whose inversion does not converge raises, naming it, rather than
+    guessing a d."""
+    from rietx.refine import _data_d_min
+
+    tof = np.linspace(3000.0, 30000.0, 200)
+    data = rx.PatternData(tof=tof.tolist(), intensity=[100.0] * tof.size)
+    plain = rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0)
+    assert _data_d_min(data, plain) == pytest.approx(3000.0 / 5000.0)
+    bank = rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0,
+                                          difa=2.0, tzero=10.0)
+    d = _data_d_min(data, bank)
+    assert d == pytest.approx(0.59, abs=0.02)
+    assert float(bank.source.tof_from_d(d)) == pytest.approx(3000.0, rel=1e-8)
+    # a window of the bank, as a fit's limits give: only its fitted channels count
+    assert _data_d_min(data, plain, (5000.0, 30000.0)) == pytest.approx(
+        float(tof[tof >= 5000.0].min()) / 5000.0)
+    runaway = rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0,
+                                             difa=1.0e6)
+    with pytest.raises(ValueError, match="did not converge"):
+        _data_d_min(data, runaway)
 
 
 def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):

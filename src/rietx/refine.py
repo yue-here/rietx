@@ -15334,7 +15334,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
-           label: str | None = None, refit: str = "single") -> RefinementResult:
+           label: str | None = None, refit: str = "single",
+           magnetic_check_to_data_dmin: bool = False) -> RefinementResult:
     """One-shot functional API: ``refine(data, structure, instrument)``.
 
     History defaults to *off* here: this call discards the ``Refinement``, so
@@ -15348,6 +15349,9 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
 
+    ``magnetic_check_to_data_dmin`` is :class:`Refinement`'s constructor keyword,
+    forwarded: the override ``MAGNETIC_P1_CHECK_CAPPED`` names.
+
     ``refit`` is :meth:`Refinement.fit`'s too.  A new ``Refinement`` has no
     fit behind it, so it acts only when ``history`` is a tree whose head is
     an accepted fit of ``data`` at exactly these models' values (WP-2224).
@@ -15360,7 +15364,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     """
     check_mode(mode)
     ref = Refinement(structure, instrument, backend=backend, solver=solver,
-                     history=history)
+                     history=history,
+                     magnetic_check_to_data_dmin=magnetic_check_to_data_dmin)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
                    refit=refit)

@@ -4771,7 +4771,7 @@ ROWS: tuple[Row, ...] = (
                   "and warned, to 0.6 A checked to 0.6 A in silence). The comparison's line "
                   "count grows as 1/d^3, and at d = 0.5 A (Q = 12.6 A^-1) the magnetic form "
                   "factor in form_factor is under 0.015 for the 3d ions and at most 0.14 for "
-                  "the 4f ions (Nd3+). Verdicts on the two M1 reproducers were measured "
+                  "the 4f ions except Sm3+ (0.61). Verdicts on the two M1 reproducers were measured "
                   "unchanged at 0.5 A and 0.25 A (::test_the_comparison_constants_decide_"
                   "no_verdict). One family: MAGNDATA, development data"),
         grounds=("rietx's own number: a cost cap, with no physics or publication behind it. "
@@ -4783,8 +4783,10 @@ ROWS: tuple[Row, ...] = (
                  "2026-10-06 MAGNDATA sweep) lay at 1.61 A or above. Measured cost, "
                  "validate_magnetic_phase on that sweep's slowest file (MAGNDATA 0.60, 21 "
                  "sites, 666 atoms in P 1; Apple M4, 32 GB, darwin/arm64, CPython 3.12.13 "
-                 "[dev], numpy 2.5.5, 2026-12-10, one run each): 0.83 s at 1.0 A, 7.8 s and "
-                 "3.6 GB at 0.5 A, 197 s and 10.9 GB at 0.25 A. Judgement: the dissenter is a "
+                 "[dev], numpy 2.5.5, 2026-12-10, one run each, load 4-8; memory is the physical "
+                 "footprint): 0.83 s at 1.0 A, 7.8 s and "
+                 "3.6 GB at 0.5 A, 197 s and 10.9 GB at 0.25 A (the ratio between the three is "
+                 "what the cap rests on, and it does not move with load). Judgement: the dissenter is a "
                  "refiner fitting a large magnetic cell whose fault shows only below 0.5 A, "
                  "in data that reach there; MAGNETIC_P1_CHECK_CAPPED tells them the lines "
                  "left unchecked and they pass magnetic_check_to_data_dmin=True. Kept at "
@@ -9130,6 +9132,18 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.refine:telemetry", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: the run recorder; tests/test_answer_invariant_defaults.py "
                   "asserts the answer bit-identical with it on")),
+    Row("rietx.refine.refine:magnetic_check_to_data_dmin", "default", tier="caller", ambiguity=1, value=False,
+        evidence=("opt-in: the constructor's override of the fit's P 1 check cap, forwarded "
+                  "unchanged (the same row as the constructor's default, P1_CHECK_DMIN_CAP); off "
+                  "keeps the cap, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
+                  "data reach below it; tests/test_magnetic_validate.py::"
+                  "test_the_one_shot_functions_pass_the_override_through")),
+    Row("rietx.sequential.refine_sequential:magnetic_check_to_data_dmin", "default", tier="caller", ambiguity=1, value=False,
+        evidence=("opt-in: the constructor's override of the fit's P 1 check cap, forwarded "
+                  "unchanged (the same row as the constructor's default, P1_CHECK_DMIN_CAP); off "
+                  "keeps the cap, and MAGNETIC_P1_CHECK_CAPPED names this keyword when the "
+                  "data reach below it; tests/test_magnetic_validate.py::"
+                  "test_the_one_shot_functions_pass_the_override_through")),
     Row("rietx.refine.refine:label", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: a run's name; tests/test_answer_invariant_defaults.py asserts "
                   "the answer bit-identical with it on")),

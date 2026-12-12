@@ -5139,6 +5139,7 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  events=None, cancel=None, telemetry=None,
                  label: str | None = None, progress=None,
+                 magnetic_check_to_data_dmin: bool = False,
                  **retired) -> RefinementResult:
     """One-shot joint refinement of ``structure`` against several ``data``/
     ``instruments`` pairs.  Functional wrapper over
@@ -5147,12 +5148,14 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
     ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
-    ``fit``'s."""
+    ``fit``'s; ``magnetic_check_to_data_dmin`` is the constructor's override for
+    ``MAGNETIC_P1_CHECK_CAPPED``."""
     _refuse_retired_keywords("refine_joint()", retired)
     check_mode(mode)
     ref = JointRefinement(structure, instruments, declare=declare,
                           coordinates=coordinates, variables=variables,
-                          backend=backend, solver=solver)
+                          backend=backend, solver=solver,
+                          magnetic_check_to_data_dmin=magnetic_check_to_data_dmin)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
