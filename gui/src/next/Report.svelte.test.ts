@@ -177,6 +177,48 @@ describe("the Report tab", () => {
   });
 });
 
+describe("what reading the project repaired (WP-1522)", () => {
+  const READ = [
+    { level: "warning", code: "DECLARED_RANGE_RESTORED", where: ["phases.0.scale"],
+      message: "phases.0.scale had no declared range in n0000; restored", suggestion: null },
+    { level: "info", code: "PATTERN_SIGMA_CONSTANT", where: [], message: "every esd is one number" },
+  ];
+  const rows = () => [...document.querySelectorAll<HTMLDetailsElement>(".readdiag")];
+
+  it("leads the tab, every row open, with its level, code, paths and message", async () => {
+    open({ read: READ });
+    await settle();
+    const heads = [...document.querySelectorAll(".report h3")].map((h) => h.textContent);
+    expect(heads.slice(0, 2)).toEqual(["Diagnostics on open", "Fit diagnostics"]);
+    expect(rows().map((r) => r.open)).toEqual([true, true]);
+    const first = text(rows()[0]);
+    expect(first).toContain("warning");
+    expect(first).toContain("DECLARED_RANGE_RESTORED");
+    expect(first).toContain("phases.0.scale");
+    expect(first).toContain("restored");
+    // no purpose was asked when the files were read, so no "warning under" note
+    expect(first).not.toContain("warning under");
+  });
+
+  it("shows before any fit, above the empty report's sentence", async () => {
+    const { ApiError } = await import("../api");
+    report.mockImplementationOnce(async () => {
+      throw Object.defineProperty(new (ApiError as any)("none"), "empty", { value: true });
+    });
+    open({ read: READ });
+    await settle();
+    expect(rows()).toHaveLength(2);
+    expect(text(document.querySelector(".report"))).toContain("No fit to report on");
+  });
+
+  it("draws nothing for a project that needed no repair", async () => {
+    open({ read: [] });
+    await settle();
+    expect(rows()).toHaveLength(0);
+    expect(text(document.querySelector(".report"))).not.toContain("Diagnostics on open");
+  });
+});
+
 describe("the applied toast follows the head (followApplied)", () => {
   const A: Applied = { kind: "refine_zero_shift", chi2_before: 120, predicted: 16.19,
                        undo: "n0004", after: null, ran: false };

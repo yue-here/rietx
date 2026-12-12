@@ -266,6 +266,25 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
     .map(({ d }) => d);
 }
 
+/**
+ * What reading the project repaired or assumed, error first (WP-1522): the
+ * pattern reader's list, then the history reader's, both off the project
+ * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
+ * in memory only, so the document is their one carrier, and a repair such as
+ * a declared range restored to an old log changes how the next fit moves.
+ * They carry no `warning_under`: no purpose was asked when the files were read.
+ */
+export function readDiagnostics(project: any): FitDiagnostic[] {
+  return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(project?.history_diagnostics ?? [])]);
+}
+
+/** How many of a list are findings: its errors and warnings, the status bar's
+ *  count (the maintainer's ruling of 2026-11-11). */
+export function countFindings(list: readonly FitDiagnostic[] | null | undefined): number {
+  return (list ?? []).filter((d) => d.level === "error" || d.level === "warning").length;
+}
+
 /** A diagnostic's chip tone: the app's vocabulary, `note` for an unknown level. */
 export function diagnosticTone(level: string): "bad" | "warn" | "note" {
   return level === "error" ? "bad" : level === "warning" ? "warn" : "note";

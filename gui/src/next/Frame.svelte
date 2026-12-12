@@ -37,7 +37,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
-  import { followApplied, type Applied } from "../lib/report";
+  import { countFindings, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
   import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
@@ -308,12 +308,18 @@
   const extent = $derived((project?.data?.two_theta_range ?? null) as [number, number] | null);
   const wavelengths = $derived((project?.data?.wavelengths ?? null) as number[] | null);
   const theme = $derived(resolveTheme(themeChoice, systemDark));
+  /** What reading the project repaired or assumed (WP-1522), which the Report
+   *  tab lists above the fit's own diagnostics. */
+  const readDiags = $derived(readDiagnostics(project));
   /** The report's count of findings: the result's errors and warnings, which
    *  the status bar's right half shows at rest (the maintainer's ruling of
-   *  2026-11-11, question 3). */
+   *  2026-11-11, question 3), and the read's (WP-1522). Before any fit the
+   *  read's alone, so a repair is counted on open; none, and the half stays
+   *  empty as it did. */
+  const readFindings = $derived(countFindings(readDiags));
   const findings = $derived(result
-    ? (result.diagnostics ?? []).filter((d: any) => d.level === "error" || d.level === "warning").length
-    : null);
+    ? countFindings(result.diagnostics) + readFindings
+    : readFindings || null);
   const findingsText = $derived(findings === null ? ""
     : findings === 0 ? "No findings" : findings === 1 ? "1 finding" : `${findings} findings`);
   // A narrow window drops the readout's items from the right, the reflections
@@ -1459,7 +1465,7 @@
         {#key opens}
           <Report {head} {busy} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
-            onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
+            read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
     </section>

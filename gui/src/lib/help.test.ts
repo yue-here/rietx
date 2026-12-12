@@ -259,6 +259,8 @@ describe("every key the app writes down names something", () => {
       // the fit's own diagnostics (WP-2037): a folded row keeps its code's
       // explanation beside it, so collapsing hides nothing
       "panels/Report.svelte: diagnostics:{d.code}",
+      // and what reading the project repaired (WP-1522), the same vocabulary
+      "panels/Report.svelte: diagnostics:{d.code}",
     ]);
   });
 });

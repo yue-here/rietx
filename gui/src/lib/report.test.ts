@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 import {
   actionRows,
   confidenceTone,
+  countFindings,
   headline,
   predictionNote,
+  readDiagnostics,
   underNote,
   worstRegions,
   zoomWindow,
@@ -182,5 +184,28 @@ describe("a folded diagnostic's note", () => {
   it("says nothing on an error or an info, whose chip says it all", () => {
     expect(underNote(diag("error", []))).toBeNull();
     expect(underNote(diag("info"))).toBeNull();
+  });
+});
+
+describe("what reading the project repaired (WP-1522)", () => {
+  const d = (level: string, code: string): FitDiagnostic => ({ level, code, message: code });
+
+  it("puts the pattern reader's ahead of the history reader's within a level, errors first", () => {
+    const project = {
+      data_diagnostics: [d("info", "PATTERN_SIGMA_CONSTANT"), d("warning", "PATTERN_SCAN_REVERSED")],
+      history_diagnostics: [d("warning", "DECLARED_RANGE_RESTORED"), d("error", "X")],
+    };
+    expect(readDiagnostics(project).map((x) => x.code)).toEqual(
+      ["X", "PATTERN_SCAN_REVERSED", "DECLARED_RANGE_RESTORED", "PATTERN_SIGMA_CONSTANT"]);
+  });
+
+  it("is empty with no project, or a document from before the fields", () => {
+    expect(readDiagnostics(null)).toEqual([]);
+    expect(readDiagnostics({ head: "n0" })).toEqual([]);
+  });
+
+  it("counts errors and warnings as findings, never an info", () => {
+    expect(countFindings([d("error", "A"), d("warning", "B"), d("info", "C"), d("note", "D")])).toBe(2);
+    expect(countFindings(undefined)).toBe(0);
   });
 });

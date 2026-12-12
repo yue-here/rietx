@@ -51,8 +51,13 @@ holds the server contract and the panel rules; read it first.
       dumps, and `test_gui_manual.py`'s route partition is kept whole.
       (2026-11-16: on `project_doc`, so `GET /api/project` after a reload
       says it too; no route added, so the partition is unchanged.)
-- [ ] A panel or the existing diagnostics surface shows them on open,
+- [x] A panel or the existing diagnostics surface shows them on open,
       warning level first, with the code, the message and the `where`.
+      (2026-12-12: the existing surface, the Report tab, on both pages: a
+      "Diagnostics on open" section above the fit's own diagnostics, shown
+      with or without a fit. At `/next` the status bar's findings count adds
+      the read's errors and warnings, so it shows on open. `lib/report.ts`'s
+      `readDiagnostics` and `countFindings`.)
 - [x] Tests: a project whose log predates schema 0.35 (the aging helper in
       `tests/test_project.py`) opens in the server with both codes reported.
       (`test_open_says_what_the_readers_repaired`: a reversed scan plus a log
