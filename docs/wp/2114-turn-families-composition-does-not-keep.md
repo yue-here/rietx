@@ -1,6 +1,6 @@
 # WP-2114 — turn families composition does not keep: cross-body ties, a late hold, a profile
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: 1805 (PR #1388 lands the refusal these items extend)
 Priority: P4 2026-12-10 — was P3: items 2-4 landed or settled; one wording task on a profile's stop reason is left
