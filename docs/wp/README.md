@@ -79,7 +79,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-12-09 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md) | A large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way | 2026-12-10 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2318](2318-a-tof-bank-refines-its-absorption.md) | A time-of-flight bank refines its absorption factor | 2026-12-08 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
-| [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | 2026-12-01 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2321](2321-a-structure-free-phase-beside-a-structural-one.md) | A structure-free phase beside a structural one, and its weight fraction | 2026-12-04 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 2026-12-07 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
@@ -994,7 +993,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2307](2307-the-design-rules-load-into-every-session.md) | The design rules load into every session | ✅ 2026-11-23 | — | — |
 | [2312](2312-the-review-commands-see-the-whole-backlog.md) | The review commands see the whole backlog | ✅ 2026-11-27 | — | — |
 | [2313](2313-the-bench-reads-what-the-gui-build-runs.md) | The bench reads what the GUI build runs | ✅ 2026-11-28 | — | — |
-| [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | 🔄 2026-12-01 | P3 | — |
+| [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | ✅ 2026-12-12 | — | — |
 | [2322](2322-a-private-name-is-refused-at-the-push.md) | A private name is refused at the push | ✅ 2026-11-30 | — | — |
 | [2323](2323-spglib-raise-mode-guards-outlive-spgrep.md) | Spglib's raise-mode guards outlive spgrep | ✅ 2026-12-01 | — | — |
 | [2333](2333-a-vendored-topas-input-reads-the-same-on-every-platform.md) | A vendored TOPAS input reads the same on every platform | ✅ 2026-12-04 | — | — |
