@@ -3370,10 +3370,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The .prm file states no geometry",
         description=(
             "A GSAS .prm file does not say whether the diffractometer is Bragg-Brentano "
-            "or Debye-Scherrer. The reader returned a Debye-Scherrer instrument. The "
-            "position and absorption corrections differ between the two, so a flat-plate "
-            "calibration read this way is modelled wrongly. Set the geometry yourself, "
-            "and carry over the axial divergence values that the file did state."
+            "or Debye-Scherrer. The reader applied GSAS-II's own rule: one wavelength is "
+            "Debye-Scherrer, and a Kα doublet is Bragg-Brentano at the preset's "
+            "goniometer radius. The position and absorption corrections differ between "
+            "the two, so an instrument of the other geometry read this way is modelled "
+            "wrongly. Set the geometry yourself, and carry over the axial divergence "
+            "values that the file did state."
         ),
     ),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": HelpEntry(

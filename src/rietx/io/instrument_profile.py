@@ -47,6 +47,7 @@ from ..model.profiles.caglioti import (
 )
 from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic
 from ..schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     DEBYE_SCHERRER_POLARIZATION,
     PACKING_FRACTION,
     TCHZ_BOUNDS,
@@ -495,9 +496,11 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
       is absent for a file holding neither, and the "past position 8" clause
       is absent for a ``PRCF`` declaring exactly eight.
     * ``GSAS_PRM_GEOMETRY_ASSUMED`` — always, because a ``.prm`` states no
-      geometry at all and this reader returns
-      :meth:`Instrument.debye_scherrer` (``PXCR``) or
-      :meth:`Instrument.constant_wavelength_neutron` (``PNCR``), both
+      geometry at all.  This reader applies GSAS-II's rule for that case
+      (``GSASIIfiles.py:252-261``, 5.8.4; WP-2006 Ruling 22): a ``PXCR``
+      doublet is Bragg-Brentano, and one wavelength
+      (:meth:`Instrument.debye_scherrer`, or
+      :meth:`Instrument.constant_wavelength_neutron` under ``PNCR``) is
       Debye-Scherrer.
     * ``GSAS_PRM_PROFILE_SET_DEFAULTED`` — the bank offers more than one
       profile set and ``profile_set`` named none, so set 1 was read.
@@ -514,10 +517,9 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     ``layer2._POSITION_ACTIONS_BY_GEOMETRY``), and the two geometries'
     absorption corrections have different *off* states (``mu_r = 0`` against
     ``mu_t = ∞``).  ``PXCR`` spans Bragg-Brentano and Debye-Scherrer, and the
-    format gives nothing to tell them apart, so this reader does not infer:
-    it picks the one the corpus it was built against is (11-BM capillary) and
-    **says so**.  A caller reading a flat-plate ``PXCR`` calibration must set
-    the geometry itself.
+    format states neither, so this reader takes GSAS-II's own reading of the
+    same file, by its wavelength count, and **says so**.  A caller whose
+    diffractometer is the other geometry must set it.
     """
     p = Path(path)
     # latin-1, never utf-8 with errors ignored.  A ``.prm``'s ``I HEAD`` record
@@ -725,15 +727,20 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
             "HTYPE PNCR gave debye_scherrer, as "
             "Instrument.constant_wavelength_neutron builds it."
             if neutron else
-            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so "
-            f"debye_scherrer was chosen (packing_fraction={PACKING_FRACTION:g}, a capillary "
-            "offset pair).")
+            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so GSAS-II's "
+            "rule was applied: a doublet is bragg_brentano, at "
+            f"Instrument.bragg_brentano's goniometer radius of "
+            f"{BRAGG_BRENTANO_RADIUS_MM:g} mm, since the file states none."
+            if instrument.geometry.kind == "bragg_brentano" else
+            "HTYPE PXCR spans Bragg-Brentano and Debye-Scherrer, so GSAS-II's "
+            "rule was applied: one wavelength is debye_scherrer "
+            f"(packing_fraction={PACKING_FRACTION:g}, a capillary offset pair).")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS_PRM_GEOMETRY_ASSUMED",
             message=(f"{p.name}: the geometry was not read from the file, "
                      f"because a GSAS .prm states none. {why}"),
             where=["instrument.geometry.kind"],
-            suggestion=("For a flat-plate calibration, set the geometry "
+            suggestion=("If the diffractometer is the other geometry, set it "
                         "yourself. Carry geometry.axial_sl and "
                         "geometry.axial_hl over first, because a fresh "
                         "Geometry has no axial divergence.")))
@@ -786,6 +793,13 @@ def _build_instrument(icons: GsasIcons,
             instrument.source.lines.append(EmissionLine(
                 wavelength=icons.lam2,
                 weight=Parameter(value=icons.ka2_ratio, min=0.0)))
+            # GSAS-II's own rule for a file that states no geometry: a doublet
+            # is Bragg-Brentano (GSASIIfiles.py:252-261, 5.8.4), the
+            # ``.instprm`` sibling's rule too (WP-2006 Ruling 22)
+            # A .prm states no radius, and the geometry refuses a missing one,
+            # so it takes Instrument.bragg_brentano's default, said in the warning
+            instrument.geometry = Geometry(
+                kind="bragg_brentano", goniometer_radius_mm=BRAGG_BRENTANO_RADIUS_MM)
         prof = instrument.profile
         prof.u.value = gu * _PRM_GAUSS_TO_DEG2
         prof.v.value = gv * _PRM_GAUSS_TO_DEG2
@@ -1117,8 +1131,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     what this instrument carries that the format cannot state.  Its first
     clause is always the geometry: a ``.prm`` states none at all, so the kind,
     the sample displacement and transparency, and the specimen absorption stay
-    behind and reading the file back gives ``debye_scherrer`` — the mirror of
-    the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``.  A true-Voigt profile is
+    behind and reading the file back applies GSAS-II's rule by wavelength
+    count — the mirror of the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``.  A true-Voigt profile is
     named there too rather than refused: GSAS's type 3 is a pseudo-Voigt and
     has no Voigt option, the widths are the content either way, and what
     changes is the target's own shape model.
@@ -1251,8 +1265,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
         clauses = [
             "The geometry, the specimen displacement and transparency and "
             "the specimen absorption were not written, so reading this file "
-            "back gives debye_scherrer. S/L and H/L are the two geometry "
-            "numbers that do cross."]
+            "back takes the geometry from its wavelength count, as GSAS-II "
+            "does. S/L and H/L are the two geometry numbers that do cross."]
         if profile.shape != "tchz_pv":
             clauses.append(
                 f"The peak shape is {profile.shape!r}. PRCF type 3 cannot "

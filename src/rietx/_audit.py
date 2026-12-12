@@ -1761,7 +1761,16 @@ ROWS: tuple[Row, ...] = (
                   'refine flags are blank '
                   '(tests/test_gsas_prm.py::test_the_channel_reports_what_the_instrument_does_not_carry)'),
         grounds='The format has no records for them.'),
-    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code"),
+    Row("GSAS_PRM_GEOMETRY_ASSUMED", "code", tier=2, ambiguity=3,
+        evidence=('read the site in instrument_profile.read_gsas_prm: a .prm states no geometry, '
+                  'so a PXCR doublet is Bragg-Brentano at BRAGG_BRENTANO_RADIUS_MM and one '
+                  "wavelength Debye-Scherrer, GSAS-II's rule for the same file "
+                  '(GSASIIfiles.py:252-261, 5.8.4, read 2026-12-12) and the .instprm sibling '
+                  "GSAS2_INSTPRM_GEOMETRY_ASSUMED's; fires on every read, the warning kept by "
+                  'WP-2006 Ruling 22 '
+                  '(tests/test_gsas_prm.py::test_the_geometry_is_chosen_rather_than_read_and_says_so)'),
+        grounds=("The program's own fallback for the same file is the one applied, and the "
+                 'warning says which.')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
                   "profile sets and none named, set 1 is read, 'as GSAS-II's importer reads it' "
@@ -5092,7 +5101,16 @@ ROWS: tuple[Row, ...] = (
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
     Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", value=900),
-    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", value=0.0005),
+    Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", tier=1, value=0.0005,
+        evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
+                  'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
+                  'Ruling 13). The band covers the measured ~3 ppm spread between vendor headers '
+                  'and the NIST-scale table; the closest two anodes differ by 13 %, so any band '
+                  'from 3e-6 to several 1e-2 maps every spelling alike '
+                  '(tests/test_gui_server.py::test_every_common_header_spelling_names_its_anode: '
+                  '1.54, 1.5406, 1.5418, 1.540598, 0.71, 0.7107, 0.56, 1.79)'),
+        grounds=("The printed-digit convention (crystallography.cif.CIF_PRINTED_ROUNDING) "
+                 'and a margin over a measured spread that no answer depends on.')),
     Row("rietx.gui.symmetry.LETTER_CACHE", "constant", value=64),
     Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", value=0.001),
     Row("rietx.gui.symmetry.POSITION_TOL", "constant", value=1e-06),
@@ -10105,7 +10123,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "FROZEN_COMPILE_STALE",
     "GSAS2_GPX_SCALE_NOT_COMPARABLE",
     "GSAS_EXP_SCALE_NOT_COMPARABLE",
-    "GSAS_PRM_GEOMETRY_ASSUMED",
     "HARMONIC_ABSENT",
     "HARMONIC_ABSENT.suggestion",
     "HARMONIC_FRACTION",
@@ -10305,7 +10322,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",
-    "rietx.gui.imports.WAVELENGTH_RTOL",
     "rietx.gui.symmetry.LETTER_CACHE",
     "rietx.gui.symmetry.ORBIT_COLLISION_TOL",
     "rietx.gui.symmetry.POSITION_TOL",

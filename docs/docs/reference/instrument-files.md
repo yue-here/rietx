@@ -126,8 +126,9 @@ Refused by name, each with its reason:
 [`GSAS_PRM_FIELD_DROPPED`](diagnostics-files.md#gsas_prm_field_dropped) names, once per record, the fields dropped at their identity value: `IPOLA`, the refine flags and `IDAMP` on `ICONS`, `GP` and the coefficients past position 8 on `PRCF`, and the ignored `IRAD` and `ITYP` records.
 
 A `.prm` states no geometry, and `HTYPE PXCR` covers both Bragg-Brentano and Debye-Scherrer.
-The reader returns `debye_scherrer`, the 11-BM capillary its source files came from, and always reports [`GSAS_PRM_GEOMETRY_ASSUMED`](diagnostics-files.md#gsas_prm_geometry_assumed).
-For a flat-plate calibration, set the geometry yourself and copy `axial_sl` and `axial_hl` across first.
+The reader applies GSAS-II's own rule for such a file: one wavelength is `debye_scherrer`, and a Kα doublet is `bragg_brentano` at the preset's goniometer radius, 217.5 mm.
+It always reports [`GSAS_PRM_GEOMETRY_ASSUMED`](diagnostics-files.md#gsas_prm_geometry_assumed).
+For an instrument of the other geometry, set it yourself and copy `axial_sl` and `axial_hl` across first.
 A new `Geometry` starts both at 0, an instrument with no axial divergence.
 The geometry matters beyond bookkeeping: `Geometry.kind` selects the position correction, and the two geometries' absorption corrections have different off states.
 

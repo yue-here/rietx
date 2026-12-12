@@ -5023,6 +5023,10 @@ def test_a_relative_path_gets_no_disagreement_since_the_fence_skips_it():
      {"preset": "bragg_brentano", "radiation": "CuKa"}),
     # a name alone still resolves
     ({"anode": "Mo"}, {"preset": "bragg_brentano", "radiation": "MoKa"}),
+    # a header printed to two places is matched to its own rounding, so 0.71 is
+    # Mo and 0.56 is Ag (WP-2006 Ruling 13)
+    ({"wavelength": "0.71"}, {"preset": "bragg_brentano", "radiation": "MoKa"}),
+    ({"wavelength": "0.56"}, {"preset": "bragg_brentano", "radiation": "AgKa"}),
     # a wavelength that is no Kα line is the synchrotron case, and the one where
     # the file knows better than any preset
     ({"wavelength": "0.4139090"},
@@ -5034,6 +5038,18 @@ def test_the_instrument_hint_reads_the_file_rather_than_asking(metadata, expecte
     hint = suggest_instrument(metadata)
     assert hint is not None and {k: hint.get(k) for k in expected} == expected
     assert hint["why"]                      # never a bare answer
+
+
+@pytest.mark.parametrize(("printed", "radiation"), [
+    ("1.54", "CuKa"), ("1.5406", "CuKa"), ("1.5418", "CuKa"), ("1.540598", "CuKa"),
+    ("0.71", "MoKa"), ("0.7107", "MoKa"), ("0.56", "AgKa"), ("1.79", "CoKa"),
+])
+def test_every_common_header_spelling_names_its_anode(printed, radiation):
+    """The band is the header's own rounding where it prints fewer places than
+    WAVELENGTH_RTOL reaches, never one fixed width (WP-2006 Ruling 13)."""
+    from rietx.gui.imports import suggest_instrument
+
+    assert suggest_instrument({"wavelength": printed})["radiation"] == radiation
 
 
 @pytest.mark.parametrize("metadata", [

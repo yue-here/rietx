@@ -487,9 +487,12 @@ INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
 
 
 #: How close a file's own wavelength must be to a table value to *be* that
-#: anode.  Loose enough to absorb the ~3 ppm spread between vendor headers and
-#: the package's NIST-scale table (1.540598 and 1.540593 against 1.5405929),
-#: tight enough that no two anodes overlap — the closest pair here differ by 13 %.
+#: anode, where the file prints it to more places than this reaches.  Loose
+#: enough to absorb the ~3 ppm spread between vendor headers and the package's
+#: NIST-scale table (1.540598 and 1.540593 against 1.5405929), tight enough that
+#: no two anodes overlap — the closest pair here differ by 13 %.  A header
+#: printed to fewer places is matched to its own printing instead
+#: (:func:`_printed_reach`, WP-2006 Ruling 13), so ``0.71`` reads as Mo.
 WAVELENGTH_RTOL = 5e-4
 
 
@@ -516,12 +519,30 @@ def _number(metadata: dict, key: str) -> float | None:
     return value if value > 0.0 else None
 
 
-def _by_wavelength(wavelength: float | None) -> str | None:
-    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is."""
+def _printed_reach(metadata: dict, key: str) -> float:
+    """Half a unit in the last place the header printed ``key`` to, the
+    reach of its own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s
+    rule): ``"0.71"`` gives 0.005.  Zero where the value is not a printed
+    decimal."""
+    from decimal import Decimal, InvalidOperation
+
+    from ..crystallography.cif import CIF_PRINTED_ROUNDING
+
+    try:
+        exponent = Decimal(str(metadata[key]).strip()).as_tuple().exponent
+    except (KeyError, InvalidOperation):
+        return 0.0
+    return CIF_PRINTED_ROUNDING * 10.0 ** exponent if isinstance(exponent, int) else 0.0
+
+
+def _by_wavelength(wavelength: float | None, reach: float = 0.0) -> str | None:
+    """The one anode whose Kα1, Kα2 or weighted mean ``wavelength`` is, to
+    :data:`WAVELENGTH_RTOL` or to ``reach``, the header's own rounding,
+    whichever is wider."""
     if wavelength is None:
         return None
     hit = [name for name, lines in _anode_candidates().items()
-           if any(abs(wavelength - line) <= WAVELENGTH_RTOL * line
+           if any(abs(wavelength - line) <= max(WAVELENGTH_RTOL * line, reach)
                   for line in lines)]
     return hit[0] if len(hit) == 1 else None
 
@@ -592,7 +613,7 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     metadata = metadata or {}
     wavelength = _number(metadata, "wavelength")
     named = _by_name(metadata.get("anode"))
-    matched = _by_wavelength(wavelength)
+    matched = _by_wavelength(wavelength, _printed_reach(metadata, "wavelength"))
 
     # a contradiction, not a default — and "matches no anode at all" is one of
     # them when the file also names one, which is why the test is against
