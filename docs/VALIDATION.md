@@ -31,7 +31,7 @@ Referenced to floating-point arithmetic, not to any physical quantity.  Two runs
 
 ### `certificate`
 
-Referenced to a certified value **with its stated uncertainty**.  A row in this tier must say whether it asserts at certificate grade or is systematics-limited, because on lab data most are the latter: SRM 676a's axial ratio is certificate-grade (+30 ppm against a k=2 uncertainty of ~21 ppm) while its absolute axes carry a −300 ppm d-scale systematic that no widened band should be allowed to hide.
+Referenced to a certified value **with its stated uncertainty**, certified for the specimen the pattern measured.  Another specimen's certified value is a reference value for drift and claims no accuracy (WP-2308, 2026-12-08).  A row in this tier must say whether it asserts at certificate grade or is systematics-limited, because on lab data most are the latter: SRM 660c's cell lands +24 ppm from NIST's value for its own certification measurement, outside the k=2 band of 19 ppm, a characterised aberration that no widened band should be allowed to hide.
 
 ### `cross_code`
 
@@ -84,7 +84,7 @@ either fine or broken depending on which seed the suite happened to pin.
 | Key | File | Role | What it is |
 |---|---|---|---|
 | `srm660c` | `tests/data/nist_srm660c_100a.cif` | **absolute anchor** | NIST SRM 660c LaB6, lab Cu Ka doublet + graphite analyzer; the certification measurement itself |
-| `srm676a` | `tests/data/qarr/corundum.prn` | **absolute anchor** | NIST SRM 676a corundum, lab Cu Ka; the round robin's pure-phase pattern doubles as the cell-anchor specimen |
+| `srm676a` | `tests/data/qarr/corundum.prn` | characterisation | The IUCr CPD round robin's pure corundum pattern, lab Cu Ka.  It is not SRM 676a (tests/data/README.md), and NIST publishes no 676a pattern, so a comparison with the 676a certified cell measures drift against another specimen and claims no accuracy (WP-2308) |
 | `lab6_cbn` | `tests/data/11BM_LaB6_cBN_mg2044.xye` | cross-code | APS 11-BM synchrotron NIST SRM 660b LaB6 + cubic BN two-phase mixture, lambda = 0.413680 A from the .prm; propagated esds from twelve analyser crystals. No weighed composition exists, so every row referenced to it is cross-code |
 | `si640c` | `tests/data/11BM_Si640c.xy` | cross-code | APS 11-BM synchrotron NIST SRM 640c silicon, run 4918 (Feb 2010), the beamline's provided standard scan; lambda seeded at the header's stated 0.412359 A and refined against the held certificate cell.  Real propagated esds (twelve analysers).  The refined wavelength is cross-code against XND 1.42; the held cell is the NIST certificate |
 | `nac` | `tests/data/11BM_NAC.fxye` | characterisation | APS 11-BM synchrotron Na2Ca3Al2F14 with a CaF2 impurity, lambda = 0.4139090 A from the .prm |
@@ -94,7 +94,7 @@ either fine or broken depending on which seed the suite happened to pin.
 | `hl2` | `tests/data/hl2_peaks.txt` | characterisation | 74 peaks from a genuinely UNIDENTIFIED laboratory pattern -- our own derived product from datalab-org/guillemot's MIT examples, carried with attribution; the compound is unknown and stays unknown |
 | `qarr` | `tests/data/qarr` | **absolute anchor** | IUCr CPD QPA round-robin patterns (samples 1a-1h, 2, 4 and six pure phases), Cu Ka doublet, graphite diffracted-beam monochromator |
 | `srm660a_capillary` | `tests/data/11BM_LaB6_660a.fxye` | consistency only — *never* an anchor | APS 11-BM SRM 660a LaB6 in the beamline's documented 0.81 mm Kapton bore; lambda was calibrated against this very standard |
-| `ndruo_joint` | `tests/data/mg090.fxye` | cross-code | Nd2Ru2O7 pyrochlore, one specimen, two histograms: APS 11-BM synchrotron X-ray (lambda 0.4132950 A, 49 493 points) and NCNR BT-1 neutron through a Cu(311) monochromator (lambda 1.54040 A, 3 296 points).  The two histograms of the combined refinement in Gaultois et al., J. Phys.: Condens. Matter 25 (2013) 186004 (doi:10.1088/0953-8984/25/18/186004), whose stated method is to hold the X-ray wavelength and refine the neutron one -- the only one-specimen two-wavelength pair in the suite, hence the only dataset that can exercise a refinable wavelength at all |
+| `ndruo_joint` | `tests/data/mg090.fxye` | cross-code | Nd2Ru2O7 pyrochlore, one specimen, two patterns: APS 11-BM synchrotron X-ray (lambda 0.4132950 A, 49 493 points) and NCNR BT-1 neutron through a Cu(311) monochromator (lambda 1.54040 A, 3 296 points).  The two patterns of the combined refinement in Gaultois et al., J. Phys.: Condens. Matter 25 (2013) 186004 (doi:10.1088/0953-8984/25/18/186004), whose stated method is to hold the X-ray wavelength and refine the neutron one -- the only one-specimen two-wavelength pair in the suite, hence the only dataset that can exercise a refinable wavelength at all |
 | `bethanechol` | `tests/data/bethanechol_indexing.json` | cross-code | Bergmann et al. (2004) Tables 5 and 6: ten sets of twenty 2theta positions for bethanechol chloride, the known P21/n cell, and every program's published score -- the only externally graded benchmark any feature in this package has |
 | `cr2wo6_hb2a` | `tests/data/gsas2_hb2a_cr2wo6_4K.dat` | characterisation | HFIR HB-2A constant-wavelength neutron (lambda 2.4067 A) Cr2WO6 at 4 K, below its ordering temperature, and its 150 K partner gsas2_hb2a_cr2wo6_150K.dat, above it -- the GSAS-II Magnetic-II tutorial pair, vendored verbatim.  No certified moment exists, so every row referenced to it is characterisation: a moment the report supports below T_N and refuses above it |
 | `lamno3_bt1` | `tests/data/gsas2_bt1_lamno3_50K.gsas` | characterisation | NIST BT-1 constant-wavelength neutron (lambda 1.5403 A, Cu(311)) LaMnO3 at 50 K, below its ordering temperature, with the tutorial's own structure file -- the GSAS-II Magnetic-I tutorial, vendored verbatim.  k = 0, and two magnetic groups index every line.  The tutorial quotes no moment, so every row referenced to it is characterisation: which group the data prefers, and the shape of the moment it carries |
@@ -130,12 +130,6 @@ Cell and Bragg's law.
 - *Reference value:* NIST's cell recomputed for this dataset's 20.85 C block, 4.156780 A, under an explicitly interim +-2e-4 A band; the certificate's own +-8e-5 A (k = 2, 19 ppm) at 22.5 C is NOT claimed and the residual is a characterised cotTheta/sin2Theta aberration (divergence, tube tails, monochromator passband) fenced to the v2 FPA work
 - *Domain:* one phase (LaB6), one laboratory instrument (Cu Ka doublet, graphite analyser), the cell at the certification measurement's 20.85 C; not the certificate's own 22.5 C band
 - *Mismatch:* a = 4.156882(21) A, +24 ppm; Rwp 8.74 %, GoF 1.89; zero_shift held at exactly 0.0; displacement -0.0790 mm vs the CIF's -0.07877. The Gaussian width is real at all 60 reflections. 1.9.0 read +25 ppm (24.6 against 24.5), Rwp 8.75 % and -0.0791 mm, before WP-2002's closing stage (#1085). Before WP-1938 the width sat on its clamp at 12 reflections, and the fit read 4.156895 A, +28 ppm, Rwp 8.67 %
-
-**Validated by:** `test_srm676a_corundum_cell_anchor`, dataset `srm676a` (development data).
-
-- *Reference value:* NIST SRM 676a certificate a = 4.759355(80), c = 12.99231(15) A (k = 2, 22.5 C).  c/a's relative k=2 uncertainty is ~21 ppm and the bar is 100 ppm — a small multiple of it.  The absolute bar is 600 ppm, nowhere near certificate grade, and the uniformity check |da - dc| < 1.5e-4 is what stops an esd laundering a many-sigma systematic
-- *Domain:* one phase (corundum), one laboratory instrument (Cu Ka), c/a and both axes; the absolute axes are not at certificate grade
-- *Mismatch:* c/a +29 ppm; absolute axes -314 / -284 ppm with |da - dc| within 2.9e-5; Rwp 14.4 %, GoF 1.60 against a GoF floor of 1.5-1.9 for analytical-PSF lab fits (Cline 2015); 1.9.0 read +30, -312 / -282 ppm, Rwp 14.6 % and GoF 1.63
 
 **State:** validated on development data.
 
@@ -255,7 +249,7 @@ Fractional coordinates and site-symmetry DOFs.
 
 ### `rigid_bodies`
 
-Rigid bodies (origin, rotation, torsions; riding H).
+Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H).
 
 **Verified by:** unit tests `tests/test_rigid_body.py::test_body_esds_equal_the_central_fd_chain`, `tests/test_rigid_body.py::test_orientation_recovered_from_a_synthetic_pattern`
 
@@ -309,13 +303,19 @@ Preferred orientation, spherical harmonics.
 
 Quantitative phase analysis and microabsorption.
 
-**Verified by:** `test_the_qpa_agrees_with_topas_within_its_own_esd`, `test_drx_phase_scales_are_the_same_answer_as_topas`, `test_sample1_fractions_within_participant_spread`, `test_a_supported_trace_phase_is_never_held`, `test_sample2_brucite_march_dollase`, `test_sample2_brucite_spherical_harmonics`, `test_sample1_fractions_beat_the_dispersion_free_fit`, `test_chained_qpa_within_participant_spread`
+**Verified by:** `test_the_qpa_agrees_with_topas_within_its_own_esd`, `test_drx_phase_scales_are_the_same_answer_as_topas`, `test_sample1_fractions_within_participant_spread`, `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, `test_a_supported_trace_phase_is_never_held`, `test_sample2_brucite_march_dollase`, `test_sample2_brucite_spherical_harmonics`, `test_sample1_fractions_beat_the_dispersion_free_fit`, `test_chained_qpa_within_participant_spread`
 
 **Validated by:** `test_sample1_fractions_within_participant_spread`, dataset `qarr` (development data).
 
 - *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces below 5 wt %.  Never sigma(W): those esds are 0.1-0.7 wt %, several times below the measured errors
 - *Domain:* the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator); phase weight fractions only, to the published participant spread, not to the weighing uncertainty
 - *Mismatch:* worst 5.10 wt % (1f zincite), traces <= 1.3, RMS 2.30; closure exact to 1e-6.  1.9.0 read 4.92, 1.1 and 2.19; WP-2002's closing stage (#1085) took them to 5.08 and 2.26 and its width twin hold (#1113) to 5.10 and 2.30
+
+**Validated by:** `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, dataset `qarr` (development data).
+
+- *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+- *Domain:* the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread
+- *Mismatch:* ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
 
 **Validated by:** `test_sample2_brucite_march_dollase`, dataset `qarr` (development data).
 
@@ -469,18 +469,6 @@ Indexing: engines, figures of merit, lattice ambiguity, supercells.
 
 **Verified by:** `test_every_set_is_twenty_ascending_lines`, `test_table_5_reconstruction_sums_to_the_published_globals`, `test_the_zeroshift_correction_is_exactly_the_paper_s`, `test_the_intensity_cut_is_a_subset_of_the_same_measurement`, `test_the_published_cell_reproduces_the_paper_s_impurity_counts`, `test_the_runner_adopts_the_paper_s_domain_from_the_fixture`, `test_the_scoring_rule_is_the_paper_s_and_reads_it_from_the_fixture`, `test_the_published_cell_is_recognised_in_the_setting_the_search_returns`, `test_published_figures_of_merit_are_reproduced_unfloored`, `test_positions_alone_cannot_separate_lab6_from_a_half_volume_rival`, `test_the_cross_code_cell_leads_because_the_engines_agree_on_it`
 
-**Validated by:** `test_a_certified_lab_pattern_indexes_and_is_graded_honestly`, dataset `srm676a` (development data).
-
-- *Reference value:* NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2). Both axes are asserted at 150 ppm.  An earlier version of this row asserted c as a RANGE of 1000-5000 ppm and called it 'what an uncalibrated lab pattern costs'; it was not, it was dichotomy's duplicate-leaf hash skipping the leaf that held the certificate's c (WP-1026, _box_key)
-- *Domain:* one phase (corundum), one laboratory pattern (Cu Ka); the top-ranked cell's two axes, to 150 ppm
-- *Mismatch:* ranked first, trigonal R, a +89 ppm and c +60 ppm, 44 of 46 lines, chi2_red 0.55.  Confidence low on three caveats: engines_disagree, predicted_but_absent (11 -- the R-3c c-glide, not an oversized cell) and fom_panel_disagrees.  best_or_none() returns None.  WP-1038 cleared two of the former four: the shift is now MEASURED before the search from harmonic reflection pairs (-0.0641 deg, against an independently known -0.065), so shift_allowance_assumed no longer fires, and the measured window crosses the 0.9 bar unaided (indexed fraction 0.957).  WP-1110 and WP-1510 took two no_intensity components and five duplicate copies out of the usable list, so the row reads 45 of 47 where it read 51 of 55 (the 49-line and +101 ppm figures of the assumed 0.05 deg window are WP-1038's, not re-run).  The wider window is not free: a window that cannot rule out a constant must stay at |c| everywhere, where the true cos(theta) deviation has fallen to 0.26|c| by 150 deg.  1.9.0 read a +110 and c +57 ppm, 45 of 47 lines and chi2_red 0.67; the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list
-
-**Validated by:** `test_declaring_the_shift_template_is_what_recovers_the_certificate`, dataset `srm676a` (development data).
-
-- *Reference value:* The displacement was measured independently against the certificate as a -0.065 deg cos(theta) term (WP-1023).  This row never supplies it: the search fits the template after each candidate survives, from the pattern alone.  The cell and the figures of merit are asserted TOGETHER, because f_n's stated blind spot is that a refined shift can manufacture a large figure of merit on its own
-- *Domain:* one phase (corundum), one laboratory pattern (Cu Ka); the cell with the shift template declared
-- *Mismatch:* fitted shift -0.0699 +/- 0.0192 deg; a +89 -> -111 ppm, c +60 -> -96 ppm, c/a -29 -> +15 ppm; M20 23.3 -> 187.1, F_N 15.3 -> 145.0, Le Bail Rwp 0.256 -> 0.176.  Since WP-1038 the two mechanisms are cleanly separated: the pair-MEASURED magnitude widens the window and finds lines (both calls index 44 of 46, so indexed_fraction_low has already cleared before the template is declared), and the DECLARED shape is what moves the cell.  Three routes to one systematic, none told the answer: -0.0641 from pairs pre-search, -0.0749 from the post-candidate fit, -0.065 measured against the certificate.  Still low, on caveats that have nothing to do with the shift.  1.9.0 read -0.0749 +/- 0.0187 deg, a +110 -> -114 and c +57 -> -109 ppm, c/a -54 -> +5, M20 23.7 -> 160.0, F_N 16.6 -> 114.9 and Le Bail Rwp 0.285 -> 0.224: the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list, and WP-2002's closing stage and width twin hold (#1085, #1113) moved the Le Bail checks
-
 **Validated by:** `test_a_certified_cubic_cell_is_recovered_with_no_extinction_caveat`, dataset `srm660c` (development data).
 
 - *Reference value:* P m -3 m extinguishes nothing, so if predicted_but_absent means what WP-1026 read it to mean -- space-group extinctions counted against the LATTICE group, the only model that exists before determine_extinction_symbol runs -- it must be silent here and is 11-12 on R-3c corundum.  The cell bar is 200 ppm and is set by a defect this same file measures, not by the data: a tighter one would assert the tail components below do not exist
@@ -505,13 +493,7 @@ Indexing: engines, figures of merit, lattice ambiguity, supercells.
 
 A systematic 2theta shift measured before the cell.
 
-**Verified by:** `test_the_zeroshift_correction_is_exactly_the_paper_s`, `test_the_2004_zeroshift_hypothesis_cannot_be_tested_on_these_data`
-
-**Validated by:** `test_declaring_the_shift_template_is_what_recovers_the_certificate`, dataset `srm676a` (development data).
-
-- *Reference value:* The displacement was measured independently against the certificate as a -0.065 deg cos(theta) term (WP-1023).  This row never supplies it: the search fits the template after each candidate survives, from the pattern alone.  The cell and the figures of merit are asserted TOGETHER, because f_n's stated blind spot is that a refined shift can manufacture a large figure of merit on its own
-- *Domain:* one phase (corundum), one laboratory pattern (Cu Ka); the cell with the shift template declared
-- *Mismatch:* fitted shift -0.0699 +/- 0.0192 deg; a +89 -> -111 ppm, c +60 -> -96 ppm, c/a -29 -> +15 ppm; M20 23.3 -> 187.1, F_N 15.3 -> 145.0, Le Bail Rwp 0.256 -> 0.176.  Since WP-1038 the two mechanisms are cleanly separated: the pair-MEASURED magnitude widens the window and finds lines (both calls index 44 of 46, so indexed_fraction_low has already cleared before the template is declared), and the DECLARED shape is what moves the cell.  Three routes to one systematic, none told the answer: -0.0641 from pairs pre-search, -0.0749 from the post-candidate fit, -0.065 measured against the certificate.  Still low, on caveats that have nothing to do with the shift.  1.9.0 read -0.0749 +/- 0.0187 deg, a +110 -> -114 and c +57 -> -109 ppm, c/a -54 -> +5, M20 23.7 -> 160.0, F_N 16.6 -> 114.9 and Le Bail Rwp 0.285 -> 0.224: the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list, and WP-2002's closing stage and width twin hold (#1085, #1113) moved the Le Bail checks
+**Verified by:** `test_the_zeroshift_correction_is_exactly_the_paper_s`, `test_the_2004_zeroshift_hypothesis_cannot_be_tested_on_these_data`, `test_the_svd_zero_error_is_a_third_road_to_corundums_shift`
 
 **Validated by:** `test_a_certified_shift_is_recovered_from_the_peak_list_alone`, dataset `srm660c` (development data).
 
@@ -524,12 +506,6 @@ A systematic 2theta shift measured before the cell.
 - *Reference value:* Coelho (2003) sec. 2.3 eq. (7): a zero error enters Q through Ze (pi/360)(4/lambda^2) sin(2theta), appended to the SVD design matrix.  It sees neither certified positions (the reference-based screen, +0.0367 deg) nor harmonic pairs (WP-1038, +0.0359 deg on the constant template) -- only a candidate lattice -- so the three share no input
 - *Domain:* one phase (LaB6), one laboratory pattern (Cu Ka); the shift read by the SVD zero-error column from a cell started at the certified one
 - *Mismatch:* +0.0329 deg, within 0.003 of both.  Started AT the certified cell, so this measures the COLUMN and not the search; the search's own use of it is asserted against an exactly known injected shift in test_indexing_engines.py.  It also reaches where the pair screen declines -- a bare 20-line list supplies too few pairs to concentrate, the published bethanechol failure, and this needs none
-
-**Validated by:** `test_the_svd_zero_error_is_a_third_road_to_corundums_shift`, dataset `srm676a` (development data).
-
-- *Reference value:* as above, against -0.0673 deg from harmonic pairs and -0.0650 deg measured against the SRM 676a certificate
-- *Domain:* one phase (corundum), one laboratory pattern (Cu Ka); the shift read by the SVD zero-error column
-- *Mismatch:* -0.0674 deg, within 0.003 of both.  Needs trim=1: the list opens on a 5.17 deg edge artifact 3.9x beyond the longest d the lattice allows, which breaks eq. (4)'s weighting outright.  A line no lattice can index is not a shifted line, and the column does not pretend otherwise
 
 **Validated by:** `test_the_shift_screen_survives_the_tail_components_but_the_search_cannot`, dataset `srm660c` (development data).
 
@@ -551,7 +527,7 @@ pick_peaks, fit_peaks and their flags.
 
 Extinction symbols (determine_extinction_symbol).
 
-**Verified by:** unit tests `tests/test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table`, `tests/test_extinction_symbol.py::test_corundum_returns_the_class_its_certificate_names`
+**Verified by:** unit tests `tests/test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table`, `tests/test_extinction_symbol.py::test_corundum_returns_the_class_listing_its_published_group`
 
 **State:** not yet validated.
 
@@ -581,7 +557,7 @@ Sequential (chained) series.
 
 ### `joint_refinement`
 
-Joint multi-histogram refinement (refine_multi).
+Joint refinement (refine_joint).
 
 **Verified by:** `test_the_refined_wavelength_is_the_solo_cell_disagreement`, `test_the_diagnostic_reports_the_ppm_and_nothing_claims_rwp`, `test_the_cell_belongs_to_the_synchrotron`, `test_swapping_which_wavelength_is_held_measures_the_same_ratio`, `test_the_neutron_widths_leave_one_esd_at_every_start`
 
@@ -607,7 +583,7 @@ A user-written term per reflection (peak equations).
 
 Distortion-mode amplitudes in a stated child.
 
-**Verified by:** unit tests `tests/test_distortion_modes.py::test_lamno3_reproduces_table_13`
+**Verified by:** unit tests `tests/test_distortion_modes.py::test_lamno3_reproduces_table_13`, `tests/test_distortion_complex_irrep.py::test_knicl3_reproduces_the_printed_amplimodes_decomposition`
 
 **State:** not yet validated.
 
@@ -677,7 +653,7 @@ WP-1103's design case on real data: the SRM 660c protocol, contaminated by injec
 
 ### `tests/test_acceptance_lab6_cbn.py`
 
-Two-phase QPA on an APS 11-BM histogram of NIST SRM 660b LaB6 mixed with cubic BN, with the standard's certified cell held so the second phase's is measurable against it.  There is no weighed composition, so every row here is cross-code against TOPAS, bounded by the 0.043 wt % spread between TOPAS's own two models of this pattern.  The suite's real subject is identifiability: Lorentzian FWHMs add, so freeing the instrument's X,Y alongside each phase's lor_size/lor_strain is one quantity split three ways, and the degenerate fit reaches a LOWER Rwp while its phase fractions move several sigma away from the reference.  An Rwp comparison would have chosen the wrong model.
+Two-phase QPA on an APS 11-BM pattern of NIST SRM 660b LaB6 mixed with cubic BN, with the standard's certified cell held so the second phase's is measurable against it.  There is no weighed composition, so every row here is cross-code against TOPAS, bounded by the 0.043 wt % spread between TOPAS's own two models of this pattern.  The suite's real subject is identifiability: Lorentzian FWHMs add, so freeing the instrument's X,Y alongside each phase's lor_size/lor_strain is one quantity split three ways, and the degenerate fit reaches a LOWER Rwp while its phase fractions move several sigma away from the reference.  An Rwp comparison would have chosen the wrong model.
 
 #### `test_the_protocol_matches_before_any_number_is_compared`
 
@@ -733,9 +709,9 @@ Two-phase QPA on an APS 11-BM histogram of NIST SRM 660b LaB6 mixed with cubic B
 
 `cross_code` `ceiling` · dataset `lab6_cbn`
 
-**Claims:** two-phase QPA on a synchrotron histogram with the standard's cell held, referenced to TOPAS's own two-model interval
+**Claims:** two-phase QPA on a synchrotron pattern with the standard's cell held, referenced to TOPAS's own two-model interval
 
-**Referenced to:** TOPAS's two shipped models of this histogram give LaB6 17.907 and 17.950 wt %, so the reference is an interval 0.043 wt % wide, not a number; no weighed composition exists and none is claimed
+**Referenced to:** TOPAS's two shipped models of this pattern give LaB6 17.907 and 17.950 wt %, so the reference is an interval 0.043 wt % wide, not a number; no weighed composition exists and none is claimed
 
 **Measured:** LaB6 17.787 +- 0.319 wt %, 0.120 outside the interval, i.e. 0.38 of its own esd; 1.9.0 read 17.791, 0.116 and 0.36
 
@@ -827,15 +803,15 @@ The absolute lab anchor. NIST's own SRM 660c certification measurement, refined 
 
 ### `tests/test_acceptance_srm676a.py`
 
-The second absolute anchor, and the sharper one — but only on the axial ratio, where the lab d-scale systematic cancels.
+A lab corundum cell set beside SRM 676a's certified cell, which was certified for another specimen: the drift is recorded and no accuracy is claimed (WP-2308).  What the suite characterises is the offset's shape, the same on both axes, so a lab d-scale systematic rather than a structural error.
 
 #### `test_srm676a_corundum_cell_anchor`
 
-`certificate` `characterisation` `identity` `ceiling` · dataset `srm676a`
+`characterisation` `identity` `ceiling` · dataset `srm676a`
 
-**Claims:** c/a at certificate grade, the absolute axes only at lab-realistic grade, and the difference between them asserted to be a uniform d-scale systematic rather than a structural error
+**Claims:** a corundum cell's drift from SRM 676a's certified cell, c/a within 100 ppm and the axes within 600 ppm, and the difference between them asserted to be a uniform d-scale systematic rather than a structural error
 
-**Referenced to:** NIST SRM 676a certificate a = 4.759355(80), c = 12.99231(15) A (k = 2, 22.5 C).  c/a's relative k=2 uncertainty is ~21 ppm and the bar is 100 ppm — a small multiple of it.  The absolute bar is 600 ppm, nowhere near certificate grade, and the uniformity check |da - dc| < 1.5e-4 is what stops an esd laundering a many-sigma systematic
+**Referenced to:** NIST SRM 676a certificate a = 4.759355(80), c = 12.99231(15) A (k = 2, 22.5 C), certified for another specimen: this pattern is not 676a, so both bars are regression bars and claim no accuracy (WP-2308; until 2026-12-08 the row was tiered `certificate`).  The characterisation is the uniformity check |da - dc| < 1.5e-4, which stops an esd laundering a many-sigma systematic
 
 **Measured:** c/a +29 ppm; absolute axes -314 / -284 ppm with |da - dc| within 2.9e-5; Rwp 14.4 %, GoF 1.60 against a GoF floor of 1.5-1.9 for analytical-PSF lab fits (Cline 2015); 1.9.0 read +30, -312 / -282 ppm, Rwp 14.6 % and GoF 1.63
 
@@ -845,7 +821,7 @@ The second absolute anchor, and the sharper one — but only on the axial ratio,
 
 **Claims:** that the two axis descriptions of corundum's R lattice are one lattice: the cell ties hold bitwise through a fit on rhombohedral axes, and the hexagonal image of that answer equals the independently-fitted hexagonal answer
 
-**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's certificate claim.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
+**Referenced to:** ITA's rhombohedral/hexagonal relations for an R lattice (a_H = 2 a_R sin(alpha/2), c_H = a_R sqrt(3 + 6 cos alpha), V_H = 3 V_R) as the identity bar, and this package's own hexagonal-axes Le Bail fit of the same pattern from the same physical starting lattice as the own_result bar.  **No certificate claim**: the +-1e-3 band against SRM 676a is a sanity check that the fit found the right lattice, not a graded comparison — this is Le Bail with only w/u/v/x/y and lor_size free, deliberately looser than the Rietveld row above, which owns this specimen's comparison with the certified cell.  Registered because WP-1036 made the RHOMBOHEDRAL description representable at all; before it, c refined free of a and all three angles were locked, so this row could not have been written
 
 **Measured:** a = b = c and alpha = beta = gamma bitwise after the fit; alpha walks 54.987 -> 55.287 from a 0.3 deg displacement (certificate 55.287); the two descriptions agree to 1.9e-9 (a) and 9.1e-9 (c) relative with Rwp equal to five decimals; V_H = 3 V_R to 1e-9; against the certificate a -326 / c -332 ppm, the same uniform d-scale systematic the Rietveld row measures at -314 / -284; Rwp 0.144, GoF 1.61.  1.9.0 read alpha 55.288, agreement 4.8e-10 and 4.9e-9, -328 / -336 ppm, Rwp 0.147 and GoF 1.64
 
@@ -1007,7 +983,7 @@ The one cross-code comparison. GSAS-II's converged fluorapatite tutorial, with i
 
 **Claims:** the free set this plan refines against the free set GSAS's own file states, with the difference named rather than implied
 
-**Referenced to:** FAP.EXP's own refine flags, read by rx.read_gsas_exp and converted to rietx dot-paths through to_structure.  The file states 28 variables in its REFN GDNFT record, and the flags reconstruct that exactly: 2 cell + 12 coordinate DOFs + 7 Biso structural, plus 1 histogram scale, 3 background terms and 3 profile terms.  This is an identity check against a number the file states somewhere else, not a tolerance
+**Referenced to:** FAP.EXP's own refine flags, read by rx.read_gsas_exp and converted to rietx dot-paths through to_structure.  The file states 28 variables in its REFN GDNFT record, and the flags reconstruct that exactly: 2 cell + 12 coordinate DOFs + 7 Biso structural, plus 1 pattern scale, 3 background terms and 3 profile terms.  This is an identity check against a number the file states somewhere else, not a tolerance
 
 **Measured:** this plan frees 20 parameters and GSAS freed 28.  It leaves out the 12 coordinate DOFs, which no stage here turns on, and frees four more: axial_sl, which GSAS held, and a six-term Chebyshev where GSAS refined three terms of its function 5.  Every other structural parameter the file frees, this plan frees too.  Freeing the DOFs measured 2026-10-08: Rwp 0.092498 -> 0.092314, cell +82.5/+82.3 -> +82.3/+81.9 ppm, no wall-clock change, still converged — so closing the gap is nearly free and is a deliberate change with its own numbers rather than a silent one
 
@@ -1066,6 +1042,16 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 **Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces below 5 wt %.  Never sigma(W): those esds are 0.1-0.7 wt %, several times below the measured errors
 
 **Measured:** worst 5.10 wt % (1f zincite), traces <= 1.3, RMS 2.30; closure exact to 1e-6.  1.9.0 read 4.92, 1.1 and 2.19; WP-2002's closing stage (#1085) took them to 5.08 and 2.26 and its width twin hold (#1113) to 5.10 and 2.30
+
+#### `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`
+
+`spread` `identity` · dataset `qarr`
+
+**Claims:** weight fractions on the eight sample-1 mixtures with corundum as a phase of no known structure (PONKCS): extracted by Pawley on 1e, its cell mass calibrated there against zincite, dispersion on
+
+**Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+
+**Measured:** ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
 
 #### `test_sample1_bias_has_the_dispersion_shape`
 
@@ -1379,7 +1365,7 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Claims:** freeing the block on an isotropic specimen is inert, and both statistics say so at N/f^2 while Hamilton at the raw channel count blesses it
 
-**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The certificate-grade c/a is asserted not to move (rel=1e-4)
+**Referenced to:** Hamilton's R-ratio test at alpha = 0.05 and raw N **passes** a 0.25 % chi^2 improvement from three inert parameters, exactly as it passes brucite's 8.0 % one, on 7251 channels.  At N/f^2 (issue #270, WP-1417) both tests refuse it: Delta BIC -18.0 against brucite's +21.0.  The corundum c/a is asserted not to move (rel=1e-4)
 
 **Measured:** Delta BIC -18.1 at N/f^2 (-18.0 on 1.9.0) and Hamilton refuses; Hamilton at raw N says justified; c/a unmoved
 
@@ -1519,13 +1505,13 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** max_collinearity 1.0000 and separable=False on all ten sets over their 6-31 deg span.  Magnitude: PDF 43-1748 carries +0.080 deg and 46-1964 +0.058, not the quoted 0.10 -- so subtracting 0.100 overshoots to -0.020 and -0.043, which is why Table 5 does not show C as uniformly easier than A
 
-#### `test_a_certified_lab_pattern_indexes_and_is_graded_honestly`
+#### `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`
 
-`certificate` `characterisation` · dataset `srm676a`
+`characterisation` `ceiling` · dataset `srm676a`
 
-**Claims:** a raw certified pattern is picked and indexed end to end, the certified lattice is ranked first with the right centring, and the gate still refuses to promote it -- naming four reasons, all real
+**Claims:** a raw lab corundum pattern is picked and indexed end to end, the corundum lattice is ranked first with the right centring, and the gate still refuses to promote it -- naming four reasons, all real
 
-**Referenced to:** NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2). Both axes are asserted at 150 ppm.  An earlier version of this row asserted c as a RANGE of 1000-5000 ppm and called it 'what an uncalibrated lab pattern costs'; it was not, it was dichotomy's duplicate-leaf hash skipping the leaf that held the certificate's c (WP-1026, _box_key)
+**Referenced to:** NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2), certified for another specimen: this pattern is not 676a, so the 150 ppm bar on both axes is a regression bar on the drift and claims no accuracy (WP-2308; tiered `certificate` until 2026-12-08).  An earlier version of this row asserted c as a RANGE of 1000-5000 ppm and called it 'what an uncalibrated lab pattern costs'; it was not, it was dichotomy's duplicate-leaf hash skipping the leaf that held the certificate's c (WP-1026, _box_key)
 
 **Measured:** ranked first, trigonal R, a +89 ppm and c +60 ppm, 44 of 46 lines, chi2_red 0.55.  Confidence low on three caveats: engines_disagree, predicted_but_absent (11 -- the R-3c c-glide, not an oversized cell) and fom_panel_disagrees.  best_or_none() returns None.  WP-1038 cleared two of the former four: the shift is now MEASURED before the search from harmonic reflection pairs (-0.0641 deg, against an independently known -0.065), so shift_allowance_assumed no longer fires, and the measured window crosses the 0.9 bar unaided (indexed fraction 0.957).  WP-1110 and WP-1510 took two no_intensity components and five duplicate copies out of the usable list, so the row reads 45 of 47 where it read 51 of 55 (the 49-line and +101 ppm figures of the assumed 0.05 deg window are WP-1038's, not re-run).  The wider window is not free: a window that cannot rule out a constant must stay at |c| everywhere, where the true cos(theta) deviation has fallen to 0.26|c| by 150 deg.  1.9.0 read a +110 and c +57 ppm, 45 of 47 lines and chi2_red 0.67; the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list
 
@@ -1533,11 +1519,11 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 #### `test_declaring_the_shift_template_is_what_recovers_the_certificate`
 
-`certificate` `characterisation` · dataset `srm676a`
+`characterisation` `ceiling` · dataset `srm676a`
 
-**Claims:** declaring a shift template recovers a specimen displacement the package was never told about, and moves the cell to the certificate while it does so
+**Claims:** declaring a shift template recovers a specimen displacement the package was never told about, and moves c/a towards SRM 676a's certified ratio while it does so
 
-**Referenced to:** The displacement was measured independently against the certificate as a -0.065 deg cos(theta) term (WP-1023).  This row never supplies it: the search fits the template after each candidate survives, from the pattern alone.  The cell and the figures of merit are asserted TOGETHER, because f_n's stated blind spot is that a refined shift can manufacture a large figure of merit on its own
+**Referenced to:** The displacement was measured against SRM 676a's certified cell as a -0.065 deg cos(theta) term (WP-1023).  That cell is certified for another specimen (this pattern is not 676a), so the cell bars are regression bars on the drift and claim no accuracy (WP-2308; tiered `certificate` until 2026-12-08).  This row never supplies it: the search fits the template after each candidate survives, from the pattern alone.  The cell and the figures of merit are asserted TOGETHER, because f_n's stated blind spot is that a refined shift can manufacture a large figure of merit on its own
 
 **Measured:** fitted shift -0.0699 +/- 0.0192 deg; a +89 -> -111 ppm, c +60 -> -96 ppm, c/a -29 -> +15 ppm; M20 23.3 -> 187.1, F_N 15.3 -> 145.0, Le Bail Rwp 0.256 -> 0.176.  Since WP-1038 the two mechanisms are cleanly separated: the pair-MEASURED magnitude widens the window and finds lines (both calls index 44 of 46, so indexed_fraction_low has already cleared before the template is declared), and the DECLARED shape is what moves the cell.  Three routes to one systematic, none told the answer: -0.0641 from pairs pre-search, -0.0749 from the post-candidate fit, -0.065 measured against the certificate.  Still low, on caveats that have nothing to do with the shift.  1.9.0 read -0.0749 +/- 0.0187 deg, a +110 -> -114 and c +57 -> -109 ppm, c/a -54 -> +5, M20 23.7 -> 160.0, F_N 16.6 -> 114.9 and Le Bail Rwp 0.285 -> 0.224: the peak picker's changes before #1050 (#947 to #951, not bisected among them) took one line from the usable list, and WP-2002's closing stage and width twin hold (#1085, #1113) moved the Le Bail checks
 
@@ -1567,11 +1553,11 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 #### `test_the_svd_zero_error_is_a_third_road_to_corundums_shift`
 
-`certificate` `characterisation` · dataset `srm676a`
+`own_result` `characterisation` · dataset `srm676a`
 
 **Claims:** the same three-way agreement on the lab specimen with the larger shift, and the line the column is NOT allowed to rescue
 
-**Referenced to:** as above, against -0.0673 deg from harmonic pairs and -0.0650 deg measured against the SRM 676a certificate
+**Referenced to:** this package's own two other readings of the shift: -0.0673 deg from harmonic pairs, and -0.0650 deg from a fit holding SRM 676a's certified cell, which belongs to another specimen (this pattern is not 676a), so neither is an independent measurement (WP-2308; tiered `certificate` until 2026-12-08)
 
 **Measured:** -0.0674 deg, within 0.003 of both.  Needs trim=1: the list opens on a 5.17 deg edge artifact 3.9x beyond the longest d the lattice allows, which breaks eq. (4)'s weighting outright.  A line no lattice can index is not a shifted line, and the column does not pretend otherwise
 
@@ -1677,7 +1663,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 `certificate` `characterisation` · dataset `srm660c`
 
-**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template recovers corundum's certificate and not this one's
+**Claims:** an assumed matching allowance costs the relative weighting the peak fitter measured, which is why declaring a shift template brings corundum's c/a to SRM 676a's certified ratio and does not bring this one's cell to its certificate
 
 **Referenced to:** The displacement is PREDICTED, parameter-free, from NIST's own recorded -0.07877 mm at R = 217.5 mm through model.corrections.displacement_shift_deg: +0.0415 deg cos theta.  fit_shift_model weights by each line's own sigma; the search adds DEFAULT_UNKNOWN_SHIFT_DEG = 0.05 deg in quadrature to every sigma, which is flat
 
@@ -1775,7 +1761,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Claims:** the cross-code cell is reachable, every engine agrees on it, it leads the ranking because of that agreement and not because the panel prefers it, and the gate declines it anyway
 
-**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on SRM 676a.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
+**Referenced to:** GSAS's own converged FAP.EXP cell for this exact pattern.  The band is 500 ppm, NOT the refinement suite's +-300: an indexed cell has no displacement parameter and absorbs the displacement instead, worth a measured 127 ppm on SRM 660c and ~180 on the round-robin corundum.  The row asserts MEMBERSHIP and REFUSAL rather than rank, because writing it as 'rank 0 is the answer' would mean tuning the panel on a dataset whose reference is another code's fit
 
 **Measured:** a +131 ppm, c +410 ppm, found by EVERY engine, 130 of 135 lines (1.9.0: +123 and +414 ppm, 131 of 136, before the peak picker's changes ahead of #1050 took one line from the usable list).  Ranked FOURTH until WP-1046, below three cells 966-1396 ppm out that index 152 and score a higher M20 (today's single-engine cells scoring a higher M20 are 607-1028 ppm out and index 110-119); it leads since, because those three are one engine's and corroboration is the ranking's first key.  The panel was NOT touched and still prefers a wrong cell -- the row now pins that directly.  best_or_none() None and nothing reaches high, which is the half that did not move
 
@@ -1793,15 +1779,15 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 ### `tests/test_acceptance_wavelength.py`
 
-A parameter that is exactly degenerate in one histogram and measurable in several, on the two histograms of a published combined refinement whose stated method is precisely that. The bar worth reading is the third row: the refined wavelength reproduces, to 2 %, the cell disagreement the two histograms already showed when refined separately — a prediction made without freeing anything. The fourth adds the check that keeps it honest, which is that holding the other end measures the same ratio with the opposite sign.
+A parameter that is exactly degenerate in one pattern and measurable in several, on the two patterns of a published combined refinement whose stated method is precisely that. The bar worth reading is the third row: the refined wavelength reproduces, to 2 %, the cell disagreement the two patterns already showed when refined separately — a prediction made without freeing anything. The fourth adds the check that keeps it honest, which is that holding the other end measures the same ratio with the opposite sign.
 
 #### `test_holding_both_wavelengths_costs_the_neutron_histogram`
 
 `characterisation` · dataset `ndruo_joint`
 
-**Claims:** the problem statement, asserted: one cell for two uncalibrated wavelengths lands the whole calibration mismatch on the histogram with less leverage on the cell
+**Claims:** the problem statement, asserted: one cell for two uncalibrated wavelengths lands the whole calibration mismatch on the pattern with less leverage on the cell
 
-**Referenced to:** each histogram against **its own solo fit** on the same protocol -- our own results either side of one change, so the bar is the 10 % degradation being an order larger on one histogram than the other, not any external value
+**Referenced to:** each pattern against **its own solo fit** on the same protocol -- our own results either side of one change, so the bar is the 10 % degradation being an order larger on one pattern than the other, not any external value
 
 **Measured:** neutron Rwp 0.05234 alone -> 0.06216 jointly (+19 %); X-ray 0.09176 -> 0.09186 (+0.1 %), a ratio of ~170; 1.9.0 read 0.05259 -> 0.06226 (+18 %), 0.09365 -> 0.09373 and ~200
 
@@ -1809,7 +1795,7 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 `characterisation` · dataset `ndruo_joint`
 
-**Claims:** the degradation above goes away when the neutron wavelength is freed, and the X-ray histogram does not pay for it -- the SYMPTOM, recorded because a correction does not ship on an Rwp comparison
+**Claims:** the degradation above goes away when the neutron wavelength is freed, and the X-ray pattern does not pay for it -- the SYMPTOM, recorded because a correction does not ship on an Rwp comparison
 
 **Referenced to:** the same three fits as the row above.  Deliberately a loose band: two independently converged fits differ by more than their own ftol, so the bars are 'more than half the way back' and 'not past the solo floor', never a figure
 
@@ -1819,9 +1805,9 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 `prediction` · dataset `ndruo_joint`
 
-**Claims:** the headline: the refined wavelength reproduces the cell disagreement the two histograms already showed when refined separately -- one number arrived at two independent ways
+**Claims:** the headline: the refined wavelength reproduces the cell disagreement the two patterns already showed when refined separately -- one number arrived at two independent ways
 
-**Referenced to:** the ratio of the two SOLO cells, computed without freeing anything, is a prediction for how far the neutron lambda must move.  The 20 % band is the scatter two separately converged single-histogram fits carry, not a tolerance
+**Referenced to:** the ratio of the two SOLO cells, computed without freeing anything, is a prediction for how far the neutron lambda must move.  The 20 % band is the scatter two separately converged single-pattern fits carry, not a tolerance
 
 **Measured:** solo cells 10.342905 vs 10.340285 A = +253 ppm; refined lambda 1.540400 -> 1.5407972(795) A = +257.9 ppm, agreeing to 2 %; the move is 5.0x its own esd; 1.9.0 read 1.5407968(843), +257.6 ppm and 4.7x
 
@@ -1829,11 +1815,11 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 `identity` · dataset `ndruo_joint`
 
-**Claims:** the record field this correction ships with: WAVELENGTH_CALIBRATION fires exactly where a wavelength was refined, carries the ppm as Diagnostic.value, and is silent on the held histogram and on a fit that held both
+**Claims:** the record field this correction ships with: WAVELENGTH_CALIBRATION fires exactly where a wavelength was refined, carries the ppm as Diagnostic.value, and is silent on the held pattern and on a fit that held both
 
 **Referenced to:** floating point (rel=1e-9) between the diagnostic's value and the ppm recomputed from the row -- one measurement, two surfaces, pinned rather than re-derived
 
-**Measured:** one diagnostic, level info, value +257.9 ppm (+257.6 on 1.9.0), where hist.1.instrument.source.lines.0.wavelength; zero on histogram 0 and zero on the both-held fit
+**Measured:** one diagnostic, level info, value +257.9 ppm (+257.6 on 1.9.0), where pattern.1.instrument.source.lines.0.wavelength; zero on pattern 0 and zero on the both-held fit
 
 **Diagnostics:** `WAVELENGTH_CALIBRATION`
 
@@ -1841,7 +1827,7 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 `cross_code` `characterisation` · dataset `ndruo_joint`
 
-**Claims:** holding the X-ray wavelength hands the cell to the X-ray histogram -- the accuracy hierarchy in action -- and the result agrees with the published combined refinement
+**Claims:** holding the X-ray wavelength hands the cell to the X-ray pattern -- the accuracy hierarchy in action -- and the result agrees with the published combined refinement
 
 **Referenced to:** the X-ray SOLO cell to 5e-6 relative (our own result, the claim being that the joint cell lands ON it rather than between the two), and the published a = 10.342312(8) A under a 2e-4 relative band.  The published band is NOT claimed: this is a single-phase fit against a refinement carrying 0.5(1) mol % RuO2 and a modelled lambda/2 second-order contribution, neither of which rietx does
 
@@ -1853,9 +1839,9 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 **Claims:** the sharpest statement of the physics: a joint fit determines the RATIO of the two wavelengths, so which one is called 'the calibration error' is a choice of what to hold and not a result
 
-**Referenced to:** eq. pos-lambda-cell, which says the two runs are one fit in two parameterisations.  Bars: the two ppm figures agree to 2 % of the effect, every per-histogram Rwp to 2e-3 relative and the shared x(O) to 1e-5 absolute
+**Referenced to:** eq. pos-lambda-cell, which says the two runs are one fit in two parameterisations.  Bars: the two ppm figures agree to 2 % of the effect, every per-pattern Rwp to 2e-3 relative and the shared x(O) to 1e-5 absolute
 
-**Measured:** +257.9 ppm holding the X-ray against -256.9 ppm holding the neutron -- 0.9 ppm apart on an effect of 258 (0.35 %); both histograms' Rwp agree to 6e-5 relative, x(O) to 1.5e-6.  1.9.0 read +257.6 and -256.7 ppm (0.34 %), Rwp identical to 5 decimals and x(O) to 1.2e-6
+**Measured:** +257.9 ppm holding the X-ray against -256.9 ppm holding the neutron -- 0.9 ppm apart on an effect of 258 (0.35 %); both patterns' Rwp agree to 6e-5 relative, x(O) to 1.5e-6.  1.9.0 read +257.6 and -256.7 ppm (0.34 %), Rwp identical to 5 decimals and x(O) to 1.2e-6
 
 #### `test_the_neutron_widths_leave_one_esd_at_every_start`
 
@@ -1881,7 +1867,7 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 `ceiling` · dataset `ndruo_joint`
 
-**Claims:** the per-histogram obs/calc/diff renderings exist, so the fit can be looked at rather than only summarised
+**Claims:** the per-pattern obs/calc/diff renderings exist, so the fit can be looked at rather than only summarised
 
 **Referenced to:** existence, not a number -- a ceiling row
 
@@ -1889,7 +1875,7 @@ A parameter that is exactly degenerate in one histogram and measurable in severa
 
 ### `tests/test_acceptance_si640c.py`
 
-The single-histogram refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, against an independent XND 1.42 refinement of the same scan.  Holding the certified cell is what makes a free lambda a measurement of the monochromator's calibration error, and the fit finds it +30 to +41 ppm off the beamline's stated value at many sigma.  The row worth reading is the pair: on XND's own 2-50 deg range the codes agree to 11 ppm, and that gap is entirely the asymmetry convention (rietx's FCJ axial divergence against XND's A_T2) -- restrict to the symmetric peaks where neither applies one and the agreement collapses to 0.4 ppm.  The sub-ppm number lives where the two codes model the same physics, and the residual is named rather than tuned away.
+The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, against an independent XND 1.42 refinement of the same scan.  Holding the certified cell is what makes a free lambda a measurement of the monochromator's calibration error, and the fit finds it +30 to +41 ppm off the beamline's stated value at many sigma.  The row worth reading is the pair: on XND's own 2-50 deg range the codes agree to 11 ppm, and that gap is entirely the asymmetry convention (rietx's FCJ axial divergence against XND's A_T2) -- restrict to the symmetric peaks where neither applies one and the agreement collapses to 0.4 ppm.  The sub-ppm number lives where the two codes model the same physics, and the residual is named rather than tuned away.
 
 #### `test_the_protocol_is_sane_and_states_what_differs_from_xnd`
 
@@ -2293,6 +2279,26 @@ WP-1806: the rigid body on acridine form IX (COD 2242872, CC0), whose synchrotro
 
 **Diagnostics:** `RIGID_BODY_MISFIT` asserted *absent*
 
+#### `test_a_freed_bond_length_lands_where_the_free_atom_control_puts_it`
+
+`own_result` `ceiling` · dataset `acridine_ix`
+
+**Claims:** the molecule as a Z-matrix body over a declared bond tree, with the one length C2-C3 free beside the pose, reports that bond where the free-atom control puts it, within four esds of the difference; the bond's geometry row is the internal and its esd; the ring closure C3-C4 moves with it and a bond out of its reach has no esd
+
+**Referenced to:** the free-atom control fit of the same pattern (Yue's bar for this dataset, 2026-11-05) with the Hausman (1978) esd of a nested difference; the deposit's 1.41(2) A, a restrained TOPAS answer, is a record that asserts nothing
+
+**Measured:** C2-C3 1.4154(113) A in the body, 1.4206(162) A in the control, |delta|/esd 0.44 (bar 4); the deposit 1.41(2) A
+
+#### `test_a_freed_bond_length_returns_from_a_start_0p3_angstrom_long`
+
+`own_result` `ceiling` · dataset `acridine_ix` · survives 2 starts
+
+**Claims:** the free C2-C3 length started 0.3 A long (1.7045 A, #1008's stretch) returns to where the deposited start puts it
+
+**Referenced to:** the deposited-start fit of the same pattern under the same protocol
+
+**Measured:** 1.4153 A against 1.4154 A, 7e-5 A apart (bar 1e-3 A)
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
@@ -2306,7 +2312,7 @@ wants the species and the wavelength, both already in the model. Neglecting it
 costs RMS 2.26 -> 0.69 wt % on round-robin QPA (0.62 on 1.9.0).
 
 **The anchors survive.** SRM 660c's cell does not move (4.156882 A either way since WP-1938, 4.156895 A before).
-SRM 676a's certificate-grade c/a moves +30.2 -> +30.6 ppm against a 100 ppm bar —
+Corundum's c/a against SRM 676a's certified ratio moves +30.2 -> +30.6 ppm against a 100 ppm bar —
 measured for this WP, since WP-0504 never checked it. And Rwp on corundum gets
 *worse*, 14.574 -> 14.725 %, while the physics gets better: the rule at the top of
 this document, now at the level of a package default.
@@ -2344,6 +2350,10 @@ should know about before trusting a number, each with what would close it.
 - **No dataset here can constrain a low-angle intensity correction.** The qarr phases first reflect at 25.6/28.3/31.8 deg and SRM 660c at 21.4, so surface roughness (WP-0502) has a negative acceptance result only: two of three phases collapse to the identity and raise ROUGHNESS_UNCONSTRAINED.  Closing it needs a pattern starting below ~15 deg with real low-angle reflections.
 
 - **The SRM 660c certificate band is not reached and is not claimed.** Measured +24 +- 5 ppm at 20.85 C, against NIST's recompute 4.156780 A, and a certificate uncertainty of +-8e-5 A (k = 2, 19 ppm): outside the band by about one esd.  The residual is a characterised cotTheta/sin2Theta aberration — equatorial divergence, tube tails, monochromator passband — which is the fundamental-parameters territory fenced to v2, not a tuning gap.
+
+- **No corundum pattern here is a certified specimen.** qarr/corundum.prn is the IUCr CPD round robin's corundum, not SRM 676a, and NIST publishes no 676a pattern.  The four rows that compared it with the 676a certified cell were tiered `certificate` until 2026-12-08; they now record drift against another specimen and claim no accuracy (WP-2308).  SRM 660c is the absolute lab cell anchor.  What would close it: a measured pattern of SRM 676a itself.
+
+- **The extinction screen is not yet validated.** Each real pattern its screen runs on has a space group published from a single-crystal study of another specimen.  Corundum, R -3 c (Lewis, Schwarzenbach & Flack 1982): the answer `R - c -` lists it beside R 3 c.  NAC, I 21 3 (Courbion & Ferey 1988): one of the six groups of `I - - -`.  Fluorapatite, P 63/m (Hughes, Cameron & Crowley 1989): the screen abstains, and its leading class `P 63 - -` lists it.  PbSO4, Pnma (Miyake et al. 1978): the screen abstains, its leading class `P c - a` excludes the group and the runner-up `P c - n` lists it.  A group from another specimen is not an independent measurement under Rule 2 (ruled 2026-12-08, WP-2308), and all four patterns are development data.  What would close it: a pattern whose own specimen's space group was determined by another probe, such as a single crystal from the same batch.
 
 - **GoF does not reach 1 on lab data and should not be expected to.** Cline et al. (2015) put the floor for analytical-PSF fits on this instrument class at 1.5-1.9; FPA reaches 1.08.  Measured 1.63 on corundum with Rexp ~ 8.9 %, so Rwp 14.6 % is mostly counting statistics.  A policy demanding GoF -> 1 would be demanding FPA.
 

@@ -585,6 +585,128 @@ def test_no_planning_doc_links_something_gitignored():
     )
 
 
+# A WP's pictures reach the maintainer as its screenshots README on GitHub, which
+# draws them inline: docs/wp/TEMPLATE-screenshots.md is the shape. Every README in a
+# docs/wp/NNNN-screenshots/ tree is a page, and it opens with "## What to decide", or
+# with "## No open question" when it records questions already ruled.
+REVIEW_TEMPLATE = WP_DIR / "TEMPLATE-screenshots.md"
+REVIEW_HEADING = "## What to decide"
+RECORD_HEADING = "## No open question"
+_EMBED_RE = re.compile(
+    r"""<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']"""
+    r"""|!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""",
+    re.IGNORECASE)
+# GitHub draws neither a comment nor a fenced block, so a picture in one is not shown.
+_UNDRAWN_RE = re.compile(r"<!--.*?-->|^```.*?^```", re.DOTALL | re.MULTILINE)
+
+
+def screenshot_folder_gaps(folder: Path) -> list[str]:
+    """What a screenshots folder's pages leave out, embed wrongly, or fail to open with."""
+    from urllib.parse import unquote
+
+    def name(p: Path) -> str:
+        return p.relative_to(folder.parent).as_posix()
+
+    pages = sorted(folder.rglob("README.md"))
+    gaps = [] if pages else [f"{folder.name} has no README.md"]
+    shown: set[Path] = set()
+    for page in pages:
+        drawn = _UNDRAWN_RE.sub("", page.read_text(encoding="utf-8"))
+        first = next((line.rstrip() for line in drawn.splitlines()
+                      if line.startswith("## ")), None)
+        if first not in (REVIEW_HEADING, RECORD_HEADING):
+            gaps.append(f"{name(page)} opens with {first or 'no ## heading'}")
+        for a, b in _EMBED_RE.findall(drawn):
+            src = a or b
+            if src.startswith(("http://", "https://", "//", "data:")):
+                continue
+            # GitHub drops a query (`?raw=true`) and a fragment, decodes `%20`, and
+            # reads a leading `/` from the repository root.
+            rel = unquote(re.split(r"[?#]", src, maxsplit=1)[0])
+            if not rel:
+                continue
+            path = ((ROOT / rel.lstrip("/")) if rel.startswith("/")
+                    else page.parent / rel).resolve()
+            if path.is_file():
+                shown.add(path)
+            else:
+                gaps.append(f"{name(page)} embeds {src}, which is not there")
+    gaps += [f"{name(p)} is not embedded on a page"
+             for p in sorted(folder.rglob("*"))
+             if p.suffix.lower() == ".png" and p.is_file() and p.resolve() not in shown]
+    return gaps
+
+
+def test_every_screenshots_folder_is_a_page_showing_every_picture():
+    folders = sorted(p for p in WP_DIR.glob("*-screenshots") if p.is_dir())
+    gaps = [gap for folder in folders for gap in screenshot_folder_gaps(folder)]
+    assert not gaps, (
+        "every README.md under docs/wp/NNNN-screenshots/ is a page the maintainer reads "
+        "on GitHub. Embed each PNG on it as <img src=\"name.png\" width=\"420\"> (light "
+        "crops in a Before | After table under their question, dark crops and whole "
+        "windows in a <details> fold), and open it with "
+        f"'{REVIEW_HEADING}' and numbered questions, or with '{RECORD_HEADING}' and a "
+        "line saying where the questions were ruled. Shape: "
+        f"{REVIEW_TEMPLATE.relative_to(ROOT)}. Gaps: " + "; ".join(gaps))
+
+
+def test_the_review_template_carries_the_heading_the_check_keys_on():
+    assert REVIEW_HEADING in REVIEW_TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_a_screenshots_folder_gap_is_found(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    (folder / "sub").mkdir(parents=True)
+    for name in ("shown.png", "left-out.png", "sub/deep.png"):
+        (folder / name).write_bytes(b"")
+    (folder / "README.md").write_text(
+        f'{REVIEW_HEADING}\n\n<img src="shown.png" width="420"> ![gone](gone.png)\n',
+        encoding="utf-8")
+    (folder / "sub" / "README.md").write_text(
+        '## Task 3\n\n<img src="deep.png">\n', encoding="utf-8")
+    assert screenshot_folder_gaps(folder) == [
+        "9999-screenshots/README.md embeds gone.png, which is not there",
+        "9999-screenshots/sub/README.md opens with ## Task 3",
+        "9999-screenshots/left-out.png is not embedded on a page",
+    ]
+
+
+def test_a_screenshots_folder_without_a_page_is_found(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    folder.mkdir()
+    (folder / "orphan.png").write_bytes(b"")
+    assert screenshot_folder_gaps(folder) == [
+        "9999-screenshots has no README.md",
+        "9999-screenshots/orphan.png is not embedded on a page",
+    ]
+
+
+def test_a_record_page_needs_no_question(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    folder.mkdir()
+    (folder / "a.png").write_bytes(b"")
+    (folder / "README.md").write_text(
+        f"# WP-9999\n\n{RECORD_HEADING}\n\nRuled in the handover.\n\n![a](a.png)\n",
+        encoding="utf-8")
+    assert screenshot_folder_gaps(folder) == []
+
+
+def test_a_review_page_reads_an_embed_as_github_draws_it(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    folder.mkdir()
+    for name in ("raw.png", "titled.png", "a b.png", "hidden.png", "fenced.png"):
+        (folder / name).write_bytes(b"")
+    (folder / "README.md").write_text(
+        f'{REVIEW_HEADING}\n\n<IMG width="420" SRC="raw.png?raw=true">\n'
+        '![t](titled.png "a title") ![s](a%20b.png)\n'
+        '<!-- <img src="hidden.png"> -->\n\n```\n![f](fenced.png)\n```\n',
+        encoding="utf-8")
+    assert screenshot_folder_gaps(folder) == [
+        "9999-screenshots/fenced.png is not embedded on a page",
+        "9999-screenshots/hidden.png is not embedded on a page",
+    ]
+
+
 def test_every_shipped_milestone_row_names_its_record():
     """A ✅ milestone row must link a record file; the link test resolves it.
 
@@ -1052,3 +1174,64 @@ def test_every_wp_and_citation_the_protocol_names_resolves():
         "author-year citations resolving neither in docs/docs/references.bib "
         f"nor inline: {sorted(set(unresolved))}"
     )
+
+
+# The rulings register (WP-2238, part 2).  A session reads it whole before it
+# settles a call or brings one, so its size is capped here, and a quote that
+# drifted from its record would settle the next call on words nobody said.
+RULINGS = ROOT / "docs" / "rulings.md"
+RULINGS_CEILING_BYTES = 20_000
+_RULING_ENTRY = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
+_QUOTE = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"')
+_CODE_SPAN = re.compile(r"`[^`]*`")  # `kind="x"` is code, not his words
+
+
+def _plain(text: str) -> str:
+    """Whitespace, emphasis and blockquote marks aside: a quote may wrap."""
+    text = re.sub(r"^\s*>\s?", "", text, flags=re.MULTILINE)
+    return " ".join(text.replace("*", "").split())
+
+
+def _ruling_entries() -> list[str]:
+    text = RULINGS.read_text(encoding="utf-8")
+    starts = [m.start() for m in _RULING_ENTRY.finditer(text)]
+    entries = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else len(text)
+        block = text[start:end]
+        cut = re.search(r"\n\s*\n|\n#", block)  # an entry ends at a blank line or a heading
+        entries.append(block[: cut.start()] if cut else block)
+    return entries
+
+
+def test_rulings_register_stays_under_its_ceiling():
+    size = len(RULINGS.read_bytes())
+    assert size <= RULINGS_CEILING_BYTES, (
+        f"docs/rulings.md is {size} bytes, over its {RULINGS_CEILING_BYTES} ceiling. "
+        "Pay for a new entry with a cut: move a ruling that became a design rule to "
+        "§ Promoted, or fold two entries one principle covers.")
+
+
+def test_each_ruling_quote_is_found_at_its_source():
+    entries = _ruling_entries()
+    assert len(entries) > 10, "the register's entry parse broke"
+    problems: list[str] = []
+    for entry in entries:
+        head = entry.splitlines()[0][:70]
+        sources = [RULINGS.parent / t.split("#", 1)[0]
+                   for t in _LINK_RE.findall(entry)
+                   if not t.startswith(("http://", "https://", "#"))]
+        sources = [p for p in sources if p.is_file()]
+        if not sources:
+            if "(recorded here)" not in entry:
+                problems.append(f"{head}: no source file linked, and not marked (recorded here)")
+            continue
+        prose = _CODE_SPAN.sub("", entry)
+        if prose.count('"') % 2:
+            problems.append(f"{head}: an odd number of quote marks pairs the wrong spans")
+            continue
+        bodies = [_plain(p.read_text(encoding="utf-8")) for p in sources]
+        for quote in _QUOTE.findall(prose):
+            if not any(_plain(quote) in body for body in bodies):
+                problems.append(f"{head}: quote not found at its source: {quote[:60]!r}")
+    assert not problems, "docs/rulings.md:\n" + "\n".join(problems)

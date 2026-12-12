@@ -455,12 +455,12 @@ def test_adopt_takes_the_structure_free_mode_it_is_asked_for(served, client):
     status, refused = client.post("/api/index/adopt", {"candidate": 0, "mode": "rietveld"})
     assert status == 400 and refused["error"]["where"] == ["mode"]
     assert project.history.head == head
-    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "pawley"})
+    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "lebail"})
     assert status == 200, adopted
-    assert adopted["mode"] == "pawley" and project.doc.mode == "pawley"
-    assert adopted["api_call"] == "session.adopt_candidate(0, mode='pawley')"
+    assert adopted["mode"] == "lebail" and project.doc.mode == "lebail"
+    assert adopted["api_call"] == "session.adopt_candidate(0, mode='lebail')"
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
-    assert status == 200 and adopted["mode"] == "lebail"
+    assert status == 200 and adopted["mode"] == "pawley"
 
 
 def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
@@ -477,9 +477,9 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert adopted["picked"] is True
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
-    # a bare cell is a Le Bail scaffold: dummy atom, absence-free group, and
-    # the document's mode follows — a Rietveld fit over it is not offered
-    assert adopted["mode"] == "lebail"
+    # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
+    # and the document's mode follows — a Rietveld fit over it is not offered
+    assert adopted["mode"] == "pawley"
     phase = adopted["structure"]["phases"][0]
     assert phase["space_group"] == "P m -3 m"
     assert len(phase["atoms"]) == 1
@@ -603,7 +603,7 @@ def ticks_served(tmp_path_factory):
 
 
 def _corundum() -> CellCandidate:
-    """SRM 676a corundum — trigonal R, so the drawn set is a *centred* lattice's
+    """Corundum — trigonal R, so the drawn set is a *centred* lattice's
     and a primitive enumeration would be caught."""
     return CellCandidate(
         cell=(4.7587, 4.7587, 12.9929, 90.0, 90.0, 120.0),
@@ -787,7 +787,7 @@ def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
     the hkl were recorded, answer ``None`` rather than "nothing absent".
     """
     from rietx.crystallography.symmetry import reflection_orbits
-    from rietx.schemas.indexing import LeBailValidation
+    from rietx.schemas.indexing import PawleyValidation
 
     session, _project, client = ticks_served
     with session._cond:
@@ -807,7 +807,7 @@ def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
     tt = [plain["two_theta"][i] + 0.3 for i in chosen]
     for hkl, want in ((others, sorted(chosen)), ([], []), (None, None)):
         n = 0 if hkl == [] else 3
-        candidate = _corundum().model_copy(update={"lebail": LeBailValidation(
+        candidate = _corundum().model_copy(update={"pawley": PawleyValidation(
             **{**check, "predicted_but_absent": n},
             predicted_but_absent_two_theta=tt[:n],
             predicted_but_absent_hkl=hkl)})
@@ -883,7 +883,7 @@ def test_a_pattern_only_project_picks_peaks_indexes_adopts_and_only_then_fits(
         # adopt the cell an indexing run found
         status, adopted = client.post("/api/index/adopt", {"candidate": 0})
         assert status == 200, adopted
-        assert adopted["mode"] == "lebail"
+        assert adopted["mode"] == "pawley"
         assert len(adopted["structure"]["phases"]) == 1
         assert client.get("/api/project")[1]["n_phases"] == 1
 

@@ -260,7 +260,7 @@ def _mo(ins: rx.Instrument) -> rx.Instrument:
 
 
 def _shared_across_wavelengths(equations, instruments, **kw) -> list:
-    from rietx.multi import _peak_equation_sharing_diagnostics
+    from rietx.joint import _peak_equation_sharing_diagnostics
     from rietx.params.multi import MultiParameterTable
 
     mt = MultiParameterTable(Structure(phases=[brucite(peak_equations=equations)]),
@@ -283,7 +283,7 @@ def test_a_coefficient_shared_across_wavelengths_is_a_warning():
     assert diag.where == ["phases.0.peak_equations.0"]
     assert "shares its coefficients w, x in degrees" in diag.message
     assert "a size-like term scales with λ" in diag.message
-    assert ('SharingMap(per_histogram=["phases.0.peak_equations.0.w", '
+    assert ('Declaration(per_pattern=["phases.0.peak_equations.0.w", '
             '"phases.0.peak_equations.0.x"])') in diag.suggestion
     assert diag.value == pytest.approx(cu.source.lines[0].wavelength.value
                                        / _mo(cu).source.lines[0].wavelength.value)
@@ -476,8 +476,8 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
     a ParametricEquation whose target is the coefficient's path (the
     2026-11-19 ruling, consent item 5).  Measured ([dev], macOS arm64): w0
     -0.63 esd and w1 +0.94 esd from the truth."""
-    from rietx.multi import MultiHistogramRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.joint import JointRefinement
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.parametric import CoordinateTable, ParametricEquation
 
     temps, w0, w1 = [300.0, 500.0, 700.0, 900.0], 0.05, 1.5e-4
@@ -493,14 +493,15 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
 
     patterns = [_simulate(*models(w0 + w1 * t), 40 + k) for k, t in enumerate(temps)]
     structure, ins = models(0.08)
-    ref = MultiHistogramRefinement(
+    ref = JointRefinement(
         structure, [ins] * len(temps),
-        sharing=SharingMap(shared=["instrument.profile.*"]),
+        declare=Declaration(
+            shared=["instrument.profile.*"],
+            parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
+                                           basis="expression", expression="w0 + w1*T")]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
         variables={"w0": rx.Parameter(value=0.08, vary=True),
-                   "w1": rx.Parameter(value=0.0, vary=True)},
-        parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
-                                       basis="expression", expression="w0 + w1*T")])
+                   "w1": rx.Parameter(value=0.0, vary=True)})
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("width", ["phases.*.scale", "instrument.background.*", "vars.*"])]))
@@ -510,7 +511,7 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
         row = rows[path]
         assert abs(row.value - truth) < 2 * row.stderr, (path, row.value, row.stderr)
     for h, t in enumerate(temps):
-        w = rows[f"hist.{h}.phases.0.peak_equations.0.w"].value
+        w = rows[f"pattern.{h}.phases.0.peak_equations.0.w"].value
         assert w == pytest.approx(rows["vars.w0"].value + rows["vars.w1"].value * t,
                                   rel=1e-12)
 
@@ -580,8 +581,8 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     the fit closes there too: at the declared stages' windows the cut
     Lorentzian tails took a sample x 1.2 esd low on average.
     """
-    from rietx.multi import MultiHistogramRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.joint import JointRefinement
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
     patterns = []
@@ -593,11 +594,11 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
         patterns.append(rx.PatternData(two_theta=RAMP_TT, intensity=counts,
                                        sigma=np.sqrt(y)))
     start = [{"u": 5.0, "v": 0.0, "w": 5.0, "x": 10.0, "y": 10.0}] * 2
-    ref = MultiHistogramRefinement(
+    ref = JointRefinement(
         _ramp_structure(start, *_ramp_cell(300.0)),
         [_ramp_instrument({"sq": 0.0, "ln": 0.0}) for _ in RAMP_TEMPS],
-        sharing=SharingMap(shared=["instrument.peak_equations.*"],
-                           per_histogram=["phases.1.cell.*"]))
+        declare=Declaration(shared=["instrument.peak_equations.*"],
+                            per_pattern=["phases.1.cell.*"]))
     base = ["phases.*.scale", "instrument.background.*", "phases.1.cell.*"]
     widths = [*base, "phases.*.peak_equations.*"]
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[
@@ -609,7 +610,7 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     OUT.mkdir(exist_ok=True)
     from rietx.viz.plots import plot_result
     for h in (0, len(RAMP_TEMPS) - 1):
-        plot_result(result.for_histogram(h), path=OUT / f"peak_equations_ramp_h{h}.png")
+        plot_result(result.for_pattern(h), path=OUT / f"peak_equations_ramp_h{h}.png")
     rows = {p.path: p for p in result.parameters}
     truths = {f"instrument.peak_equations.0.{k}": v for k, v in TRUE_CURVE.items()}
     for ip, values in enumerate(TRUE_TCHZ):
@@ -867,3 +868,163 @@ def test_affinity_is_read_off_the_tree_and_agrees_with_the_gradient(expression, 
                       two_theta=tt)[1]
     for a, b in zip(g0, g1, strict=True):
         np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-15)
+
+
+# --- tables a peak equation calls (WP-2155) ------------------------------------
+
+#: a synthetic line-shift factor on 96 nodes at 1°, smooth in 2θ
+_G_NODES = np.arange(14.0, 110.0, 1.0)
+_G_VALUES = 1.0 + 0.3 * np.cos(np.radians(_G_NODES)) ** 2
+_ONE_PASS = "c*z*sin(2*theta)*G(two_theta + c*z*sin(2*theta)*G(two_theta))"
+
+
+def _g_table(values=None) -> rx.Table1D:
+    return rx.Table1D(nodes=_G_NODES.tolist(),
+                      values=(_G_VALUES if values is None else values).tolist())
+
+
+def _table_instrument(z: float, expression: str = _ONE_PASS) -> rx.Instrument:
+    ins = _instrument()
+    ins.tables = {"G": _g_table()}
+    ins.peak_equations = [rx.PeakEquation(
+        target="shift", expression=expression,
+        coefficients={"c": Parameter(value=0.054), "z": Parameter(value=z)})]
+    ins.background = rx.BackgroundChebyshev(coefficients=[Parameter(value=50.0)])
+    return ins
+
+
+@pytest.mark.parametrize("nodes, values, fragment", [
+    ([0.0, 1.0, 2.0], [1.0, 2.0], "3 nodes and 2 values"),
+    ([0.0], [1.0], "a table needs at least two"),
+    ([0.0, 1.0], [1.0, float("nan")], "value 1 is nan"),
+    ([0.0, float("inf")], [1.0, 2.0], "node 1 is inf"),
+    ([0.0, 2.0, 2.0], [1.0, 2.0, 3.0], "the nodes do not increase at 2"),
+])
+def test_a_malformed_table_is_refused_by_name(nodes, values, fragment):
+    with pytest.raises(ValidationError) as err:
+        rx.Table1D(nodes=nodes, values=values)
+    assert fragment in str(err.value)
+
+
+@pytest.mark.parametrize("build, fragment", [
+    (lambda: rx.Instrument.model_validate(
+        {**_table_instrument(0.1).model_dump(mode="json"), "tables": {}}),
+     "G() is neither a function nor a table this instrument holds"),
+    (lambda: brucite(peak_equations=[_eq("lor_fwhm", "w*Wd(d)", w=0.1)],
+                     tables={"W": _g_table()}),
+     "Wd() is neither a function nor a table this phase holds; did you mean"),
+    (lambda: brucite(peak_equations=[_eq("lor_fwhm", "w*W(d)", w=0.1, W=1.0)],
+                     tables={"W": _g_table()}),
+     "names both a coefficient and a table"),
+    (lambda: brucite(tables={"exp": _g_table()}), "the grammar's or the reflection's"),
+    (lambda: brucite(tables={"d": _g_table()}), "the grammar's or the reflection's"),
+])
+def test_a_table_the_holder_cannot_carry_is_refused(build, fragment):
+    with pytest.raises(ValidationError) as err:
+        build()
+    assert fragment in str(err.value)
+
+
+@pytest.mark.parametrize("expression, fragment", [
+    ("w*harmonc(4, 0)", "unknown function 'harmonc'; did you mean 'harmonic'?"),
+    ("w*atan2(d, 1)", "unknown function 'atan2'"),
+])
+def test_a_misspelt_function_of_two_arguments_is_not_read_as_a_table(
+        expression, fragment):
+    """A name that is no function parses as a table only at one argument;
+    at another count the message names the function it likely meant."""
+    with pytest.raises(ValidationError) as err:
+        _eq("lor_fwhm", expression, w=0.1)
+    assert fragment in str(err.value)
+    assert "the table" not in str(err.value)
+
+
+def test_assigning_the_equation_before_its_table_says_which_comes_first():
+    ins = _instrument()
+    with pytest.raises(ValidationError, match="before an equation that calls it"):
+        ins.peak_equations = [_eq("shift", "z*G(two_theta)", z=0.1)]
+
+
+def test_a_constant_table_is_sample_displacement():
+    """G ≡ −2·180/(πR) makes ``z*cos(theta)*G(two_theta)`` the built-in
+    displacement shift of a specimen z mm high, with no code shared."""
+    twin = _instrument()
+    twin.geometry.sample_displacement.value = 0.1
+    radius = twin.geometry.goniometer_radius_mm
+    ins = _instrument()
+    ins.tables = {"G": _g_table(np.full(len(_G_NODES), -2.0 * 180.0 / (np.pi * radius)))}
+    ins.peak_equations = [_eq("shift", "z*cos(theta)*G(two_theta)", z=0.1)]
+    assert _rel(_ycalc(brucite(), ins), _ycalc(brucite(), twin)) < 1e-12
+
+
+def test_the_instrument_column_declines_where_a_phase_equation_reads_two_theta():
+    """A phase equation reading ``two_theta`` reads the drawn position the
+    instrument's shift moves, so the exact form does not hold and the column
+    is the scalar chain's (``least_squares._instrument_equation_column``)."""
+    ins = _table_instrument(2.0)
+    for phase, declined in ((brucite(), False),
+                            (brucite(peak_equations=[_eq("lor_fwhm", "w*two_theta/100",
+                                                         w=0.01)]), True)):
+        model, table = _compiled([phase], ins)
+        got = model.instrument_equation_partials(table.decode(table.x0()),
+                                                 "instrument.peak_equations.0.z")
+        assert (got is None) is declined
+
+
+def test_the_one_pass_shift_is_recovered_from_a_wrong_start():
+    """A synthetic brucite pattern displaced through the one-pass form, which
+    reads G at the displaced angle; z from 0 lands within 2 esd of the 2.0
+    the pattern was made with."""
+    from rietx.viz.plots import plot_result
+
+    phase = brucite()
+    phase.scale.value = 2e-2
+    data = _simulate(Structure(phases=[phase]), _table_instrument(2.0), seed=2155)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("shift", ["phases.*.scale", "instrument.background.*",
+                           "instrument.peak_equations.*.z"])])
+    start = brucite()
+    start.scale.value = 2e-2
+    result = rx.Refinement(Structure(phases=[start]), _table_instrument(0.0),
+                           history=False).fit(data, plan=plan)
+    row = result.parameter("instrument.peak_equations.0.z")
+    assert result.status == "converged"
+    assert abs(row.value - 2.0) < 2 * row.stderr, (row.value, row.stderr)
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=OUT / "peak_equation_table.png")
+    plot_result(result, path=OUT / "peak_equation_table_zoom.png",
+                two_theta_limits=(30.0, 40.0))
+
+
+def test_a_table_survives_save_and_load_and_moves_the_refit_key(tmp_path):
+    from rietx.refine import _refit_key
+
+    ins = _table_instrument(0.2)
+    path = tmp_path / "profile.json"
+    rx.save_instrument_profile(ins, path)
+    back = rx.load_instrument_profile(path)
+    assert back.tables == ins.tables
+    assert back.peak_equations == ins.peak_equations
+    phase = brucite()
+    data = rx.PatternData(two_theta=TT[:200].tolist(), intensity=[1.0] * 200)
+    keys = []
+    for k in (0, 0, 1):
+        moved = ins.model_copy(deep=True)
+        values = list(_G_VALUES)
+        values[40] += 1e-9 * k
+        moved.tables = {"G": _g_table(np.asarray(values))}
+        ref = rx.Refinement(Structure(phases=[phase]), moved, history=False)
+        keys.append(_refit_key(ref, data, "rietveld", None))
+    assert keys[0] == keys[1] != keys[2]
+
+
+def test_the_rxt_comment_and_the_methods_text_name_the_table():
+    from rietx.gui.textdoc import _equation_comment
+    from rietx.io.exporters import _peak_equation_text
+
+    ins = _table_instrument(0.2)
+    assert _equation_comment(ins, "peak_equations.0.z").endswith(
+        " · G: 96 nodes 14-109")
+    assert "reading the table G interpolated linearly" in _peak_equation_text(
+        ins.peak_equations[0])

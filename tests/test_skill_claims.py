@@ -116,7 +116,7 @@ def _background_zero():
 
 def _correlation_guard():
     """Defaults only: the comparison is strict (``abs(ρ) > guard`` in
-    `strategy/staged.py` and `multi.py`), which is why the body says
+    `strategy/staged.py` and `joint.py`), which is why the body says
     "above"; a stub of the guard's inputs would test the stub."""
     from rietx.schemas.plan import PlanSpec
 
@@ -156,12 +156,6 @@ def _lebail_gap_orientation():
     assert "ratio=float(rwp_rietveld / max(rwp_lb" in inspect.getsource(layer0)
 
 
-def _effective_sample_size():
-    from rietx.optimize.statistics import effective_sample_size
-
-    assert effective_sample_size(1000, 2.0) == pytest.approx(250.0)
-
-
 #: fragment of the body -> the check holding it to the package.
 CLAIMS: dict[str, Callable[[], None]] = {
     "Python 3.11+": _python_floor,
@@ -173,14 +167,12 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Gaussian and Lorentzian halves of 0.6·H combine to about H": _width_seed,
     "| size · strain | 1/cosθ · tanθ |": _size_strain_signatures,
     "or the default P-spline": _background_zero,
-    "Unseeded, every coefficient is 0.0": _background_zero,
     "Above a correlation of 0.98 (`HIGH_CORRELATION`)": _correlation_guard,
     "(`occ₁ = 1 − occ₀` is `scale=-1, offset=1`)": _complementary_occupancy,
     "Above 0.1 under `converged`": _shift_band,
     "If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least "
     "`rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10)": _rival_ratio,
     "Rietveld Rwp over Le Bail Rwp: ≫ 1": _lebail_gap_orientation,
-    "ΔBIC at N/f² with f = `esd_inflation`": _effective_sample_size,
 }
 
 #: fragment of the body -> why its number is not the package's to pin.
@@ -188,8 +180,6 @@ NOT_CLAIMS: dict[str, str] = {
     "The starting cell is within ~1 %": "a rule of thumb for the fixed peak windows; no package constant",
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
-    "`lebail_passes` (say 8)": "a suggested value, not a default (the default is 1)",
-    "plan.lebail_passes = 8": "the same suggested value, in code",
     "no occupancy above 1": "physics, not a package setting",
 }
 

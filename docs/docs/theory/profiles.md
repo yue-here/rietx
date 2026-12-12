@@ -77,7 +77,7 @@ takes no bounds, so no step lands on a floor there. The floor holds $W$ and
 not the sum. A negative $U$ or $V$ can still take $\Gamma_G^2$ under the
 clamp.
 
-So the driver also holds the sum on a single-histogram fit. Each reflection on
+So the driver also holds the sum on a single-pattern fit. Each reflection on
 the data adds one row to its linear inequalities ({ref}`ch-estimation`,
 § Solvers):
 
@@ -95,7 +95,7 @@ angles are those of the cell at the start of the stage. It includes a peak
 equation's Gaussian term wherever that term is exact at those angles: an
 equation whose coefficients are held, or one affine in its free coefficients.
 Any other equation term is left out of the row. A joint fit builds
-each histogram's rows. TRF builds no rows, and neither does a reflection that
+each pattern's rows. TRF builds no rows, and neither does a reflection that
 starts under the clamp. The guard above stays the check for those.
 
 ```{math}
@@ -111,7 +111,7 @@ $\Gamma_L$ is a width, so it must not go below zero. $X$ has a floor of 0,
 because as $\theta \to 0$ the $\tan\theta$ term vanishes and the
 instrument's $\Gamma_L$ is $X$ itself. $Y$ has no floor of its own. A
 negative $Y$ is legitimate wherever $X$ carries the width. The default driver
-holds the sum on a single-histogram fit, one more row per reflection on the
+holds the sum on a single-pattern fit, one more row per reflection on the
 data:
 
 ```{math}
@@ -403,6 +403,37 @@ derivatives live. The choice between `"tchz_pv"` and `"voigt"` is therefore not
 a choice about peak heights. The exact shape has something to offer on a pattern
 whose lines are neither nearly Gaussian nor nearly Lorentzian.
 
+### What the approximation costs a refinement
+
+The flank error moves the refined parameters that read peak shape. It was
+measured on a synthetic pattern (`tests/test_voigt.py`). LaB6 under Cu Kα at
+18-140° 2θ was drawn with the exact Voigt over a flat background of 100
+counts, with Poisson noise. Its $\Gamma_L/\Gamma_G$ runs from 0.64 to 0.88
+across the lines, near the worst case for the shape error. The pattern was
+refined twice under one plan, once with each shape. Each bias below is the
+pseudo-Voigt answer minus the Voigt answer, with the pseudo-Voigt fit's esd
+beside it.
+
+With 10⁴ counts in the strongest line and the instrument profile held, as in
+a sample refinement:
+
+* the Lorentzian size width `lor_size` comes out 1.4 % low (2.1 esd);
+* the phase scale comes out 0.54 % high (1.6 esd);
+* the cell and both Biso move by less than half an esd.
+
+With U, V, W, X and Y refined and the cell held, as in a calibration on a
+standard:
+
+* X comes out 5.8 % low (2.5 esd);
+* Y rises from zero by 0.0032° (1.7 esd);
+* W comes out 5.8 % high and the La Biso 0.0090 Å² low, each inside one esd.
+
+At 10⁶ counts the widths are still about 2.5 esd off: `lor_size` 2.8 % low and
+X 7.9 % low. The bias grows with the counts. The esd does not shrink as one
+over their square root, because the shape misfit enters every esd through the
+fit's χ². The scale's bias falls inside one esd. A width or a calibrated
+profile is the quantity to check against `"voigt"`. The cell is not.
+
 Both component shapes are unit-area normalised, so $\int \mathrm{pV}\,dx =
 1$ and the reflection intensity of {eq}`fm-rietveld` enters purely through
 the prefactor:
@@ -660,7 +691,7 @@ a phase's size and microstrain broaden a bank's peaks through
 $\gamma$ and $\sigma^2$ ({ref}`ch-microstructure`).
 
 What is **not** written: several banks (or a bank beside a scan) as one joint
-residual, which `MultiHistogramRefinement` refuses by name; Le Bail and Pawley
+residual, which `JointRefinement` refuses by name; Le Bail and Pawley
 intensity extraction on a bank (both refused by name); and the Ikeda-Carpenter pulse itself (last paragraph
 of this section).
 ```

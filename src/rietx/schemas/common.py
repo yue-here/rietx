@@ -48,6 +48,50 @@ def check_mode(mode: object) -> None:
     check_choice("mode", mode, get_args(Mode))
 
 
+def phase_modes(structure, mode: Mode) -> tuple[str, ...]:
+    """Each phase's intensity model in a fit of ``mode`` (WP-2321).
+
+    ``mode`` is the fit's and keeps its meaning for the whole fit: under
+    ``"lebail"`` and ``"pawley"`` every phase is structure-free.  Under
+    ``"rietveld"`` a phase whose ``intensities`` is ``"pawley"`` is fitted by
+    Pawley, one whose ``intensities`` is ``"extracted"`` holds its extracted
+    |F|² while its scale refines (PONKCS), and the rest are fitted from their
+    structure.  Two declarations disagree with the fit's mode and raise,
+    naming the phase and the fixes: a ``"pawley"`` phase in a Le Bail fit, and
+    an ``"extracted"`` phase in any fit but a Rietveld one, which refines every
+    phase's intensities.  Every consumer of a per-phase mode reads it here, so
+    the rule for which of the two declarations wins is stated once.
+
+    An ``"extracted"`` phase is drawn as a Rietveld phase; the distinct value
+    is what lets ``refine.mode_fixed_path`` fix its dummy atoms and leave its
+    scale free.
+    """
+    phases = list(getattr(structure, "phases", structure))
+    declared = [getattr(ph, "intensities", "structure") for ph in phases]
+    if mode != "rietveld":
+        held = [ph.name for ph, d in zip(phases, declared) if d == "extracted"]
+        if held:
+            raise ValueError(
+                f"phase(s) {held} declare intensities='extracted', which a "
+                f"fit(mode={mode!r}) cannot honour: it refines every phase's "
+                "intensities.  Fit with mode='rietveld' to hold them, or "
+                "replace the phase with phase.model_copy(update="
+                "{'intensities': 'pawley', 'extracted_intensities': None}) to "
+                "extract them again")
+        if mode == "lebail":
+            marked = [ph.name for ph, d in zip(phases, declared) if d == "pawley"]
+            if marked:
+                raise ValueError(
+                    f"phase(s) {marked} declare intensities='pawley', which a "
+                    "fit(mode='lebail') cannot honour: Le Bail and Pawley do not "
+                    "mix.  Fit with mode='pawley' (every phase structure-free) or "
+                    "mode='rietveld' (those phases by Pawley beside the rest), or "
+                    "set the phase's intensities back to 'structure'.")
+        return tuple(mode for _ in phases)
+    return tuple({"pawley": "pawley", "extracted": "extracted"}.get(d, "rietveld")
+                 for d in declared)
+
+
 @lru_cache(maxsize=None)
 def _nested_field_paths(cls: type, name: str) -> tuple[str, ...]:
     """``field.name`` for every *singular* nested schema of ``cls`` holding ``name``.
@@ -291,6 +335,24 @@ def legacy_transform_bounds(kind: str, lo: float, hi: float) -> tuple[float, flo
         "softplus, exp or logit, and since schema 0.46 it is read as bounds")
 
 
+def refuse_retired_scope(paths, where: str, error: type[Exception] = ValueError) -> None:
+    """Raise when a caller's path or glob uses the joint fit's ``hist.`` scope.
+
+    WP-2305 renamed a joint fit's per-pattern scope ``hist.N.`` to
+    ``pattern.N.``.  A stored value under the old name fails loudly anyway,
+    but a glob does not: ``"hist.*.instrument.*"`` matches nothing and frees
+    nothing, and the fit returns a plausible answer (DESIGN Rule 4).  No stored
+    document holds a joint path, since a joint fit keeps no history or project,
+    so this refuses at the call rather than migrating text at a read point.
+    ``where`` names the call, and ``error`` lets a lookup raise ``KeyError``.
+    """
+    old = [p for p in paths if isinstance(p, str) and p.startswith("hist.")]
+    if old:
+        raise error(
+            f"{where}: {old[0]!r} uses the joint fit's 'hist.' scope, renamed in "
+            f"v1.14; write {'pattern.' + old[0][len('hist.'):]!r}")
+
+
 #: What a bare ``Parameter`` holds for each attribute a field's declared
 #: default can carry.  In a document written before a class inherited
 #: (:class:`_InheritsDeclaredDefaults`), an attribute holding this value is the
@@ -312,6 +374,24 @@ def reading_stored_document(info) -> bool:
     """Whether this validation is a stored document's read (:data:`STORED_DOCUMENT`)."""
     context = info.context
     return isinstance(context, Mapping) and bool(context.get("stored_document"))
+
+
+#: The pydantic validation context for a structure that is the **candidate of
+#: ``Refinement.edit``**, written in the atom numbering of the structure it
+#: replaces.  ``edit`` reads each carried restraint into the candidate's own
+#: numbering (``twins.carry_restraints``), drops one on a removed atom with a
+#: warning, and then checks every atom reference
+#: (``Structure._check_atom_references``).  Validating the candidate's
+#: restraint indices before that would refuse the removal of a restrained atom
+#: that ``edit`` accepts, so under this context they are left to ``edit``
+#: (WP-2140).  Read only through :func:`validating_edit_candidate`.
+EDIT_CANDIDATE = MappingProxyType({"edit_candidate": True})
+
+
+def validating_edit_candidate(info) -> bool:
+    """Whether this validation is an edit candidate's (:data:`EDIT_CANDIDATE`)."""
+    context = info.context
+    return isinstance(context, Mapping) and bool(context.get("edit_candidate"))
 
 
 def declared_fills(declared: Parameter, present) -> dict[str, object]:

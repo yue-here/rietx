@@ -154,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
@@ -229,7 +230,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -237,10 +238,14 @@ FEATURES: dict[str, Feature] = {
             "phases.*.rigid_bodies.*.origin.dof.*",
             "phases.*.rigid_bodies.*.rotation.*",
             "phases.*.rigid_bodies.*.torsions.*.twist",
+            "phases.*.rigid_bodies.*.zmatrix.*.r",
+            "phases.*.rigid_bodies.*.zmatrix.*.angle",
+            "phases.*.rigid_bodies.*.zmatrix.*.dihedral",
         ),
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
@@ -353,6 +358,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
@@ -448,6 +454,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "forward-model § Le Bail mode",
             "forward-model § Pawley mode",
+            "forward-model § A Pawley phase beside Rietveld phases",
         ),
     ),
     "indexing": Feature(
@@ -510,11 +517,12 @@ FEATURES: dict[str, Feature] = {
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(
-        "Joint multi-histogram refinement (refine_multi)",
-        no_theory="one objective summed over histograms, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
+        "Joint refinement (refine_joint)",
+        no_theory="one objective summed over patterns, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
     ),
     "parametric_refinement": Feature(
         "A parameter as a function of each pattern's coordinates",
@@ -549,6 +557,7 @@ FEATURES: dict[str, Feature] = {
             "subgroups § The k-subgroups over a prime field",
             "subgroups § Conjugacy classes",
             "subgroups § The transformation to a standard setting",
+            "subgroups § A phase in its standard setting",
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",

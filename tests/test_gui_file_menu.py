@@ -292,3 +292,9 @@ def test_the_menus_export_kinds_are_the_servers():
         encoding="utf-8")
     kinds = dict(re.findall(r'kind: "(\w+)",[^}]*?file: "([^"]+)"', text))
     assert kinds == EXPORT_DEFAULTS
+    # each gate's flag names the server's set: `modelOnly` is
+    # `_EXPORT_MODEL_ONLY`, and `series` is `_EXPORT_SERIES` (WP-2243 task 12)
+    from rietx.gui.session import _EXPORT_MODEL_ONLY, _EXPORT_SERIES
+
+    assert set(re.findall(r'kind: "(\w+)",[^}]*?modelOnly: true', text)) == _EXPORT_MODEL_ONLY
+    assert set(re.findall(r'kind: "(\w+)",[^}]*?series: true', text)) == _EXPORT_SERIES

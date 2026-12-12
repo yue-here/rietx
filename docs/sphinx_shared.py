@@ -36,8 +36,8 @@ from rietx.crystallography.representation.distortion import DISTORTION_SEED
 from rietx.crystallography.scattering import _itc_handover
 from rietx.crystallography.superspace import (
     ITC_C_EXCEPTIONS,
-    N_MAGNETIC_SUPERSPACE_GROUPS_D1,
     N_BRAVAIS_CLASSES_D1,
+    N_MAGNETIC_SUPERSPACE_GROUPS_D1,
     N_SUPERSPACE_GROUPS_D1,
 )
 from rietx.crystallography.symmetry import SYMMETRY_ANGLE_TOL_DEG
@@ -45,20 +45,22 @@ from rietx.examples import list_examples
 from rietx.gui.textdoc import FORMAT_VERSION as RXT_FORMAT_VERSION
 from rietx.gui.textdoc import VALUE_DIGITS as RXT_VALUE_DIGITS
 from rietx.indexing.ambiguity import MAX_AMBIGUITY_INDEX, SUPERCELL_CHANCE_ALPHA
-from rietx.indexing.extinction import DENSITY_Z_TOLERANCE
 from rietx.indexing.dichotomy import ANGLE_STEP_DEG, AXIS_STEP
 from rietx.indexing.engines import (
     DEFAULT_N_UNINDEXED,
     DEFAULT_SEARCH_LINES,
     SEARCH_POOL_MULTIPLE,
 )
+from rietx.indexing.extinction import DENSITY_Z_TOLERANCE
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
     LEBAIL_NEWTON_DECREMENT,
     LEBAIL_NEWTON_START_SHARE,
     PAWLEY_GROUP_SCALE_FLOOR_REL,
+    PAWLEY_OFF_DATA_LAMBDA,
     PAWLEY_OVERLAP_FWHM_FRAC,
+    PAWLEY_OVERLAP_LAMBDA,
     PHASE_SUPPORT_SIGMA,
     WINDOW_AREA_TOL,
 )
@@ -66,6 +68,7 @@ from rietx.model.geometry import (
     ANGLE_LINEARISATION_LIMIT_DEG,
     VARIANCE_CANCELLATION_FLOOR,
 )
+from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
@@ -73,7 +76,11 @@ from rietx.model.profiles.fcj import (
     NODES_PER_FWHM,
     SKIP_EXTENT_FWHM_RATIO,
 )
-from rietx.optimize.least_squares import STATIONARY_ANGLE_LEVEL
+from rietx.optimize.least_squares import (
+    _FACE_ABSENT_SHARE,
+    _FACE_TEST_MOVE,
+    STATIONARY_ANGLE_LEVEL,
+)
 from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
@@ -221,11 +228,20 @@ MYST_SUBSTITUTIONS = {
     "CYLINDER_MU_R_MAX": CYLINDER_MU_R_MAX,
     "EFFECTIVE_OBS_ALPHA": EFFECTIVE_OBS_ALPHA,
     "HILL_FLACK_Z": HILL_FLACK_Z,
+    # the one-sided quantile under which a width reads as a bound (WP-2232),
+    # and its square, the boundary mixture's 95 % point
+    "BOUND_QUANTILE": f"{BOUND_QUANTILE:.3f}",
+    "BOUND_QUANTILE_SQ": f"{BOUND_QUANTILE ** 2:.2f}",
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
     # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)
     "INTERIOR_FRACTION": INTERIOR_FRACTION,
+    # the move of an S esd, with the tangent's floor lowered, that marks it (WP-2317 R11)
+    "FACE_TEST_MOVE_PCT": f"{_FACE_TEST_MOVE * 100:g}",
+    # the share of an S esd's variance the floor sets past which it is absent
+    # (WP-2317 R11, ruled 2026-12-05)
+    "FACE_ABSENT_SHARE_PCT": f"{_FACE_ABSENT_SHARE * 100:g}",
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,
@@ -308,6 +324,9 @@ MYST_SUBSTITUTIONS = {
     "CLOSING_SKIP_EXTENT_FWHM_RATIO": CLOSING_SKIP_EXTENT_FWHM_RATIO,
     "CLOSING_WINDOW_TOL": CLOSING_WINDOW_TOL,
     "PAWLEY_OVERLAP_FWHM_FRAC": PAWLEY_OVERLAP_FWHM_FRAC,
+    # the two Pawley restraint weights, split in WP-2062
+    "PAWLEY_OVERLAP_LAMBDA": f"{PAWLEY_OVERLAP_LAMBDA:g}",
+    "PAWLEY_OFF_DATA_LAMBDA": f"{PAWLEY_OFF_DATA_LAMBDA:g}",
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
     # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)

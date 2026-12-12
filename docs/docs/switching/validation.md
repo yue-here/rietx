@@ -152,7 +152,7 @@ The silicon displacement parameters are 0.90 combined esd apart, and both codes 
 
 The specimen is Nd<sub>2</sub>Ru<sub>2</sub>O<sub>7</sub>, measured with synchrotron X-rays and with neutrons from a Cu(311) monochromator.
 The reference is the published combined refinement (Gaultois *et al.*, *Journal of Physics: Condensed Matter* 25, 186004 (2013)), which held the X-ray wavelength and refined the neutron one.
-rietx runs the same protocol as a joint fit of the two histograms.
+rietx runs the same protocol as a joint fit of the two patterns.
 
 | Quantity | rietx | Published |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ rietx runs the same protocol as a joint fit of the two histograms.
 
 The cell is 57 ppm above the published value, and the oxygen coordinate is inside its own esd.
 The published refinement also carries 0.5(1) % by mole of RuO<sub>2</sub> and a λ/2 contribution, which rietx does not model.
-The neutron wavelength moves 257.9 ppm from its nominal value, which is the same cell disagreement the two histograms show when each is fitted on its own.
+The neutron wavelength moves 257.9 ppm from its nominal value, which is the same cell disagreement the two patterns show when each is fitted on its own.
 
 ## Spherical-harmonic texture against GSAS-II
 
@@ -191,14 +191,11 @@ These tests compare rietx with a known answer and with no other code.
 | Comparison | Reference | Agreement |
 | --- | --- | --- |
 | LaB<sub>6</sub>, NIST SRM 660c, laboratory Cu Kα | the certified cell, recomputed for the measurement's temperature | +24 ppm, inside the test's ±2×10<sup>−4</sup> Å |
-| Corundum, NIST SRM 676a, laboratory Cu Kα | the certified a and c | c/a +29 ppm; a and c −314 and −284 ppm |
 | Quantitative phase analysis, IUCr CPD round robin, sample 1 | the weighed composition of eight mixtures | worst 5.10 wt %, RMS 2.30 wt %, against the participants' spread of 6.0 wt % on a major phase |
 
 The certificate's own uncertainty on SRM 660c is ±8×10<sup>−5</sup> Å (19 ppm, k = 2), and rietx does not reach it.
 At the measurement's temperature, 20.85 °C, rietx reads +24 ± 5 ppm against NIST's recomputed cell, which misses the band by about one esd.
 The remaining offset varies as cot θ and sin 2θ, which is the shape of instrument aberrations a fundamental-parameters peak would model.
-On corundum the two axes are off by the same fraction, within 3×10<sup>−5</sup> of each other.
-An offset equal on both axes is a lab d-scale error, so the ratio c/a is the figure the certificate checks.
 The round-robin tolerance is the spread of the published participants' results (Madsen *et al.*, 2001), because the esds of the fractions are several times smaller than the measured errors.
 
 ## What has no comparison

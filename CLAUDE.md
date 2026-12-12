@@ -105,7 +105,7 @@ snapshot too; `runs.liveness_of` weighs them.
 **Series** = N refinements chained by warm start (in-situ ramp, parametric sweep, tray of
 related specimens). `sequential.py` (`SequentialRefinement`/`refine_sequential`) →
 `SeriesResult`: per-pattern summaries + parameter *trajectories*, one history tree per pattern
-(pinned by `TreeHeader.data_fingerprint`), linked by annotation notes. Not `multi.py`, which
+(pinned by `TreeHeader.data_fingerprint`), linked by annotation notes. Not `joint.py`, which
 stacks patterns into **one joint residual**. Chaining buys iterations, not accuracy (v1.1
 record), and its trajectory is path-dependent → `direction="both"` runs the chain each way and
 records every path's gap, unthresholded (`SeriesResult.direction_gaps`), the only check
@@ -314,8 +314,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `caglioti.py`; the answer is a **coherent domain size**, never `particle_radius_um`, quoted as
   an order of magnitude with its K and beside its separability verdict.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
-  σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Never subtract an estimated
-  background — hold it additively (`BackgroundFixedPlusChebyshev`) or co-refine it under a smoothness penalty (`BackgroundPSpline`).
+  σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
+  measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).
 - **The observation count is reflections, not points — and it gates nothing** (WP-1071).
   `n_points` is the algorithm's N, and refining against it outruns the data in silence (McCusker
   §9). `optimize.statistics` is the one authority: `count_unique_reflections`,
@@ -469,6 +469,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   to the table enters at `unaudited` (CI's `tests/audit_delta.py`, against the base), and the
   shrink-only `UNAUDITED_BASELINE` holds rows awaiting audit. `/wp-handover` step 7 and `/pr-review`
   send a table change, or one adding what the table cannot see, to the `generality-review` agent.
+  The table cannot see a skill row, so `test_skill.py` caps per file rows whose rule has no outside
+  source (shrink-only `UNSOURCED_CLAIMS`, WP-2008).
 - **A choice argument is refused at the call, before any work** (WP-2302): `_nearmiss.check_choice`, a
   live registry; `tests/test_api_choices.py` finds the choices.
 - **Licensing**: port code only from permissive sources, with ATTRIBUTION.md updates.
@@ -524,7 +526,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   is the axis still untested (a Debye term proves it). A reader of the list can be right only
   while the union has one kind, and no single-kind test sees it (WP-1103: `n_extra_components`
   and **one of the two tick builders** among them), so **a third member audits every reader of
-  the list before writing an evaluator**; a second builder of anything (`multi.py` keeps its
+  the list before writing an evaluator**; a second builder of anything (`joint.py` keeps its
   own) is the miss.
 - **A renamed dot-path is migrated on the document *text*, at the read points** (WP-1102,
   `schemas/migrate.py`, `READ_POINTS`). A stored **value** under a vanished name fails loudly; a
@@ -559,7 +561,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   and the status is a **projection**, its stage read off `stage_start.index` and never counted,
   since a released phase emits a second `stage_start` (WP-1301). **An internal trial passes
   `telemetry=False`**: a fit whose result the *package* discards is not a run (a suggestion's
-  verify stage, a rival fit, an extinction screen, a Le Bail validation), one whose result a
+  verify stage, a rival fit, an extinction screen, a Pawley validation), one whose result a
   *caller* reads is, so `viz/compare.py` records and `report/layer2.py` does not (WP-1544). The
   suite declines recording (`conftest`, `RIETX_TELEMETRY=0`), and `test_telemetry.py` owns the
   meta-test that a plain `fit()` under it writes nothing.
@@ -828,10 +830,9 @@ Planning docs are split so a session loads only what it needs; do not read all:
   identifies, one `references/` file per shape numbered under the body section it specialises (`9b`,
   `9c`) and citing it by §; the body last, for what **every** fit needs. **A shape's entry points
   render to a generated `api-<shape>.md`, never `api.md`**, which every session about to call rietx
-  loads whole (`make_api_index.py`'s docstring). A reference written from runs tags every row
-  `(Measured: …)` or `(Hypothesis: …)`. **Sizes are `tests/skill_caps.py`'s**: a ceiling per file and
-  a budget below it that fails only growth, so concurrent PRs land in the gap; the body's budget is
-  the spec's 5 000 tokens, so while over it a body sentence is paid for by a cut. A diagnostic code
+  loads whole (`make_api_index.py`'s docstring). **Sizes are `tests/skill_caps.py`'s**: a ceiling
+  per file and a budget below it that fails only growth, so concurrent PRs land in the gap; the
+  body's is the spec's 5 000 tokens. A diagnostic code
   adds its row; `rietx skill --install . --copy` re-syncs the two committed copies; the recipe is
   `CONTRIBUTING.md` § The agent skill.
 - `docs/RELEASING.md` — how a version reaches PyPI, and the one rule governing it: never
@@ -908,6 +909,6 @@ is held to per-column agreement with the analytic Jacobian in `tests/test_cross_
 **whose configs must grow whenever a new derivative path does**, or no backend row covers it.
 Apple-GPU execution is slower than numpy (launch-latency-bound), so `torch-mps` buys precision
 verification, not speed (v0.4 record). Also since v0.4: true Voigt (`shape="voigt"`, TCHZ still
-the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA, multi-bank and magnetic TOF —
+the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA (bar WP-2351's tail), multi-bank and magnetic TOF —
 and the peaks buffer with FPA, never before, since shape reuse needs more than 2.8-4.2 FCJ
 images a window point (WP-1122).

@@ -938,7 +938,7 @@ def test_a_typed_cell_takes_only_what_the_symmetry_leaves_free(blank, tmp_path,
     layers down by ``ParameterTable`` (WP-1206, WP-1014's coordinate-DOF rule).
     """
     session, client = blank
-    # SRM 676a corundum, from tests/data/README.md's cell anchor
+    # corundum, near SRM 676a's certified cell (tests/data/README.md)
     cell = {"a": 4.759091, "c": 12.991779}
     status, payload = client.post("/api/project/new", {
         "path": str(tmp_path / "corundum.rex"), "pattern": str(pattern_file),
@@ -1852,8 +1852,8 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
         assert facts["n_operations"] == 16 and facts["hall"] is None
         assert facts["crystal_system"] == "tetragonal"
         assert facts["ties"] == {"b": "a"}
-    assert _phase_comment(phase) == ("P 4/m m m [explicit] · 16 operations · "
-                                     "closest type No. 123 · tetragonal · "
+    assert _phase_comment(phase) == ("P 4/m m m [explicit]: 16 operations, "
+                                     "closest type No. 123, tetragonal, "
                                      "Laue 4/mmm")
 
     # the symbol replaces the list, and the orbits on both sides are real
@@ -2731,8 +2731,11 @@ def test_a_bulk_glob_is_one_round_trip_and_one_history_node(blank, tmp_path,
     assert status == 200 and payload["changed"]["vary"]["instrument.profile.*"] == freed
     assert len(project.history) == before + 3
 
-    # a glob nobody matches is not an error: it changed nothing, and says so
-    status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
+    # a glob nobody matches is not an error: it changed nothing, and says so.
+    # The verb's warning (WP-2303) reaches only the server's stderr until the
+    # GUI's message channel carries it, that WP's open task
+    with pytest.warns(UserWarning, match=r"'nothing\.at\.\*'"):
+        status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
     assert status == 200 and payload["changed"]["vary"]["nothing.at.*"] == []
     assert len(project.history) == before + 4   # …but it is still a recorded move
 
@@ -4067,6 +4070,54 @@ def test_the_series_setup_answers_before_anything_is_staged(blank, tmp_path,
     assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT"
 
 
+def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_file):
+    """WP-2243 task 10: "Refined in each pattern" lists a group per phase
+    scale and cell, the background, the zero shift and the profile, each
+    only where the project's plan frees it, every one ticked: the series
+    call's default holds nothing (ruled 2026-11-16).  An untick sends the
+    held globs, which the run declares; a scoped glob is refused as
+    ``Declaration`` refuses it."""
+    session, client = blank
+    _open(session, tmp_path / "groups.rex", pattern_file)
+    setup = client.get("/api/series")[1]
+    assert setup["settings"]["held"] == [] and setup["held_unmatched"] == []
+    phase = session.project.refinement.structure.phases[0].name
+    groups = {g["glob"]: g for g in setup["refined"]}
+    assert list(groups) == ["phases.0.scale", "phases.0.cell.*", "instrument.background.*",
+                            "instrument.zero_shift", "instrument.profile.*"]
+    assert groups["phases.0.scale"]["label"] == f"{phase} scale"
+    assert not any(g["held"] for g in setup["refined"])
+    # a cubic cell has one free length; its ties are no member
+    assert groups["phases.0.cell.*"]["members"] == ["a"]
+    assert "w" in groups["instrument.profile.*"]["members"]
+
+    status, setup = client.put("/api/series", {"held": ["instrument.profile.*"]})
+    assert status == 200, setup
+    assert [g["glob"] for g in setup["refined"] if g["held"]] == ["instrument.profile.*"]
+    for bad in (["pattern.0.instrument.zero_shift"], "instrument.zero_shift", [""]):
+        status, payload = client.put("/api/series", {"held": bad})
+        assert status == 400 and payload["error"]["where"] == ["held"], payload
+    # the validator's own sentence, without pydantic's wrapper
+    message = client.put("/api/series", {"held": ["pattern.0.instrument.zero_shift"]})[1]
+    assert message["error"]["message"].startswith("'pattern.0.instrument.zero_shift' starts"), message
+    assert client.get("/api/series")[1]["settings"]["held"] == ["instrument.profile.*"]
+    # a wider glob a client sent holds a group too, and the row says so
+    setup = client.put("/api/series", {"held": ["instrument.*"]})[1]
+    assert [g["glob"] for g in setup["refined"] if g["held"]] == [
+        "instrument.background.*", "instrument.zero_shift", "instrument.profile.*"]
+    assert client.put("/api/series", {"held": ["instrument.profile.*"]})[0] == 200
+
+    # a plan that frees no instrument path lists no instrument group to hold
+    assert client.put("/api/plan", {"plan": {"stages": [
+        {"name": "s", "turn_on": ["phases.*.scale"]}]}})[0] == 200
+    assert [g["glob"] for g in client.get("/api/series")[1]["refined"]] == ["phases.0.scale"]
+
+    # a held glob no parameter answers is named as the one the run drops
+    assert client.put("/api/series", {"held": ["instrument.profile.*",
+                                               "phases.1.cell.*"]})[0] == 200
+    assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""
@@ -4230,6 +4281,204 @@ def test_a_staged_series_is_described_by_reading_it(blank, tmp_path,
     assert status == 200 and setup["sigma_mixed"] is True
 
 
+def test_the_staged_members_are_checked_against_each_other(blank, tmp_path,
+                                                          series_files, state_dir):
+    """WP-2243 task 11: a check before the run, reporting and refusing nothing.
+
+    Three files of one scan agree.  A fourth read on every other channel is
+    a coarser step, and a fifth cut short covers less 2θ; each is named by its
+    place, and the range line carries the 2θ every member covers.  The
+    project's limits and excluded regions ride beside the protocol, since
+    every member is fitted under them.
+    """
+    session, client = blank
+    _open(session, tmp_path / "checked.rex", series_files[0])
+
+    def stage(paths):
+        tokens = [client.upload("pattern", p.read_bytes(), filename=p.name)[1]["upload"]
+                  for p in paths]
+        status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+        assert status == 200, setup
+        return setup
+
+    setup = stage(series_files[:3])
+    assert setup["agreement"] == {"differs": [], "common_range": pytest.approx(
+        [min(rx.read_pattern(str(series_files[0])).two_theta),
+         max(rx.read_pattern(str(series_files[0])).two_theta)]), "unusable": []}
+    assert setup["protocol"]["limits"] is None
+    assert setup["protocol"]["excluded_regions"] == []
+
+    whole = rx.read_pattern(str(series_files[1]))
+    coarse = _write_xye(tmp_path / "coarse.xye", whole.model_copy(update={
+        "two_theta": whole.two_theta[::2], "intensity": whole.intensity[::2],
+        "sigma": None}))
+    short = _write_xye(tmp_path / "short.xye", whole.model_copy(update={
+        "two_theta": whole.two_theta[:3000], "intensity": whole.intensity[:3000],
+        "sigma": None}))
+    setup = stage([*series_files[:3], coarse, short])
+    differs = {d["what"]: d["values"] for d in setup["agreement"]["differs"]}
+    assert set(differs) == {"range", "step"}
+    assert [g["patterns"] for g in differs["step"]] == [[0, 1, 2, 4], [3]]
+    # every other channel ends one channel short too
+    assert [g["patterns"] for g in differs["range"]] == [[0, 1, 2], [3], [4]]
+    lo, hi = setup["agreement"]["common_range"]
+    assert hi == pytest.approx(whole.two_theta[2999]) and lo == pytest.approx(whole.two_theta[0])
+    assert setup["agreement"]["unusable"] == []
+
+
+def test_a_member_with_nothing_to_fit_is_named_before_the_run(blank, tmp_path,
+                                                              series_files, state_dir):
+    """WP-2243 Q7: a member no fit can use is named before the run.
+
+    Measured 2026-12-03: such a member fails on every rung the chain tries,
+    the all-zero one with a bare ``ZeroDivisionError``, and the run says so
+    only after it ends.  A member read past the 2θ the project fits, inside
+    the project's excluded region, has no channel left; one reading zero
+    counts has no signal in the channels it keeps.  Which channels a run fits
+    is ``project.fitted_mask``'s, so moving the region frees the first.
+    """
+    session, client = blank
+    _open(session, tmp_path / "empty.rex", series_files[0])
+    whole = rx.read_pattern(str(series_files[1]))
+    shifted = _write_xye(tmp_path / "shifted.xye", whole.model_copy(update={
+        "two_theta": [t + 40.0 for t in whole.two_theta], "sigma": None}))
+    zero = _write_xye(tmp_path / "zero.xye", whole.model_copy(update={
+        "intensity": [0.0] * len(whole.intensity), "sigma": None}), with_sigma=False)
+    assert client.post("/api/project", {"excluded_regions": [[40.0, 70.0]]})[0] == 200
+    tokens = [client.upload("pattern", p.read_bytes(), filename=p.name)[1]["upload"]
+              for p in (series_files[0], shifted, series_files[2], zero)]
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert setup["agreement"]["unusable"] == [{"pattern": 1, "why": "range"},
+                                              {"pattern": 3, "why": "counts"}]
+
+    assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+    status, setup = client.get("/api/series")
+    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"}]
+
+    # a few channels are not enough: compile_model fits no fewer than 10
+    short = _write_xye(tmp_path / "short.xye", whole.model_copy(update={
+        "two_theta": list(whole.two_theta[:5]), "intensity": list(whole.intensity[:5]),
+        "sigma": None}))
+    tokens.append(client.upload("pattern", short.read_bytes(), filename=short.name)[1]["upload"])
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"},
+                                              {"pattern": 4, "why": "range"}]
+
+
+def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,
+                                                         series_files, state_dir):
+    """Round 12's call 14, built by WP-2243 task 11: a file whose reader found
+    a temperature (``metadata["temperature_k"]``) arrives with it as its
+    coordinate, and an axis still called ``index`` is named for it.  A value
+    the person typed, or cleared, is never overwritten by a later PUT."""
+    session, client = blank
+    _open(session, tmp_path / "header.rex", series_files[0])
+    tokens = []
+    for i, path in enumerate(series_files[:2]):
+        data = rx.read_pattern(str(path))
+        rows = [f"{t!r} {y!r}" for t, y in zip(data.two_theta, data.intensity, strict=True)]
+        dat = tmp_path / f"d1b{i}.dat"
+        dat.write_text("\n".join(["XYDATA", "TITLE synthetic", "COND: neutrons",
+                                  f"FILE: {dat.name}", f"TEMP {4.25 + 100 * i}",
+                                  "INTER 1.0 1.0 0 0", *rows]) + "\n", encoding="utf-8")
+        tokens.append(client.upload("pattern", dat.read_bytes(), filename=dat.name)[1]["upload"])
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert [m["x"] for m in setup["patterns"]] == [4.25, 104.25]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+
+    # the person clears one and renames the axis: a later PUT keeps both
+    body = {"patterns": [{"upload": tokens[0], "x": 4.25}, {"upload": tokens[1]}],
+            "x_label": "T"}
+    setup = client.put("/api/series", body)[1]
+    assert [m["x"] for m in setup["patterns"]] == [4.25, None]
+    assert setup["settings"]["x_label"] == "T"
+    assert setup["header_withheld"] is None
+
+
+def _temp_files(client, tmp_path, source, temps, tag) -> list[str]:
+    """Upload one XYDATA copy of ``source`` per header temperature."""
+    data = rx.read_pattern(str(source))
+    rows = [f"{t!r} {y!r}" for t, y in zip(data.two_theta, data.intensity, strict=True)]
+    tokens = []
+    for i, temp in enumerate(temps):
+        dat = tmp_path / f"{tag}{i}.dat"
+        dat.write_text("\n".join(["XYDATA", "TITLE synthetic", "COND: neutrons",
+                                  f"FILE: {dat.name}", f"TEMP {temp}",
+                                  "INTER 1.0 1.0 0 0", *rows]) + "\n", encoding="utf-8")
+        tokens.append(client.upload("pattern", dat.read_bytes(), filename=dat.name)[1]["upload"])
+    return tokens
+
+
+def test_a_header_stating_one_value_for_every_file_fills_no_coordinate(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q11, settled by Claude under GSAS-II practice (B): a header
+    coordinate fills only where the staged files' headers differ, GSAS-II's
+    test for showing a sample parameter (``GetSampleParms``).  An isothermal
+    series whose controller states one setpoint keeps the pattern number as
+    its axis, and the setup says why.  A later file at another value makes
+    the headers differ, and every file then takes its own."""
+    session, client = blank
+    _open(session, tmp_path / "iso.rex", series_files[0])
+    tokens = _temp_files(client, tmp_path, series_files[0], [573.0, 573.0, 573.0], "iso")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [None, None, None]
+    assert setup["settings"]["x_label"] == "index"
+    assert setup["header_withheld"] == {"axis": "Temperature (K)", "value": 573.0, "files": 3,
+                                        "rows": [1, 2, 3], "staged": 3}
+    assert client.get("/api/series")[1]["header_withheld"]["files"] == 3
+    # an axis named for another quantity: the note no longer gives the reason
+    assert client.put("/api/series", {"x_label": "Cell voltage (V)"})[1]["header_withheld"] is None
+    assert client.put("/api/series", {"x_label": "index"})[1]["header_withheld"]["files"] == 3
+
+    # a value typed over a withheld file is the person's: the note drops it
+    typed = [{"upload": t, "x": 10.0 if i == 1 else None} for i, t in enumerate(tokens)]
+    setup = client.put("/api/series", {"patterns": typed})[1]
+    assert setup["header_withheld"]["rows"] == [1, 3]
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert setup["patterns"][1]["x"] is None
+
+    # a file at another temperature: the headers now differ, so the withheld
+    # files fill; the one the person typed over and cleared stays cleared
+    tokens += _temp_files(client, tmp_path, series_files[0], [600.0], "hot")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [573.0, None, 573.0, 600.0]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+    assert setup["header_withheld"] is None
+
+    # the axis already runs along temperature: a file added at a value the
+    # others share still takes it, or the series would fall back to numbers
+    kept = [{"upload": t, "x": 573.0} for t in tokens[:3]]
+    late = _temp_files(client, tmp_path, series_files[0], [573.0], "late")
+    setup = client.put("/api/series", {"patterns": [*kept, {"upload": late[0]}]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [573.0] * 4
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+
+    # an axis named for another quantity takes no header value
+    tokens = _temp_files(client, tmp_path, series_files[0], [300.0, 310.0], "volt")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens],
+                                       "x_label": "Cell voltage (V)"})[1]
+    assert [m["x"] for m in setup["patterns"]] == [None, None]
+    assert setup["settings"]["x_label"] == "Cell voltage (V)"
+
+    # readings that jitter differ by GSAS-II's test, so they fill
+    tokens = _temp_files(client, tmp_path, series_files[0], [572.9, 573.1], "jit")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens],
+                                       "x_label": "index"})[1]
+    assert [m["x"] for m in setup["patterns"]] == [572.9, 573.1]
+
+
+def test_the_header_table_names_only_keys_a_reader_records():
+    """Each header coordinate is a declared metadata key, named with a unit."""
+    from rietx.gui.session import HEADER_COORDINATES
+    from rietx.io.formats.base import METADATA_KEYS
+
+    assert set(HEADER_COORDINATES) <= set(METADATA_KEYS)
+    assert all(axis.endswith(")") and " (" in axis for axis in HEADER_COORDINATES.values())
+
+
 def test_a_coordinate_is_all_or_nothing_and_the_axis_says_which(blank, tmp_path,
                                                                 series_files,
                                                                 state_dir):
@@ -4285,6 +4534,68 @@ def test_a_series_runs_and_its_trajectories_are_the_series_result(series):
     assert cell["value"][0] < cell["value"][1] < cell["value"][2]
     assert payload["n_iterations"] == live.n_iterations
     assert payload["curves"] == [True, True, True]
+
+
+def test_by_default_a_series_holds_nothing(series):
+    """WP-2243 task 10: every group starts ticked, so the run passes no
+    declaration and holds nothing, the series call's default (ruled
+    2026-11-16).  ``test_an_unticked_group_is_held_on_every_pattern`` is the
+    other side."""
+    session, client, _ = series
+    assert all(entry.held_values is None or not entry.held_values
+               for entry in session._series_run["result"].entries)
+
+
+def test_an_unticked_group_is_held_on_every_pattern(blank, tmp_path, series_files):
+    """WP-2243 task 10: an unticked zero shift is declared held although the
+    plan's stage frees it, and every pattern keeps the value the series
+    started from."""
+    session, client = blank
+    _open(session, tmp_path / "held.rex", series_files[0])
+    tokens = [client.upload("pattern", f.read_bytes(), filename=f.name)[1]["upload"]
+              for f in series_files]
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i} for i, t in enumerate(tokens)],
+        "held": ["instrument.zero_shift"]})[0] == 200
+    status, run = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200, run
+    _wait_idle(client)
+    assert client.get("/api/run/state")[1]["run"]["status"] == "completed"
+    zero = session.project.refinement.instrument.zero_shift.value
+    for entry in session._series_run["result"].entries:
+        assert entry.held_values == {"instrument.zero_shift": zero}, entry.label
+
+
+def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, pattern_file):
+    """Save table… needs a series answer (WP-2243 task 12).
+
+    Before one has completed the export refuses as the result route does.
+    It writes no empty file.
+    """
+    session, client = blank
+    _open(session, tmp_path / "noseries.rex", pattern_file)
+    status, payload = client.post("/api/export/series_table", {})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT", payload
+    assert not (session.project.exports_dir / "series.csv").exists()
+
+
+def test_the_series_table_export_is_the_series_results_table(series):
+    """The export writes ``SeriesResult.to_table`` and nothing of its own (WP-2243 task 12).
+
+    The header and the row count are the library's own.
+    """
+    import csv
+
+    session, client, _ = series
+    status, out = client.post("/api/export/series_table", {})
+    assert status == 200, out
+    assert out["name"] == "series.csv"
+    with open(out["path"], newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    header, table = session._series_run["result"].to_table()
+    assert rows[0] == header
+    assert len(rows) - 1 == len(table) == 3
+    assert [r[1] for r in rows[1:]] == ["T300", "T400", "T500"]
 
 
 def test_the_run_keeps_the_paths_its_fences_skipped(series):
@@ -4760,7 +5071,7 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     upload of a 60 MB file."""
     _, client = blank
     body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
-    status, payload = client.upload("pattern", body, filename="two.ras")
+    status, payload = client.upload("pattern", body, filename="two.ras", scan=1)
     assert status == 200, payload
     assert payload["metadata"]["scan_count"] == "2"
 
@@ -4770,6 +5081,45 @@ def test_the_scan_picker_fetches_labels_on_its_own_route(blank):
     assert [s["index"] for s in listing["scans"]] == [0, 1]
     # a label a picker can show: never "scan 1", which tells nobody anything
     assert all(s["label"] and s["n_points"] for s in listing["scans"])
+
+
+def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
+    """The reader refuses a multi-scan file read with no ``scan=`` (WP-2006,
+    § Rulings 23), so the preview reads nothing and hands the wizard the scans
+    to offer.  Re-reading the staged file with one named gives the pattern."""
+    _, client = blank
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    status, payload = client.upload("pattern", body, filename="two.ras")
+    assert status == 200, payload
+    assert payload["scan_required"] is True
+    assert [(s["index"], s["label"]) for s in payload["scans"]] == [
+        (0, "Low angle scan"), (1, "High angle scan")]
+    assert "curve" not in payload and "n_points" not in payload
+    assert payload["reader_options"] == {}
+
+    status, chosen = client.upload("pattern", token=payload["upload"], scan=1)
+    assert status == 200, chosen
+    assert chosen["scan_required"] is False
+    assert chosen["reader_options"] == {"scan": "1"}
+    assert chosen["two_theta_range"] == [20.0, 21.0]
+
+
+def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
+    """A series list has no scan control, so a multi-scan member with no
+    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    from rietx.gui.imports import UploadStore
+    from rietx.gui.series import SeriesRefused, members_from
+
+    store = UploadStore(tmp_path / "uploads")
+    body = (Path(__file__).parent / "data" / "rigaku_multiscan.ras").read_bytes()
+    staged = store.stage("pattern", "two.ras", body)
+    with pytest.raises(SeriesRefused, match="holds 2 scans") as refused:
+        members_from([{"upload": staged.token}], store)
+    assert refused.value.where == "patterns.0.reader_options"
+
+    [member] = members_from([{"upload": staged.token,
+                              "reader_options": {"scan": "1"}}], store)
+    assert member.two_theta_range == (20.0, 21.0)
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):
@@ -5388,6 +5738,104 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
     assert len(project.history) == before[1] + 2
 
 
+def _diagonal_atom(client) -> None:
+    """Add X1 at (0.3, 0.3, 0.3), Pm-3m's 8g, which moves only along [1 1 1]."""
+    structure = client.get("/api/structure")[1]["structure"]
+    structure["phases"][0]["atoms"].append(
+        {"label": "X1", "species": "B", "x": {"value": 0.3},
+         "y": {"value": 0.3}, "z": {"value": 0.3}})
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+
+
+def test_a_refused_position_refuses_the_whole_params_patch(blank, tmp_path,
+                                                           pattern_file):
+    """The Parameters Apply's positions ride in the PATCH (WP-2248).
+
+    The panel used to send the PATCH, then one ``POST /api/structure/position``
+    per moved atom, so a position the site could not reach was refused after
+    the values had landed: a node in the history the user did not get whole.
+    As an arm it is rehearsed with the rest, so nothing lands.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "positions.rex", pattern_file)
+    _diagonal_atom(client)
+    before = _untouched(project)
+
+    # x alone leaves the [1 1 1] line: the site's sentence, naming the atom
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "vary": {"phases.0.cell.a": True},
+        "positions": {"phases.0.atoms.2": [0.31, 0.3, 0.3]}})
+    assert status == 400, payload
+    assert payload["error"]["code"] == "MODEL_REFUSED"
+    assert "phases.0.atoms.2 moves only along [1 1 1]" in payload["error"]["message"]
+    assert payload["error"]["details"][0] == {
+        "arm": "positions", "where": ["phases.0.atoms.2", "xyz"]}
+    assert _untouched(project) == before
+
+    # an atom that is not there is a 404 pinned on the key, a short list a 400
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "positions": {"phases.0.atoms.9": [0.1, 0.1, 0.1]}})
+    assert status == 404, payload
+    assert payload["error"]["where"] == ["phases.0.atoms.9"]
+    assert client.patch("/api/params", {
+        "positions": {"phases.0.atoms.2": [0.31, 0.31]}})[0] == 400
+    assert client.patch("/api/params", {"positions": [0.31, 0.31, 0.31]})[0] == 400
+    assert _untouched(project) == before
+
+
+def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_file):
+    """Every atom that moves is one ``set_value`` node, between the values'
+    node and the vary flags', which is the order the two requests had; an atom
+    retyped where it is moves nothing and records nothing (WP-2248)."""
+    session, client = blank
+    project = _open(session, tmp_path / "moved.rex", pattern_file)
+    _diagonal_atom(client)
+    n = len(project.history)
+
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "vary": {"phases.0.cell.a": True},
+        "positions": {"phases.0.atoms.1": [0.21, 0.5, 0.5],
+                      "phases.0.atoms.2": [0.31, 0.31, 0.31],
+                      "phases.0.atoms.0": [0.0, 0.0, 0.0]}})
+    assert status == 200, out
+    assert set(out["changed"]["positions"]) == {"phases.0.atoms.1", "phases.0.atoms.2"}
+    assert set(out["changed"]["positions"]["phases.0.atoms.2"]) == {
+        "phases.0.atoms.2.dof.0"}
+    assert len(project.history) == n + 3
+    kinds = [node.action.kind
+             for node in project.history.lineage(project.refinement._head_id)[-3:]]
+    assert kinds == ["set_value", "set_value", "set_vary"]
+
+    structure = client.get("/api/structure")[1]
+    assert _atom(structure, 1) == pytest.approx([0.21, 0.5, 0.5], abs=1e-12)
+    assert _atom(structure, 2) == pytest.approx([0.31, 0.31, 0.31], abs=1e-12)
+    rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+    assert rows["phases.0.atoms.1.biso"]["value"] == 0.77
+    assert rows["phases.0.atoms.2.dof.0"]["value"] == 0.0   # re-anchored
+
+    # a position retyped where it is: no node
+    n = len(project.history)
+    status, out = client.patch("/api/params", {
+        "positions": {"phases.0.atoms.2": [0.31, 0.31, 0.31]}})
+    assert status == 200 and out["changed"]["positions"] == {}
+    assert len(project.history) == n
+
+    # an axis nobody typed is null: the atom's own where the values arm left
+    # it, so a value moving X1 along [1 1 1] carries y and z with it, where
+    # the client's older copy (0.31) would have been refused as off the line
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.2.dof.0": 0.01},
+        "positions": {"phases.0.atoms.2": [0.32, None, None]}})
+    assert status == 200, out
+    assert out["changed"]["positions"] == {}
+    assert len(project.history) == n + 1
+    assert _atom(client.get("/api/structure")[1], 2) == pytest.approx(
+        [0.32, 0.32, 0.32], abs=1e-12)
+
+
 def test_a_refused_settings_patch_changes_no_setting(blank, tmp_path,
                                                      pattern_file):
     """``POST /api/project`` validates every setting before writing any (WP-2126).
@@ -5535,3 +5983,31 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert status == 200
     assert _wait_idle(client)["run"]["how"] is None
     assert client.get("/api/result")[1]["result"]["how"] is None
+
+
+def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
+        blank, tmp_path, pattern_file):
+    """The upload is in the working structure's numbering, so its restraint
+    indices are checked by ``Refinement.edit`` after the carry (WP-2140): the
+    GUI accepts the removal of a restrained atom the python verb accepts, and
+    still refuses a restraint on an atom the structure never had."""
+    from rietx.schemas.structure import TetherRestraint
+
+    session, client = blank
+    _open(session, tmp_path / "restrained.rex", pattern_file)
+    structure = client.get("/api/structure")[1]["structure"]
+    last = len(structure["phases"][0]["atoms"]) - 1
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    # the front end's removal: the atom goes, the restraint stays as written
+    structure["phases"][0]["atoms"].pop(last)
+    with pytest.warns(UserWarning, match="restraint"):
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    assert session.project.refinement.structure.phases[0].restraints == []
+    # a restraint written past the end is refused, by edit's own check
+    structure["phases"][0]["restraints"] = [TetherRestraint(
+        atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
+    status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload

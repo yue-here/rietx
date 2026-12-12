@@ -16,6 +16,7 @@ from ..schemas.results import RefinementResult, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
 from .background import assess_background
 from .distortion import (
+    block_collinearity,
     block_comparison,
     detectability_amplitude,
     detectability_target,
@@ -76,9 +77,12 @@ from .schemas import (
     BasisCoefficient,
     DeltaChi2Profile,
     DeltaChi2Quantile,
+    DistortionAmplitudeChange,
     DistortionBlockTest,
     DistortionBlockTests,
+    DistortionReducedRetest,
     DistortionRestart,
+    DistortionUntested,
     ExchangeFinding,
     FitReport,
     FlankEvidence,
@@ -116,9 +120,12 @@ __all__ = [
     "BasisCoefficient",
     "DeltaChi2Profile",
     "DeltaChi2Quantile",
+    "DistortionAmplitudeChange",
     "DistortionBlockTest",
     "DistortionBlockTests",
+    "DistortionReducedRetest",
     "DistortionRestart",
+    "DistortionUntested",
     "ExchangeFinding",
     "FitReport",
     "FlankEvidence",
@@ -156,6 +163,7 @@ __all__ = [
     "attribute_regions",
     "background_actions",
     "background_clause",
+    "block_collinearity",
     "block_comparison",
     "build_layer0",
     "build_report",
@@ -267,12 +275,13 @@ def _reading_models(model, structure, instrument):
     declared precision too: it shares a point's misfit over that model's
     windows, and the two must come from one compile.
 
-    For a Pawley model (whose intensity block is the solve's), or one built by
+    For a model with a Pawley block (a Pawley fit, or a Pawley phase beside
+    Rietveld ones, WP-2321: the block is the solve's), or one built by
     hand that records no window fraction, both are ``model``.
     :func:`build_report` refuses a non-Pawley ``model`` without ``structure``
     and ``instrument``, so both are always given here.
     """
-    if model.mode == "pawley" or model.window_area_tol is None:
+    if model.pawley is not None or model.window_area_tol is None:
         return model, model
     from ..model.forward import CLOSING_WINDOW_TOL, WINDOW_AREA_TOL
     misfit = (model if model.window_area_tol <= CLOSING_WINDOW_TOL
@@ -316,7 +325,7 @@ def _nominal_axial(shapes, structure, instrument, values):
     """
     from ..model.profiles.fcj import fcj_live
 
-    if (shapes.mode == "pawley" or shapes.window_area_tol is None
+    if (shapes.pawley is not None or shapes.window_area_tol is None
             or fcj_live(values["instrument.geometry.axial_sl"],
                         values["instrument.geometry.axial_hl"])):
         return None
@@ -417,7 +426,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # reached the veto as a string with no stages and vetoed nothing
         from ..strategy.staged import resolve_plan
 
-        plan = resolve_plan(plan, result.mode)
+        plan = resolve_plan(plan, result.mode,
+                            model.geometry_kind if model is not None else None)
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
                           min_peak_sigma=min_peak_sigma)
     # Soft-restraint deviations are model-free (carried from the result), so they

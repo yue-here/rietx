@@ -48,6 +48,7 @@ import pytest
 from pydantic import ValidationError
 
 import rietx as rx
+from rietx.help import PARAMETER_HELP
 from rietx.model import compiled
 from rietx.model.forward import MAGNETIC_SIZING_FLOOR, compile_model
 from rietx.params.multi import SIZE_LAMBDA_POWER
@@ -174,21 +175,21 @@ def test_a_non_magnetic_phase_gains_no_table_row_at_all():
 def test_the_size_term_carries_one_power_of_lambda():
     """WP-1131's invariant: a size coefficient is (180/π)·K·λ/L, so one
     magnetic domain needs coefficients in the ratio λ₂/λ₁ across two
-    histograms.  Its strain partner is λ-free and must **not** be listed."""
+    patterns.  Its strain partner is λ-free and must **not** be listed."""
     assert SIZE_LAMBDA_POWER["magnetic_lor_size"] == 1.0
     assert "magnetic_lor_strain" not in SIZE_LAMBDA_POWER
 
 
 def test_a_joint_fit_converts_the_shared_magnetic_size_between_wavelengths():
-    """The two-histogram test WP-1343's multi-histogram task asks for: a
-    shared magnetic size column lands on each histogram's own coefficient."""
+    """The two-pattern test WP-1343's joint task asks for: a
+    shared magnetic size column lands on each pattern's own coefficient."""
     from rietx.params.multi import SharingMap, size_value_scales
 
     st = rx.Structure(phases=[_mnf2(size=0.2)])
     a = rx.Instrument.constant_wavelength_neutron(2.4)
     b = rx.Instrument.constant_wavelength_neutron(1.2)
     scales = size_value_scales(st, [a, b], SharingMap())
-    assert scales[0] == {}                       # histogram 0 carries the column
+    assert scales[0] == {}                       # pattern 0 carries the column
     assert scales[1]["phases.0.magnetic_lor_size"] == pytest.approx(1.2 / 2.4)
     assert scales[1]["phases.0.lor_size"] == pytest.approx(1.2 / 2.4)
     # and a phase with no moment contributes no such path, because no table
@@ -632,7 +633,7 @@ def test_the_preset_is_the_three_step_order():
 
 #: Issue #609: the preset's texts said step 2 holds the moment.  Staging is
 #: cumulative, so it refines there; no authored sentence may say otherwise.
-_HOLD_CLAIM = re.compile(r"moment held|holding the moment|moment is held"
+_HOLD_CLAIM = re.compile(r"moment held|hold(?:s|ing)? the moment|moment is held"
                          r"|with the moment\s+held", re.IGNORECASE)
 
 
@@ -669,6 +670,10 @@ def test_the_preset_refines_the_moment_in_its_width_stage_and_says_so():
     # the authored texts
     assert not _HOLD_CLAIM.search(PLAN_INFO["magnetic_width"].description)
     assert not _HOLD_CLAIM.search(rx.RefinementPlan.magnetic_width.__doc__)
+    # the parameter's own help said "hold the moment" until #1841; the old
+    # pattern missed that form, so both the widened pattern and the entry are pinned
+    assert _HOLD_CLAIM.search("step 2 will hold the moment at its start")
+    assert not _HOLD_CLAIM.search(PARAMETER_HELP["phases.*.magnetic_lor_size"].description)
     assert "cumulative" in PLAN_INFO["magnetic_width"].description
 
 

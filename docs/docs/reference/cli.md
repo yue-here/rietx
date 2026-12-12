@@ -62,7 +62,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--shift-allowance` | a measured systematic 2θ shift in degrees. Without one the engines assume 0.05° and cap every candidate's confidence, because a cell found inside a widened window absorbs the shift |
 | `--formula` | the specimen's chemical formula, with `·` before a hydrate. Each candidate records the formula units its volume holds (`formula_units`); the search is not narrowed and nothing is judged |
 | `--temperature` | the pattern's temperature in K for `--formula`'s volumes, 298 by default. Given without `--formula` it is refused, since it would change nothing |
-| `--no-validate` | skip the whole-profile validation fit, which caps every candidate at `medium` |
+| `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
 A formula the parser cannot read, or a temperature that is not a positive finite number of kelvin, is refused before the pattern is read, as a usage error with exit code 2.
@@ -89,7 +89,7 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 It exits 1 when the result abstains.
 The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
 
-This run on the SRM 676a corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45

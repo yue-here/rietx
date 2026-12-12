@@ -20,7 +20,7 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from ..model.profiles.caglioti import _MIN_GAMMA_G2
 from .common import Base, Parameter, _InheritsDeclaredDefaults, reading_stored_document
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 if TYPE_CHECKING:  # the blank a measured background is built from
     from .pattern import PatternData
@@ -61,10 +61,10 @@ class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
     ``wavelength`` is in Å and **defaults to fixed**, because for a *single*
-    histogram it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
+    pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
     only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
-    Across several histograms of **one specimen sharing one cell** the
+    Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
     N − 1 are over-determined by that shared cell — so a joint fit may free all
     but one of them.  A bare number is still accepted and becomes a fixed
@@ -148,7 +148,7 @@ class Harmonic(_InheritsDeclaredDefaults):
     to (14,6,6) with h+k+l = 26 ≡ 2, so **Ge(733) passes no λ/2 at all**.  Cu
     is face-centred cubic with one atom per lattice point and no such
     cancellation: Cu(311) doubles to (622), all even, fully allowed — so
-    **Cu(311) does pass λ/2**.  Two histograms of one specimen taken on those
+    **Cu(311) does pass λ/2**.  Two patterns of one specimen taken on those
     two monochromators are therefore a controlled pair by construction, which
     is what this correction is validated against (``tests/test_harmonics.py``).
 
@@ -163,7 +163,7 @@ class Harmonic(_InheritsDeclaredDefaults):
     the **same** *hkl* list with the **same** |F|², which gets positions and
     intensities right together, and costs one refinable number instead of a
     whole phase.  This is also what the published Nd₂Ru₂O₇ pyrochlore
-    refinement did: two wavelengths, λ and exactly λ/2, on one histogram, each
+    refinement did: two wavelengths, λ and exactly λ/2, on one pattern, each
     with its own scale.
 
     ``weight`` follows the package's existing convention — relative to line 0
@@ -292,11 +292,11 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **Fixed by default** — for one histogram a powder pattern cannot
+    #: Å.  **Fixed by default** — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
-    #: several histograms of one specimen the product splits: see
+    #: several patterns of one specimen the product splits: see
     #: :class:`EmissionLine` and
     #: :func:`rietx.params.multi.check_wavelength_freedom`.  A bare number is
     #: accepted and becomes a fixed parameter.
@@ -465,9 +465,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     The names are GSAS's own (``alp-0``, ``bet-1``, ``sig-2``, …) with the
     punctuation dropped, so an ``.iparm`` or ``.instprm`` maps onto them without
     a translation table anyone has to remember.  GSAS-II spells the first term
-    of α as a lone ``alpha`` and adds ``beta-q``/``sig-q`` terms this container
-    does not carry; the readers in :mod:`rietx.io.instrument_tof` record what
-    they dropped rather than dropping it silently.
+    of α as a lone ``alpha``, γ's three terms as ``Z``, ``X``, ``Y``, and
+    adds ``beta-q``/``sig-q`` terms this container
+    does not carry; the readers in :mod:`rietx.io.instrument_tof` drop those
+    only at zero, reporting it, and refuse a non-zero one.
 
     **These are refinable parameters**: ``params.vector`` registers all ten
     as ``instrument.source.profile_tof.*`` — fixed by default, like the
@@ -500,7 +501,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     #: as a box since every parameter is refined in its own units (WP-1938), and
     #: a free row starting on it is what ``Stage(seed=…)`` lifts.  Zero stays
     #: the default: it is a physical statement (no Gaussian broadening), and a
-    #: negative value read from a file is refused by name at read.
+    #: negative sig0 or sig1 read from a file is refused by name at read.  A
+    #: negative sig2 is read only where σ²(d) stays positive over the bank's
+    #: own range, and then without this floor, which describes a coefficient
+    #: alone (:mod:`rietx.io.instrument_tof`, WP-2146).
     sig0: Parameter = Field(default_factory=lambda: Parameter(
         value=0.0, min=0.0, unit="us^2"))
     sig1: Parameter = Field(default_factory=lambda: Parameter(
@@ -508,9 +512,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     sig2: Parameter = Field(default_factory=lambda: Parameter(
         value=0.0, min=0.0, unit="us^2/A^4"))
     #: µs.  Lorentzian FWHM terms, in d⁰, d¹ and d² (GSAS's ``gam-0``…``gam-2``,
-    #: profile function 3).  GSAS-II's ``.instprm`` names Lorentzian terms
-    #: ``X``, ``Y``, ``Z`` for a TOF bank without publishing their d-laws, so
-    #: that reader accepts them only at zero rather than map them here.
+    #: profile function 3).  GSAS-II's ``.instprm`` names them ``Z``, ``X``,
+    #: ``Y`` without publishing their d-laws; measured against GSAS-II's own
+    #: simulation they are exactly these three (WP-2331), and that reader maps
+    #: them here.
     gam0: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us"))
     gam1: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A"))
     gam2: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A^2"))
@@ -553,7 +558,7 @@ class IncidentSpectrum(_InheritsDeclaredDefaults):
     """The moderator spectrum a time-of-flight bank still carries, or none.
 
     A white beam delivers a different number of neutrons at every flight time,
-    so a histogram that has **not** been divided by a vanadium measurement
+    so a pattern that has **not** been divided by a vanadium measurement
     carries the source's own output as a smooth envelope over its Bragg peaks.
     GSAS measures that envelope, fits it with one of five functions and writes
     the choice into an instrument-parameter file's ``ITYP`` record with the
@@ -665,13 +670,13 @@ class TOFSource(_InheritsDeclaredDefaults):
       :class:`Parameter`: it is the detector's placement, it is already folded
       into the refined DIFC, and freeing both would be a flat direction.
     * **The Lorentz factor is d⁴·sin θ**, not 1/(sin²θ·cos θ) (manual p. 140),
-      and the absorption varies *within* one histogram because λ does.
+      and the absorption varies *within* one pattern because λ does.
 
     **This build refines such a bank through** :meth:`rietx.Refinement.fit`,
     which routes a (time-of-flight pattern, ``neutron_tof`` instrument) pair to
     :func:`rietx.model.forward_tof.compile_tof_model`.  What is *not* on that
     route is the rest of the package — peak picking, indexing, the joint
-    multi-histogram fit, the project container and the GUI are angle-shaped
+    fit, the project container and the GUI are angle-shaped
     from end to end and refuse a flight time by name
     (:func:`rietx.schemas.pattern.require_two_theta`); widening them is tracked
     on yue-here/rietx issue #193.
@@ -1220,10 +1225,20 @@ class Geometry(_InheritsDeclaredDefaults):
     instead is the Biso bias it removed, which for a flat plate is large:
     −1.5 Å² at µt = 0.2 over a Cu Kα range, an order of magnitude past the
     capillary case.
+
+    ``unstated`` (WP-2015, the maintainer's B9 ruling of 2026-10-19): the
+    caller has not said which of the three it is, which is what a hand-built
+    ``Geometry()`` means.  The package then acts on nothing geometry-specific:
+    no displacement, transparency, offset, absorption or texture ψ, and the
+    default plan frees nothing a geometry would add.  A fit says so
+    (``GEOMETRY_UNSTATED``).  Before WP-2015 (schema 0.63) the default was ``debye_scherrer``,
+    which read every hand-built instrument as a capillary; a stored document
+    without the key still reads that way
+    (:meth:`_stored_kind_was_a_capillary`).
     """
 
-    kind: Literal["debye_scherrer", "bragg_brentano",
-                  "flat_plate_transmission"] = "debye_scherrer"
+    kind: Literal["unstated", "debye_scherrer", "bragg_brentano",
+                  "flat_plate_transmission"] = "unstated"
     goniometer_radius_mm: float | None = None
     surface_roughness: SurfaceRoughness | None = None
     #: How far the specimen sits off the goniometer axis (mm).
@@ -1289,6 +1304,23 @@ class Geometry(_InheritsDeclaredDefaults):
     #: Estimator input only.
     packing_fraction: float = Field(default=PACKING_FRACTION, gt=0.0, le=1.0)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _stored_kind_was_a_capillary(cls, data: Any, info: ValidationInfo) -> Any:
+        """A stored geometry without ``kind`` reads as the capillary it was.
+
+        Every writer here has always written the key, so such a document was
+        written by hand or by another tool, and when it was written an absent
+        key meant ``debye_scherrer``.  Under
+        :data:`~rietx.schemas.common.STORED_DOCUMENT` it keeps that reading.
+        A caller's own dict or constructor call without one is ``unstated``
+        (WP-2015, the ``HumpComponent.position`` precedent of WP-2013).
+        """
+        if (isinstance(data, dict) and "kind" not in data
+                and reading_stored_document(info)):
+            return {**data, "kind": "debye_scherrer"}
+        return data
+
     @model_validator(mode="after")
     def _bb_needs_radius(self) -> "Geometry":
         if self.kind == "bragg_brentano" and not self.goniometer_radius_mm:
@@ -1346,6 +1378,16 @@ class Geometry(_InheritsDeclaredDefaults):
                         f"{name} is a flat-specimen quantity; this geometry is "
                         f"{self.kind!r} (a capillary uses mu_r / "
                         "capillary_radius_mm)")
+        if self.kind == "unstated":
+            # Which flat-plate factor applies, reflection or transmission, is
+            # the geometry's to say, and here it has not said (WP-2015).
+            for name in ("mu_t", "thickness_mm"):
+                if getattr(self, name) is not None:
+                    raise ValueError(
+                        f"{name} is a flat-specimen quantity and this geometry "
+                        f"is unstated; set kind='bragg_brentano' or "
+                        f"'flat_plate_transmission' to say which correction "
+                        f"applies")
         if self.thickness_mm is not None and self.thickness_mm <= 0.0:
             raise ValueError("thickness_mm must be positive")
         if self.mu_t is not None:
@@ -2374,7 +2416,7 @@ class Instrument(_InheritsDeclaredDefaults):
     #: name** through :func:`rietx.schemas.pattern.require_two_theta` is a
     #: narrower list than "every public entry": ``Project``,
     #: ``refine_sequential``, the background tools and the joint
-    #: multi-histogram fit.  A bank also refuses ``lebail``/``pawley`` mode,
+    #: fit.  A bank also refuses ``lebail``/``pawley`` mode,
     #: and a pattern and an instrument whose axes disagree are refused through
     #: :func:`rietx.schemas.pattern.require_matched_axis`.
     source: Source | NeutronSource | TOFSource = Field(discriminator="kind")
@@ -2413,11 +2455,34 @@ class Instrument(_InheritsDeclaredDefaults):
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    #: Tables of one variable the peak equations call by name (WP-2155), as
+    #: in ``G(two_theta)``: a line-shift factor another program computed on
+    #: an angle grid, say.  Fixed data, saved with the instrument
+    #: (``save_instrument_profile``) and part of the provenance hash.  Empty
+    #: is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_instrument(self) -> "Instrument":
         check_level(self.peak_equations, "instrument")
+        check_tables(self.peak_equations, self.tables, "instrument")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _stored_geometry_was_a_capillary(cls, data: Any,
+                                         info: ValidationInfo) -> Any:
+        """A stored instrument with no ``geometry`` reads as a capillary.
+
+        The default factory builds an ``unstated`` geometry and never crosses
+        :meth:`Geometry._stored_kind_was_a_capillary`, so a stored document
+        that omits the whole block is given an empty one to read there
+        (WP-2015).
+        """
+        if (isinstance(data, dict) and "geometry" not in data
+                and reading_stored_document(info)):
+            return {**data, "geometry": {}}
+        return data
 
     @model_validator(mode="before")
     @classmethod
@@ -2578,12 +2643,28 @@ class Instrument(_InheritsDeclaredDefaults):
         DIFA, TZERO and the whole profile differ per bank — that is what a bank
         *is* — so each bank gets its own ``Instrument``.  A joint fit over
         several banks, the way several wavelengths meet today
-        (:class:`rietx.multi.MultiHistogramRefinement`), is not written yet.
+        (:class:`rietx.joint.JointRefinement`), is not written yet.
 
         :meth:`rietx.Refinement.fit` refines one such bank against a
         time-of-flight pattern; see :class:`TOFSource` for what the rest of the
         package still refuses.
+
+        ``mu_r`` is accepted only as ``None`` or ``0.0``.  A µR is an
+        absorption at one wavelength and a bank spans many (µ follows the 1/v
+        law), so every fit of a bank refuses a non-zero one; the call refuses
+        it here, before any work.  Declare ``capillary_radius_mm`` instead and
+        the correction is computed per reflection from the composition.
         """
+        if mu_r not in (None, 0.0):
+            raise ValueError(
+                f"Instrument.tof_neutron_bank(): mu_r={mu_r!r} is a "
+                f"dimensionless µR, an absorption at one wavelength, and a "
+                f"time-of-flight bank spans many: µ follows the 1/v law, so a "
+                f"single µR would be right at exactly one channel and every "
+                f"fit of this bank refuses it. Leave mu_r out and pass "
+                f"capillary_radius_mm (the packing fraction is declared on "
+                f"instrument.geometry): the correction is then computed per "
+                f"reflection from the composition.")
         source = TOFSource(difc=difc, difa=difa, tzero=tzero, difb=difb,
                            two_theta_bank_deg=two_theta_bank_deg,
                            l1_m=l1_m, l2_m=l2_m,

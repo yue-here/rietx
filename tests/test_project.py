@@ -161,7 +161,7 @@ def test_document_round_trip_including_infinite_bounds(tmp_path, pattern_file):
     raw = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
     # WP-2030: the indexing controls' formula; also #193's
     # intermediate_lorentz_window_tol on the plan
-    assert raw["format_version"] == "1.6"
+    assert raw["format_version"] == "1.7"
     assert raw["patterns"][0]["reader"] == "xy"
 
     reopened = rx.Project.open(project.path)
@@ -729,7 +729,7 @@ def test_a_pattern_only_project_is_created_saved_and_reopened(tmp_path, pattern_
 
 
 def test_multi_pattern_projects_are_refused_not_truncated(tmp_path, pattern_file):
-    """The ``patterns`` list is the multi-histogram seam, not a feature yet."""
+    """The ``patterns`` list is the joint seam, not a feature yet."""
     project = _create(tmp_path / "s.rex", pattern_file)
     doc_path = project.path / PROJECT_JSON
     raw = json.loads(doc_path.read_text(encoding="utf-8"))
@@ -932,6 +932,27 @@ def test_a_project_reopens_on_the_scan_it_was_created_from(tmp_path):
     reopened = rx.Project.open(tmp_path / "high.rex")
     assert reopened.data.two_theta == [20.0, 20.5, 21.0]
     assert reopened.doc.patterns[0].fingerprint == ref.fingerprint
+
+
+def test_a_project_recorded_before_the_scan_refusal_still_opens(tmp_path):
+    """Before WP-2006 a multi-scan file read with no ``scan=`` gave scan 0 and
+    the project recorded no scan.  The reader now refuses that read, so the
+    reopen names scan 0 itself, the recorded fingerprint vouches for it, and
+    the choice joins the reference as the bank's does."""
+    import json
+
+    structure, ins = perturbed_models()
+    rx.Project.create(tmp_path / "low.rex", pattern=DATA / "rigaku_multiscan.ras",
+                      structure=structure, instrument=ins,
+                      reader_options={"scan": 0})
+    doc_path = tmp_path / "low.rex" / "project.json"
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["patterns"][0]["options"] = {}          # what an old project holds
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+
+    reopened = rx.Project.open(tmp_path / "low.rex")
+    assert reopened.data.two_theta == [10.0, 10.5, 11.0]
+    assert reopened.doc.patterns[0].options == {"scan": "0"}
 
 
 @pytest.mark.parametrize("mode, expected", [

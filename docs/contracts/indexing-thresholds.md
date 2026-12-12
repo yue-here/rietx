@@ -171,7 +171,7 @@ group, from a seeded background when the instrument's is all zero) and
 abstains when its reference fit fails the ``REFERENCE_NET_RWP_MAX`` gate
 (``status="unreliable"``, ``EXTINCTION_SCREEN_UNRELIABLE``);
 ``ExtinctionScreen`` gains ``prefit_rwp`` and ``reference_rwp_net``.
-Every pinned class held (synthetic P 2₁/c, FAP, NAC, certified corundum),
+Every pinned class held (synthetic P 2₁/c, FAP, NAC, round-robin corundum),
 with their ΔBIC moved (corundum −3434 → −1301, FAP −16 → −83); the PbSO₄
 X-ray histogram at a 0.1-0.2 % cell went from an abstention to ``P c - n``.
 
@@ -224,3 +224,17 @@ after the inlier retry searches again on the lines at or above
 search's ranking when it finds agreement (``INDEX_WEAK_LINE_RETRY``).  A run
 that found agreement, a declared ``n_unindexed`` and a position-only list
 rank exactly as before.
+
+1.13 (WP-2249, Yue's ruling of 2026-12-03), the first change after 1.13.0
+shipped 1.12: ``volume_unphysical`` splits into one caveat per cause.
+``volume_too_small`` fires on a volume under ``engines.DEFAULT_MIN_VOLUME``
+and raises ``INDEX_VOLUME_TOO_SMALL``; ``volume_too_large`` fires on a volume
+over ``quality.VOLUME_ENVELOPE_SLACK`` times Smith's estimate and raises
+``INDEX_VOLUME_TOO_LARGE``.  Both refute, as the one caveat did, so no grade
+and no rank moves; ``INDEX_VOLUME_UNPHYSICAL`` is withdrawn.
+
+Also 1.13 (WP-2249, Yue's ruling B of 2026-12-03): ``volume_too_small`` and
+``volume_too_large`` leave ``INDEX_REFUTING_CAVEATS`` and cap the grade.  A
+candidate with two engines behind it whose only refuting caveat was a volume
+caveat now grades ``medium`` where it graded ``low``; no rank moves, since the
+ranking reads no caveat.

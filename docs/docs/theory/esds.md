@@ -114,7 +114,7 @@ Divide it by $f$ for the uncorrected number. The exact $f$ is `stderr` over
 measures $f$ again at the values the result reports, while the esds carry the
 $f$ of the solve's last residual. The two agreed to 0.75 % or better on the
 single-pattern fits measured, and differed by 4 % on a joint fit with
-histogram weights 1:4. Values are quoted with two-significant-figure su's per
+pattern weights 1:4. Values are quoted with two-significant-figure su's per
 the IUCr convention {cite}`schwarzenbach1989`.
 
 ### What other programs report
@@ -197,7 +197,7 @@ honestly. Four cases qualify:
   against $x$, $y$ and $z$ do not vanish, so the quadratic form lands on
   roundoff. A torsion held at 180° by an inversion centre cancels one step
   earlier, between the two images of one atom, so every net partial is
-  roundoff; its absolute terms are therefore taken from the partials before
+  roundoff; its absolute terms are taken from the partials before
   they are summed;
 * an angle within {{ ANGLE_LINEARISATION_LIMIT_DEG }}° of 0° or 180°, where the
   angle is a stationary point of the coordinates and the linearisation the
@@ -439,8 +439,8 @@ scale's column and its projection onto the span, both at unit length, form the
 block $[[1, c], [c, 1]]$ with $c = \cos\varphi$. Its small eigenvalue,
 $1 - |c| \approx r^2/2$, is discarded against $\lambda_{\max} \approx 2$
 exactly when $r < 2\sqrt{\mathrm{rcond}}$. A joint fit has one scale per
-histogram and shares $B$, so it reads the smallest angle between the span of
-the scales and the span of the $b_j$, stacked over histograms.
+pattern and shares $B$, so it reads the smallest angle between the span of
+the scales and the span of the $b_j$, stacked over patterns.
 
 With $B$ held, the phase's weight fraction is conditional on it. At fixed
 intensity, an error $\delta B$ moves the fraction by the factor

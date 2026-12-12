@@ -47,7 +47,7 @@ function boot(plotted: string[]) {
   const calls: Array<[string[], boolean]> = [];
   const view: TrendsView = { answer, plotted, selected: 1, name: "T1", x: 200,
                              canPrev: true, canNext: true, axis: "Temperature (K)" };
-  const props = $state({ trends: view, corpus, against: "x" as "x" | "n",
+  const props = $state({ trends: view, corpus, against: "x" as "x" | "n", joined: false,
                          onplot: (p: string[], on: boolean) => calls.push([p, on]) });
   app = mount(SeriesTrends, { target: document.body, props });
   flushSync();
@@ -69,15 +69,30 @@ describe("the Trends graph", () => {
     (document.querySelectorAll("figcaption .x")[1] as HTMLElement).click();
     expect(calls).toEqual([[["phases.0.cell.a", "phases.0.cell.c"], false]]);
     // the second walk's key shows, since the record has one
-    expect([...document.querySelectorAll(".gut")].map(text)).toEqual(["First walk", "Second walk"]);
+    expect([...document.querySelectorAll(".gut")].map(text)).toEqual(["First walk", "Second walk", "Lines"]);
+    // a shared panel names each value in its own ink, the first in the observed points'
+    expect([...document.querySelectorAll("figcaption .name")].map((n) => (n as HTMLElement).style.color))
+      .toEqual(["", "var(--plot-obs)", "var(--plot-peak)", ""]);
   });
 
-  it("switches the axis between the coordinate and the pattern number", () => {
-    const { props } = boot(["rwp"]);
-    expect(byText(".segmented button", "Temperature").getAttribute("aria-pressed")).toBe("true");
-    byText(".segmented button", "Pattern").click();
+  it("joins each walk's points only once Lines is on (task 6a)", () => {
+    const { props } = boot(["phases.0.scale"]);
+    const lines = byText(".gut", "Lines");
+    expect(lines.getAttribute("aria-pressed")).toBe("false");
+    expect(lines.title).toBe("Join each walk's points");
+    lines.click();
     flushSync();
-    expect(props.against).toBe("n");
+    expect(props.joined).toBe(true);
+    expect(lines.getAttribute("aria-pressed")).toBe("true");
+    expect(lines.title).toBe("Unjoin each walk's points");
+  });
+
+  it("reads its axis as the frame's Against says, and carries no switch of its own", () => {
+    const { props } = boot(["rwp"]);
+    expect(text(document.querySelector(".xlabel"))).toBe("Temperature (K)");
+    expect(document.querySelector(".segmented")).toBeNull();
+    props.against = "n";
+    flushSync();
     expect(text(document.querySelector(".xlabel"))).toBe("Pattern");
   });
 

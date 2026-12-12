@@ -562,7 +562,7 @@ diagnostic with the systems it names. A run that stopped at its ceiling says
 which systems it never reached, so a short list there is not evidence that no
 cell exists in them.
 
-`Adopt` turns a candidate into a Le Bail scaffold and flips the mode. Every row
+`Adopt` turns a candidate into a Pawley scaffold and flips the mode. Every row
 has it. The candidate `best_or_none()` picks wears that name as a badge. Every
 other row prints, under its grade, the sentence its adoption writes into the
 history node's label: that it is not the gate's pick, its grade and its caveats.
@@ -851,7 +851,7 @@ in one row. Only a second parent is dashed, so a dashed line means "this rival
 strategy was folded in" and never "this is a merge". With more lanes than the
 palette has hues a colour repeats, and that repeat is a collision you can see.
 
-Select two nodes and the compare table reads `path · a · b · Δ · Δ %`, each side
+Select two nodes and the compare table reads `path`, `a`, `b`, `Δ` and `Δ %`, each side
 at its own family's number of decimal places and the percentage taken against
 `|a|`. Only the Rwp badge is coloured for direction: a parameter difference has
 no good direction, and colouring one would be a claim.

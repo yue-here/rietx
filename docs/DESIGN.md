@@ -37,7 +37,7 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
   - *Measured (2026-07-27, WP-0408 landed).* Both halves of that amendment
     came in, and only one of them came in the way it was expected to. The
     **fp32-column policy is confirmed on real hardware**: an MPS refinement of
-    SRM 676a corundum, with the whole peak chain and every Jacobian column
+    the round-robin corundum, with the whole peak chain and every Jacobian column
     computed in fp32 on the GPU, lands 3.5×10⁻⁸ Å from the numpy fp64 cell and
     5×10⁻¹¹ in Rwp — the trust region re-measures each step against an fp64
     cost, so reduced columns perturb the path and not the answer, exactly as
@@ -144,6 +144,13 @@ The five rules are in [DESIGN-RULES.md](DESIGN-RULES.md) § Rules. A citation of
     (calibrate on a standard → freeze → refine the sample). So the fence
     costs us a physically-parameterised profile, not the instrument/sample
     separation itself. **Note only — do not un-fence.**
+  - *FPA fence, one shape lifted (ruled 2026-12-11 by the maintainer, WP-2351).*
+    An opt-in exponential tail, the line convolved with a one-sided truncated
+    exponential whose length is an equation, may be built ahead of the rest.
+    The grounds: without it, a transparency-shaped tail biases weak and
+    overlapped Pawley intensities up to 6 esd on synthetic data, and nothing
+    else in rietx removes that. The rest of the stack, the circles kernel
+    included, stays fenced.
   - *FPA fence, literature on hand (2026-07-28 intake).* The papers-only route
     is now supplied and read: Cheary & Coelho 1992 (founding paper); Cheary &
     Coelho 1998 I, JAC 31, 851 (full axial model — incident-beam divergence

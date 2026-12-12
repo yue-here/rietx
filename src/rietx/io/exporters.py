@@ -208,7 +208,9 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
             _emit(model.phase_peaks(ip, values, component=0), f2_nuc, "nuclear")
             _emit(model.phase_peaks(ip, values, component=1), f2_mag, "magnetic")
         else:
-            if model.mode == "rietveld":
+            # per phase: a Pawley phase beside Rietveld ones has no |F|² of
+            # its own (WP-2321)
+            if cp.mode == "rietveld":
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
@@ -447,7 +449,10 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
 def _peak_equation_text(eq) -> str:
     """``target = expression`` with each coefficient's value (WP-2107)."""
     coefs = ", ".join(f"{name}={_value(p)}" for name, p in eq.coefficients.items())
-    return f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+    tables = eq.table_names()
+    return (f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+            + (f", reading the table{'s' if len(tables) > 1 else ''} "
+               + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
 def _background_description(instrument: Instrument) -> str:
@@ -629,8 +634,10 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_computing_structure_refinement",
          text("_computing_structure_refinement", f"{DIST_NAME} {_VERSION}")),
         ("_pd_calc_method", text("_pd_calc_method", _CALC_METHOD[result.mode])),
+        # an unstated geometry (WP-2015) is CIF's unknown value, never a guess
         ("_pd_instr_geometry",
-         text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
+         "?" if instrument.geometry.kind not in _INSTR_GEOMETRY
+         else text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
         ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
          else "x-ray"),
     ]
@@ -957,7 +964,10 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # composition read off them
         write_structure_block(block, phase, kind="refinement", probe=probe,
                               moment_magnitude_esds=_moment_esds(result, ip, phase),
-                              composition=result.mode == "rietveld",
+                              # a Pawley or an extracted phase's atoms are a
+                              # scaffold too (WP-2321)
+                              composition=(result.mode == "rietveld"
+                                           and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
                               dispersion=_dispersion(instrument, phase),
                               undetermined=frozenset(

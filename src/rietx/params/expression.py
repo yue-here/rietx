@@ -37,6 +37,15 @@ an Einstein denominator keeps its digits as θ/T → 0.  In ``x^y`` the
 ``log(x)`` term enters only where ``y`` depends on a name being differentiated,
 so ``x^2`` at negative x has a finite derivative.  A comparison carries no
 derivative, and nothing is smoothed.
+
+**Tables** (WP-2155, version 3).  A peak equation may call a table of one
+variable by its name, ``G(two_theta)``: a :class:`TableCall`, made only for a
+name the parse was told is a table, since a table is data its holder stores
+and not a function of the grammar.  Its value is the linear interpolant with
+the end values held outside the nodes (``xp.interp`` on every backend) and its
+derivative the slope of the segment the argument falls in
+(:func:`table_slope`), a kink at each node of the same class as ``abs``.
+Anywhere else the call is an unknown function.
 """
 
 from __future__ import annotations
@@ -52,12 +61,19 @@ from .._nearmiss import did_you_mean
 
 #: the grammar's version, quoted by ``capabilities()``; a change to what any
 #: expression means, or to what is accepted, moves it
-GRAMMAR_VERSION = "2"
+GRAMMAR_VERSION = "3"
 
 #: the longest expression accepted, in characters
 MAX_LENGTH = 4096
 #: the deepest nesting accepted (parentheses, calls and operators together)
 MAX_DEPTH = 64
+
+#: what a parse may call as a table when the holder's tables are not at hand:
+#: any name that is not a function, called with one argument (WP-2155).  A
+#: peak equation's own validator parses with it, and the holder that owns the
+#: tables then refuses a name it does not hold
+#: (``schemas.peak_equation.check_level``).
+ANY_TABLE = object()
 
 #: function → its number of arguments (``None``: two or more)
 FUNCTIONS: dict[str, int | None] = {
@@ -138,6 +154,19 @@ class Call:
     """A function from :data:`FUNCTIONS`."""
     func: str
     args: tuple
+
+
+@dataclass(frozen=True)
+class TableCall(Call):
+    """A call to a table of one variable by its name, ``G(two_theta)``
+    (WP-2155).
+
+    A table is data the holder of a peak equation stores
+    (``schemas.peak_equation.Table1D``), not a function of the grammar, so
+    the parser makes this node only for a name it was told is a table.  It
+    is a :class:`Call` with one argument, so every walk of the tree reaches
+    the argument unchanged.
+    """
 
 
 @dataclass(frozen=True)
@@ -257,11 +286,18 @@ _UNARY_POWER = 7
 
 
 class _Parser:
-    def __init__(self, text: str):
+    def __init__(self, text: str, tables=None):
         self.text = text
         self.toks = _tokenize(text)
         self.i = 0
         self.depth = 0
+        #: the names a call may read as a table: ``None`` (none), a set of
+        #: names, or :data:`ANY_TABLE`
+        self.tables = tables
+
+    def _is_table(self, name: str) -> bool:
+        return self.tables is ANY_TABLE or (self.tables is not None
+                                            and name in self.tables)
 
     def peek(self) -> _Tok:
         return self.toks[self.i]
@@ -457,12 +493,19 @@ class _Parser:
 
     def call(self, name: _Tok):
         func = name.text
+        if func not in FUNCTIONS and self._is_table(func):
+            return self.table_call(name)
         if func not in FUNCTIONS:
-            hint = did_you_mean(func, FUNCTIONS)
+            known = list(FUNCTIONS) + (sorted(self.tables) if isinstance(
+                self.tables, set | frozenset | dict) else [])
+            hint = did_you_mean(func, known)
             raise self.err("unknown_function",
-                           f"unknown function {func!r}" + (f"; {hint}" if hint else
-                                                           "; the functions are "
-                                                           + ", ".join(FUNCTIONS)),
+                           f"unknown function {func!r}" + (
+                               f"; {hint}" if hint else
+                               "; the functions are " + ", ".join(FUNCTIONS)
+                               + ". A table is called by its name only inside "
+                               "a peak equation, from the tables its instrument "
+                               "or phase holds"),
                            name.col)
         self.expect("(")
         args: list = []
@@ -489,6 +532,36 @@ class _Parser:
                 self._want_num(a, col, f"argument {k + 1} of {func}()")
         return Call(func, tuple(args))
 
+    def table_call(self, name: _Tok) -> TableCall:
+        """``name(x)``: a table read at one argument, a number."""
+        self.expect("(")
+        args: list = []
+        cols: list[int] = []
+        if not (self.peek().kind == "op" and self.peek().text == ")"):
+            while True:
+                cols.append(self.peek().col)
+                args.append(self.expr(0))
+                if self.peek().kind == "op" and self.peek().text == ",":
+                    self.take()
+                    continue
+                break
+        self.expect(")")
+        if len(args) != 1 and self.tables is ANY_TABLE:
+            # a name read as a table only because it is no function: with
+            # another argument count it is far likelier a misspelt function
+            hint = did_you_mean(name.text, FUNCTIONS)
+            raise self.err("unknown_function",
+                           f"unknown function {name.text!r}" + (
+                               f"; {hint}" if hint else
+                               "; the functions are " + ", ".join(FUNCTIONS) + ".")
+                           + f" A table takes 1 argument, given {len(args)}",
+                           name.col)
+        if len(args) != 1:
+            raise self.err("arity", f"the table {name.text}() takes 1 argument, "
+                           f"given {len(args)}", name.col)
+        self._want_num(args[0], cols[0], f"the argument of the table {name.text}()")
+        return TableCall(name.text, (args[0],))
+
 
 def _tree_depth(node) -> int:
     """The nodes on the tree's longest root-to-leaf path, walked without recursion."""
@@ -505,12 +578,38 @@ def _tree_depth(node) -> int:
     return deepest
 
 
-def parse(text: str):
+def parse(text: str, *, tables=None):
     """The tree of ``text``; raises :class:`ExpressionError`.
 
     The tree is a number: a condition is refused at the top level, since an
-    equation's value is a number.
+    equation's value is a number.  ``tables`` names the tables a call may read
+    (WP-2155): ``None`` for none, a collection of names, or :data:`ANY_TABLE`.
     """
+    node = _parse_any(text, tables)
+    if _is_condition(node):
+        raise ExpressionError("type", "the expression is a condition; an equation's "
+                              "value is a number (a condition goes in if(…))", text, 0)
+    return node
+
+
+def parse_condition(text: str):
+    """The tree of a condition ``text``; raises :class:`ExpressionError`.
+
+    The grammar's own conditions (a comparison, or comparisons joined by
+    ``and``, ``or`` and ``not``), written alone: a parametric equation's
+    ``where`` (WP-1965).  A number is refused at the top level, the mirror of
+    :func:`parse`.
+    """
+    node = _parse_any(text)
+    if not _is_condition(node):
+        raise ExpressionError("type", "the text is a number; a condition is a "
+                              "comparison such as 'T < 800', or comparisons joined "
+                              "by and, or and not", text, 0)
+    return node
+
+
+def _parse_any(text: str, tables=None):
+    """The tree of ``text``, a number or a condition, with every shared refusal."""
     if not isinstance(text, str):
         raise TypeError(f"an expression is text, got {type(text).__name__}")
     if len(text) > MAX_LENGTH:
@@ -519,7 +618,7 @@ def parse(text: str):
                               f"is {MAX_LENGTH}")
     if not text.strip():
         raise ExpressionError("syntax", "the expression is empty")
-    node = _Parser(text).parse()
+    node = _Parser(text, tables).parse()
     # The parser's depth counts its own recursion, and a flat chain such as
     # x+x+…+x builds its tree in a loop, as deep as the chain is long.  Every
     # walk of the tree (rewrite, evaluation, the printer) recurses once a
@@ -530,9 +629,6 @@ def parse(text: str):
                               f"{MAX_DEPTH} levels; group a long sum or product in "
                               "parentheses, or split it into intermediate "
                               "equations", text, 0)
-    if _is_condition(node):
-        raise ExpressionError("type", "the expression is a condition; an equation's "
-                              "value is a number (a condition goes in if(…))", text, 0)
     return node
 
 
@@ -662,6 +758,8 @@ def rewrite(node):
         return Not(rewrite(node.arg))
     if isinstance(node, Call):
         args = tuple(rewrite(a) for a in node.args)
+        if isinstance(node, TableCall):
+            return TableCall(node.func, args)
         if node.func == "log" and isinstance(args[0], BinOp) and args[0].op == "+":
             a = args[0]
             if a.left == Num(1.0):
@@ -782,8 +880,10 @@ class _Eval:
     """
 
     def __init__(self, xp, env: Mapping[str, Any], wrt: Sequence[str],
-                 reflection=None, images: bool = False):
+                 reflection=None, images: bool = False, tables=None):
         self.xp = xp
+        #: table name → (nodes, values), numpy fp64 (WP-2155)
+        self.tables = tables or {}
         self.env = env
         self.wrt = frozenset(wrt)
         self.numpy = getattr(xp, "name", "") == "numpy"
@@ -892,9 +992,27 @@ class _Eval:
         return v, self._add({k: g / div for k, g in da.items()},
                             {k: -v / div * g for k, g in db.items()})
 
+    def _table(self, node, live):
+        """A table read at its argument: linear between nodes, the end values
+        held outside, and the slope of the segment the argument is in as the
+        derivative (:func:`table_slope`)."""
+        if node.func not in self.tables:
+            hint = did_you_mean(node.func, self.tables)
+            raise ExpressionError("unbound", f"the table {node.func!r} has no data"
+                                  + (f"; {hint}" if hint else ""))
+        nodes, values = self.tables[node.func]
+        x, dx = self(node.args[0], live)
+        v = self.xp.interp(x, self.lift(nodes), self.lift(values))
+        if not dx:
+            return v, {}
+        g = table_slope(x, nodes, values)
+        return v, {k: g * h for k, h in dx.items()}
+
     def _call(self, node, live):
         xp = self.xp
         f = node.func
+        if isinstance(node, TableCall):
+            return self._table(node, live)
         if f == "orbit_mean":
             # the argument on every image of the reflection's Laue orbit, then
             # each orbit's mean; the partials are averaged the same way, since
@@ -905,7 +1023,7 @@ class _Eval:
                 return (frame.to_images(frame.orbit_mean(v)),
                         {k: frame.to_images(frame.orbit_mean(g)) for k, g in d.items()})
             sub = _Eval(xp, frame.image_bindings(self.env), self.wrt, frame,
-                        images=True)
+                        images=True, tables=self.tables)
             v, d = sub(node.args[0], frame.to_images(live))
             return frame.orbit_mean(v), {k: frame.orbit_mean(g) for k, g in d.items()}
         if f == "harmonic":
@@ -981,6 +1099,33 @@ class _Eval:
         return v, ({k: g * h for k, h in dx.items()} if dx else {})
 
 
+def table_slope(x, nodes: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """The derivative of a table's linear interpolant at ``x``, numpy.
+
+    The slope of the segment ``x`` falls in, and 0 outside the nodes, where
+    the end value is held.  At a node the segment to its right is taken, and
+    at the last node the last segment: the same segment ``jnp.interp`` and the
+    torch backend's ``interp`` differentiate through, so every backend agrees
+    away from a set of measure zero (WP-2155).
+    """
+    x = np.asarray(x, dtype=np.float64)
+    i = np.clip(np.searchsorted(nodes, x, side="right"), 1, len(nodes) - 1)
+    slope = (values[i] - values[i - 1]) / (nodes[i] - nodes[i - 1])
+    return np.where((x < nodes[0]) | (x > nodes[-1]), 0.0, slope)
+
+
+def table_arrays(tables) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Each table as (nodes, values) fp64 arrays, from a mapping of objects
+    carrying ``nodes`` and ``values`` (``schemas.peak_equation.Table1D``) or of
+    pairs."""
+    out = {}
+    for name, t in (tables or {}).items():
+        nodes, values = (t.nodes, t.values) if hasattr(t, "nodes") else t
+        out[name] = (np.asarray(nodes, dtype=np.float64),
+                     np.asarray(values, dtype=np.float64))
+    return out
+
+
 def _int_literal(node) -> int | None:
     """The integer a literal (with an optional sign) spells, or None."""
     sign = 1
@@ -1000,9 +1145,11 @@ class Expression:
     (:func:`rewrite`).
     """
 
-    def __init__(self, text: str, *, reflection: bool = False):
+    def __init__(self, text: str, *, reflection: bool = False, tables=None):
         self.text = text
-        self.tree = parse(text)
+        #: table name → (nodes, values), the data a table call reads (WP-2155)
+        self.tables = table_arrays(tables)
+        self.tree = parse(text, tables=frozenset(self.tables) if tables else None)
         if not reflection:
             _refuse_reflection_functions(text, self.tree)
         self._compiled = rewrite(self.tree)
@@ -1041,10 +1188,10 @@ class Expression:
             if isinstance(n, Neg | Not):
                 return type(n)(walk(n.arg))
             if isinstance(n, Call):
-                return Call(n.func, tuple(walk(x) for x in n.args))
+                return type(n)(n.func, tuple(walk(x) for x in n.args))
             return type(n)(n.op, walk(n.left), walk(n.right))
 
-        return Expression(to_text(walk(self.tree)))
+        return Expression(to_text(walk(self.tree)), tables=self.tables or None)
 
     def evaluate(self, bindings: Mapping[str, Any], xp=None, *, reflection=None,
                  images: bool = False):
@@ -1058,7 +1205,7 @@ class Expression:
         with code ``unbound``.
         """
         xp = _numpy_xp() if xp is None else xp
-        ev = _Eval(xp, bindings, (), reflection, images)
+        ev = _Eval(xp, bindings, (), reflection, images, self.tables)
         if xp.name == "numpy":
             with np.errstate(all="ignore"):
                 v, _ = ev(self._compiled)
@@ -1077,8 +1224,102 @@ class Expression:
         """
         xp = _numpy_xp()
         with np.errstate(all="ignore"):
-            v, d = _Eval(xp, bindings, wrt, reflection, images)(self._compiled)
+            v, d = _Eval(xp, bindings, wrt, reflection, images,
+                         self.tables)(self._compiled)
         v = np.asarray(v)
         out = [np.array(np.broadcast_to(np.asarray(d.get(k, 0.0)), v.shape),
                         dtype=v.dtype) for k in wrt]
         return v, out
+
+
+class Condition:
+    """One parsed condition: its text, its tree, its names, and where it holds.
+
+    ``Condition("T < 800 and x >= 0.1")`` parses (raising
+    :class:`ExpressionError`, a number at the top level included) and keeps
+    the user's text.  A parametric equation's ``where`` (WP-1965) is one,
+    evaluated over the coordinate columns at every resolution.
+    """
+
+    def __init__(self, text: str):
+        self.text = text
+        self.tree = parse_condition(text)
+        #: the free names, first use first, ``pi`` left out
+        self.names: tuple[str, ...] = tuple(names_in(self.tree))
+
+    def __repr__(self) -> str:
+        return f"Condition({self.text!r})"
+
+    def holds(self, bindings: Mapping[str, Any]) -> np.ndarray:
+        """Where the condition holds, element-wise over numpy ``bindings``.
+
+        A bool array of the bindings' broadcast shape (a 0-d one when every
+        binding is a scalar).  A name with no binding raises with code
+        ``unbound``.
+        """
+        xp = _numpy_xp()
+        with np.errstate(all="ignore"):
+            v = _Eval(xp, bindings, ()).cond(rewrite(self.tree))
+        return np.asarray(v, dtype=bool)
+
+    def undecided(self, bindings: Mapping[str, Any]) -> np.ndarray:
+        """Where the condition's truth rests on a comparison with a value that
+        is not finite.
+
+        IEEE reads every comparison with a NaN as false, so ``sqrt(T - 350) <
+        100`` and ``not (sqrt(T - 350) >= 100)`` would disagree at T = 300.
+        A caller deciding membership refuses these places rather than reading
+        the NaN as an answer.  Each side of each comparison is evaluated on
+        its own, numpy, element-wise, and the walk goes into the operands of
+        ``if(...)``: a comparison inside one decides which branch is taken, so
+        its NaN moves the value just as a top-level one does.
+
+        ``and`` and ``or`` are decided wherever one operand alone decides them
+        (``False and …``, ``True or …``): the other operand's NaN cannot move
+        the answer there, so it is not refused.
+        """
+        xp = _numpy_xp()
+        ev = _Eval(xp, bindings, ())
+
+        def truth(n):
+            return np.asarray(ev.cond(rewrite(n)), dtype=bool)
+
+        def bad(n):
+            """Where the numeric node's own value is not finite, or an ``if``
+            inside it is undecided."""
+            v, _ = ev(rewrite(n))
+            return (~np.isfinite(np.asarray(v, dtype=np.float64))) | nested(n)
+
+        def nested(n):
+            """Where a condition inside the numeric node ``n`` is undecided."""
+            if isinstance(n, Neg):
+                return nested(n.arg)
+            if isinstance(n, BinOp):
+                return nested(n.left) | nested(n.right)
+            if isinstance(n, Call):
+                if n.func == "if":
+                    c = und(n.args[0])
+                    t = truth(n.args[0])
+                    return (c | np.where(t, nested(n.args[1]), nested(n.args[2])))
+                out = np.asarray(False)
+                for a in n.args:
+                    out = out | nested(a)
+                return out
+            return np.asarray(False)
+
+        def und(n):
+            if isinstance(n, Compare):
+                return bad(n.left) | bad(n.right)
+            if isinstance(n, BoolOp):
+                ul, ur = und(n.left), und(n.right)
+                tl, tr = truth(n.left), truth(n.right)
+                # the value that decides: False for ``and``, True for ``or``
+                decide = False if n.op == "and" else True
+                settled = ((~ul) & (tl == decide)) | ((~ur) & (tr == decide))
+                return (ul | ur) & ~settled
+            if isinstance(n, Not):
+                return und(n.arg)
+            return np.asarray(False)
+
+        with np.errstate(all="ignore"):
+            return np.asarray(und(self.tree), dtype=bool)
