@@ -31,6 +31,7 @@ lacks.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 from typing import get_args
 
@@ -67,7 +68,9 @@ from .indexing.engines import (
 )
 from .io.projects import PROJECT_FORMATS
 from .io.readers import PATTERN_FORMATS, READER_OPTIONS
+from .model.forward_tof import CompiledTOFModel
 from .optimize.least_squares import SOLVERS
+from .optimize.qpa import LINEAR_ATTENUATION_BY_SOURCE
 from .params.expression import GRAMMAR_VERSION as EXPRESSION_GRAMMAR_VERSION
 from .refine import _VERSION
 from .report.schemas import THRESHOLDS_VERSION
@@ -186,6 +189,23 @@ class RadiationCapability(Base):
     #: ``model.forward.magnetic_wanted`` dispatches on, so it cannot claim a
     #: term the forward model does not build
     magnetic_scattering: bool
+    #: ``True`` where a fit turns a declared capillary radius or flat-plate
+    #: thickness into an estimated µR or µt from the composition, when
+    #: ``Geometry.mu_r``/``mu_t`` is left unset (X-ray µR since WP-0501 and µt
+    #: since WP-0508, constant-wavelength neutron since WP-1132).  Derived from
+    #: the two dispatches that make the estimate, so a source kind joining
+    #: either flips its own flag: membership in
+    #: ``optimize.qpa.LINEAR_ATTENUATION_BY_SOURCE`` for a constant-wavelength
+    #: source, and the time-of-flight arm ``compile_tof_model`` builds, read
+    #: off ``model.forward_tof.CompiledTOFModel``.  A time-of-flight fit
+    #: estimates a capillary's µR only, as µR(λ) per reflection, and takes no
+    #: explicit ``mu_r`` or ``mu_t``.  ``False`` means the fit does not
+    #: estimate µR or µt and says so; an explicit ``mu_r``/``mu_t`` is still
+    #: honoured on a constant-wavelength source.
+    #: ``True`` is not a promise for every specimen, since the estimate still
+    #: declines for an absorption edge, an untabulated species or a resonant
+    #: neutron absorber
+    absorption_estimable: bool
 
 
 class ReaderCapability(Base):
@@ -512,7 +532,23 @@ def _radiation(cls: type) -> RadiationCapability:
         polarization_refinable="polarization" in cls.model_fields,
         harmonic_contamination=harmonics,
         magnetic_scattering=kind in MAGNETIC_SOURCE_KINDS,
+        absorption_estimable=(kind in LINEAR_ATTENUATION_BY_SOURCE
+                              or _tof_estimates_absorption(kind)),
     )
+
+
+def _tof_estimates_absorption(kind: str) -> bool:
+    """Whether ``kind`` is the time-of-flight arm, which estimates µR(λ).
+
+    ``compile_tof_model`` turns a declared capillary radius into µR(λ) = a·λ + b
+    from the composition and stores it on ``CompiledTOFModel.absorption_terms``,
+    outside ``LINEAR_ATTENUATION_BY_SOURCE``, because a bank has no single µ.
+    Both halves are read off the TOF module's own class, the kind it compiles
+    and the field it carries the estimate in, rather than a literal kind.
+    """
+    return (kind == CompiledTOFModel.source_kind
+            and "absorption_terms" in {
+                f.name for f in dataclasses.fields(CompiledTOFModel)})
 
 
 def _anode(name: str) -> AnodeCapability:
