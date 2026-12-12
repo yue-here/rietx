@@ -1224,8 +1224,13 @@ def test_a_single_line_source_writes_no_doublet(tmp_path):
 
 def test_the_written_file_says_what_it_could_not_state(tmp_path):
     """The mirror of the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``: a ``.prm``
-    states no geometry at all, so a Bragg-Brentano calibration comes back
-    Debye-Scherrer and the writer says so before the file is on disk."""
+    states no geometry, so a Debye-Scherrer doublet comes back Bragg-Brentano
+    and the writer says so before the file is on disk.  What no ``.prm`` states
+    for any instrument is the docstring's and the help entry's, so an
+    instrument that loses nothing by the format writes in silence (WP-2006
+    Ruling 9)."""
+    from rietx.io.instrument_profile import _iter_parameters
+
     inst = _calibrated()
     inst.profile.u.vary = True
     diagnostics: list = []
@@ -1233,9 +1238,15 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "wavelength count" in row.message
-    assert "S/L and H/L are the two geometry numbers that do cross" in row.message
+    assert "geometry.kind" in row.message and "bragg_brentano" in row.message
     assert "every refine flag" in row.message
+
+    lab = rx.Instrument.bragg_brentano()
+    for param in _iter_parameters(lab):
+        param.vary = False
+    quiet: list = []
+    rx.write_gsas_prm(lab, tmp_path / "quiet.prm", diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"] == []
 
 
 def test_write_gsas_prm_refuses_a_non_zero_zero_shift(tmp_path):

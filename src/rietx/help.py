@@ -2955,11 +2955,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_CIF_FIELD_NOT_WRITTEN": HelpEntry(
         title="A phase CIF cannot state the whole model",
         description=(
-            "A phase CIF has no tags for refine flags, the phase scale, sample "
-            "broadening, or several optional phase corrections. GSAS-II builds its "
-            "project from the file with its own defaults for these. The refinement you "
-            "start there is not the protocol this model carries. Set these in GSAS-II "
-            "before you compare results."
+            "A phase CIF has no tags for several optional phase corrections that this "
+            "model carries: Stephens strain, preferred orientation, texture, extinction "
+            "or restraints. The message names those present. GSAS-II builds its project "
+            "without them, so the refinement you start there is not the protocol this "
+            "model carries. Set them in GSAS-II before you compare results. No phase "
+            "CIF states refine flags, the phase scale or sample broadening, so those "
+            "are never named."
         ),
     ),
     "GSAS2_CIF_RHOMBOHEDRAL_RESTATED": HelpEntry(
@@ -3133,11 +3135,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_INSTPRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported file omits part of the instrument",
         description=(
-            "A GSAS-II instrument-parameter file has no items for the background, the "
-            "specimen absorption, the specimen displacement or the transparency. "
-            "Depending on the instrument, extra components, a Voigt peak shape and "
-            "refine flags are lost too. Reading the file back gives a frozen instrument "
-            "without them, so keep your own copy of the full one."
+            "This instrument carries something a GSAS-II instrument-parameter file "
+            "cannot state: a geometry value away from what reading the file back gives "
+            "(specimen absorption, displacement, transparency), a Voigt peak shape, an "
+            "extra component or a refine flag. The message names each. Reading the file "
+            "back gives a frozen instrument without them, so keep your own copy of the "
+            "full one. No such file holds the background, so that is never named."
         ),
     ),
     "GSAS2_INSTPRM_GEOMETRY_ASSUMED": HelpEntry(
@@ -3359,11 +3362,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS_PRM_FIELD_NOT_WRITTEN": HelpEntry(
         title="The exported .prm omits part of the instrument",
         description=(
-            "A GSAS .prm file has no record for the geometry, the specimen displacement, "
-            "the transparency or the specimen absorption. Reading the file back gives a "
-            "Debye-Scherrer instrument with every refine flag off. Depending on the "
-            "instrument, a Voigt peak shape and extra components are lost too. Keep your "
-            "own copy of the full instrument."
+            "This instrument carries something a GSAS .prm file cannot state: a geometry "
+            "value away from what reading the file back gives (the kind, the specimen "
+            "displacement, transparency or absorption), a Voigt peak shape, an extra "
+            "component or a refine flag. The message names each. Reading the file back "
+            "takes the geometry from the wavelength count, as GSAS-II does, with every "
+            "refine flag off. Keep your own copy of the full instrument."
         ),
     ),
     "GSAS_PRM_GEOMETRY_ASSUMED": HelpEntry(

@@ -200,7 +200,7 @@ maintainer, who answered "All as recommended".
 9. The three writer notices that fire on every write (`GSAS2_CIF_FIELD_NOT_WRITTEN`,
    `GSAS2_INSTPRM_FIELD_NOT_WRITTEN`, `GSAS_PRM_FIELD_NOT_WRITTEN`): the fixed part moves to
    each writer's docstring and help entry, and a code stays only for a dropped item that
-   varies with the model (clause 1). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1.
+   varies with the model (clause 1). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1. **Built 2026-12-12**: each code fires only on what this model loses, a geometry field compared against what reading back gives (`_unwritten_geometry`); the background, which no instrument file holds, is fixed text.
 10. `RECIPE_FIELD_DROPPED`: split into one code per level (clause 2). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 2. **Built 2026-12-12**: the warning site is `RECIPE_SOLVER_DROPPED`.
 11. The recipe hump's `0.0 if pos is None`: refuse a background peak with no position, under
     the 2026-11-02 ruling that made `HumpComponent.position` required. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: that ruling. **Built 2026-12-12.**
@@ -235,7 +235,7 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     they are equal, carry the coefficients (tier 1). If not, refuse a held background
     rather than zero it. **Settled by Claude 2026-11-22, checked blind:** proposal as written, with one addition: compare the bases first. If equal, carry (tier 1). If not, the refuse-or-reseed choice comes back to the maintainer before it is built, since a reader's refuse-versus-repair form is his (reversal of 2026-11-21).
 22. `GSAS_PRM_GEOMETRY_ASSUMED`: adopt GSAS-II's rule (one wavelength is Debye-Scherrer, a
-    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2).
+    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2). **Built 2026-12-12**: GSAS-II 5.8.4 applies it to a `.prm` at `GSASIIfiles.py:252-261`; a doublet takes `BRAGG_BRENTANO_RADIUS_MM`, since the geometry needs a radius and the file states none.
 
 **Ruled by Yue, 2026-11-21.** 23. The two reader picks where careful refiners differ (the
 brief is in the 2026-11-21 handover entry).

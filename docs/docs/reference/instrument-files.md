@@ -142,8 +142,8 @@ A GSAS `.EXP`, a TOPAS `.inp` and a FullProf `.pcr` are whole refinements, read 
 The file is written in latin-1, the encoding the reader decodes.
 
 The refine flags are not written, and the `PRCF` header's flag columns are left blank, as a real calibration file leaves them.
-[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what the instrument carries that the format cannot state.
-The geometry is always among it, and a true-Voigt peak shape is named there too.
+No `.prm` states the geometry beyond `S/L` and `H/L`, and reading one back takes the geometry from the wavelength count.
+[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a geometry value that would read back different, a true-Voigt peak shape, an extra component or a refine flag.
 [`GSAS_PRM_VALUE_NARROWED`](diagnostics-files.md#gsas_prm_value_narrowed) names values cut to fit their column, since a `.prm` is read by column.
 
 Refused by name:
@@ -177,7 +177,7 @@ print([note.code for note in notes])
 ```
 
 ```text
-['GSAS2_INSTPRM_VALUE_FLOORED', 'GSAS2_INSTPRM_FIELD_NOT_WRITTEN']
+['GSAS2_INSTPRM_VALUE_FLOORED']
 bragg_brentano 2
 ['GSAS2_INSTPRM_FIELD_NOT_READ']
 ```
@@ -236,8 +236,8 @@ An uneven pair is reported as [`GSAS2_INSTPRM_VALUE_MERGED`](diagnostics-files.m
 GSAS-II floors `SH/L` at 0.002 when it evaluates a profile.
 A smaller sum is written as it stands, still modelled as 0.002 by GSAS-II, and reported as [`GSAS2_INSTPRM_VALUE_FLOORED`](diagnostics-files.md#gsas2_instprm_value_floored).
 No round trip through this package can show that floor.
-[`GSAS2_INSTPRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas2_instprm_field_not_written) names what the format has no items for: the background, the absorption, the displacement and the transparency.
-It also names a peak shape or extra components the format cannot state.
+An `.instprm` has no items for the background, the absorption, the displacement or the transparency.
+[`GSAS2_INSTPRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas2_instprm_field_not_written) names what this instrument loses by that: an absorption, displacement or transparency away from what reading back gives, a peak shape or extra components the format cannot state, or a refine flag.
 
 Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
 
