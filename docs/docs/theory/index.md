@@ -42,8 +42,8 @@ equation. Match the θ-law, the limit and the sign of the effect, not the symbol
 Constant-wavelength X-ray and neutron powder data, and a single neutron
 time-of-flight bank: its calibration ({ref}`sec-tof-positions`), its peak shape
 ({ref}`sec-tof-profiles`) and the corrections that follow the wavelength along
-it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
-not. Fundamental-parameters profiles are not implemented today. They are
+it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one joint fit are
+refined too. Fundamental-parameters profiles are not implemented today. They are
 planned for v2, behind seams the forward model already carries.
 Spherical-harmonics texture,
 {eq}`corr-sh`, assumes cylindrical sample symmetry: one pattern cannot see a

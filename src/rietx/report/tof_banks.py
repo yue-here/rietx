@@ -130,12 +130,6 @@ def _is_bank(model) -> bool:
     return getattr(model, "axis", "two_theta") == "tof"
 
 
-def _sci(x: float) -> str:
-    """``2e-4``, as the explanations write a tolerance."""
-    m, e = f"{x:.0e}".split("e")
-    return f"{m}e{int(e)}"
-
-
 def _pct(x: float) -> str:
     return f"{100.0 * x:.0f}"
 

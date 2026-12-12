@@ -679,8 +679,13 @@ ROWS: tuple[Row, ...] = (
                   "the DIFC true, fires at -2.47e-4; three free sets read the furnace run "
                   "0, -9.3e-4, -1.75e-3), and the free rate set it read under (D159)"),
         grounds=("The banks' disagreement is invisible in a joint fit with every DIFC held, "
-                 "since the cell absorbs it; the recipe it names (free the bank's DIFC, hold "
-                 "the backscattering bank's) is T-5b's rule and is measurable."),
+                 "since the cell absorbs it. Two repairs fit the reading and it cannot tell "
+                 "them apart (an offset in the bank's DIFC or TZERO, or its profile_tof "
+                 "rates), so the code reports the reading and both repairs and picks "
+                 "neither; the DIFC recipe it names (free the bank's, hold the "
+                 "backscattering bank's) is T-5b's rule and is measurable. The public WISH "
+                 "fit with one bank's DIFC planted x(1 + 5e-3) reads -3.28e-3 here and is "
+                 "flagged, where the chi2_red ratio reads 1.54 and misses it."),
         response="warning",
         responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
                   "with the reference bank's held and refit, or check its profile rates "

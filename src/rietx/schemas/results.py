@@ -2874,7 +2874,8 @@ class RefinementResult(Base):
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
         in ``parameters`` and in the background screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
-        coefficient at pattern 0's wavelength.  A negative ``h`` counts from
+        shared column: a bank's K/L in Å⁻¹ when a bank is listed, otherwise
+        the coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.
 
         The view's ``diagnostics`` are pattern ``h``'s own, then the

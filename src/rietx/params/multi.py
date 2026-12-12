@@ -324,10 +324,13 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     """Per-pattern factors that turn a shared size column into one specimen.
 
     One entry per pattern, each mapping a size path to the factor between
-    **that pattern's** coefficient and the shared column's, which is carried
-    in pattern 0's wavelength (so pattern 0's map is empty and its numbers
-    are unchanged, and a reader of ``phases.0.lor_size`` is reading the
-    coefficient at λ₀).
+    **that pattern's** coefficient and the shared column's.  On a list of scans
+    the column is carried in pattern 0's wavelength (so pattern 0's map is
+    empty and its numbers are unchanged, and a reader of
+    ``phases.0.lor_size`` is reading the coefficient at λ₀).  When a
+    time-of-flight bank is listed the column is a bank's K/L in Å⁻¹
+    whichever pattern comes first, and :func:`_mixed_size_scales` builds the
+    map (D154).
 
     **The physics, and why the Scherrer constant is not in it** (WP-1131).  A
     size coefficient is (180/π)·K·λ/L, so for one crystallite size L two
