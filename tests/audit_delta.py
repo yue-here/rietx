@@ -52,9 +52,8 @@ retune that demotes the row to tier 2 or ``unaudited`` still owes the ruling,
 since the demotion is itself one.  A tier-2 action meets it as a tier-3 row
 does, which is vacuous today: the table test holds every action's value at
 None.
-Who gives the ruling is in CONTRIBUTING.md § A heuristic needs its tier (a review
-session's judge for a tier-3 row, the maintainer for the others), so the failure
-says a ruling is owed and never tells the author to write one;
+Who gives the ruling is in CONTRIBUTING.md § A heuristic needs its tier, so the
+failure says a ruling is owed and never tells the author to write one;
 the check sees only that the date moved, never who moved it.  Every other
 delta is a report.
 
