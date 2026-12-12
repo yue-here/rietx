@@ -992,7 +992,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2307](2307-the-design-rules-load-into-every-session.md) | The design rules load into every session | ✅ 2026-11-23 | — | — |
 | [2312](2312-the-review-commands-see-the-whole-backlog.md) | The review commands see the whole backlog | ✅ 2026-11-27 | — | — |
 | [2313](2313-the-bench-reads-what-the-gui-build-runs.md) | The bench reads what the GUI build runs | ✅ 2026-11-28 | — | — |
-| [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | ⬜ | P3 | — |
+| [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | ✅ 2026-12-12 | — | — |
 | [2322](2322-a-private-name-is-refused-at-the-push.md) | A private name is refused at the push | ✅ 2026-11-30 | — | — |
 | [2323](2323-spglib-raise-mode-guards-outlive-spgrep.md) | Spglib's raise-mode guards outlive spgrep | ✅ 2026-12-01 | — | — |
 | [2333](2333-a-vendored-topas-input-reads-the-same-on-every-platform.md) | A vendored TOPAS input reads the same on every platform | ✅ 2026-12-04 | — | — |
