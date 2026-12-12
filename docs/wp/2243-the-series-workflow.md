@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-09 — task 10 built (Refined in each pattern, every group ticked) and its two affordances ruled (PR #2064 merged); task 11 open on Q7
+Milestone: gui-overhaul · Status: 🔄 2026-12-11 — task 10 built and its two affordances ruled (PR #2064 merged 12-09); task 11 open on Q7, the maintainer's
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -517,6 +517,43 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-11 — a repair: task 10's review page, ruling and merge recorded
+
+Task 10 is done and merged. PR #2064 merged on 2026-12-09. Yue ruled its two
+affordances on the review page the same day, both as built: a group the plan
+never frees has no row, and the "Refined in each pattern" heading has no
+tooltip (§ Rulings). No handover entry recorded either step, so the
+session-start scan flagged the WP. The ruling and the status line were written
+on 2026-12-09 inside a merge of main into WP-2006's branch (`cda8ef5ab`), which
+PR #2066 landed. The review page itself was rebuilt on 2026-12-08, reconstructed
+in the entry below. This repair changed only this file and the index
+(ghostshift runner, close-only batch, PR #2179).
+
+*Open.* Task 11 waits on Q7 alone (§ Open questions): what counts as a pattern
+with no signal. Its lean is unchanged: no verdict on a blank frame, and the Map
+is the check. It is the maintainer's question. One item also waits in
+§ Inherited, from WP-2006 (2026-12-07): a file of several scans is refused as a
+series member, so an in-situ run stored as one file of N scans cannot yet become
+a series. A per-member scan picker, or one file expanding to N members, is this
+WP's to design.
+
+*Next.* The maintainer's answer to Q7, then task 11 closes on it. Then the
+whole-piece review beside the prototype (§ Acceptance). The several-scans
+design can go before or after; nothing else waits on it.
+
+### 2026-12-08 — the review page asks task 10's two questions (reconstructed post hoc)
+
+Reconstructed from the commit's stat and message, and dated by it.
+`44123a3c9` (23:35 UTC) changed `docs/wp/2243-screenshots/README.md` and
+`docs/wp/2243-screenshots/task8a/README.md` alone (109 lines added and 34
+removed between them). Its message says the page had named its pictures as
+backtick globs and drawn none. It now opens with a "What to decide" section
+holding task 10's two questions: whether a group the plan never frees has no
+row or a disabled one, and whether the heading keeps no tooltip. Each light
+picture sits under the item it shows, with the dark theme in a fold. It follows
+`29d58e0ec` of the same evening, which made every screenshots README a page that
+embeds its pictures. No code changed.
 
 ### 2026-12-07 — task 10 built: Refined in each pattern, every group ticked (PR #2064)
 
