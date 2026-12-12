@@ -211,6 +211,41 @@ evaluated at $\sigma = w = 1$. A geometry row is a restraint row, so the two
 cannot drift apart, and the weight scale of {eq}`par-restraint-weight` is kept
 out of them for the same reason.
 
+(est-background-curve)=
+### The background curve of a Pawley fit
+
+The fitted background $y_b(2\theta)$ is a derived quantity too, one per channel.
+A Pawley fit reports its esd from the data rows of the Jacobian alone,
+
+```{math}
+:label: est-background
+
+\sigma_b(2\theta)^2 \;=\; f^2\, g^\top \mathrm{Cov}_d\, g,
+\qquad g_k = \frac{\partial y_b(2\theta)}{\partial \theta_k},
+\qquad \mathrm{Cov}_d = \chi^2_{\mathrm{red}} \left(J_d^\top J_d\right)^{-1},
+```
+
+{source}`rietx.optimize.background_band.background_esd`
+
+where $J_d$ holds the data rows and every free column, the Pawley intensities
+included, so the band is marginal over everything else that moves. $f$ and
+$\chi^2_{\mathrm{red}}$ are those of {eq}`est-cov`. The rows below the data are left out:
+the smoothness penalty of a P-spline background {cite}`eilers1996` and the
+Pawley restraint rows. The penalty is a prior, and kept it makes a fallen
+P-spline read as confident: on a simulated crowded pattern whose P-spline ended
+85 % below the truth, the esd with the penalty kept was 3.6 % of the background.
+
+The number is a precision. It says how far the curve would move over a refit
+to fresh counting noise, and it is large where peak tails can stand in for the
+background. It does not say that the curve is right, and two failures pass it.
+A background the data fix in the wrong place reads small: on GSAS-II's PbSO₄
+lab X-ray tutorial pattern every Pawley background ends 16-17 % below the one
+two Rietveld codes agree on, at an esd of 4.5-18 % of the observed intensity,
+no more than on healthy fits. A background too stiff to follow the data reads
+small too, since the esd measures the freedom the curve was given. A channel
+that a direction the data do not fix reaches has no esd, as
+{eq}`est-derived`'s absent cases have none.
+
 ## A derived esd describes one basin
 
 Every esd of {eq}`est-cov` and {eq}`est-derived` is built from the curvature of

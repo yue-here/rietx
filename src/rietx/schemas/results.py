@@ -2492,10 +2492,12 @@ class RefinementResult(Base):
     #: over every other free column, the Pawley intensities included (WP-2368;
     #: the formula is :mod:`rietx.optimize.background_band`'s).  A smoothness
     #: penalty's rows are left out, since kept they make a fallen P-spline
-    #: read as confident.  Read it against :attr:`y_obs`: on simulated crowded
-    #: patterns whose background fell it is 11 % or more of the observed
-    #: intensity over the last tenth of the range, against at most 3.4 % on
-    #: healthy Chebyshev fits and 21 % on healthy P-spline ones.
+    #: read as confident.  Read it against :attr:`y_obs` over the last tenth
+    #: of the range: on 75 simulated crowded patterns whose background fell it
+    #: is at least 11 % of the observed intensity with a Chebyshev background
+    #: and 160 % with a P-spline, against at most 4.9 % and 17 % on seven
+    #: healthy standards.  No threshold separates the two: three real
+    #: overlapped patterns read up to 19 % and 65 %.
     #:
     #: **A precision, never a check that the curve is right.**  A background
     #: the data fix in the wrong place reads small, and so does one too stiff
