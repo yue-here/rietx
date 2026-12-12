@@ -60,6 +60,37 @@ On the NAC Rietveld fit the pair reads 0.0933 against 0.1108, at a background sh
 The worst absorption is 0.014, on `phases.0.atoms.0.biso`.
 The stiff side is the live one: χ²<sub>red</sub> 2.50 at d = 0.40 over 12 275 off-region channels, which carry 11 % of χ² that no region covers.
 
+## Where the residual is structured
+
+Three functions read where a fit's residual has structure, and how large it is in counts.
+You call each on a result when you want it.
+The report never prints them.
+Each takes a constant-wavelength `RefinementResult` and reads only its stored curves and ticks, so it costs no refit.
+
+| Function | Answers with | Reads as |
+|---|---|---|
+| `rietx.report.coherent_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts and as a share of the background, and the share of its channels on a peak |
+| `rietx.report.background_bulge(result)` | every stretch where the fitted background rises above its own lower convex hull, at least four line widths wide: its height over the hull as a share of the hull, its width and its share of the background's counts | a broad hump the background took up, such as a capillary's or an amorphous phase's scattering |
+| `rietx.report.replica_scan(result)` | for each isolated line at least 20σ high, the largest one-sided Δχ² for a copy of the model's own line shifted by 0.3 to 2.5 FWHM, with a Monte Carlo p value, the offset as Δd/d and the copy's amplitude as a share of the line | whether the residual on a line has the shape of a second, shifted line |
+
+Read the span and the effect, and not the size of Σz/√n.
+On the public standards in the test data, the 10° scale sits 4.5 to 7 times above its null on every pattern that is long enough to scan.
+On FAP, its largest window covers 43-53° at +29 % of the background, and 99 % of that window is on peaks, which points at the line shape.
+On the 11-BM LaB₆ capillary pattern, the bulge reads 45.6 % above the hull at 29.5°, 31° wide, holding 18.5 % of the background's counts.
+
+A window mostly on peaks is a line-shape misfit, and its share of the background is the wrong unit there.
+"On a peak" means that the model's net line stands at least 1σ above the background at that channel.
+
+The scan also carries the spreads that χ²<sub>red</sub> and the Durbin-Watson d have under a correct model, √(2/(N − P)) and 2/√N.
+At 12 000 channels the first is 0.013, so χ²<sub>red</sub> = 1.1 is already about 8 spreads from 1.
+Where σ is the counting fallback √y, Σz/√N on a perfect fit is not 0.
+It reads Σ 1/(2√y)/√N, carried beside it as `sum_z_counts_offset`, because weights from the observed counts pull a least-squares fit about one count low per channel.
+
+The replica count from one pattern cannot tell a second component from the instrument's own line shape.
+On the single-phase standards in the test data, more than half the isolated lines carry a shifted copy of themselves, at a median of 1 % to 6 % of the line.
+Run the same scan on a calibration standard measured on the same instrument and compare the two tables.
+The scan does not see an asymmetry of 0.01 or a relative split of 3 × 10⁻⁴.
+
 ## Esds and identifiability
 
 `FitReport.identifiability` is an `IdentifiabilityEvidence`, or `None` for a result with no channels.
