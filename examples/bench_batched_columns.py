@@ -14,8 +14,9 @@ three times, best of three each:
 * **A, per column**: ``least_squares._COLUMN_BATCH_MIN`` set past any column
   count, so every lone peak-chain column decodes θ + h·e_c and calls
   ``phase_peaks`` on its own, as before WP-1945.
-* **B, batched**: the shipped path.  The width and position-shift columns
-  share one decode and one ``phase_peaks`` call per phase.
+* **B, batched**: the shipped path.  The width, position-shift and cell
+  columns share one decode, and a ``phase_peaks`` call per phase (the
+  cell columns their own).
 
 Each arm's Jacobian is compared byte for byte with the other's, and with the
 one the fit itself used.  The times are of ``_chained_columns`` alone, the
@@ -90,12 +91,14 @@ def make_jacobian(model, table):
             return out
         record["sampled"] += 1
         best = {"A": np.inf, "B": np.inf}
+        differs = False
         for _ in range(3):
             for name, minimum in (("A", 10 ** 9), ("B", 2)):
                 J, t = arm(jac, theta, minimum)
                 best[name] = min(best[name], t)
-                if J.tobytes() != out.tobytes():
-                    record["differ"] += 1
+                differs = differs or J.tobytes() != out.tobytes()
+        # one count per sampled Jacobian, whichever arm or repeat differed
+        record["differ"] += differs
         record["A"] += best["A"]
         record["B"] += best["B"]
         return out

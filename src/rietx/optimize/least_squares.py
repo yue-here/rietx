@@ -2769,16 +2769,20 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                            typicals: np.ndarray,
                            intensities: list[np.ndarray] | None,
                            sqrt_w: np.ndarray, J: np.ndarray, n_data: int) -> None:
-    """Write ``batch``'s peak-chain columns, one ``phase_peaks`` call per
-    phase for all of them (WP-1945).
+    """Write ``batch``'s peak-chain columns, at most two ``phase_peaks``
+    calls per phase for all of them (WP-1945).
 
     Each column is the one :func:`_peak_chain_column` writes, bit for bit.
     Its step is the same :func:`fd_step`.  Its perturbed values come from one
     product C·[θ + h_k e_k]ₖ over the rows the batch moves, row for row the
     CSR product ``decode`` makes per column.  Per phase, those values enter
-    :meth:`CompiledModel.phase_peaks` as one :class:`ColumnBatch`, so the
-    widths or positions of every column of that phase are one broadcast
-    build, and every other block is the memo's expansion point.  The
+    :meth:`CompiledModel.phase_peaks` as a :class:`ColumnBatch`: one for the
+    columns moving that phase's cell and one for the rest.  A cell column
+    turns every cell-keyed block into an array, so in one batch with the
+    width and shift columns it would rebuild |F|² and the rest for each of
+    them, where the memo holds them at the expansion point.  So the widths
+    or positions of every column of a batch are one broadcast build, and
+    every block no column of it moves is the memo's expansion point.  The
     gathers and finite-difference coefficients run over the (K, rows) block
     in the same elementwise arithmetic.  The scatter stays one call per
     column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
@@ -2794,47 +2798,58 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
         for ip in aff:
             by_phase.setdefault(ip, []).append(k)
 
-    # per (phase, component): the layout's coefficient blocks and each
-    # column's row in them
-    blocks: dict[tuple[int, int], tuple] = {}
-    for ip, ks in by_phase.items():
-        sub = sorted({at[int(r)] for k in ks for r in moved[k]})
-        varied = {paths[i]: P[i, ks][:, None] for i in sub}
-        batch_values = ColumnBatch(values, varied)
-        h = hs[ks][:, None]
-        for component, pp in enumerate(bases.components(ip)):
-            lay = pp.layout
-            if not len(lay.i0):
+    # per (phase, component, column): the layout and that column's row of
+    # the coefficient blocks
+    blocks: dict[tuple[int, int, int], tuple] = {}
+    for ip, ks_phase in by_phase.items():
+        # A column moving this phase's cell makes every cell-keyed block
+        # (d, |F|², Lp, absorption, positions, widths) an array, so one in a
+        # batch would rebuild those blocks for every column beside it.  The
+        # cell columns take their own batch, and the rest keep the memo's.
+        prefix = f"phases.{ip}.cell."
+        cell_ks = [k for k in ks_phase
+                   if any(paths[at[int(r)]].startswith(prefix) for r in moved[k])]
+        in_cell = set(cell_ks)
+        rest_ks = [k for k in ks_phase if k not in in_cell]
+        for ks in (cell_ks, rest_ks):
+            if not ks:
                 continue
-            peaks_p = model.phase_peaks(
-                ip, batch_values, None if intensities is None else intensities[ip],
-                component=component)
-            pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
-                                    for slot in range(4))
-            pair = pp.finite & np.isfinite(pos1)
-            with np.errstate(invalid="ignore"):
-                d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
-                c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
-                c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
-                c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
-            blocks[ip, component] = (pp, {k: j for j, k in enumerate(ks)},
-                                     d_i, c_p, c_g, c_e)
+            sub = sorted({at[int(r)] for k in ks for r in moved[k]})
+            varied = {paths[i]: P[i, ks][:, None] for i in sub}
+            batch_values = ColumnBatch(values, varied)
+            h = hs[ks][:, None]
+            for component, pp in enumerate(bases.components(ip)):
+                lay = pp.layout
+                if not len(lay.i0):
+                    continue
+                peaks_p = model.phase_peaks(
+                    ip, batch_values, None if intensities is None else intensities[ip],
+                    component=component)
+                pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
+                                        for slot in range(4))
+                pair = pp.finite & np.isfinite(pos1)
+                with np.errstate(invalid="ignore"):
+                    d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
+                    c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
+                    c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
+                    c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                for j, k in enumerate(ks):
+                    blocks[ip, component, k] = (pp, d_i[j], c_p[j], c_g[j], c_e[j])
 
     for k, c in enumerate(batch):
         path = identities[c][0]
         parts = []
         for ip in affected[k]:
             for component in range(len(bases.components(ip))):
-                if (ip, component) not in blocks:
+                if (ip, component, k) not in blocks:
                     continue
-                pp, row_of, d_i, c_p, c_g, c_e = blocks[ip, component]
-                j = row_of[k]
+                pp, d_i, c_p, c_g, c_e = blocks[ip, component, k]
                 terms = []
-                if np.any(d_i[j] != 0.0):
-                    terms.append((d_i[j], pp.omega))
-                for coef, plane, what in ((c_p[j], pp.d_pos, "position"),
-                                          (c_g[j], pp.d_gamma, "width"),
-                                          (c_e[j], pp.d_eta, "mixing")):
+                if np.any(d_i != 0.0):
+                    terms.append((d_i, pp.omega))
+                for coef, plane, what in ((c_p, pp.d_pos, "position"),
+                                          (c_g, pp.d_gamma, "width"),
+                                          (c_e, pp.d_eta, "mixing")):
                     if np.any(coef != 0.0):
                         _require_basis(plane, path, what)
                         terms.append((coef, plane))

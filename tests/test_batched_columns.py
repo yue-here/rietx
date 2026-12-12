@@ -1,9 +1,11 @@
-"""WP-1945: a Jacobian's width and position-shift columns in one pass per phase.
+"""WP-1945: a Jacobian's width, position-shift and cell columns in one pass
+per phase.
 
 Each lone peak-chain column used to decode θ + h·e_c and call
 ``phase_peaks`` once per phase it touches.  The columns whose every path is
-a width or a position shift now share one decode and one ``phase_peaks``
-call per phase, over a column axis (``least_squares._batched_chain_columns``,
+a width, a position shift or a cell parameter now share one decode and a
+``phase_peaks`` call per phase (the cell columns their own), over a column
+axis (``least_squares._batched_chain_columns``,
 ``forward.ColumnBatch``).  No arithmetic changes: each column meets the
 same elementwise operations in the same order.  So the bar is the bytes,
 and the oracle is the same Jacobian with the batch switched off
@@ -201,6 +203,35 @@ def test_a_batch_of_one_takes_the_plain_path(monkeypatch):
     batched, oracle, sizes = _both(model, table, monkeypatch)
     assert sizes == []
     _assert_bytes(batched, oracle, table)
+
+
+def test_a_cell_column_leaves_the_others_on_the_memo(monkeypatch):
+    """A cell column makes |F|² an array, so it takes its own batch: the
+    width and shift columns beside it read |F|² off the memo, and the
+    batched Jacobian builds exactly one |F|² per free cell column."""
+    from rietx.model import forward as FW
+
+    model, table = _state(two_phases=True)
+    theta = _theta(table)
+    jac = LS._make_jacobian(model, table)
+    jac(theta)
+    built = {"n": 0}
+    one, cols = FW.structure_factors_squared, FW.structure_factors_squared_columns
+
+    def count_one(*a, **k):
+        built["n"] += 1
+        return one(*a, **k)
+
+    def count_cols(hkl, d, *a, **k):
+        built["n"] += len(d)
+        return cols(hkl, d, *a, **k)
+
+    monkeypatch.setattr(FW, "structure_factors_squared", count_one)
+    monkeypatch.setattr(FW, "structure_factors_squared_columns", count_cols)
+    jac(theta)
+    n_cell = sum(".cell." in p for p in table.free_paths)
+    assert n_cell >= 2
+    assert built["n"] == n_cell
 
 
 def test_the_batched_decode_is_k_decodes():
