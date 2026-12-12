@@ -3322,6 +3322,11 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "fourier_maps": (
+        "test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density",
+        "test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak",
+        "test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention",
+    ),
     "capillary_offsets": (
         "test_capillary_displacement.py::test_eq4_is_the_ray_trace_to_first_order",
         "test_capillary_displacement.py::test_an_injected_displacement_is_recovered_on_both_axes",
