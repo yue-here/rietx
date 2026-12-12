@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — Part A built as `y_background_esd` (name provisional); decision 2 (names) open and blocks a release; Part B next
+Milestone: unscheduled · Status: 🔄 2026-12-12 — Part A built as `y_background_esd`; decision 2 ruled 2026-12-12 (`y_background_esd`, `pawley_intensity_penalty`); Part B next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -12,7 +12,7 @@ background at each angle, so that a background that has fallen can be seen witho
 Two candidates are measured below. Neither is proven, and task 1 chooses.
 
 **Part B, the remedy.** A caller can ask for Wright's (2004) penalty on the size of the Pawley
-intensities, which keeps the background up. It is off unless asked for, and the weight is the
+intensities, `pawley_intensity_penalty`, which keeps the background up. It is off unless asked for, and the weight is the
 caller's.
 
 ## Context
@@ -238,7 +238,7 @@ Pawley, end of the pattern, % of rietx's Rietveld background of the same pattern
 
 ### Task 2, built 2026-12-12
 
-Part A shipped as `RefinementResult.y_background_esd` (name provisional, decision 2): the esd
+Part A shipped as `RefinementResult.y_background_esd` (name ruled 2026-12-12, decision 2): the esd
 of `y_background` at each fitted channel, in counts, `None` per channel where a direction the
 data do not fix reaches it, and `None` whole outside Pawley. `optimize/background_band.py`
 holds the one function; the GUI band calls it with every row kept and draws what it drew
@@ -294,9 +294,9 @@ Each comes with its measurement, at the task that needs it.
    a field), checked blind: a field on every Pawley result, and no printed line. No threshold
    separates healthy from fallen readings (fluorapatite with Chebyshev 13 reads 29-34 %). If the
    cost on a large cell breaks the per-fit budget, the field becomes a method the caller asks.
-2. **The public names** of the check and of the penalty. The field has no standard term. Asked
-   2026-12-12 (brief in that entry). The check ships as `y_background_esd`, marked provisional;
-   **no release may carry it until this is ruled**, since a rename after a release must raise.
+2. **The public names** of the check and of the penalty (asked 2026-12-12; ruled 2026-12-12, see
+   the second entry of that date): the field is `y_background_esd`, the penalty's argument
+   `pawley_intensity_penalty`.
 3. **The GUI's Background tab**, whose band looks confident on a fallen P-spline: what it draws.
 4. **Real crowded data** (asked 2026-12-11; ruled "go" 2026-12-11, fetched, neither crowded: see
    the second 2026-12-11 entry). Two real crowded patterns and one low-count one,
@@ -328,7 +328,7 @@ Each comes with its measurement, at the task that needs it.
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
       nothing was measured. Decisions 1 and 2, then the surface: built 2026-12-12 as
-      `RefinementResult.y_background_esd`, its name provisional until decision 2 (§ Task 2)
+      `RefinementResult.y_background_esd`, its name ruled 2026-12-12 (§ Task 2)
 - [ ] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
       number is bit-identical; each backend has its row in `tests/test_cross_backend.py`
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
@@ -374,6 +374,14 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-12 (2) — decision 2 ruled: the names
+
+Docs and markers only. **Ruled by Yue, 2026-12-12:** the field stays `y_background_esd`, as
+built, and Part B's penalty argument will be `pawley_intensity_penalty`. His reason for the
+penalty: "Intensity is good. And including the pawley, that will make it easier for agents
+probably." The provisional marking is gone from the schema note, the manual, the field's
+docstring and this file. *Next:* Part B, under that argument name.
 
 ### 2026-12-12 — Part A built: the background's esd on every Pawley result
 
@@ -476,8 +484,8 @@ same way. Part B: the penalty rows, the remedy, its record and coverage.
 (one row per on-data intensity, √(w·χ²_R/ΣI₀²)·I_k), frozen per stage, bit-identical when
 absent, with a `tests/test_cross_backend.py` row; (2) the remedy as a caller's option, fit with
 the penalty, hold the background, refit without it, recorded on the result; (3) its esds by
-coverage over 50 seeds; (4) `_audit` rows for its default. Decision 2's ruling names the
-argument. PR #2191.
+coverage over 50 seeds; (4) `_audit` rows for its default. The argument is
+`pawley_intensity_penalty` (decision 2, ruled 2026-12-12). PR #2191.
 
 ### 2026-12-11 (3) — decision 5 ruled: (a)
 

@@ -2506,8 +2506,7 @@ class RefinementResult(Base):
     #: reaches that channel: undetermined, never small.  The whole field is
     #: ``None`` outside a Pawley fit, on a joint fit (which does not compute
     #: it), where no free column reaches the background, where no covariance
-    #: was computed, and on a result written before the field.  The name is
-    #: provisional (WP-2368, decision 2).  One writer:
+    #: was computed, and on a result written before the field.  One writer:
     #: ``refine._build_result``, from the answer stage's solve.
     y_background_esd: list[float | None] | None = None
     # per-point σ actually used in the fit (file esds when present, Poisson
