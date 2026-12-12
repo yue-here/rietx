@@ -4006,12 +4006,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(
-        title="Moment direction sits on a symmetry direction",
+        title="Moment angle sits where the pattern is even in it",
         description=(
-            "A moment angle finished at a direction that the site symmetry fixes. The "
+            "A moment angle finished at a direction the pattern is even about. That is "
+            "a direction the site symmetry fixes, or one the powder average cannot tell "
+            "from its mirror image, such as a moment at 90° to the axis of a uniaxial "
+            "structure (Shirane 1959), whatever the site symmetry. The test finds the "
+            "direction, not which of the two it is. The "
             "pattern is even in that angle there, so its slope is zero and an error "
             "estimate read from it would depend on where the solver stopped. A test "
-            "showed that moving the angle onto the symmetry direction costs no more than "
+            "showed that moving the angle onto that direction costs no more than "
             "noise allows. The angle then leaves the error calculation, so the other "
             "estimates no longer depend on where the solver stopped. In place of an "
             "error estimate, a single-pattern fit computes the angle's profile interval "
