@@ -2622,7 +2622,16 @@ ROWS: tuple[Row, ...] = (
         responds=("hold an ADP or scale back as less certain while the background peak is "
                   "as wide as the fitted range; use the peak or extra Chebyshev terms, "
                   "not both")),
-    Row("RECIPE_BACKGROUND_RESEEDED", "code"),
+    Row("RECIPE_BACKGROUND_RESEEDED", "code", tier=1, ambiguity=1,
+        evidence=('read the site at io.recipe._read_background: since WP-2006 Ruling 21 a stated '
+                  'coefficient list is carried, restated on rietx\'s fitted range '
+                  '(_carry_chebyshev; GSAS-II 5.8.4 chebyschev-1 is the same T_n basis, its range '
+                  'ending at x[searchsorted(x, hi)]), and this code fires only for a recipe '
+                  'stating a term count and no coefficients, where nothing is there to carry '
+                  '(tests/test_recipe.py::test_a_carried_background_is_gsas_ii_s_own_curve: '
+                  '0.0056 counts against GSAS-II\'s y_bkg; '
+                  '::test_a_background_stating_only_its_count_starts_at_zero)'),
+        grounds='The recipe states no value, so zero, the linear model\'s identity, is forced.'),
     Row("RECIPE_BOUND_HONOURED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:266: fires when a recipe states min or max for a '
                   "parameter and the refinement applies them as bounds (scaled to rietx's unit); "
@@ -10238,7 +10247,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "PHASE_UNCONSTRAINED",
     "PHASE_UNCONSTRAINED.suggestion",
-    "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
     "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",

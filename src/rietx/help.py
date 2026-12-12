@@ -4748,10 +4748,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_BACKGROUND_RESEEDED": HelpEntry(
         title="Background coefficients restart from zero",
         description=(
-            "The recipe's Chebyshev coefficients were not carried over. Only their count "
-            "and refine flag were. The two programs scale the polynomial's domain "
-            "differently, so the numbers would describe a different curve here. The "
-            "coefficients start at zero and refine."
+            "The recipe states how many Chebyshev terms its background has and no "
+            "coefficients, so the coefficients start at zero. Where a recipe states "
+            "them, they are carried: GSAS-II's chebyschev-1 basis is this package's, "
+            "and the coefficients are restated on this package's fitted range so the "
+            "curve is the same."
         ),
     ),
     "RECIPE_BOUND_HONOURED": HelpEntry(

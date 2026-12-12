@@ -546,13 +546,59 @@ def test_the_scale_is_reseeded_not_carried(lab6, lab6_doc):
     assert "RECIPE_SCALE_RESEEDED" in _codes(lab6)
 
 
-def test_the_background_is_reseeded_with_the_count_and_the_flag(lab6, lab6_doc):
+def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc):
     cheb = lab6_doc["payload"]["background"]["chebyshev"]
     coefficients = lab6.instrument.background.coefficients
     assert len(coefficients) == cheb["num_coefficients"]
     assert all(c.vary is cheb["refine_flag"] for c in coefficients)
-    assert all(c.value == 0.0 for c in coefficients)
-    assert "RECIPE_BACKGROUND_RESEEDED" in _codes(lab6)
+    assert any(c.value != 0.0 for c in coefficients)
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(lab6)
+
+
+def test_a_carried_background_is_gsas_ii_s_own_curve(drx_doc):
+    """The oracle is GSAS-II 5.8.4's own ``y_bkg`` column for this recipe,
+    evaluated at the coefficients its ``.lst`` printed (DRX_33 has no single
+    background peak, so the column is the Chebyshev alone).  The two codes'
+    domains differ by one channel at the upper limit, and carrying the
+    numbers unconverted misses by 0.033 counts; restated on this package's
+    domain they match to the coefficients' four printed figures (WP-2006
+    Ruling 21)."""
+    import numpy as np
+
+    from rietx.background.models import chebyshev_background
+
+    refined = [65.33, -2.436, 0.7135, 1.625, -0.7395, 2.373]   # dummy.lst, 4 s.f.
+    doc = _edit(drx_doc)
+    doc["payload"]["background"]["chebyshev"]["coefficients"] = refined
+    recipe = read_recipe(doc)
+    tt = np.asarray(recipe.pattern.two_theta)
+    lo, hi = recipe.limits
+    fitted = tt[recipe.pattern.in_range_mask() & (tt >= lo) & (tt <= hi)]
+    ours = chebyshev_background(
+        fitted, np.array([c.value for c in recipe.instrument.background.coefficients]),
+        fitted[0], fitted[-1])
+    rows = np.loadtxt(DRX / "output" / "fit_profile.txt", skiprows=1)
+    computed = rows[:, 3] != 0.0
+    gsas = dict(zip(np.round(rows[computed, 0], 5), rows[computed, 5]))
+    theirs = np.array([gsas[t] for t in np.round(fitted, 5)])
+    # the printed coefficients' own rounding reaches 0.0056 counts here
+    assert np.max(np.abs(ours - theirs)) < 0.01
+    assert "RECIPE_BACKGROUND_RESEEDED" not in _codes(recipe)
+
+
+def test_a_background_stating_only_its_count_starts_at_zero(lab6_doc):
+    doc = _edit(lab6_doc)
+    del doc["payload"]["background"]["chebyshev"]["coefficients"]
+    recipe = read_recipe(doc)
+    assert all(c.value == 0.0 for c in recipe.instrument.background.coefficients)
+    assert "RECIPE_BACKGROUND_RESEEDED" in _codes(recipe)
+
+
+def test_a_background_stating_two_term_counts_is_refused(lab6_doc):
+    doc = _edit(lab6_doc)
+    doc["payload"]["background"]["chebyshev"]["num_coefficients"] = 4
+    with pytest.raises(RecipeError, match="num_coefficients is 4"):
+        read_recipe(doc)
 
 
 def test_refinement_cycles_is_dropped_with_a_reason(lab6):

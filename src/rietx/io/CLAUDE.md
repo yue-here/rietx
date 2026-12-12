@@ -301,7 +301,9 @@ it. Chapter: `docs/docs/reference/recipe.md`; measured convention table:
 - **Magnitude decides drop against refuse, not the refine flag.** A value at the
   model's identity is dropped with a diagnostic even when flagged; non-zero raises.
 - **Never adopt the other engine's project defaults or a quantity normalised in
-  its units**: Chebyshev coefficients and phase scale are re-seeded, saying so.
+  its units**: the phase scale is re-seeded, saying so. A quantity whose
+  basis is the same up to a change of domain is restated exactly instead
+  (Chebyshev coefficients, WP-2006 Ruling 21).
 - **A flag the model cannot honour is dropped at `warning`, naming what it
   costs**: a half `LG_eta` puts at its off state stays fixed, so the fit is one
   parameter short (`RECIPE_FLAG_DROPPED`).
