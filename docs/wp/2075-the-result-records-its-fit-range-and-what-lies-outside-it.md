@@ -123,6 +123,11 @@ chunk 2 is computed there.
 - [ ] Tests: the issue's C7 cut at 22° and C8 limit at the (420) centre; a fit with no limits
       prints equal ranges; SRM 1976a and 11-BM LaB6 660a with their acceptance limits.
 - [ ] Skill: the reference row for `fit_range` if an agent reads it to judge a cut; else none.
+- [ ] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
+      2θ scan, `tof_limits` on a time-of-flight bank (µs), `d_limits` on any pattern.
+      `two_theta_limits` on a bank is refused before any work, naming the other two. Scan
+      projects keep their stored field; a bank's stored state moves its µs window to the new
+      field. Tests for the refusal and both migrations.
 
 ## Acceptance
 
@@ -143,6 +148,16 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
 
+- **2026-12-12** — Yue's ruling on #2174, recorded on his word, docs only. The fit window
+  takes option (c), unit-named keywords: `two_theta_limits` on a 2θ scan, `tof_limits` on a
+  time-of-flight bank (µs), `d_limits` on any pattern. `two_theta_limits` on a bank is refused
+  before any work, and the refusal names the other two. Scan projects keep their stored field;
+  a bank's stored state moves its µs window to the new field. His reason: for an agent it is
+  the less nuanced shape. The keyword states its numbers' unit, a wrong keyword is refused at
+  the call with the fix named, and a stored window reads without looking up the pattern's
+  axis. Rejected: (a) keep `two_theta_limits` everywhere; (b) one axis-neutral `limits=` in the
+  pattern's unit. The build is the last task. Next: that task, beside `fit_range`, so the
+  stored window is migrated once.
 - **2026-10-31** — created from the issue triage (#1219). No open WP owns a fit-range record:
   WP-1033 (✅) made limits and exclusions selectable and owns `project.fitted_mask`; WP-1517 (⬜)
   measures steers and names this case without a home; WP-2005 takes only the

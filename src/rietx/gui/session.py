@@ -3867,7 +3867,8 @@ class GuiSession:
 
         res = self._need_result()
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "sigma"})
+            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
+            "sigma"})
         # How each diagnostic prints (WP-2037): whether in full, and the
         # purposes it is a warning under, from the one filter every renderer
         # calls, so the panel lays the rows out and never derives either

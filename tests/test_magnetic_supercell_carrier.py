@@ -497,3 +497,48 @@ def test_child_axis_reads_only_the_direction_of_a_fractional_row():
     assert child_axis((1, 0, 0), basis) == (1, 1, 0)
     assert child_axis((0, 0, 1), basis) == (0, 0, 1)
     assert child_axis((1, 1, 1), basis) == (0, 1, 2)
+
+
+# ------------------------------- the cells a fractional P's cosets now build
+#: Two explicit cells on a centred parent whose P is fractional and whose
+#: ℤ³ classes outnumber |det P|.  Before #1983 ``lattice_cosets`` listed
+#: |det P| of them and both builds were refused at the orbit partition, so the
+#: candidate route's ``C m c m`` cell above, which built before #1983 too,
+#: cannot reach them.
+FRACTIONAL_CELLS = [
+    pytest.param("C 1", "1/2a-1/2b,1/2a+1/2b,4c;0,0,0", (0.1234, 0.2718, 0.3141),
+                 id="C1 a/2-b/2,a/2+b/2,4c"),
+    pytest.param("I 1", "a,2b,1/2a+1/2b+1/2c;0,0,0", (0.1234, 0.2718, 0.3141),
+                 id="I1 a,2b,(a+b+c)/2"),
+]
+
+
+@pytest.mark.parametrize("group, transform, xyz", FRACTIONAL_CELLS)
+@pytest.mark.parametrize("block", list(CARRIED_BLOCKS))
+def test_a_fractional_cell_with_every_coset_keeps_the_parents_pattern(block, group,
+                                                                     transform, xyz):
+    """child/parent = 1 ± 1e-9 with each carried block, on the two cells #1983
+    newly builds (``nuclear_group='magnetic'``, the identity magnetic group).
+
+    ``none`` is the control.  On the tree before #1983 every row raises "the
+    orbit … has 1 members but only 2 of them are in the child position list",
+    so these are the cells only the full coset list builds.
+    """
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+
+    parent = Phase(
+        name="parent", space_group=group, cell=_cell(5.0, 5.5, 6.5, 90.0, 90.0, 90.0),
+        scale=P(value=1.7, min=0.0),
+        atoms=[Atom(label="Fe", species="Fe", x=P(value=xyz[0]), y=P(value=xyz[1]),
+                    z=P(value=xyz[2]), biso=P(value=0.4))],
+    ).model_copy(update=CARRIED_BLOCKS[block])
+    child = magnetic_supercell(parent, group=MagneticGroup.from_xyz(["x,y,z,+1"]),
+                               transform=transform, nuclear_group="magnetic",
+                               magnetic_species="Fe", ion="Fe3+").phase
+    y_parent = _pattern_with_moments_at_zero(parent)
+    y_child = _pattern_with_moments_at_zero(child)
+    live = y_parent > 1e-3 * y_parent.max()
+    assert live.sum() > 100
+    ratio = y_child[live] / y_parent[live]
+    assert np.allclose(ratio, 1.0, rtol=1e-9, atol=0.0), (
+        f"{block}: child/parent from {ratio.min():.6f} to {ratio.max():.6f}")
