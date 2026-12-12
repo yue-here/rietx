@@ -178,7 +178,7 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
 | `RefinementState.free_paths` | the dot-paths free at this node |
 | `RefinementState.free_declared` | whether `free_paths` is a declaration, an empty list included |
-| `RefinementState.two_theta_limits` | the fitted range in degrees 2θ, or `None` for the whole pattern |
+| `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | the paths held against every plan |
