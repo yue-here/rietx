@@ -10048,8 +10048,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
-                  "row the printed view left out (schemas/results.py _cap_one_code; "
-                  "tests/test_high_correlation_dedup.py)")),
+                  "row the printed view left out, and result.identifiability.correlation, "
+                  "the full matrix with top_correlations (schemas/results.py _cap_one_code; "
+                  "tests/test_high_correlation_dedup.py, tests/test_correlation_matrix.py)")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
