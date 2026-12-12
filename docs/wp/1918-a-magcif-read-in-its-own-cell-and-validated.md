@@ -1,9 +1,9 @@
 # WP-1918 — a magCIF the reader refuses today is read in its own cell, and one validator checks it on the way in and out
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — I-a: the supercell refusal names its case, #1833 folded in (PR open); FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; I-a onwards open, I-d waiting on PR #1108
+Milestone: unscheduled · Status: 🔄 2026-12-12 — I-a: the supercell refusal names its case, #1833 folded in, as PR #2101 (`71b4688d4`); FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; I-b onwards open, I-d waiting on I-b alone (PR #1108 merged 2026-11-10)
 Track: Coming from another code
 Depends on: 1419 soft (I-d reads through its `Phase.parent_cell`, PR #1108)
-Priority: P2 2026-10-08 — a refusal that fires on readable files: 615 of the 900 supercell refusals name a double count the file does not have
+Priority: P2 2026-12-12 — a refusal that fires on readable files; since I-a (PR #2101) it names its case, and the reads that would lift it (I-c, I-d) remain
 
 ## Goal
 
@@ -513,6 +513,8 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   the CIF writer.
 
 ## Handover log
+
+- **2026-12-12** — Mike's PR #2101 merged on 2026-12-12 as `71b4688d4`, and issue #1833 closed with it. I-a is on `main`: a magCIF refused for its cell now says which of six cases it is. The 2026-12-08 entry below records what landed and is left as written. One premise in this file was stale. PR #1108 merged on 2026-11-10, so `Phase.parent_cell` is on `main` and I-d now waits only on I-b. The Status line says so. The Priority line keeps its tier with a new reason, since its old one described the wording I-a replaced. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: I-b (the parent record, its own PR), then V-a; I-c and I-d once I-b is on `main`.
 
 - **2026-12-08** (I-a) — A magCIF the reader refuses for its cell now says which case it is,
   and no longer calls a decimal k incommensurate when the file states a supercell. A reader

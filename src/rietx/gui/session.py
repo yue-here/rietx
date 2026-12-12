@@ -3866,7 +3866,8 @@ class GuiSession:
 
         res = self._need_result()
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "sigma"})
+            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
+            "sigma"})
         _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it

@@ -98,7 +98,7 @@ open under the same track; neither tiers a gate.
   (feedback teaches, source outside rietx's runs): take both, in the report-text pass
   of this WP's tasks. The reporter's per-row "lobe on the opposite side" flag and a
   satellite width outside Rietveld are not part of it (#1065, #1089 hold those).
-  2026-11-30: the text half landed ahead of the WP, PR #1917 (both items; the WP's other tasks stay open).
+  2026-12-12: the text half landed ahead of the WP, PR #1917 (`89fbf7437`; both items; the WP's other tasks stay open).
 - **2026-11-17, from WP-2005 (part 2, PR #1638): two of this WP's rows hold a `refine.py`
   code's tier.** `DATA_SUPPORT_LOW` fires on `optimize.statistics.OBS_PER_PARAMETER_MIN` and
   `_PREFERRED`, which quote McCusker et al. (1999) § 9 verbatim and are unaudited here. WP-2005
@@ -239,6 +239,8 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+- **2026-12-12** — Mike's PR #1917 merged on 2026-12-12 as `89fbf7437`, and issue #1849 closed with it. It is the text half of the #1849 entry under Inherited, landed ahead of the WP. A flank shoulder now has a fifth listed cause: a class of lines drawn narrower than it is, with Rodríguez-Carvajal (1993) as the published case. That cause is in the help entry, the manual's report page and the skill's `abstention.md` row, tagged there as a hypothesis. The stiff-background action now names line tails broader than the drawn profile as a third thing a bent background hides. That text is in the `increase_background_flexibility` rationale, the comment above `BACKGROUND_INCREASE_CAP` and the skill's `diagnostics.md`. No code path, field, default or diagnostic changed. The PR wrote no handover entry, so this is the record. The Inherited line dated the landing 2026-11-30; it now carries the merge date and sha. No task is ticked and the Status stays ⬜, because the inventory has not started. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: task 1, the inventory, once WP-2003's demotions land (the Priority line's condition).
 
 - **2026-10-18** — created, from the milestone's opening session. 1341, 1339, 1335 and
   1133 are open under the report; none tiers a gate, and the fences above say what each
