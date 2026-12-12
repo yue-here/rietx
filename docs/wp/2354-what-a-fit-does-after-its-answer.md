@@ -221,7 +221,7 @@ fixture where the intervals run unasked, they now take two thirds of the time
 they took. Whether they run by default at all is C1b, still Mike's to decide
 on #1075.
 
-*Done.* `Refinement._trial(statistics_only=True)` marks a trial whose
+*Done.* PR #2201. `Refinement._trial(statistics_only=True)` marks a trial whose
 `run_stage` computes the statistics and the parameter rows, writes the rows'
 esds onto the models as a whole run does, and returns a private
 `_ProfileRefit` (status, statistics, stage record, node id). It builds no
