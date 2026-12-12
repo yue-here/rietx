@@ -1589,6 +1589,25 @@ class StageReport(Base):
 #: to divide it back out.
 MOMENT_SUPPORT_SIGMA = 3.0
 
+#: The rise of the data χ², in units of the fit's own χ²_red·f², above which a
+#: mixed-occupancy position's moment is supported (issue #1692, the #1725
+#: review's card 3, ruled 2026-12-10): holding the position's moment at zero and
+#: refitting everything else must raise χ² by more than this
+#: (:func:`rietx.report.magnetic.position_supported`).  ``MOMENT_SUPPORT_SIGMA``
+#: squared, the likelihood-ratio statistic at the 3σ the esd ratio stands for.
+#: **Not an exact 3σ point**: on the boundary |M| = 0 the null is a χ̄²
+#: mixture (Self & Liang, 1987, J. Am. Statist. Assoc. 82, 605, Cases 4-5),
+#: whose weights depend on the position's moment DOFs and on what else the
+#: fit frees.  Calibrated on synthetic development data only: two co-sited
+#: atoms on one position (Fe³⁺/Cr³⁺ on a P 1 cell, and four MAGNDATA k = 0
+#: structures read by rietx), truth 0 above 9 on 0 of 1 585 and 1 of 600
+#: fits (2026-12-09, a measurement outside rietx); not yet measured on a
+#: position whose moment interferes
+#: with other moments held non-collinear.  Self & Liang's § 4 reads such a
+#: null by its largest component (χ²ₙ, n the position's DOFs), a dissent named
+#: here.
+COSITED_SUPPORT_DELTA_CHI2 = MOMENT_SUPPORT_SIGMA ** 2
+
 #: |rho| above which two magnetic sites' modulus DOFs (``moment.dof0``) are
 #: read as a powder-degenerate pair (Q4/Q5 follow-up to WP-1327) rather than
 #: two independently measured moduli.  0.95 is Prince's "worthwhile"
@@ -1685,10 +1704,39 @@ class MomentEvidence(Base):
     #: for an ordinary row.
     paired_magnitude: float | None = None
     paired_magnitude_esd: float | None = None
+    #: paths of the other ``MomentEvidence`` rows whose atoms share this
+    #: atom's position (a mixed-occupancy site, frozen at compile:
+    #: ``MagneticSites.cosited``) -- empty for an atom alone on its position.
+    #: Each modulus of such a group is not separately determined: the powder
+    #: measures the moment per position (issue #1692).  A co-sited row is
+    #: never also a :attr:`paired_with` row, the quadrature sum being the
+    #: wrong invariant for atoms on one position.
+    cosited_with: list[str] = Field(default_factory=list)
+    #: the moment per position the powder measures where :attr:`cosited_with`
+    #: is non-empty, |Σ occ_j·m_j| over the group, the form factors taken at
+    #: Q → 0 (unequal ones leave a weak Q-dependence the combination does not
+    #: carry), with its esd propagated through the fit's own covariance of
+    #: every modulus, angle and occupancy in the group.  The esd is ``None``
+    #: where that covariance was not in hand, or a modulus of the group has
+    #: none; the magnitude is ``None`` for an atom alone on its position.
+    cosited_magnitude: float | None = None
+    cosited_magnitude_esd: float | None = None
+    #: the statistic a co-sited row's :attr:`supported` is read on: how far the
+    #: data χ² rises when the position's moment is held at zero and everything
+    #: else the fit freed is refitted (from a fresh copy of the fitted model,
+    #: two starts), in units of the fit's χ²_red·f², measured from the fit's
+    #: own χ².  Negative where that refit found a lower χ² than the fit.
+    #: ``None`` for an atom alone on its position, and where the refit was not
+    #: run (a reopened result, a fit the package runs for itself, a group the
+    #: refit cannot pin, which :attr:`note` names).
+    cosited_delta_chi2_zero: float | None = None
     #: the null test: ``True`` or ``False`` where the modulus carries an esd
     #: to test against, ``None`` where it does not (stated and held, or left
     #: out of the covariance as unmeasured) — "not tested", which a defaulted
-    #: ``True`` used to read as an answer
+    #: ``True`` used to read as an answer.  On a co-sited row
+    #: (:attr:`cosited_with`) it is the **position's** verdict, the same test
+    #: on :attr:`cosited_magnitude` and its esd (``None`` without one), never
+    #: this atom's own modulus's (issue #1692)
     supported: bool | None = None
     note: str = ""
 

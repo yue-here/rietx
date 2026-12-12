@@ -2070,7 +2070,15 @@ ROWS: tuple[Row, ...] = (
                   "nothing in result.diagnostics (WP-2060). Projects the FitReport's own "
                   "MomentEvidence.supported verdict through report.magnetic.moment_supported, "
                   "so its cut is MOMENT_SUPPORT_SIGMA's and MOMENT_FLOOR_MU_B's rows, not "
-                  "its own")),
+                  "its own. On a mixed-occupancy position the verdict is the moment per "
+                  "position |sum occ*m|, never each modulus (physics: only that linear sum "
+                  "scatters from one position, the module's F_m split by position; ruled by "
+                  "Mike on #1692, 2026-11-18), read through report.magnetic."
+                  "position_supported: the rise of chi2 when that moment is held at zero, "
+                  "past COSITED_SUPPORT_DELTA_CHI2 (its own row). That reading is kind 2, "
+                  "not 1: the covariance school (ITC C 8.4, p. 703) would keep the esd "
+                  "ratio, and Self & Liang's section 4 a chi-squared cut on the position's "
+                  "DOFs (the review of #1725, ruled 2026-12-10)")),
     Row("NEUTRON_RESONANT_ABSORBER", "code"),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
@@ -7604,6 +7612,23 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE", "constant", value=0.25),
     Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2", "constant", value=0.3),
+    Row("rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2", "constant", tier=3, value=9.0,
+        evidence=("source: MOMENT_SUPPORT_SIGMA squared, the likelihood-ratio statistic at "
+                  "the 3 sigma the esd ratio stands for (Hamilton 1965, Acta Cryst. 18, 502). "
+                  "Not an exact 3 sigma point: on |M| = 0 the null is a chi-bar-squared "
+                  "mixture (Self & Liang 1987, J. Am. Statist. Assoc. 82, 605, Cases 4-5). "
+                  "Domain: synthetic development data only, two co-sited atoms on one position "
+                  "(Fe3+/Cr3+ on P 1, and four MAGNDATA k = 0 entries read by rietx, 0.508, "
+                  "0.884, 0.293, 0.272); truth 0 above 9 on 0 of 1585 and 1 of 600 fits "
+                  "(2026-12-09, a synthetic study outside rietx); beside held non-collinear "
+                  "moments 3 of 400. Not applied to a single site, where the esd ratio read "
+                  "truth 0 as supported on 21 of 2000 fits (2026-12-10): a follow-up"),
+        grounds=("Ours: the cut issue #1692's co-sited support verdict is read at "
+                 "(report.magnetic.position_supported). Dissent named: Self & Liang's "
+                 "section 4 reads a mixed null by its largest component, chi-squared with "
+                 "the position's DOFs. Ruled 2026-12-10 (card 3 of the review of #1725), "
+                 "on the measurements above."),
+        approved="2026-12-10", approved_by="maintainer"),
     Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
     Row("rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY", "constant", value=0.25),

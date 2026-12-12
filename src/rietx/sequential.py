@@ -1080,6 +1080,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                 for cp in model.phases):
         return []
     from .report.magnetic import analyse_moments
+    from .strategy.cosited_support import live_position_nulls
     from .strategy.magnetic import _live_covariance
 
     table = ParameterTable(ref.structure, ref.instrument)
@@ -1099,7 +1100,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
         turned=(result.stages[-1].moment_turned if result.stages else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
-        covariance=_live_covariance(ref, result))
+        covariance=_live_covariance(ref, result),
+        nulls=live_position_nulls(ref, result))
 
 
 def _floor_unsupported_moments(structure: Structure,

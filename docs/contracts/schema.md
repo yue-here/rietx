@@ -1061,6 +1061,19 @@ new-name value wins, as in every renamed field's migration.  ``PawleyValidation.
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
 
+Also in 0.63 (#1692): ``MomentEvidence.cosited_with``,
+``MomentEvidence.cosited_magnitude`` and ``MomentEvidence.cosited_magnitude_esd``,
+the moment per position of a mixed-occupancy magnetic site and its esd.
+``MomentEvidence`` rides in ``FitReport`` and in ``SeriesEntry.magnetic``, so
+both carry the fields.  Additive and defaulted (empty, or ``None``), the 0.25 → 0.26
+rule; an older build refuses a record carrying the keys.
+``MomentEvidence.cosited_delta_chi2_zero`` (the build on #1725, ruled
+2026-12-10) joins them: the rise of the data χ² when the position's moment is
+held at zero, which a co-sited ``supported`` is read on.  Same rule.  On a
+co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
+profile interval on |Σ occ·m| (its ``value``), a widening of that field's
+meaning for the maintainer to rule.
+
 Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
 condition on the coordinate columns, stored as written and re-evaluated at
 every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;

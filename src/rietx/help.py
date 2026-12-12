@@ -4041,7 +4041,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "a limit, `Refinement.profile_interval` gives the size's likelihood "
             "interval, which stays at or above zero where the data cannot see the "
             "moment's sign. The FitReport's "
-            "moment rows give the same verdict as `supported`."
+            "moment rows give the same verdict as `supported`. On a position two "
+            "magnetic atoms share, the size is their moment per position, and the "
+            "test is whether holding it at zero and refitting the rest raises chi2 by "
+            "more than 9 times chi2_red times the esd factor squared; the row carries "
+            "that rise as `cosited_delta_chi2_zero`."
         ),
     ),
     "MOMENT_PAIR_DEGENERATE": HelpEntry(
