@@ -1965,6 +1965,9 @@ def test_a_pawley_joint_fit_shares_a_parametric_cell():
     # every pattern solved its own block, esds and all
     blocks = [m.pawley for m in ref._models]
     assert all(b is not None and b.n > 0 and b.stderr is not None for b in blocks)
+    # and each overlapped group's summed intensity its esd (#1852)
+    assert all(b.group_sum_stderr is not None
+               and len(b.group_sum_stderr) == len(b.overlap_groups()) for b in blocks)
     assert ref.outcome_.n_aux == sum(b.n for b in blocks)
     assert result.statistics.n_free_parameters == (
         len(ref.mtable.free_paths) + ref.outcome_.n_aux)

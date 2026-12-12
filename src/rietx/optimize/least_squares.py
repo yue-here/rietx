@@ -710,6 +710,49 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
 _SHARE_EIGEN = True
 
 
+def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
+                      corr_full: np.ndarray, subspace: DiscardedSubspace | None
+                      ) -> list[float | None]:
+    """The esd of each overlapped group's summed intensity (#1852).
+
+    ``PAWLEY_OVERLAP_UNRESOLVED`` names a group's sum as the datum, and its
+    members are anticorrelated, so √Σσᵢ² overstates the sum's esd: 24× on
+    #1852's (0 1 2)/(1 0 2) pair, where ρ = −0.998.  The sum is gᵀCg with g
+    the group's indicator, read off the covariance the solve formed before
+    the intensity block of it is dropped.  On an exact overlap the split is a
+    discarded direction and each member's esd is ``inf``, yet the sum is
+    estimable and the pseudo-inverse gives its variance (Searle 1971,
+    *Linear Models*, p. 169), so the members' own pseudo-inverse esds
+    (:attr:`~.statistics.DiscardedSubspace.stderr`) build C and
+    :func:`~.statistics.estimable` asks whether the data determine the sum.
+    ``None`` where they do not, where a member column has no gradient, or
+    where gᵀCg is not positive, which rounding can leave on a pair at ρ ≈ −1
+    with no direction discarded: an esd is marked absent, never clamped.
+    ``cols`` maps the block's columns to the solve's, in
+    :meth:`~rietx.model.forward.PawleyBlock.overlap_groups` order.
+    """
+    from .statistics import estimable
+
+    sd = np.asarray(subspace.stderr if subspace is not None else stderr_full,
+                    dtype=np.float64)
+    out: list[float | None] = []
+    for members, _own in pb.overlap_groups():
+        idx = np.asarray(cols)[members]
+        s = sd[idx]
+        if not np.all(np.isfinite(s)):
+            out.append(None)
+            continue
+        cov = s[:, None] * np.asarray(corr_full)[np.ix_(idx, idx)] * s[None, :]
+        g = np.ones((1, len(idx)))
+        if subspace is not None and not estimable(
+                g, cov, np.asarray(subspace.lost)[idx])[0]:
+            out.append(None)
+            continue
+        var = float(cov.sum())
+        out.append(float(np.sqrt(var)) if var > 0.0 else None)
+    return out
+
+
 def _guarded_covariance(jac, fun, n_free: int, n_data: int
                         ) -> tuple[np.ndarray | None, np.ndarray | None,
                                    float | None, str | None,
@@ -4619,11 +4662,14 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                     kept[absent] = np.inf
                     subspace = DiscardedSubspace(subspace.lost, kept)
     if stderr_full is not None:
+        if model.pawley is not None:
+            model.pawley.stderr = stderr_full[n_table:]
+            model.pawley.group_sum_stderr = _group_sum_stderr(
+                model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
+                corr_full, subspace)
         stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
         if subspace is not None:
             subspace = subspace.take(slice(0, n_table))
-        if model.pawley is not None:
-            model.pawley.stderr = stderr_full[n_table:]
     esd_curve = None
     if background_esd and model.pawley is not None and stderr_full is not None:
         esd_curve = _data_background_esd(
@@ -4963,7 +5009,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                           n_degenerate_cell_probes=cell_guard.n_degenerate,
                           jacobian_layout=layout)
 
-    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None) -> None:
+    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None,
+                        corr_full: np.ndarray | None = None,
+                        subspace: DiscardedSubspace | None = None) -> None:
         # each pattern's block into its model's per-phase buffers, as the
         # single fit pins its own
         for m, a in zip(models, aux, strict=True):
@@ -4971,6 +5019,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                 m.set_pawley_intensities(x[a])
                 if stderr_full is not None:
                     m.pawley.stderr = stderr_full[a]
+                    m.pawley.group_sum_stderr = _group_sum_stderr(
+                        m.pawley, np.arange(len(x))[a], stderr_full, corr_full,
+                        subspace)
 
     def stopped(kind: str, columns=()) -> LSQOutcome:
         # the evaluations wrote trial intensities; the outcome is the start
@@ -5009,7 +5060,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
-    stderr_full = discards = subspace = None
+    stderr_full = discards = subspace = corr_full = subspace_full = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -5026,6 +5077,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         (stderr_full, corr, esd_inflation, covariance_error, discards,
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
                                          res.fun, len(res.x), n_data=n_data_total)
+        corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
             if subspace is not None:
@@ -5033,7 +5085,10 @@ def run_multi_least_squares(models: list[CompiledModel],
     if pawley:
         # the last evaluation need not sit at the solution (the single fit's
         # reason), so the answer's intensities are written back here
-        set_intensities(res.x, stderr_full)
+        if stderr_full is None:
+            set_intensities(res.x)
+        else:
+            set_intensities(res.x, stderr_full, corr_full, subspace_full)
     jac_table = (res.jac if not n_aux else _table_part(
         res.jac, n_table, [len(mtable.col_map(h)) for h in range(len(mtable.tables))]))
     if isinstance(jac_table, BlockJacobian):

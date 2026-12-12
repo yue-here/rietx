@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -261,6 +261,8 @@ above, which come from lab and synchrotron single-phase patterns
   any verdict") leans to (a): the verdict is the group's, so its statistic rides
   with it. That is an API shape the session working this settles under Rules 4
   and 5. A bug task beside the two absolute floors below.
+  *(2026-12-12, 14th session: fixed in PR #2200. The message quotes the
+  sum with its esd, option (a) without a new type; § Handover log.)*
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
   - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
@@ -795,6 +797,10 @@ ruling.
       *(2026-12-10, 13th session: all three moved; the loaded-profile case goes to
       `lab_sample_refine`, as the blind check found.)*
 
+- [x] #1852: the sum `PAWLEY_OVERLAP_UNRESOLVED` names as the datum carries its esd
+      (§ Inherited 2026-11-28). *(2026-12-12, 14th session: gᵀCg through the solve's
+      covariance, quoted in the message; PR #2200.)*
+
 ## Acceptance
 
 Decided per site. For each site moved: its own tests and the fast suite
@@ -815,6 +821,78 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-12 (14th session) — #1852: an overlap group's summed intensity carries its esd
+
+When a Pawley fit cannot split overlapping reflections, the diagnostic tells the caller to use
+the group's summed intensity as the datum. Until now nothing the fit returned gave that sum's
+esd. The members' intensities are strongly negatively correlated, so the only esd a caller
+could build, the members' esds added in quadrature, overstated it 2.2× to 34× (median 5.8×)
+over 26 overlapped pairs of the reporter's kind of pattern. The message now quotes the sum
+with its esd, taken through the covariance the solve already formed, for example "Their summed
+intensity, 834.1 ± 4.5, is determined". On an exact overlap, where each member has no esd at
+all, the quoted esd matches the esd of the same sum refined as one merged intensity to 5e-4.
+No new public field or type was added; the number reaches a reader only as message text.
+
+*Done.* `4553e50e6`: the reproduction, red on that commit. `edc840fb1`: the solve keeps each
+reported group's gᵀCg (`least_squares._group_sum_stderr`, the single and the joint path) on the
+internal `PawleyBlock.group_sum_stderr`, with `statistics.estimable` (WP-2230) deciding whether
+the data determine the sum; the own/cross group merge moves from the diagnostic to
+`PawleyBlock.overlap_groups()`, the one order both readers share. `49ae99f31`: review fixes (a
+non-positive gᵀCg is absent, never clamped to 0; the value printed to its esd's last digit,
+`refine._value_pm_esd`, since `.4g` rounds a strong group's value past its own esd). Then the
+help entry's two sentences and the blind reader check's wording.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). The reporter's case re-run on `eb3fca424`
+(`P m m m`, a = 5.000, b = 5.003, c = 3.9 Å, CW neutrons at 1.54 Å, peak 2·10⁴ counts, seed
+1852, 10-90° in the test): 14 groups flagged, (0 1 2)/(1 0 2) at I = 749.2 and 84.9, member
+esds 80.6 and 80.5, ρ = −0.998, sum's esd 4.53, quadrature 113.9 (25×). The reporter's own run
+had ρ = −0.919, 2.98 against 10.29. Every one of the 26 groups had an estimable sum. Exact
+overlap (Cu-LaB6 (2 2 1)/(3 0 0) left unmerged): 1.9334 against the merged column's 1.9325. A
+two-pattern joint fit of the same data gives 4.532 per pattern. Fast suite through `serial.py` on the branch merged with `origin/main` (`6fc170c6e`): 17839 passed, 536 skipped, 31 xfailed. Four tests added, all in `tests/test_pawley.py`, none skipped, 0.44 s together in that run's junit. Main moved under the branch, so the count is the merged tree's; the branch alone, with three of the four tests, ran 17837 passed, 536 skipped, 31 xfailed. No full suite: no fitted value moves.
+
+*Settled by Claude* (blind `decision-check`, given the evidence and options without the pick;
+its picks matched the author's on both calls).
+1. Where the sum's esd travels: in the message, with the esd computed on the internal block.
+   Grounds: Rule 4 ("the statistic travels with any verdict"), the 2026-11-22 delegation of
+   diagnostic text, and the runner brief's "no new public type". Checker: clear call.
+   `Diagnostic.value` stays unset, because it is the thresholded headline (the worst relative
+   esd), not the sum's esd. Alternatives: a typed overlap-group row on the result, the
+   intensity correlation block as a result field, a `sum_esd(indices)` helper, or the groups
+   stored beside `ReflectionState.merged_groups` (a stored-format change). None was built.
+2. A sum the data do not determine: the message says the data do not determine it either,
+   and the suggestion is "Use neither the individual values nor their sum as a datum."
+   Grounds: the confident-wrong-singleton invariant. Checker: clear call. Alternative: keep
+   "Use the group's summed intensity" for that group. No fit has reached this branch yet; a
+   hand-built block tests its text.
+
+*Code review* (`/code-review high`, without `--fix`, since the suite was running in this tree).
+Eight findings. Applied: the clamp, the "either" wording, the help entry's condition, the value
+rounding, and the test's choice of covariance solve. Declined: (a) carrying the sum's esd on the
+result or the history record, which is alternative 1 above and a decision for Yue; (b) the
+skill row, which the review misread (its column lists what not to do, and "use an individual
+intensity" belongs there); (c) a stale `PawleyBlock.stderr` after a later solve whose
+covariance fails, which is older than this change and shared by both fields.
+
+*Reader check* (fresh Sonnet agent, the diff without the author's reading). Every changed text
+belongs. Adopted: the no-esd branch's wording, and the help's first new sentence folded into
+"Take the sum's esd from the message". Declined: raising the no-esd branch to warning, since a
+level is the code's and the branch is unreached.
+
+*Not generalised.* `reflection_table()` rows and the history record still carry only each
+member's esd for an unmerged overlap group, so a caller reading those instead of the message
+meets the old problem; closing it needs a new field (alternative 1). The worst member's relative
+esd prints as large as 41153619478604 % when a member's intensity sits near zero (seen on the
+reporter's pattern); a readability defect in the same sentence, left as found.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and no
+threshold or heuristic was added (`estimable` is WP-2230's existing test).
+
+*Next.* Nothing owed by this session. If a caller needs the sum's esd from a stored fit or the
+reflection table, the structured shape (alternative 1) goes to Yue with this entry's numbers.
+The rest of WP-2062 is unchanged: the pseudo-symmetric cell field waits on Yue.
+
+PR: #2200.
 
 ### 2026-12-10 (13th session) — site C's last three texts send a known structure's first fit to Pawley
 
