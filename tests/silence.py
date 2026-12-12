@@ -1633,19 +1633,6 @@ def _recipe_hump(sigma_centideg: float | None) -> list:
     return list(read_recipe(doc).diagnostics)
 
 
-def _recipe_algorithm(name: str | None) -> list:
-    """The LaB6 recipe's diagnostics with ``refinement_algorithm`` set to
-    ``name`` (the committed file writes null)."""
-    import json
-
-    from rietx.io.recipe import read_recipe
-
-    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["payload"]["refinement_controls"]["refinement_algorithm"] = name
-    return list(read_recipe(doc).diagnostics)
-
-
 def _hump_silent() -> list:
     """The same peak at σ = 100 centideg, a 2.35° FWHM inside the range, and the
     DRX_33 recipe, which declares no peak."""
@@ -1793,9 +1780,6 @@ SILENCE: dict[str, Pair] = {
     "PATTERN_ROWS_DROPPED": Pair(
         _rows_dropped_fires, _rows_dropped_silent,
         "tests/test_readers_robust.py::test_a_numeric_header_row_is_dropped_and_reported_by_line"),
-    "RECIPE_SOLVER_DROPPED": Pair(
-        functools.partial(_recipe_algorithm, "LM"), functools.partial(_recipe_algorithm, None),
-        "tests/test_recipe.py::test_a_named_refinement_algorithm_is_dropped_at_warning"),
     "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
         functools.partial(_recipe_hump, None), _hump_silent,
         "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),

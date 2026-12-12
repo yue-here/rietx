@@ -2708,17 +2708,18 @@ ROWS: tuple[Row, ...] = (
                   "at its own defaults; give the block a start where the two engines "
                   "are being compared")),
     Row("RECIPE_FIELD_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the four sites in recipe.py, all at info: Polariz. on PNC (GSAS-II '
+        evidence=('read the five sites in recipe.py, all at info: Polariz. on PNC (GSAS-II '
                   'applies it to X-ray types only), Z = 0 fixed (no constant Lorentzian to state), '
                   "a background-peak gamma under one 2-theta step of the recipe's own pattern (a "
-                  'width the data cannot hold), and refinement_cycles (a Stage\'s max_iter is a '
-                  'runaway guard). Each drops a field with no counterpart or no effect and names '
+                  'width the data cannot hold), refinement_cycles (a Stage\'s max_iter is a '
+                  'runaway guard) and refinement_algorithm (every GSAS-II algorithm minimises the '
+                  'same weighted chi2, so a converged answer does not depend on it; at warning '
+                  'until WP-2006). Each drops a field with no counterpart or no effect and names '
                   'it; a non-zero live value is refused, never dropped '
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
-                  '::test_refinement_cycles_is_dropped_with_a_reason). The fifth site, '
-                  'refinement_algorithm at warning, is RECIPE_SOLVER_DROPPED since WP-2006 '
-                  'Ruling 10 (one code per level)'),
+                  '::test_refinement_cycles_is_dropped_with_a_reason, '
+                  '::test_a_named_refinement_algorithm_is_dropped_at_info)'),
         grounds=('Each is a field the model cannot hold or an identity, reported by the '
                  'reader-repair rule.'),
         response='info',
@@ -2801,18 +2802,6 @@ ROWS: tuple[Row, ...] = (
                   'KNOWN_SCHEMA_VERSIONS, the versions the reader was checked against; nothing '
                   'is changed'),
         grounds='A membership test on a list of versions the reader was checked on.'),
-    Row("RECIPE_SOLVER_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the site in recipe.py _read_plan: fires exactly when '
-                  'refinement_controls.refinement_algorithm is set (both committed recipes '
-                  'write null), split from RECIPE_FIELD_DROPPED by WP-2006 Ruling 10 because '
-                  'it alone is a warning '
-                  '(tests/test_recipe.py::test_a_named_refinement_algorithm_is_dropped_at_warning)'),
-        grounds=('The package has its own solvers and no GSAS-II algorithm to map onto; the '
-                 'drop is forced and reported.'),
-        response='warning',
-        responds=("read a difference from the reference engine in whether or where the fit "
-                  'converged as the two solvers\', not the data\'s'),
-        scope=("all",)),
     Row("RECIPE_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:403: channels with weight <= 0 become excluded '
                   'regions (their run edges), with sigma set to 1 only as a placeholder under '
@@ -9997,9 +9986,6 @@ ROWS: tuple[Row, ...] = (
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
-    Row("RECIPE_SOLVER_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read recipe.py _read_plan: \'Set solver="trf" for scipy\'s Trust Region '
-                  "Reflective'; names the one argument that selects the other solver")),
     Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", value=1),
     Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", value=1),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,

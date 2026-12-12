@@ -608,16 +608,19 @@ def test_refinement_cycles_is_dropped_with_a_reason(lab6):
     assert len(dropped) == 1
 
 
-def test_a_named_refinement_algorithm_is_dropped_at_warning(lab6, lab6_doc):
-    """One code per level (WP-2006 Ruling 10): the solver warning is its own
-    code, and the info drops keep RECIPE_FIELD_DROPPED."""
-    assert "RECIPE_SOLVER_DROPPED" not in _codes(lab6)   # the fixture writes null
+def test_a_named_refinement_algorithm_is_dropped_at_info(lab6, lab6_doc):
+    """Every GSAS-II algorithm minimises the same weighted chi2, so a converged
+    answer does not depend on it, and the drop is one more info line under
+    RECIPE_FIELD_DROPPED (WP-2006 Ruling 10, as re-settled)."""
+    def named(found):
+        return [d for d in found if "refinement_algorithm" in d.message]
+
+    assert named(lab6.diagnostics) == []                  # the fixture writes null
     doc = _edit(lab6_doc)
     doc["payload"]["refinement_controls"]["refinement_algorithm"] = "LM"
-    found = read_recipe(doc).diagnostics
-    solver = [d for d in found if d.code == "RECIPE_SOLVER_DROPPED"]
-    assert [d.level for d in solver] == ["warning"]
-    assert {d.level for d in found if d.code == "RECIPE_FIELD_DROPPED"} == {"info"}
+    (solver,) = named(read_recipe(doc).diagnostics)
+    assert (solver.code, solver.level, solver.suggestion) == (
+        "RECIPE_FIELD_DROPPED", "info", None)
 
 
 def test_an_unknown_schema_version_warns_rather_than_refusing(lab6_doc):

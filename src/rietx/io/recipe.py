@@ -1447,14 +1447,12 @@ def _read_plan(payload: dict, structure: Structure, instrument: Instrument,
     algorithm = controls.get("refinement_algorithm")
     if algorithm:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_SOLVER_DROPPED",
+            level="info", code="RECIPE_FIELD_DROPPED",
             message=(
                 f"refinement_controls.refinement_algorithm = {algorithm!r} "
                 f"was not read, and this fit runs the package's own solver "
                 f"(bounded Levenberg-Marquardt by default)."),
-            where=["payload.refinement_controls.refinement_algorithm"],
-            suggestion=("Set solver=\"trf\" for scipy's Trust Region "
-                        "Reflective.")))
+            where=["payload.refinement_controls.refinement_algorithm"]))
 
     flagged = _flagged_paths(structure, instrument)
     if not flagged:

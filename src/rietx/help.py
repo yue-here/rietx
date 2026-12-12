@@ -4869,16 +4869,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Check the values that matter against the program that wrote the recipe."
         ),
     ),
-    "RECIPE_SOLVER_DROPPED": HelpEntry(
-        title="The recipe's solver was not used",
-        description=(
-            "The recipe names a refinement algorithm, and this package runs its own "
-            "solver instead: bounded Levenberg-Marquardt by default, or Trust Region "
-            "Reflective with solver=\"trf\". The iteration count and the point where "
-            "the fit stops can differ from the reference engine's, so compare those "
-            "with that difference in mind."
-        ),
-    ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(
         title="Zero-weight channels became excluded regions",
         description=(
