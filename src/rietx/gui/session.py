@@ -3338,8 +3338,9 @@ class GuiSession:
         ``"range"`` where fewer than the 10 channels ``compile_model`` requires
         are left once the project's 2θ range, excluded regions and the σ rule
         apply, ``"counts"`` where every channel left reads zero.  Either fit
-        fails on every rung, the second with a bare division by zero, and the
-        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        fails on every rung, and the run reports it only after it ends
+        (measured 2026-12-03, WP-2243 Q7).  The second is refused before any
+        solve by :func:`rietx.schemas.pattern.require_counts` (WP-2334).
         No threshold of its own: which channels a run fits is
         :func:`rietx.project.fitted_mask`'s answer, asked of the member with
         the project's regions added as ``series.read_members`` adds them, and
