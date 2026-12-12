@@ -6292,6 +6292,7 @@ class Refinement:
                                     backend=self._backend, solver=self._solver,
                                     cancel=cancel,
                                     phase_support_sigma=phase_support_sigma,
+                                    background_esd=stage_index == n_stages,
                                     **stage_ftol)
         # the table commits a moment in its principal chart (#604), and the
         # outcome is restated in that chart so every later reader of its
@@ -6540,7 +6541,8 @@ class Refinement:
                 model, table, max_iter=stage.max_iter, events=events,
                 stage=stage.name, backend=self._backend,
                 solver=self._solver, cancel=cancel,
-                phase_support_sigma=phase_support_sigma, **stage_ftol)
+                phase_support_sigma=phase_support_sigma,
+                background_esd=stage_index == n_stages, **stage_ftol)
             if second.non_finite is not None:
                 # The second solve starts from the first one's answer with
                 # what the reset and the collapse put back, and it is that

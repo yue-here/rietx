@@ -4468,6 +4468,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                      background_esd: bool = True,
                       shift_tol: float | None = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
@@ -4479,7 +4480,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
-    has no such test."""
+    has no such test.  ``background_esd`` asks for
+    :attr:`LSQOutcome.background_esd` on a Pawley solve; ``refine`` asks
+    only on a plan's last stage, whose solve a result is built from, since
+    the data rows need an eigensolve of their own (WP-2368)."""
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
@@ -4620,9 +4624,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             subspace = subspace.take(slice(0, n_table))
         if model.pawley is not None:
             model.pawley.stderr = stderr_full[n_table:]
-    background_esd = None
-    if model.pawley is not None and stderr_full is not None:
-        background_esd = _data_background_esd(
+    esd_curve = None
+    if background_esd and model.pawley is not None and stderr_full is not None:
+        esd_curve = _data_background_esd(
             model, table, res.x, _without_columns(res.jac, stationary), res.fun)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
@@ -4652,7 +4656,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
                       face_esd_ratios=face_ratios,
-                      background_esd=background_esd)
+                      background_esd=esd_curve)
 
 
 def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:

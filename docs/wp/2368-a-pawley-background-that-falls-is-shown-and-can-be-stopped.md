@@ -236,6 +236,53 @@ Pawley, end of the pattern, % of rietx's Rietveld background of the same pattern
   version should reuse the factorisation the solver already holds rather than a second SVD.
   On the real patterns above it took 4 to 156 ms.
 
+### Task 2, built 2026-12-12
+
+Part A shipped as `RefinementResult.y_background_esd` (name provisional, decision 2): the esd
+of `y_background` at each fitted channel, in counts, `None` per channel where a direction the
+data do not fix reaches it, and `None` whole outside Pawley. `optimize/background_band.py`
+holds the one function; the GUI band calls it with every row kept and draws what it drew
+(its 23 tests unchanged), and `run_least_squares` calls it with the data rows alone on every
+Pawley solve, from the Jacobian the covariance was built from. Manual: equation
+`est-background` (`theory/esds.md`) and `reference/derived.md` § The background of a Pawley
+fit, with the two blind spots.
+
+**It follows the package's esd convention, not the probe's** (settled, see the handover
+entry). The field carries χ²_red and the Bérar-Lelann factor f, as every reported esd and the
+GUI band do; the probe used unit χ². Marginalising the cell and widths, which the probe held,
+moves nothing: 0.17 % against 0.17 % on NAC, 3.55 against 3.39 on Ba₂FeSbSe₅. The two factors
+move a lot on real data and nothing on simulated: f = 8.9 and √χ²_red = 2.85 on NAC, f = 1.07
+and 1.09 on "crowded" (`field_check.py`, macOS arm64, `[dev]`).
+
+Over the last tenth of the range, % of the observed intensity (`field_check.py`):
+
+| Fits | Chebyshev | P-spline |
+|---|---|---|
+| 75 crowded (5 cases × 5 seeds), background 11 to 1160 % low | 11.3 to 11 700 | 163 to 8 250 |
+| 15 few peaks (LaB₆) | 0.6 to 2.0 | 1.1 to 1.4 |
+| seven standards (recipe background) | 1.4 to 4.9 | 3.3 to 17.2 |
+| PbSO₄ X-ray (16-17 % low), PbSO₄ neutron, Ba₂FeSbSe₅ | 4.5 to 18.7 | 18.3 to 64.9 |
+
+Part A's acceptance holds: every crowded fit reads above every standard with the same kind of
+background. No real crowded pattern exists to test its second half. No channel came back
+undetermined in any of the 114 fits.
+
+**Cost.** One solve pays an eigensolve of its own, since the off-data ridge puts rows below
+the data and the data-only matrix differs from the covariance's. On Nb₁₈W₁₆O₉₃ over 5800
+points (`field_cost.py`, one LM step): 0.10 s at 585 intensity columns against 0.08 s for the
+covariance; 0.71 s against 0.92 s at 1532; 6.0 s against 6.2 s at 2895 (that run overlapped a
+test run, so its fit time is not quotable). Computed on every stage it cost 1.1 to 8.9 % of a
+standard's Pawley fit, 0.70 s of 7.9 s on the LaB₆ capillary (116 001 points). So `refine`
+asks for it on the plan's last stage alone, the solve a result is built from: 0.1 to 1.1 % on
+the seven standards, 4.4 % on "crowded" with 13 Chebyshev terms (one run each, macOS arm64).
+
+**Coverage** (`field_coverage.py`, 40 seeds of "few peaks"): the field over the scatter of the
+fitted background, per channel, 5th / median / 95th percentile: 1.06 / 1.27 / 1.59 with four
+Chebyshev terms (no intensity on its bound), 0.90 / 1.09 / 1.36 with thirteen (18 intensities
+on the bound over the 40 fits). The probe's unit-χ² version read 0.96 to 1.09 in the median.
+The field carries χ²_red and f, which the probe left out; that they explain the 1.27 is not
+measured.
+
 ### Inherited
 
 ## Decisions for the maintainer
@@ -275,16 +322,21 @@ Each comes with its measurement, at the task that needs it.
 - [ ] Two real, public, crowded patterns and one low-count one, none used above, each with its
       source and the structure for a Rietveld reference, named before running anything. Run
       `real_patterns.py`'s measurements on them. Waits on Decisions, item 4
-- [ ] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
+- [x] The check, in one place: `band_esd` moves out of the GUI and both surfaces read it. Verified
       against a brute-force inverse, and against the scatter over seeds where no intensity is on its
       bound. Its cost on a large cell. A flat direction is undetermined, never small; `None` where
-      nothing was measured. Decisions 1 and 2, then the surface
+      nothing was measured. Decisions 1 and 2, then the surface: built 2026-12-12 as
+      `RefinementResult.y_background_esd`, its name provisional until decision 2 (§ Task 2)
 - [ ] The penalty rows in a form that scales with the reflections, frozen per stage. Absent, every
       number is bit-identical; each backend has its row in `tests/test_cross_backend.py`
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
 - [ ] Decision 3
-- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row
+- [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
+      Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
+      its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
+      the skill's `judging.md` § 2 rule 4. The field adds no `_audit` row, being a measurement with
+      no threshold. Part B's half waits on Part B
 
 ## Acceptance
 
