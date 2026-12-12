@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — task 1 run on three real patterns; decisions 4 (fetch) and 5 (a: the data-only esd, promised as precision only) ruled 12-11; task 2 builds the field; decision 2 (names) open
+Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by ghostshift MacBook-Air-c4aacd; decisions 4 and 5 ruled 12-11; task 2 builds the field; decision 2 (names) open
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
