@@ -11944,6 +11944,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         phase_agreement=_phase_agreement(model, values, structure),
         texture=_phase_texture(model, values, structure),
         data_support=support,
+        air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
         absorption=absorption, identifiability=identifiability,
         instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
@@ -12367,7 +12368,7 @@ def _dispersion_diagnostics(structure: Structure,
     needs saying out loud, and the two legitimate reasons for it (reproducing
     a pre-v1.0 number, or a wavelength inside an absorption-edge interval
     where the table is wrong in principle) both leave a fit whose intensities
-    are knowingly mis-scaled.  The size reported is the change in |f|² at k = 0,
+    are knowingly mis-scaled.  The size reported is the change in |f|² at sinθ/λ = 0,
     ((Z + f′)² + f″²)/Z², which is the fraction by which every reflection of
     that species' contribution is mis-scaled, for every element, largest
     first.  One ``info`` record with no threshold (WP-2005, settled
@@ -12414,7 +12415,7 @@ def _dispersion_diagnostics(structure: Structure,
     return [Diagnostic(
         level="info", code="DISPERSION_NEGLECTED", value=worst,
         message=(f"Anomalous scattering is off. At lambda = {lam:.5f} A it "
-                 f"would change |f|^2 at k = 0 by {named}."),
+                 f"would change |f|^2 at sin(theta)/lambda = 0 by {named}."),
         suggestion="Restore it with Dispersion(). If the wavelength sits in "
                    "an absorption-edge interval, supply the measured pair "
                    "through Dispersion.overrides instead.",
@@ -13244,6 +13245,72 @@ def _low_angle_diagnostics(model: CompiledModel, values: dict[str, float],
             "the background's air-scatter term."),
         value=ratio,
     )]
+
+
+def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
+                            y_calc, stats) -> float | None:
+    """The fraction of χ² a 1/(2θ) column would remove, for a P-spline with none (#636).
+
+    Written as :attr:`RefinementResult.air_scatter_chi2_share`; it was the
+    value of ``AIR_SCATTER_UNDECLARED`` until WP-2005 removed that code (its
+    two thresholds were rietx's own, and it fired on 20 of 20 clean patterns,
+    #1215), and it is kept as a number because a withheld verdict leaves its
+    statistic (DESIGN-RULES Rule 1).  Nothing here compares it with a bar.
+
+    ``auto_background`` declares the term only on
+    ``PatternDiagnostics.air_scatter_gain``, a cubic-against-cubic+1/x test on
+    the rolling low-quantile envelope over the whole range, and a declined
+    term is absent (WP-1454).  That envelope is blind on exactly the pattern
+    the term is for: on a peak-dense synchrotron capillary scan its 3°
+    windows miss a rise confined to the first few degrees and read far above
+    the true background where the lines crowd (#636's synthetic pattern:
+    0.0035 with the rise, 0.047 without it).  ``LOW_ANGLE_UNMODELLED`` reads
+    the fit's residual instead, but only below the first reflection.
+
+    This reads the fit's whole residual, as a one-column score test.  With r
+    the weighted residual, penalty rows appended, and a the weighted 1/(2θ)
+    row ``compile_model`` would build, projected off the background block the
+    fit already has, the column removes (a⊥·r)²/(a⊥·a⊥) of χ² at coefficient
+    t = a⊥·r/(a⊥·a⊥).  At the solution r is orthogonal to the background
+    block, so this is what one Gauss-Newton step on the extended model buys
+    with the Bragg model held; projecting off the background block alone,
+    rather than every free column, makes it a lower bound on that step.  It is
+    not a bound on what a fresh run of a staged plan with the term declared
+    reaches, which is path-dependent.  **One-sided**: the term is bounded at
+    zero, so a negative t is a direction the declared term cannot take, and
+    the share is ``0.0`` there (measured, nothing to remove).  Where the
+    spline can already draw 1/(2θ) (fine knots), a⊥ is small and so is the
+    share.
+
+    ``None`` where the question has no answer: a time-of-flight bank (its
+    P-spline air row is refused at compile, being a statement about an
+    angle), a background without penalty rows (only a P-spline carries the
+    term, and a λ = 0 spline has no rows to tell it from a Chebyshev by), a
+    background that already declares the term, or a fit with no residual.
+    """
+    if _is_tof(model) or model.bkg_penalty is None or any(
+            p.endswith("background.air") for p in model.bkg_paths):
+        return None
+    w = 1.0 / model.sigma
+    r = (model.y_obs - np.asarray(y_calc)) * w
+    pen = model.penalty_residual(values)
+    pen = np.zeros(0) if pen is None else np.asarray(pen, dtype=np.float64)
+    total = float(r @ r)
+    if not (total > 0.0 and stats.chi2 > 0.0):
+        return None
+    r_aug = np.concatenate([r, -pen])
+    block = np.vstack([(model.bkg_design * w).T, model.bkg_penalty])
+    air = np.concatenate([w / np.maximum(model.tt, 1e-3),
+                          np.zeros(model.bkg_penalty.shape[0])])
+    beta, *_ = lapack.lstsq(block, air, rcond=None)
+    perp = air - block @ beta
+    norm = float(perp @ perp)
+    lean = float(perp @ r_aug)
+    if not norm > 0.0:
+        return None
+    if not lean > 0.0:
+        return 0.0
+    return float(lean * lean / norm / total)
 
 
 def _pawley_phase_indices(model, structure=None) -> set[int]:

@@ -496,6 +496,7 @@
   "result_fields:FlankEvidence.peak_two_theta",
   "result_fields:FlankEvidence.valley_over_sigma",
   "result_fields:RefinementResult.absorption",
+  "result_fields:RefinementResult.air_scatter_chi2_share",
   "result_fields:RefinementResult.cell_volumes",
   "result_fields:RefinementResult.data_support",
   "result_fields:RefinementResult.diagnostics",

@@ -2565,6 +2565,17 @@ class RefinementResult(Base):
     #: ``refine._build_result``.
     instrument_at_defaults: dict[str, float | str] | None = None
 
+    #: The fraction of this fit's χ² a 1/(2θ) air-scatter column would remove,
+    #: from a one-column score test on the final residual with the Bragg model
+    #: held (a lower bound on one Gauss-Newton step; ``0.0`` where the bounded
+    #: term could only take a negative coefficient).  No threshold reads it and
+    #: it asserts no verdict: it replaces the removed ``AIR_SCATTER_UNDECLARED``
+    #: code's number (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured
+    #: here": a background that is not a P-spline, one that already declares
+    #: the term, a time-of-flight bank, a joint fit, or a result recorded
+    #: before the field.  One writer: ``refine._build_result``.
+    air_scatter_chi2_share: float | None = None
+
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
     # otherwise.  Deviations in units of σ surface an over-tight restraint

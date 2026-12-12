@@ -2190,8 +2190,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half: the paper prints no
+    number, so "predominantly" read as a majority of the points is rietx's own
+    reading, which is why the audit table holds this row unaudited until the
+    maintainer rules on it.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so

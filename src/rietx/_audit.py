@@ -1101,7 +1101,7 @@ ROWS: tuple[Row, ...] = (
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code", tier=1, ambiguity=1,
         evidence=("a record of the caller's act: fires exactly when an X-ray source sets "
-                  "dispersion = None and some element's change in |f|^2 at k = 0, "
+                  "dispersion = None and some element's change in |f|^2 at sin(theta)/lambda = 0, "
                   "((Z + f')^2 + f''^2)/Z^2 - 1, can be computed; states every element's "
                   "change, largest first, with value the largest, and no threshold (the root "
                   "CLAUDE.md: dispersion = None \"says so through DISPERSION_NEGLECTED\"); "
@@ -2840,15 +2840,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: a Gaussian variance Gamma_G^2 cannot be negative; fires exactly "
                   "where the Caglioti function goes below zero in the fitted range, past "
                   "staged.RESOLUTION_CONE_TOL (tier 1)")),
-    Row("RESOLUTION_UNCONSTRAINED", "code", tier=2, ambiguity=1,
-        evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36, "
-                  "§ 5, Synchrotron, read 2026-11-21: U, V, W refined unconstrained on "
-                  "predominantly Lorentzian data may give nonphysical results, and the remedy "
-                  "is to constrain them or fix them at the instrumental values; "
-                  "\"predominantly\" is a majority of the fitted points, so the test has no "
-                  "free constant (staged.check_resolution_supported); settled by Claude "
-                  "2026-11-21 (WP-2005, docs/wp/2005-batch/rulings.md)"),
-        response="warning",
+    Row("RESOLUTION_UNCONSTRAINED", "code", response="warning",
         responds=("do not quote a width, a crystallite size or a strain from this fit; "
                   "calibrate the instrument on a standard first")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
@@ -4230,6 +4222,14 @@ ROWS: tuple[Row, ...] = (
                  "bullet, ruled 2026-10-19). Named instrument_at_defaults, for what it checks, "
                  "by the maintainer's ruling of 2026-12-09 on #1405."),
         approved="2026-10-19"),
+    Row("rietx.schemas.results.RefinementResult.air_scatter_chi2_share", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a one-column least-squares projection of the weighted 1/(2theta) "
+                  "row off the background block, on the final residual; no threshold, no refit "
+                  "and no verdict; None where the question has no answer (not a P-spline, term "
+                  "already declared, TOF, joint fit); the number the removed "
+                  "AIR_SCATTER_UNDECLARED carried, kept under DESIGN-RULES Rule 1 "
+                  "(tests/test_air_scatter_chi2_share.py)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
                   "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
@@ -4291,8 +4291,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("v0.2: 0.3 sits between 0.85 (synthetic air scatter) and 1e-4 (flat), "
                   "synthetics only; WP-1130 F7: a planted 900/(2θ) term reads 0.069, and #636: "
                   "a synthetic capillary's rise reads 0.0035, so it misses both; "
-                  "AIR_SCATTER_UNDECLARED reported a missed rise after the fit until WP-2005 "
-                  "removed it (2026-12-09); 6 of 30 real "
+                  "RefinementResult.air_scatter_chi2_share is the after-fit number for a "
+                  "missed rise (the removed AIR_SCATTER_UNDECLARED's value, WP-2005, "
+                  "2026-12-09); 6 of 30 real "
                   "patterns score within 0.06 of 0.3; "
                   "WP-2002 2026-10-20: seven real patterns (11-BM NAC, lab FAP, five qarr) "
                   "refitted with 3° or 8° knots and the air term on or off: no near-trigger choice "
@@ -10361,6 +10362,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PHASE_UNCONSTRAINED.suggestion",
     "RECIPE_BACKGROUND_RESEEDED",
     "RESOLUTION_NOT_POSITIVE.suggestion",
+    "RESOLUTION_UNCONSTRAINED",
     "RESOLUTION_UNCONSTRAINED.suggestion",
     "RIGID_BODY_MISFIT",
     "RIGID_BODY_MISFIT.suggestion",
