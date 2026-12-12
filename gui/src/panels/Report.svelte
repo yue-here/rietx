@@ -398,9 +398,14 @@ mispositioned or absent phase, not an impurity">
     padding: 10px;
   }
 
-  /* the scroller's padding, and no gap above the heading that leads */
+  /* the scroller's padding, and no gap above the heading that leads. It sits
+     outside the scroller, so a long list (a declared range restored per
+     parameter) shrinks and scrolls on its own rather than pushing the fit's
+     report out of the panel */
   .onopen {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: auto;
     padding: 6px 9px 0;
   }
 

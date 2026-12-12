@@ -274,10 +274,24 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
  * a declared range restored to an old log changes how the next fit moves.
  * The server stamps each with `full` and `warning_under` from the filter the
  * result's rows go through, so a panel folds them as it folds a fit's.
+ *
+ * A fit carries the pattern reader's notes on into its own diagnostics
+ * (`refine._reader_diagnostics`), so a note the fit's list (`fit`) already
+ * holds, the same code, message and paths, is left out here: shown once and
+ * counted once, in the fit's list.
  */
-export function readDiagnostics(project: any): FitDiagnostic[] {
+export function readDiagnostics(project: any,
+                                fit: readonly FitDiagnostic[] | null | undefined = null
+                                ): FitDiagnostic[] {
+  const said = new Set((fit ?? []).map(noteKey));
   return orderDiagnostics([...(project?.data_diagnostics ?? []),
-                           ...(project?.history_diagnostics ?? [])]);
+                           ...(project?.history_diagnostics ?? [])]
+    .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
+}
+
+/** A diagnostic's identity across two lists: its code, message and paths. */
+function noteKey(d: FitDiagnostic): string {
+  return JSON.stringify([d.code, d.message, d.where ?? []]);
 }
 
 /** How many of a list are findings: its errors and warnings, the status bar's

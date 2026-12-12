@@ -1514,7 +1514,7 @@
           <Report {head} {busy} {simple} {say} {applied}
             chi2={result?.statistics?.chi2 ?? null}
             diagnostics={result?.diagnostics ?? []}
-            read={readDiagnostics(project)}
+            read={readDiagnostics(project, result?.diagnostics)}
             onzoom={(lo, hi) => (zoom = [lo, hi])}
             onapplied={absorbApply} onmoved={moved} />
         </div>

@@ -199,6 +199,16 @@ describe("what reading the project repaired (WP-1522)", () => {
       ["X", "PATTERN_SCAN_REVERSED", "DECLARED_RANGE_RESTORED", "PATTERN_SIGMA_CONSTANT"]);
   });
 
+  it("leaves out a reader's note the fit carried into its own list", () => {
+    const scaled = { level: "warning", code: "PATTERN_INTENSITY_SCALED", message: "rescaled", where: [] };
+    const project = { data_diagnostics: [scaled, d("warning", "PATTERN_SCAN_REVERSED")],
+                      history_diagnostics: [] };
+    expect(readDiagnostics(project, [{ ...scaled, full: false, warning_under: ["qpa"] }])
+      .map((x) => x.code)).toEqual(["PATTERN_SCAN_REVERSED"]);
+    expect(readDiagnostics(project, [{ ...scaled, message: "another" }]).map((x) => x.code))
+      .toEqual(["PATTERN_INTENSITY_SCALED", "PATTERN_SCAN_REVERSED"]);
+  });
+
   it("is empty with no project, or a document from before the fields", () => {
     expect(readDiagnostics(null)).toEqual([]);
     expect(readDiagnostics({ head: "n0" })).toEqual([]);

@@ -310,7 +310,7 @@
   const theme = $derived(resolveTheme(themeChoice, systemDark));
   /** What reading the project repaired or assumed (WP-1522), which the Report
    *  tab lists above the fit's own diagnostics. */
-  const readDiags = $derived(readDiagnostics(project));
+  const readDiags = $derived(readDiagnostics(project, result?.diagnostics));
   /** The report's count of findings: the result's errors and warnings, which
    *  the status bar's right half shows at rest (the maintainer's ruling of
    *  2026-11-11, question 3), and the read's (WP-1522). Before any fit the

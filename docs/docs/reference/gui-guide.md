@@ -823,8 +823,10 @@ in ascending order, rows dropped or intensities rescaled. The history reader rep
 parameter range restored to a log an older release wrote, or one left off because the
 stored value lies outside it. Each of these changes how the next fit moves, so the
 section shows before any fit, errors first. Its rows fold as the fit's rows do: an
-error opens in full, and the rest name the purposes they are a warning under. It is absent when the
-project needed nothing. In Python the same lists are `Project.data_diagnostics` and
+error opens in full, and each warning names the purposes it is a warning under. A
+fit carries the pattern reader's notes into its own list, so after a fit such a note
+moves there and is counted once. The section is absent when the project needed
+nothing. In Python the same lists are `Project.data_diagnostics` and
 `Project.history_diagnostics`; they are read again on every open and never stored.
 
 - A suggestion with no Apply button is still a suggestion. Four of the action
