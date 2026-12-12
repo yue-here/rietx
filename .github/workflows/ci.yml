@@ -423,39 +423,3 @@ jobs:
                  else ok("fast") and ok("fast-jax") end)
             and all(.[]; .result == "success" or .result == "skipped")
           ' <<< "$NEEDS"
-
-  # TEMPORARY (WP-2319): peak RSS of the jax selection with and without
-  # conftest note 7, on the Linux runner.  Reverted after one run.
-  probe:
-    name: probe ${{ matrix.arm }} ${{ matrix.rep }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arm: [before, after]
-        rep: [1, 2]
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: pyproject.toml
-      - run: uv venv --python 3.13
-      - run: uv pip install -e ".[dev,jax]"
-      - name: main's conftest, without the fixture
-        if: matrix.arm == 'before'
-        run: |
-          git fetch --depth=1 origin eb3fca4248ebe1f04b845fdfb90fc2155406f2a1
-          git show FETCH_HEAD:tests/conftest.py > tests/conftest.py
-          git diff --stat
-      - name: The fast cases that reach jax, sampled
-        run: >-
-          .venv/bin/python .github/wp2319_probe.py probe.json --
-          .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
-          --jax-cases -o faulthandler_timeout=600
-      - name: Result
-        if: always()
-        run: |
-          nproc; free -g; ldd --version | head -1
-          cat probe.json
