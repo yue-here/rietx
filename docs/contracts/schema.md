@@ -947,6 +947,12 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-2080):
+``SeriesEntry.warm_gof_over_seed``, the first warm
+attempt's GoF over its seed pattern's, a record that triggers nothing.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an older build
+refuses an entry carrying the key.
+
 Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
 default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
 document that omits the key (or the whole geometry) reads at the old
