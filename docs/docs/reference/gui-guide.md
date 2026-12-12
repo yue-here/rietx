@@ -817,6 +817,15 @@ suggestion. These are the package's own
 findings about the answer (`BOUND_HIT`, `LEBAIL_ALTERNATION_STOPPED` and the rest),
 and no other panel shows them.
 
+At the top of the panel, a "Diagnostics on open" section lists what reading the
+project repaired or assumed when it was opened. The pattern reader reports a scan put
+in ascending order, rows dropped or intensities rescaled. The history reader reports a
+parameter range restored to a log an older release wrote, or one left off because the
+stored value lies outside it. Each of these changes how the next fit moves, so the
+section shows before any fit, every row open, errors first. It is absent when the
+project needed nothing. In Python the same lists are `Project.data_diagnostics` and
+`Project.history_diagnostics`; they are read again on every open and never stored.
+
 - A suggestion with no Apply button is still a suggestion. Four of the action
   kinds are advice, and the note beside them is the deliverable. The
   background-flexibility pair is the case to watch: a more flexible background

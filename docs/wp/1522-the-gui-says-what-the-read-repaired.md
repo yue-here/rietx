@@ -62,9 +62,10 @@ holds the server contract and the panel rules; read it first.
       `tests/test_project.py`) opens in the server with both codes reported.
       (`test_open_says_what_the_readers_repaired`: a reversed scan plus a log
       aged to 0.16, `DECLARED_RANGE_RESTORED` and `_NOT_RESTORED`.)
-- [ ] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
+- [x] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
       (2026-11-16: the route half is in `reference/gui-power.md`'s project
-      row; the panel's chapter goes with the panel.)
+      row; the panel's chapter goes with the panel. 2026-12-12: a paragraph
+      in `reference/gui-guide.md` § Report, true of both pages' Report tab.)
 - [x] Skill: none expected (an agent reads the lists off `Project`), say so.
       (2026-11-16: none; the change is a GUI wire field, no agent verb.)
 
