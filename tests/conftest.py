@@ -45,10 +45,12 @@ Seven things live here, in the order they have to happen:
 7. **A jax case returns its memory.**  jit embeds the model's arrays in each
    compiled executable, and those stay referenced until ``jax.clear_caches()``
    (WP-2319, issue #1847).  So after a case that ``tests/jax_cases.reaches``,
-   the fixture below clears jax's caches, collects, and on glibc hands the
-   freed pages back with ``malloc_trim(0)``; either half alone returns almost
-   nothing.  It stands down in a worker that never imported jax, so the cases
-   that never reach it pay nothing, like note 3's.
+   the fixture below clears jax's caches, collects, and hands the freed pages
+   back with glibc's ``malloc_trim(0)``.  Either half alone returns almost
+   nothing, so it runs only where ``malloc_trim`` exists: on macOS it moved
+   no measured memory and cost each recompile.  It also stands down in a
+   worker that never imported jax, so the cases that never reach it pay
+   nothing, like note 3's.
 
 Shared expensive results (``sample1_results``, ``srm660c_baseline``,
 ``cr2wo6_nuclear``, ``lamno3_nuclear``) are
@@ -64,6 +66,7 @@ The builders those fixtures call stay in their own modules on purpose:
 their locations field by field, so moving or renaming one breaks that check.
 """
 
+import functools
 import os
 import sys
 from pathlib import Path
@@ -387,6 +390,9 @@ def _release_jax_memory(item):
     named jax itself would make every case reach jax."""
     if "jax" not in sys.modules:
         return
+    trim = _malloc_trim()
+    if trim is None:
+        return
     from tests import jax_cases
 
     if not jax_cases.reaches(item):
@@ -397,19 +403,20 @@ def _release_jax_memory(item):
 
     jax.clear_caches()
     gc.collect()
-    _malloc_trim()
+    trim(0)
 
 
+@functools.cache
 def _malloc_trim():
-    """Hand glibc's freed pages back to the OS; a no-op off Linux or off glibc."""
+    """glibc's ``malloc_trim``, or None off Linux or off glibc."""
     if not sys.platform.startswith("linux"):
-        return
+        return None
     import ctypes
 
     try:
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        return ctypes.CDLL("libc.so.6").malloc_trim
     except (OSError, AttributeError):  # musl has no libc.so.6 and no malloc_trim
-        pass
+        return None
 
 
 @pytest.fixture(scope="session")
