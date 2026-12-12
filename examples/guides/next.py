@@ -73,8 +73,8 @@ c_direct = compare_freed(ref, direct)
 paired = base.branch()
 paired.run_stage(data, rx.Stage("extinction", ["phases.0.extinction"]))
 c_paired = compare_freed(base, paired)
-# The page's second caution: on the re-solved fit the narrowed query favours
-# extinction, which sits on its floor with the data pushing it below.
+# On the re-solved fit the narrowed query still sets extinction aside: it
+# sits on its floor with the data pushing it below.
 narrowed_again = base.suggest(data, include="phases.*", exclude=["*.occ"])
 
 # The page's declared-margin stage: a stage that declares its own window
@@ -105,14 +105,15 @@ assert [round(g.gain) for g in at_profile.groups[:3]] == [475, 214, 180]  # 181 
 assert [f"{g.delta_bic:+.1f}" for g in at_profile.groups[:3]] == ["+31.5", "+10.1", "+7.4"]
 assert {"instrument.geometry.axial_sl", "instrument.geometry.axial_hl"} <= {
     c.path for c in at_profile.non_separable}
-# Narrowed to the phase without occupancies, extinction is left, and `best_or_none`
-# names it: it gates on the noise floor and on a tie.  Before WP-2317 R7 (2026-11-27)
-# this query ran on the stale `profile` answer, where ΔBIC refused it (−1.8, gain
-# 104.5, N_eff 915, floor 29.96); it now runs on the re-solved one.
-assert narrowed.best_or_none().path == "phases.0.extinction"
-assert f"{narrowed.groups[0].gain:.1f}" == "106.3"
-assert f"{narrowed.groups[0].delta_bic:+.1f}" == "+1.4"
-assert narrowed.groups[0].members[0].gradient > 0  # "the data push it below 0"
+# Narrowed to the phase without occupancies: extinction, on its floor with
+# the data pushing it below, can reach none of its gain and is held back by
+# its bound (WP-1998); ΔBIC refuses what is left, and so does `best_or_none`.
+[held] = narrowed.bound_limited
+assert held.path == "phases.0.extinction" and held.gain == 0.0
+assert f"{held.gain_unbounded:.1f}" == "106.3"
+assert "1 held back by a bound" in narrowed.summary
+assert narrowed.groups == [] and narrowed.best_or_none() is None
+assert narrowed.summary.startswith("nothing clears the noise floor")
 assert round(narrowed.n_effective) == 1298 and narrowed.n_evaluated == 24  # 1297 before WP-2317 R6 (2026-11-28)
 assert round(narrowed.noise_floor, 2) == 25.31
 assert sorted(c.path for c in narrowed.non_separable) == [
@@ -137,7 +138,7 @@ assert round(c.delta_bic_raw_n) == 161
 # re-solved (WP-2317 R7) both branches score it alike (+148 unpaired before).
 assert c_direct.freed[0].value == 0.0 and c_paired.freed[0].value == 0.0
 assert round(c_direct.delta_bic) == round(c_paired.delta_bic) == -7
-assert narrowed_again.groups[0].members[0].path == "phases.0.extinction"
-assert f"{narrowed_again.groups[0].delta_bic:+.1f}" == "+1.4"
-assert narrowed_again.groups[0].members[0].gradient > 0  # χ² falls below the floor
+[held_again] = narrowed_again.bound_limited
+assert held_again.path == "phases.0.extinction" and held_again.gain == 0.0
+assert narrowed_again.groups == []
 assert c_paired.freed[0].t_ratio == 0.0

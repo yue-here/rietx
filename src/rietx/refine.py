@@ -5248,7 +5248,10 @@ class Refinement:
         absorption by the free set and grouped by pairwise collinearity, so a
         tie comes back as one unresolved :class:`CandidateGroup`, never a
         confident winner (:meth:`SuggestionResult.best_or_none` returns
-        ``None`` rather than defend one).
+        ``None`` rather than defend one).  Each gain is the one reachable
+        inside the parameter's bounds, so a parameter on its floor whose
+        gradient points through it is not suggested (WP-1998): it is listed
+        in ``bound_limited`` with its unbounded figure beside it.
 
         Read-only means literally: the probe table is applied to **deep
         copies** of the models before compiling, no history node is recorded
@@ -5329,14 +5332,23 @@ class Refinement:
             table.set_vary([p for p in cand_paths if p in lam], True)
             table.set_vary([p for p in cand_paths if p not in lam], True)
 
+        from .optimize.least_squares import (
+            _freeze_cell_windows,
+            _freeze_size_cap,
+            _freeze_strain_cap,
+        )
+
         def probe():
             """Compile the table's state on model copies; return (jac, resid)."""
-            jac, resid, n_data[0], blocks[0] = self._probe_state(
+            jac, resid, n_data[0], blocks[0], model = self._probe_state(
                 table, data, mode, limits)
+            if compiled[0] is None:
+                compiled[0] = model
             return jac, resid
 
         n_data = [0]
         blocks = [()]
+        compiled = [None]
 
         # build 1 — the honest current state: residual, free block, and every
         # candidate column whose physical derivative is quotable there
@@ -5369,9 +5381,23 @@ class Refinement:
         # in Pawley mode the intensity block co-refines with anything, so it
         # belongs to the free block, not to the candidates
         free_idx += list(range(len(fp), jac.shape[1]))
+        # where each column was measured and the box a stage would solve it
+        # in, read after seeding so a seeded row's room starts at its seed:
+        # a gain the bounds cannot reach is not a suggestion (WP-1998).  The
+        # stage's own per-stage bounds are frozen here exactly as
+        # ``run_least_squares`` freezes them, or a sample width already on its
+        # strain/size cap (armed only once reached) scores its full gain
+        # against a box the stage would never give it
+        _freeze_cell_windows(compiled[0], table,
+                             self._plan_settings["phase_support_sigma"])
+        _freeze_strain_cap(compiled[0], table)
+        _freeze_size_cap(compiled[0], table)
+        x_at = table.x0()
+        lo_at, hi_at = table.bounds()
         candidates = [
             Candidate(path=p, index=i, seeded=p in seeded,
-                      seed_value=seeded.get(p))
+                      seed_value=seeded.get(p), value=float(x_at[i]),
+                      lo=float(lo_at[i]), hi=float(hi_at[i]))
             for i, p in enumerate(fp) if p not in free_before]
         chi2_red = float(resid @ resid) / max(len(resid) - len(free_idx), 1)
         actions = () if report is None else getattr(
@@ -5399,9 +5425,10 @@ class Refinement:
                      mode: Mode, limits):
         """``table``'s state compiled on model copies, nothing solved.
 
-        Returns ``(jac, resid, n_data, blocks)``: the solver's weighted rows
-        and their Jacobian over ``table``'s free columns (a Pawley block's
-        appended), the data row count and the row layout.  The one probe
+        Returns ``(jac, resid, n_data, blocks, model)``: the solver's weighted
+        rows and their Jacobian over ``table``'s free columns (a Pawley block's
+        appended), the data row count, the row layout and the compiled model
+        the rows were read on.  The one probe
         :meth:`suggest` and :meth:`_held_shift_over_esd` read, so the two
         cannot disagree about the state they score.
         """
@@ -5450,7 +5477,7 @@ class Refinement:
             x0 = np.concatenate([x0, model.pawley_x0()])
         return (_jacobian_for(model, table, self._backend)(x0),
                 _make_residual(model, table)(x0), model.n_points,
-                row_layout(model))
+                row_layout(model), model)
 
     def _held_shift_over_esd(self, data: PatternData) -> "dict[str, float | None] | None":
         """How far ``data`` would move each held path if it were freed, in esds.
@@ -5499,7 +5526,7 @@ class Refinement:
                      and mode_fixed_column(reach.get(p, [p]), pmodes)]:
             table.set_vary([path], False)
         fp = table.free_paths
-        jac, resid, _, _ = self._probe_state(
+        jac, resid, _, _, _ = self._probe_state(
             table, data, mode, self._two_theta_limits)
         free_idx = [i for i, p in enumerate(fp) if p in free_before]
         # a Pawley intensity block co-refines with anything (suggest's reading)
