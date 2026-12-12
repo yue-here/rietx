@@ -2090,6 +2090,17 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
     as the issue ran it.  Before WP-1469 the blank read as a good fit and its
     cell, fitted to noise, took the one flag on a, b and c, verified at 1.00,
     while the planted step went unreported.
+
+    Since WP-2017's group K the blank climbs a rung and is quarantined.  Its
+    warm fit is no better than the background alone, so Hamilton's test gives
+    it ``MODEL_FAR_FROM_DATA`` at ``error`` level, where the old Rwp > 0.8 bar
+    never fired (its Rwp is 16 %).  An error-level code rejects a fit as a
+    divergence does (WP-1051, ``_rejected``), so the ladder retries it cold,
+    the cold fit is rejected too, and the chain keeps it out: it seeds no
+    successor and joins no median.  The rung is climbed on that code, never on
+    the Rwp ratio, which stays a record with no threshold.  Settled by Claude
+    on PR #1577 (round 3, 2026-12-09) under WP-1051's rule and the group K
+    approval of 2026-11-17.
     """
     ramp, step, blank, stepped = 6.4e-5, 2e-3, 7, 12
     patterns = [_simulate(A0 * (1 + ramp * k) + (step if k >= stepped else 0.0),
@@ -2104,13 +2115,30 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
         verify_steps=3)
 
     # gap 1: the blank's Rwp is the chain's highest over its median, a record
-    # with no threshold and no code (WP-2003, C1), and it climbed no rung
+    # with no threshold and no code (WP-2003, C1): the rung it climbed was
+    # climbed on MODEL_FAR_FROM_DATA at error level, not on that ratio
     blank_entry = series[blank]
     assert blank_entry.rwp_over_median == max(
         e.rwp_over_median for e in series.entries[1:])
-    assert blank_entry.rungs_tried == ["warm_staged"]
+    assert blank_entry.rungs_tried == ["warm_staged", "cold"]
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in blank_entry.diagnostics
+                                     if d.level == "error"}
+    assert _rejected(blank_entry)
+    assert {d.code for d in series.diagnostics if d.where == ["ramp_007"]} == {
+        "SEQUENTIAL_RESEED", "SEQUENTIAL_UNRECOVERED"}
     assert all("good fit" not in d.suggestion for d in series.diagnostics
                if d.where == ["ramp_007"])
+    # quarantined: it seeds no successor, so pattern 8 starts from pattern 6,
+    # and it joins no median, so pattern 8's is over patterns 0-6
+    assert blank_entry.seeded_from == 6
+    assert series[blank + 1].seeded_from == 6
+    (unrecovered,) = [d for d in series.diagnostics
+                      if d.code == "SEQUENTIAL_UNRECOVERED"]
+    assert ("Pattern 8 (ramp_008) warm-started from pattern 6 (ramp_006) "
+            "instead.") in unrecovered.message
+    assert series[blank + 1].rwp_over_median == pytest.approx(
+        series[blank + 1].statistics.rwp
+        / np.median([e.statistics.rwp for e in series.entries[:blank]]))
     # gap 2: the planted step is the cell's largest, re-measured cold, and no
     # cell step touches the blank, whose unseen phase held its cell
     # (WP-1301; WP-2003: a row of SeriesResult.steps, no flag)
