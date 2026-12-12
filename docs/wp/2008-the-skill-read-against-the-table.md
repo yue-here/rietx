@@ -245,6 +245,7 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+- **2026-12-12** — The trim of references/diagnostics.md goes ahead without a separate yes from Yue: settled by Claude under Yue's rulings of 2026-11-30, 2026-12-09 and 2026-11-04, checked blind, 2026-12-12. Limits: uncontested rows only, each read by a fresh reviewer; the HIGH_CORRELATION row stays; four rows that #2136 made wrong get their level words fixed when #2136 lands. (PR #2193)
 - **2026-12-11** — the eval round, docs only, recorded by a cloud session. **Ruled by Yue,
   2026-12-11: no round for now** ("drop it for now"), on the 12-11 entry's question. Option (d):
   the cuts of 12-09 and 12-10 stand on the two blind reviews, and no `eval_skill` spend is
