@@ -6674,8 +6674,9 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_parametric_series.py::test_a_targets_column_once_serves_every_coefficient")),
     Row("rietx.optimize.least_squares._COLUMN_BATCH_MIN", "constant", tier="invariant",
         value=2,
-        evidence=("answer-invariant: it chooses between one phase_peaks call per phase for a "
-                  "Jacobian's width, shift and cell columns and one call per column (WP-1945), "
+        evidence=("answer-invariant: it chooses between at most two phase_peaks calls per "
+                  "phase for a Jacobian's width, shift and cell columns and one call per column "
+                  "(WP-1945), "
                   "and every column of either path is the same bytes; "
                   "tests/test_batched_columns.py::test_every_jacobian_of_a_bench_fit_is_the_"
                   "per_column_bytes")),
