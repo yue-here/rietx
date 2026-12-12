@@ -287,9 +287,9 @@ first.
 - [ ] The A/B harness lands as `examples/bench_batched_columns.py` from
       `1945-prototype/batchprobe.py`, its arm B calling the package once
       task 4 lands.
-- [ ] One decode for every column of a Jacobian: one CSR product, bit-equal
+- [x] One decode for every column of a Jacobian: one CSR product, bit-equal
       to K decodes, on whichever `decode` 1938 left.
-- [ ] `phase_peaks` takes a column axis, width and position-shift families
+- [x] `phase_peaks` takes a column axis, width and position-shift families
       first; K = 1 is today's call, a group of one takes it.
 - [ ] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
       widths, |F|² on tiled hkl, Lp, absorption and the intensity assembly.

@@ -2768,16 +2768,9 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
     in the same elementwise arithmetic.  The scatter stays one call per
     column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
     """
-    K = len(batch)
     hs = np.array([fd_step(theta[c], typicals[c]) for c in batch])
-    C = table._C
-    csc = C.tocsc()
-    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
-    rows = np.unique(np.concatenate(moved))
+    moved, rows, P = _batched_decode(table, theta, batch, hs)
     at = {int(r): i for i, r in enumerate(rows)}
-    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
-    tp[batch, np.arange(K)] += hs
-    P = C[rows] @ tp + table._d[rows][:, None]
     paths = [table.entries[int(r)].path for r in rows]
 
     affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
@@ -2832,6 +2825,29 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                         terms.append((coef, plane))
                 parts.append((pp.layout, terms))
         J[:n_data, c] = -sqrt_w * _accumulate(model.n_points, parts)
+
+
+def _batched_decode(table: ParameterTable, theta: np.ndarray, batch: list[int],
+                    hs: np.ndarray) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """``decode(θ + h_k e_{c_k})`` for every column of ``batch`` at once.
+
+    Returns ``(moved, rows, P)``: the table rows each column's C entries
+    reach, their sorted union, and P[i, k], row ``rows[i]``'s value at
+    column k's step.  Every other row decodes to its value at θ, since no
+    product reading it sees the step.  P is the one CSR product ``decode``
+    makes, over the K stepped vectors at once and only the rows they move;
+    each of its rows sums that row's entries in the same order, so it is
+    bit-equal to K decodes (``tests/test_batched_columns.py`` holds it).
+    A table with derived rows is not batched (:func:`_batch_admits`).
+    """
+    K = len(batch)
+    C = table._C
+    csc = C.tocsc()
+    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
+    rows = np.unique(np.concatenate(moved))
+    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
+    tp[batch, np.arange(K)] += hs
+    return moved, rows, C[rows] @ tp + table._d[rows][:, None]
 
 
 def _gather_columns(lay, peaks: list[tuple], slot: int, n_cols: int) -> np.ndarray:
