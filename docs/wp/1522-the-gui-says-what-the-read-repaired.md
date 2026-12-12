@@ -1,6 +1,6 @@
 # WP-1522 — the GUI says what reading the project repaired
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — server half in #1616; the panel and its manual chapter wait for the frontend rebuild (WPs 2202, 2216)
+Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by ghostshift runner (MacBook-Air-9db21f); server half merged in #1616
 Track: Render what the fit already knows
 Depends on: — (1321 landed the history channel this shows)
 Priority: P3 2026-09-29 — a view over what the readers already report; the python API is the workaround
@@ -51,15 +51,21 @@ holds the server contract and the panel rules; read it first.
       dumps, and `test_gui_manual.py`'s route partition is kept whole.
       (2026-11-16: on `project_doc`, so `GET /api/project` after a reload
       says it too; no route added, so the partition is unchanged.)
-- [ ] A panel or the existing diagnostics surface shows them on open,
+- [x] A panel or the existing diagnostics surface shows them on open,
       warning level first, with the code, the message and the `where`.
+      (2026-12-12: the existing surface, the Report tab, on both pages: a
+      "Diagnostics on open" section above the fit's own diagnostics, shown
+      with or without a fit. At `/next` the status bar's findings count adds
+      the read's errors and warnings, so it shows on open. `lib/report.ts`'s
+      `readDiagnostics` and `countFindings`.)
 - [x] Tests: a project whose log predates schema 0.35 (the aging helper in
       `tests/test_project.py`) opens in the server with both codes reported.
       (`test_open_says_what_the_readers_repaired`: a reversed scan plus a log
       aged to 0.16, `DECLARED_RANGE_RESTORED` and `_NOT_RESTORED`.)
-- [ ] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
+- [x] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
       (2026-11-16: the route half is in `reference/gui-power.md`'s project
-      row; the panel's chapter goes with the panel.)
+      row; the panel's chapter goes with the panel. 2026-12-12: a paragraph
+      in `reference/gui-guide.md` § Report, true of both pages' Report tab.)
 - [x] Skill: none expected (an agent reads the lists off `Project`), say so.
       (2026-11-16: none; the change is a GUI wire field, no agent verb.)
 

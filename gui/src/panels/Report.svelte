@@ -34,6 +34,7 @@
     simple = true,
     chi2 = null,
     diagnostics = [],
+    read = [],
     applied = null,
     say = (_line: string) => {},
     onzoom = (_lo: number, _hi: number) => {},
@@ -46,6 +47,9 @@
     chi2?: number | null;
     /** the result's own diagnostics (`/api/result`), which App already holds */
     diagnostics?: FitDiagnostic[];
+    /** what reading the project repaired or assumed, error first
+     *  (`readDiagnostics`, WP-1522): shown whether or not a fit exists */
+    read?: FitDiagnostic[];
     applied?: { kind: string; chi2_before: number; predicted: number | null; undo: string } | null;
     say?: (line: string) => void;
     onzoom?: (lo: number, hi: number) => void;
@@ -135,6 +139,33 @@
 
 <section>
   {#if error}<p class="bad">{error}</p>{/if}
+
+  <!-- what the readers repaired or assumed when the project was opened
+       (WP-1522), above any fit's report: a repair changes how the next fit
+       moves, so it reads here before one runs. A row folds as a fit's does:
+       the server's `full` opens the errors, the rest name what they are a
+       warning under -->
+  {#if read.length}
+    <div class="onopen">
+      <h3>Diagnostics on open</h3>
+      {#each read as d, i (`${i}:${d.code}`)}
+        {@const under = underNote(d)}
+        <details class="fitdiag readdiag" data-level={d.level} open={d.full === true}>
+          <summary>
+            <span class="line">
+              <span class="chip {diagnosticTone(d.level)}">{d.level}</span>
+              <strong class="kind mono"
+                ><Help for="diagnostics:{d.code}">{d.code}</Help></strong>
+            </span>
+            {#if under}<span class="under muted">{under}</span>{/if}
+            {#if d.where?.length}<span class="paths mono muted">{d.where.join("  ")}</span>{/if}
+          </summary>
+          <p class="why">{d.message}</p>
+          {#if d.suggestion}<p class="muted">{d.suggestion}</p>{/if}
+        </details>
+      {/each}
+    </div>
+  {/if}
 
   {#if !report}
     <p class="muted pad">{empty || "loading the report…"}</p>
@@ -365,6 +396,16 @@ mispositioned or absent phase, not an impurity">
 
   .pad {
     padding: 10px;
+  }
+
+  /* the scroller's padding, and no gap above the heading that leads */
+  .onopen {
+    flex: 0 0 auto;
+    padding: 6px 9px 0;
+  }
+
+  .onopen > h3 {
+    margin-top: 0;
   }
 
   h3 {

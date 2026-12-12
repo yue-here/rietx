@@ -588,11 +588,11 @@ class GuiSession:
             # them in memory, never in project.json.  On the document rather
             # than on the open route's answer alone, so a reload's
             # `GET /api/project` still says it; in the readers' order, as
-            # `Diagnostic` dumps, the order to show them being the panel's.
-            "data_diagnostics": [d.model_dump(mode="json")
-                                 for d in p.data_diagnostics],
-            "history_diagnostics": [d.model_dump(mode="json")
-                                    for d in p.history_diagnostics],
+            # `Diagnostic` dumps carrying how each prints (`full`,
+            # `warning_under`) as the result's rows do, the order to show
+            # them being the panel's.
+            "data_diagnostics": _viewed(p.data_diagnostics),
+            "history_diagnostics": _viewed(p.history_diagnostics),
         }
 
     def project_patch(self, body: dict) -> dict:
@@ -3863,18 +3863,11 @@ class GuiSession:
         answer, with no deliverable, as ``str(result)`` prints it (WP-2037).
         """
         from ..report.schemas import MATURITY_MAX_RWP
-        from ..schemas.results import diagnostic_view
 
         res = self._need_result()
         payload = res.model_dump(mode="json", exclude={
             "two_theta", "y_obs", "y_calc", "y_background", "sigma"})
-        # How each diagnostic prints (WP-2037): whether in full, and the
-        # purposes it is a warning under, from the one filter every renderer
-        # calls, so the panel lays the rows out and never derives either
-        view = {id(row.diagnostic): row for row in diagnostic_view(res.diagnostics)}
-        for d, item in zip(res.diagnostics, payload["diagnostics"], strict=True):
-            item["full"] = view[id(d)].full
-            item["warning_under"] = list(view[id(d)].warning_under)
+        _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it
         how = self._how
@@ -4387,6 +4380,28 @@ def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
                                     header=header)
     except _packed.OffPattern as exc:
         raise GuiError(str(exc), code="RESULT_NOT_ON_PATTERN", status=409) from None
+
+
+def _view_fields(diagnostics: list, items: list[dict]) -> None:
+    """Stamp how each diagnostic prints onto its dump (WP-2037): whether in
+    full, and the purposes it is a warning under.  Both come from
+    ``diagnostic_view``, the one filter every renderer calls, so a panel lays
+    the rows out and never derives either, whichever list they came from: a
+    result's, or what reading the project repaired (WP-1522)."""
+    from ..schemas.results import diagnostic_view
+
+    view = {id(row.diagnostic): row for row in diagnostic_view(diagnostics)}
+    for d, item in zip(diagnostics, items, strict=True):
+        item["full"] = view[id(d)].full
+        item["warning_under"] = list(view[id(d)].warning_under)
+
+
+def _viewed(diagnostics: list) -> list[dict]:
+    """``diagnostics`` as JSON dumps in stored order, each with its view's
+    fields (``_view_fields``)."""
+    items = [d.model_dump(mode="json") for d in diagnostics]
+    _view_fields(diagnostics, items)
+    return items
 
 
 def tree_payload(tree) -> dict:

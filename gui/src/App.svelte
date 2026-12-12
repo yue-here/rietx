@@ -48,6 +48,7 @@
   import type { HelpCorpus } from "./lib/help";
   import { isShortcutTarget, type Command } from "./lib/palette";
   import { cellText, type PeaksPayload } from "./lib/peaks";
+  import { readDiagnostics } from "./lib/report";
   import { consoleLine, follow, type EngineEvent, type RunState } from "./lib/stream";
   import { SHELL_MIN, shellStacks } from "./lib/resize";
   import { GRAPH_TABS, TABS, type GraphTab, type Tab } from "./lib/tabs";
@@ -1513,6 +1514,7 @@
           <Report {head} {busy} {simple} {say} {applied}
             chi2={result?.statistics?.chi2 ?? null}
             diagnostics={result?.diagnostics ?? []}
+            read={readDiagnostics(project)}
             onzoom={(lo, hi) => (zoom = [lo, hi])}
             onapplied={absorbApply} onmoved={moved} />
         </div>
