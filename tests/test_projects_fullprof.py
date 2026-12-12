@@ -1106,6 +1106,25 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
 
 
+def test_a_vacancy_of_four_parts_in_a_thousand_is_refused_not_built_full(tmp_path):
+    """The ratios agree to the file's own printing, never to a looser band
+    (WP-2006 Ruling 7).  Cr at Occ x 0.996 (0.49800 for 0.50000) was built full
+    with no record under the old 5e-3; the printed five decimals put the reach
+    at 5e-6 in Occ, so it is a partial occupancy and refused.  A disagreement
+    in the last printed place, the size five-decimal rounding of 1/3 or 1/6
+    leaves between two sites, still reads."""
+    vacant = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                   "0.31111  0.21111   0.49800", 1)
+    model = read_fullprof_pcr(_pcr(tmp_path, "vacant.pcr", _phase(atoms=vacant)))
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
+
+    rounded = _PHASE_SITES.replace("0.36666  0.17777   1.00000",
+                                    "0.36666  0.17777   0.99999", 1)
+    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=rounded)))
+    assert [a.occ.value for a in to_structure(model).phases[0].atoms] == [1.0] * 4
+
+
 def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path):
     """A partially occupied site's chemical occupancy is **not in the file** —
     it is inseparable from the arbitrary common factor — so it is refused.
@@ -1126,7 +1145,8 @@ def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path
     message = str(exc.value)
     assert "partial.pcr" in message
     assert "does not reduce" in message
-    assert "Cr=1.4000" in message and "W=2.0000" in message
+    # six decimals, since the band is now the file's own printing (WP-2006 Ruling 7)
+    assert "Cr=1.400000" in message and "W=2.000000" in message
 
 
 def test_a_phase_with_no_sites_is_refused_rather_than_dropped(tmp_path):
