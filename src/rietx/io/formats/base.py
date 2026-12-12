@@ -214,8 +214,9 @@ METADATA_KEYS: dict[str, str] = {
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
     "anode": "the X-ray target element the file names",
-    "wavelength": "the primary wavelength in Å, as the file states it — "
-                  "recorded, never used: the anode presets are the authority",
+    "wavelength": "the primary wavelength in Å, as the file states it, "
+                  "digits included (a text file's own token) — recorded, "
+                  "never used: the anode presets are the authority",
     "wavelength_alpha2": "the Kα2 wavelength in Å, as the file states it — "
                          "**zero included**, because a file recording a zero is "
                          "saying the doublet was not used, and a format that "
@@ -278,6 +279,24 @@ def metadata(**entries: object) -> dict[str, str]:
         if value is not None:
             out[key] = str(value)
     return out
+
+
+def stated_number(token: str | None) -> str | None:
+    """A number as the file printed it, or ``None`` where ``token`` is no number.
+
+    For a metadata value whose printing is itself evidence: the GUI matches a
+    header wavelength to an anode within the reach of its last printed digit
+    (WP-2006 Ruling 13), so ``0.70000`` must arrive as ``0.70000``.  A round
+    trip through ``float`` would hand on ``0.7``, a hundred times the reach.
+    """
+    if token is None:
+        return None
+    token = token.strip()
+    try:
+        float(token)
+    except ValueError:
+        return None
+    return token
 
 
 def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,

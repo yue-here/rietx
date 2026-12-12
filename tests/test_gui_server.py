@@ -6027,3 +6027,36 @@ def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
         atom_i=0, atom_j=last + 3, max_distance=5.0, sigma=0.01).model_dump(mode="json")]
     status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+
+
+@pytest.mark.parametrize("fixture", ["uxd", "rigaku_nims.ras", "panalytical_powder.xrdml"])
+def test_a_header_wavelength_reaches_the_hint_with_its_printed_digits(tmp_path, fixture):
+    """The hint's reach is the file's own printing (WP-2006 Ruling 13), so a
+    reader hands the token on.  A synchrotron header ``0.70000`` read through
+    ``float`` arrived as ``0.7``, whose half-digit reach of 0.05 Å took in Mo
+    Kα and pre-filled a Bragg-Brentano Mo preset; as printed it is no tube's
+    line."""
+    import rietx as rx
+    from rietx.gui.imports import suggest_instrument
+    from tests.test_readers import write_uxd
+
+    if fixture == "uxd":
+        p = write_uxd(tmp_path / "sync.uxd", [dict(
+            drive="COUPLED", marker="_2THETACOUNTS", steptime=1.0,
+            rows=[(10.0 + 0.02 * i, c) for i, c in enumerate([3, 5, 8, 6])])],
+            anode="", wl1=0.7)
+        text = p.read_text(encoding="utf-8").replace("_ANODE=''\n", "")
+    else:
+        text = (Path(__file__).parent / "data" / fixture).read_text(encoding="utf-8")
+        for stated in ('"1.540593"', ">1.5405980<"):
+            text = text.replace(stated, stated[0] + "0.70000" + stated[-1])
+        text = "\n".join(line for line in text.splitlines()
+                         if "HW_XG_TARGET_NAME" not in line and "<anode" not in line
+                         and "anodeMaterial" not in line)
+        p = tmp_path / fixture
+    p.write_text(text, encoding="utf-8")
+    metadata = rx.read_pattern(p).metadata
+    assert metadata["wavelength"] in ("0.70000", "0.700000")
+    assert metadata.get("anode") is None
+    hint = suggest_instrument(metadata)
+    assert hint["preset"] == "debye_scherrer" and hint["wavelength"] == 0.7

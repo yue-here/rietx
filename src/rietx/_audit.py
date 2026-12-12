@@ -5138,10 +5138,13 @@ ROWS: tuple[Row, ...] = (
         evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
                   'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
                   'Ruling 13). The band covers the measured ~3 ppm spread between vendor headers '
-                  'and the NIST-scale table; the closest two anodes differ by 13 %, so any band '
+                  'and the NIST-scale table; the closest two anode lines (Co Ka2, Fe Ka1) differ '
+                  'by 8 %, so any band '
                   'from 3e-6 to several 1e-2 maps every spelling alike '
                   '(tests/test_gui_server.py::test_every_common_header_spelling_names_its_anode: '
-                  '1.54, 1.5406, 1.5418, 1.540598, 0.71, 0.7107, 0.56, 1.79)'),
+                  '1.54, 1.5406, 1.5418, 1.540598, 0.71, 0.7107, 0.56, 1.79). A text reader hands '
+                  'on its own token (io.formats.base.stated_number), so 0.70000 keeps its digits '
+                  '(test_a_header_wavelength_reaches_the_hint_with_its_printed_digits)'),
         grounds=("The printed-digit convention (crystallography.cif.CIF_PRINTED_ROUNDING) "
                  'and a margin over a measured spread that no answer depends on.')),
     Row("rietx.gui.symmetry.LETTER_CACHE", "constant", value=64),

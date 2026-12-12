@@ -490,7 +490,7 @@ INSTRUMENT_PRESETS: dict[str, tuple[str, ...]] = {
 #: anode, where the file prints it to more places than this reaches.  Loose
 #: enough to absorb the ~3 ppm spread between vendor headers and the package's
 #: NIST-scale table (1.540598 and 1.540593 against 1.5405929), tight enough that
-#: no two anodes overlap — the closest pair here differ by 13 %.  A header
+#: no two anodes overlap — the closest pair here, Co Kα2 and Fe Kα1, differ by 8 %.  A header
 #: printed to fewer places is matched to its own printing instead
 #: (:func:`_printed_reach`, WP-2006 Ruling 13), so ``0.71`` reads as Mo.
 WAVELENGTH_RTOL = 5e-4
@@ -523,7 +523,10 @@ def _printed_reach(metadata: dict, key: str) -> float:
     """Half a unit in the last place the header printed ``key`` to, the
     reach of its own rounding (``crystallography.cif.CIF_PRINTED_ROUNDING``'s
     rule): ``"0.71"`` gives 0.005.  Zero where the value is not a printed
-    decimal."""
+    decimal.  A text reader hands on the file's own token
+    (``io.formats.base.stated_number``), so ``0.70000`` keeps its digits; a
+    binary header's number arrives as its shortest ``repr``, the decimal its
+    writer most likely entered."""
     from decimal import Decimal, InvalidOperation
 
     from ..crystallography.cif import CIF_PRINTED_ROUNDING
