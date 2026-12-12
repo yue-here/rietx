@@ -645,6 +645,12 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) | The time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left | 🔄 2026-12-07 | P2 | — |
 | [2331](2331-the-instprm-width-terms-measured-against-gsas-ii.md) | The GSAS-II `.instprm` width terms, read once each law is measured against GSAS-II | ✅ 2026-12-09 | — | — ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md) soft) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 🔄 2026-12-09 | P2 | — ([2148](2148-a-held-standard-cell-pins-the-wavelength.md) soft) |
+| [2359](2359-a-banks-scaled-exp1-evaluates-each-branch-only-on-its-own-elements.md) | A bank's `scaled_exp1` evaluates each branch only on its own elements (TOF analytic columns, R0) | ⬜ | P3 | #2140 |
+| [2360](2360-a-time-of-flight-banks-derivative-bases-with-named-peak-slots.md) | A time-of-flight bank's derivative bases, with named peak slots (TOF analytic columns, R1) | ⬜ | P3 | #2018, #2140 ([2359](2359-a-banks-scaled-exp1-evaluates-each-branch-only-on-its-own-elements.md) soft) |
+| [2361](2361-a-banks-gaussian-variance-has-a-face-where-its-columns-are-defined.md) | A bank's Gaussian variance has a face where its columns are defined (TOF analytic columns, R1b) | ⬜ | P3 | [2360](2360-a-time-of-flight-banks-derivative-bases-with-named-peak-slots.md), #2140 |
+| [2362](2362-analytic-jacobian-columns-on-a-time-of-flight-bank.md) | Analytic Jacobian columns on a time-of-flight bank (TOF analytic columns, R2) | ⬜ | P3 | [2360](2360-a-time-of-flight-banks-derivative-bases-with-named-peak-slots.md), [2361](2361-a-banks-gaussian-variance-has-a-face-where-its-columns-are-defined.md), #2140 |
+| [2363](2363-atom-columns-on-a-time-of-flight-bank.md) | Atom columns on a time-of-flight bank (TOF analytic columns, R2b) | ⬜ | P3 | [2362](2362-analytic-jacobian-columns-on-a-time-of-flight-bank.md) |
+| [2364](2364-the-time-of-flight-profile-and-its-bases-on-the-compiled-tier.md) | The time-of-flight profile and its bases on the compiled tier (TOF analytic columns, R3) | ⬜ | P3 | [2360](2360-a-time-of-flight-banks-derivative-bases-with-named-peak-slots.md), [2362](2362-analytic-jacobian-columns-on-a-time-of-flight-bank.md), #2140 |
 
 ### <a id="unscheduled-what-fires-and-what-stays-silent"></a>What fires, and what stays silent
 
