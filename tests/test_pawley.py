@@ -219,7 +219,7 @@ def _quoted_sum(message: str) -> tuple[float, float | None]:
     """The summed intensity and its esd as ``PAWLEY_OVERLAP_UNRESOLVED`` quotes them."""
     import re
 
-    hit = re.search(r"summed intensity, (\S+) ± (\S+),", message)
+    hit = re.search(r"summed intensity, (\S+) ± (\S+), is", message)
     if hit:
         return float(hit.group(1)), float(hit.group(2))
     hit = re.search(r"summed intensity \((\S+)\) has no esd", message)
@@ -251,7 +251,7 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == pair]
     assert np.all(np.isinf(np.asarray(pb.stderr)[pair]))   # no member has an esd
     esd, total = pb.group_sum_stderr[k], float(model.pawley_x0()[pair].sum())
-    assert _quoted_sum(flagged[0].message) == (float(f"{total:.4g}"), float(f"{esd:.2g}"))
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
 
     monkeypatch.undo()                     # back to the merging builder
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
@@ -306,18 +306,21 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     import rietx.optimize.least_squares as lsq
 
     pattern, models = _ortho_pair_pattern()
-    seen = {}
+    seen = []
     solve = lsq._guarded_covariance
 
     def keep(*args, **kwargs):
         out = solve(*args, **kwargs)
-        seen["stderr"], seen["corr"], seen["subspace"] = out[0], out[1], out[5]
+        seen.append(out)
         return out
 
     monkeypatch.setattr(lsq, "_guarded_covariance", keep)
     ref = Refinement(*models(), history=False)
     result = ref.fit(pattern, mode="pawley")
     model, pb = ref._model, ref._model.pawley
+    # the solve whose esds the answer carries, whatever ran after it
+    (stderr, corr, subspace), = [(o[0], o[1], o[5]) for o in seen if o[0] is not None
+                                 and np.array_equal(o[0][-pb.n:], pb.stderr)]
     flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
                and "ortho (0, 1, 2)" in dg.where]
     assert len(flagged) == 1 and "ortho (1, 0, 2)" in flagged[0].where
@@ -326,11 +329,11 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
     esd = pb.group_sum_stderr[k]
     total = float(model.pawley_x0()[cols].sum())
-    assert _quoted_sum(flagged[0].message) == (float(f"{total:.4g}"), float(f"{esd:.2g}"))
-    full = [len(seen["stderr"]) - pb.n + c for c in cols]
-    sd = (np.asarray(seen["subspace"].stderr) if seen["subspace"] is not None
-          else np.asarray(seen["stderr"]))[full]
-    rho = float(seen["corr"][full[0], full[1]])
+    assert _quoted_sum(flagged[0].message) == pytest.approx((total, esd), abs=0.05)
+    full = [len(stderr) - pb.n + c for c in cols]
+    sd = (np.asarray(subspace.stderr) if subspace is not None
+          else np.asarray(stderr))[full]
+    rho = float(corr[full[0], full[1]])
     want = float(np.sqrt(sd[0] ** 2 + sd[1] ** 2 + 2.0 * rho * sd[0] * sd[1]))
     quadrature = float(np.hypot(*np.asarray(pb.stderr)[cols]))
     assert esd == pytest.approx(want, rel=1e-12)
@@ -371,7 +374,17 @@ def test_a_sum_the_data_do_not_determine_is_named_no_datum():
 
     (dg,) = _pawley_unresolved_diagnostics(_Model(), _Structure())
     assert _quoted_sum(dg.message) == (30.0, None)
-    assert "datum" in dg.suggestion and "Use the group" not in dg.suggestion
+    assert dg.suggestion == "Use neither the individual values nor their sum as a datum."
+
+
+def test_a_quoted_sum_is_never_rounded_past_its_own_esd():
+    """The value is printed to the esd's last digit: a ``.4g`` value would
+    round 12345.6 to 1.235e+04, ten of its own esds away."""
+    from rietx.refine import _value_pm_esd
+
+    assert _value_pm_esd(12345.6, 0.53) == "12345.60 ± 0.53"
+    assert _value_pm_esd(834.13, 4.533) == "834.1 ± 4.5"
+    assert _value_pm_esd(83412.0, 123.0) == "83412 ± 123"
 
 
 def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,

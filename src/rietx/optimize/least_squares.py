@@ -725,7 +725,9 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
     *Linear Models*, p. 169), so the members' own pseudo-inverse esds
     (:attr:`~.statistics.DiscardedSubspace.stderr`) build C and
     :func:`~.statistics.estimable` asks whether the data determine the sum.
-    ``None`` where they do not, or where a member column has no gradient.
+    ``None`` where they do not, where a member column has no gradient, or
+    where gᵀCg is not positive, which rounding can leave on a pair at ρ ≈ −1
+    with no direction discarded: an esd is marked absent, never clamped.
     ``cols`` maps the block's columns to the solve's, in
     :meth:`~rietx.model.forward.PawleyBlock.overlap_groups` order.
     """
@@ -746,7 +748,8 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
                 g, cov, np.asarray(subspace.lost)[idx])[0]:
             out.append(None)
             continue
-        out.append(float(np.sqrt(max(float(cov.sum()), 0.0))))
+        var = float(cov.sum())
+        out.append(float(np.sqrt(var)) if var > 0.0 else None)
     return out
 
 

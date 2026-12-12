@@ -12291,13 +12291,11 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
                  f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
                  else "an individual value has no esd.")
         if sum_esd is None:
-            found = (f"Their summed intensity ({total:.4g}) has no esd "
-                     f"either, and {worst}")
-            action = ("Use neither the individual values nor their sum as a "
-                      "datum: the data determine neither.")
+            found = f"Their summed intensity ({total:.4g}) has no esd, and {worst}"
+            action = "Use neither the individual values nor their sum as a datum."
         else:
-            found = (f"Their summed intensity, {total:.4g} ± {sum_esd:.2g}, is "
-                     f"determined, and {worst}")
+            found = (f"Their summed intensity, {_value_pm_esd(total, sum_esd)}, "
+                     f"is determined, and {worst}")
             action = ("Use the group's summed intensity as the datum."
                       if own else
                       "Quote the group's summed intensity with both phases "
@@ -12308,6 +12306,14 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
             suggestion=action,
         ))
     return out
+
+
+def _value_pm_esd(value: float, esd: float) -> str:
+    """``value ± esd``, the esd to two significant figures and the value
+    rounded at the esd's last digit, so the printed value is never rounded
+    more coarsely than its own esd (a ``.4g`` value is, past 10⁴ esds)."""
+    places = max(0, 1 - math.floor(math.log10(esd)))
+    return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
