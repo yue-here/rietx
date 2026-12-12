@@ -1,6 +1,6 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — the 120° bench runs 1.8-2.0× faster than before the WP and no regrouping left reaches 3×; whether to close here or prototype Angle 7 waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-12 — the 120° bench runs 1.8-2.0× faster than before the WP and no regrouping left reaches 3×; whether to close here or prototype Angle 7 waits on the maintainer (PR #2199)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
 Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
@@ -374,7 +374,7 @@ free swap under LM.
 
 ## Handover log
 
-### 2026-12-12 (8th session) — the remainder measured: no regrouping reaches 3×, and the next step is the maintainer's (ghostshift runner; PR pending)
+### 2026-12-12 (8th session) — the remainder measured: no regrouping reaches 3×, and the next step is the maintainer's (ghostshift runner; PR #2199)
 
 The large-cell Pawley bench now runs 1.8-2.0× faster than before this WP.
 This session measured what is left of the 120° fit and looked for a change
