@@ -51,10 +51,15 @@ fusion nor threading reaches: WP-1115's compiled tier bought 1.03× here
 against 2× and 11× on the plane seams. 1121 named the lever ("fewer, larger
 numpy calls") and no WP took it. This WP is that lever.
 
+The probes this section names lived in `1945-prototype/`, deleted once
+[examples/bench_batched_columns.py](../../examples/bench_batched_columns.py)
+replaced them (task 9). `git show eb3fca424:docs/wp/1945-prototype/<probe>.py`
+reads one.
+
 ### Measured shares, 2026-10-11
 
 One timer around `_peak_chain_column` and one around the scatter inside it
-([shareprobe.py](1945-prototype/shareprobe.py)), two fits a case after a warm
+(`shareprobe.py`), two fits a case after a warm
 one.
 
 | | trigger | cpd-1a | nac |
@@ -70,7 +75,7 @@ the perturbed `phase_peaks` alone at 27-28 % of trigger, 29 % of cpd-1a and
 
 ### The prototype, 2026-10-11
 
-[batchprobe.py](1945-prototype/batchprobe.py) runs inside a real fit. At every
+`batchprobe.py` runs inside a real fit. At every
 10th Jacobian (every 2nd on nac) it replays the fit's own peak-chain columns
 two ways, interleaved three times, best of three each:
 
@@ -139,10 +144,10 @@ come out any other way.
 
 It costs real rebuilds. A phase with two or more cell columns pushes the
 expansion point out of a two-deep slot, so the next column of that phase
-rebuilds every block at the expansion point. [missprobe.py](1945-prototype/missprobe.py)
+rebuilds every block at the expansion point. `missprobe.py`
 prints it on trigger: at `phases.1.lor_size`, after `cell.a` and `cell.c`, the
 slot holds the two perturbed cells and no third entry. Counted with
-[colprobe.py](1945-prototype/colprobe.py):
+`colprobe.py`:
 
 | trigger, in the columns | shipped (depth 2) | lookup scans, depth 4 | lookup scans, depth 8 |
 |---|---|---|---|
@@ -299,7 +304,7 @@ first.
 - [x] Tests: `tests/test_batched_columns.py`, every family's batched column
       equal to the per-column one bit for bit on the trigger, cpd-1a and nac
       fixtures, plus one phase per refused correction. No golden is touched.
-- [ ] Delete `1945-prototype/` once the bench replaces it, and point this
+- [x] Delete `1945-prototype/` once the bench replaces it, and point this
       file's Context at the bench.
 - [ ] Skill: none. No number an agent reads moves.
 
@@ -378,7 +383,7 @@ its module. That predates this change, it is safe under loadgroup today, and
 I left it.
 
 *Measured.* The replay script is
-[replay.py](1945-prototype/replay.py), committed with the review fix-ups on
+`replay.py`, committed with the review fix-ups on
 2026-11-16. Rerun then on nac, it reproduced this branch's record field for
 field (1752 builds). The logs are in the runner's scratch, not the repo. The
 replay used `examples/bench_refinement.py`'s setups for nac,
