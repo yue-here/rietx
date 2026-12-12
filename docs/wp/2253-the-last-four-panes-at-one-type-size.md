@@ -99,6 +99,22 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-12** — main merged in and the review page refreshed (a ghostshift runner; PR
+  #2151). The branch conflicted with `main` only in the committed dist, so CI could not run.
+  The merge took `main`'s sources, and the dist was rebuilt with `npm run build`, never
+  hand-merged. The Console pictures, A as built and B drawn by restyling the page in the
+  browser, were re-shot on the merged build. The review page,
+  `2253-screenshots/README.md`, now opens with "What to decide", and the panes' record
+  follows it. **Question 1 still waits on the maintainer**: a Console call's brackets and
+  dots plain (A, built) or muted (B).
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1), on the merged
+    tree: vitest 1189 of 1189 in 77 files; svelte-check 520 files, 0 errors; ruff and
+    `ruff format --check` clean; Vale 0 errors; `skill_caps`, `skill_surface`,
+    `audit_delta`, `code_references --delta`, `rulebook_limits` and `reader_output --cap`
+    all exit 0. FASTLINE
+
+  *Next:* the maintainer answers question 1 on the review page. Then the WP closes.
+
 - **2026-12-09** — the four panes and the Console (PR #2151, branch
   `wp2253-the-last-four-panes-at-one-type-size`, by a ghostshift runner). Every pane at
   `/next` now draws its words, numbers, fields and controls at 14 px. The four panes open PRs
