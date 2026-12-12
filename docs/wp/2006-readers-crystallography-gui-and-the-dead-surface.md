@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-12 — readers half built (PR #2192); left: Ruling 15 (premise failed), Rulings 14 and 18, five constants waiting on Yue
+Milestone: generality · Status: 🔄 2026-12-12 — readers half built (PR #2192), two calls wait on Yue; left: Ruling 15 (premise failed), Rulings 14 and 18, five constants waiting on Yue
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -196,20 +196,20 @@ maintainer, who answered "All as recommended".
    docstring rule, "a real partial occupancy is refused rather than rounded off". **Built
    2026-12-12**: two sites' ratios agree within their two printed roundings (half a unit in
    the last place of each `Occ`, scaled by M/m); `_OCCUPANCY_RTOL` keeps the magnetic match
-   and a site built in code, and its row stays with Mike at `unaudited`.
+   and a site built in code, and its row stays with Mike at `unaudited`. The printing only narrows that band: a printed slack is capped at `_OCCUPANCY_RTOL` × |reference|, so an `Occ` printed `1.` cannot hide a factor of two (the `/code-review --fix` pass, checked blind 2026-12-12).
 8. `FULLPROF_OCCUPANCY_UNCHECKED`: fire only for a one-atom phase whose symbol has a second
    origin setting (clause 1 of *Attention is a cost*). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1. **Built 2026-12-12**: it fires where the reader resolved a bare symbol to `:1` or `:2`.
 9. The three writer notices that fire on every write (`GSAS2_CIF_FIELD_NOT_WRITTEN`,
    `GSAS2_INSTPRM_FIELD_NOT_WRITTEN`, `GSAS_PRM_FIELD_NOT_WRITTEN`): the fixed part moves to
    each writer's docstring and help entry, and a code stays only for a dropped item that
    varies with the model (clause 1). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1. **Built 2026-12-12**: each code fires only on what this model loses, a geometry field compared against what reading back gives (`_unwritten_geometry`); the background, which no instrument file holds, is fixed text.
-10. `RECIPE_FIELD_DROPPED`: split into one code per level (clause 2). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 2. **Built 2026-12-12**: the warning site is `RECIPE_SOLVER_DROPPED`.
+10. `RECIPE_FIELD_DROPPED`: split into one code per level (clause 2). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 2. **Built 2026-12-12**: the warning site is `RECIPE_SOLVER_DROPPED`. **Re-settled by Claude 2026-12-12, checked blind:** every GSAS-II algorithm minimises the same weighted χ², so a converged answer does not depend on the dropped one and the reader owes no action: info, by clause 2. At info the split has no premise, so the site is one more `RECIPE_FIELD_DROPPED` and `RECIPE_SOLVER_DROPPED` is gone. The checker picked this on that ground.
 11. The recipe hump's `0.0 if pos is None`: refuse a background peak with no position, under
     the 2026-11-02 ruling that made `HumpComponent.position` required. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: that ruling. **Built 2026-12-12.**
 12. A symmetry-fixed angle within 1e-3° of its value (`cif.py:98`): snap it and record
     `CIF_CELL_ANGLE_CORRECTED`, as the reader already does from 1e-3° to 0.1°. **Settled by Claude 2026-11-22, checked blind:** NOT the proposal: leave a symmetry-fixed angle within 1e-3° as stored, with no record; the proposal (snap it and record `CIF_CELL_ANGLE_CORRECTED`) was the alternative. Grounds: nothing changes, so there is no repair to report, and a record would fire on rounding noise (*Attention is a cost*, clause 1). **Checked 2026-12-12: already the behaviour.** `cif._correct_symmetry_angles` skips an angle within `SYMMETRY_ANGLE_TOL_DEG` (1e-3°) with no record, so no code changed.
 13. `gui.imports.WAVELENGTH_RTOL`: match a header to the rounding of its own printed digits,
-    so 0.71 Å reads as Mo and 0.56 Å as Ag. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Built 2026-12-12**: the band is the wider of the constant and the header's printed rounding; the row is tier 1 with the closing test `tiers.md` named.
+    so 0.71 Å reads as Mo and 0.56 Å as Ag. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Built 2026-12-12**: the band is the wider of the constant and the header's printed rounding; the row is tier 1 with the closing test `tiers.md` named. The text readers hand on the header's own token (`io.formats.base.stated_number`), since a `float` round trip turned `0.70000` into `0.7`.
 14. `ProjectFormat.refuses`: retire it. No member has set it since WP-2013 (Rule 5). It is a
     deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
@@ -237,7 +237,7 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     they are equal, carry the coefficients (tier 1). If not, refuse a held background
     rather than zero it. **Settled by Claude 2026-11-22, checked blind:** proposal as written, with one addition: compare the bases first. If equal, carry (tier 1). If not, the refuse-or-reseed choice comes back to the maintainer before it is built, since a reader's refuse-versus-repair form is his (reversal of 2026-11-21). **Compared and built 2026-12-12**: equal. PowderLine writes GSAS-II's `chebyschev-1` (both `dummy.lst` files), T_n over x mapped from the first to the last fitted channel, which is `chebyshev_design_matrix`'s basis. The one difference is the range: GSAS-II keeps `x[searchsorted(x, lo) : searchsorted(x, hi) + 1]`, one channel past 15°, so the same coefficients differ by 0.033 counts on a 61-71 count background (5e-4 relative). An affine change of domain leaves a Chebyshev series the same polynomial, so `_carry_chebyshev` restates the coefficients exactly (`Chebyshev.convert`), and the carried curve matches GSAS-II's own `y_bkg` column to 0.0056 counts, the printed coefficients' rounding. `RECIPE_BACKGROUND_RESEEDED` now fires only for a recipe stating a count and no coefficients, tier 1. Settled by Claude that this is "equal": the basis is identical and the range difference is removed exactly, so no refuse-or-reseed choice arises.
 22. `GSAS_PRM_GEOMETRY_ASSUMED`: adopt GSAS-II's rule (one wavelength is Debye-Scherrer, a
-    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2). **Built 2026-12-12**: GSAS-II 5.8.4 applies it to a `.prm` at `GSASIIfiles.py:252-261`; a doublet takes `BRAGG_BRENTANO_RADIUS_MM`, since the geometry needs a radius and the file states none.
+    doublet is Bragg-Brentano) at tier 2, keeping the warning. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: GSAS-II's own rule (tier 2). **Built 2026-12-12**: GSAS-II 5.8.4 applies it to a `.prm` at `GSASIIfiles.py:252-261`; a doublet takes `BRAGG_BRENTANO_RADIUS_MM`, since the geometry needs a radius and the file states none. **Waits on Yue** (PR #2192, Decision 1): the radius, 217.5 mm against GSAS-II's own 200.0, and the rule against `kind="unstated"`.
 
 **Ruled by Yue, 2026-11-21.** 23. The two reader picks where careful refiners differ (the
 brief is in the 2026-11-21 handover entry).
@@ -259,6 +259,354 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-12 (second)** — PR #2192, by a second ghostshift runner (shift 9db21f), after the
+  first filled its context. It took the first runner's review results and closed what they
+  found. *Done* (one commit each): the `/code-review --fix` patch to the FullProf occupancy
+  gate, judged and applied with a regression test: a printed slack is capped at
+  `_OCCUPANCY_RTOL` × |reference|, so an `Occ` printed `1.` cannot hide a factor of two (the
+  error a wrong origin gives). The generality judge's fail on Ruling 13: four text readers
+  (uxd, ras, xrdml, FullProf Ins = 8) sent the header wavelength through `float`, so a
+  synchrotron `0.70000` arrived as `0.7` and was pre-filled as Mo Kα; they now hand on the
+  token (`io.formats.base.stated_number`), tested through each real reader. The closest anode
+  pair is Co Kα2 and Fe Kα1, 8 % apart, not 13 %. The GSAS sniff text no longer describes the
+  deleted `TIME_MAP` escalation. Ruling 10 re-settled: the dropped refinement algorithm is one
+  more `RECIPE_FIELD_DROPPED` at info, and `RECIPE_SOLVER_DROPPED` is gone.
+  *Settled by Claude*, checked blind (PR body): the occupancy cap; the wavelength token, with
+  a binary header's shortest `repr` read as its printing; `WAVELENGTH_RTOL` at tier 1, since
+  the `invariant` class is for efficiency settings; `GSAS_PRM_GEOMETRY_ASSUMED` with no
+  response field, since a `.prm` never states a geometry and a silence pair has no silent
+  fixture; `HEAD_BYTES` unaudited, the judge not having called it holds; Ruling 19 kept at one
+  64 kB window on the 230-file probe; Ruling 10's fold-back (the checker's pick, adopted on
+  its ground: the algorithm cannot move a converged answer). The § Dispatch clause in
+  `src/rietx/io/CLAUDE.md` saying a format takes no window of its own is this WP's own rule,
+  not an independent authority.
+  *For Yue*: (1) a `.prm` with a Kα doublet reads Bragg-Brentano at the package preset's
+  217.5 mm; GSAS-II's own default is 200.0 mm (`GSASIIobj.py:1185`). It moves only a
+  displacement read in mm, by about 9 %. A new ambiguous-input case on a non-magnetic reader
+  (docs/rulings.md, 2026-11-28). (2) `RECIPE_BACKGROUND_RESEEDED`: a recipe stating a count,
+  no coefficients and its refine flag off holds a zero background for the whole fit, at info.
+  Refuse, warn, or keep: a reader's refuse-or-repair form, Ruling 21's trigger.
+  *Measured*: fast suite 17856 passed, 536 skipped, 31 xfailed (`.venv [dev]`, darwin/arm64, run through the shift's serial lock). The 13 added fast tests cost 0.67 s locally in all; none joins the slow tail. `tests.reader_output`: exit 0, unchanged. CI lint steps and Vale: clean.
+  *Generality* (the judge's sections, unedited):
+
+  #### RECIPE_SOLVER_DROPPED (code, added)
+
+  **weak.** Dropping the solver name is forced. The case against the `warning` level is stronger than the case for it: a reader owes no action on any result number.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "fires exactly when refinement_controls.refinement_algorithm is set" (`_audit.py:2805`) | A PowderLine recipe (a JSON file describing a GSAS-II refinement) can name GSAS-II's solver. The reader ignores the name, runs rietx's own solver, and emits this code at `warning` under every purpose (`scope=("all",)`, and its `where` names no parameter). | n/a |
+  | 2. Ambiguity | 1 | Kind 1 is right for the drop: rietx has no GSAS-II solver to run. | agrees |
+  | 3. Case against acting (here, against the `warning` level) | recipe.md:198: "at `warning`, since its fit then runs a solver the recipe did not ask for" | A converged least-squares fit minimises the same χ² whichever algorithm gets there. GSAS-II's default, `'analytic Hessian'` (`GSASIIobj.py:19`), is a Marquardt method (`HessianLSQ`, `GSASIIstrMain.py:306-309`), and so is rietx's default. The `responds` sentence names no result number to act on, only how to read a gap between the two engines. The `warning` level means "act before quoting a cell, a fraction…" (generality.md, Attention clause 2). Two sibling codes cover cross-engine caveats at `info`: `RECIPE_ENGINE_DEFAULT_DECLINED` (the maintainer approved it at `info`) and `refinement_cycles` under `RECIPE_FIELD_DROPPED`. A cycle cap is the more likely of the two fields to change GSAS-II's answer. Ruling 10 decided the split, not the level. | case against stronger |
+  | 4. Case for acting | the recipe.md line above | A caller using the recipe to compare engines may read a convergence gap as physics. That is the caller's purpose, and only a comparison purpose would owe a warning. none found for the other purposes. | weak |
+  | 5. Tier | 1: "the drop is forced and reported" | Right for the drop. The level is the open question. | holds for the drop |
+  | 6. Families / benchmark | none given | None needed for a forced drop. | n/a |
+  | 7. Record | the code itself | Yes. | holds |
+
+  Evidence that would change the verdict: a recipe where the named GSAS-II algorithm moves a cell, fraction or ADP once both fits have converged. Otherwise the code should be at `info`.
+
+  *Author*: adopted. The site is `RECIPE_FIELD_DROPPED` at info again, and this code is gone (60d88e0ca).
+
+  #### RECIPE_SOLVER_DROPPED.suggestion (suggestion, added)
+
+  **fails.** The advice points away from what the recipe asked for, and nothing supports it.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "'Set solver=\"trf\" for scipy's Trust Region Reflective'; names the one argument that selects the other solver" (`_audit.py:10000-10002`) | It prints the same advice whatever algorithm the recipe names. | n/a |
+  | 2. Ambiguity | 1 | Kind 1 would need every refiner to take this advice. | disagrees |
+  | 3. Case against | none given | Every GSAS-II algorithm except `Hessian SVD` is Levenberg-Marquardt-type: `analytic Hessian` (the default), `analytic Jacobian` (scipy `leastsq`) and `analytic LM` (`GSASIIstrMain.py:298-333`, 5.8.4 in rietx-bench). rietx's default is Levenberg-Marquardt too. None is TRF (trust-region reflective). The branch's own test names `"LM"` (`tests/test_recipe.py::test_a_named_refinement_algorithm_is_dropped_at_warning`), and for that recipe the suggestion moves the fit away from the requested method. | case against strong |
+  | 4. Case for | "names the one argument that selects the other solver" | Naming the switch tells the caller it exists. It gives no reason that TRF is closer to any GSAS-II algorithm. none found | none |
+  | 5. Tier | 1 | Advice that is wrong in the default case is not arithmetic. | fails |
+  | 6. Families | none given | n/a | n/a |
+  | 7. Record | rides on the code | Yes. | holds |
+
+  Evidence that would change the verdict: a suggestion conditioned on the named algorithm (say nothing for an LM-family name), or one that only says rietx's solver ran.
+
+  *Author*: removed with the code; the site now carries no suggestion (60d88e0ca).
+
+  #### RECIPE_FIELD_DROPPED.suggestion (suggestion, deleted)
+
+  **holds.** The one `suggestion=` site moved to `RECIPE_SOLVER_DROPPED` when the code was split by level. No site is left under the old name.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What the removal leaves to the caller | the delta: "for refinement_algorithm only" | Nothing. The text now rides on the new code. | holds |
+  | 2. Ambiguity | 1 | n/a for a move | n/a |
+  | 3. Case against | n/a | n/a | n/a |
+  | 4. Case for keeping | none found | The four remaining sites (`recipe.py:569, 867, 1038, 1440`) carry no `suggestion=`. | holds |
+  | 5. Tier | 1 | The content is judged under the new name, above. | n/a |
+  | 6. Families | n/a | n/a | n/a |
+  | 7. Record | n/a | n/a | n/a |
+
+  Evidence that would change the verdict: a remaining `RECIPE_FIELD_DROPPED` site with a `suggestion=`.
+
+  #### RECIPE_FIELD_DROPPED (code, changed: response `info`, scope all)
+
+  **holds.** Each of the four sites drops either a field with no counterpart in rietx or a value at its identity, and a live value is refused.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "Polariz. on PNC…, Z = 0 fixed…, a background-peak gamma under one 2-theta step…, and refinement_cycles" (`_audit.py:2711-2721`) | Confirmed at `recipe.py:569, 867, 1038, 1440`. A flagged Z goes to `RECIPE_FLAG_DROPPED` at `warning` (`recipe.py:857-864`), so a free parameter is never lost under this `info` code. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none given | `refinement_cycles` could stop GSAS-II short of convergence, so the two engines differ. That is a comparison caveat and does not bear on rietx's answer. none found otherwise | weak case |
+  | 4. Case for (an `info` level costs the caller nothing to act on) | "read the dropped field from this message" | Agrees with Attention clause 2. | holds |
+  | 5. Tier | 1 | Each value is an identity or has no counterpart. | holds |
+  | 6. Families | tests named in the evidence | n/a for tier 1 | n/a |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: a dropped field that changes a converged rietx answer.
+
+  #### FULLPROF_OCCUPANCY_UNCHECKED (code, changed: fires only where the reader chose an origin)
+
+  **holds.** The narrowing removes only the cases where there was no origin choice to check.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "fires only where the reader chose an origin (:1 or :2 resolved from a bare symbol)" (`_audit.py:1210-1212`) | Background: a FullProf `.pcr` stores occupancy times a factor that is arbitrary but common to the phase (its `Occ` column). The reader checks the origin choice by requiring every site's ratio to agree, and one site cannot fail that check. The code now fires only for one-site phases whose bare symbol had two origin settings (`fullprof.py:3899-3902`). | holds |
+  | 2. Ambiguity | 3 | Agrees: only the published structure settles the origin. The code reports and stops. | holds |
+  | 3. Case against firing less | none given | A one-site phase also hides a partial occupancy (it is absorbed into the common factor). The message never claimed to catch that, and multi-site phases share the blind spot. none found for the origin claim | none |
+  | 4. Case for the narrowing | Ruling 8; Attention clause 1 (a diagnostic must tell one fit from another) | With one origin setting the check licenses nothing, so the old firing told one fit from another not at all. Test: `test_a_single_site_phase_with_one_origin_setting_raises_nothing`. | holds |
+  | 5. Tier | 1: "The arithmetic fact is exact" | One equation in two unknowns is arithmetic. | holds |
+  | 6. Families | synthetic probe | n/a for tier 1 | n/a |
+  | 7. Record | the code, `where=phases.N.atoms.0.occ` | Yes. | holds |
+
+  Evidence that would change the verdict: a single-site case with one origin setting where the check still decides something.
+
+  #### GSAS2_CIF_FIELD_NOT_WRITTEN (code, evidence changed)
+
+  **holds.** Silence now means the model lost nothing the format could have carried. One asymmetry is worth the maintainer's eye.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "fires only where a phase carries a Stephens block, March-Dollase, texture, extinction or restraints" (`_audit.py:1321-1326`) | Confirmed (`gsas2.py` `_report_cif`). The refine flags, phase scale and sample broadening moved to the docstring and the help entry. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against the narrowing | none given | Isotropic size and strain broadening (refined, non-zero) is now silent, while Stephens anisotropic strain (an hkl-dependent strain model) is named. GSAS-II's own starts for size and strain are large: 1 µm and 1000e-6 (`RECIPE_ENGINE_DEFAULT_DECLINED`'s evidence). A caller comparing the two engines therefore loses a per-write prompt that the suggestion "Set these in GSAS-II before you compare results" served. | weak case |
+  | 4. Case for | Ruling 9; Attention clause 1 | Every phase has a scale and flags, so naming them fired on every write. No phase CIF carries microstructure, as every refiner knows. | stronger |
+  | 5. Tier | 1 | Format fact | holds |
+  | 6. Families | the test, including the silent case | n/a | n/a |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: a ruling that "varies with the model" means a non-zero value. Then refined isotropic broadening would be named too.
+
+  #### GSAS2_INSTPRM_FIELD_NOT_WRITTEN (code, evidence changed)
+
+  **holds.** The writer now names a geometry field only where it differs from what reading the `.instprm` (GSAS-II's instrument-parameter file) back gives.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "a geometry field away from what reading back gives (_unwritten_geometry), a non-TCHZ shape, an extra component or a refine flag" (`_audit.py:1505-1511`) | Confirmed (`instrument_profile.py` `_instprm_write_reports`). The background is docstring text, since no instrument file holds one. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none given | The predicted readback (`Geometry(kind, radius)`) is built a second time in the writer, and no test reads the file back and compares. A drift between the two would silence a real loss. none found on disk | weak |
+  | 4. Case for | Ruling 9 | Test: a 0.01 displacement is named and a quiet preset writes silently (`test_gsas2_instprm.py`). | holds |
+  | 5. Tier | 1 | Format fact | holds |
+  | 6. Families | n/a | n/a | n/a |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: a write-then-read test showing the predicted readback differs from the actual one.
+
+  #### GSAS_PRM_FIELD_NOT_WRITTEN (code, evidence changed)
+
+  **holds.** It follows the same rule as the `.instprm` writer, with the readback following GSAS-II's wavelength-count rule.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "a geometry field away from what read_gsas_prm gives back by wavelength count" (`_audit.py:1780-1786`) | Confirmed (`from_instrument`). A two-line source predicts Bragg-Brentano at 217.5 mm, one line predicts Debye-Scherrer. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none given | Same second-derivation risk as the `.instprm` writer, but here the writer's readback matches `_build_instrument`'s construction line for line. none found | none |
+  | 4. Case for | Ruling 9 | A Debye-Scherrer doublet names `geometry.kind`, and a Bragg-Brentano preset writes silently (`test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state`). | holds |
+  | 5. Tier | 1 | Format fact | holds |
+  | 6. Families | n/a | n/a | n/a |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: a write-then-read mismatch.
+
+  #### GSAS2_GPX_SCALE_NOT_COMPARABLE (code, unaudited → invariant)
+
+  **holds.** Starting the phase scale anywhere from 1e-6 to 1.0 gives the same answer, and a slow test pins that.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "the phase scale is seeded at 1e-3 (inline literal) and the file's own scale is quoted, never carried" (`_audit.py:1390-1397`) | Confirmed at `gsas2.py:1873`. The reader builds one phase (`phases.0`). | holds |
+  | 2. Ambiguity | 1 | The scale is linear in the model, so the start cannot matter once the scale is free. agrees | holds |
+  | 3. Case against | none given | A plan that holds the scale in its first stage would carry the 1e-3 start into the background. No default plan does that, and Le Bail and Pawley fix the scale anyway. none found on disk | none |
+  | 4. Case for | "every answer agrees with the 1e-3 one to 4e-8 esd and Rwp to six figures" | Measured on FAP (the GSAS LabData fluorapatite tutorial) through the `.EXP` reader, not a `.gpx`. The fit machinery past the reader is shared. | holds |
+  | 5. Class | invariant; `tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant` | The test starts at 1e-6 and at 1.0, three decades either side, and asserts agreement within 1e-3 esd. That is the margin the class needs. It pins the GSAS-protocol plan only; the default plan was measured but not pinned. | holds |
+  | 6. Families | "One family, one phase" (WP Ruling 20) | Stated. | holds |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: a `.gpx` or a default-plan fit whose answer depends on the start.
+
+  #### GSAS_EXP_SCALE_NOT_COMPARABLE (code, unaudited → invariant)
+
+  **holds.** It rests on the same measurement and test as the `.gpx` code above, and here the measurement ran through this reader itself.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | identical evidence (`_audit.py:1630-1637`) | Confirmed at `gsas.py:1663`. One phase. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none given | As for the `.gpx` code. none found | none |
+  | 4. Case for | 4e-8 esd | FAP read through `to_structure`, this reader. | holds |
+  | 5. Class | invariant, same test | as above | holds |
+  | 6. Families | one | stated | holds |
+  | 7. Record | the code | Yes. | holds |
+
+  Evidence that would change the verdict: as above.
+
+  #### GSAS_PRM_GEOMETRY_ASSUMED (code, unaudited → tier 2)
+
+  **weak.** GSAS-II does apply this rule by default, but a picked geometry still faces the unanimity test, and the row names no case the rule gets wrong.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "a PXCR doublet is Bragg-Brentano at BRAGG_BRENTANO_RADIUS_MM and one wavelength Debye-Scherrer" (`_audit.py:1789-1795`) | The geometry kind decides which peak-position and absorption corrections exist. Before this branch every `PXCR` file (a GSAS `.prm` instrument file for X-rays at constant wavelength) read as Debye-Scherrer. | n/a |
+  | 2. Ambiguity | 3 | Right: the file cannot say. The reader picks and warns rather than stopping, which is the pick-and-warn form Rule 1's last paragraph allows for an input that leaves a choice open. | agrees |
+  | 3. Case against | none given in the row | (i) The rule reads two common instruments wrong. A Kα1-only flat plate (a Johansson or Ge(111) monochromator) reads as a capillary. A capillary run with a Kα doublet (mirror optics) reads as a flat plate. `docs/practice.md:1318` names the first case for the `.instprm` sibling. (ii) The schema has `kind="unstated"`, the maintainer's B9 state for "nobody said which" (`schemas/instrument.py:1229-1237`). It applies no geometry-specific correction and the fit reports `GEOMETRY_UNSTATED`. The row does not weigh it. (iii) GSAS-II's rule is a guess at what most doublet instruments are, and Rule 1 says an open choice "is never settled by which reading most files mean". | moderate |
+  | 4. Case for | "The program's own fallback for the same file is the one applied" | Checked in this session against GSAS-II 5.8.4's source (rietx-bench, outside the repository): `GSASIIfiles.py:252-261` sets `Debye-Scherrer` without `Lam2` and `Bragg-Brentano` with it. GSAS-II is the only one of the seven programs that reads a `.prm`. The `.instprm` sibling already follows the same rule at tier 2 (Rule 5, convention). Most lab doublet files land right on the first call. | moderate |
+  | 5. Tier | 2, GSAS-II | The default is correct at tier 2. The radius departs from GSAS-II's default without its reason in the row (next section). | weak |
+  | 6. Families | n/a for tier 2 | n/a | n/a |
+  | 7. Record | the code, fires on every read, `where=instrument.geometry.kind` | Yes. The message names the rule and the radius. | holds |
+
+  Evidence that would change the verdict: the row names the failure cases and says why GSAS-II's rule beats `unstated`, or the maintainer rules between the two forms. This is a code row, so it goes to him either way.
+
+  #### RECIPE_BACKGROUND_RESEEDED (code, unaudited → tier 1)
+
+  **weak.** For a refined background the zero start cannot change the answer. For a held background the reader fits with zero background and calls it a start.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "fires only for a recipe stating a term count and no coefficients" (`_audit.py:2644-2651`) | `vary = bool(cheb.get("refine_flag", False))` (`recipe.py`, `_read_background`). A recipe with a term count, no coefficients and no refine flag holds a zero background for the whole fit. The `info` message says "Their values start at zero." | n/a |
+  | 2. Ambiguity | 1 | Kind 1 for the refined case. For the held case a refiner who would act otherwise is easy to name (below). | partly |
+  | 3. Case against | none given | A zero background held fixed biases Biso and the scales (root CLAUDE.md, the background-flexibility invariant). Ruling 21's own fallback was "refuse a held background rather than zero it", and it was not applied to this case. GSAS-II starts a new Chebyshev background at c0 = 1.0, refined (`GSASIIdataGUI.py:2207`, 5.8.4), so zero is not "forced". The maintainer approved `RECIPE_ENGINE_DEFAULT_DECLINED`, the same decline-the-engine's-default shape, at tier 3 with ambiguity 3. | case against stronger for the held arm |
+  | 4. Case for | "zero, the linear model's identity, is forced" | Holds for a refined background. Its coefficients form a linear block that the solver fits jointly, so the start cannot move the answer (root CLAUDE.md, the linear-block invariant). Both committed recipes state their coefficients, so neither reaches this case. | holds for the refined arm |
+  | 5. Tier | 1 | Tier 1 for the refined arm. The held arm is a decision, not arithmetic. | weak |
+  | 6. Families | tests named | n/a | n/a |
+  | 7. Record | the code at `info` | It records the event, but "start" misdescribes a held zero. | weak |
+
+  Evidence that would change the verdict: a refusal or a `warning` for a held background with no coefficients, or a showing that the PowderLine schema always writes coefficients.
+
+  #### rietx.gui.imports.WAVELENGTH_RTOL (constant, 5e-4, unaudited → tier 1)
+
+  **weak.** The value is safe anywhere in a wide band, but that is a claim of the `invariant` class (no tier, needs a test of the margin), not tier 1, and no test asserts the margin.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | "matches a header wavelength to an anode within the wider of this band and the header's own printed rounding" (`_audit.py:5193-5202`) | It decides which tube preset the GUI import wizard pre-fills, and the person confirms it. It sets no warning and no automatic action. | n/a |
+  | 2. Ambiguity | not stated (constant row) | Kind 1 inside the band. | n/a |
+  | 3. Case against | none given | A synchrotron or neutron λ within 5e-4 relative of a tube line would pre-fill a tube preset; NIST BT-1 at about 1.5401 Å is 3e-4 from Cu Kα1. The GSAS readers state no λ, so no such case is on disk. The function's own docstring says "a wrong pre-fill is worse than an empty form". | weak |
+  | 4. Case for | "covers the measured ~3 ppm spread… the closest two anode lines (Co Ka2, Fe Ka1) differ by 8 %" | I checked 8.0 % against `_KA_DOUBLETS` (Co Kα2 1.79284, Fe Kα1 1.93604); the earlier "13 %" is corrected. A tie between anodes returns no suggestion. | holds |
+  | 5. Tier | 1: "printed-digit convention… and a margin over a measured spread" | The printed reach is arithmetic. 5e-4 is a chosen margin justified by invariance ("any band from 3e-6 to several 1e-2 maps every spelling alike"), which makes it the `invariant` class. `test_every_common_header_spelling_names_its_anode` runs only at the current value. | weak |
+  | 6. Families | two vendor values (1.540598, 1.540593) | Not counted by family. As an invariant row it needs only the margin test. | weak |
+  | 7. Record | the hint's `why` string | "The header gives … the wavelength" | holds |
+
+  Evidence that would change the verdict: retier to `invariant` with a test at both ends of the band (about 1e-5 and 4e-2), or a stated reason that it is tier 1.
+
+  #### rietx.io.formats.base.HEAD_BYTES (constant, 4096 → 65536, stays unaudited)
+
+  **holds** for the value change. Two real files needed a larger window, and the probe changed no reader's claim.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `base.py` comment: "two real files put their evidence past 4 kB… no file under tests/data changed reader (230 files)" | It sets how much of a file each format's sniff (the test "is this file mine?") reads. A larger window lets a format see evidence further in. | n/a |
+  | 2. Ambiguity | n/a (unaudited) | n/a | n/a |
+  | 3. Case against | none given | Two new behaviours, neither probed with a synthetic file. A text file with a NUL byte between 4 and 64 kB is now refused as binary. A `^BANK n` line past 4 kB now claims a file for GSAS without the old `TIME_MAP` gate. Cost: 1.0 → 8.5 ms per dispatch on a file reaching the `xy` catch-all (WP Ruling 19). none on disk | weak |
+  | 4. Case for | `vnb5053.dat` (first bank at byte 6068); a TOPAS `.inp` macro preamble | One window replaces two escalations, and io/CLAUDE.md § Dispatch now sets that as the rule. | holds |
+  | 5. Tier | unaudited, "the ruling set its value, not its tier" | It was already on the baseline, not a new entry. | holds |
+  | 6. Families | 230 files probed | Enough for a no-change claim. | holds |
+  | 7. Record | n/a | n/a | n/a |
+
+  Evidence that would change the verdict: a real text pattern with a NUL or a `BANK` line between 4 and 64 kB.
+
+  #### rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES (constant, deleted)
+
+  **holds.** Its 64 kB reach is now the window for every file, and the window claims at least everything the old gate did.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What the caller must now decide | nothing | `looks_gsas` searches 64 kB directly. | holds |
+  | 2-4. Cases | none found against | Same reach. The gate was removed (see `HEAD_BYTES`). | holds |
+  | 5. Tier | was unaudited | Deleting it removes a baseline entry. | holds |
+  | 6. Families | 230-file probe | n/a | n/a |
+  | 7. Record | n/a | n/a | n/a |
+
+  Evidence that would change the verdict: a file the gate kept out that the window now claims.
+
+  #### rietx.io.projects.registry.INP_SNIFF_BYTES (constant, deleted)
+
+  **holds.** The value is identical (65 536), so the TOPAS `.inp` sniff is unchanged.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What the caller must now decide | nothing | `_matches_topas_inp` now uses `head(path)` at the same size. | holds |
+  | 2-4. Cases | none found against | The deleted comment said a `.inp` needs a larger window "in kind". It now follows `HEAD_BYTES` and would shrink with it; io/CLAUDE.md rules out per-format windows. | holds |
+  | 5-7. | was unaudited | n/a | holds |
+
+  Evidence that would change the verdict: a future narrowing of `HEAD_BYTES`.
+
+  #### (a) FullProf occupancy band: `fullprof.occupancy_factor`, `_occ_rounding`, capped at `_OCCUPANCY_RTOL` × |reference|
+
+  **holds.** The earlier "coarse Occ" weakness is fixed: a coarse printing can now only narrow the band.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `fullprof.py:2477-2482`: "The printing only ever narrows that band" | Two sites' ratios (Occ × general multiplicity / site multiplicity) must agree within the sum of their printed roundings, capped at 5e-3 relative, or the phase is refused. | holds |
+  | 2. Ambiguity | 1 (refusal) | Disagreeing ratios are a contradiction, which a project reader refuses (io/CLAUDE.md). | holds |
+  | 3. Case against | none given | A hand-typed Occ off by more than half its last digit would now be refused. The handover reports the FullProf and magnetic files at 1573 passed and 5 xfailed. It does not say whether any corpus file changed from read to refused. none found | weak case |
+  | 4. Case for | Ruling 7 | A 0.4 % vacancy (0.49800) is now refused; under the old 5e-3 band it was built as a full site with no record. Occ printed "1." no longer hides a factor of two. Tests: `test_a_vacancy_of_four_parts_in_a_thousand_is_refused_not_built_full`, `test_a_coarse_occ_printing_cannot_hide_a_factor_of_two`. | holds |
+  | 5. Tier | arithmetic of printed digits (`CIF_PRINTED_ROUNDING`) | Tier 1. The 5e-3 cap is `_OCCUPANCY_RTOL`, whose row is Mike's (the contributor who rules on magnetic rows). | holds |
+  | 6. Families | synthetic `.pcr` | n/a | n/a |
+  | 7. Record | the refusal names the ratios to six decimals | Yes. | holds |
+
+  Evidence that would change the verdict: a corpus `.pcr` refused now that read before.
+
+  #### (b) Header-wavelength printed reach: `gui.imports._printed_reach` fed by `io.formats.base.stated_number`
+
+  **holds.** The earlier failure (a float round-trip turned "0.70000" into "0.7" and widened the reach a hundredfold) is fixed for the text readers and tested.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `_printed_reach` docstring: "A text reader hands on the file's own token… a binary header's number arrives as its shortest repr" | uxd, ras, xrdml and fullprof_ins8 now pass the token; brml, rasx and udf pass the raw string; bruker_raw and philips_rd pass a float. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none given | A header printed to one decimal ("1.5", "0.7") from a synchrotron or neutron source would pre-fill Cu or Mo (a reach of 0.05 Å). The same holds for a binary header storing 0.7. The PSI fixture prints `lambda=  1.88600` (`tests/data/README.md:1980`), which matches nothing. none on disk | weak |
+  | 4. Case for | Ruling 13 | `test_a_header_wavelength_reaches_the_hint_with_its_printed_digits` covers uxd, ras and xrdml with "0.70000" and gets `debye_scherrer`. fullprof_ins8 is changed but not in that test. | holds |
+  | 5. Tier | 1 | Arithmetic of printed digits. | holds |
+  | 6. Families | three reader fixtures | n/a | n/a |
+  | 7. Record | the hint's `why` | Yes. | holds |
+
+  Evidence that would change the verdict: a real file whose coarse printing pre-fills the wrong anode, or an fullprof_ins8 case that loses its digits.
+
+  #### (c) `_carry_chebyshev` in io/recipe.py
+
+  **holds.** It restates the recipe's coefficients exactly on rietx's fitted range, and GSAS-II's own curve is the reference.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | docstring: "the curve is carried exactly (numpy.polynomial.Chebyshev.convert)" | A Chebyshev series (the polynomial background both programs use) rewritten for a shifted range is the same curve. rietx's range is the first to the last fitted channel (`forward.py:5808`, `tt_min`/`tt_max`), matching `kept`. | holds |
+  | 2. Ambiguity | 1 | agrees | holds |
+  | 3. Case against | none found | The fallback `kept.size < 2` returns the coefficients unconverted and says nothing, but a recipe that small is refused earlier for too few points. | none |
+  | 4. Case for | "0.0056 counts against GSAS-II's y_bkg" | `test_a_carried_background_is_gsas_ii_s_own_curve` (DRX_33, the recipe's own GSAS-II output) passes within 0.01. A held background is now GSAS-II's curve rather than zero. | holds |
+  | 5. Tier | 1 | Exact change of variable. | holds |
+  | 6. Families | one recipe (DRX_33) | The check verifies against GSAS-II's own output. | holds |
+  | 7. Record | none (`RECIPE_BACKGROUND_RESEEDED` is now silent) | A value the recipe states and that is carried exactly needs no record. | holds |
+
+  Evidence that would change the verdict: a recipe whose GSAS-II range includes channels rietx's mask drops, and whose carried curve misses.
+
+  #### (d) The `.prm` doublet → Bragg-Brentano rule and its radius (`BRAGG_BRENTANO_RADIUS_MM`, 217.5 mm)
+
+  **weak.** The rule is judged under `GSAS_PRM_GEOMETRY_ASSUMED` above. The radius departs from GSAS-II's default, and the row gives no reason.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides | `instrument_profile.py` `_build_instrument`: "A .prm states no radius… so it takes Instrument.bragg_brentano's default" | In Bragg-Brentano the radius only scales the reported specimen displacement in mm (Δ2θ = −2s·cosθ/R). Peak positions and Rwp do not move. | n/a |
+  | 2. Ambiguity | 3 (code row) | The file states no radius. | agrees |
+  | 3. Case against | none given | GSAS-II, whose rule this is, sets `'Gonio. radius':200.0` (`GSASIIobj.py:1185`, 5.8.4). rietx's 217.5 mm reports a displacement 8.75 % larger than GSAS-II does for the same file. The row names no reason for leaving the range of practice, which tier 2 requires. | moderate |
+  | 4. Case for | `schemas/instrument.py:2392`: "the radius a lab diffractometer commonly has" | It matches rietx's own Bragg-Brentano preset (Rule 5, convention), and the warning prints it. | moderate |
+  | 5. Tier | under the code's tier 2 | A value outside the range needs its reason in the row. | weak |
+  | 6. Families | none given | n/a | n/a |
+  | 7. Record | the `GSAS_PRM_GEOMETRY_ASSUMED` message quotes 217.5 mm | Yes. | holds |
+
+  Evidence that would change the verdict: the row states the convention reason, or the reader takes GSAS-II's 200 mm because the rule is GSAS-II's.
 
 - **2026-12-12** — PR #2192, by a ghostshift runner (shift 9db21f). The readers' half of the
   rulings Claude settled on 2026-11-22 is built. Readers now judge a printed number by how
