@@ -55,60 +55,47 @@ app) allowed to push, which interacts with the protection rules only the
 maintainer can edit. The WP's deliverable therefore includes a short written
 instruction for the by-hand half, not an automation of it.
 
-### Inherited
+### Findings, checked against the tree on 2026-12-12
 
-**From WP-1986 (2026-10-19).** The GUI screenshots and their script moved: they are now
-`docs/docs/screenshots/*.png` and `docs/docs/make_screenshots.py`, with `.gitignore`'s
-negation following them. The churn noted below (sixteen of eighteen files move on any
-regeneration) moved with them.
+The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
+1462 and 1986). Each claim below was checked against `origin/main` at 5be8fbe31.
 
-**From [1506](1506-a-planning-doc-pr-runs-what-reads-it.md) (2026-09-27).**
-Measured over the PRs merged 2026-08-27 to 2026-09-27: 91 changes to files
-under `src/rietx/gui/static/` (32 to `build-info.json`, 27 to
-`assets/app.js`). A replay of every two-parent merge since 2026-08-15 found
-3 conflicted on the dist. WP-1506 moves the required checks to `lint` and a
-`ci-ok` summary job, which is a branch-protection change by hand. This WP's
-write path to main is another. Both are the maintainer's, and both are
-cheapest done in one sitting. Later the same day `ci-ok` landed on PR #504,
-and 1506 § By hand: branch protection holds the exact `gh api` call.
-
-**From WP-1438 (2026-09-17).** The dist went stale twice in one session and
-the gate caught it both times, which is a cost this WP has not counted.
-`build-info.json`'s `source_hash` covers **all 74 source files under
-`gui/src`, tests included** — so editing a `.test.ts` and not rebuilding
-fails `test_gui_dist.py`, although no shipped byte moved. Whatever this WP
-puts on main has to decide whether a test-only edit is a reason to rebuild
-and commit a bundle; if the post-merge rebuild is unconditional it will
-produce commits that change nothing a user installs.
-
-Second, smaller: the screenshots in `docs/manual/using/screenshots/` are not
-reproducible byte for byte — the console pane in frame shows wall-clock
-times, so regenerating moves sixteen of the eighteen files whatever changed.
-Anything that regenerates committed artefacts on main inherits that churn.
-
-**From WP-1461 (2026-09-25, landed the same day).** The GUI build now
-writes a second committed output. `gui/package.json` pins uPlot exactly, and
-`npm run build` starts with `gui/scripts/vendor.py`, which copies its files
-into `src/rietx/viz/static/`. `test_gui_dist.py` holds the vendored banner's
-version equal to the pin. `.github/dependabot.yml` opens a pull request for
-each uPlot release, and the stale-dist check turning it red is what makes
-someone rebuild. Two consequences for this WP. The digest now covers
-`src/rietx/viz/static/` whole, so an edit to the chart module
-`rxplot.mjs` there stales the dist exactly as a `gui/src` edit does, and
-`gui.yml` diffs that directory after a fresh build. If this WP makes the dist
-check advisory and rebuilds on main, the rebuild must take the vendored
-directory too, and the version test must not stay red on a pull request
-nobody is asked to rebuild. WP-1462 adds three.js to the same allow list,
-bundled only.
-
-**From WP-1462 (2026-09-25).** It does not, after all. The structure viewer
-draws with its own WebGL2 renderer, compiled into `app.js` with no
-dependency, so the allow list stays as WP-1461 left it. three.js joins it only
-if WP-1462's GPU gate sends its D1 to the fallback.
-
-**From WP-1462 (2026-09-26, closed).** The gate passed, as partial, on the
-software drivers of GitHub's Windows and Linux runners. D1 stands, and three.js
-joins no allow list.
+- **Branch protection requires `lint` and `ci-ok` only** (read with
+  `gh api repos/yue-here/rietx/branches/main/protection`), with
+  `enforce_admins` off and no pull-request or push restriction. So `gui.yml`'s
+  `build, diff, test` was never a required check. What blocks a pull request
+  with a stale dist is `tests/test_gui_dist.py` in the fast suite, which
+  `ci-ok` summarises. Making the PR side advisory therefore means that test,
+  not only `gui.yml`.
+- **A direct push to main must carry the required statuses, unless the pusher
+  is an admin.** GitHub's "About protected branches" says admins are exempt by
+  default, and `enforce_admins` is off here. `GITHUB_TOKEN` is not an admin,
+  so the default workflow token is refused (GH006). No branch-protection
+  setting lets an app or a deploy key skip a required check under classic
+  protection; a ruleset's bypass list could. Hence the write path below needs
+  a secret, and no protection change.
+- **A push made with `GITHUB_TOKEN` starts no workflow; one made with a
+  personal access token or an app token does** (GitHub, "Triggering a
+  workflow"). The commit carries `[skip ci]`, so the bot's own push starts no
+  run either way and cannot loop.
+- **The digest covers every file under `gui/src`, tests included, and the
+  whole of `src/rietx/viz/static`** (`gui/scripts/build_info.py`, asserted by
+  `test_the_sources_the_digest_covers_are_the_ones_that_matter`). A test-only
+  edit therefore makes main commit a new `build-info.json` and nothing else.
+  That commit is kept: one six-line file, and narrowing the digest would undo
+  WP-1425's reason for covering tests.
+- **The build writes two committed outputs**: the dist under
+  `src/rietx/gui/static` and the vendored uPlot and svgcanvas copies under
+  `src/rietx/viz/static` (`gui/scripts/vendor.py`, WP-1461). The rebuild
+  commits both. `rxplot.mjs` in the second directory is source, so a branch
+  still commits its own edits there. `test_the_vendored_chart_library_is_the_pinned_release`
+  goes advisory with the digest test, since a dependabot pin bump now leaves
+  the copies to main.
+- **A release cannot ship a stale dist.** `docs/RELEASING.md` step 4 requires
+  the nightly green on the tagged commit, and the nightly runs
+  `test_gui_dist.py`, where a stale dist fails.
+- **Dropped as stale**: the screenshot churn (the rebuild regenerates no
+  screenshot) and the three.js allow-list question (WP-1462 closed it).
 
 ## Non-goals
 
