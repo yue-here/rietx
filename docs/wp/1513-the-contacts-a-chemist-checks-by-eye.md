@@ -1,9 +1,8 @@
 # WP-1513 — The contacts a chemist checks by eye
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — tasks 1, 4, 6 done; Yue ruled build nothing for now (12-11): tasks 2 and 3 close unbuilt; task 5 to check, then close
+Milestone: unscheduled · Status: ✅ 2026-12-12 — the census shipped (tasks 1, 4); Yue ruled build nothing more (12-11), so tasks 2 and 3 closed unbuilt and task 5 had nothing left to document
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P3 2026-09-28 — a view over what the package already computes, plus the diagnostic that reads it; the person caught the clash by eye
 
 ## Goal
 
@@ -97,7 +96,9 @@ neither pattern.
       unbuilt with task 2, 2026-12-11.*
 - [x] Cost stated for a large cell: the census on a few-hundred-atom P1
       supercell, timed as a range.
-- [ ] Manual Part 1 and the api surface partition.
+- [x] Manual Part 1 and the api surface partition. *Closed with nothing added,
+      2026-12-12: the census is in `reference/derived.md` § Without a fit, and
+      every name it puts on the surface is documented (see that day's entry).*
 - [x] Skill: a reference row for the shape "writing your own search loop":
       `predict()`, `set_values` on DOF deltas, this census. Tagged
       `(Measured: solution case 1)`. *Closed with no new row, 2026-12-11,
@@ -122,6 +123,47 @@ with a planted clash and on none of the bundled acceptance structures.
   candidate for the floor. Read before citing.
 
 ## Handover log
+
+- **2026-12-12** — closed (ghostshift runner, PR #2198). Nothing was left to
+  build or document. The census, rietx's bond and contact table for any
+  coordinates with no fit, was already in the manual with a run example and
+  its measured cost, and every name it adds to the public API is documented.
+  Yue's 12-11 ruling closed the short-contact warning and the occupancy rule
+  unbuilt. This session retired three pointers that still named those tasks
+  as pending, and corrected one docstring sentence the 12-09 entry flagged.
+  - *Done.* Task 5 ticked with no change. `rx.geometry_table` is in
+    `reference/derived.md` § Without a fit (executed example, the 200-atom
+    cap it lifts, the timing). Against the derived API surface, it and every
+    member of `GeometryTable`, `GeometryDistance`, `GeometryAngle`,
+    `GeometryTorsion` and `GeometryRequest` count as documented, and none is
+    in `tests/api_surface_deferred.txt`. Docstrings: `geometry_table`'s
+    split-site sentence and `test_the_census_keeps_a_split_site_and_lists_its_halves_as_bonded`
+    no longer say task 3 may change the listing; `_check_child_cell` no
+    longer says the child's group is never asked for cell ties, since
+    `geometry_table` applies them to the stored cell after the check.
+  - *Settled by Claude.* The child-cell sentence: the docstring now states
+    the divergence from the parameter table instead of the code being
+    changed to match it. Grounds: the 12-09 review called it "one sentence to
+    align" and measured no changed row on 69 children; a code change would
+    add behaviour after a build-nothing ruling. Alternative: skip the child's
+    ties for a `parent_cell` phase, which would make the census equal the
+    table by construction.
+  - *Forward.* WP-1517's `### Inherited` now says row 8 (the ring clash) has
+    a census and no diagnostic, so it counts as raised only if the agent
+    calls the census unprompted.
+  - *Gates* (Apple M4, macOS arm64, `.[dev]` venv, on `a32e09cdc`). Fast
+    selection: 17826 passed, 536 skipped, 31 xfailed, 0 failed, in 724 s.
+    No test was added. `test_manual_api`, `test_manual`,
+    `test_geometry_table` and `test_docs_consistency` together: 192 passed,
+    1 skipped. Sphinx `-W` clean. Ruff and ruff format clean. CI's vale
+    steps: 0 errors, and this branch writes no line under `docs/docs`.
+    `skill_caps`, `skill_surface`, `audit_delta`, `rulebook_limits`,
+    `code_references --delta`: exit 0. `tests.reader_output`: exit 0,
+    unchanged. `/code-review` skipped: the `.py` diff is docstrings only. No
+    audit row or heuristic was added, so no generality review.
+  - *Next.* None for this WP. Reopen the warning only on the observation the
+    12-11 entry names: a user who hits a clash a full-occupancy warning would
+    have caught.
 
 - **2026-12-11** — the short-contact warning, docs only, recorded by a cloud session. **Ruled
   by Yue, 2026-12-11: option A, build nothing for now** ("build nothing for now"). Contacts stay

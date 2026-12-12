@@ -532,6 +532,7 @@
   "result_fields:RefinementResult.tree_id",
   "result_fields:RefinementResult.two_theta",
   "result_fields:RefinementResult.y_background",
+  "result_fields:RefinementResult.y_background_esd",
   "result_fields:RefinementResult.y_calc",
   "result_fields:RefinementResult.y_obs",
   "result_fields:SeriesEntry.diagnostics",
