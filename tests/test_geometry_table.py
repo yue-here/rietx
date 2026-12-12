@@ -800,7 +800,7 @@ def _near_mirror(occ: float, y: float = 0.0003):
 
 
 def test_the_census_keeps_a_split_site_and_lists_its_halves_as_bonded():
-    """Pins the current behaviour, which WP-1513 task 3 may change.
+    """Pins the listing, which stands: nothing judges contacts (WP-1513, ruled 2026-12-11).
 
     Occupancy is read once, by the twin merge.  At occ = 1 the site 3·10⁻⁴ off
     the mirror is moved onto it and no short row is left (the positive arm).

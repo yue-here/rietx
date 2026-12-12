@@ -60,6 +60,8 @@ from .crystallography.twins import (
     coordinate_snapshot,
     merge_site_twins,
     numbering_moves,
+    restraint_images_moved,
+    restraint_images_moved_message,
     restraints_dropped_message,
     site_of,
 )
@@ -181,7 +183,12 @@ from .schemas.history import (
     RefinementState,
     ReflectionState,
 )
-from .schemas.instrument import CAPILLARY_OFFSETS, Instrument
+from .schemas.instrument import (
+    CAPILLARY_OFFSETS,
+    DEBYE_SCHERRER_POLARIZATION,
+    KA2_RATIO,
+    Instrument,
+)
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
@@ -3720,6 +3727,10 @@ class Refinement:
         dropped, and a warning names it.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
         refuses the edit, since a list changed in place re-ran no check.
+        A carried restraint whose ``op_index`` numbers an orbit the edit
+        changed, by moving its atom onto or off a special position, refuses
+        the edit too and names the restraint
+        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
         """
         candidate = self.structure if structure is None else structure
         # a proposed structure meets the twin merge before its table is built,
@@ -3745,6 +3756,14 @@ class Refinement:
                 raise ValueError(
                     f"this model names its atoms in a way a structure may not, "
                     f"so the edit is refused rather than recorded: {exc}") from None
+            # a restraint's op_index numbers its atom's orbit split, which an
+            # edit moving the atom onto or off a special position changes
+            # (WP-2140)
+            moved = restraint_images_moved(self.structure, candidate)
+            if moved:
+                raise ValueError(
+                    f"the edit is refused rather than recorded: "
+                    f"{restraint_images_moved_message(moved)}")
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -6273,6 +6292,7 @@ class Refinement:
                                     backend=self._backend, solver=self._solver,
                                     cancel=cancel,
                                     phase_support_sigma=phase_support_sigma,
+                                    background_esd=stage_index == n_stages,
                                     **stage_ftol)
         # the table commits a moment in its principal chart (#604), and the
         # outcome is restated in that chart so every later reader of its
@@ -6521,7 +6541,8 @@ class Refinement:
                 model, table, max_iter=stage.max_iter, events=events,
                 stage=stage.name, backend=self._backend,
                 solver=self._solver, cancel=cancel,
-                phase_support_sigma=phase_support_sigma, **stage_ftol)
+                phase_support_sigma=phase_support_sigma,
+                background_esd=stage_index == n_stages, **stage_ftol)
             if second.non_finite is not None:
                 # The second solve starts from the first one's answer with
                 # what the reset and the collapse put back, and it is that
@@ -6539,8 +6560,10 @@ class Refinement:
                     table.push_moment_frames(model)
                 if pawley_start is not None:
                     model.set_pawley_intensities(pawley_start)
+                # the background esd was taken where the values no longer are
                 second = dataclasses.replace(second, theta=table.x0(),
-                                             cost_final=outcome.cost_initial)
+                                             cost_final=outcome.cost_initial,
+                                             background_esd=None)
             else:
                 signs = table.commit(second.theta)
                 second = rechart_outcome(second, table.x0(), signs,
@@ -6567,7 +6590,9 @@ class Refinement:
                 # same re-derivation as the first reset above, on ``second``
                 # rather than ``outcome`` — the merge just below carries
                 # ``second``'s ``theta`` field forward untouched otherwise.
-                second = dataclasses.replace(second, theta=table.x0())
+                # and the background esd, taken at the escaped cell, is absent
+                second = dataclasses.replace(second, theta=table.x0(),
+                                             background_esd=None)
             # same measurement as the first solve, re-taken on the values the
             # collapse-restore's own second solve landed on -- merged by
             # driver rather than concatenated, so a driver still escaping
@@ -6761,7 +6786,7 @@ class Refinement:
         reproduced stage 1's report to three decimals.)
         """
         check_mode(mode)
-        plan = resolve_plan(plan, mode)
+        plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         check_choice("refit", refit, REFIT_MODES)
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
@@ -7285,6 +7310,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=stage_results, diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -7767,6 +7793,7 @@ class Refinement:
             model, table, outcome.theta, mode=mode, status=outcome.status,
             stage_results=[], diagnostics=list(stage_diagnostics),
             structure=self.structure, stderr_internal=outcome.stderr_internal,
+            background_esd=outcome.background_esd,
             esd_inflation=outcome.esd_inflation,
             correlation=outcome.correlation,
             discarded=outcome.discarded_subspace, backend=self._backend,
@@ -8039,6 +8066,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=[stage_result], diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -8241,7 +8269,8 @@ class Refinement:
         so Layers 1-2 (misfit attribution and typed suggested actions) are
         computed — subject to their gates.  ``plan`` supplies the Layer-2
         strategy veto; pass the plan you ran, its ``PlanSpec`` or its preset
-        name.  A name is read for the result's mode, as the fit read it, so
+        name.  A name is read for the result's mode and the geometry it
+        ran under, as the fit read it (``resolve_plan``, WP-2015), so
         ``"mccusker_default"`` on a Le Bail result is ``profile_only``.
         """
         from .report import build_report
@@ -8251,8 +8280,10 @@ class Refinement:
         if plan is not None:
             # read as the fit that made the result read it: a preset name
             # through the mode's substitution, a ``PlanSpec`` converted
-            # (WP-2102)
-            plan = resolve_plan(plan, self.result_.mode)
+            # (WP-2102); the geometry is the compiled model's kind, the one the
+            # fit ran under, never the live instrument a later edit restated
+            plan = resolve_plan(plan, self.result_.mode,
+                                self._model.geometry_kind)
         # the answer frozen with the result, never the live models: a later
         # cancelled fit keeps its completed stages and this result (WP-1421)
         answer = self._answer
@@ -11232,6 +11263,69 @@ def _capillary_offset_diagnostics(model: CompiledModel,
                     "know the diffractometer's."))]
 
 
+def _geometry_unstated_diagnostics(model: CompiledModel) -> list[Diagnostic]:
+    """Ask for the geometry when the instrument states none (WP-2015, B9).
+
+    Under ``"unstated"`` the package applies no geometry-specific correction
+    and the default plan frees none, which is the maintainer's B7 ruling: a
+    specimen displacement left out on a Bragg-Brentano pattern moves the
+    cell (on NIST SRM 660c, 70 ppm above its reference against 12 below with
+    the displacement freed in place of the zero; WP-2015, issue #1233) with nothing else in
+    the result saying why.  A warning, because the cell is what it costs.
+    """
+    if model.geometry_kind != "unstated":
+        return []
+    return [Diagnostic(
+        level="warning", code="GEOMETRY_UNSTATED",
+        # the held displacement is what moves the cell, and naming it is
+        # what keeps this a warning under the cell and phase_id purposes
+        # (``purposes.PURPOSES``), not only under calibration
+        where=["instrument.geometry.kind",
+               "instrument.geometry.sample_displacement"],
+        message=("The instrument states no geometry, so no displacement, "
+                 "transparency, capillary offset or absorption correction "
+                 "was applied or refined."),
+        suggestion=("Set instrument.geometry.kind, or build the instrument "
+                    "with Instrument.bragg_brentano, "
+                    "Instrument.debye_scherrer or "
+                    "Instrument.flat_plate_transmission."))]
+
+
+#: The package's default values for the instrument facts
+#: ``RefinementResult.instrument_at_defaults`` lists (WP-2015).  Imported
+#: constants, so a preset that changes its number changes this with it.
+_SUPPLIED_POLARIZATION = (0.5, DEBYE_SCHERRER_POLARIZATION)
+
+
+def _instrument_at_defaults(model: CompiledModel,
+                            table: ParameterTable) -> dict[str, float | str]:
+    """The instrument values a fit held at a value equal to a package default.
+
+    Only the value is compared, so a caller who typed the same number is
+    listed too.
+
+    Read off the table's entries rather than off the instrument, so a value
+    the plan refined is not listed (it was measured), and a locked entry (a
+    neutron source's polarisation, force-fixed at 1) is not either.
+    """
+    out: dict[str, float | str] = {}
+    if model.geometry_kind == "unstated":
+        out["instrument.geometry.kind"] = "unstated"
+    free = set(table.free_paths)
+    for e in table.entries:
+        if e.locked or e.path in free:
+            continue
+        if (e.path == "instrument.polarization"
+                and e.value in _SUPPLIED_POLARIZATION):
+            out[e.path] = float(e.value)
+        elif (e.path.startswith("instrument.source.lines.")
+              and e.path.endswith(".weight")
+              and e.path != "instrument.source.lines.0.weight"
+              and e.value == KA2_RATIO):
+            out[e.path] = float(e.value)
+    return out
+
+
 def _absorption_diagnostics(record) -> list[Diagnostic]:
     """Surface the ways a specimen absorption correction can mislead."""
     out: list[Diagnostic] = []
@@ -11529,6 +11623,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   held_scales: set[int] | None = None,
                   with_geometry: bool = True,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
+                  background_esd: np.ndarray | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
     # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
@@ -11728,6 +11823,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # same reason as above: nothing else in the result says it was unavailable
     # rather than measured at zero.
     diagnostics = diagnostics + _capillary_offset_diagnostics(model, table)
+    # WP-2015: no geometry stated, so none of its corrections was available
+    diagnostics = diagnostics + _geometry_unstated_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.
@@ -11888,6 +11985,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         tof=model.grid.tolist() if _is_tof(model) else None,
         y_obs=model.y_obs.tolist(),
         y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
+        # the answer stage's solve wrote it (WP-2368); ``inf`` is undetermined
+        y_background_esd=(None if background_esd is None else
+                          [float(e) if np.isfinite(e) else None
+                           for e in background_esd]),
         sigma=model.sigma.tolist(),
         ticks=ticks, tick_hkl=tick_hkl, radiation=_radiation(model, values),
         qpa=qpa, restraints=restraints_report, geometry=geometry,
@@ -11898,6 +11999,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         absorption=absorption, identifiability=identifiability,
+        instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
         # guard above: every caller of this function has a compiled model, which
         # is the whole authority for the count, so ``replay`` reports it too.

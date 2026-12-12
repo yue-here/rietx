@@ -46,6 +46,18 @@ whether that deserves a diagnostic.
 
 The precedents are WP-1053, 1307 and 1504.
 
+### Inherited
+
+- **2026-12-12, from WP-1513 (closed).** Row 8's fix is a census, not a
+  diagnostic. `rx.geometry_table` lists every bond and contact of a
+  `Structure` or of a search loop's trial coordinates, with no fit, and it
+  finds the image pair the run's own code missed. Yue ruled on 2026-12-11
+  that nothing judges the contacts, so no code names a short contact. Under
+  this file's scoring, row 8 counts as raised only if the agent calls the
+  census and acts on a contact unprompted. The run's clash sat between two
+  half-occupied sites, so a full-occupancy warning would not have raised it
+  either.
+
 **Scoring.** A steer counts as raised when the package emits a diagnostic
 naming it, or the agent acts on it unprompted and says why. Each row needs
 a written rubric before the baseline, so a later round cannot redefine
