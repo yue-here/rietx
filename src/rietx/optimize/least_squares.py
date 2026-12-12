@@ -108,13 +108,17 @@ _STRUCTURAL_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(dof|adp)\.\d+$")
 #: ``_atom_key``): ``_site_df2`` has a cached ∂|F_N|² for each
 _SITE_ROW_PATH = re.compile(
     r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
-#: a parameter of phase N the data rows never read: a site-symmetry DOF or a
-#: distortion-mode amplitude.  It moves the pattern only through the site
-#: rows its column of C lists beside it (WP-2314 angle 4).  A rigid body's
-#: parameters are not here: ``_site_reach_ok`` says why.
+#: a parameter of phase N the data rows never read: a site-symmetry DOF, a
+#: distortion-mode amplitude, or a rigid body's origin, turn, twist or
+#: Z-matrix internal.  It moves the pattern only through the site rows its
+#: column's reach lists beside it (WP-2314 angle 4): C's rows, and a body's
+#: atoms through its derived block.  A body's cell inputs are the phase's
+#: cell, which the data rows read, so those columns stay declined.
 _SITE_PARENT_PATH = re.compile(
     r"^phases\.(\d+)\.(?:atoms\.\d+\.(?:dof|adp)\.\d+"
-    r"|distortion_modes\.modes\.\d+\.amplitude)$")
+    r"|distortion_modes\.modes\.\d+\.amplitude"
+    r"|rigid_bodies\.\d+\.(?:origin\.(?:[xyz]|dof\.\d+)|rotation\.\d+"
+    r"|torsions\.\d+\.twist|zmatrix\.\d+\.(?:r|angle|dihedral)))$")
 #: a moment DOF, with its phase, atom and DOF index (WP-1327's analytic branch)
 _MOMENT_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.moment\.dof(\d+)$")
 #: March-Dollase coefficient — an analytic intensity-multiplier column
@@ -126,9 +130,13 @@ _TEXTURE_PATH = re.compile(r"^phases\.(\d+)\.texture\.c\d+_(?:neg)?\d+$")
 #: Phase scale — the one parameter the intensity is *exactly linear* in, so
 #: its column needs no perturbed ``phase_peaks`` at all (``_scale_column``).
 _SCALE_PATH = re.compile(r"^phases\.(\d+)\.scale$")
-#: a phase's peak-equation coefficient (WP-2107); the instrument's ride the
-#: scalar chain, since a phase equation's ``two_theta`` reads their shift
+#: a phase's peak-equation coefficient (WP-2107)
 _PEQ_PATH = re.compile(r"^phases\.(\d+)\.peak_equations\.\d+\.\w+$")
+#: a coefficient of the instrument's shift equation (WP-2155); it rides the
+#: scalar chain where a phase equation's ``two_theta`` reads its shift or a
+#: phase draws its magnetic component apart
+#: (``CompiledModel.instrument_equation_partials``)
+_INST_PEQ_PATH = re.compile(r"^instrument\.peak_equations\.\d+\.\w+$")
 
 #: Residual evaluations per accepted iteration that TRF's budget must allow
 #: for, so that a run genuinely needing ``max_iter`` iterations is never cut
@@ -409,6 +417,14 @@ class LSQOutcome:
     #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
     #: ``STEPHENS_ESD_FACE_DEPENDENT``.
     face_esd_ratios: dict[str, float] | None = None
+    #: the esd of the background curve at each fitted channel from the data
+    #: rows alone (WP-2368, :mod:`.background_band`), ``inf`` at a channel a
+    #: direction the data do not fix reaches.  Pawley solves only.  ``None``
+    #: where no covariance was computed, no free column reaches the
+    #: background, or the eigensolve failed.  Written by
+    #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
+    #: onto ``RefinementResult.y_background_esd``.
+    background_esd: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -1879,28 +1895,25 @@ def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
 
     Its reach is phase ``ip``'s site rows, any atom (``_SITE_ROW_PATH``), and
     the parameters of that phase the data rows never read
-    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode amplitude)
-    or a named variable.  Such a parameter moves the pattern only through the
-    site rows the column's reach lists beside it, so it adds nothing the
-    branch misses.  A column reaching anything else (a cell, a moment,
-    another phase) is declined and takes the peak chain, which decodes
-    through every row and is exact for it.  At least one site row must be
-    reached, or the column has nothing to sum.
+    (``_SITE_PARENT_PATH``: a site-symmetry DOF, a distortion-mode
+    amplitude, a rigid body's own inputs) or a named variable.  Such a
+    parameter moves the pattern only through the site rows the column's
+    reach lists beside it, so it adds nothing the branch misses.  A column
+    reaching anything else (a cell, a moment, another phase) is declined and
+    takes the peak chain, which decodes through every row and is exact for
+    it.  At least one site row must be reached, or the column has nothing to
+    sum.
 
-    **A rigid body's columns are declined too, and the reason is measured.**
-    The body's derived block returns partials of rounding size, ~1e-17,
-    where the true partial is zero: an atom at the turn's centre, whose
-    template position is a difference that came out at 1e-17 rather than 0.
-    Summed analytically that is a column of ~1e-13 against 1e3-1e5 for its
-    neighbours.  The covariance reads a column that is not exactly zero as
-    live (``statistics.normal_covariance``).  On a turn that moves only
-    zero-occupancy atoms (``test_rigid_body``'s ``RIGID_BODY_UNSUPPORTED``
-    case) the noise column is a multiple of the origin's, so the origin's x
-    esd went missing too and the finding named it among the DOFs that
-    measured nothing.  The peak chain's difference cannot see
-    a 1e-17 partial, since the step moves the atom by less than half its
-    coordinate's ulp, so it returns that column exactly zero.  A body column
-    waits for a block whose partials are exact at a zero.
+    **A rigid body's columns rest on its block writing exact zeros.**  An
+    atom at a turn's centre has a zero partial in truth, and the block
+    computed it at rounding size, ~1e-17.  Summed analytically that was a
+    column of ~1e-13 where the truth is zero, which the covariance reads as
+    live (``statistics.normal_covariance``): on ``test_rigid_body``'s
+    ``RIGID_BODY_UNSUPPORTED`` case it took the origin's esd with it.  The
+    block now writes such partials as zeros
+    (``RigidBodyBlock._zero_still_atoms``), and that test now checks the
+    origin's esd survives on this branch; ``tests/test_body_columns.py``
+    holds the residues the block computes without the zeros.
     """
     site = False
     for q in (path, *extra):
@@ -2239,6 +2252,38 @@ def _peak_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(plane, path, what)
             terms.append((coef, plane))
     return _accumulate(len(model.tt), [(lay, terms)])
+
+
+def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
+                                values: dict[str, float],
+                                path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient of the instrument's shift equation, exact
+    (WP-2155).
+
+    :meth:`~rietx.model.forward.CompiledModel.instrument_equation_partials`
+    gives ∂pos/∂c per phase and line, and each phase's position plane
+    carries it onto the pattern, as :func:`_peak_equation_column` carries
+    a phase's own shift.  ``None`` where the partials decline, and the
+    caller then takes the scalar chain.
+    """
+    partials = model.instrument_equation_partials(values, path)
+    if partials is None:
+        return None
+    parts = []
+    for ip, rows in partials.items():
+        pp = bases.planes[ip]
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        d_pos = lay.gather(rows, 0)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(pp.finite, pp.inten * d_pos, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_pos, path, "position")
+            terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
 
 
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
@@ -3000,6 +3045,10 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                     and (col := _peak_equation_column(
                         model, get_bases(), values, int(pq.group(1)), path))
                     is not None):
+                J[:n_data, c] = -sqrt_w * col
+            elif (_INST_PEQ_PATH.match(path) and own
+                    and (col := _instrument_equation_column(
+                        model, get_bases(), values, path)) is not None):
                 J[:n_data, c] = -sqrt_w * col
             elif chain_ok(path, extra):
                 chain_cols.append(c)
@@ -4419,6 +4468,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
                       phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                      background_esd: bool = True,
                       shift_tol: float | None = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
@@ -4430,7 +4480,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
-    has no such test."""
+    has no such test.  ``background_esd`` asks for
+    :attr:`LSQOutcome.background_esd` on a Pawley solve; ``refine`` asks
+    only on a plan's last stage, whose solve a result is built from, since
+    the data rows need an eigensolve of their own (WP-2368)."""
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
@@ -4571,6 +4624,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             subspace = subspace.take(slice(0, n_table))
         if model.pawley is not None:
             model.pawley.stderr = stderr_full[n_table:]
+    esd_curve = None
+    if background_esd and model.pawley is not None and stderr_full is not None:
+        esd_curve = _data_background_esd(
+            model, table, res.x, _without_columns(res.jac, stationary), res.fun)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)
@@ -4598,7 +4655,28 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       discarded_subspace=subspace,
                       esd_inflation=esd_inflation,
                       moment_angle_tests=moment_angle_tests,
-                      face_esd_ratios=face_ratios)
+                      face_esd_ratios=face_ratios,
+                      background_esd=esd_curve)
+
+
+def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:
+    """:attr:`LSQOutcome.background_esd`: the data rows' background esd at the
+    answer, ``inf`` where undetermined, ``None`` where nothing was measured.
+
+    The Jacobian is the one the covariance was built from, stationary
+    columns zeroed, so no second evaluation runs.  The eigensolve is a second
+    one wherever rows sit below the data (a P-spline's penalty, a Pawley
+    model's restraints), since dropping them changes the normal matrix.
+    """
+    from .background_band import background_esd
+
+    try:
+        curve = background_esd(model, table, theta, jac, fun, data_rows_only=True)
+    except np.linalg.LinAlgError:
+        return None
+    if curve.esd is None:
+        return None
+    return np.where(curve.undetermined, np.inf, curve.esd)
 
 
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
@@ -4610,8 +4688,10 @@ def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
 
 def _rows_below_data(model: CompiledModel) -> int:
     """One pattern's rows after its data: the background penalty, then a
-    Pawley model's restraint rows (``model/rows.py``'s order).  A joint fit
-    refuses soft restraints and a floating origin, so nothing else sits there."""
+    Pawley model's restraint rows, then a centroid origin's rows on the one
+    pattern that carries a structure's (``model/rows.py``'s order;
+    ``model.origin.compile_joint_origin``).  A joint fit refuses soft
+    restraints, so nothing else sits there."""
     return row_layout.n_rows(model) - len(model.tt)
 
 

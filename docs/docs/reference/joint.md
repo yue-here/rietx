@@ -361,6 +361,7 @@ A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` p
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
 `PHASE_HELD_IN_PATTERNS` (info) names a phase whose per-pattern structure or scale the last stage held in the patterns that cannot see it, with their count.
 A scale held in one pattern is named here and nowhere else while another pattern sees the phase, because `PHASE_UNCONSTRAINED` is a joint statement that stays silent then.
+A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
 `BACKGROUND_ABSORPTION` is the one finding on both lists.
@@ -381,6 +382,7 @@ Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are 
 A rigid body refines in a joint fit as it does in a single fit ([Rigid bodies](../theory/parameterisation.md#rigid-bodies)).
 Its origin, rotation and torsions are shared by default, so every pattern's table holds the same body.
 `hold` and `tie_equal` take a body's DOFs, and `RIGID_BODY_PARTIAL_TURN` refuses a turn freed in some of its directions only.
+`RIGID_BODY_SHARED_TURN` refuses a turn shared across bodies in a form a commit cannot carry.
 Two body verbs of a single fit are absent.
 `check_rigid_bodies` refits each body against a released arm held near its template by bond and angle restraints ([Rigid bodies against the data](comparison.md#rigid-bodies-against-the-data)), and a joint fit refuses soft restraints.
 `geometry` would carry the joint covariance through one pattern's table, which is not built, and a joint result has no bonding table.

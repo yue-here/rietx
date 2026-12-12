@@ -7,8 +7,8 @@ atoms' coordinates (two species on one site), a named variable over several
 sites or over one atom's coordinate and ADP, and a distortion-mode amplitude.
 Each is now ``_site_df2``: the cached ∂|F|²/∂p of every site row the
 column moves, summed with the row's ∂p/∂θ_c from the table's local Jacobian.
-A rigid body's columns keep the peak chain, for the reason
-``_site_reach_ok``'s docstring measures.
+A rigid body's columns take the same branch, tested in
+``tests/test_body_columns.py``.
 
 The oracle is the chain rule itself, which is exact: the column equals the sum
 of the single-row columns ∂y/∂p_q, each built by the single-atom kernel
@@ -239,21 +239,6 @@ def test_a_mode_column_is_the_chain_rule_over_the_cache(monkeypatch):
     assert np.linalg.norm(J[:, c] - want) <= 1e-12 * np.linalg.norm(want)
     fd = _richardson(residual, theta, c, 1e-3)
     assert np.linalg.norm(J[:, c] - fd) <= 1e-7 * np.linalg.norm(fd)
-
-
-@pytest.mark.parametrize("state", ["bodies", "toy_body", "bodies_site"])
-def test_a_body_column_keeps_the_peak_chain(state, monkeypatch):
-    """A rigid body's columns are declined by name (``_site_reach_ok``'s
-    docstring has the measurement): the block's partials carry 1e-17
-    residues where the truth is zero, which an analytic sum turns into a
-    live column the covariance cannot tell from a measured one."""
-    from tests.test_cross_backend import CONFIGS
-
-    model, table, _ = CONFIGS[state]()
-    seen = _claimed(monkeypatch)
-    _make_jacobian(model, table)(table.x0())
-    assert not any(".rigid_bodies." in table.free_paths[c] for c in seen)
-    assert any(".rigid_bodies." in p for p in table.free_paths)
 
 
 def test_a_reach_past_the_site_rows_takes_the_peak_chain(monkeypatch):

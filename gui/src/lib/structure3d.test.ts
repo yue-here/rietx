@@ -475,32 +475,32 @@ describe("the legend", () => {
 
 describe("the caption", () => {
   it("says what is drawn and at which thresholds", () => {
-    const text = caption(geometry(), "ellipsoid");
+    const text = caption(geometry(), "ellipsoid").join("; ");
     expect(text).toContain("2 atoms in the cell");
     expect(text).toContain("+ 1 image outside it");
     expect(text).toContain("1 bond segment at 1.15×");
     expect(text).toContain("metal–metal and metal–cation contacts not bonded");
     expect(text).toContain("ellipsoids at 50 %");
-    expect(caption(geometry(), "ball")).toContain("0.40× the covalent radius");
+    expect(caption(geometry(), "ball").join("; ")).toContain("0.40× the covalent radius");
   });
 
   it("says which alternatives of a disordered structure it draws", () => {
     // an ordered structure says nothing about it
-    expect(caption(geometry(), "ball")).not.toContain("alternative");
+    expect(caption(geometry(), "ball").join("; ")).not.toContain("alternative");
     const every = { ...geometry(), disorder: "all" as const, minor_sites: [1] };
-    expect(caption(every, "ball"))
+    expect(caption(every, "ball").join("; "))
       .toContain("every alternative drawn, with no stick between two of them");
-    expect(caption({ ...every, disorder: "major" as const, minor_sites: [1, 2] }, "ball"))
+    expect(caption({ ...every, disorder: "major" as const, minor_sites: [1, 2] }, "ball").join("; "))
       .toContain("the major alternative alone: 2 sites of the minor not drawn");
   });
 
   it("says when the centres and corners are the reader's own lists", () => {
-    expect(caption(geometry(), "ball")).not.toContain("as chosen");
+    expect(caption(geometry(), "ball").join("; ")).not.toContain("as chosen");
     const chosen = { ...geometry(), centres: ["F"], ligands: null,
                      centre_elements: ["F"], ligand_elements: ["Ca"] };
-    expect(caption(chosen, "ball"))
+    expect(caption(chosen, "ball").join("; "))
       .toContain("polyhedra round F with Ca at the corners, as chosen");
-    expect(caption({ ...chosen, centres: [], centre_elements: [] }, "ball"))
+    expect(caption({ ...chosen, centres: [], centre_elements: [] }, "ball").join("; "))
       .toContain("polyhedra round none with Ca at the corners");
   });
 
@@ -545,10 +545,10 @@ describe("the polyhedra", () => {
     const geo = tetrahedron();
     expect(polyhedronFormula(geo, geo.polyhedra[0])).toBe("SiO₄");
     expect(polyhedronLabel(geo, geo.polyhedra[0]))
-      .toBe("SiO₄ around Si1  ·  4 ligands  ·  mean 1.600 Å  ·  gap ×2.00");
+      .toBe("SiO₄ around Si1  4 ligands, mean 1.600 Å, gap ×2.00");
     // a rival gap, when one would close a shell too, is named beside it
     geo.polyhedra[0].rival = [6, 1.9];
-    expect(polyhedronLabel(geo, geo.polyhedra[0])).toContain("gap ×2.00  ·  next gap ×1.90 after 6");
+    expect(polyhedronLabel(geo, geo.polyhedra[0])).toContain("gap ×2.00, next gap ×1.90 after 6");
     expect(polyhedraLegend(geo)).toEqual([
       { formula: "SiO₄", color: "#f0c8a0", byDefault: true, available: true }]);
   });
@@ -611,8 +611,8 @@ describe("the polyhedra", () => {
     expect(atoms([0])).toEqual([0, 1, 2, 3, 4]);
     // and the caption counts what is drawn, the server's vertex being an image
     geo.atoms[4].boundary = true;
-    expect(caption(geo, "ball", 1, [])).toContain("4 atoms in the cell · ");
-    expect(caption(geo, "ball", 1, [0])).toContain("4 atoms in the cell + 1 image outside it");
+    expect(caption(geo, "ball", 1, []).join("; ")).toContain("4 atoms in the cell");
+    expect(caption(geo, "ball", 1, [0]).join("; ")).toContain("4 atoms in the cell + 1 image outside it");
   });
 
   it("hide a centre of their site outside the cell, with its sticks", () => {
@@ -628,8 +628,8 @@ describe("the polyhedra", () => {
     // with the polyhedra hidden it is the O's coordination, and draws
     expect(scene([]).atoms.map((a) => a.index)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(scene([]).halves.filter((h) => h.bond === 4)).toHaveLength(2);
-    expect(caption(geo, "ball", 1, [0])).toContain("5 atoms in the cell · ");
-    expect(caption(geo, "ball", 1, [])).toContain("5 atoms in the cell + 1 image outside it");
+    expect(caption(geo, "ball", 1, [0]).join("; ")).toContain("5 atoms in the cell");
+    expect(caption(geo, "ball", 1, []).join("; ")).toContain("5 atoms in the cell + 1 image outside it");
   });
 
   it("fit the zoom to what the default picture can draw", () => {
@@ -699,9 +699,9 @@ describe("the polyhedra", () => {
 
   it("are named in the caption, drawn or not", () => {
     const geo = tetrahedron();
-    expect(caption(geo, "ball", 1, [0])).toContain("polyhedra SiO₄ ×1");
-    expect(caption(geo, "ellipsoid", 1, [])).toContain("polyhedra off (SiO₄)");
-    expect(caption(geometry(), "ball")).not.toContain("polyhedr");
+    expect(caption(geo, "ball", 1, [0]).join("; ")).toContain("polyhedra SiO₄ ×1");
+    expect(caption(geo, "ellipsoid", 1, []).join("; ")).toContain("polyhedra off (SiO₄)");
+    expect(caption(geometry(), "ball").join("; ")).not.toContain("polyhedr");
   });
 });
 
