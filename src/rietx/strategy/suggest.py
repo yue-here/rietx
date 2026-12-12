@@ -150,6 +150,14 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     absorption = block_projection_r2(jac, free, targets) if free else {}
     skipped = [c.path for c in candidates if c.path not in gains]
 
+    # the restricted model's own weighted SSR and row count: what each ΔBIC
+    # below compares the predicted freed model against (the residual carries
+    # every block — penalty and restraint rows included — because the gain does)
+    chi2_state = float(resid @ resid)
+    n_rows = len(resid)
+    n_eff = (None if esd_inflation is None
+             else effective_sample_size(n_rows, esd_inflation))
+
     scored: list[tuple[Candidate, ParameterCandidate]] = []
     for c in candidates:
         if c.path not in gains:
@@ -157,7 +165,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         gradient = 2.0 * float(jac[:, c.index] @ resid)
         scored.append((c, ParameterCandidate(
             path=c.path, gain=gains[c.path], gradient=gradient,
-            absorption=absorption.get(c.path, 0.0), seeded=c.seeded,
+            absorption=absorption.get(c.path, 0.0),
+            delta_bic=_predicted_delta_bic(gains[c.path], 1, chi2_state,
+                                           n_rows, n_eff),
+            seeded=c.seeded,
             seed_value=c.seed_value,
             action_kind=_matched_action_kind(c.path, actions))))
 
@@ -180,14 +191,6 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         rho2 = block_projection_r2(proj, [ca.index], others)
         links += [(a, int(key)) for key, r2 in rho2.items()
                   if r2 > SUGGEST_GROUP_R2]
-
-    # the restricted model's own weighted SSR and row count: what ΔBIC below
-    # compares the predicted freed model against (the residual carries every
-    # block — penalty and restraint rows included — because the gain does)
-    chi2_state = float(resid @ resid)
-    n_rows = len(resid)
-    n_eff = (None if esd_inflation is None
-             else effective_sample_size(n_rows, esd_inflation))
 
     groups: list[CandidateGroup] = []
     for comp in _union_find_groups(len(survivors), links):

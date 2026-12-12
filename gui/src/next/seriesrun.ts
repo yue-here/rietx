@@ -186,9 +186,9 @@ export function fittingText(p: RunProgress, walks: number, firstPass: string,
   const c = p.current ?? p.last;
   if (!c) return "Fitting";
   const x = xOf(c.index);
-  const walk = walks > 1 ? ` · ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
-  const n = p.n ? ` · ${c.index + 1} of ${p.n}` : "";
-  return `Fitting ${c.label}${x == null ? "" : ` · ${x}`}${walk}${n}`;
+  const walk = walks > 1 ? `, ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
+  const n = p.n ? `, ${c.index + 1} of ${p.n}` : "";
+  return `Fitting ${c.label}${x == null ? "" : ` at ${x}`}${walk}${n}`;
 }
 
 /** How many fits have finished, across the walks. */
@@ -260,8 +260,8 @@ export function agreementLines(a: SeriesAgreement | null | undefined): string[] 
                    ...rest.map((g) => `${text(g.value)} in ${g.patterns.map((i) => `#${i + 1}`).join(", ")}`)];
     const name = { range: "2θ range", step: "Step", wavelength: "Wavelength" }[d.what];
     const common = d.what !== "range" ? ""
-      : a!.common_range ? ` · all cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
-        : " · no 2θ common to all";
+      : a!.common_range ? `. All cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
+        : ". No 2θ is common to all";
     return `${name} differs: ${parts.join(", ")}${common}`;
   })];
 }

@@ -29,7 +29,7 @@ many things at once, and it is a format you can read.
 ```text
 rxt 1
 project "fap"
-pattern "FAP.XRA"                 # gsas · sha256 b567c0… · 5753 pts · 15–130.04°
+pattern "FAP.XRA"                 # gsas, sha256 b567c0…, 5753 pts, 15–130.04°
 mode rietveld
 limits none
 excluded 129.99 1000
@@ -40,7 +40,7 @@ closing 0.001                     # closing_window_tol
 stage scale_bkg   free phases.*.scale, instrument.background.*
 stage cell        free phases.*.cell.*
 
-phase 0 "fluorapatite"            # P 63/m · No. 176 · hexagonal · Laue 6/m
+phase 0 "fluorapatite"            # P 63/m (No. 176), hexagonal, Laue 6/m
   cell.a                  9.3717  min 1
   cell.b                  9.3717  min 1  = 1·phases.0.cell.a
   cell.alpha                  90  locked

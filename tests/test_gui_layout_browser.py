@@ -834,17 +834,21 @@ def test_the_start_screen_holds_still_under_its_menus(browser, start, state):
 
 
 def test_the_new_project_dialog_holds_still_and_its_labels_fit(browser, start):
-    """The dialog's rows stay put as its menu opens, and each instrument-form
-    label has room beside its control (round 9's Wavelength fix: a 6.5em
-    label column)."""
+    """The dialog keeps its width as a file loads (asked 2026-12-09), its rows
+    stay put as its menu opens, and each instrument-form label has room beside
+    its control (round 9's Wavelength fix: a 6.5em label column)."""
     url, data = start
     page = _open_start(browser, url, WIDTHS["wide"])
     page.get_by_role("button", name="New project…").click()
     page.wait_for_selector('[role="dialog"]')
     _frames(page)
+    sides = ("() => { const r = document.querySelector('[role=dialog]').getBoundingClientRect();"
+             " return [r.left, r.right]; }")
+    empty = page.evaluate(sides)
     page.locator('.slot input[type="file"]').set_input_files(str(data))
     page.wait_for_selector(".spark path")
     _frames(page)
+    loaded = page.evaluate(sides)
     before = page.evaluate(SNAP, DIALOG_LANDMARKS)
     page.get_by_role("button", name="Add phase").click()
     _frames(page)
@@ -861,6 +865,7 @@ def test_the_new_project_dialog_holds_still_and_its_labels_fit(browser, start):
     rows = page.evaluate(LABEL_ROOM)
     assert not page.errors, page.errors
     page.close()
+    assert loaded == empty
     assert items == 2 and still_open
     assert not moved, moved
     assert {"Geometry", "wavelength (Å)", "radius (mm)"} <= {r["label"] for r in rows}, rows
@@ -1064,7 +1069,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     pressing("Settings", lambda p: p.get_by_role("button", name="Settings", exact=True).click(),
              escape)
     # a workflow not built yet, and the series workflow, built (WP-2243)
-    for label, name in (("Structure solution workflow", "Structure solution · not built yet"),
+    for label, name in (("Structure solution workflow", "Structure solution (not built yet)"),
                         ("Series workflow", "Series")):
         pressing(label, workflow(name), landmarks=[
             s for s in NEXT_LANDMARKS if s != "header.topbar > *"] + [
@@ -2800,7 +2805,7 @@ def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_f
         side = page.locator("aside.side")
         assert round(side.bounding_box()["width"]) == 440
         head = client.get("/api/history")[1]["head"]
-        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(head)
+        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(f"Node{head}")
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
         _row(page, "scale").locator("td.what").click(button="right")

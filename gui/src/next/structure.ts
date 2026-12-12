@@ -16,7 +16,7 @@ export function structureReadout(text: string): StatusReadout | null {
   if (!line) return null;
   const cut = line.indexOf("  ");
   const label = cut < 0 ? line : line.slice(0, cut);
-  const value = cut < 0 ? "" : line.slice(cut).replace(/^\s*·?\s*/, "");
+  const value = cut < 0 ? "" : line.slice(cut).trim();
   return { items: [{ id: "structure", label, value, slot: value.length, left: true }],
            dropOrder: [] };
 }

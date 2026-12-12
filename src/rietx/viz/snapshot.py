@@ -190,8 +190,10 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
                                this stage's own arrays;
     ``two_theta``/``y_obs``    ``CompiledModel.tt``/``.y_obs``, the in-range
                                points ``compile_model`` masked to;
-    ``y_calc``                 ``model.evaluate`` at the decoded θ;
-    ``y_bkg``                  ``model.background`` at the same θ;
+    ``y_calc``                 ``model.evaluate`` at the decoded θ, read off
+                               ``evaluate_with_background`` (the same bits);
+    ``y_bkg``                  ``model.background`` at the same θ, from the
+                               same call;
     ``delta``                  Δ divided by ``CompiledModel.sigma``;
     ``ticks``                  :func:`stage_ticks`, whose rows carry
                                ``two_theta``, the matching ``hkl`` and the
@@ -207,8 +209,9 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
     # raising on a constant-wavelength-only attribute.
     tt = np.asarray(model.grid, dtype=np.float64)
     y_obs = np.asarray(model.y_obs, dtype=np.float64)
-    y_calc = np.asarray(model.evaluate(values), dtype=np.float64)
-    y_bkg = np.asarray(model.background(values), dtype=np.float64)
+    # one background pass, not two: ``evaluate`` sums its own (WP-2354, C2)
+    y_calc, y_bkg = (np.asarray(c, dtype=np.float64)
+                     for c in model.evaluate_with_background(values))
     sigma = np.asarray(model.sigma, dtype=np.float64)
     # Δ/σ either way: it is what the fit minimised whether or not the file
     # carried an esd column, and σ here is the one the model stored (WP-1029)

@@ -1292,15 +1292,15 @@
       {#if error}<p class="bad">{error}</p>{/if}
       {#if loadError}<p class="bad">{loadError}</p>{/if}
       {#if invalid.length}
-        <p class="bad">{invalid.map((i) => `${i.path}: ${i.why}`).join(" · ")}</p>
+        {#each invalid as i (i.path)}<p class="bad">{i.path}: {i.why}</p>{/each}
       {/if}
       {#if note}<p class="muted">{note}</p>{/if}
       {#if dirty > 0}
         <p class="muted">
           {Object.keys({ ...(insDelta?.values ?? {}), ...(strDelta?.values ?? {}),
                          ...pending.values }).length} through
-          <code>set_values</code> ·
-          {varyPending.size} through <code>set_vary</code> ·
+          <code>set_values</code>,
+          {varyPending.size} through <code>set_vary</code>,
           {(insDelta?.fields.length ?? 0) + (strDelta?.fields.length ?? 0)} as a
           model edit
         </p>

@@ -705,7 +705,7 @@
   <div class="foot">
     {#if indexing}
       <button class="ghost" onclick={stop}>Stop</button>
-      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}{" "}· about
+      <span class="why num">{clock(elapsed)} elapsed{#if budget != null}, about
         {clock(Math.max(0, budget - elapsed))} left{/if}</span>
     {:else if answer && candidates.length}
       <button disabled={chosen === null} onclick={() => onstep(3)}

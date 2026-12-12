@@ -482,10 +482,11 @@ STANDARDS: tuple[Standard, ...] = (
         reader_options=(("block", "_meas"),), build=_build_srm660c,
         geometry="bragg_brentano"),
     Standard(
-        key="corundum", title="SRM 676a corundum — α-Al₂O₃ (lab CuKα)",
-        description=("IUCr CPD round-robin pure phase, also the SRM 676a cell "
-                     "anchor. c/a is the certificate-grade assertion (+30 ppm); "
-                     "the absolute axes carry a ≈−300 ppm lab d-scale offset."),
+        key="corundum", title="Round-robin corundum — α-Al₂O₃ (lab CuKα)",
+        description=("IUCr CPD round-robin pure phase, set beside SRM 676a's "
+                     "certified cell, which belongs to another specimen: c/a "
+                     "drifts +30 ppm from it and the absolute axes carry a "
+                     "≈−300 ppm lab d-scale offset."),
         files=("qarr/corundum.prn",), pattern="qarr/corundum.prn",
         build=_build_qarr(corundum_phase, "qarr/corundum.prn"),
         geometry="bragg_brentano"),
@@ -832,8 +833,10 @@ VARIANTS: tuple[Variant, ...] = (
             _with_dispersion),
     Variant("voigt", "+ true Voigt peak shape",
             "Exact Gaussian⊗Lorentzian instead of the TCHZ pseudo-Voigt "
-            "approximation, on identical U,V,W,X,Y. Differences should be "
-            "concentrated in the peak flanks.",
+            "approximation, from the same U,V,W,X,Y. Differences sit on the "
+            "peaks, in their cores as well as their flanks, and the refined "
+            "widths move most: measured on SRM 660c, the 11-BM LaB₆ "
+            "capillary and NAC, X rose about 7 %.",
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "

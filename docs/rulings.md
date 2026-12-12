@@ -74,7 +74,8 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
   issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
   anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
-  reading, for Yue to correct. Source:
+  reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
+  time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
   [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
@@ -133,6 +134,14 @@ Claude, and listed under **Settled for you**.
 - **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
+  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
+  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
+  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
+  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
+  people never use neutron data. So does series work: "the core refinement concepts are in the
+  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
@@ -170,7 +179,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
   they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,

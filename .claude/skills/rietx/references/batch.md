@@ -1,73 +1,33 @@
 # 9c. Many fits as one job: deciding an answer across fits
 
-Load it before you launch a screen of candidate models, a candidates ×
-patterns grid or a pool of separate fits, because 9c.1, 9c.2 and 9c.35 decide
-how the fits are set up. Load it again when the fits are in hand and the task
-is to decide what they show together: ranking candidate models, differencing
-two populations, auditing an aggregate, or judging whether an answer is
-trustworthy at all.
-One refinement is a unit of a larger job here: candidate models screened
-against one pattern, or many patterns fitted independently rather than
-chained (§9b is the chain, whose fits share an order and a path).
-[`references/batch-operating.md`](batch-operating.md) is the companion file
-for running the batch itself — budgeting, cost, logging, inventory — rather
-than reading its answer.
+Load it before you launch a screen of candidate models, a candidates × patterns
+grid or a pool of separate fits, because 9c.1, 9c.2 and 9c.35 decide how the fits
+are set up. Load it again to decide what the fits show together.
+§9b is the chain, whose fits share an order.
+[`references/batch-operating.md`](batch-operating.md) is about running the batch.
 
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. Every
-row carries its evidence: `(Measured: …)` names the run and its number,
-`(Hypothesis: …)` names what would decide it. Where that run belongs to the
-**archive screening campaign**, the tag names that corpus instead of a run a
-reader can open — a screening campaign over a private diffraction archive of
-laboratory, synchrotron and reactor-neutron patterns, refined against the
-existing TOPAS, GSAS and XND answers for the same data wherever those survive.
-The archive is unpublished and ships in no wheel, so those rows cannot be
-reproduced from this repository; every number in them still comes from the log,
-and no scientific magnitude of any specimen in it appears in any row.*
+row carries its evidence: `(Measured: …)` names the run, `(Hypothesis: …)` what
+is undecided. The **archive screening campaign** is a private, unpublished archive
+of diffraction patterns, so its rows cannot be reproduced from this repository.*
 
-A batch is N separate `rx.Refinement` runs, or N branches of one history tree
-([`references/history.md`](history.md)), each a whole §1-§10 job with its own
-deliverable, stop rule and report. It is not `rx.refine_sequential` (§9b: each
-fit is warm-started from its neighbour, so the set has an order and its
-trajectory a path) and not `rx.refine_joint` (one joint residual over patterns
-that share structural parameters). What the body settles for one fit is
-settled here too and is not restated: the deliverable and its deciding rows
-(§4b), the three stop conditions (§10), abstention (§6). This file holds what
-a comparison, an aggregate or a trust judgement needs once the fits already
-exist; running the batch that produced them is
-[`references/batch-operating.md`](batch-operating.md).
+## Comparing fits fairly
 
-## Writing a row
-
-A row is a rule an operator of a batch needs and a single fit never does, with
-the measurement that produced it. Ask first whether it is about deciding what
-a batch's fits show or about running the batch itself — the latter belongs in
-`batch-operating.md` instead. From a run's logs the form is: the rule as
-one imperative sentence in bold, numbered `9c.N`; what was measured — the
-dataset or episode, N, the number that decides — in two to four sentences;
-then the tag. `(Measured: …)` names the run. Where the run is in this
-repository — a WP, an eval round, a dataset in `tests/data/README.md` — name
-it so a reader can go and look. Where it is not, name the **corpus** the file
-declares in its provenance line above, and name it the same way every time:
-the package has to be tested on data it cannot ship, so a row measured on data
-a reader cannot open is admitted, but it must be recognisable as one before
-the reader acts on it. Two things the private case does not relax. Every
-number still comes from the log, and anything the log does not decide is a
-`Hypothesis` row: unverifiable is not a licence to be vaguer. And a scientific
-magnitude derived from unpublished data stays out. The line is what the row is
-about: what the *run* did may be quoted — counts, rates, wall clock, a ratio of
-fit qualities, which is what the rows below are made of anyway — and what the
-*specimen* is may not: a cell, a phase fraction, a domain size, a transition
-temperature, and a ratio of two of those is still one of those. Quote the
-shape, or a published figure, instead, which is where the lesson was anyway.
-`(Hypothesis: …)` is for a
-rule the logs suggest but do not decide, and names what would decide it. A
-hypothesis row is not a weaker rule; it is an open question stated as one, and
-§6 applies to it — do not act on it as if it were measured. Before adding a
-row, ask whether it holds for one fit alone: if it does, it belongs in the
-body or in §8, not here. All rows sit under *The rows*, one after another,
-each closed by its tag; `tests/test_skill.py` refuses a row without one, and
-`CONTRIBUTING.md` § The agent skill has the sync step.
+- **Fit the simpler model as hard as the candidate.** Against an underfitted
+  baseline, any extra freedom wins. Then check that the gain lies where the physics
+  puts it (`rx.report.split_localisation` for a lower symmetry).
+- **Run a negative control through the same steps, and a case known to be real.**
+  Set a threshold from the control's scatter.
+- **Hold the configuration constant before you read a trend along the batch.** A
+  trend that survives can still be an artefact.
+- **Compare the fits a diagnostic fired on with the rest, as two groups.** An effect
+  that switches on shows no slope.
+- **Quote an agreement with the number of fits that had a reference value.**
+- **Check that several starts began at different physical values** before you read
+  their agreement as evidence.
+- **Change one thing between two rounds you compare.**
+- **Recompute each number you publish from the saved per-fit rows.**
 
 ## The rows
 
@@ -105,274 +65,42 @@ gap ratio and ΔBIC for nested models, each on an identical protocol. *(Hypothes
 §4's same-channels rule and WP-1055's single-fit measurement; no batch has
 measured the ranking itself.)*
 
-**9c.4 A ranking is only as strong as the best null you actually reached, so
-fit the null as hard as the candidate.** A protocol held constant across
-candidates still ranks them wrongly if the baseline was left underfitted: one
-symmetry adjudication's cubic baseline was **1.1 pp of Rwp worse than
-achievable on the same data**, and the richer candidate's extra freedom
-absorbed that deficit and won on every global statistic. The guard is to
-localise the improvement where the physics predicts it rather than to total it
-— windowing the six largest-multiplicity reflection families that the claimed
-symmetry-breaking actually splits, **6.2 % of points captured −28 % of the
-total Δχ²**, i.e. net *negative* exactly where a real distortion must
-concentrate its advantage while the global numbers pointed the other way. The
-same asymmetry appears in plan hygiene: restoring two Gaussian terms silently
-dropped from a copied plan moved one weight fraction by **0.09 in absolute
-terms** and Rwp by **0.04**, so a candidate compared against a copied
-predecessor is being compared against nothing in particular. *(Measured: archive screening campaign — the cubic-versus-rhombohedral NiO adjudication,
-whose ΔBIC −5553 for the richer model was real and reproducible while the
-interpretation was wrong, and its windowed Δχ²; the dropped Gaussian terms are
-from a low-temperature scan of a spinel series.)*
+**9c.18 Read a code that fires on most fits as a statement about the model or the
+plan.** Roll the batch up first: `rx.diagnostics_summary(results)` counts the fits
+each code fired on and ranks the codes by their share of the warnings (signatures:
+[`api-batch.md`](api-batch.md)). One `BOUND_HIT` is a pattern that hit a bound. A
+`BOUND_HIT` in most of them is a wrong bound, one you imposed included. Change the
+model or the plan, since refitting reproduces it. Read which parameter `where`
+names. *(Measured: archive screening campaign, a bound the operator had set, hit in
+178 of 215 patterns.)*
 
-**9c.10 Compare populations conditioned on a diagnostic; do not regress a
-number against whether it fired.** Whether an unsupported phase costs or saves
-time is a **threshold, not a slope**: `PHASE_UNCONSTRAINED` holds that phase's
-7–9 structural parameters (9c.2), which made fits slightly *faster* on one
-batch and **13.8× slower** on another, reconciled by whether holding it leaves
-a flat direction behind for the solver to grind on. The methodological point
-is the transferable one — on the batch where the effect is **13.8×**, the
-linear correlation against the flagged fraction is **r = +0.073**, which a
-regression would have reported as "no relationship". *(Measured: archive
-screening campaign rounds 2–3 — the (La,Sr)FeO₃ and 11-BM GeNi₂O₄ batches,
-whose signs are opposite; the same trap applies to any guard finding whose
-effect is conditional rather than graded.)*
+**9c.19 Drop undetermined values before you compute a summary statistic, and state
+the screen and the number left beside it.** Reference rows carry them too. Screen by
+a minimum weight fraction and by `PHASE_UNCONSTRAINED`, `BOUND_HIT` and `FLOOR_HIT`.
+*(Measured: archive screening campaign, a median disagreement of 0.329 pp unscreened
+and 0.931 pp screened.)*
 
-**9c.18 Read a code that fires on every fit as a statement about the model,
-and reduce the volume before reading it at all.** Per-pattern diagnostics do
-not scale and are not meant to: on 275 patterns `BOUND_HIT` fired **1289
-times, 4.7 per pattern**, and `BACKGROUND_ABSORPTION` **841**.
-`rx.diagnostics_summary(results)` is that rollup in one call: each code's count
-of fits fired on, and the codes ranked by their share of the warnings
-(signatures: [`api-batch.md`](api-batch.md)). A code with no
-per-pattern variation carries no per-pattern information —
-`PHASE_UNCONSTRAINED` on a fifth phase fired **275/275** and a
-species-fallback code **36/36** — and the finding is one level up: a single
-`BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most of them
-is **a bound that is wrong**, including one you imposed yourself (a
-`lor_strain` floor the operator had set, flagged in **178 of 215** patterns).
-Change the model or the plan; refitting reproduces it. Read *which* parameter
-`where` names rather than merely that the code fired — two draft conclusions
-in this campaign were wrong because a `BOUND_HIT` was attributed to the wrong
-parameter. *(Measured: archive screening campaign — the 275-pattern CuO/Cu₂O
-reduction series for the volume and the rollup, and the 11-BM GeNi₂O₄ series
-for the operator-set `lor_strain` floor at 178 of 215 patterns, 83 % of that
-series.)*
+**9c.20 Put both sides' weight fractions on the phases they share before
+differencing them.** Fractions are normalised over the phases in the model, so a
+model missing a real phase pushes every other fraction up. A reference whose exported
+columns sum well short of 100 % had a phase the export does not show.
+*(Measured: archive screening campaign, one missing phase inflated four phases'
+disagreement 12-14×.)*
 
-**9c.19 Gate every summary statistic on determinacy, state the gate beside the
-number, and report the screened n.** Reference and fitted rows alike carry
-undetermined parameters, and differencing them silently is how a batch
-publishes noise: real rows read a cell edge whose **esd was an order of
-magnitude larger than the edge itself**, a microstrain esd of **78011**, and a
-phase present at **6e-5 wt %**. Screen by a minimum weight fraction and by the
-untrustworthy-value codes (`PHASE_UNCONSTRAINED`, `BOUND_HIT`, `FLOOR_HIT`) before
-differencing anything, then say so with the result — a median screened to
-patterns above 1 wt % that did not declare its screen could not be reproduced
-from the saved rows by a later audit, which is a defect in the record even
-where the value is right. The screen is not cosmetic: one unscreened draft
-median read **0.329 pp where the screened one was 0.931 pp over 142 rows**.
-*(Measured: archive screening campaign, the CuO/Cu₂O tranche's cross-code
-agreement medians and their re-audit.)*
-
-**9c.20 Sum each side's weight percents over the phases the comparison shares
-before differencing them.** `weight_percent` normalises over the phases *in
-the model*, so a model missing a real phase pushes every remaining fraction
-toward 100 % — one five-against-six-phase comparison inflated four phases'
-apparent disagreement **12–14×** through exactly that, and it was first
-written up as a separate "normalisation basis" defect before review reduced it
-to the omitted phase itself: one mechanism, not two. The tell sits on the
-*reference* side, since a rietx model's own fractions always sum to 100:
-exported columns summing **well short of 100 %** say the generating model
-carried a phase the export does not. Difference like-for-like sums and print
-the assertion rather than claiming it in prose. *(Measured: archive screening
-campaign — the CuO/Cu₂O five-against-six-phase comparison, and the audit that
-reclassified my first account of it.)*
-
-**9c.21 Count how many units actually carry a reference before quoting an
-agreement statistic.** A median over data with no reference is a fabrication,
-and partial coverage is invisible in the aggregate: one folder had **1 paired
-point out of 8** fitted patterns, and that lone point sat at 0.572 pp — **3.4×
-above the ceiling the series had been credited with** — while another had zero
-paired points and only an aggregate range. Where coverage is partial, a
-qualitative event both codes agree on, such as the unit at which an onset
-occurs, is more defensible than a Δ-statistic that silently assumes uniform
-coverage. Match a reference's blocks by their reported statistics, too, rather
-than taking the tail of the file: its last converged block is not necessarily
-the published one. *(Measured: archive screening campaign, the cross-code
-pairing audit.)*
-
-**9c.22 Run a negative control through the identical machinery, and expect the
-threshold you pre-registered to be wrong.** A control is what fixes the
-false-positive floor, and without one a threshold is a guess about the noise:
-the control's apparent distortion fixed a floor that the real claim sat **7.8×
-above**, and so survived — but the threshold written in advance sat **below
-that floor**, so it was guaranteed to fire whatever the data said. Committing
-to a threshold early is right; committing before the quantity's noise floor is
-known is a coin flip, and here a threshold a few times the measured floor
-would have separated true from false. Relatedly, gate secondary criteria on
-the candidate being competitive at all: one criterion rejected a model
-everywhere and the next then read that rejected model's `c/a` and found it ≠
-1, which is a parameter being non-zero inside a model nothing supports. Pair
-the control with a **positive** arm: a detector that has never fired on a true
-case licenses nothing, and this floor was only interpretable because the same
-machinery reproduced a **published** distortion magnitude, to ~1 %, on the one
-case in the batch known to be real. *(Measured: archive screening campaign,
-11-BM variable-temperature series — the distortion claim, its negative
-control, and the published positive it reproduced.)*
-
-**9c.23 Hold the configuration constant before reading a trend along the batch
-axis — then do not read the surviving trend as physics either.** Where
-configuration is confounded with the axis, a pooled trend mixes two
-measurements, so restrict first: one series restricted to its **194
-identically-configured scans** still showed the effect cleanly — a monotone
-fall of more than two orders of magnitude from the coldest scans to the
-warmest. Note what that bought — it *exonerated* the configuration and left a
-trend that was **still an artefact**, the negative control's
-temperature-driven peak broadening bought as apparent `c/a` by a tetragonal
-model fitted to a broadened-but-unsplit reflection (9c.22's floor). Surviving
-a configuration hold is necessary and nowhere near sufficient. The same
-reasoning retires a *null* result: freezing a covariate removes its dynamic
-range, so "broadening does not predict cost" measured under a frozen
-instrument is a claim about that protocol only. *(Measured: archive screening
-campaign — the 11-BM negative control's configuration restriction, and the
-frozen-width CuO/Cu₂O timing null.)*
-
-**9c.25 Once a scale is at its bound, every local identifiability statistic
-goes quiet — scan it instead.** On one such phase `background.absorption` gave
-0.183 and 0.208, *below* a well-behaved phase's 0.318, the top five
-correlations were unrelated pairs, and the phase did not appear in
-`soft_modes` at all: three misses. A **pin-and-scan profile likelihood** saw
-it at once — **17 pp of weight for +0.20/0.39/0.51 pp of Rwp**, inside the
-noise floor. Batch-wide counts corroborate rather than detect (`BOUND_HIT` on
-that scale in **180 of 275** patterns, `PHASE_UNCONSTRAINED` in **274 of
-275**), so a scan is what turns a suspicion into a bound on the answer.
-*(Measured: archive screening campaign, CuO/Cu₂O reduction series — the
-pin-and-scan control on the fifth phase.)*
-
-**9c.26 Trustworthiness is a property of the unit, not of the protocol, so do
-not credit a batch with its best fit's identifiability.** Identifiability
-varies along a batch: a profile-likelihood scan showed **three basins spanning
-nearly the whole 0–100 wt % range inside a total Rwp span of ~0.01 pp** at one
-temperature and was clean and single-minimum at another with **58× more
-signal**, and at the bad point the reported `weight_fraction_stderr`
-understated the admissible range by **~2 orders of magnitude** — a covariance
-esd describes local curvature and cannot see a second basin. Run any such scan
-**warm-started from one common state**: the first attempt, run cold, gave
-scattered minima at Rwp 3.5–6.1 and measured the optimiser rather than the
-landscape. *(Measured: archive screening campaign, the YBaCo₄O₇ gas-cell
-series — the 300 °C pin-and-scan against its 200 °C control.)*
-
-**9c.27 Multi-start agreement is evidence about the landscape only if the
-starts were where you think.** Three seeds converging on one basin proved
-nothing on a fit whose seed conversion was wrong: both "biased" starts were
-**19–42× below** the intended values, so all three began from effectively the
-same tiny strain and the agreement measured the seeding bug. Verify each
-seed's physical value, not merely that the three differ. Where a term wants to
-sit on a floor, seeding and flooring it away from zero is what makes the basin
-reachable at all — a `lor_strain` lower bound of 0.02 kept the optimiser off
-the bound in **14 of 15 patterns** and moved that phase from a fraction the
-reference contradicts to one agreeing with it within **0.5 pp**, at an Rwp
-**0.10 pp better** than baseline. *(Measured: archive screening campaign — the
-ZnCr₂O₄ size-strain arm, and the YBaCo₄O₇ strain-floor arm.)*
-
-**9c.28 Freeze the model between rounds when the purpose is regression.**
-Changing the model destroys the comparison that proves the machinery moved
-nothing: one round reproduced a predecessor's **316-of-380 disagreement count
-to the pattern across all nine series**, which is a strong pass on the
-sequential machinery and is only available because nothing else moved. Where
-the protocol has to deviate from the reference, report the deviation rather
-than fixing it mid-round. *(Measured: archive screening campaign R3, the
-nine-series regression round.)*
-
-**9c.29 Audit the aggregation before publishing it, and recompute every cell
-from the machine-readable per-unit rows.** A batch's write-up is a second
-dataset with its own error rate: one pass over a campaign's own numbers
-returned **61 confirmed, 11 disagreeing, 8 unverifiable and 2 unverifiable
-without a refit, with the disagreements concentrated in how results were
-written up rather than in the results themselves** — recomputed p90 cells off
-by 0.03–0.04 pp, a pilot's prose total **1.9 %** from its own `results.json`,
-and a wt % quoted as 16.09 where the row says 16.10. Two of the eleven were
-descriptions of upstream defects that had **already been fixed** at the commit
-checked, so a reader would have concluded two open issues were still open —
-which is the argument for auditing before publishing rather than after. The
-audit's own totals were not exempt from its own rule: its header says eleven
-disagreements, its closing prose says twelve, and its per-row labels support
-nine, so quote the cell you actually recounted rather than the summary above
-it. Keep narrative estimates out of the same register as measurements, too: a
-prose "~40 min" beside a log-derived "43.8 s" makes an unverifiable number
-look measured, and one campaign's own 68.5 min session figure was
-**unverifiable from its event logs**, which spanned 25–62 min depending how
-generously they were stretched. *(Measured: archive screening campaign, the
-full numeric re-audit of its own findings record.)*
-
-**9c.32 Build the `FitReport` on the pilot fit and read `report.background` —
-`result.diagnostics` does not carry the between-peak verdict, and
-`report.suggested_actions` names the remedy even when Layer 1 abstains.** Almost every
-capillary or cryostat pattern holds a container amorphous halo, and a low-order
-polynomial cuts straight through one while Rwp stays respectable because the
-Bragg channels dominate the weighted residual. A 6-term Chebyshev with no
-declared peak left the fitted background **35 % high below 3.5° and up to 2×
-low across 4–7°** at Rwp 0.157, and the report said so on three channels at
-once — `off_region_chi2_reduced` **2.885** against its 1.5 threshold,
-`off_region_durbin_watson` **0.393** against 1.0 over 7 408 off-region
-channels, the summary naming the between-peak residual "systematic, not noise",
-and the halo's own maximum listed **first** in `report.unmatched` at 7.6σ —
-while `result.diagnostics` carried only `BACKGROUND_ABSORPTION`. The remedy was
-on the report too, under a `kind` a driver can branch on:
-`report.suggested_actions` held `increase_background_flexibility` **active and
-unvetoed** even though Layer 1 had abstained as unreadable, because
-`background_actions` runs on the abstain path by design — an over-stiff
-background is a *cause* of an immature fit, so branch on
-`suggested_actions[].kind` and do not read an abstention as "no advice". Model
-the feature with a `HumpComponent` or a `BackgroundPSpline` rather than more
-polynomial terms, which hide it while improving every statistic. *(Measured: archive screening campaign — the 11-BM VT Mn₃O₄ 8.281 K fit, whose report was
-rebuilt and read only after the tranche was written up; the package's own
-manual measures the same Kapton halo at d = 4.74 Å and needs fourteen Chebyshev
-terms to match one Gaussian's three.)*
-
-**9c.33 Never multiply a quoted esd by `esd_inflation` — the esds already carry
-it.** `Statistics.esd_inflation` is the Bérar-Lelann serial-correlation factor,
-and the fit-side and report-side docstrings both say the reported esds *have
-already been multiplied by it*; each row's `stderr_uncorrected` is the raw
-χ²·(JᵀJ)⁻¹ esd. It does not reach 1 on a perfect fit — perfectly white residuals land at
-≈1.13 (≈1.51 before 1.6) — so it is not a measurement of serial-correlation
-damage, and a batch acceptance bar set near 2 fires on sound fits. Read a
-large value as evidence about the *model*, i.e. unmodelled profile detail whose
-residual is serially correlated, which `report.background` and `report.regions`
-then localise — never as an uncertainty correction to apply. *(Measured: archive
-screening campaign, pre-1.6 factor — 8.45 on the 11-BM VT Mn₃O₄ 8.281 K fit,
-against the 2-4 band the docstring then gave for lab data and the ≈1.51
-white-residual expectation the package then verified in its own tests; three independent readings of that number
-in one session inverted its direction, one while quoting the docstring that
-states it.)*
-
-**9c.34 Keep the best stage by reading the stage records, never the event log.**
-Each `StageResult` carries its own `rwp` and `termination`, so a batch driver
-keeping the best stage of a fit picks from `result.stages` alone. Compare `rwp`
-only between stages that fit the same range and mode, and read a stage whose
-`status` is `max_iter` as unfinished whatever its `rwp` says. A `converged`
-stage whose `termination` is `slow_descent` stopped while still falling
-slowly (`STAGE_SLOW_DESCENT`). *(Hypothesis: the fields are new in WP-1334,
-and no batch has used them yet.)*
+**9c.34 Keep the best stage by reading `result.stages`, never the event log.**
+Compare `rwp` only between stages that fit the same range and mode. A stage whose
+`status` is `max_iter` is unfinished whatever its `rwp`. One whose `termination` is
+`slow_descent` stopped while still falling (`STAGE_SLOW_DESCENT`). *(Hypothesis: no
+batch has used these fields yet.)*
 
 **9c.35 Read each candidate's cell against its template before ranking it:
 a candidate that lowers Rwp from a walked cell, or from one resting on its
-bound, is not identified.** 9c.2 is the candidate the data cannot see. This is
-the other half: a candidate the data sees only through a moved cell. The moved
-cell lets it take a present phase's peaks. On the CPD round-robin zincite pattern, absent
-fluorite with its cell free shrank that cell by 10.8 %, under `CELL_RUNAWAY`'s
-15 %, so no code named it. It lowered Rwp from 10.60 % to 10.23 % and took
-14 ± 12 wt %. Bounded at ±1 %, the cell sat on its bound (`BOUND_HIT`), Rwp
-fell to 10.07 % and fluorite took 66 ± 24 wt %, so a bound alone does not end
-the imitation. In one in-situ screen of 204 cold fits, an absent candidate's
-cell more than doubled along one axis in the first Le Bail stage and kept a
-nonzero scale to the end. In the same session a minority candidate lowered χ²
-while its cell left its template, and the chain's two directions disagreed on
-that cell by 18σ. The protocol that agent ended with raised no
-`SEQUENTIAL_PATH_DEPENDENT`: each candidate's cell bounded near its template,
-and each candidate tested as a fit with its cell held at the template against
-a fit without it. *(Measured: WP-1464, 12 CPD round-robin candidate pairs
-fitted free and at ±1 %, and in-situ series 1's second agent session with this
-WP's replay of its 204 jobs. Hypothesis: the bound's width. That session used
-±1 % and then ±0.3 % for candidates whose cells differ by little, and a bound
-tighter than the smallest metric difference between candidates is the general
-form, undecided.)*
+bound, is not identified.** 9c.2 is the candidate the data cannot see. This one
+moves its cell to take a present phase's peaks, and a move under `CELL_RUNAWAY`'s
+15 % raises no code. A bound alone does not end the imitation: the cell rests on it
+(`BOUND_HIT`) and Rwp still falls. Bound each cell near its template. Then compare a
+fit with the candidate's cell held at the template against a fit without the
+candidate. *(Measured: WP-1464, absent fluorite on a zincite pattern. Free, its cell
+shrank 10.8 % and it took 14 ± 12 wt %. Bounded at ±1 %, it took 66 ± 24 wt %.
+Hypothesis: the bound's width; tighter than the smallest difference between the
+candidates' cells is the general form.)*
