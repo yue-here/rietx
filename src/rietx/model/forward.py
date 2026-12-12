@@ -607,6 +607,58 @@ class _MemoSlot:
         self.recent: list[tuple] = []
 
 
+class _BatchedRead(Exception):
+    """A memo key read an entry a :class:`ColumnBatch` varies (WP-1945)."""
+
+
+class ColumnBatch(dict):
+    """Decoded values for K Jacobian columns at once (WP-1945).
+
+    A plain value dict in every entry no column of the batch moves, and a
+    (K, 1) array in each entry one does, row k the value column k's
+    forward difference decodes to.  :meth:`CompiledModel.phase_peaks` takes
+    it as ``values``, so one call builds the per-reflection scalars of all
+    K columns: the builders broadcast the column axis down, and a block
+    comes back (K, n) where an entry it reads varies and (n,) where none
+    does.  Row k of each output is the bits the one-column call at row k's
+    values builds, since every operation on it is the same elementwise
+    arithmetic.
+
+    The memo never stores a batched block, and its keys stay plain floats
+    (``_memo``'s docstring, the leak it names).  While a key is built,
+    :attr:`keying` is set and reading a varied entry raises
+    :class:`_BatchedRead`, so ``_memo`` builds that block outside the memo
+    and looks up every other block as the one-column call would.
+
+    ``.get`` and ``[]`` are the reads a key may make.  A key built from
+    ``.items()`` or ``.values()`` would bypass the test, and none is.
+    """
+
+    __slots__ = ("varied", "keying")
+
+    def __init__(self, base: dict, varied: dict[str, np.ndarray]) -> None:
+        super().__init__(base)
+        self.update(varied)
+        self.varied = frozenset(varied)
+        self.keying = False
+
+    def __getitem__(self, key):
+        if self.keying and key in self.varied:
+            raise _BatchedRead(key)
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        if self.keying and key in self.varied:
+            raise _BatchedRead(key)
+        return dict.get(self, key, default)
+
+
+#: the :class:`ColumnBatch` a :meth:`CompiledModel.phase_peaks` call is
+#: building, read by :meth:`CompiledModel._memo` (WP-1945)
+_COLUMN_BATCH: ContextVar["ColumnBatch | None"] = ContextVar(
+    "_COLUMN_BATCH", default=None)
+
+
 def _freeze(value) -> None:
     """Mark every ndarray inside a memoised block read-only, in place.
 
@@ -2343,7 +2395,22 @@ class CompiledModel:
         cache = cp.scalar_cache
         if cache is None or get_backend().name != "numpy":
             return build()
-        key = key_fn()
+        batch = _COLUMN_BATCH.get()
+        if batch is None:
+            key = key_fn()
+        else:
+            # WP-1945: a block an entry of the batch moves is built for all
+            # K columns at once.  The memo keeps the one-column calls' blocks
+            # only: a batch looks up and never stores.
+            batch.keying = True
+            try:
+                key = key_fn()
+            except _BatchedRead:
+                key = None
+            finally:
+                batch.keying = False
+            if key is None:
+                return build()
         held = cache.get(slot)
         if held is None:
             held = cache[slot] = _MemoSlot()
@@ -2361,6 +2428,11 @@ class CompiledModel:
                     recent.insert(0, entry)
                 return entry[1]
         value = build()
+        if batch is not None:
+            # a batch reads the memo and never writes it, so a builder that
+            # reads an entry its key leaves out cannot store a (K, n) block
+            # under the expansion point's key
+            return value
         _freeze(value)
         if pinning:
             held.pin = (key, value)
@@ -2840,7 +2912,21 @@ class CompiledModel:
         handed back read-only, because the blocks that build them are memoised
         on the scalars they read (``CompiledPhase.scalar_cache``).  Copy before
         writing; ``intensity`` is built fresh every call and is not frozen.
+
+        **``values`` may carry a column axis** (WP-1945): a
+        :class:`ColumnBatch` holds K Jacobian columns' forward differences, and
+        then each returned array is (K, n) where an entry the batch varies
+        reaches it and (n,) where none does.  Row k is bit for bit the
+        one-column call at row k's values.  A plain dict is the K = 1 call,
+        and the only form a traced backend sees.
         """
+        if type(values) is ColumnBatch and _COLUMN_BATCH.get() is not values:
+            token = _COLUMN_BATCH.set(values)
+            try:
+                return self.phase_peaks(ip, values, hkl_intensity,
+                                        component=component)
+            finally:
+                _COLUMN_BATCH.reset(token)
         xp = get_backend()
         cp = self.phases[ip]
         if component and cp.batch_mag is None:

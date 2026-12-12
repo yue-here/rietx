@@ -54,7 +54,12 @@ from ..crystallography.magnetic.moments import (
 from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
-from ..model.forward import PHASE_SUPPORT_SIGMA, CompiledModel, DerivativeBases
+from ..model.forward import (
+    PHASE_SUPPORT_SIGMA,
+    ColumnBatch,
+    CompiledModel,
+    DerivativeBases,
+)
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
@@ -2643,6 +2648,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
         groups.setdefault(find(i), []).append(i)
 
     L = None
+    lone: list[int] = []
     for members in groups.values():
         rows = sorted({q for i in members for q in reach[i]})
         block = None
@@ -2656,13 +2662,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
             if rank == 0 or rank >= len(members):
                 block = None
         if block is None:
-            for i in members:
-                c = cols[i]
-                path, extra, _ = identities[c]
-                J[:n_data, c] = -sqrt_w * _peak_chain_column(
-                    model, table, bases, theta, values, c, path, intensities,
-                    affected=_affected_phases(model, path, extra),
-                    typical=typicals[c])
+            lone.extend(cols[i] for i in members)
             continue
         _q, _r, piv = scipy.linalg.qr(block, pivoting=True, mode="economic")
         basis = block[:, piv[:rank]]
@@ -2683,6 +2683,166 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                                      identities[cols[members[piv[j]]]][0],
                                      intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
+
+    batch = [c for c in lone if _batch_admits(model, table, identities[c])]
+    if len(batch) < _COLUMN_BATCH_MIN:
+        batch = []
+    batched = set(batch)
+    for c in lone:
+        if c in batched:
+            continue
+        path, extra, _ = identities[c]
+        J[:n_data, c] = -sqrt_w * _peak_chain_column(
+            model, table, bases, theta, values, c, path, intensities,
+            affected=_affected_phases(model, path, extra),
+            typical=typicals[c])
+    if batch:
+        _batched_chain_columns(model, table, bases, theta, values, batch,
+                               identities, typicals, intensities, sqrt_w, J,
+                               n_data)
+
+
+#: The fewest admitted lone columns a Jacobian batches (WP-1945 design rule
+#: 3): a batch of one is the plain path.  Tests set it past any column
+#: count to build the per-column oracle.
+_COLUMN_BATCH_MIN = 2
+
+#: The paths whose every block in :meth:`CompiledModel.phase_peaks`
+#: broadcasts a column axis elementwise (WP-1945): the widths' Caglioti and
+#: size/strain coefficients, and the position shifts.
+_BATCH_WIDTH = re.compile(
+    r"instrument\.profile\.[uvwxy]$|phases\.\d+\.(gauss|lor)_(size|strain)$")
+_BATCH_SHIFT = re.compile(
+    r"instrument\.zero_shift$|instrument\.geometry\.sample_(displacement|transparency)$")
+
+
+def _batch_admits(model: CompiledModel, table: ParameterTable,
+                  identity: tuple[str, list[str], bool]) -> bool:
+    """Whether a lone peak-chain column joins the Jacobian's column batch.
+
+    Every path it moves is a width or position-shift parameter, the families
+    whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``).  Routed
+    per column instead, each by its own reason:
+
+    * a table with derived rows: ``decode`` writes them in python per
+      column, and the batched decode is the affine product alone;
+    * a position column under an instrument shift equation, which an
+      evaluator reads scalar by scalar;
+    * a column reaching a phase with peak equations (WP-2107) or a magnetic
+      component drawn on its own family (WP-1343), whose width builders
+      are not held to the column axis by any test.
+
+    A named variable is admitted on what it reaches, as the dispatch reads
+    it (``_column_identities``).
+    """
+    if table.derived:
+        return False
+    path, extra, _ = identity
+    reached = (path, *extra)
+    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) for q in reached):
+        return False
+    if model.inst_shift is not None and any(_BATCH_SHIFT.match(q) for q in reached):
+        return False
+    return all(model.phases[ip].peq is None and not model.mag_split(ip)
+               for ip in _affected_phases(model, path, extra))
+
+
+def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
+                           bases: DerivativeBases, theta: np.ndarray,
+                           values: dict[str, float], batch: list[int],
+                           identities: list[tuple[str, list[str], bool]],
+                           typicals: np.ndarray,
+                           intensities: list[np.ndarray] | None,
+                           sqrt_w: np.ndarray, J: np.ndarray, n_data: int) -> None:
+    """Write ``batch``'s peak-chain columns, one ``phase_peaks`` call per
+    phase for all of them (WP-1945).
+
+    Each column is the one :func:`_peak_chain_column` writes, bit for bit.
+    Its step is the same :func:`fd_step`.  Its perturbed values come from one
+    product C·[θ + h_k e_k]ₖ over the rows the batch moves, row for row the
+    CSR product ``decode`` makes per column.  Per phase, those values enter
+    :meth:`CompiledModel.phase_peaks` as one :class:`ColumnBatch`, so the
+    widths or positions of every column of that phase are one broadcast
+    build, and every other block is the memo's expansion point.  The
+    gathers and finite-difference coefficients run over the (K, rows) block
+    in the same elementwise arithmetic.  The scatter stays one call per
+    column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
+    """
+    K = len(batch)
+    hs = np.array([fd_step(theta[c], typicals[c]) for c in batch])
+    C = table._C
+    csc = C.tocsc()
+    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
+    rows = np.unique(np.concatenate(moved))
+    at = {int(r): i for i, r in enumerate(rows)}
+    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
+    tp[batch, np.arange(K)] += hs
+    P = C[rows] @ tp + table._d[rows][:, None]
+    paths = [table.entries[int(r)].path for r in rows]
+
+    affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
+    by_phase: dict[int, list[int]] = {}
+    for k, aff in enumerate(affected):
+        for ip in aff:
+            by_phase.setdefault(ip, []).append(k)
+
+    # per (phase, component): the layout's coefficient blocks and each
+    # column's row in them
+    blocks: dict[tuple[int, int], tuple] = {}
+    for ip, ks in by_phase.items():
+        sub = sorted({at[int(r)] for k in ks for r in moved[k]})
+        varied = {paths[i]: P[i, ks][:, None] for i in sub}
+        batch_values = ColumnBatch(values, varied)
+        h = hs[ks][:, None]
+        for component, pp in enumerate(bases.components(ip)):
+            lay = pp.layout
+            if not len(lay.i0):
+                continue
+            peaks_p = model.phase_peaks(
+                ip, batch_values, None if intensities is None else intensities[ip],
+                component=component)
+            pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
+                                    for slot in range(4))
+            pair = pp.finite & np.isfinite(pos1)
+            with np.errstate(invalid="ignore"):
+                d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
+                c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
+                c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
+                c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+            blocks[ip, component] = (pp, {k: j for j, k in enumerate(ks)},
+                                     d_i, c_p, c_g, c_e)
+
+    for k, c in enumerate(batch):
+        path = identities[c][0]
+        parts = []
+        for ip in affected[k]:
+            for component in range(len(bases.components(ip))):
+                if (ip, component) not in blocks:
+                    continue
+                pp, row_of, d_i, c_p, c_g, c_e = blocks[ip, component]
+                j = row_of[k]
+                terms = []
+                if np.any(d_i[j] != 0.0):
+                    terms.append((d_i[j], pp.omega))
+                for coef, plane, what in ((c_p[j], pp.d_pos, "position"),
+                                          (c_g[j], pp.d_gamma, "width"),
+                                          (c_e[j], pp.d_eta, "mixing")):
+                    if np.any(coef != 0.0):
+                        _require_basis(plane, path, what)
+                        terms.append((coef, plane))
+                parts.append((pp.layout, terms))
+        J[:n_data, c] = -sqrt_w * _accumulate(model.n_points, parts)
+
+
+def _gather_columns(lay, peaks: list[tuple], slot: int, n_cols: int) -> np.ndarray:
+    """(K, R) :meth:`BatchLayout.gather` of a column-batched ``phase_peaks``
+    result: a (K, n) line block gives each column its own row, an (n,) one
+    the same row to every column."""
+    out = np.empty((n_cols, len(lay.i0)))
+    for il in range(len(lay.line_ptr) - 1):
+        a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+        out[:, a:b] = np.asarray(peaks[il][slot])[..., lay.k[a:b]]
+    return out
 
 
 def _component_columns(model: CompiledModel, table: ParameterTable,
