@@ -16,6 +16,8 @@ colour.
 
 ## What to decide
 
+Ruled 2026-12-12: A stays, the warning line in the muted ink. The maintainer: "A".
+
 1. **How should the console draw a warning about a glob that matches nothing?** When a
    pattern typed into the GUI (a carry list, a free/fix or hold glob) matches no parameter,
    the server now says so, and the console prints the sentence as a `warning: …` line

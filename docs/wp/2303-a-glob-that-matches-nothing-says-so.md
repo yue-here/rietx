@@ -85,6 +85,14 @@ does not warn. A default-plan fit emits no new warning.
 
 ## Handover log
 
+- **2026-12-12** — the maintainer's ruling recorded, and `main` merged in (a ghostshift
+  runner; PR #2117). The maintainer (Yue), 2026-12-12, on the review page's question: "A".
+  Option A, as built, stays: the console draws the `warning:` line in the muted ink, like a
+  call's answer. Nothing in the code changes. The visual question is closed, and the PR is
+  ready to merge.
+
+  *Next:* merge PR #2117. Then the WP closes.
+
 - **2026-12-12** — main merged in and the look question put on a review page (a ghostshift
   runner; PR #2117). The branch conflicted with `main`, so CI could not run. Two source
   conflicts: `GuiSession.series_put` keeps `main`'s new `held` setting and this branch's
