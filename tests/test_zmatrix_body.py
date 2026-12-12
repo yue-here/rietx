@@ -202,6 +202,58 @@ def test_a_riding_h_rides_on_its_lines_b():
         RigidBody.model_validate(doc)
 
 
+# the rigid-body audit's probe 3 (2026-12-03): C3 is placed from O1's H as c
+REF_H = [("C",), ("O", 0, 1.43), ("H", 1, 0.90, 0, 109.0),
+         ("C", 0, 1.52, 2, 100.0, 1, 60.0)]
+
+
+def _zpos(body) -> dict[str, np.ndarray]:
+    return dict(zip(body.atoms, np.asarray(zmatrix_template(body.zmatrix, (0.0, 0.0, 0.0))),
+                    strict=True))
+
+
+@pytest.mark.parametrize("lines, refs", [
+    (REF_H, "'H2' is the c of line 3 (C3)"),
+    # as b, the line's length is measured from the H
+    ([*REF_H[:3], ("C", 2, 1.52, 1, 100.0, 0, 60.0)], "'H2' is the b of line 3 (C3)"),
+    # as d with its parent O1 neither the line's b nor its c, and a dummy so placed
+    ([*REF_H[:3], ("C", 0, 1.52, 1, 100.0, 2, 60.0), ("X", 3, 1.0, 0, 90.0, 2, 30.0),
+      ("C", 4, 1.2, 3, 110.0, 0, 120.0)],
+     "'H2' is the d of line 4 (a dummy)"),
+])
+def test_a_riding_length_on_an_h_another_line_is_placed_from_is_refused(lines, refs):
+    """R6 (rigid-body audit, probe 3): a riding length on an H that another
+    line is placed from would move that line's atom (C3 by 0.0188 Å on
+    probe 3, neutron OH), so it is refused before any line is rewritten,
+    naming the H and the line, with the way out."""
+    body = zbody_structure(lines, dummies=(4,) if len(lines) == 6 else ()
+                           ).phases[0].rigid_bodies[0]
+    with pytest.raises(ValueError) as err:
+        set_riding_lengths(body, {"H2": "OH"}, "neutron")
+    assert refs in str(err.value)
+    assert "a riding length on it would move that atom too" in str(err.value)
+    assert "Place each such line from heavy atoms (its b, c and d)" in str(err.value)
+
+
+def test_an_h_placed_from_without_its_length_mattering_still_rides():
+    """R6's negative control.  As c with the line's b its own parent, or as d
+    with its parent the line's b or c, an H's length moves no other atom (the
+    builder makes both: 48 such references over 6 of 10 molecules of the held
+    structures, none of the moving kind), so its riding length is set and
+    every other atom stays where it was."""
+    lines = [("C",), ("H", 0, 1.00), ("C", 0, 1.50, 1, 109.5),
+             ("C", 2, 1.50, 0, 112.0, 1, 60.0), ("O", 0, 1.43, 2, 109.5, 1, 120.0),
+             ("H", 4, 0.90, 0, 109.0, 2, 180.0)]
+    body = zbody_structure(lines).phases[0].rigid_bodies[0]
+    rode = set_riding_lengths(body, {"H1": "CH", "H5": "OH"}, "neutron")
+    before, after = _zpos(body), _zpos(rode)
+    for lab in ("C0", "C2", "C3", "O4"):
+        assert np.abs(after[lab] - before[lab]).max() < 1e-12, lab
+    assert np.linalg.norm(after["H1"] - after["C0"]) == pytest.approx(
+        rode.zmatrix[1].r.value, abs=1e-12)
+    assert rode.riding == ["H1", "H5"]
+
+
 def test_a_torsion_that_parts_a_riding_h_from_its_lines_b_is_refused():
     """WP-2330's pair on a Z body: H6 and H7 ride on C3, their lines' b.  A
     torsion about C0–C1 turning C3 and not its H is refused, naming both; with
@@ -600,6 +652,61 @@ def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
         joint.fit(data, plan=plan)
 
 
+def _branched_with(k: int, slot: int, value: float):
+    """``BRANCHED`` with line ``k``'s tuple entry ``slot`` set to ``value``."""
+    out = [list(ln) for ln in BRANCHED]
+    out[k][slot] = value
+    return [tuple(ln) for ln in out]
+
+
+POSE = ["phases.*.scale", "instrument.background.*", "phases.*.rigid_bodies.*.origin.dof.*",
+        "phases.*.rigid_bodies.*.rotation.*"]
+
+
+@pytest.mark.parametrize("k, name, slot, truth, start", [
+    (3, "dihedral", 6, 122.5, 112.5),      # turns C3, H6 and H7
+    (2, "r", 2, 1.43, 1.38),               # moves O2 alone
+])
+def test_a_z_body_in_a_joint_fit_reaches_the_single_patterns_answer(k, name, slot, truth,
+                                                                    start):
+    """R11 (rigid-body audit, F8): a Z body seen by Cu Kα1 and Mo Kα1, one
+    internal started off its truth.  The joint fit lands within 3σ of the
+    truth and of each single pattern's own answer, its esd below either single
+    fit's.  The joint estimate holds that pattern's data, so the two are not
+    independent: for efficient estimates the joint one's error is uncorrelated
+    with the difference, whose variance is then σ_single² − σ_joint² (0.0016 Å
+    on the length's Cu fit, where Δ = 0.0017 Å is 0.96 σ_single: a bar of one
+    single esd would sit at the noise).  Every pattern's structure holds the same
+    body and every table the same anchor (``test_rigid_body``'s plain-body
+    case, WP-2332, with an internal beside the pose)."""
+    from rietx.joint import JointRefinement
+    from tests.test_rigid_body import MO, _body_anchors_agree, _two_radiations
+
+    path = f"{B0}.zmatrix.{k}.{name}"
+    data = _two_radiations(zbody_structure(_branched_with(k, slot, truth)))
+
+    def begin():
+        s = zbody_structure(_branched_with(k, slot, start), origin=(0.32, 0.41, 0.28))
+        getattr(s.phases[0].rigid_bodies[0].zmatrix[k], name).vary = True
+        return s
+    plan = RefinementPlan(stages=[Stage("body", [*POSE, path], max_iter=200)])
+    joint = JointRefinement(begin(), [INS, MO])
+    rj = joint.fit(data, plan=plan, telemetry=False)
+    assert rj.status == "converged"
+    pj = rj.parameter(path)
+    assert pj.stderr is not None and abs(pj.value - truth) < 3 * pj.stderr
+    bodies = [s.phases[0].rigid_bodies[0].model_dump() for s in joint.fitted_structures]
+    assert bodies[0] == bodies[1]
+    assert _body_anchors_agree(joint.mtable)
+    for pattern, ins in zip(data, (INS, MO), strict=True):
+        single = Refinement(begin(), ins, history=False).fit(pattern, plan=plan,
+                                                            telemetry=False)
+        ps = single.parameter(path)
+        assert single.status == "converged"
+        assert pj.stderr < ps.stderr
+        assert abs(pj.value - ps.value) < 3 * math.sqrt(ps.stderr**2 - pj.stderr**2), (pj, ps)
+
+
 def test_the_refusals_run_at_stage_start_for_a_glob():
     """M18: a plan glob frees the internals by name only inside ``_run_stage``,
     so a build-time check of ``vary`` would never see it."""
@@ -657,6 +764,104 @@ def test_the_propagated_esd_matches_monte_carlo():
     spread = np.array([circ(t - tor.angle) for t in tors])
     assert np.std(dist) == pytest.approx(d_h6.stderr, rel=0.05)
     assert np.std(spread) == pytest.approx(tor.stderr, rel=0.05)
+
+
+def _tied_table(ref, free) -> ParameterTable:
+    """``ref``'s working table with its ties, ``free`` the free globs."""
+    table = ParameterTable(ref.structure, ref.instrument)
+    table.set_vary(["*"], False)
+    ref._apply_ties(table)
+    for g in free:
+        assert table.set_vary([g], True), g
+    return table
+
+
+def _column_error(ref, table, path, h=1e-5) -> tuple[float, np.ndarray]:
+    """The analytic column of ``path`` against central differences of the
+    residual (relative L2), and the column."""
+    from rietx.optimize.least_squares import _make_jacobian, _make_residual
+
+    model = compile_model(ref.structure, INS, synthesize(ref.structure), mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    theta = table.x0()
+    c = table.free_paths.index(path)
+    col = _make_jacobian(model, table)(theta)[:, c]
+    res = _make_residual(model, table)
+    tp, tm = theta.copy(), theta.copy()
+    tp[c] += h
+    tm[c] -= h
+    fd = (res(tp) - res(tm)) / (2 * h)
+    return float(np.linalg.norm(col - fd) / np.linalg.norm(fd)), col
+
+
+@pytest.mark.parametrize("kind", ["equal", "affine"])
+def test_tied_internals_refine_as_one_column(kind):
+    """M23 (C2b: built by construction, never tested): O4's and O5's angles
+    tied equal, or O5's at O4's + 2°.  The source's column, which moves both
+    lines, matches central differences, and a fit from 4° off lands both on
+    the truth with the tie kept exactly (measured: 118.980(60)° and the pair
+    equal to the bit; 117.967(60)° and +2° to the bit)."""
+    a4, a5 = (119.0, 119.0) if kind == "equal" else (118.0, 120.0)
+    a = f"{B0}.zmatrix.4.angle"
+    b = f"{B0}.zmatrix.5.angle"
+
+    def at(v4, v5):
+        return zbody_structure(_branched_with(5, 4, v5)[:4] + [
+            tuple(v4 if j == 4 else x for j, x in enumerate(BRANCHED[4])),
+            _branched_with(5, 4, v5)[5], *BRANCHED[6:]])
+    ref = Refinement(at(a4 - 4.0, a5 - 4.0), INS, history=False)
+    if kind == "equal":
+        ref.tie_equal([a, b])
+    else:
+        ref.tie(b, a, offset=2.0)
+    err, _ = _column_error(ref, _tied_table(ref, [*POSE, a]), a)
+    assert err < 1e-6, err
+    result = ref.fit(synthesize(at(a4, a5)), plan=RefinementPlan(stages=[
+        Stage("body", [*POSE, a], max_iter=200)]), telemetry=False)
+    assert result.status == "converged"
+    z = ref.structure.phases[0].rigid_bodies[0].zmatrix
+    pa = result.parameter(a)
+    assert abs(pa.value - a4) < 3 * pa.stderr
+    assert z[5].angle.value == z[4].angle.value + (a5 - a4)
+    assert {p.path for p in result.parameters} >= {a, b}
+
+
+def test_an_internal_tied_to_the_cell_takes_its_column_through_the_tie():
+    """M23: an internal driven by a cell length (C2b: passed by
+    ``_refuse_body_increment_tie``, never tested).  The cell's column is the
+    peak chain's, which perturbs θ and decodes, so the body's rows the tie
+    adds must ride with it (blanking ``_column_extras`` leaves this green:
+    the decode carries them, not the gate).  The column matches central
+    differences (error falling as h², 1.2e-6 at h = 1e-5, as the untied
+    cell's does), far below the share the tie adds to it (the untied column
+    at the same geometry differs by 2.6e-3)."""
+    path = f"{B0}.zmatrix.3.r"
+    ref = Refinement(zbody_structure(), INS, history=False)
+    ref.tie(path, "phases.0.cell.a", scale=0.15)
+    err, col = _column_error(ref, _tied_table(ref, [*POSE, "phases.0.cell.a"]),
+                             "phases.0.cell.a")
+    untied = Refinement(ref.structure, INS, history=False)
+    _, alone = _column_error(untied, _tied_table(untied, [*POSE, "phases.0.cell.a"]),
+                             "phases.0.cell.a")
+    share = np.linalg.norm(col - alone) / np.linalg.norm(alone)   # measured 2.6e-3
+    assert share > 1e-3
+    assert err < 0.02 * share, (err, share)    # a column short of the tie's rows fails
+
+
+def test_a_tie_that_would_move_a_riding_internal_is_refused_at_stage_start():
+    """M23: H6 rides on C3, so its line's length adds no parameter.  Tied to
+    C3's free length, it moves with a column (``moving_paths``), and the
+    stage refuses it by name, as it refuses the length freed directly; the
+    same tie with the source held is no refusal."""
+    s = zbody_structure()
+    s.phases[0].rigid_bodies[0] = set_riding_lengths(
+        s.phases[0].rigid_bodies[0], {"H6": "CH3", "H7": "CH3"}, "xray")
+    ref = Refinement(s, INS, history=False)
+    ref.tie(f"{B0}.zmatrix.6.r", f"{B0}.zmatrix.3.r", scale=0.64)
+    with pytest.raises(ValueError, match=r"RIGID_BODY_RIDING_INTERNAL: rigid body 'zb': "
+                       r"Z-matrix line 6 \(H6\)'s r"):
+        _tied_table(ref, [*POSE, f"{B0}.zmatrix.3.r"]).refuse_free_internals()
+    _tied_table(ref, POSE).refuse_free_internals()
 
 
 def test_an_expression_on_an_internal_is_refused_by_name():
@@ -788,3 +993,42 @@ def test_a_planted_length_and_dihedral_are_recovered_and_each_break_is_caught(
     template write-back skipped, or the commit's wrap skipped."""
     failed = _recovery(monkeypatch, brk)
     assert (not failed) if brk is None else bool(failed), failed
+
+
+def test_a_series_whose_dihedral_crosses_180_steps_by_the_short_arc():
+    """M31 (C2b: ``SeriesResult.dihedral_paths`` never exercised by a run): a
+    four-pattern warm-started series whose line-3 dihedral walks 172°, 177°,
+    −178°, −173°.  Each fit lands within 3σ of its truth modulo 360°, the
+    stored values do cross the cut, every step is the short arc (about 5°,
+    never 355°), and ``moved_paths`` spreads it over the sum of those
+    steps (about 15°), not 345°."""
+    from rietx.schemas.sequential import _arc_spread
+    from rietx.sequential import refine_sequential
+
+    path = f"{B0}.zmatrix.3.dihedral"
+    truths = [172.0, 177.0, -178.0, -173.0]
+    patterns = [synthesize(zbody_structure(_branched_with(3, 6, t)), seed=3 + i)
+                for i, t in enumerate(truths)]
+    start = zbody_structure(_branched_with(3, 6, 170.0))
+    start.phases[0].rigid_bodies[0].zmatrix[3].dihedral.vary = True
+    series = refine_sequential(patterns, start, INS, plan=RefinementPlan(stages=[
+        Stage("body", [*POSE, path], max_iter=200)]), telemetry=False)
+    assert path in series.dihedral_paths
+    assert all(e.status == "converged" for e in series.entries)
+    traj = series.resolve_trajectory(path)
+    for v, s, t in zip(traj.value, traj.stderr, truths, strict=True):
+        assert abs(pbodies.wrap_degrees(v - t)) < 3 * s, (v, s, t)
+    assert max(traj.value) > 170.0 and min(traj.value) < -170.0     # the cut is crossed
+    steps = {s.indices: s.step for s in series.steps if s.path == path}
+    assert set(steps) == {(0, 1), (1, 2), (2, 3)}
+    assert all(3.0 < st < 7.0 for st in steps.values()), steps
+    # The walk is monotone (truths 5° apart, esds 0.16°), so the arc spread is
+    # exactly the sum of its short-arc steps -- checked against the fit's own
+    # values rather than a pinned converged number, which moved from 14.82° to
+    # 15.39° in one Linux suite run and not in a rerun (a termination sensor).
+    spread = _arc_spread(list(traj.value), 360.0)
+    assert spread == pytest.approx(sum(steps.values()), abs=1e-9)
+    assert 9.0 < spread < 21.0, spread
+    esd = float(np.median(traj.stderr))       # measured 0.162°: 91 esds wrapped, 2130 not
+    assert path in series.moved_paths(n=100, min_sigma=spread / esd - 10.0)
+    assert path not in series.moved_paths(n=100, min_sigma=300.0 / esd)

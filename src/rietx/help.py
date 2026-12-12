@@ -4893,7 +4893,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
-        title="A torsion turned, and the body's own contacts are not checked",
+        title="A torsion or Z-matrix internal moved, and the body's own contacts are not checked",
         description=(
             "A rigid body's torsion turned during the run, and the anti-bump checks do not "
             "search the pairs inside that body's own molecule (its atoms, plus their images "
@@ -4909,7 +4909,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "you allow, add an anti-bump row for that pair, with a minimum you state for it, or "
             "restrain or hold the torsion. Keep such a row off the two end atoms of a torsion: "
             "they sit 2.5 to 3.9 Å apart in real molecules, and a floor there pushes the "
-            "torsion towards anti."
+            "torsion towards anti. A Z-matrix body's internals do the same: a freed dihedral, "
+            "angle or length moves its atoms relative to each other, and the message names "
+            "each internal that moved, with its line and atom."
         ),
     ),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": HelpEntry(

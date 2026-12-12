@@ -760,9 +760,9 @@ beside it. A rigid body keeps the distances of its template, so such a row
 could never change. A declared
 torsion breaks that. It turns part of the body about a bond, and two atoms on
 either side of the bond can come together. Contacts inside the molecule are
-then not checked, except by a row written for that pair. A run in
-which a torsion of such a body turned says so
-(`RESTRAINT_BODY_CONTACTS_UNCHECKED`).
+then not checked, except by a row written for that pair. A freed internal of a
+Z-matrix body does the same. A run in which a torsion of such a body turned,
+or a Z-matrix internal moved, says so (`RESTRAINT_BODY_CONTACTS_UNCHECKED`).
 
 A planarity restraint on $N \ge 4$ atoms contributes one row per atom, its
 signed distance to their least-squares plane {cite}`schomaker1959`. With
