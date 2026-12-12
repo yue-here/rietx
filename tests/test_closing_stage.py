@@ -78,9 +78,22 @@ def test_a_plan_runs_its_stages_then_one_freeing_every_glob_at_tight_windows():
 
 
 def test_none_runs_the_declared_stages_alone():
-    # the default since WP-2222, on both mirrors
-    assert _plan().closing_window_tol is None
-    assert PlanSpec().closing_window_tol is None
+    # the default on both mirrors is "auto", which a fit settles from its
+    # table: to None on one that frees no magnetic width, as every fit since
+    # WP-2222 (#1850, #1854); "auto" is neither None nor equal to it
+    unset = _plan()
+    assert unset.closing_window_tol == "auto" and unset.closing_window_tol is not None
+    assert unset != _plan(closing_window_tol=None)
+    assert unset._settled_closing_tol is None
+    assert unset._settled_for([]).closing_window_tol is None
+    assert PlanSpec().closing_window_tol == "auto"
+    # a misspelling is refused when the fit settles the plan, before any stage,
+    # naming the three values the field takes
+    for bad in ("Auto", "0.1", 0.0, True):
+        with pytest.raises(ValueError, match="closing_window_tol"):
+            _plan(closing_window_tol=bad)._settled_for([])
+    with pytest.raises(ValueError, match="'auto'"):
+        _plan(closing_window_tol="Auto")._settled_for([])
     plan = _plan(closing_window_tol=None)
     assert plan.closing_stage() is None
     assert [s.name for s in plan.run_stages()] == ["scale_bkg", "cell"]

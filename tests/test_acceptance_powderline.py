@@ -103,9 +103,10 @@ def _fit(name: str):
     # affect how the intermediate stages hand over, which is exactly the thing
     # a user would meet.
     assert recipe.plan.intermediate_ftol == INTERMEDIATE_FTOL
-    # and the shipped closing-stage setting, for the same reason: none since
-    # WP-2222 (WP-2002 shipped one at CLOSING_WINDOW_TOL)
-    assert recipe.plan.closing_window_tol is None
+    # and the shipped closing-stage setting, for the same reason: "auto" since
+    # #1854, which this nuclear table settles to no closing stage (WP-2222;
+    # WP-2002 shipped one at CLOSING_WINDOW_TOL)
+    assert recipe.plan.closing_window_tol == "auto"
 
     ref = rx.Refinement(recipe.structure, recipe.instrument, history=False)
     result = ref.fit(recipe.pattern, plan=recipe.plan,

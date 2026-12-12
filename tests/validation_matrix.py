@@ -3464,10 +3464,12 @@ INTERMEDIATE_FTOL_DEFAULT = 1e-6
 #:   fit before it, bit for bit.
 #: * *Off by default since WP-2222* (ruled 2026-11-19: users found the fit time
 #:   too high, and TOPAS's 2 % windows give accuracy its users find sufficient).
-#:   ``None`` is the live default recorded here.  The suites that pin numbers
-#:   at the closing stage name ``1e-3`` on their plans, so their numbers did
-#:   not move with the default.
-CLOSING_WINDOW_TOL_DEFAULT = None
+#:   ``"auto"`` is the live default recorded here (#1850, #1854): the fit's
+#:   table settles it, to ``None`` on every fit that frees no magnetic width,
+#:   which is every suite here, and to ``1e-3`` on one that frees one.  The
+#:   suites that pin numbers at the closing stage name ``1e-3`` on their plans,
+#:   so their numbers did not move with the default.
+CLOSING_WINDOW_TOL_DEFAULT = "auto"
 
 
 #: **The one default WP-1001 was chartered to decide, and how it went.**

@@ -1567,7 +1567,7 @@ class SequentialRefinement:
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
         if (pawley_any and self.carry_hkl_intensities
-                and base_plan.closing_window_tol is None):
+                and base_plan._settled_closing_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
             # rose to 0.0407 at pattern 5 against about 0.034 with the
@@ -1577,8 +1577,10 @@ class SequentialRefinement:
             # window that reaches no channel, so its tail in the data goes
             # unmodelled.  Cut the data at 72 deg and the carried chain
             # without the closing stage lands within 0.05 esd.  WP-2228's
-            # fix replaces this rule.  A plan's None cannot be told from the
-            # default, so the way out is carry_hkl_intensities=False.  The
+            # fix replaces this rule.  The test reads ``_settled_closing_tol``,
+            # which gives an explicit None and an unsettled ``"auto"`` alike
+            # as None (a Pawley table has no magnetic width to settle it), so
+            # the way out is carry_hkl_intensities=False.  The
             # same chain keeps the solver's 1e-9 stop rather than the shift
             # test, for the same reason (WP-2317 R6): what one pattern leaves
             # in its intensities, the next one inherits.

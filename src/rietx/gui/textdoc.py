@@ -264,8 +264,9 @@ class ParsedDocument:
     support: float | None = None
     support_set: bool = False
     #: the ``closing`` line's value (WP-2002, the sixth round's Q1 and Q2), and
-    #: whether it appeared, for the same reason: ``none`` is a value
-    closing: float | None = None
+    #: whether it appeared, for the same reason: ``none`` is a value, and so
+    #: is ``auto`` (the fit's table decides, #1854), which an absent line means
+    closing: float | str | None = None
     closing_set: bool = False
     #: the ``shift`` line's value (WP-2317 R6), and whether it appeared, for
     #: the same reason: ``none`` (stop on the solver's ftol) is a value
@@ -490,10 +491,11 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None) -> list[str]:
     # rendered always, for ``tolerance``'s reason: it decides what the run
     # costs and how close its answer is to the converged peak tails
     closing = ("none" if spec.closing_window_tol is None
+               else "auto" if spec.closing_window_tol == "auto"
                else _fmt(spec.closing_window_tol))
     lines.append(f"closing {closing}".ljust(34)
-                 + "# closing_window_tol: the closing stage's windows "
-                   "('none' = no closing stage)")
+                 + "# closing_window_tol ('auto' = the fit's table decides, "
+                   "'none' = no closing stage)")
     # shown only away from its default, like ``support``, so every stored
     # document renders byte for byte as before (WP-2317 R6)
     if spec.shift_over_esd_tol != PlanSpec().shift_over_esd_tol:
@@ -795,12 +797,15 @@ def parse(text: str) -> ParsedDocument:
             try:
                 # the schema's own check, the ``support`` line's rule
                 doc.closing = (None if value == "none" else
+                               "auto" if value == "auto" else
                                check_closing_window_tol(
                                    value if number is None else number))
             except ValueError:
                 fail(n, "closing takes one number between 0 and 1 — the "
                         "fraction of each peak's area the closing stage's "
-                        "windows may drop — or 'none' for no closing stage",
+                        "windows may drop — 'auto' to let the fit's table "
+                        "decide (1e-3 where it frees a magnetic width), or "
+                        "'none' for no closing stage",
                      raw, "closing")
             else:
                 doc.closing_set = True

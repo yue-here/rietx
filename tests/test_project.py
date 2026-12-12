@@ -976,3 +976,30 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
     want = PlanSpec.from_plan(PLAN_PRESETS[expected]())
     assert project.doc.plan == want
     assert rx.Project.open(project.path).doc.plan == want
+
+
+@pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width"])
+def test_a_project_one_1_13_wrote_keeps_the_null_it_stored(tmp_path, pattern_file, name):
+    """#1854, Yue's ruling of 2026-12-08 ("Accept both"): a project may store
+    ``"auto"``, and one 1.13 wrote keeps the ``null`` it stored.  Opening it
+    rewrites nothing and does not read the ``null`` as ``"auto"``, whatever
+    the preset or the stamp, so a ``magnetic_width`` project of 1.13 opens
+    with the ``None`` it was saved with."""
+    project = _create(tmp_path / "p.rex", pattern_file, plan=name)
+    assert project.doc.plan.closing_window_tol == "auto"
+    doc_path = project.path / PROJECT_JSON
+    for version in ("1.13.0", "1.13.2", "1.14.0.dev0+g51699b58e0da", "1.14.0"):
+        doc = json.loads(doc_path.read_text(encoding="utf-8"))
+        doc["package_version"] = version
+        doc["plan"]["closing_window_tol"] = None
+        doc_path.write_text(json.dumps(doc), encoding="utf-8")
+        before = doc_path.read_text(encoding="utf-8")
+        plan = rx.Project.open(project.path).doc.plan
+        assert plan.closing_window_tol is None, version
+        assert json.loads(doc_path.read_text(encoding="utf-8"))["plan"][
+            "closing_window_tol"] is None and doc_path.read_text(encoding="utf-8") == before
+    # and a stored "auto" opens as itself
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["plan"]["closing_window_tol"] = "auto"
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+    assert rx.Project.open(project.path).doc.plan.closing_window_tol == "auto"

@@ -513,9 +513,11 @@ def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
     A preset name is expanded through ``mode`` and the instrument's ``geometry`` kind, by ``resolve_plan`` (WP-2015): a project
-    records the plan that will run, verbatim (``PlanSpec.preset_name``), so
-    ``"mccusker_default"`` in a Le Bail project is ``profile_only``'s stages,
-    as ``Refinement.fit`` and the GUI's preset route read it (WP-2102).
+    records the plan's stages and settings as they will run
+    (``PlanSpec.preset_name``), so ``"mccusker_default"`` in a Le Bail project
+    is ``profile_only``'s stages, as ``Refinement.fit`` and the GUI's preset
+    route read it (WP-2102).  Its ``closing_window_tol`` stays ``"auto"`` where
+    the plan leaves it so, for the fit's table to settle (#1854).
     """
     if plan is None or isinstance(plan, PlanSpec):
         return plan

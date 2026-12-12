@@ -164,8 +164,8 @@ def _inputs():
 #: decision rather than as a silent shift in the numbers above.
 INTERMEDIATE_FTOL = None   # i.e. plan.intermediate_ftol left at the shipped default
 #: and the shipped closing-stage setting, for the same reason:
-#: ``plan.closing_window_tol`` is left at its default, ``None`` since WP-2222
-#: (1e-3 under WP-2002).
+#: ``plan.closing_window_tol`` is left at its default, ``"auto"`` since #1854
+#: (``None`` on this nuclear table, as since WP-2222; 1e-3 under WP-2002).
 
 _BASE = [
     rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
