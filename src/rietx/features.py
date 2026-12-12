@@ -511,6 +511,7 @@ FEATURES: dict[str, Feature] = {
             "esds § Why the uncorrected esd is too small",
             "esds § The factor",
             "esds § What other programs report",
+            "esds § The background curve of a Pawley fit",
         ),
     ),
     "sequential_series": Feature(
