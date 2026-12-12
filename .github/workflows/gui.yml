@@ -3,7 +3,8 @@ name: GUI frontend
 # The only workflow that needs node, and the only one that can go stale in a way
 # the Python suite cannot see: the built frontend under
 # `src/rietx/gui/static/` is **committed** (so installing the wheel never needs
-# node), which means a source edit that nobody rebuilt is a real defect.
+# node), and so are the vendored chart libraries the build copies into
+# `src/rietx/viz/static/` (gui/scripts/vendor.py).
 #
 # It triggers only on paths that can invalidate the dist — a relevance
 # filter, not a billing one (the free-tier shaping was undone at WP-1003's
@@ -11,6 +12,52 @@ name: GUI frontend
 # `tests/test_gui_dist.py` recomputes the source digest in **stdlib Python**
 # and runs in milliseconds — which is the point of defining the digest in
 # `gui/scripts/build_info.py` rather than in JavaScript.
+#
+# Whose obligation freshness is (WP-1313, issue #159).  The repository
+# variable GUI_DIST_PUBLISH is the switch, and the two states are:
+#
+#   off (unset)   every branch rebuilds the dist in the change that edits
+#                 gui/src.  `build` fails on a stale dist, and so does
+#                 test_gui_dist.py in ci.yml's fast suite.
+#   on            the dist is main's.  `publish` rebuilds main after each
+#                 merge touching the paths below and commits any difference.
+#                 `build` reports whether the bundle would change and fails
+#                 only on its tests; ci.yml sets RIETX_STALE_DIST=skip, so the
+#                 fast suite skips the freshness tests rather than failing.
+#                 The nightly sets nothing, so a stale main fails there.
+#
+# Two branches that each commit a bundle conflict on it, or worse, merge two
+# builds into one app.js without a conflict (issue #159).  With the switch on,
+# no branch needs to commit one, and main's rebuild overwrites any that does.
+#
+# By hand, once, to turn it on (the maintainer's; nothing here can do it):
+#
+#   1. Create a fine-grained personal access token as the repository's admin
+#      (github.com/settings/personal-access-tokens/new): resource owner
+#      yue-here, repository access "Only select repositories" -> rietx,
+#      repository permission Contents: Read and write, the longest expiry
+#      offered.  Branch protection on main requires `lint` and `ci-ok`, a
+#      commit pushed straight to main carries neither, and only an admin
+#      may push past them (enforce_admins is off).  GITHUB_TOKEN is not an
+#      admin, so it is refused.  No protection setting changes.
+#   2. Create the environment and give it the token, so that only a job
+#      running on main can read it:
+#        gh api -X PUT repos/yue-here/rietx/environments/gui-dist \
+#          --input - <<< '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}'
+#        gh secret set GUI_DIST_TOKEN --env gui-dist --repo yue-here/rietx
+#      (the second command prompts for the token).
+#   3. Turn the switch on and run it once:
+#        gh variable set GUI_DIST_PUBLISH --body on --repo yue-here/rietx
+#        gh workflow run gui.yml --ref main --repo yue-here/rietx
+#      `publish` then says main's dist is already current, or pushes one
+#      commit "Rebuild the GUI dist from main" to main.  If its push is refused
+#      with GH006, the fine-grained token did not carry the admin's bypass:
+#      replace it with a classic token with the `repo` scope (step 2's
+#      second command again).
+#
+# To turn it off: `gh variable delete GUI_DIST_PUBLISH --repo yue-here/rietx`.
+# Then a branch rebuilds the dist itself again, and the checks fail on a stale
+# one.
 
 on:
   push:
@@ -24,9 +71,12 @@ on:
     paths: *gui_paths
   workflow_dispatch:
 
+# A pull request's newer push cancels its older run.  On main a run is never
+# cancelled: the run `publish`'s own push starts would otherwise cancel the
+# run that pushed it.  GitHub keeps one pending run per group, the newest.
 concurrency:
   group: gui-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -45,20 +95,111 @@ jobs:
       - name: Build the frontend
         run: npm --prefix gui run build
 
-      # The freshness gate. A dirty tree here means the committed dist was built
-      # from different sources — or that this runner's toolchain produces
-      # different bytes, which is the failure mode the WP pre-authorised a
-      # fallback for: if this proves flaky cross-OS (minifier nondeterminism),
-      # narrow the comparison to build-info.json and record the measurement.
-      # The build also writes the vendored uPlot (gui/scripts/vendor.py), so a
-      # copy that differs from the pinned release fails here too.
-      - name: The committed dist is current
+      # Whether this tree's committed dist is the build of its sources.  With
+      # the switch off it is the freshness gate.  With it on it is the report
+      # "did this change alter the client?", and main's rebuild is the gate.
+      # The comparison covers the vendored copies too, so a pin bump with no
+      # build shows here.  If a runner's toolchain ever emits different bytes
+      # for the same sources (minifier nondeterminism), narrow the comparison
+      # to build-info.json and record the measurement.
+      - name: Would the bundle change?
+        env:
+          PUBLISH: ${{ vars.GUI_DIST_PUBLISH }}
         run: |
-          git diff --exit-code --stat src/rietx/gui/static src/rietx/viz/static \
-            || { echo "::error::the committed dist does not match a fresh build"; exit 1; }
+          changed=$(git status --porcelain -- src/rietx/gui/static src/rietx/viz/static)
+          if [ -z "$changed" ]; then
+            echo "Bundle would change: no" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Bundle would change: yes"
+            echo '```'
+            git status --short -- src/rietx/gui/static src/rietx/viz/static
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$PUBLISH" = on ]; then
+            echo "::notice::The bundle would change. Main rebuilds and commits it after the merge (WP-1313), so the branch need not."
+          else
+            echo "::error::the committed dist does not match a fresh build"
+            exit 1
+          fi
+
+      # The dist's own tests, against the bundle this tree builds.  ci.yml runs
+      # them against the committed dist, which with the switch on is main's
+      # older build, so this is where a branch's inlined chunk or remote asset
+      # shows before the merge.  The tree is freshly built, so the freshness
+      # tests pass here whatever the switch says.
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv venv --python 3.13
+      - run: uv pip install -e ".[dev]"
+      - name: The dist tests, on this build
+        run: .venv/bin/python -m pytest tests/test_gui_dist.py
 
       - name: Unit tests (vitest)
         run: npm --prefix gui test
 
       - name: Type check
         run: npm --prefix gui run check
+
+  publish:
+    # Inert until the switch is on (header, step 3).  It builds main as it
+    # stands when the job runs, not the commit that triggered it, so two merges
+    # in quick succession leave the build of the later one.  If main moves
+    # while this job builds, the push is refused as a non-fast-forward, and the
+    # job builds the new main again, up to three times.
+    name: commit the rebuilt dist to main
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GUI_DIST_PUBLISH == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: gui-dist
+    steps:
+      - name: The token is there
+        env:
+          TOKEN: ${{ secrets.GUI_DIST_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::GUI_DIST_PUBLISH is on, but the gui-dist environment holds no GUI_DIST_TOKEN (gui.yml header, steps 1-2)"
+            exit 1
+          fi
+      # checkout persists the token it is given into the git config, so the
+      # push below authenticates with it and not with GITHUB_TOKEN.
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.GUI_DIST_TOKEN }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+      - name: Rebuild main and commit any difference
+        # A push made with a personal access token starts workflows (GitHub,
+        # "Triggering a workflow"), so ci.yml tests the commit like any other
+        # on main, and this workflow runs once more.  That run builds the same
+        # bytes, commits nothing and stops, since nothing is committed when the
+        # build reproduces main's dist.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin main
+            git checkout -q -B main FETCH_HEAD
+            npm --prefix gui ci
+            npm --prefix gui run build
+            git add -A -- src/rietx/gui/static src/rietx/viz/static
+            if git diff --cached --quiet; then
+              echo "Main's dist is already the build of main ($(git rev-parse --short HEAD))." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git commit -q -m "Rebuild the GUI dist from main" \
+              -m "The build of main at $(git rev-parse --short HEAD^), committed by gui.yml's publish job (run ${GITHUB_RUN_ID})."
+            if git push origin HEAD:refs/heads/main; then
+              echo "Committed $(git rev-parse --short HEAD) to main." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::warning::the push was refused (attempt $attempt); rebuilding from main's new head"
+          done
+          echo "::error::three pushes were refused; main's dist is stale until the next run"
+          exit 1

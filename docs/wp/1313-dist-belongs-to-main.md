@@ -110,9 +110,9 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
 
 ## Tasks
 
-- [ ] The post-merge workflow: rebuild, diff, commit-if-changed on main;
+- [x] The post-merge workflow: rebuild, diff, commit-if-changed on main;
       idempotent, and a no-op commit is never created.
-- [ ] The PR check turns advisory: still builds, still reports "bundle
+- [x] The PR check turns advisory: still builds, still reports "bundle
       would change: yes/no", never blocks; the useful signal survives.
 - [ ] Remove the interim `.gitattributes` entry; `gui/CLAUDE.md` and the
       Commands block's rebuild line updated to say whose obligation

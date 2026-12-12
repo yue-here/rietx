@@ -11,13 +11,21 @@ and this module imports that file by path, so there is exactly one answer to
 "which files decide whether the dist is stale" (the WP sketched a JS hasher plus
 a Python re-implementation; that is two answers to one question, and this repo
 has paid for that shape before).
+
+Whose obligation freshness is depends on ``RIETX_STALE_DIST`` (WP-1313).  Unset
+or ``fail``, a stale dist fails the three freshness tests.  ``skip`` skips them,
+and ci.yml sets it once ``.github/workflows/gui.yml``'s switch makes the dist
+main's: a branch then carries sources only, and main rebuilds after the merge.
+Every other test here reads whatever dist is committed, stale or not.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,7 +34,31 @@ ROOT = Path(__file__).resolve().parent.parent
 GUI_DIR = ROOT / "gui"
 DIST = ROOT / "src" / "rietx" / "gui" / "static"
 
-REBUILD = "run `npm --prefix gui ci && npm --prefix gui run build` and commit the result"
+REBUILD = ("run `npm --prefix gui ci && npm --prefix gui run build`, and commit the result "
+           "unless the repository variable GUI_DIST_PUBLISH is on (gui.yml's header)")
+
+#: What a stale dist does to the freshness tests: ``fail`` or ``skip`` (WP-1313).
+STALE_DIST = os.environ.get("RIETX_STALE_DIST", "fail")
+if STALE_DIST not in ("fail", "skip"):
+    raise ValueError(f"RIETX_STALE_DIST={STALE_DIST!r}: use 'fail' or 'skip'")
+
+
+def _stale(message: str):
+    """Fail on a stale dist, or skip where the dist is main's to rebuild."""
+    if STALE_DIST == "skip":
+        pytest.skip(f"stale dist, left to main's rebuild (RIETX_STALE_DIST=skip): {message}")
+    pytest.fail(message)
+
+
+def test_a_stale_dist_fails_unless_it_is_mains_to_rebuild(monkeypatch):
+    """The switch does what ci.yml relies on, in both positions."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "STALE_DIST", "fail")
+    with pytest.raises(pytest.fail.Exception, match="stale"):
+        _stale("stale")
+    monkeypatch.setattr(module, "STALE_DIST", "skip")
+    with pytest.raises(pytest.skip.Exception, match="main's rebuild"):
+        _stale("stale")
 
 
 def _script(name: str):
@@ -67,9 +99,8 @@ def test_the_dist_matches_the_sources_it_was_built_from(build_info):
     """The freshness gate.  A mismatch is a stale dist, not a broken test."""
     recorded = json.loads((DIST / "build-info.json").read_text(encoding="utf-8"))
     digest, count = build_info.source_hash(GUI_DIR)
-    assert recorded["source_hash"] == digest, (
-        f"the committed dist was built from different sources — {REBUILD}")
-    assert recorded["n_source_files"] == count
+    if (recorded["source_hash"], recorded["n_source_files"]) != (digest, count):
+        _stale(f"the committed dist was built from different sources — {REBUILD}")
 
 
 def test_build_info_carries_nothing_time_varying(build_info):
@@ -83,7 +114,8 @@ def test_build_info_carries_nothing_time_varying(build_info):
     # …and rebuilding the stamp is idempotent
     again = dict(recorded)
     digest, count = build_info.source_hash(GUI_DIR)
-    assert (again["source_hash"], again["n_source_files"]) == (digest, count)
+    if (again["source_hash"], again["n_source_files"]) != (digest, count):
+        _stale(f"the committed dist was built from different sources — {REBUILD}")
 
 
 def test_the_page_references_no_external_asset():
@@ -232,11 +264,12 @@ def test_the_vendored_chart_library_is_the_pinned_release(vendor):
     catches a copy that never got committed.
     """
     vendored = ROOT / "src" / "rietx" / "viz" / "static"
-    assert vendor.banner_version(vendored) == vendor.pin(GUI_DIR), (
-        f"the vendored uPlot is not the pinned release — {REBUILD}")
-    assert vendor.recorded(vendored) == {
-        package: vendor.pin(GUI_DIR, package) for package in vendor.PACKAGES}, (
-        f"the vendored copies are not the pinned releases — {REBUILD}")
+    # A pin bump with no build is a stale dist like any other (WP-1313).
+    if vendor.banner_version(vendored) != vendor.pin(GUI_DIR):
+        _stale(f"the vendored uPlot is not the pinned release — {REBUILD}")
+    if vendor.recorded(vendored) != {
+            package: vendor.pin(GUI_DIR, package) for package in vendor.PACKAGES}:
+        _stale(f"the vendored copies are not the pinned releases — {REBUILD}")
     names = {name for files in vendor.PACKAGES.values() for name in files.values()}
     missing = names - {p.name for p in vendored.iterdir()}
     assert not missing, f"not vendored: {sorted(missing)} — {REBUILD}"
