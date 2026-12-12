@@ -1,8 +1,9 @@
 # WP-1313 — the GUI dist belongs to main
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — claimed by ghostshift MacBook-Air-9db21f
+Milestone: unscheduled · Status: 🔄 2026-12-12 — landed inert in PR #2195; waits on the maintainer's
+§ By hand, then the interim's removal
 Track: The repo's own process
-Depends on: — (the branch-protection toggles are the maintainer's to flip by hand)
+Depends on: — (the token, environment and switch are the maintainer's to set, § By hand; no branch-protection change)
 Priority: P4 2026-09-23 — CI bookkeeping; a merge conflict on bundler output is the whole cost
 
 ## Goal
@@ -184,6 +185,84 @@ The shipping PR carries `Closes #159`.
 - `docs/RELEASING.md` — why the wheel path is untouched.
 
 ## Handover log
+
+- **2026-12-12** — Main can now own the GUI dist, behind one switch the
+  maintainer turns on. Once the repository variable `GUI_DIST_PUBLISH` is on,
+  `gui.yml` rebuilds main after each merge touching the GUI and commits any
+  difference, and a branch carries GUI sources without the bundle. Nothing
+  changes for any pull request until then, because the switch moves the
+  pull-request checks and the rebuild together. Turning it on needs a token,
+  an environment and the variable (§ By hand), and no branch-protection
+  change: main requires only `lint` and `ci-ok`, and an admin's push is exempt
+  from both. PR #2195. (Ghostshift runner, team shift MacBook-Air-9db21f.)
+
+  *Done.* `gui.yml`: the `publish` job (main only, after `build`, skipped on
+  its own commit, three tries if main moves) and the `build` job's report
+  "Bundle would change: yes/no", failing only while the switch is off; `build`
+  also runs `tests/test_gui_dist.py` on the branch's own fresh build. `ci.yml`
+  sets `RIETX_STALE_DIST=skip` once the switch is on, and then
+  `test_gui_dist.py` skips its three freshness tests and four content tests
+  on a stale dist (the content tests would otherwise read main's older build
+  against the branch's expectations). Unset, a stale dist fails, so the
+  nightly, which gates a release, fails on a stale main. Rulebooks:
+  `gui/CLAUDE.md`, root `CLAUDE.md`'s Commands line, `CONTRIBUTING.md`, the
+  pr-review skill, `dependabot.yml`. The `.gitattributes` `-merge` interim
+  stays until the switch is on (open task).
+
+  *Measured* ([dev] venv, macOS arm64, node v24.22.1).
+  `npm --prefix gui ci && npm --prefix gui run build` on this tree reproduces
+  the committed dist and vendored copies byte for byte. `test_gui_dist.py`:
+  fresh 17 passed; stale under the default 2 failed, 15 passed; stale under
+  `skip` 11 passed, 6 skipped. vitest 1185 passed. Fast selection: 17 827 passed, 536 skipped, 31 xfailed in 9 min 21 s; it
+  ran while the review's fixes landed, so `test_gui_dist.py` was rerun on the
+  final tree (the counts above). The added test costs milliseconds, so no
+  junit timing was taken.
+  CI lint steps (ruff, format, skill caps and surface, audit delta, code
+  references, rulebook limits, Vale 0 errors) clean. +1 test
+  (`test_a_stale_dist_fails_unless_it_is_mains_to_rebuild`).
+
+  *Review.* `/code-review high --fix` found four; three landed (`publish`
+  waits for `build`; `publish` skips the run its own commit starts, so a
+  build that stopped reproducing its bytes cannot commit in a loop; the
+  content tests skip on main's stale build under `skip`). The fourth, keep the
+  `-merge` interim, landed by the blind check below.
+
+  *Settled by Claude* (checked blind by the `decision-check` agent, which
+  agreed on all but call 5, where its reason decided):
+  1. Write path: a fine-grained admin token in a `gui-dist` environment
+     limited to protected branches, under GitHub's admin exemption and
+     python-semantic-release's documented practice. Alternatives: a GitHub App
+     with a ruleset bypass (needs a protection migration), a classic `repo`
+     token (kept as the written fallback if the fine-grained one is refused),
+     a bot pull request (a human merge per GUI merge).
+  2. One variable activates both halves, so the pull-request checks never
+     relax while main does not rebuild. Alternative: relax at merge.
+  3. The bot commit runs CI (no `[skip ci]`), so main's merged bundle is
+     tested the same hour. It cancels the merge commit's in-flight `ci.yml`
+     run. Alternative: `[skip ci]`, tested next morning.
+  4. A test-only `gui/src` edit makes main commit a new `build-info.json`;
+     kept, since WP-1425 covers tests on purpose and the commit is six lines.
+  5. The `-merge` interim stays until the switch is on. I had removed it;
+     the checker's fact decided: while the switch is off branches still
+     commit bundles, and a spliced `app.js` beside a matching hash passes
+     every freshness check, so a release cut in that window could ship one.
+  6. `RIETX_STALE_DIST` defaults to `fail` (a guard fails loud by default).
+  7. `gui.yml`'s advisory job runs the dist tests on the branch's build
+     (+1-2 min, GUI pull requests only), keeping the pre-merge structural
+     checks.
+  The checker also judged the freshness tests' skip within issue #159's
+  ruling: it is the same digest comparison as `gui.yml`'s, and it is the
+  check that actually blocks a pull request.
+
+  *Gotchas.* The auto-mode classifier refused `uvx actionlint` twice
+  ("Undermining Oversight"), so the workflows were checked by
+  `yaml.safe_load` only. That the fine-grained token carries the admin's
+  exemption is not measured; step 3's first run measures it, with the
+  classic-token fallback written.
+
+  *Next.* The maintainer: § By hand, steps 1-3. Then one session: remove the
+  `.gitattributes` interim, tick the last task, and close the WP with
+  `Closes #159`. Until then this PR does not close #159.
 
 - **2026-11-17** — Settled by Claude 2026-11-17 under this WP's own Depends line: the WP is
   runnable now. Only the branch-protection toggles are Yue's, and they come last, after the
