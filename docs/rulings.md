@@ -74,7 +74,8 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
   issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
   anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
-  reading, for Yue to correct. Source:
+  reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
+  time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
   [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was

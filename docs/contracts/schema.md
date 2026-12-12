@@ -1088,3 +1088,11 @@ bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
 ``BOUND_QUANTILE`` esds of zero.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
 refuses a result carrying either key.
+
+Also in 0.63 (WP-2368, the maintainer's ruling of 2026-12-11, decision 5):
+``RefinementResult.y_background_esd``, the esd of the background curve at each
+fitted channel from the data rows alone, on a Pawley result. An element is
+``None`` where a direction the data do not fix reaches the channel. Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
+a result written before the field. An older build refuses a result carrying the
+key.
