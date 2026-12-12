@@ -222,7 +222,7 @@ def _quoted_sum(message: str) -> tuple[float, float | None]:
     hit = re.search(r"summed intensity, (\S+) ± (\S+), is", message)
     if hit:
         return float(hit.group(1)), float(hit.group(2))
-    hit = re.search(r"summed intensity \((\S+)\) has no esd", message)
+    hit = re.search(r"do not determine their summed intensity \((\S+)\) either", message)
     assert hit, message
     return float(hit.group(1)), None
 

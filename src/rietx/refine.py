@@ -12291,7 +12291,8 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
                  f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
                  else "an individual value has no esd.")
         if sum_esd is None:
-            found = f"Their summed intensity ({total:.4g}) has no esd, and {worst}"
+            found = (f"The data do not determine their summed intensity "
+                     f"({total:.4g}) either, and {worst}")
             action = "Use neither the individual values nor their sum as a datum."
         else:
             found = (f"Their summed intensity, {_value_pm_esd(total, sum_esd)}, "
