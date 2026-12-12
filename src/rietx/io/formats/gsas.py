@@ -1188,10 +1188,10 @@ GSAS = PatternFormat(
     name="gsas",
     title="GSAS raw powder data (FXYE / ESD / STD)",
     extensions=(".fxye", ".gsas", ".gda", ".xra", ".raw"),
-    sniff="a BANK record in the first 64 kB — by content, not by suffix — or, "
-          "when a TIME_MAP step table (which is what pushes the first bank past "
-          "that window) leaves its token there, one more bounded read further "
-          "in. A bank record behind a '#' counts when it carries the whole "
+    sniff="a BANK record in the first 64 kB — by content, not by suffix; a "
+          "TIME_MAP step table long enough to push the first bank past that "
+          "window leaves the file unclaimed. A bank record behind a '#' counts "
+          "when it carries the whole "
           "header, and is read only where the file has no live one "
           "(GSAS_BANK_COMMENTED). A CONS/CONST bank is a 2θ in centidegrees "
           "and a TIME_MAP, RALF or SLOG bank a flight time in microseconds; "
