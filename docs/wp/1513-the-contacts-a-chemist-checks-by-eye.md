@@ -97,7 +97,9 @@ neither pattern.
       unbuilt with task 2, 2026-12-11.*
 - [x] Cost stated for a large cell: the census on a few-hundred-atom P1
       supercell, timed as a range.
-- [ ] Manual Part 1 and the api surface partition.
+- [x] Manual Part 1 and the api surface partition. *Closed with nothing added,
+      2026-12-12: the census is in `reference/derived.md` § Without a fit, and
+      every name it puts on the surface is documented (see that day's entry).*
 - [x] Skill: a reference row for the shape "writing your own search loop":
       `predict()`, `set_values` on DOF deltas, this census. Tagged
       `(Measured: solution case 1)`. *Closed with no new row, 2026-12-11,
