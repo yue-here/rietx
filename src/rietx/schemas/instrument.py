@@ -62,12 +62,14 @@ class EmissionLine(_InheritsDeclaredDefaults):
 
     ``wavelength`` is in Å and **defaults to fixed**, because for a *single*
     pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
-    only the product, so a free λ beside a free cell is a flat direction and
-    the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
-    Across several patterns of **one specimen sharing one cell** the
-    degeneracy breaks — holding one λ pins the cell's scale and the remaining
-    N − 1 are over-determined by that shared cell — so a joint fit may free all
-    but one of them.  A bare number is still accepted and becomes a fixed
+    only the product, so a free λ is a flat direction unless a phase's whole
+    cell is held, and the parameter table refuses it
+    (:func:`rietx.params.vector.check_wavelength_freedom`).  A held cell is
+    what a certified standard in the specimen supplies, and it pins the scale
+    in any number of patterns; without one, across several patterns of **one
+    specimen sharing one cell** the degeneracy breaks — holding one λ pins the
+    cell's scale and the remaining N − 1 are over-determined by that shared
+    cell — so a joint fit may free all but one of them.  A bare number is still accepted and becomes a fixed
     parameter, so nothing that spelled ``wavelength=1.5406`` has to change.
 
     ``weight`` is the intensity of this line *relative to the first line of the
@@ -298,7 +300,7 @@ class NeutronSource(Base):
     #: calibrate λ rather than the other way round.  In a *joint* fit of
     #: several patterns of one specimen the product splits: see
     #: :class:`EmissionLine` and
-    #: :func:`rietx.params.multi.check_wavelength_freedom`.  A bare number is
+    #: :func:`rietx.params.vector.check_wavelength_freedom`.  A bare number is
     #: accepted and becomes a fixed parameter.
     wavelength: Parameter
 

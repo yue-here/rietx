@@ -92,7 +92,6 @@ from .refine import (
     _DISPLACEMENT_PATH,
     _PHASE_PREFIX,
     _VERSION,
-    _WAVELENGTH_PINNED_BY_HELD_PATTERN,
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
     CellReset,
@@ -181,6 +180,7 @@ from .refine import (
     _utcnow,
     _vars_driven_cell_escapes,
     _wavelength_calibration_diagnostics,
+    _wavelength_pinned_by,
     _width_census_diagnostics,
     _width_twin_flats,
     _window_loss_diagnostics,
@@ -489,6 +489,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "are the fit's declarations, read off every stage's "
                 "blocked_by_hold under joint names; the floating-origin hold "
                 "is left to _origin_diagnostics, as the single fit leaves it"),
+    "_wavelength_not_freed_diagnostics": (
+        (ABSENT,), "a joint fit never declines a wavelength by glob: the joint "
+                   "fence refuses an unpinned one when the columns are rebuilt "
+                   "(WP-2148), so there is no declined λ to report"),
     "_pawley_unresolved_diagnostics": (
         (PATTERN,), "each pattern keeps its own Pawley intensity block "
                       "and overlap groups (WP-2104)"),
@@ -1903,8 +1907,11 @@ class JointRefinement:
         seen: set[str] = set()
         for h, table in enumerate(mt.tables):
             by_path = {e.path: e for e in table.entries}
+            # the joint fence's predicate, asked as a free λ here would ask
+            # it (WP-2148), so the row and the refusal agree
             blocked = (table._wavelength_paths()
-                       if table._cell_is_free() else frozenset())
+                       if mt.wavelength_pins(freed=h)[h] is None
+                       else frozenset())
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
@@ -3135,6 +3142,10 @@ class JointRefinement:
         # against: the hold's own, or the default with the hold off (WP-2002 B1)
         support_sigma = _reported_support_sigma(phase_support_sigma)
         n = mt.n_patterns
+        # what the last stage's own holds froze, read as free where the
+        # wavelength clause names its pin (review of PR #1575, item 2)
+        run_held = ({*stage_results[-1].held, *(stage_results[-1].cell_reset or [])}
+                    if stage_results else set())
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
@@ -3317,7 +3328,12 @@ class JointRefinement:
                 unsupported_resolution=check_resolution_supported(table, model))))
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
-                pinned_by=_WAVELENGTH_PINNED_BY_HELD_PATTERN, h=h))
+                # the clause names what pins this pattern's d scale: the
+                # fence's own answer (WP-2148), which settled before the last
+                # stage's own holds, so those read as free (the single fit's
+                # ``_build_result`` does the same)
+                pinned_by=_wavelength_pinned_by(
+                    mt.wavelength_pins(moving=run_held)[h]), h=h))
             # The two tier-2 flags, per pattern — without which a joint fit
             # gets the tier-1 bound (``_freeze_strain_cap_multi`` /
             # ``_freeze_size_cap_multi``) and none of the interpretation the

@@ -4475,7 +4475,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
-    # A free λ beside a free cell is an exactly flat direction.  Asked here
+    # A free λ with no phase's cell held is an exactly flat direction.  Asked here
     # rather than at table build because a cumulative plan can free the two in
     # different stages, and rather than in ``_rebuild`` because a diagnostic
     # probe frees parameters without intending to fit them.
