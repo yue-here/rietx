@@ -293,10 +293,10 @@ first.
       first; K = 1 is today's call, a group of one takes it.
 - [x] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
       widths, |F|² on tiled hkl, Lp, absorption and the intensity assembly.
-- [ ] Each refused correction covered or routed per column (design rule 6).
+- [x] Each refused correction covered or routed per column (design rule 6).
 - [ ] Measured first, kept only if bit-identical: |F|² orbit sums shared
       across a batch's cell columns, and Biso columns batched.
-- [ ] Tests: `tests/test_batched_columns.py`, every family's batched column
+- [x] Tests: `tests/test_batched_columns.py`, every family's batched column
       equal to the per-column one bit for bit on the trigger, cpd-1a and nac
       fixtures, plus one phase per refused correction. No golden is touched.
 - [ ] Delete `1945-prototype/` once the bench replaces it, and point this

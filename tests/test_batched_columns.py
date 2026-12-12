@@ -12,9 +12,14 @@ path every column took before.
 """
 from __future__ import annotations
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+import rietx as rx
 from rietx import Instrument, PatternData
 from rietx.model import compiled
 from rietx.model.forward import ColumnBatch, compile_model
@@ -317,3 +322,58 @@ def test_the_shared_orbit_sums_are_each_cell_alone(dispersion, blocks, monkeypat
         one = SF.structure_factors_squared(cp.reflections.hkl, dk, cp.sites,
                                            xyz, occ, biso)
         assert one.tobytes() == rows[k].tobytes(), k
+
+
+@pytest.fixture(scope="module")
+def bench():
+    """``examples/bench_refinement.py`` imported once, as
+    ``test_bench_refinement.py``'s fixture of the same name imports it."""
+    path = Path(__file__).resolve().parent.parent / "examples" / "bench_refinement.py"
+    spec = importlib.util.spec_from_file_location("bench_refinement", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["bench_refinement"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["trigger", "cpd-1a", "nac"])
+def test_every_jacobian_of_a_bench_fit_is_the_per_column_bytes(bench, case,
+                                                                monkeypatch):
+    """The three fits the WP sized itself on, every Jacobian built both
+    ways at every state the solver visits, and the fit's answer unchanged."""
+    try:
+        setup = {c.key: c for c in bench.CASES}[case].build()
+    except FileNotFoundError as exc:
+        pytest.skip(str(exc))
+    real = LS._make_jacobian
+    seen = {"jacobians": 0, "batched": 0}
+    real_batch = LS._batched_chain_columns
+
+    def counted(*args, **kwargs):
+        seen["batched"] += len(args[5])
+        return real_batch(*args, **kwargs)
+
+    def both(model, table):
+        jac = real(model, table)
+
+        def inner(theta):
+            out = jac(theta)
+            LS._COLUMN_BATCH_MIN = 10 ** 9
+            try:
+                oracle = jac(theta)
+            finally:
+                LS._COLUMN_BATCH_MIN = 2
+            assert out.tobytes() == oracle.tobytes()
+            seen["jacobians"] += 1
+            return out
+        return inner
+
+    monkeypatch.setattr(LS, "_make_jacobian", both)
+    monkeypatch.setattr(LS, "_batched_chain_columns", counted)
+    ref = rx.Refinement(setup.structure.model_copy(deep=True),
+                        setup.instrument.model_copy(deep=True), history=False)
+    ref.fit(setup.data, plan=setup.plan, mode=setup.mode,
+            two_theta_limits=setup.limits)
+    assert seen["jacobians"] > 10
+    assert seen["batched"] > seen["jacobians"]
