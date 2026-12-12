@@ -85,6 +85,26 @@ does not warn. A default-plan fit emits no new warning.
 
 ## Handover log
 
+- **2026-12-12** — main merged in and the look question put on a review page (a ghostshift
+  runner; PR #2117). The branch conflicted with `main`, so CI could not run. Two source
+  conflicts: `GuiSession.series_put` keeps `main`'s new `held` setting and this branch's
+  `warnings` answer, and `next/Series.test.ts` keeps both sides' new cases. The committed
+  dist was rebuilt with `npm run build`, never hand-merged. The question of how the
+  console draws the `warning:` line is now on the review page,
+  `2303-screenshots/README.md`, with A (the `output` kind's muted ink, built) beside B (a
+  `warning` kind in the warning ink, drawn by restyling the page in the browser, not on
+  the branch). **It waits on Yue.** `main`'s new `held` globs come from the Series
+  panel's ticked groups, never typed, so they need no empty-match judgement.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1), on the merged
+    tree: vitest 1190 of 1190 in 77 files; svelte-check 520 files, 0 errors; ruff and
+    `ruff format --check` clean; Vale 0 errors; `skill_caps`, `skill_surface`,
+    `audit_delta`, `code_references --delta`, `rulebook_limits` and `reader_output --cap`
+    all exit 0. FASTLINE
+
+  *Next:* Yue answers the review page's question. If B, add `warning` to
+  `next/console.ts:LINE_KINDS`, draw it in `next/Console.svelte` and rebuild the dist. Then
+  the WP closes.
+
 - **2026-12-09** — The GUI now says when a glob matched nothing. Before, the warning reached
   only the server's terminal, which a GUI user never sees. Now the Parameters panel's Apply
   and bulk Free/Fix, the classic page's Background and Model panels, and both pages' Series
