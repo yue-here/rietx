@@ -525,7 +525,7 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
-### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #NNNN)
+### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #2203)
 
 The last open question of task 11 is settled, so task 11 is done. The series workflow will not
 judge whether a pattern is blank: a frame with no peaks may be the experiment's result or a beam

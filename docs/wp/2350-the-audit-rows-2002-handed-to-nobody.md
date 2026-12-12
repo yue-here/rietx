@@ -215,7 +215,7 @@ as strongly correlated with the free ones.
 ## Handover log
 
 - **2026-12-12** — the two open design questions are settled, and both are now plain build
-  tasks (PR #NNNN, a ghostshift runner recording the shift's decision funnel). An extra peak's
+  tasks (PR #2203, a ghostshift runner recording the shift's decision funnel). An extra peak's
   and a hump's width floors drop to a tiny value that only keeps the width off zero, as other
   programs do, and a width too narrow for the scan grid is reported instead of floored. The
   microabsorption warning's fallback advice becomes true for every reason the correction can

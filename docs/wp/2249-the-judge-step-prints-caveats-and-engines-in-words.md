@@ -141,7 +141,7 @@ table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
 
-### 2026-12-12 — the iron case settled: ruling B stands (PR #NNNN)
+### 2026-12-12 — the iron case settled: ruling B stands (PR #2203)
 
 The first of the two questions the sixth session left for Yue is settled without him. A wrong
 8.33 Å³ cell on a synthetic iron pattern now grades `medium`, as the true cell does, but that
