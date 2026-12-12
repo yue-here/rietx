@@ -16,6 +16,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Convergence](convergence.md) states when a fit counts as converged, and the shift test that stops a plan's last stage.
 - [Parameterisation and constraints](parameterisation.md) builds the parameter vector and ties its entries.
 - [A parameter as a function of each pattern's coordinates](parametric.md) holds one parameter of a joint fit to a declared function of where each pattern sits.
+- [Restraints on a sum of parameters](restraints.md) states the row for a weighted sum, and the ratio of two element groups, across phases.
 - [Representation analysis](representation-analysis.md) derives the magnetic structures a propagation vector allows.
 - [Superspace groups](superspace.md) describes a crystal modulated along one direction.
 - [Maximal subgroups and Wyckoff splittings](subgroups.md) builds every maximal subgroup of a space group, and how its Wyckoff positions split, from its operations.
@@ -101,6 +102,7 @@ esds
 convergence
 parameterisation
 parametric
+restraints
 representation-analysis
 superspace
 subgroups
