@@ -240,12 +240,18 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     pattern, _, _ = _synth_overlapped()
     monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
-    result = Refinement(s, ins, history=False).fit(pattern, mode="pawley")
+    ref = Refinement(s, ins, history=False)
+    result = ref.fit(pattern, mode="pawley")
     flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
                and "(2, 2, 1)" in " ".join(dg.where)]
     assert len(flagged) == 1
-    total, esd = _quoted_sum(flagged[0].message)
-    assert esd is not None
+    model, pb = ref._model, ref._model.pawley
+    d = model.phases[0].reflections.d
+    pair = sorted(k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3)
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == pair]
+    assert np.all(np.isinf(np.asarray(pb.stderr)[pair]))   # no member has an esd
+    esd, total = pb.group_sum_stderr[k], float(model.pawley_x0()[pair].sum())
+    assert _quoted_sum(flagged[0].message) == (float(f"{total:.4g}"), float(f"{esd:.2g}"))
 
     monkeypatch.undo()                     # back to the merging builder
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
@@ -254,8 +260,9 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     group = [g for g in ref.snapshot().reflections[0].merged_groups
              if sorted(map(tuple, g.hkl)) == [(2, 2, 1), (3, 0, 0)]]
     assert len(group) == 1
+    # measured 1.9334 against 1.9325, 5e-4 apart (darwin/arm64, [dev])
     assert total == pytest.approx(group[0].intensity, rel=2e-3)
-    assert esd == pytest.approx(group[0].stderr, rel=2e-2)
+    assert esd == pytest.approx(group[0].stderr, rel=5e-3)
 
 
 def _ortho_pair_pattern():
@@ -314,18 +321,19 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
     flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
                and "ortho (0, 1, 2)" in dg.where]
     assert len(flagged) == 1 and "ortho (1, 0, 2)" in flagged[0].where
-    total, esd = _quoted_sum(flagged[0].message)
-
     hkl = [tuple(int(v) for v in row) for row in model.phases[0].reflections.hkl]
     cols = [int(pb.refl_col[hkl.index(h)]) for h in [(0, 1, 2), (1, 0, 2)]]
+    (k,) = [k for k, (g, _own) in enumerate(pb.overlap_groups()) if sorted(g) == cols]
+    esd = pb.group_sum_stderr[k]
+    total = float(model.pawley_x0()[cols].sum())
+    assert _quoted_sum(flagged[0].message) == (float(f"{total:.4g}"), float(f"{esd:.2g}"))
     full = [len(seen["stderr"]) - pb.n + c for c in cols]
     sd = (np.asarray(seen["subspace"].stderr) if seen["subspace"] is not None
           else np.asarray(seen["stderr"]))[full]
     rho = float(seen["corr"][full[0], full[1]])
     want = float(np.sqrt(sd[0] ** 2 + sd[1] ** 2 + 2.0 * rho * sd[0] * sd[1]))
     quadrature = float(np.hypot(*np.asarray(pb.stderr)[cols]))
-    assert total == pytest.approx(float(model.pawley_x0()[cols].sum()), rel=1e-3)
-    assert esd == pytest.approx(want, rel=2e-2)   # the message prints two figures
+    assert esd == pytest.approx(want, rel=1e-12)
     assert rho < -0.9
     assert quadrature > 3.0 * esd
 

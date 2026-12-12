@@ -12263,24 +12263,20 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     a column with a cross group is merged into it, whole or in part, so no
     reflection is reported twice with two different sums.  A cross group's
     sum mixes two phases, so its suggestion says it is a datum for neither.
+
+    The message quotes the sum with its esd through the members' covariance
+    (``PawleyBlock.group_sum_stderr``, #1852): the members are
+    anticorrelated, so their esds added in quadrature overstate it.  A sum
+    the data do not determine has no esd, and its suggestion names no datum.
     """
     pb = model.pawley
     if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
-    cross = [set(cg) for cg in pb.cross_groups]
-    own: list[list[int]] = []
-    for g in pb.groups:
-        hit = [cg for cg in cross if cg & set(g)]
-        if not hit:
-            own.append(g)
-            continue
-        # one own group can bridge several cross groups: they become one
-        merged = set(g).union(*hit)
-        cross = [cg for cg in cross if not cg & set(g)] + [merged]
-    n_own = len(own)
-    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
+    groups = pb.overlap_groups()
+    sums = pb.group_sum_stderr or [None] * len(groups)
+    for (g, own), sum_esd in zip(groups, sums, strict=True):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -12294,15 +12290,22 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
         worst = (f"the relative esd of an individual value reaches "
                  f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
                  else "an individual value has no esd.")
+        if sum_esd is None:
+            found = (f"Their summed intensity ({total:.4g}) has no esd "
+                     f"either, and {worst}")
+            action = ("Use neither the individual values nor their sum as a "
+                      "datum: the data determine neither.")
+        else:
+            found = (f"Their summed intensity, {total:.4g} ± {sum_esd:.2g}, is "
+                     f"determined, and {worst}")
+            action = ("Use the group's summed intensity as the datum."
+                      if own else
+                      "Quote the group's summed intensity with both phases "
+                      "named: it is a datum for neither phase alone.")
         out.append(Diagnostic(
             level="info", code="PAWLEY_OVERLAP_UNRESOLVED", where=labels,
-            message=(f"{n_refl} reflections overlap too strongly to split. "
-                     f"Their summed intensity ({total:.4g}) is determined, and "
-                     f"{worst}"),
-            suggestion=("Use the group's summed intensity as the datum."
-                        if gi_ < n_own else
-                        "Quote the group's summed intensity with both phases "
-                        "named: it is a datum for neither phase alone."),
+            message=f"{n_refl} reflections overlap too strongly to split. {found}",
+            suggestion=action,
         ))
     return out
 
