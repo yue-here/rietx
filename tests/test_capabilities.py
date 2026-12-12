@@ -210,28 +210,35 @@ def test_each_radiation_says_whether_a_fit_estimates_its_absorption(
         caps, monkeypatch):
     """Which source kinds turn a declared radius into a µR (#1467, item 2).
 
-    The authority is ``LINEAR_ATTENUATION_BY_SOURCE``, the table the fit's
-    estimator dispatches on: a kind missing from it declines with
-    ``refine._NO_ATTENUATION_TABLE_ESTIMATE``.  Both arms are pinned, since a
-    flag that read ``False`` everywhere would pass the membership check for a
-    table that had emptied.  The flip at the end is the derivation itself:
-    taking a kind out of the live table takes it out of the next answer, which
-    a hand-copied list could not do.
+    Two dispatches make the estimate.  A constant-wavelength source reads
+    ``LINEAR_ATTENUATION_BY_SOURCE``, the table the fit's estimator dispatches
+    on: a kind missing from it declines with
+    ``refine._NO_ATTENUATION_TABLE_ESTIMATE``.  A time-of-flight bank has no
+    single µ, so ``compile_tof_model`` estimates µR(λ) outside that table and
+    carries it on ``CompiledTOFModel.absorption_terms``.  Every kind is
+    pinned, since a flag that read ``False`` everywhere would pass a
+    membership check for a table that had emptied.  The flips at the end are
+    the derivation itself: taking a kind out of either live dispatch takes it
+    out of the next answer, which a hand-copied list could not do.
     """
+    from rietx.model.forward_tof import CompiledTOFModel
     from rietx.optimize import qpa
 
     by_kind = {r.kind: r for r in caps.radiations}
-    for kind, arm in by_kind.items():
-        assert arm.absorption_estimable == (
-            kind in qpa.LINEAR_ATTENUATION_BY_SOURCE)
     assert by_kind["xray_cw"].absorption_estimable is True
     assert by_kind["neutron_cw"].absorption_estimable is True
-    # a bank spans a range of λ, so one µ per histogram is not defined there
-    assert by_kind["neutron_tof"].absorption_estimable is False
+    assert by_kind["neutron_tof"].absorption_estimable is True
+    assert "neutron_tof" not in qpa.LINEAR_ATTENUATION_BY_SOURCE
 
     monkeypatch.delitem(qpa.LINEAR_ATTENUATION_BY_SOURCE, "neutron_cw")
     flipped = {r.kind: r for r in capabilities().radiations}
     assert flipped["neutron_cw"].absorption_estimable is False
+    assert flipped["xray_cw"].absorption_estimable is True
+    assert flipped["neutron_tof"].absorption_estimable is True
+
+    monkeypatch.setattr(CompiledTOFModel, "source_kind", "not_a_source")
+    flipped = {r.kind: r for r in capabilities().radiations}
+    assert flipped["neutron_tof"].absorption_estimable is False
     assert flipped["xray_cw"].absorption_estimable is True
 
 

@@ -680,9 +680,13 @@ def _phase_mu_neutron(zmv: ZMV, wavelength: float) -> float:
 #: no table, and every caller declines for it with a reason rather than borrow
 #: another radiation's: X-ray and neutron µ are different quantities, not
 #: coarse and fine versions of one.
-#: ``capabilities.RadiationCapability.absorption_estimable`` is derived from
-#: membership here (``kind in`` this dict), so the arm a client reads cannot
-#: disagree with what the estimators do.
+#: A kind missing from this table also skips the Brindley correction in phase
+#: quantification.
+#: ``capabilities.RadiationCapability.absorption_estimable`` reads membership
+#: here (``kind in`` this dict) for a constant-wavelength source, so the arm a
+#: client reads cannot disagree with what the estimators do; the
+#: time-of-flight arm estimates µR(λ) outside this table
+#: (``model.forward_tof.compile_tof_model``) and the flag reads it there.
 LINEAR_ATTENUATION_BY_SOURCE = {
     "xray_cw": _phase_mu_xray,
     "neutron_cw": _phase_mu_neutron,
