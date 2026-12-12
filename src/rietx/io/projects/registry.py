@@ -127,11 +127,6 @@ class ProjectFormat:
     #: field is written once whatever the coverage: a format gaining a writer
     #: changes its value, never this shape
     write: Callable[..., None] | None = None
-    #: why this format is recognised **in order to be refused**, or ``None`` for
-    #: one that reads.  One field rather than a side table, so an entry says for
-    #: itself which it is — ``PatternFormat.refuses``' reasoning, and the same
-    #: filtering applies wherever a list of what the build *opens* is shown
-    refuses: str | None = None
 
 
 @dataclass(frozen=True)
@@ -451,7 +446,7 @@ def identify_project_format(path: str | Path) -> ProjectFormat:
             return fmt
     why = binary_note(head(p), nul_closes=False)
     known = ", ".join(f"{f.title} [{', '.join(f.extensions)}]"
-                      for f in PROJECT_FORMATS if f.refuses is None)
+                      for f in PROJECT_FORMATS)
     raise ValueError(
         f"{p.name} is not a refinement file this build can read{why}. "
         f"Supported: {known}. A powder pattern goes through read_pattern, a "
