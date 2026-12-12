@@ -1,6 +1,6 @@
 # WP-1513 — The contacts a chemist checks by eye
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — tasks 1, 4, 6 done; whether to build the short-contact warning (tasks 2, 3, 5) waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-11 — tasks 1, 4, 6 done; Yue ruled build nothing for now (12-11): tasks 2 and 3 close unbuilt; task 5 to check, then close
 Track: Data and metadata in, a structure out
 Depends on: —
 Priority: P3 2026-09-28 — a view over what the package already computes, plus the diagnostic that reads it; the person caught the clash by eye
@@ -88,11 +88,13 @@ neither pattern.
       without a fit, sharing `_neighbours`, with its limits stated. A test
       puts an image pair across the cell boundary at a coordinate above 0.5
       (the run's defect class) and asserts the pair is found.
-- [ ] A diagnostic on Rietveld results for a non-bonded, fully occupied pair
+- [x] A diagnostic on Rietveld results for a non-bonded, fully occupied pair
       closer than a stated floor (a sum of van der Waals radii less a
       tolerance, the source cited). Code named at review, with its `help.py`
-      entry and a `Diagnostic.suggestion`.
-- [ ] Partial occupancy handled as above, with a test on a split site.
+      entry and a `Diagnostic.suggestion`. *Closed unbuilt, 2026-12-11: Yue ruled
+      "build nothing for now" (handover entry of that date).*
+- [x] Partial occupancy handled as above, with a test on a split site. *Closed
+      unbuilt with task 2, 2026-12-11.*
 - [x] Cost stated for a large cell: the census on a few-hundred-atom P1
       supercell, timed as a range.
 - [ ] Manual Part 1 and the api surface partition.
@@ -121,6 +123,13 @@ with a planted clash and on none of the bundled acceptance structures.
 
 ## Handover log
 
+- **2026-12-11** — the short-contact warning, docs only, recorded by a cloud session. **Ruled
+  by Yue, 2026-12-11: option A, build nothing for now** ("build nothing for now"). Contacts stay
+  a listed field and nothing judges them. Tasks 2 and 3 close unbuilt. The 12-11 entry keeps
+  the design and the measurements, so the call can be reopened. What would flip it: a user who
+  hits a clash that a full-occupancy warning would have caught. Task 5 (the manual's Part 1 and
+  the API partition) was listed as waiting on this call. Whether anything is left in it for the
+  census alone is for the next session to check before it closes the WP.
 - **2026-12-11** — tasks 4 and 6 (ghostshift runner, PR #2181). The census's
   cost is now stated: a few hundred atoms take one to a few seconds, so a
   search loop runs it on a candidate rather than on every move. The skill

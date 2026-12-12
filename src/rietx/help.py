@@ -2930,6 +2930,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "message names the call."
         ),
     ),
+    "GEOMETRY_UNSTATED": HelpEntry(
+        title="The instrument states no geometry",
+        description=(
+            "The instrument was built without saying whether it is a flat plate in "
+            "reflection, a flat plate in transmission or a capillary. Each geometry has "
+            "its own peak-position errors and its own absorption, so with none stated "
+            "the fit applied and refined none of them, and the default plan freed "
+            "nothing a geometry would add. An unmodelled specimen displacement on a "
+            "flat plate moves the cell. Set the geometry, or build the instrument with "
+            "one of the three presets."
+        ),
+    ),
     "GSAS2_CIF_DEUTERIUM_AS_D": HelpEntry(
         title="Deuterium was written as D for GSAS-II",
         description=(
@@ -6690,6 +6702,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "outside Rietveld mode."
         ),
     ),
+    "RefinementResult.instrument_at_defaults": HelpEntry(
+        title="Instrument values at package defaults",
+        description=(
+            "The instrument values this fit held at a value equal to a package default, "
+            "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
+            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
+            "that equals one of these is listed too. A refined value is measured and "
+            "never listed. Empty when no held value equals a default; `None` when not "
+            "recorded: a result stored before the field, or a joint fit's, which does "
+            "not record it yet."
+        ),
+    ),
     "RefinementResult.restraints": HelpEntry(
         title="Restraint deviations",
         description=(
@@ -7634,7 +7658,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Where an `unmatched_obs` peak sits against the peaks the model draws. "
             "`on_flank` says the observed curve rises from it into a drawn peak with "
             "no valley as deep as `build_report`'s `min_peak_sigma` (default 5σ), so "
-            "the data do not resolve the two. Four causes leave "
+            "the data do not resolve the two. Five causes leave "
             "such a shoulder. A shape or asymmetry misfit leaves one on most strong "
             "lines, on one side, at a similar offset in FWHM: compare "
             "`lines_with_lobe` with `lines_as_strong`. A lobe under the detection "
@@ -7642,7 +7666,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "An unmodelled Kα2 sits above "
             "each line at the Kα1-Kα2 separation for its angle. A symmetry lower "
             "than the model's splits the lines of some hkl classes and not others, "
-            "the split growing with tanθ. A foreign line is a lone shoulder that "
+            "the split growing with tanθ. A class of lines drawn narrower than it is "
+            "leaves a lobe on both sides of each line of that class and on no other "
+            "line, and a lobe on each side of the same apex tells it from a "
+            "foreign line. Magnetic satellites of a structure with a short "
+            "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
+            "one hkl class under anisotropic size broadening does the same on "
+            "nuclear lines. A foreign line is a lone shoulder that "
             "fits none of these. The report suggests no impurity phase for a row on "
             "a flank. A row the data resolve keeps the suggestion. `None` means not "
             "measured: every `unmatched_calc` row."

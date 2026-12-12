@@ -1083,6 +1083,16 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
+
+PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
+position's modulus row it puts the profile interval on |M| into the existing
+`RefinedParameter.interval` field rather than a new one, noted in `docs/contracts/schema.md`.
+A stored field's meaning is Yue's under the 2026-11-04 split. Asked, **Yue gave the call to
+Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It does not move
+stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
+pointer, this field, single sites) are his.
+
 ### 2026-12-09 — K1b's tier-3 rows dated, and five chosen values tagged (PR #1912)
 
 Mike approved nine of the eleven tier-3 rows of Yue's review item 3 on 2026-12-09:
