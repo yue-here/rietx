@@ -3863,7 +3863,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "K_SEARCH_CUT": HelpEntry(
-        title="The budget cut the k-search short",
+        title="The budget stopped the k-search before it covered the grid",
         description=(
             "The k-search reads its time budget before every block of vectors, and the "
             "budget ran out first: one stratum was cut part-way, or some strata were not "
@@ -3876,7 +3876,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "K_SEARCH_FEW_PEAKS": HelpEntry(
-        title="Too few peaks to establish the leading propagation vector",
+        title="Too few unexplained peaks to establish the leading propagation vector",
         description=(
             "The best vector matches every unexplained peak and still scores under the "
             "chance threshold. Its adjusted p, the bound on how often a vector with as "
@@ -3889,7 +3889,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "K_SEARCH_NO_PEAKS_KEPT": HelpEntry(
-        title="No peak was left for the k-search to score",
+        title="No unexplained peak was left for the k-search to score",
         description=(
             "The k-search sets aside every peak within one nuclear FWHM of a nuclear "
             "line, since by position a satellite there cannot be told from the line's "
