@@ -41,7 +41,7 @@ name: GUI frontend
 #      may push past them (enforce_admins is off).  GITHUB_TOKEN is not an
 #      admin, so it is refused.  No protection setting changes.
 #   2. Create the environment and give it the token, so that only a job
-#      running on main can read it:
+#      running on a protected branch (today, main alone) can read it:
 #        gh api -X PUT repos/yue-here/rietx/environments/gui-dist \
 #          --input - <<< '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}'
 #        gh secret set GUI_DIST_TOKEN --env gui-dist --repo yue-here/rietx
@@ -55,6 +55,7 @@ name: GUI frontend
 #      replace it with a classic token with the `repo` scope (step 2's
 #      second command again).
 #
+# Once it is on, WP-1313 removes the .gitattributes `-merge` interim.
 # To turn it off: `gh variable delete GUI_DIST_PUBLISH --repo yue-here/rietx`.
 # Then a branch rebuilds the dist itself again, and the checks fail on a stale
 # one.
@@ -149,9 +150,16 @@ jobs:
     # stands when the job runs, not the commit that triggered it, so two merges
     # in quick succession leave the build of the later one.  If main moves
     # while this job builds, the push is refused as a non-fast-forward, and the
-    # job builds the new main again, up to three times.
+    # job builds the new main again, up to three times.  It waits for `build`,
+    # so a bundle whose own tests, vitest or type check fail is never pushed
+    # past branch protection.  It skips the run its own commit starts, so a
+    # build that ever stopped reproducing its bytes cannot commit in a loop.
     name: commit the rebuilt dist to main
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GUI_DIST_PUBLISH == 'on'
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && vars.GUI_DIST_PUBLISH == 'on'
+      && !startsWith(github.event.head_commit.message, 'Rebuild the GUI dist from main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: gui-dist
@@ -177,9 +185,9 @@ jobs:
       - name: Rebuild main and commit any difference
         # A push made with a personal access token starts workflows (GitHub,
         # "Triggering a workflow"), so ci.yml tests the commit like any other
-        # on main, and this workflow runs once more.  That run builds the same
-        # bytes, commits nothing and stops, since nothing is committed when the
-        # build reproduces main's dist.
+        # on main, and this workflow runs once more.  That run's `build` checks
+        # the commit, and its `publish` skips (the `if` above).  A merge that
+        # reproduces main's dist commits nothing.
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
