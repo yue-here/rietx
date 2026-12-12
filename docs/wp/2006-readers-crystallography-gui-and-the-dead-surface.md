@@ -198,7 +198,7 @@ maintainer, who answered "All as recommended".
    `GSAS2_INSTPRM_FIELD_NOT_WRITTEN`, `GSAS_PRM_FIELD_NOT_WRITTEN`): the fixed part moves to
    each writer's docstring and help entry, and a code stays only for a dropped item that
    varies with the model (clause 1). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 1.
-10. `RECIPE_FIELD_DROPPED`: split into one code per level (clause 2). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 2.
+10. `RECIPE_FIELD_DROPPED`: split into one code per level (clause 2). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: *Attention is a cost*, clause 2. **Built 2026-12-12**: the warning site is `RECIPE_SOLVER_DROPPED`.
 11. The recipe hump's `0.0 if pos is None`: refuse a background peak with no position, under
     the 2026-11-02 ruling that made `HumpComponent.position` required. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: that ruling. **Built 2026-12-12.**
 12. A symmetry-fixed angle within 1e-3° of its value (`cif.py:98`): snap it and record

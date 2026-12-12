@@ -4790,9 +4790,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A recipe field has no counterpart here",
         description=(
             "The recipe holds a field that this package has no place for, so it was left "
-            "out. Examples are a constant Lorentzian width term at zero, a refinement "
-            "cycle count and the choice of solver. The fit runs without it. Compare "
-            "against the reference engine with that difference in mind."
+            "out. Examples are a constant Lorentzian width term at zero and a refinement "
+            "cycle count. Each is a value at which the model does nothing, so the fit "
+            "is the one the recipe describes. The record of what the recipe said is "
+            "this message, not the model."
         ),
     ),
     "RECIPE_FIT_RANGE_CHANNELS": HelpEntry(
@@ -4859,6 +4860,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "against. It was read anyway, because the format allows extra fields. A "
             "field whose meaning changed between versions is read with its old meaning. "
             "Check the values that matter against the program that wrote the recipe."
+        ),
+    ),
+    "RECIPE_SOLVER_DROPPED": HelpEntry(
+        title="The recipe's solver was not used",
+        description=(
+            "The recipe names a refinement algorithm, and this package runs its own "
+            "solver instead: bounded Levenberg-Marquardt by default, or Trust Region "
+            "Reflective with solver=\"trf\". The iteration count and the point where "
+            "the fit stops can differ from the reference engine's, so compare those "
+            "with that difference in mind."
         ),
     ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(

@@ -193,8 +193,9 @@ A recipe that flags nothing gets one stage that frees nothing, and `RECIPE_NOTHI
 
 Two controls are not translated.
 `refinement_cycles` is GSAS-II's cycle count, while a stage's iteration limit in rietx guards against a runaway fit and is not a schedule.
+`refinement_cycles` is reported as `RECIPE_FIELD_DROPPED`, at `info`.
 `refinement_algorithm` is not read, and the fit runs rietx's own solver.
-Each is reported as `RECIPE_FIELD_DROPPED`.
+A recipe that names one is reported as `RECIPE_SOLVER_DROPPED`, at `warning`, since its fit then runs a solver the recipe did not ask for.
 
 ## The four tables
 

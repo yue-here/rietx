@@ -2664,18 +2664,22 @@ ROWS: tuple[Row, ...] = (
                   "at its own defaults; give the block a start where the two engines "
                   "are being compared")),
     Row("RECIPE_FIELD_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the five sites at recipe.py:547 (Polariz. on PNC: GSAS-II applies it to '
-                  'X-ray types only), :845 (Z = 0 fixed: no constant Lorentzian to state), :954 '
-                  "(a background-peak gamma under one 2-theta step of the recipe's own pattern, "
-                  "a width the data cannot hold), :1336 (refinement_cycles: a Stage's max_iter "
-                  "is a runaway guard), :1346 (refinement_algorithm, at warning: the package's "
-                  'solver runs). Each drops a field with no counterpart or no effect and names '
+        evidence=('read the four sites in recipe.py, all at info: Polariz. on PNC (GSAS-II '
+                  'applies it to X-ray types only), Z = 0 fixed (no constant Lorentzian to state), '
+                  "a background-peak gamma under one 2-theta step of the recipe's own pattern (a "
+                  'width the data cannot hold), and refinement_cycles (a Stage\'s max_iter is a '
+                  'runaway guard). Each drops a field with no counterpart or no effect and names '
                   'it; a non-zero live value is refused, never dropped '
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
-                  '::test_refinement_cycles_is_dropped_with_a_reason)'),
+                  '::test_refinement_cycles_is_dropped_with_a_reason). The fifth site, '
+                  'refinement_algorithm at warning, is RECIPE_SOLVER_DROPPED since WP-2006 '
+                  'Ruling 10 (one code per level)'),
         grounds=('Each is a field the model cannot hold or an identity, reported by the '
-                 'reader-repair rule.')),
+                 'reader-repair rule.'),
+        response='info',
+        responds='read the dropped field from this message, since the model no longer holds it',
+        scope=("all",)),
     Row("RECIPE_FIT_RANGE_CHANNELS", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:464: fires on every recipe with a fit_range; the '
                   'mask is inclusive at both ends and zero-weight channels are left out, and the '
@@ -2753,6 +2757,18 @@ ROWS: tuple[Row, ...] = (
                   'KNOWN_SCHEMA_VERSIONS, the versions the reader was checked against; nothing '
                   'is changed'),
         grounds='A membership test on a list of versions the reader was checked on.'),
+    Row("RECIPE_SOLVER_DROPPED", "code", tier=1, ambiguity=1,
+        evidence=('read the site in recipe.py _read_plan: fires exactly when '
+                  'refinement_controls.refinement_algorithm is set (both committed recipes '
+                  'write null), split from RECIPE_FIELD_DROPPED by WP-2006 Ruling 10 because '
+                  'it alone is a warning '
+                  '(tests/test_recipe.py::test_a_named_refinement_algorithm_is_dropped_at_warning)'),
+        grounds=('The package has its own solvers and no GSAS-II algorithm to map onto; the '
+                 'drop is forced and reported.'),
+        response='warning',
+        responds=("read a difference from the reference engine in whether or where the fit "
+                  'converged as the two solvers\', not the data\'s'),
+        scope=("all",)),
     Row("RECIPE_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:403: channels with weight <= 0 become excluded '
                   'regions (their run edges), with sigma set to 1 only as a placeholder under '
@@ -9848,13 +9864,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("read recipe.py:1302: only when the recipe flags the magnitude, 'give the "
                   "block a non-zero start', since a refinement cannot start from a zero size or "
                   'strain block')),
-    Row("RECIPE_FIELD_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('read recipe.py:1346: for refinement_algorithm only, \'Set solver="trf" for '
-                  "scipy's Trust Region Reflective'; names the one argument that selects the "
-                  'other solver')),
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
+    Row("RECIPE_SOLVER_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=('read recipe.py _read_plan: \'Set solver="trf" for scipy\'s Trust Region '
+                  "Reflective'; names the one argument that selects the other solver")),
     Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", value=1),
     Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", value=1),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
@@ -10728,7 +10743,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_UNAVAILABLE",
     "RAS_ATTENUATOR_PRESENT",
     "RECIPE_BACKGROUND_RESEEDED",
-    "RECIPE_FIELD_DROPPED",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",

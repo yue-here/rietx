@@ -1394,7 +1394,7 @@ def _read_plan(payload: dict, structure: Structure, instrument: Instrument,
     algorithm = controls.get("refinement_algorithm")
     if algorithm:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_FIELD_DROPPED",
+            level="warning", code="RECIPE_SOLVER_DROPPED",
             message=(
                 f"refinement_controls.refinement_algorithm = {algorithm!r} "
                 f"was not read, and this fit runs the package's own solver "
