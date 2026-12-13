@@ -1,9 +1,9 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-08 — ruled (c): the evidence is a `GAPS` note, the screen stays not yet validated, the four `srm676a` certificate rows are retiered; left: the corundum pattern's other "SRM 676a" labels
+Milestone: unscheduled · Status: 🔄 2026-12-11 — every task done (PR #2164, tutorial 03 rebuilt); open on one question to the maintainer, the landing page's two corundum rows (handover entry)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
-Priority: P4 2026-12-08 — was P3: the record is done; what remains is wording (labels that call a round-robin corundum SRM 676a), and it changes no number
+Priority: P4 2026-12-11 — the record and every label in the package are done; what remains is the landing page's wording, the maintainer's, and it changes no number
 
 ## Goal
 
@@ -69,10 +69,12 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
       in `tests/validation_matrix.py` instead of rows, with the four answers.
 - [x] `docs/VALIDATION.md` regenerated (`python -m tests.validation_matrix`).
 - [x] The four `srm676a` `certificate` rows retiered (2026-12-08, under (c)).
-- [ ] The corundum pattern's remaining "SRM 676a" labels, listed under *Done* in the first
+- [x] The corundum pattern's remaining "SRM 676a" labels, listed under *Done* in the first
       2026-12-08 entry, corrected. The landing page's wording is the maintainer's.
-- [ ] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
-      WP-2010).
+      *2026-12-10:* 68 labels in 37 source files, swept by class (handover log).
+- [x] Skill: none expected. The validation record is for the developers (ruled 2026-10-27,
+      WP-2010). *2026-12-10:* one skill row called the pattern "certified corundum";
+      relabelled, no guidance changed.
 
 ## Acceptance
 
@@ -86,6 +88,121 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-11** — a repair, and one question for the maintainer (ghostshift runner,
+  close-only batch, PR #2179). Two commits landed on PR #2164's branch after the last entry,
+  and no entry recorded them, so the status still said tutorial 03 waited on a rebuild. It
+  does not: the second entry below reconstructs both commits. Every task is now done. The WP
+  stays open on the landing page alone, whose words are the maintainer's. This repair changed
+  only this file and the index.
+
+  *Question for the maintainer.* The landing page's validation table
+  (`docs/landing/src/index.html`, lines 177 and 181) still names the lab corundum pattern
+  "NIST SRM 676a corundum". This WP found it is a round-robin specimen, not SRM 676a. The
+  c/a row (+29 ppm) compares it with SRM 676a's certified cell, which belongs to another
+  specimen, so that row reads as a check against a certificate when it measures drift only.
+  The indexing row (correct cell first, a +89, c +60 ppm) has the same label. Everything else
+  in the tree was relabelled on 2026-12-10, and the manual's table of checks against a
+  certificate dropped its corundum row for the same reason. The choices: relabel both rows in
+  your words, drop the c/a row as the manual did, or keep the page as it is. Whichever you
+  pick closes this WP. Nothing else waits on it.
+
+  Next: the maintainer's answer above; then close the WP, moving its narrative to the v1.14
+  record.
+
+- **2026-12-10 (second)** — (reconstructed post hoc, from the two commits' stat and messages;
+  dated by them.) Two commits landed on PR #2164's branch after the entry below, and the PR
+  merged at 06:29 UTC.
+
+  *Done.* `a024a7e76` (03:30 UTC) rebuilt tutorial 03 with `examples/tutorials/build.py`.
+  The notebook's diff is one printed help paragraph, now "the round-robin corundum" where it
+  said "SRM 676a corundum", and no other output moved. So the rebuild kept the confident
+  cell that the load-starved attempt of the entry below had lost. The commit does not record
+  the machine's load. `9885f75bf` (06:02 UTC) trimmed the relabel to the rulebook size
+  budgets. Its message says the relabel had grown `docs/ROADMAP.md` by 34 B and
+  `tests/CLAUDE.md` by 26 B past the base's budgets. The v0.3 row now reads "Round-robin
+  corundum: c/a +30 ppm vs SRM 676a", the v0.4 row says "corundum", and the `tests/CLAUDE.md`
+  dataset bullet says the comparison with the 676a certificate measures drift only.
+
+  *Gotchas.* No handover entry followed these commits, so the status line still named the
+  rebuild as waiting and the session-start scan flagged the WP for repair.
+
+- **2026-12-10** — the remaining labels are corrected (PR #2164, ghostshift runner).
+
+  Nothing in the package, its manual, its tests or its skill now calls the round-robin
+  corundum pattern SRM 676a or a certified specimen, except the landing page and the dated
+  records listed below. The manual's table of comparisons against a certificate no longer
+  lists corundum: its certificate belongs to another specimen, so the row claimed an accuracy
+  it does not have, and its drift figure stays in `docs/VALIDATION.md`. No number moved, and
+  no test changed behaviour.
+
+  *Done.* The sweep ran by class, not by wording: one case-insensitive pattern over every
+  tracked file for `676a`, `certified corundum`, `corundum … certif` and `certificate-grade`,
+  each hit adjudicated, then re-run after the fix. 68 labels in 37 source files: docstrings
+  and comments in `indexing/` (consensus, dichotomy, engines, extinction, fom) and
+  `schemas/indexing.py`; three `_audit.py` evidence strings, relabelled "CPD corundum" after
+  the table's own usage; `viz/compare.py`'s standard title and description; the manual's
+  `reference/cli.md` and `reference/indexing.md` (two); the corundum row and its three
+  sentences in `switching/validation.md` § Against a certificate, removed; the skill's
+  `diagnostics-indexing.md` row (copies re-synced); `tests/CLAUDE.md`'s dataset bullet;
+  `tests/data/README.md` (five, including "the absolute anchor" now said of SRM 660c alone);
+  the indexing gallery's title; two bench examples; ROADMAP's v0.3 one-liner; DESIGN.md; the
+  contracts changelog; the unreleased WP-2062 release fragment; two GUI comments (dist
+  rebuilt, bundle unchanged, only `build-info.json`'s digest moved); and docstrings and
+  comments in twelve test modules. `test_a_certified_lab_pattern_indexes_and_is_graded_honestly` is renamed
+  `test_a_lab_corundum_pattern_indexes_and_is_graded_honestly`, its matrix row follows, and
+  `docs/VALIDATION.md` is regenerated.
+
+  *Review.* `/code-review high --fix` found seven, all labels or claims the single-line
+  sweep missed, and fixed five: the indexing gallery's corundum `tier` (`certificate` →
+  `consistency`, a structured field no prose pattern reads), a second "absolute cell anchors"
+  sentence in `tests/data/README.md` (split over two lines), ROADMAP's v0.4 row, a matrix
+  reference that still said the Rietveld row "owns this specimen's certificate claim", and
+  this branch's own rewording "corundum's SRM 676a c/a", which reintroduced the label. Of
+  its two skipped findings, the manual section's scope is settled by removing the row, and
+  the placeholder is this entry's *Measured*. A last sweep for the claim in any form
+  ("anchor", "absolute", "certif" beside "corundum") found two more: the switching
+  at-a-glance table linked "the NIST certificates of LaB6 and corundum", and the skill's
+  surprises row 8.16 called the bundled pattern's cell certified. Both fixed, copies
+  re-synced.
+
+  *Kept, on purpose.* "SRM 676a's certified cell" and "the certified lattice" stay wherever
+  they mean the cell NIST certifies, used as a reference value: that is the ruling's own
+  wording. The identifiers stay, as the first 2026-12-08 entry settled: the `srm676a` dataset
+  key, `test_acceptance_srm676a.py`, `test_srm676a_corundum_cell_anchor`, the `srm676a-x1.02`
+  parametrize id, the PNG names and `A_SRM676A`. Shipped release notes (1.0.2, 1.6.0, 1.7.0,
+  1.11.0, 1.13.0), the milestone records and older WP logs stay as dated history. The landing
+  page's results table stays the maintainer's. `docs/practice.md`'s calibrant lists name
+  real SRM 676a files in other programs and are right.
+
+  *Not landed.* Tutorial 03's committed output still prints the old help text ("SRM 676a
+  corundum"), whose source `help.py` was fixed on 2026-12-08. A rebuild here ran at load
+  ~77 and the indexing search's wall-clock budget ran out, turning the tutorial's confident
+  cell into an abstention, so the rebuild was discarded. `build.py --check` compares cells,
+  never outputs, so nothing fails. Rebuild it on a quiet machine:
+  `.venv/bin/python examples/tutorials/build.py 03_peaks_indexing_pawley`.
+
+  *Settled by Claude*, checked blind by the `decision-check` agent. (1) The manual's
+  corundum row is removed rather than relabelled with a disclaimer: the checker's pick,
+  adopted, because the section's scope sentence ("compare rietx with a known answer") is a
+  fact the author had not weighed. (2) The certified test name is renamed and the `srm676a`
+  identifiers kept: both agreed, since only the former states something false. (3) The
+  unreleased fragment and ROADMAP's live table are fixed and the shipped records left: both
+  agreed, since a shipped note is the published release body. (4) Tutorial 03 left stale,
+  not hand-edited or committed under load: both agreed (root CLAUDE.md: never edit the
+  `.ipynb`). *Generality*: the judge returned `holds` on all three `_audit.py` rows, whose
+  evidence alone changed; `REFERENCE_NET_RWP_MAX` sets a warning's threshold and keeps the
+  maintainer's approval of 2026-10-21, untouched by a label.
+
+  *Measured* (`[dev]`, macOS arm64, Python 3.12, machine load 60-80 from other runners).
+  The touched tests on the final tree, 18 files including the matrix, docs-consistency,
+  skill, manual, audit, GUI-dist and compare guards, at `-n 4 --dist loadgroup -m "not
+  slow"`: 1986 passed, 1 skipped. Vitest `peaks.test.ts`: 25 passed. Ruff clean; Vale as CI
+  runs it, 0 errors (no warning on a line this branch wrote); `tests.reader_output` exit 0.
+  The branch adds no test (one rename). The fast suite did not run locally: another runner
+  held the machine's suite lock, so CI's fast matrix carries the count.
+
+  Next: the rebuild above, then close the WP. Its other tasks are done.
 
 - **2026-12-08 (second)** — the maintainer ruled the tier question, and option (c) is built
   (PR #2112, ghostshift runner). His words: "things of minor importance should definitely
