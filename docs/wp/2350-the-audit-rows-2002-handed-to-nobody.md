@@ -189,7 +189,7 @@ as strongly correlated with the free ones.
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
 - [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
-- [ ] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
+- [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is
       reported by the zero-gradient machinery (`_cov_free`, `FLAT_DIRECTION`), not floored.

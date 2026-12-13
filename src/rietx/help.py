@@ -877,10 +877,10 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "reflection being absorbed, and `HUMP_TOO_NARROW` reports it. A `peak` "
             "stands for a real reflection from something that is not one of your "
             "phases, so a sharp width is the point. No width guard fires for a peak. "
-            "Its floor exists only because the profile divides by Γ. Each kind has a "
-            "small positive floor, 0.1 for a hump and 0.005 for a peak. The floors come "
-            "from the coarsest and the finest scan step that anything can be refined "
-            "from. On a time-of-flight bank a hump's width is in µs, so give it: the "
+            "Its floor exists only because the profile divides by Γ. Both kinds are "
+            "floored at 1e-6, as TOPAS floors a pseudo-Voigt width. A width the scan "
+            "cannot resolve is not floored: it comes back with no esd. On a "
+            "time-of-flight bank a hump's width is in µs, so give it: the "
             "default of 5.0 is read there as 5 µs, often narrower than one channel."
         ),
         unit="deg 2θ", default="5.0 for a hump, 0.1 for a peak",

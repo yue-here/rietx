@@ -1855,19 +1855,26 @@ Background = BackgroundChebyshev | BackgroundFixedPlusChebyshev | BackgroundPSpl
 #: name, which is what makes ``instrument.extra_components.0.fwhm`` legible.
 HUMP_FIELDS: tuple[str, ...] = ("position", "height", "fwhm")
 
-#: Lower bound on :attr:`HumpComponent.fwhm`, in °2θ.  The Gaussian divides by
-#: Γ, so this is the :data:`~rietx.schemas.structure.MARCH_R_MIN` situation and
-#: not a `min=0.0` one: a zero width is a pole (root CLAUDE.md § Invariants).
+#: Lower bound on :attr:`HumpComponent.fwhm`, in °2θ, or in µs on a
+#: time-of-flight bank.  The Gaussian divides by Γ, so a zero width is a pole,
+#: and the bound keeps the width off it and does nothing else.  It is the
+#: :data:`~rietx.schemas.structure.MARCH_R_MIN` floor at the same number.
 #:
-#: The number comes from the sampling rule the rest of the package already
-#: quotes: :data:`rietx.background.diagnostics.STEPS_PER_FWHM_MIN` = 5 steps
-#: across a feature is the minimum at which anything can be refined from it, and
-#: 0.02 °2θ is the finest step a routine powder scan uses — 5 × 0.02 = 0.1.
-#: Below that a "background feature" is narrower than a handful of channels,
-#: which is a Bragg peak or a spike, not diffuse scattering.  It is a floor on
-#: the *parameterisation*, deliberately far below any real hump (whole degrees):
-#: it exists to make the pole unreachable, not to encode a physical width.
-HUMP_FWHM_MIN = 0.1
+#: At 1e-6 the model and its columns are finite.  u = (2θ − 2θ₀)/Γ stays under
+#: 1e12 on any grid, flight times included, so u² is finite, and
+#: ``hump_partials`` gives zero where the exponential underflows, never NaN.  TOPAS gives a pseudo-Voigt
+#: width (``pv_fwhm``) the same default minimum of 1e-6 (Technical Reference
+#: v5, Table 3-1).  MAUD floors a half-width at 1e-7, and FullProf substitutes
+#: a Gaussian width of 1e-10 (``docs/practice.md`` § Peak-width limits).
+#:
+#: A width narrower than the grid can see is not floored here.  Its column then
+#: underflows to zero or near it, and the fit reports that it measured nothing:
+#: the width gets no esd, and ``COVARIANCE_DIRECTION_DISCARDED`` and
+#: ``FLAT_DIRECTION`` name it, beside ``HUMP_TOO_NARROW`` for a width below the
+#: instrument's.  Until WP-2350 the floor was 0.1, five channels of a 0.02°
+#: scan.  That is a chosen width, and on an 11-BM scan it bound before
+#: ``HUMP_TOO_NARROW`` could fire.
+HUMP_FWHM_MIN = 1e-6
 
 #: :class:`PeakComponent`'s refinable fields, in path order — the
 #: :data:`HUMP_FIELDS` role for the second member.  ``center`` and not
@@ -1889,24 +1896,18 @@ COMPONENT_FIELDS: dict[str, tuple[str, ...]] = {
     "peak": PEAK_FIELDS,
 }
 
-#: Lower bound on :attr:`PeakComponent.fwhm`, in °2θ.  The same pole the
-#: :data:`HUMP_FWHM_MIN` comment describes, since the pseudo-Voigt divides by
-#: Γ, derived by the same rule at the other end of the instrument range.
+#: Lower bound on :attr:`PeakComponent.fwhm`, in °2θ.  The pseudo-Voigt divides
+#: by Γ, so this is the pole floor :data:`HUMP_FWHM_MIN` describes, at the same
+#: number and on the same practice: TOPAS's default minimum for ``pv_fwhm`` is
+#: 1e-6.  At it the Gaussian and Lorentzian halves and their columns are finite.
 #:
-#: :data:`rietx.background.diagnostics.STEPS_PER_FWHM_MIN` = 5 channels across a
-#: feature is the minimum anything can be refined from; 0.001 °2θ is the step of
-#: the finest scan this package is tested against (APS 11-BM,
-#: ``tests/data/11BM_Si640c.xy``, stated in that file's own header), so
-#: 5 × 0.001 = 0.005.  :data:`HUMP_FWHM_MIN` takes 0.02° — the finest step a
-#: *routine* powder scan uses — and is 20× larger for that reason alone.
-#:
-#: It is a floor on the *parameterisation*, not a claim about how sharp a real
-#: peak is.  Unlike the hump's floor, which sits whole degrees below any real
-#: hump, this one has no comfortable margin beneath a legitimate width: sharp is
-#: the point of this member.  It exists to make the pole unreachable, and a
-#: caller whose peak is genuinely narrower than five channels has a spike, not a
-#: peak this profile describes.
-EXTRA_PEAK_FWHM_MIN = 0.005
+#: A sharp peak is the point of this member, so the floor makes no claim about
+#: how sharp a real one can be.  A width the grid cannot resolve is reported
+#: rather than floored: its column underflows, the width gets no esd, and
+#: ``COVARIANCE_DIRECTION_DISCARDED`` and ``FLAT_DIRECTION`` name it.  Until
+#: WP-2350 the floor was 0.005, five channels of an 11-BM scan, which sat at
+#: the Bragg widths of that instrument's low angles.
+EXTRA_PEAK_FWHM_MIN = 1e-6
 
 #: Default upper bound on :attr:`PeakComponent.fwhm`, in °2θ — a *default*, not
 #: a limit, and a caller who needs a broader peak simply says so.

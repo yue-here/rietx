@@ -688,11 +688,11 @@ No expression member exists yet.
 |---|---|---|---|
 | `HumpComponent.position` | required | none | the hump's apparent 2θ, or its flight time in µs on a bank |
 | `HumpComponent.height` | 0.0 counts | ≥ 0 | its peak value; 0 is off |
-| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (0.1°) | its width in 2θ, or in µs on a bank |
+| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (1e-6) | its width in 2θ, or in µs on a bank |
 | `HumpComponent.label` | `None` | | free text, never part of a parameter's name |
 | `PeakComponent.center` | 0.0 deg | finite `min` and `max` required | the line's apparent 2θ for the primary emission line |
 | `PeakComponent.area` | 0.0 counts·deg | ≥ 0 | the integrated intensity; 0 is off |
-| `PeakComponent.fwhm` | 0.1 deg | [0.005, 0.5] by default; finite bounds required | the width in 2θ |
+| `PeakComponent.fwhm` | 0.1 deg | [1e-6, 0.5] by default; finite bounds required | the width in 2θ |
 | `PeakComponent.eta` | 0.5 | [0, 1] | the Lorentzian fraction of the pseudo-Voigt |
 | `PeakComponent.all_lines` | `True` | | place an image of the line at every emission line |
 | `PeakComponent.label` | `None` | | free text, never part of a parameter's name |
