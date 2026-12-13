@@ -429,3 +429,26 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
     assert s0 / s1 == pytest.approx(1 / 0.6, rel=0.01)
     codes = {d.code for d in res.diagnostics}
     assert not codes & {"MODEL_FAR_FROM_DATA", "RESTRAINT_TENSION"}
+
+
+def test_a_joint_fit_tells_a_stale_row_on_each_patterns_own_list(separate_pattern):
+    """A joint fit reads each pattern's copy of the structure against the row's
+    record, so an occupancy it moved is told on that pattern's list (WP-1942,
+    WP-1995); a fit that holds the occupancies tells nothing."""
+    from rietx.joint import JointRefinement
+    from rietx.schemas.plan import PlanSpec, StageSpec
+    _, ratio = _truth(SEPARATE)
+
+    def joint(paths):
+        s = _pair(SEPARATE, (8e-4, 8e-4), [_ratio_row(SEPARATE, ratio, 0.02)])
+        plan = PlanSpec(stages=[StageSpec(name="s", turn_on=paths)])
+        return JointRefinement(s, [_instrument(), _instrument()]).fit(
+            [separate_pattern, separate_pattern], plan=plan, telemetry=False)
+
+    moved = joint([*STAGE, "phases.1.atoms.0.occ"])
+    for h in moved.patterns:
+        (d,) = [d for d in h.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
+        assert d.where[0] == "restraints.0" and "phases.1.atoms.0.occ" in d.where[1:]
+    quiet = joint(STAGE)
+    assert not [d for h in quiet.patterns for d in h.diagnostics
+                if d.code == "LINEAR_RESTRAINT_STALE"]

@@ -232,12 +232,15 @@ def _item_rows(it) -> int:
 def _item_paths(it) -> tuple[str, ...]:
     """The entry dot-paths an item's rows read: what its value is a function of.
 
-    A value restraint reads its path; every geometric kind reads its phase's
+    A value restraint reads its path, a structure-level linear row (WP-1942)
+    the paths it sums over; every geometric kind reads its phase's
     six cell parameters and the fractional coordinates of its atoms, which is
     the set :func:`restraint_partials` writes partials against.
     """
     if isinstance(it, _Value):
         return (it.path,)
+    if isinstance(it, _Linear):
+        return tuple(it.paths)    # constant coefficients: its own paths, no cell
     atoms = (it.i, it.j) if isinstance(it, _Bond) else (
         (it.i, it.j, it.k) if isinstance(it, _Angle) else tuple(it.atoms))
     ip = it.phase
