@@ -1,6 +1,6 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — tasks 1-5 landed (PRs #1321, #1372; the gate test made deterministic, PR #1821); tasks 6-8 open
+Milestone: unscheduled · Status: 🔄 2026-12-13 — claimed by @yue-here (ghostshift runner, #1991); tasks 1-5 and 8 landed (PRs #1321, #1372, #1821, #1924); tasks 6, 7 and 9 open
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-03 — was P3: #1991, a later stage stalls at its start cost on an aperture an earlier stage left on zero and reports converged (a wrong answer nothing flags, on a path few fits run); also left are the start value's evidence, the Gaussian-width floor and suggest's scoring of a zero aperture
