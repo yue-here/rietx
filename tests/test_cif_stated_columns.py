@@ -38,7 +38,8 @@ _symmetry_space_group_name_H-M 'R -3 c :R'
 
 #: Fe on 4c (x, x, x); O on 6e (x, 1/2 - x, 1/4), its y off on its own:
 #: 0.6870 + 0.8134 = 1.5004, which is 4e-4 from the position, twice SITE_TOL.
-#: O_HEMATITE is hematite's own four-decimal row, 1.5002, within SITE_TOL.
+#: O_HEMATITE is hematite's own four-decimal row, 1.5002: on SITE_TOL's
+#: boundary, inside it only through the inclusive slack (_SITE_TOL_SLACK).
 FE = ("Fe1", "Fe", "0.1054", "0.1054", "0.1054")
 O_ROUNDED = ("O1", "O", "0.6870", "0.8134", "0.2500")
 O_HEMATITE = ("O1", "O", "0.6870", "0.8132", "0.2500")

@@ -1022,9 +1022,10 @@ def rotation_matrices(sg) -> np.ndarray:
 
 
 #: Default tolerance, in fractional coordinates, for "this operation fixes this
-#: site".  A structure whose coordinates are quoted to four decimals can miss
-#: an exact relation such as x + y = 3/2 by 2e-4, each coordinate rounded on
-#: its own (the 6e site of hematite on rhombohedral axes), which is why the
+#: site".  A published structure quoted to four decimals can miss an exact
+#: relation such as x + y = 3/2 by 2e-4, more than its printed digits explain
+#: (the 6e site of hematite on rhombohedral axes, which lands on the boundary
+#: and is inside it through :data:`_SITE_TOL_SLACK`), which is why the
 #: boundary sits here rather than at roundoff.  It bounds each operation's
 #: displacement R·x + t − x, so on a mirror, which moves a site by twice its
 #: offset, the effective reach is ``SITE_TOL``/2 (issue #1007); a site further

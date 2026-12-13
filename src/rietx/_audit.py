@@ -2987,7 +2987,7 @@ ROWS: tuple[Row, ...] = (
                   "one per SeriesFailure (sequential.py:2244-2278); the policy that carries on "
                   "past it is SequentialRefinement.fit:on_error's own row, tier 3")),
     Row("SITE_SNAPPED_TO_SPECIAL_POSITION", "code", tier=2, ambiguity=1,
-        evidence=('read both raise sites. symmetry.py:1288-1340 (snap_diagnostics): a site '
+        evidence=('read both raise sites. symmetry.py:1571-1621 (snap_diagnostics): a site '
                   'within SITE_TOL (2e-4, fractional, per operation displacement) of a special '
                   'position is expanded there, so its multiplicity is the special one; the '
                   'stored coordinate is not rewritten. cif.py:1395-1465: a site whose file '
@@ -5025,7 +5025,9 @@ ROWS: tuple[Row, ...] = (
                   "0 raises; and no site of 25 CIF blocks (375 sites) and 8 project files (175 "
                   "sites) on disk changed multiplicity. The four-decimal case it covers: "
                   "hematite's 6e site on rhombohedral axes, x + y = 1.5002, now special by the "
-                  "snap (tests/test_cif_stated_columns.py). Besides site_orbit's snap it has two "
+                  "snap, on the boundary through _SITE_TOL_SLACK; two four-decimal roundings "
+                  "move x + y by at most 1e-4, so its miss is more than its printing "
+                  "(tests/test_cif_stated_columns.py). Besides site_orbit's snap it has two "
                   "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
                   "sites holds the exact invariance miss to _BODY_SITE_MISS_FACTOR x SITE_TOL, "
                   "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen). (2) "
@@ -7312,7 +7314,7 @@ ROWS: tuple[Row, ...] = (
                   "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
-    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00020000000020000002,
+    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=2, value=0.00020000000020000002,
         evidence=("arithmetic: site_orbit's snapped position is the mean of images each within "
                   "SITE_TOL x (1 + _SITE_TOL_SLACK) of the typed site in every fractional "
                   "coordinate (its step-1 test), so the mean is too, and it lies on the site's "
@@ -7324,8 +7326,8 @@ ROWS: tuple[Row, ...] = (
                   "site's plane or line), so the tilt's sine is at most the reach x "
                   "sum |s_i| / sum s_i^2. It replaces the comparison of that sine with "
                   "SITE_TOL itself (#1226). The value is SITE_TOL x (1 + _SITE_TOL_SLACK), the "
-                  "derivation has no free factor, and SITE_TOL's own choice is tiered on its "
-                  "row (2) (docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
+                  "derivation has no free factor, so it takes SITE_TOL's tier, 2 "
+                  "(docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
                   "P n m a mirror with an O typed up to SITE_TOL/2 off it builds at b = 6 and "
                   "20 A, as one along the P 1 2 1 2-fold does, both refused on main; a body "
                   "exempt from the overlap refusal builds at 0.99 x the bound and is refused "

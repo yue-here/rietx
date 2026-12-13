@@ -2560,9 +2560,14 @@ def test_the_certificates_run_on_a_pair_union_find_has_already_joined(monkeypatc
     assert (verdicts[(5, 0)].status, verdicts[(5, 0)].reason) == ("unresolved", "settled")
 
 
-#: A site 10⁻⁴ off the origin of ``P m -3 m``, where 21 of the 28 families
-#: have a whole Gram stack below 1 (1e-11 to 3e-3) and are not silent.
-NEAR_SPECIAL = ("P m -3 m", (1e-4, 0.0, 0.0), GAMMA)
+#: A site 5 × 10⁻⁴ off the origin of ``P m -3 m``, where 18 of the 28 families
+#: have a whole Gram stack below 1 and are not silent.  It sat 10⁻⁴ off until
+#: ``SITE_TOL`` became 2e-4 (WP-2006 § Rulings 18), which snaps that site onto
+#: the origin.  Between 1.05e-4 and 4e-4 off, one family's |F|max lies within
+#: two decades of ``INTENSITY_RTOL``, so scaling every moment by 10⁻² or 10²
+#: moves it across ``_silent``'s floor and the first test below fails (WP-2006,
+#: 2026-12-13 handover, for Mike).
+NEAR_SPECIAL = ("P m -3 m", (5e-4, 0.0, 0.0), GAMMA)
 
 
 @pytest.fixture(scope="module")
@@ -2592,7 +2597,7 @@ def test_the_certificate_labels_do_not_move_with_an_overall_moment_scale(near_sp
     """
     found, reflections, factors, grams = near_special_stack
     assert sum(float(np.max(np.abs(g))) < 1.0 and not isotropy._silent(f)
-               for f, g in zip(factors, grams)) >= 20
+               for f, g in zip(factors, grams)) >= 18
     n = len(found)
     labels = {}
     for scale in (1e-2, 1.0, 1e2):
@@ -2619,10 +2624,10 @@ def test_a_stack_with_no_gap_at_the_rank_cut_gives_no_subspace_certificate(near_
     direction have a relative singular value of about 1e-8, inside
     (1e-12, 1e-6), and :func:`isotropy._intensity_span` returns None.
     Then the near-special ``P m -3 m`` set, where the gap closes on real
-    families (their stack differs from a special position's by δ² ≈ 1e-8):
+    families (their stack differs from a special position's by δ² ≈ 2.5e-7):
     no pair with such a family carries a subspace certificate.  Without the
     guard, the draws at ``rtol`` 1e-4 and those certificates disagree there,
-    and the set splits into 16 classes where the draws alone give 11.
+    and at 1e-4 off the set split into 16 classes where the draws alone gave 11.
     """
     grams = np.array([np.eye(2), np.diag([1.0, 1.0 + 1e-8])])
     assert isotropy._intensity_span(grams) is None
