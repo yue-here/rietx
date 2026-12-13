@@ -4887,6 +4887,12 @@ class PawleyBlock:
     #: no equal-split target exists, and the split's esd is already large
     #: (measured: every member's esd above the pair's summed intensity).
     cross_groups: list[list[int]] = field(default_factory=list)
+    #: the esd of each :meth:`overlap_groups` group's summed intensity, in
+    #: that order (#1852): gᵀCg over the group's block of the covariance the
+    #: solve formed, filled post-solve beside :attr:`stderr`.  ``None`` for a
+    #: group whose sum the data do not determine (:func:`~rietx.optimize.
+    #: statistics.estimable`), and as a whole where no covariance was formed.
+    group_sum_stderr: list[float | None] | None = None
     _dense: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -4901,6 +4907,28 @@ class PawleyBlock:
     def is_identity(self) -> bool:
         """One column per reflection: the layout before WP-2315, bit for bit."""
         return not self.merged
+
+    def overlap_groups(self) -> list[tuple[list[int], bool]]:
+        """The overlapped groups as ``PAWLEY_OVERLAP_UNRESOLVED`` reports them:
+        ``(columns, own)``, a phase's own groups first.
+
+        A phase's own group that shares a column with a cross group is merged
+        into it, whole or in part, so no column is in two groups; ``own`` is
+        ``False`` for those and for every cross group.  One authority for the
+        diagnostic and for :attr:`group_sum_stderr`, which the solve fills in
+        this order.
+        """
+        cross = [set(cg) for cg in self.cross_groups]
+        own: list[list[int]] = []
+        for g in self.groups:
+            hit = [cg for cg in cross if cg & set(g)]
+            if not hit:
+                own.append(list(g))
+                continue
+            # one own group can bridge several cross groups: they become one
+            merged = set(g).union(*hit)
+            cross = [cg for cg in cross if not cg & set(g)] + [merged]
+        return [(g, True) for g in own] + [(sorted(cg), False) for cg in cross]
 
     def column_members(self, col: int) -> list[tuple[int, int]]:
         """(phase index, in-phase reflection index) of every reflection in a column."""

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .report.body_misfit import ReleasedArm
     from .schemas.fraction import FractionProfile
     from .schemas.interval import ParameterInterval
-    from .schemas.results import QuantitativePhaseAnalysis
+    from .schemas.results import QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
 from . import runs
@@ -3147,6 +3147,11 @@ class Refinement:
         #: starting intervals of their own, and so does every package fit
         #: built without one (``strategy.magnetic._fit``).
         self._auto_intervals = True
+        #: whether ``run_stage`` stops after the statistics and returns a
+        #: :class:`_ProfileRefit` in place of a result (WP-2354, C1a).  Only a
+        #: trial whose caller reads nothing else sets it, through
+        #: :meth:`_trial`; ``fit`` ignores it.
+        self._statistics_only = False
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3615,7 +3620,8 @@ class Refinement:
             ref.checkout(node_id)
         return ref
 
-    def _trial(self, *, record: bool = True) -> "Refinement":
+    def _trial(self, *, record: bool = True,
+               statistics_only: bool = False) -> "Refinement":
         """A private working tree for a fit the *package* runs, never the caller's.
 
         :meth:`branch` where there is a history to branch, and otherwise a
@@ -3629,7 +3635,9 @@ class Refinement:
 
         A trial computes no automatic profile interval (``_auto_intervals``,
         WP-2002): the package discards its result, and the interval's own
-        refits are trials.
+        refits are trials.  ``statistics_only=True`` is a profile's: its
+        ``run_stage`` returns a :class:`_ProfileRefit`, the statistics, stage
+        record and node alone (WP-2354, C1a).
         """
         if self.history is not None and record:
             ref = self.branch()
@@ -3640,6 +3648,7 @@ class Refinement:
                                  history=False)
             self._carry_into(ref)
         ref._auto_intervals = False
+        ref._statistics_only = statistics_only
         return ref
 
     def _carry_into(self, ref: "Refinement") -> None:
@@ -5255,10 +5264,11 @@ class Refinement:
         (*considering* freeing is not a refinement move), and
         ``result_``/working state are untouched.
 
-        Surface roughness on its floor and a Stephens block at S ≡ 0 are
-        probed from their stage's seed (``seeded=True``, ``seed_value`` says
-        from where).  A width on its floor is probed where it is, from its
-        physical column (``strategy.suggest`` has the measurement).  The
+        Surface roughness on its floor, a Stephens block at S ≡ 0 and an FCJ
+        axial ratio on zero are probed from where their stage would start
+        (``seeded=True``, ``seed_value`` says from where).  A width on its
+        floor is probed where it is, from its physical column
+        (``strategy.suggest`` has the measurement).  The
         seeds live in a **second** build whose only
         contribution is those candidates' columns: the residual, the free
         block and every live column come from the unseeded current state.
@@ -5344,10 +5354,11 @@ class Refinement:
         blocks_now = blocks[0]
         fp = table.free_paths
 
-        # build 2 — two kinds of floor candidate only.  A Stephens block at
-        # S ≡ 0 (√'s unbounded slope) and Suortti roughness at b = 0 (the
-        # identity) are scored from the seeded state a stage would start such
-        # a solve at, so those columns (and only those) come from build 2.
+        # build 2 — three kinds of floor candidate only.  A Stephens block at
+        # S ≡ 0 (√'s unbounded slope), Suortti roughness at b = 0 (the
+        # identity) and an FCJ aperture on zero (a nearly zero column) are
+        # scored from the seeded state a stage would start such a solve at,
+        # so those columns (and only those) come from build 2.
         # A width on its floor stays in build 1.  Its column there is the
         # physical one (WP-1938), and probed from a 1e-3 seed it led the list
         # with gains no refit realised (``strategy.suggest`` has the numbers).
@@ -5360,6 +5371,13 @@ class Refinement:
         entries = {e.path: e for e in table.entries}
         for p in table.seed_stephens(strain, SUGGEST_SEED_STEPHENS):
             seeded[p] = entries[p].value
+        # an FCJ aperture on zero, from where a stage freeing it starts
+        # (WP-1955): S/L first, so H/L reads its partner's lifted value and
+        # the pair never sits on the S/L = H/L line
+        for p in apertures_to_lift(cand_paths):
+            start = axial_lift_start(
+                p, table.decode(table.x0())[axial_partner(p)])
+            seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
             for i, p in enumerate(fp):
@@ -7337,7 +7355,8 @@ class Refinement:
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
-            _apply_esds(table, self.result_, self.structure, self.instrument)
+            _apply_esds(table, self.result_.parameters, self.structure,
+                        self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -8064,21 +8083,40 @@ class Refinement:
             self._model = model
             self._fit_cut = _compile_cut(model)
 
-            self.result_ = _build_result(
-                model, table, outcome.theta, mode=mode, status=outcome.status,
-                stage_results=[stage_result], diagnostics=diagnostics,
-                structure=self.structure, stderr_internal=outcome.stderr_internal,
-                background_esd=outcome.background_esd,
-                esd_inflation=outcome.esd_inflation,
-                correlation=outcome.correlation,
-                discarded=outcome.discarded_subspace, backend=self._backend,
-                solver=self._solver,
-                mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
-                guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
-                declared_wavelengths=declared_wavelengths,
-                significance=hold.significance,
-                phase_support_sigma=phase_support_sigma, curves=curves)
-            self._attach_fit_range(data, ttl, model, table, outcome.theta)
+            if self._statistics_only:
+                # a profile refit reads the statistics alone (``_ProfileRefit``,
+                # WP-2354 C1a).  The rows are built only for their esds, which
+                # a whole run writes onto the models, so a node the next refit
+                # records holds what it held before
+                stats, _, _ = _answer_statistics(
+                    model, table, table.decode(outcome.theta), curves,
+                    outcome.max_shift_over_esd)
+                rows, _ = _refined_rows(
+                    table, outcome.theta, guard=guard, diagnostics=diagnostics,
+                    stderr_internal=outcome.stderr_internal,
+                    correlation=outcome.correlation,
+                    discarded=outcome.discarded_subspace,
+                    esd_inflation=outcome.esd_inflation, cell_runaway=None)
+                # no result describes these values, so none is kept
+                self.result_ = self._answer_covariance = self._answer = None
+            else:
+                self.result_ = _build_result(
+                    model, table, outcome.theta, mode=mode, status=outcome.status,
+                    stage_results=[stage_result], diagnostics=diagnostics,
+                    structure=self.structure,
+                    stderr_internal=outcome.stderr_internal,
+                    background_esd=outcome.background_esd,
+                    esd_inflation=outcome.esd_inflation,
+                    correlation=outcome.correlation,
+                    discarded=outcome.discarded_subspace, backend=self._backend,
+                    solver=self._solver,
+                    mu_r_source=self._mu_r_source, mu_r_skipped=self._mu_r_skipped,
+                    guard=guard, max_shift_over_esd=outcome.max_shift_over_esd,
+                    declared_wavelengths=declared_wavelengths,
+                    significance=hold.significance,
+                    phase_support_sigma=phase_support_sigma, curves=curves)
+                self._attach_fit_range(data, ttl, model, table, outcome.theta)
+                rows = self.result_.parameters
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -8086,7 +8124,12 @@ class Refinement:
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
                                    "shift_over_esd_tol": shift_over_esd_tol}
-            _apply_esds(table, self.result_, self.structure, self.instrument)
+            _apply_esds(table, rows, self.structure, self.instrument)
+            if self._statistics_only:
+                return _ProfileRefit(
+                    status=outcome.status, statistics=stats,
+                    stages=[stage_result],
+                    node_id=self._head_id if tree is not None else None)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -11039,7 +11082,7 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     return out
 
 
-def _apply_esds(table: ParameterTable, result: RefinementResult,
+def _apply_esds(table: ParameterTable, parameters: list[RefinedParameter],
                 structure: Structure, instrument: Instrument) -> None:
     """Carry the fitted esds into the models, so exporters can quote them.
 
@@ -11048,7 +11091,7 @@ def _apply_esds(table: ParameterTable, result: RefinementResult,
     instead of only the entries that have one.
     """
     table.apply_to_models(structure, instrument, stderr={
-        p.path: p.stderr for p in result.parameters if p.stderr is not None})
+        p.path: p.stderr for p in parameters if p.stderr is not None})
 
 
 #: Why the composition estimator declines on a source it has no table for.
@@ -11646,31 +11689,38 @@ def _uncorrected(stderr: float | None, esd_inflation: float | None) -> float | N
     return stderr / esd_inflation
 
 
-def _build_result(model: AnyCompiledModel, table: ParameterTable,
-                  theta: np.ndarray, *,
-                  mode: Mode, status: str, stage_results: list[StageResult],
-                  diagnostics: list[Diagnostic], structure: Structure,
-                  stderr_internal=None, correlation=None,
-                  discarded=None,
-                  esd_inflation: float | None = None,
-                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
-                  mu_r_source: str = "given",
-                  mu_r_skipped: str | None = None,
-                  guard=None,
-                  max_shift_over_esd: float | None = None,
-                  declared_wavelengths: list[float] | None = None,
-                  cell_runaway: Sequence[Diagnostic] | None = None,
-                  significance: np.ndarray | None = None,
-                  phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
-                  held_scales: set[int] | None = None,
-                  with_geometry: bool = True,
-                  curves: tuple[np.ndarray, np.ndarray] | None = None,
-                  background_esd: np.ndarray | None = None,
-                  ) -> RefinementResult:
-    values = table.decode(theta)
-    # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
-    # evaluated by the caller (``Refinement._final_compile``), never a second
-    # evaluation (WP-2354, C2)
+@dataclasses.dataclass(frozen=True)
+class _ProfileRefit:
+    """What :meth:`Refinement.run_stage` returns on a statistics-only trial.
+
+    A profile refit (``strategy.parameter_interval._walk``) reads the data's
+    χ², the stage's status and the node it recorded, and nothing else of the
+    result.  So a trial built with ``Refinement._trial(statistics_only=True)``
+    stops after the statistics: no bond geometry, ticks, QPA, answer
+    diagnostics or answer freeze, which were 29-31 % of the automatic
+    intervals' time (WP-2354, C1a).  Everything that decides the next refit is
+    written as a whole run writes it, so the profile is bit-identical wherever
+    the whole result would have built.  A probe at which ``_build_result``
+    raises was an error point that ended its side; here it is measured.
+    """
+
+    status: str
+    statistics: Statistics
+    stages: list[StageResult]
+    node_id: str | None
+
+
+def _answer_statistics(model: AnyCompiledModel, table: ParameterTable,
+                       values: dict, curves: tuple[np.ndarray, np.ndarray] | None,
+                       max_shift_over_esd: float | None,
+                       ) -> tuple[Statistics, np.ndarray, np.ndarray]:
+    """A result's statistics, and the ``(y_calc, y_bkg)`` they were read off.
+
+    ``_build_result``'s first step, and the whole of what a profile refit
+    reads (:class:`_ProfileRefit`, WP-2354 C1a).  ``curves`` is ``model``'s
+    own ``(y_calc, y_bkg)`` at ``values``, already evaluated by the caller
+    (``Refinement._final_compile``), never a second evaluation (WP-2354, C2).
+    """
     if curves is None:
         y_calc = model.evaluate(values)
         y_bkg = model.background(values)
@@ -11682,7 +11732,19 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # copied from the outcome, never derived here (WP-1076: run_least_squares
     # is the one writer); an evaluate-only caller leaves the honest None
     stats.max_shift_over_esd = max_shift_over_esd
+    return stats, y_calc, y_bkg
 
+
+def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
+                  diagnostics: list[Diagnostic], stderr_internal, correlation,
+                  discarded, esd_inflation: float | None,
+                  cell_runaway: Sequence[Diagnostic] | None,
+                  ) -> tuple[list[RefinedParameter], dict[str, float]]:
+    """``RefinementResult.parameters``, and the physical esds behind them.
+
+    ``_build_result``'s rows, and the rows a profile refit writes its esds
+    onto the models from (WP-2354 C1a), so the two cannot differ.
+    """
     # ``discarded``: a tie the data determine keeps its esd (WP-2230)
     stderr_phys = (table.stderr_physical(theta, stderr_internal, correlation,
                                          discarded=discarded)
@@ -11697,17 +11759,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # ``staged.tied_bound_findings``), so it reads True rather than None.
     on_bound = {p for f in guard.at_bounds for p in f.paths} if guard is not None else set()
     tested = set(table.free_paths) | on_bound if guard is not None else set()
-    # the FLOOR_HIT half of the same findings, read by the microstructure
-    # block (WP-1914) and the declared-peak diagnostics (WP-2141) below.
-    # With no guard (``replay``) the recorded
-    # FLOOR_HIT diagnostics are the test, as ``cell_runaway`` falls back to
-    # them below, so the table cannot contradict a warning the result carries.
-    # A tied width the LM step held on its own floor is named here directly
-    # (WP-1325), and ``floored_paths`` adds the ones tied to a floored source
-    floors = floored_paths(table, (
-        {p for f in guard.at_bounds if f.code == "FLOOR_HIT" for p in f.paths}
-        if guard is not None else
-        {p for d in diagnostics if d.code == "FLOOR_HIT" for p in d.where}))
     # A CELL_RUNAWAY finding's own message says the named cell's value is
     # "not a measurement", so its esd is withheld while the row stays (it is
     # still a free column; WP-1301's hold is what drops a row).  Keyed on the
@@ -11744,6 +11795,50 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                 # a single fit declares no parametric equation (WP-1325)
                 equations=[],
             ))
+    return params, stderr_phys
+
+
+def _build_result(model: AnyCompiledModel, table: ParameterTable,
+                  theta: np.ndarray, *,
+                  mode: Mode, status: str, stage_results: list[StageResult],
+                  diagnostics: list[Diagnostic], structure: Structure,
+                  stderr_internal=None, correlation=None,
+                  discarded=None,
+                  esd_inflation: float | None = None,
+                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
+                  mu_r_source: str = "given",
+                  mu_r_skipped: str | None = None,
+                  guard=None,
+                  max_shift_over_esd: float | None = None,
+                  declared_wavelengths: list[float] | None = None,
+                  cell_runaway: Sequence[Diagnostic] | None = None,
+                  significance: np.ndarray | None = None,
+                  phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                  held_scales: set[int] | None = None,
+                  with_geometry: bool = True,
+                  curves: tuple[np.ndarray, np.ndarray] | None = None,
+                  background_esd: np.ndarray | None = None,
+                  ) -> RefinementResult:
+    values = table.decode(theta)
+    stats, y_calc, y_bkg = _answer_statistics(model, table, values, curves,
+                                              max_shift_over_esd)
+    params, stderr_phys = _refined_rows(
+        table, theta, guard=guard, diagnostics=diagnostics,
+        stderr_internal=stderr_internal, correlation=correlation,
+        discarded=discarded, esd_inflation=esd_inflation,
+        cell_runaway=cell_runaway)
+    # the FLOOR_HIT half of the bound findings ``at_bound`` projects (in
+    # ``_refined_rows``), read by the microstructure block (WP-1914) and the
+    # declared-peak diagnostics (WP-2141) below.  With no guard (``replay``)
+    # the recorded FLOOR_HIT diagnostics are the test, as ``cell_runaway``
+    # falls back to them there, so the table cannot contradict a warning the
+    # result carries.  A tied width the LM step held on its own floor is named
+    # here directly (WP-1325), and ``floored_paths`` adds the ones tied to a
+    # floored source
+    floors = floored_paths(table, (
+        {p for f in guard.at_bounds if f.code == "FLOOR_HIT" for p in f.paths}
+        if guard is not None else
+        {p for d in diagnostics if d.code == "FLOOR_HIT" for p in d.where}))
 
     # every row, and its labels and support, from the one builder the joint
     # fit's patterns call too (`_tick_rows`)
@@ -12305,24 +12400,20 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     a column with a cross group is merged into it, whole or in part, so no
     reflection is reported twice with two different sums.  A cross group's
     sum mixes two phases, so its suggestion says it is a datum for neither.
+
+    The message quotes the sum with its esd through the members' covariance
+    (``PawleyBlock.group_sum_stderr``, #1852): the members are
+    anticorrelated, so their esds added in quadrature overstate it.  A sum
+    the data do not determine has no esd, and its suggestion names no datum.
     """
     pb = model.pawley
     if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
-    cross = [set(cg) for cg in pb.cross_groups]
-    own: list[list[int]] = []
-    for g in pb.groups:
-        hit = [cg for cg in cross if cg & set(g)]
-        if not hit:
-            own.append(g)
-            continue
-        # one own group can bridge several cross groups: they become one
-        merged = set(g).union(*hit)
-        cross = [cg for cg in cross if not cg & set(g)] + [merged]
-    n_own = len(own)
-    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
+    groups = pb.overlap_groups()
+    sums = pb.group_sum_stderr or [None] * len(groups)
+    for (g, own), sum_esd in zip(groups, sums, strict=True):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -12336,17 +12427,31 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
         worst = (f"the relative esd of an individual value reaches "
                  f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
                  else "an individual value has no esd.")
+        if sum_esd is None:
+            found = (f"The data do not determine their summed intensity "
+                     f"({total:.4g}) either, and {worst}")
+            action = "Use neither the individual values nor their sum as a datum."
+        else:
+            found = (f"Their summed intensity, {_value_pm_esd(total, sum_esd)}, "
+                     f"is determined, and {worst}")
+            action = ("Use the group's summed intensity as the datum."
+                      if own else
+                      "Quote the group's summed intensity with both phases "
+                      "named: it is a datum for neither phase alone.")
         out.append(Diagnostic(
             level="info", code="PAWLEY_OVERLAP_UNRESOLVED", where=labels,
-            message=(f"{n_refl} reflections overlap too strongly to split. "
-                     f"Their summed intensity ({total:.4g}) is determined, and "
-                     f"{worst}"),
-            suggestion=("Use the group's summed intensity as the datum."
-                        if gi_ < n_own else
-                        "Quote the group's summed intensity with both phases "
-                        "named: it is a datum for neither phase alone."),
+            message=f"{n_refl} reflections overlap too strongly to split. {found}",
+            suggestion=action,
         ))
     return out
+
+
+def _value_pm_esd(value: float, esd: float) -> str:
+    """``value ± esd``, the esd to two significant figures and the value
+    rounded at the esd's last digit, so the printed value is never rounded
+    more coarsely than its own esd (a ``.4g`` value is, past 10⁴ esds)."""
+    places = max(0, 1 - math.floor(math.log10(esd)))
+    return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
