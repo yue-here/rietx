@@ -315,8 +315,9 @@ is held, and rebuilt per evaluation where the cell is free.
     outside the solver (compile, guards) costs about four fifths of the Jacobians.
   - *Gates* (darwin arm64, Python 3.12.10, `[dev]` venv, so the jax and torch rows skip;
     on 60f209a67 plus this branch's docs): the acceptance files, 311 passed, 251 skipped,
-    3 xfailed; the fast selection, FASTCOUNTS. The branch changes no package code or test,
-    so the full selection did not run. `tests.reader_output` exits READEROUT.
+    3 xfailed; the fast selection, 17 932 passed, 548 skipped, 31 xfailed. The branch
+    changes no package code or test, so the full selection did not run.
+    `tests.reader_output` exits 0, unchanged. CI's lint steps, Vale included, pass.
   - *Review:* `/code-review high --fix` found no bug in the driver and five text faults.
     Four are fixed: the v1.14 record said seven of the eight steps moved numbers, where
     four were bit-identical; a stage width was written 119 for 117; the driver's docstring
@@ -341,6 +342,11 @@ is held, and rebuilt per evaluation where the cell is free.
     Goal does not name.
     (4) The acceptance driver is committed beside `drive_bigcell.py` in `2314-probe/`,
     the precedent this WP set, so the table can be re-run.
+    A `decision-check` agent, given the evidence and the options without these picks,
+    chose the same four, (2) as a lean and the rest as clear calls. It read this entry's
+    page but says it formed its picks from the Goal, Tasks and earlier entries. It found
+    one stale premise: the 2026-12-09 entry said the target needed WP-1945's cell columns
+    first, and the middle arm clears it without them (19.8-21.0×).
   - *Next:* none in this WP. WP-2317's `### Inherited` has the closing figures for the
     large-cell track.
 
