@@ -110,6 +110,24 @@ On the 11-BM LaB<sub>6</sub> + cBN pattern, fitted from 5.1° to 25° 2θ with `
 The answer depends on the start, so check the lattice parameters and the background before you read a kept pass.
 Measured on macOS arm64 with the `[dev]` install, 2026-10-20; the compiled and numpy kernels gave the same figures.
 
+A background that starts too low can stall the alternation as well.
+The first extraction hands the reflections the counts the background lacks.
+Broad Lorentzian tails can hold those counts, so the background rises a little each pass and can stop short.
+The fit then comes back with `RefinementResult.usable` True.
+On a synthetic LaB<sub>6</sub> pattern with such tails, Cu Kα and a held blank, Le Bail with eight passes and Pawley gave these fits:
+
+| Start | Le Bail Rwp | Pawley Rwp |
+|---|---|---|
+| Gaussian, W = (0.6H)² | the reference | the reference |
+| half Gaussian, half Lorentzian: W = (0.6H)², X = 0.6H | 34 × | 0.99 × |
+| the reference widths, held | 7.2 × | 1.00 × |
+
+H is the median FWHM of the strongest picked peaks, and each mode is compared with its own Gaussian start.
+A measured lab pattern of NIST SRM 660c stalled from the same two starts, at 6 and 9 times.
+Pawley refines the intensities and the background in one solve, so it has no alternation to stall.
+For a structure-free fit of lab data with Lorentzian peaks, use `mode="pawley"`.
+Measured on macOS arm64 with the `[dev]` install, 2026-12-13; `tests/test_lebail_false_minimum.py` holds the synthetic figures.
+
 Calibrating an instrument on a standard whose structure is known is one staged Rietveld fit, because the structure fixes the intensities and there is nothing to alternate.
 
 ## Plans
@@ -458,6 +476,9 @@ Both lists are empty on every fit whose phases are all visible.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
+Where no stage refines the scale, as in a plan of your own that frees none or with the scale held by `Refinement.hold`, the stored value is the one you gave, not a measurement.
+The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
+`PHASE_UNCONSTRAINED` says when its reading took that scale.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:
 

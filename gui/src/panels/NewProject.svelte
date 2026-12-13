@@ -39,10 +39,12 @@
     freeCellFields,
     instrumentSummary,
     modeFor,
-    patternSummary,
+    patternFacts,
     presetHelp,
     projectPath,
     scanCount,
+    scanRequired,
+    scanText,
     seedPreset,
     sourceTag,
     sparkline,
@@ -113,12 +115,26 @@
   }
 
   function takePattern(preview: any, fresh: boolean) {
-    wiz = absorbPattern(wiz, preview, fresh);
+    // the first read after a scan is chosen is the file's first read, so its
+    // header may seed the instrument as a fresh file's does
+    const firstRead = fresh || scanRequired(wiz.pattern);
+    wiz = absorbPattern(wiz, preview, firstRead);
     if (fresh) {
+      if (scanRequired(preview)) {
+        // several scans and none named: the reader read nothing, and the
+        // listing it refused with is the picker's (WP-2006)
+        scanChoices = preview.scans;
+        say(`list_scans("${preview.filename}")  # ${preview.scans.length} scans; `
+          + "choose one to read");
+        return;
+      }
       scanChoices = [];
       if (scanCount(preview) > 1) loadScans();
-      say(`read_pattern("${preview.filename}")  # ${preview.format.name}, `
-        + `${preview.n_points} points`);
+    }
+    if (firstRead) {
+      const scan = preview.reader_options?.scan;
+      say(`read_pattern("${preview.filename}"${scan === undefined ? "" : `, scan=${scan}`})`
+        + `  # ${preview.format.name}, ${preview.n_points} points`);
     }
   }
 
@@ -141,6 +157,11 @@
       error = "";
     } catch (err) {
       error = (err as Error).message;
+      // a scan that did not read is not the scan read: the picker goes back
+      // to the one the pattern holds, or to none chosen
+      if (name === "scan") {
+        wiz.readerOptions = { ...(wiz.pattern?.reader_options ?? {}) };
+      }
     }
   }
 
@@ -266,18 +287,27 @@
               <span>{staging === "pattern" ? "Reading…" : "Replace…"}</span>
             </label>
           </div>
-          <p class="muted summary">{patternSummary(wiz.pattern)}</p>
-          <svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"
-            role="img" aria-label="the pattern, intensity on a square-root axis">
-            <path d={sparkline(wiz.pattern.curve)} />
-          </svg>
+          {#if !scanRequired(wiz.pattern)}
+            <dl class="facts">
+              {#each patternFacts(wiz.pattern) as fact (fact.label)}
+                <dt>{fact.label}</dt><dd>{fact.value}</dd>
+              {/each}
+            </dl>
+            <svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"
+              role="img" aria-label="the pattern, intensity on a square-root axis">
+              <path d={sparkline(wiz.pattern.curve)} />
+            </svg>
+          {/if}
           {#if scanCount(wiz.pattern) > 1}
             <label class="inline">
               <span class="muted">Scan</span>
-              <select class="mono" value={wiz.readerOptions.scan ?? "0"}
+              <select value={wiz.readerOptions.scan ?? ""}
                 onchange={(e) => rereadPattern("scan", (e.currentTarget as HTMLSelectElement).value)}>
+                {#if scanRequired(wiz.pattern)}
+                  <option value="" disabled>Choose a scan…</option>
+                {/if}
                 {#each Array.from({ length: scanCount(wiz.pattern) }, (_, i) => i) as i (i)}
-                  <option value={String(i)}>{scanChoices[i]?.label ?? `scan ${i}`}</option>
+                  <option value={String(i)}>{scanText(scanChoices[i], i)}</option>
                 {/each}
               </select>
               <span class="muted">of {scanCount(wiz.pattern)} in this file</span>
@@ -286,9 +316,9 @@
           <details>
             <summary class="muted">How the file was read</summary>
             <p class="muted">
-              Read by
+              Read as {wiz.pattern.format.title} by the
               <Help text="{wiz.pattern.format.sniff} σ: {wiz.pattern.format.sigma}"
-                title="How this file was read">{wiz.pattern.format.name}</Help>
+                title="How this file was read">{wiz.pattern.format.name}</Help> reader
             </p>
             {#each readerOptions.filter((o: any) => o.name !== "scan"
                 && wiz.pattern.format.options.includes(o.name)) as opt (opt.name)}
@@ -373,10 +403,7 @@
         {/if}
 
         {#if !wiz.phases.length && !wiz.cellDraft}
-          <p class="muted">
-            None yet. A project can start from the pattern alone; the Peaks tab
-            indexes it and adopts a cell.
-          </p>
+          <p class="muted">Optional</p>
         {/if}
 
         <input type="file" accept=".cif" class="hiddenfile" bind:this={cifInput}
@@ -432,11 +459,11 @@
               <label class="fld">
                 <span class="muted" class:cap={/^[a-z]{2}/.test(f.label)}><Help for={presetHelp(f)}>{f.label}</Help>{f.unit ? ` (${f.unit})` : ""}</span>
                 {#if f.kind === "anode"}
-                  <select class="mono" value={wiz.values[f.name] ?? f.initial ?? ""}
+                  <select value={wiz.values[f.name] ?? f.initial ?? ""}
                     onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}>
                     {#each anodes as anode (anode.name)}
                       <option value={anode.name}>
-                        {anode.name} · {anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å
+                        {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
                       </option>
                     {/each}
                   </select>
@@ -535,9 +562,12 @@
     letter-spacing: normal;
   }
 
-  /* each row: a 6.5em label column, then the row's body (round 9) */
+  /* each row: a 6.5em label column, then the row's body (round 9). Every
+     line here aligns on its text baseline: centring put a label beside a
+     button, an input and plain text at three different heights. */
   .nrow {
     display: grid;
+    align-items: baseline;
     grid-template-columns: 6.5em minmax(0, 1fr);
     gap: 12px;
     padding: 12px 0;
@@ -570,7 +600,7 @@
 
   .line {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
     flex-wrap: wrap;
   }
@@ -597,8 +627,28 @@
 
   .inline {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
+  }
+
+  .inline select {
+    min-width: 0;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: max-content 1fr max-content 1fr;
+    gap: 4px 16px;
+    margin: 0;
+  }
+
+  .facts dt {
+    color: var(--muted);
+  }
+
+  .facts dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   details > summary {
@@ -694,7 +744,7 @@
   .fld {
     display: grid;
     grid-template-columns: 6.5em minmax(0, 1fr);
-    align-items: center;
+    align-items: baseline;
     gap: 12px;
   }
 
@@ -714,7 +764,7 @@
 
   .pjn {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
     min-width: 0;
   }

@@ -1,6 +1,6 @@
 # WP-1420 — a held phase re-enters, or the chain says it cannot
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — docs landed (#1401); #1402 ruled 2026-11-21, B1 waits on WP-1419's metric symmetry point
+Milestone: unscheduled · Status: 🔄 2026-12-07 — docs merged (#1401); #1402 ruled 2026-11-21, B1 waits on WP-1419's metric symmetry point
 Track: A long run is not one fit
 Depends on: — (1301 shipped, the hold this is about; 1333 soft, the same
 chain's other silent shape; 1342 soft, the freeze's blind tie; 1419 soft,
@@ -402,6 +402,18 @@ series golden is bit-identical.
   a bet), WP-1043 (never a confident singleton), WP-1333, WP-1342, WP-1419.
 
 ## Handover log
+
+- **2026-12-07** — PR #1401 merged (a ghostshift runner, close-only PR #2065). The
+  docs half of this WP is now on `main`. The series guide and the skill row say that a
+  subgroup started at its parent's cell is a bet on a sign, with the counts of the
+  2026-11-29 entry, and `tests/test_identity_point_seed.py` pins the two-start test. No
+  fitted number moved. The WP stays open: tasks 2 to 5 wait on B1, and B1 waits on
+  WP-1419's metric symmetry point, as the 2026-11-24 ruling record says.
+  *Done.* Merged on 2026-12-07 as `2b0ad3dc1`, after three review rounds. The last
+  commit, `be62cc239` (2026-11-29), is the entry below. Status line dated. *Forward:*
+  WP-1453's test copies five helpers from `tests/test_identity_point_seed.py` because
+  #1401 was open. That note went to WP-1453's `### Inherited`.
+  *Next.* B1, once WP-1419 lands the metric symmetry point.
 
 - **2026-11-29** — **The chain counts moved again with main; the two-start
   recipe and the #1402 answer stand.** The maintainer's review of PR #1401
