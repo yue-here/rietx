@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — C1a landed (a profile refit builds its statistics alone); C1b is Mike's to decide, on #1075; C3, C4 and the live view's Pawley count open (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-13 — claimed by @yue-here (ghostshift runner): the live view's Pawley count; C1b is Mike's to decide, on #1075; C3 and C4 open
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
