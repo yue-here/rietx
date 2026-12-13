@@ -5264,10 +5264,11 @@ class Refinement:
         (*considering* freeing is not a refinement move), and
         ``result_``/working state are untouched.
 
-        Surface roughness on its floor and a Stephens block at S ≡ 0 are
-        probed from their stage's seed (``seeded=True``, ``seed_value`` says
-        from where).  A width on its floor is probed where it is, from its
-        physical column (``strategy.suggest`` has the measurement).  The
+        Surface roughness on its floor, a Stephens block at S ≡ 0 and an FCJ
+        axial ratio on zero are probed from where their stage would start
+        (``seeded=True``, ``seed_value`` says from where).  A width on its
+        floor is probed where it is, from its physical column
+        (``strategy.suggest`` has the measurement).  The
         seeds live in a **second** build whose only
         contribution is those candidates' columns: the residual, the free
         block and every live column come from the unseeded current state.
@@ -5353,10 +5354,11 @@ class Refinement:
         blocks_now = blocks[0]
         fp = table.free_paths
 
-        # build 2 — two kinds of floor candidate only.  A Stephens block at
-        # S ≡ 0 (√'s unbounded slope) and Suortti roughness at b = 0 (the
-        # identity) are scored from the seeded state a stage would start such
-        # a solve at, so those columns (and only those) come from build 2.
+        # build 2 — three kinds of floor candidate only.  A Stephens block at
+        # S ≡ 0 (√'s unbounded slope), Suortti roughness at b = 0 (the
+        # identity) and an FCJ aperture on zero (a nearly zero column) are
+        # scored from the seeded state a stage would start such a solve at,
+        # so those columns (and only those) come from build 2.
         # A width on its floor stays in build 1.  Its column there is the
         # physical one (WP-1938), and probed from a 1e-3 seed it led the list
         # with gains no refit realised (``strategy.suggest`` has the numbers).
@@ -5369,6 +5371,13 @@ class Refinement:
         entries = {e.path: e for e in table.entries}
         for p in table.seed_stephens(strain, SUGGEST_SEED_STEPHENS):
             seeded[p] = entries[p].value
+        # an FCJ aperture on zero, from where a stage freeing it starts
+        # (WP-1955): S/L first, so H/L reads its partner's lifted value and
+        # the pair never sits on the S/L = H/L line
+        for p in apertures_to_lift(cand_paths):
+            start = axial_lift_start(
+                p, table.decode(table.x0())[axial_partner(p)])
+            seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
             for i, p in enumerate(fp):
@@ -12349,24 +12358,20 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     a column with a cross group is merged into it, whole or in part, so no
     reflection is reported twice with two different sums.  A cross group's
     sum mixes two phases, so its suggestion says it is a datum for neither.
+
+    The message quotes the sum with its esd through the members' covariance
+    (``PawleyBlock.group_sum_stderr``, #1852): the members are
+    anticorrelated, so their esds added in quadrature overstate it.  A sum
+    the data do not determine has no esd, and its suggestion names no datum.
     """
     pb = model.pawley
     if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
-    cross = [set(cg) for cg in pb.cross_groups]
-    own: list[list[int]] = []
-    for g in pb.groups:
-        hit = [cg for cg in cross if cg & set(g)]
-        if not hit:
-            own.append(g)
-            continue
-        # one own group can bridge several cross groups: they become one
-        merged = set(g).union(*hit)
-        cross = [cg for cg in cross if not cg & set(g)] + [merged]
-    n_own = len(own)
-    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
+    groups = pb.overlap_groups()
+    sums = pb.group_sum_stderr or [None] * len(groups)
+    for (g, own), sum_esd in zip(groups, sums, strict=True):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -12380,17 +12385,31 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
         worst = (f"the relative esd of an individual value reaches "
                  f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
                  else "an individual value has no esd.")
+        if sum_esd is None:
+            found = (f"The data do not determine their summed intensity "
+                     f"({total:.4g}) either, and {worst}")
+            action = "Use neither the individual values nor their sum as a datum."
+        else:
+            found = (f"Their summed intensity, {_value_pm_esd(total, sum_esd)}, "
+                     f"is determined, and {worst}")
+            action = ("Use the group's summed intensity as the datum."
+                      if own else
+                      "Quote the group's summed intensity with both phases "
+                      "named: it is a datum for neither phase alone.")
         out.append(Diagnostic(
             level="info", code="PAWLEY_OVERLAP_UNRESOLVED", where=labels,
-            message=(f"{n_refl} reflections overlap too strongly to split. "
-                     f"Their summed intensity ({total:.4g}) is determined, and "
-                     f"{worst}"),
-            suggestion=("Use the group's summed intensity as the datum."
-                        if gi_ < n_own else
-                        "Quote the group's summed intensity with both phases "
-                        "named: it is a datum for neither phase alone."),
+            message=f"{n_refl} reflections overlap too strongly to split. {found}",
+            suggestion=action,
         ))
     return out
+
+
+def _value_pm_esd(value: float, esd: float) -> str:
+    """``value ± esd``, the esd to two significant figures and the value
+    rounded at the esd's last digit, so the printed value is never rounded
+    more coarsely than its own esd (a ``.4g`` value is, past 10⁴ esds)."""
+    places = max(0, 1 - math.floor(math.log10(esd)))
+    return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
