@@ -9748,12 +9748,16 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", value=2),
     Row("MAGNETIC_WIDTH_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: each branch reads which skip the record holds. An unmeasured "
-                  "phase gets the range or the phase; a calibrated cell mass, or a model with "
-                  "every radius given (no wavelength, no attenuation table for the source, or no "
-                  "entry at this wavelength), gets 'quote the fractions uncorrected', since no "
-                  "act of the caller's supplies the coefficient; a phase still without a radius "
-                  "is named (_radius_advice). WP-2350, settled 2026-12-12 with no reason field")),
+        evidence=("arithmetic: reads the model, in _apply_microabsorption's check order. An "
+                  "unmeasured phase gets the range or the phase; a phase still without a radius "
+                  "is named (_radius_advice). A calibrated cell mass, or a model with every "
+                  "radius given, gets 'quote the fractions uncorrected', since no act of the "
+                  "caller's supplies the coefficient. With every radius given the skip is no "
+                  "wavelength, no attenuation table for the source, or a failed lookup: an "
+                  "element or nuclide absent from McMaster or Sears, an X-ray energy outside "
+                  "the tabulated band or in an interval holding an absorption edge, or a "
+                  "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
+                  "field")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "

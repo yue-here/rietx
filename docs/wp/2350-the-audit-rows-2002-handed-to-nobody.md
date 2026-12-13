@@ -269,6 +269,11 @@ tree 3549ee8e4).
   went to a fresh blind reader, who judged every after-line true and actionable and the change
   better than the old line. Lint, ruff format and Vale as CI runs them: clean, Vale 0 errors.
   Fast suite: see the PR body.
+  *Generality.* The `generality-review` judge held `MICROABSORPTION_SKIPPED.suggestion` at
+  tier 1. It asked for two changes to the row's evidence, both applied: the advice reads the
+  model in `_apply_microabsorption`'s check order, not a recorded reason; and the failed
+  lookup's causes are listed (an element or nuclide missing from the table, an X-ray energy
+  outside the band or across an absorption edge, a resonant neutron absorber).
   *Settled by Claude, checked blind* (`decision-check`, calls A-C). (A) The floor's number,
   1e-6, over 1e-7 or 1e-10: the checker agreed; moot while the floors are held. (B) What to do
   with the gap in "reported, not floored": the checker's pick was to ship the floor and file
