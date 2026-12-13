@@ -115,7 +115,8 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
       `lebail_false_minimum_pawley_*.png`.*
 - [x] Run the reporter's harness locally: `pytest -m "today or falseminimum" -rxX` shows
       A1 and A2 as XPASS and `today` still passing; record the numbers. *Superseded by
-      ruling D: A1 and A2 stay XFAIL. 2026-12-13: 7 passed, 2 xfailed, as filed.*
+      ruling D: A1 and A2 stay XFAIL. 2026-12-13, macOS arm64, this tree's `[dev]`
+      venv: 7 passed, 2 xfailed, as filed.*
 - [x] Skill: the diagnostic's row in `references/diagnostics.md` if one is added, or
       "none" and why. *None: no diagnostic is added, and `LEBAIL_ALTERNATION_STOPPED`'s
       row already says to fit Pawley.*
@@ -123,7 +124,7 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_lebail_alternation.py tests/test_lebail_background_hump.py -q
+.venv/bin/python -m pytest tests/test_lebail_alternation.py tests/test_lebail_background_hump.py tests/test_lebail_false_minimum.py -q
 .venv/bin/python -m ruff check src tests examples
 ```
 

@@ -114,7 +114,7 @@ A background that starts too low can stall the alternation as well.
 The first extraction hands the reflections the counts the background lacks.
 Broad Lorentzian tails can hold those counts, so the background rises a little each pass and can stop short.
 The fit then comes back with `RefinementResult.usable` True.
-On a synthetic LaB<sub>6</sub> pattern with such tails, Cu Kα and a held blank, eight passes gave these fits:
+On a synthetic LaB<sub>6</sub> pattern with such tails, Cu Kα and a held blank, Le Bail with eight passes and Pawley gave these fits:
 
 | Start | Le Bail Rwp | Pawley Rwp |
 |---|---|---|

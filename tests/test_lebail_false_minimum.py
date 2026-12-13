@@ -39,11 +39,12 @@ pattern the held fit does not arrive at all: at 100 passes it stops at a fixed
 point a few times the reference.
 
 The maintainer ruled on 2026-12-11 that Le Bail keeps the established
-programs' alternation and the documentation steers to Pawley.  So the stall is
-recorded by the two mechanism tests and the table above, and the two Pawley
-tests hold the claim the steer rests on.  The mechanism tests' bars (0.95 on a
-measured 0.913, 1.05 on a measured 1.00) sit on fits of fixed Poisson draws, so
-only the solver's stopping point can move them.
+programs' alternation and the documentation steers to Pawley.  The steer rests
+on two claims, the stall and Pawley's escape from it, and each has a test.
+The stall's bars (10 and 3 times) sit well under the measured 34 and 7.2.  The
+mechanism tests' bars (0.95 on a measured 0.913, 1.05 on a measured 1.00) sit
+on fits of fixed Poisson draws, so only the solver's stopping point can move
+them.
 """
 
 from __future__ import annotations
@@ -170,14 +171,25 @@ def lorentzian():
     return _pattern(LORENTZIAN)
 
 
+def _gaussian_start(h: float) -> dict:
+    return {"u": 0.0, "v": 0.0, "w": max((0.6 * h) ** 2, 0.02), "x": 0.0, "y": 0.0}
+
+
+@pytest.fixture(scope="module")
+def lebail_reference(lorentzian):
+    """The minimum a Gaussian start reaches under Le Bail, U V W Y free."""
+    y, blank, _ = lorentzian
+    h = _half_max_width(y)
+    return h, _fit(y, blank, _gaussian_start(h), name="lebail_reference")
+
+
 @pytest.fixture(scope="module")
 def pawley_reference(lorentzian):
     """The minimum a Gaussian start reaches under Pawley: W = max((0.6H)², 0.02),
     U V W Y free."""
     y, blank, _ = lorentzian
     h = _half_max_width(y)
-    start = {"u": 0.0, "v": 0.0, "w": max((0.6 * h) ** 2, 0.02), "x": 0.0, "y": 0.0}
-    return h, _fit(y, blank, start, mode="pawley", name="pawley_reference")
+    return h, _fit(y, blank, _gaussian_start(h), mode="pawley", name="pawley_reference")
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
@@ -209,6 +221,21 @@ def test_the_stall_needs_the_lorentzian_tails():
     base, widths = _fit(y, blank, start)
     held, _ = _fit(y, blank, widths, held=True)
     assert held.statistics.rwp <= 1.05 * base.statistics.rwp
+
+
+@pytest.mark.xdist_group("lebail-false-minimum")
+def test_lebail_from_the_documented_starts_stalls_and_stays_usable(
+        lorentzian, lebail_reference):
+    """The table's Le Bail column, the stall the steer to Pawley rests on
+    (measured 34 and 7.2 times).  A Le Bail change that reaches the minimum
+    fails this test, and the manual's § Le Bail passes changes with it."""
+    y, blank, _ = lorentzian
+    h, base = lebail_reference
+    start = {"u": 0.0, "v": 0.0, "w": (0.6 * h) ** 2, "x": 0.6 * h, "y": 0.0}
+    skill, _ = _fit(y, blank, start, free="uvwxy", name="lebail_skill_start")
+    held, _ = _fit(y, blank, base[1], held=True, name="lebail_held")
+    assert skill.statistics.rwp > 10.0 * base[0].statistics.rwp and skill.usable
+    assert held.statistics.rwp > 3.0 * base[0].statistics.rwp and held.usable
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
