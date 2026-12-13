@@ -262,6 +262,15 @@ manual partition is green with the new chapter.
 The shipping PR carries `Closes #133` — and `Closes #141` if that issue is
 still open, since its surviving residual lands here.
 
+## Rulings
+
+**2026-12-13, Yue, on PR #1786** (Mike's follow-ups to #1395, its item 1). That PR makes
+`SeriesResult` refuse two patterns under one name, whether the result is built or loaded. A
+saved series whose two patterns share one name therefore fails to load, where before it
+loaded. The standing ruling of 2026-11-03 says old files must always open
+(`docs/rulings.md`). Ruled by Yue, 2026-12-13: "accept the refusal; nobody keeps such a
+file." Whether it is a precedent for other stored files was not said.
+
 ## References
 
 - Issues #133 and #141 — the motion, the measurements, and the vocabulary
