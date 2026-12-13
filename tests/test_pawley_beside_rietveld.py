@@ -122,7 +122,7 @@ def test_qpa_at_the_values_gives_the_pawley_phase_no_fraction_as_the_fit_does(mi
     # phase has none there either (review of PR #1477, round 5)
     assert [q.mole_fraction for q in qpa.phases][0] is None
     assert [q.mole_fraction for q in qpa.phases] == [q.mole_fraction for q in result.qpa.phases]
-    scaled =ref.qpa(_pattern(), scale_cov=np.array([[1e-12]]))
+    scaled = ref.qpa(_pattern(), scale_cov=np.array([[1e-12]]))
     assert [q.weight_fraction for q in scaled.phases] == [None, 1.0]
     with pytest.raises(ValueError, match=r"1 x 1"):
         ref.qpa(_pattern(), scale_cov=np.eye(2) * 1e-12)
