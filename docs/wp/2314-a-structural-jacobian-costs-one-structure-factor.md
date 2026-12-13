@@ -1,9 +1,8 @@
 # WP-2314 — a structural Jacobian costs one structure factor, not one per column
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed, the rigid-body columns last (PR #2131); the ≥ 10× target waits on WP-1945's cell columns, then one acceptance measurement and the close
+Milestone: unscheduled · Status: ✅ 2026-12-13 — one structural Jacobian on `bigcell-structural` costs 23-25× less than before angle 1 (15-16 ms against 376-378 ms), the fit 30 s → 4 s, every value within 0.011 esd (PR #2211)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
-Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); a 40-atom structural fit spends most of its time rebuilding one structure factor per column, and the user's Rietveld stages take ~25 min each
 
 ## Goal
 
@@ -179,23 +178,6 @@ is held, and rebuilt per evaluation where the cell is free.
    new kernel under `compiled.py`'s four rules. Decide on the measurement after
    1-6.
 
-### Inherited
-
-- **From WP-2317, 2026-11-27 (task 2 and the cross-code timing).** The bench
-  case is `bigcell-structural` in `examples/bench_refinement.py`: 10.90-11.30 s
-  over two blocks on one Mac, Rwp 0.08675, coordinates 10 and biso 16
-  evaluations. GSAS-II 5.8.4 on the same pattern and free set took
-  18.13-20.41 s in 20 cycles at Rwp 0.08753, so after the hoist rietx is
-  already 1.6-1.9× faster than GSAS-II here. WP-2317's Context has the
-  protocol. (Its pointer to a runaway guard on the case is consumed: the
-  guard is a count, the 2026-11-27 second-session entry.)
-- **From WP-2317, 2026-11-27 (4th session): the case is now a real
-  structure.** `bigcell-structural` carries Nb₁₈W₁₆O₉₃ (COD 2107344, Pbam,
-  43 sites, eight co-sited Nb/W pairs tied), freeing 66 coordinate and 35 Biso
-  columns over 886 reflections where probe 1 freed 120 and 40 over 913. The
-  figures in the entry above are probe 1's, so this WP's "before" is
-  re-measured on the new case. WP-2317's Context has the new range.
-
 ## Non-goals
 
 - The peak-chain (position, width) columns, and the bit-identical batched Biso
@@ -293,6 +275,80 @@ is held, and rebuilt per evaluation where the cell is free.
 - WP-1327's `moment_f2_grads`: the cached-per-evaluation shape this copies.
 
 ## Handover log
+
+- **2026-12-13** — The acceptance measurement, and the WP closes (a ghostshift runner, no
+  package code; PR #2211). On `bigcell-structural`, one Jacobian of the Biso stage, with
+  117 free columns, costs 15-16 ms on today's main. Main before angle 1 took 376-378 ms
+  for the same Jacobian, so it is now 23-25 times cheaper, against the 10× target. The
+  whole fit runs in 3.9-4.0 s where it took 30.2-30.4 s. Every refined value lands within
+  0.011 esd of where the old code put it. What is left of the fit's cost is no longer
+  mostly the Jacobian: the Jacobians are now about a third of the fit's wall time.
+  - *Measured* (darwin arm64, Python 3.12.10, `[dev]` venv, rietx-kernels 1.5.0, compiled
+    tier on in every arm; three `git archive` snapshots of `src`, interleaved three times
+    under the suite lock at load 2-4; driver `2314-probe/accept_bigcell.py`, which fits the
+    current tree's case with each arm's package code). The arms: main before angle 1
+    (94804b716), main just before WP-1945's batched cell columns (2f563411e), and today's
+    main (60f209a67). All three fit the same simulated pattern (data digest
+    `e56971ef54e4dfd3`). "One Jacobian" is the best of five evaluations at a stage's first
+    θ. Each repeat returned the same matrix bit for bit.
+
+    | `bigcell-structural` | before angle 1 | before WP-1945's PR #2202 | today's main |
+    |---|---|---|---|
+    | one Jacobian, coordinates stage (82 columns) | 254.7-256.5 ms | 16.3-17.4 ms | 13.9-14.7 ms |
+    | one Jacobian, Biso stage (117 columns) | 376.0-378.0 ms | 18.0-19.0 ms | 15.4-16.3 ms |
+    | one Jacobian, profile stage (16 columns) | 17.1-18.3 ms | 10.4-11.0 ms | 8.0-8.7 ms |
+    | Jacobians in the fit | 119 | 106 | 106 |
+    | time in Jacobians, whole fit | 26.7-27.0 s | 1.48-1.55 s | 1.27-1.33 s |
+    | fit wall, the repeats subtracted | 30.2-30.4 s | 4.03-4.18 s | 3.86-3.96 s |
+    | Rwp | 0.0351836321 | 0.0351836330 | 0.0351836330 |
+
+    The ratio for the Biso stage's Jacobian is 23.1-24.6× against today's main, and
+    19.8-21.0× before WP-1945's cell columns. The coordinates stage's is 17.3-18.5×. The
+    ratio covers everything that merged between the two snapshots, WP-1945's work included.
+    The middle arm puts WP-1945's share of the Biso-stage Jacobian at 9-19 %.
+    Across the 219 refined values with an esd, the largest move from the old code is
+    0.011 esd (`phases.0.atoms.4.y`) and the median 9e-4 esd. No esd moved by more than
+    0.13 % of itself. Each angle's moves were checked under R0 (a) when it landed; this is
+    their sum. The bench's own command on today's tree, best of three:
+    3.71-3.79 s, Rwp 0.03518, 117 free. One profiled run of today's main gives shares, not
+    timings: the Jacobians are about two thirds of `lm.minimize`, and the stage set-up
+    outside the solver (compile, guards) costs about four fifths of the Jacobians.
+  - *Gates* (darwin arm64, Python 3.12.10, `[dev]` venv, so the jax and torch rows skip;
+    on 60f209a67 plus this branch's docs): the acceptance files, 311 passed, 251 skipped,
+    3 xfailed; the fast selection, 17 932 passed, 548 skipped, 31 xfailed. The branch
+    changes no package code or test, so the full selection did not run.
+    `tests.reader_output` exits 0, unchanged. CI's lint steps, Vale included, pass.
+  - *Review:* `/code-review high --fix` found no bug in the driver and five text faults.
+    Four are fixed: the v1.14 record said seven of the eight steps moved numbers, where
+    four were bit-identical; a stage width was written 119 for 117; the driver's docstring
+    promised a reading for every stage, where a stage repeating an earlier width gets
+    none; and one profiled run's seconds were quoted as figures, now given as shares. The
+    fifth was this entry's unfilled gate slots.
+  - *Generality:* no heuristic, threshold or default added, so no judge.
+  - *Not generalised:* the fit's remaining cost outside the Jacobians (stage compile,
+    guards, the post-answer work) belongs to WP-2317's track and WP-2354; nothing here
+    measures it beyond the profile line above.
+  - *Settled by Claude* (each one a reviewer could take the other way):
+    (1) "Main's" in the acceptance is main before angle 1 (94804b716). Grounds: the first
+    task's note ("angle 1 as the 'before'") and the 2026-12-09 entry's *Next*. The
+    alternative, today's main, already holds this WP and measures nothing. The ratio
+    includes WP-1945's work, so the middle arm is reported beside it.
+    (2) "One Jacobian evaluation" is read on the Biso stage, the fit's widest, at a fixed
+    θ, best of five. The alternative, the fit's mean per Jacobian, mixes stages of 7 to
+    117 columns, and the two codes run different numbers of Jacobians (119 against 106).
+    Both are in the table, and the coordinates stage's 17-18× also clears the target.
+    (3) The WP closes ✅. Every task is ticked and the target is met by more than twice.
+    The alternative was to keep it open for the cost outside the Jacobians, which its
+    Goal does not name.
+    (4) The acceptance driver is committed beside `drive_bigcell.py` in `2314-probe/`,
+    the precedent this WP set, so the table can be re-run.
+    A `decision-check` agent, given the evidence and the options without these picks,
+    chose the same four, (2) as a lean and the rest as clear calls. It read this entry's
+    page but says it formed its picks from the Goal, Tasks and earlier entries. It found
+    one stale premise: the 2026-12-09 entry said the target needed WP-1945's cell columns
+    first, and the middle arm clears it without them (19.8-21.0×).
+  - *Next:* none in this WP. WP-2317's `### Inherited` has the closing figures for the
+    large-cell track.
 
 - **2026-12-10** — the decision funnel's pass over `TORSION_STILL_TOL` (a ghostshift runner,
   no code). The judge had sent the row to Yue to read. Settled by Claude: the row needs no

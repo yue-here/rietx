@@ -3232,7 +3232,7 @@ class JointRefinement:
             s_h, corr_h, esd_h = per_stderr[h], per_corr[h], per_esds[h]
 
             # a Pawley block's intensities are this pattern's free
-            # parameters too, as the single fit counts them (``_pawley_n``)
+            # parameters too, mirroring the single fit's ``count_free_parameters``
             n_free_h = (mt.n_shared + len(mt.per_hist_paths[h])
                         + (0 if model.pawley is None else model.pawley.n))
             stats = compute_statistics(model.y_obs, y_calc, model.sigma,

@@ -285,6 +285,14 @@ measured.
 
 ### Inherited
 
+- **2026-12-13, from WP-2352 (closed): the skill now prefers Pawley to Le Bail without a
+  crowding condition.** SKILL.md §2's Pawley paragraph says "Prefer it to Le Bail", on
+  ruling D and Rule 5, and the manual's § Le Bail passes sends lab data with Lorentzian
+  peaks to Pawley. The generality judge noted that this sends an agent into this WP's
+  crowded regime too, and that Le Bail on these crowded cases is not measured. Running
+  this WP's crowded fixtures under `mode="lebail"` would say whether the skill line needs
+  a crowding condition.
+
 ## Decisions for the maintainer
 
 Each comes with its measurement, at the task that needs it.

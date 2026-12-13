@@ -658,7 +658,9 @@ def _start_with(edit) -> rx.Structure:
     (lambda ph: ph.restraints.append(
         rx.schemas.structure.BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01)),
      "phases.0.restraints"),
-], ids=["texture-declared", "extinction-declared", "restraint"])
+    # a declared Z is the QPA's formula unit: two starts, two mol % (WP-1340)
+    (lambda ph: setattr(ph, "formula_units", 2), "phases.0.formula_units"),
+], ids=["texture-declared", "extinction-declared", "restraint", "formula-units"])
 def test_per_pattern_starts_must_agree_beyond_their_parameters(edit, where):
     """One model with different values: a field that is not a parameter and
     shapes a shared column is the model's, and two starts that disagree there
@@ -1965,6 +1967,9 @@ def test_a_pawley_joint_fit_shares_a_parametric_cell():
     # every pattern solved its own block, esds and all
     blocks = [m.pawley for m in ref._models]
     assert all(b is not None and b.n > 0 and b.stderr is not None for b in blocks)
+    # and each overlapped group's summed intensity its esd (#1852)
+    assert all(b.group_sum_stderr is not None
+               and len(b.group_sum_stderr) == len(b.overlap_groups()) for b in blocks)
     assert ref.outcome_.n_aux == sum(b.n for b in blocks)
     assert result.statistics.n_free_parameters == (
         len(ref.mtable.free_paths) + ref.outcome_.n_aux)
