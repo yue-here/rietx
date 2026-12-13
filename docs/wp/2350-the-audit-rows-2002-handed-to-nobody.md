@@ -250,6 +250,47 @@ tree 3549ee8e4).
 
 ## Handover log
 
+- **2026-12-13** — the microabsorption warning's advice is now true for every reason the
+  correction can be skipped (PR #NNNN, a ghostshift runner). The width floors did not land. Built
+  at 1e-6 and tested before landing, the lower floor let a fit return a declared sharp peak
+  narrower than the scan can see, with an area but no esd and no warning. The old floor kept
+  that case flagged. So the floors stay where they are until a fit names a parameter the data
+  give no gradient at all. Whether to build that report is a question for the maintainer.
+  *Done.* `MICROABSORPTION_SKIPPED.suggestion` reads the model through `qpa._fallback_advice`,
+  with no new field. A phase without a radius is named by `_radius_advice`. With every radius
+  given (no wavelength, as on a time-of-flight bank; no attenuation table for the source; no
+  entry at this wavelength) it says to quote the fractions uncorrected, with that caveat.
+  Called without the model it says both. Row tiered 1 and off `UNAUDITED_BASELINE`; new test
+  `test_a_skip_no_radius_can_fix_says_to_quote_the_fractions_uncorrected` (three reasons). The
+  floor task was built (8329c13a8) and reverted (cc463deb3); task 1 carries a dated
+  superseded note.
+  *Measured.* § Measured: a width walked to the floor. `tests.reader_output`: unchanged
+  against the merge-base (the standard fit skips no correction). The changed suggestion text
+  went to a fresh blind reader, who judged every after-line true and actionable and the change
+  better than the old line. Lint, ruff format and Vale as CI runs them: clean, Vale 0 errors.
+  Fast suite: see the PR body.
+  *Settled by Claude, checked blind* (`decision-check`, calls A-C). (A) The floor's number,
+  1e-6, over 1e-7 or 1e-10: the checker agreed; moot while the floors are held. (B) What to do
+  with the gap in "reported, not floored": the checker's pick was to ship the floor and file
+  the gap, with a stated flip: "if that walk ends on an exactly-zero column with no warning,
+  then (iii) [a warning for any free parameter whose column is identically zero] lands with
+  the floor". The walk was then measured and does end there, unwarned, in 5 of 8 runs, so the
+  floor waits for that warning. (C) Without the model, the advice says both causes; the checker
+  agreed.
+  *Question for the maintainer* (trigger: a new warning reaches every user's fits; and it
+  may reach Mike's distortion-mode amplitudes, which sit on exactly-zero columns at the parent
+  structure, though a stage freeing such a block is refused there today, `params/vector.py`). Should a fit warn about any free parameter whose column is
+  identically zero? GSAS-II counts the singular directions it drops after a fit and names the
+  parameters most involved (`docs/practice.md`, its SVD row). An exactly-zero column is arithmetic, a tier-1 test with no tuned threshold. Until
+  one exists the floors stay at 0.005° and 0.1°, unaudited. Alternatives: a warning for
+  declared extra components only (smaller, but a second mechanism for one class), or keep the
+  chosen floors and tier them 3.
+  *Not done.* No time-of-flight wording was needed: the uncorrected-quote sentence is true on
+  a bank, so nothing goes to Mike from task 2.
+  *Next*: the maintainer's answer above; then either a dead-column warning (its own WP, since
+  it reaches every fit) and the floor task again, or the floors tiered as they stand. The three
+  suggestion cut-offs still wait on #1383.
+
 - **2026-12-12** — the two open design questions are settled, and both are now plain build
   tasks (PR #2203, a ghostshift runner recording the shift's decision funnel). An extra peak's
   and a hump's width floors drop to a tiny value that only keeps the width off zero, as other
