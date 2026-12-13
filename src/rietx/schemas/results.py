@@ -851,7 +851,9 @@ class PhaseTexture(Base):
 
 
 class RestraintRow(Base):
-    """One soft restraint's computed-vs-target deviation (WP-0406).
+    """One soft restraint's computed-vs-target deviation.
+
+    WP-0406.
 
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
     shows up as |deviation/σ| ≫ 1 (and, past a threshold, a ``RESTRAINT_TENSION``

@@ -704,9 +704,10 @@ _OCC_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.occ$")
 
 
 class LinearRestraint(Base):
-    """A soft restraint on a linear sum of parameters, which may span phases (WP-1942).
+    """A cross-phase sum restraint.
 
-    Contributes one residual row √weight·(Σₖ cₖ·pₖ − target)/sigma, kept in
+    A soft restraint on a linear sum of parameters, which may span phases
+    (WP-1942).  It contributes one residual row √weight·(Σₖ cₖ·pₖ − target)/sigma, kept in
     the covariance and out of Rwp, Durbin-Watson and Bérar-Lelann like every
     soft restraint (Waser, 1963, *Acta Cryst.* 16, 1091), and weighted by the
     stage's c_w.  It is :class:`ValueRestraint`'s row generalised from one
