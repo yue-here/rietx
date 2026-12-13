@@ -165,7 +165,9 @@ if TYPE_CHECKING:
 _RANK_TOL = 1e-8
 
 #: How close (in parent or child fractions) two positions must be to count as
-#: the same atom.
+#: the same atom; also the round-off bound (Å) on the part of a paired
+#: displacement field the child's own modes do not reach, above which the
+#: pairing broke the stated group and is refused.
 _POSITION_TOL = 1e-6
 
 #: The order-of-magnitude scale (Å) of the generic displacement used to read a
@@ -244,7 +246,14 @@ class ModeDecomposition:
     ``total`` is the norm of the displacement field over the child's primitive
     cell in the reference metric, after ``translation`` (the mean
     displacement, child fractions) was removed; ``residual`` is what the modes
-    do not reach, which is round-off for a child that has its stated symmetry.
+    do not reach, which is round-off for a child that has its stated symmetry
+    (a larger one is refused).  ``pairing_margin`` (Å) is how near the pairing
+    of the child's atoms with the parent's images came to another choice: over
+    the child's atoms, the smallest distance to the nearest other image of the
+    same element less the distance to the partner.  It is about 0 when an
+    atom sits midway between two images, so that nothing in the geometry chose
+    its partner, and negative when an atom was paired past a nearer image.  An
+    undistorted child gives its shortest same-element spacing.
     ``reference_strain`` is the Γ1 strain per parent axis between the child's
     parent-symmetric cell and the reference, ε_i = √(G_avg,ii/G_ref,ii) − 1
     in the parent's frame: exactly zero under ``reference="average"``, and
@@ -258,6 +267,7 @@ class ModeDecomposition:
     translation: tuple[float, float, float]
     displacements: np.ndarray  # (N, 3) child fractions, translation removed
     basis: ModeBasis
+    pairing_margin: float
     reference_strain: tuple[float, float, float]
 
 
@@ -893,17 +903,6 @@ def _distortion_basis(parent, child, transform, reference: str, *, metric=None
 # the decomposition of a given child
 # --------------------------------------------------------------------------
 
-def _child_atoms(child) -> tuple[np.ndarray, tuple[str, ...]]:
-    group = _group(child)
-    pos, species = [], []
-    for atom in child.atoms:
-        xyz = np.array([_value(atom.x), _value(atom.y), _value(atom.z)])
-        for image in site_orbit(group, xyz).images:
-            pos.append(_wrap(np.asarray(image, dtype=np.float64)))
-            species.append(element_symbol(atom.species))
-    return np.array(pos), tuple(species)
-
-
 def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
                     tolerance: float = 1.5) -> ModeDecomposition:
     """Decompose a child structure into ``A_τ`` per (k, irrep, direction), in Å.
@@ -914,7 +913,11 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     origin of Perez-Mato et al. 2010 p. 561), and the field is projected on
     :func:`distortion_basis`'s modes.  A_τ is the norm of each projection
     over the child's primitive cell (eqs. 5–7), so Σ A_τ² equals the field's
-    own squared norm and no A_τ depends on the basis inside its irrep.
+    own squared norm and no A_τ depends on the basis inside its irrep.  A
+    field the child's own modes do not reach is refused, as
+    :func:`displacive_statement` refuses it: the pairing broke the child's
+    stated group.  How near the pairing came to another choice is
+    :attr:`ModeDecomposition.pairing_margin`.
 
     The reference is the parent's stated cell by default, AMPLIMODES's
     (convention 2).  Its likeliest misuse is a parent typed at a round edge:
@@ -922,33 +925,9 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     child's, which ``reference_strain`` prints per parent axis (−0.21 for a
     5.0 Å parent of LaMnO₃, whose amplitudes all come out ×1.27).
     """
-    from scipy.optimize import linear_sum_assignment
-
     basis = distortion_basis(parent, child, transform, reference=reference)
-    positions, species = _child_atoms(child)
-    ref_pos, ref_species = basis.positions, basis.species
-    if len(positions) != len(ref_pos) or sorted(species) != sorted(ref_species):
-        raise ValueError(
-            f"CHILD_ATOMS_UNPAIRED: the child cell holds {len(positions)} atoms "
-            f"({_count(species)}) and the parent's image of it {len(ref_pos)} "
-            f"({_count(ref_species)}); a mode decomposition needs the same atoms, one to one")
-    chol = np.linalg.cholesky(basis.metric)
-    disp = np.zeros_like(ref_pos)
-    for element in sorted(set(ref_species)):
-        rows = [i for i, s in enumerate(ref_species) if s == element]
-        cols = [i for i, s in enumerate(species) if s == element]
-        delta = positions[cols][None, :, :] - ref_pos[rows][:, None, :]
-        delta -= np.rint(delta)
-        cost = np.linalg.norm(delta @ chol, axis=2)
-        r_idx, c_idx = linear_sum_assignment(cost)
-        worst = float(cost[r_idx, c_idx].max())
-        if worst > tolerance:
-            raise ValueError(
-                f"CHILD_ATOMS_UNPAIRED: a {element} atom of the child sits {worst:.3f} A from "
-                f"the nearest free parent image, beyond tolerance={tolerance} A; check the "
-                "transform and the origin shift")
-        for r, c in zip(r_idx, c_idx):
-            disp[rows[r]] = delta[r, c]
+    positions, species, *_ = _child_images(child)
+    disp, _, margin = _pair(positions, species, basis, tolerance)
 
     shift = disp.mean(axis=0)
     disp = disp - shift[None, :]
@@ -970,10 +949,12 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     total = math.sqrt(max(inner(disp, disp), 0.0))
     left = disp - reached
     residual = math.sqrt(max(inner(left, left), 0.0))
+    _refuse_unreached(residual)
     big, _ = _transform(transform)
     return ModeDecomposition(
         rows=tuple(rows_out), total=total, residual=residual,
         translation=tuple(float(v) for v in shift), displacements=disp, basis=basis,
+        pairing_margin=margin,
         reference_strain=_strain(_parent_metric(parent, child, big, "average"),
                                  _parent_metric(parent, child, big, reference)))
 
@@ -1179,13 +1160,17 @@ def _child_images(child):
     return np.array(pos), tuple(species), np.array(owner), rep
 
 
-def _pair(positions, species, basis: ModeBasis, tolerance: float) -> tuple[np.ndarray, np.ndarray]:
-    """Pair the child's atoms with the parent's images: (raw field, partner).
+def _pair(positions, species, basis: ModeBasis, tolerance: float
+          ) -> tuple[np.ndarray, np.ndarray, float]:
+    """Pair the child's atoms with the parent's images: (raw field, partner, margin).
 
     ``partner[i]`` is the reference atom child atom i is paired with and
     ``field[n]`` the minimal-image displacement of reference atom n, child
     fractions; same element, nearest in the reference metric, at most
-    ``tolerance`` Å apart.
+    ``tolerance`` Å apart.  ``margin`` is :attr:`ModeDecomposition.pairing_margin`:
+    the nearest other image is searched over every child cell that can hold one
+    within the 27-cell window's own nearest distance R (``_nearest_other``), so
+    a skewed child cell gives the geometry's margin.
     """
     from scipy.optimize import linear_sum_assignment
 
@@ -1198,6 +1183,7 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float) -> tuple[np.nd
     chol = np.linalg.cholesky(basis.metric)
     disp = np.zeros_like(ref_pos)
     partner = np.empty(len(positions), dtype=np.int64)
+    margin = math.inf
     for element in sorted(set(ref_species)):
         rows = [i for i, s in enumerate(ref_species) if s == element]
         cols = [i for i, s in enumerate(species) if s == element]
@@ -1214,7 +1200,46 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float) -> tuple[np.nd
         for r, c in zip(r_idx, c_idx):
             disp[rows[r]] = delta[r, c]
             partner[cols[c]] = rows[r]
-    return disp, partner
+        nearest_other = _nearest_other(delta, chol, r_idx, c_idx)[c_idx]
+        margin = min(margin, float((nearest_other - cost[r_idx, c_idx]).min()))
+    return disp, partner, margin
+
+
+def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
+    """Per child atom, the distance (Å) to its nearest reference image other than its partner's.
+
+    ``delta[r, c]`` is the minimal-image displacement (child fractions) of reference atom r
+    from child atom c, ``(r_idx, c_idx)`` the pairing.  The 27 cells round the minimal image
+    give a bound R, which is exact on a reduced cell only: on a skewed one the nearest image
+    can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i
+    (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs those cells, keeping a
+    running minimum so memory stays rows × columns.  R is the largest bound over the atoms,
+    which is safe for each of them.
+    """
+    inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
+    reach = (1,) * 3
+    nearest = np.full(delta.shape[1], math.inf)
+    seen: set[tuple[int, int, int]] = set()
+    for _ in range(2):
+        for n in itertools.product(*(range(-k, k + 1) for k in reach)):
+            if n in seen:
+                continue
+            seen.add(n)
+            d = np.linalg.norm((delta + np.array(n, dtype=np.float64)) @ chol, axis=2)
+            if n == (0, 0, 0):
+                d[r_idx, c_idx] = math.inf
+            nearest = np.minimum(nearest, d.min(axis=0))
+        radius = float(nearest.max())
+        reach = tuple(int(math.ceil(radius * x + 0.5)) for x in inv_len)
+    return nearest
+
+
+def _refuse_unreached(residual: float) -> None:
+    """Refuse a paired field the child's own modes do not reach (above round-off)."""
+    if residual > _POSITION_TOL:
+        raise ValueError(
+            "the child's displacement field is not reached by its own modes (residual "
+            f"{residual:.3g} A): its atoms do not have the symmetry its group states")
 
 
 def _whitener(basis: ModeBasis) -> np.ndarray:
@@ -1723,7 +1748,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
     # the child's own field, paired with the reference
     positions, species, owner, reps = _child_images(child)
-    raw, partner = _pair(positions, species, basis, tolerance)
+    raw, partner, _ = _pair(positions, species, basis, tolerance)
     shift = raw.mean(axis=0)
     disp = raw - shift[None, :]
 
@@ -1734,11 +1759,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     amps[np.abs(amps) < _RANK_TOL] = 0.0
     fields = np.array([v for *_, v in modes]) if modes else np.zeros((0, len(ref.species), 3))
     left = disp - np.tensordot(amps, fields, axes=1)
-    if math.sqrt(max(inner(left, left), 0.0)) > _POSITION_TOL:
-        raise ValueError(
-            "the child's displacement field is not reached by its own modes (residual "
-            f"{math.sqrt(inner(left, left)):.3g} A): its atoms do not have the symmetry "
-            "its group states")
+    _refuse_unreached(math.sqrt(max(inner(left, left), 0.0)))
 
     # row D made concrete: the declared group carries each mode onto itself
     rot_h, tran_h = _operations(_group(child))

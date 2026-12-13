@@ -232,7 +232,7 @@ def test_every_reader_format_appears_in_dispatch_order(caps):
     # every reader that can hold several measurements offers the same keyword,
     # which is what makes ``scan`` a vocabulary rather than one format's quirk
     assert {r.name for r in caps.reader_formats if "scan" in r.options} == {
-        "bruker_raw", "gsas2_gpx", "rasx", "brml", "zip_collection", "ras", "uxd",
+        "bruker_raw", "hdf5", "gsas2_gpx", "rasx", "brml", "zip_collection", "ras", "uxd",
         "xrdml"}
 
 
@@ -605,7 +605,8 @@ def test_the_documented_feature_keys_are_present(caps):
     expected = {
         "anisotropic_adp", "preferred_orientation", "spherical_harmonics_texture",
         "stephens_strain",
-        "primary_extinction", "restraints", "peak_equations", "satellites", "magnetic_moments",
+        "primary_extinction", "restraints", "peak_equations", "peak_equation_tables",
+        "satellites", "magnetic_moments",
         "magnetic_interchange", "surface_roughness",
         "capillary_absorption", "flat_plate_absorption", "anomalous_dispersion",
         "anomalous_dispersion_default_on", "extra_components",

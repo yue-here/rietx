@@ -1378,6 +1378,22 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
     return q >= 4.0 or d >= q
 
 
+def count_free_parameters(model, table) -> int:
+    """P for one pattern's fit: the table's free columns plus the Pawley
+    intensity block ``run_least_squares`` appends after them (WP-2354).
+
+    The one count every single-pattern reader of P takes: the stage's history
+    node, the result's statistics, the live view's snapshot, the GUI's
+    preview and background band, and the Durbin-Watson hold test.  The block
+    is not a table path, so a reader counting ``table.free_paths`` alone
+    reports a Pawley fit's GoF and χ² against a few parameters where the solve
+    had hundreds.  A joint fit lays
+    its blocks out per pattern (``least_squares._joint_aux_counts``).
+    """
+    pawley = getattr(model, "pawley", None)
+    return len(table.free_paths) + (0 if pawley is None else int(pawley.n))
+
+
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
                        n_free: int, y_background: np.ndarray | None = None) -> Statistics:
     """The agreement indices of one fit (McCusker, Von Dreele, Cox, Louër &
