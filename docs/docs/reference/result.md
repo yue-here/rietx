@@ -307,7 +307,7 @@ The deviations are always reported unscaled.
 "Is this restraint satisfied?" is a question about the geometry, and c<sub>w</sub> is a choice about how hard to insist on the answer.
 A row many σ from its target says the restraint and the data are pulling against each other, and one of them is wrong.
 No diagnostic restates the deviation: the row is the report.
-A joint fit reports the same object per pattern, on `PatternResult.restraints`.
+A joint fit reports the same object per pattern, on `PatternResult.restraints`, and its `RefinementResult.restraints` mirrors pattern 0's ([Soft restraints](joint.md#soft-restraints)).
 
 ## Absorption correction
 

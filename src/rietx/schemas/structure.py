@@ -1209,6 +1209,59 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
              | AntiBumpRestraint | PlanarityRestraint | TorsionRestraint)
 
 
+class MagneticParent(Base):
+    """The parent a magnetic phase is stated against: magCIF's
+    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
+    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+
+    Every field is **as stated** and a record of provenance: nothing here
+    builds a group, a cell or a reflection.  ``space_group`` is
+    ``_parent_space_group.name_H-M_alt``.  ``child_transform_Pp_abc`` is
+    ``_parent_space_group.child_transform_Pp_abc``, the (P,p) from the
+    parent's setting to this phase's cell, ``'2a,b,c;0,0,0'`` for a cell
+    doubled along a.  ``propagation_vectors`` is every parent k the file
+    states, in its order, each as three strings as written, in the parent's
+    reciprocal-lattice units: magCIF's ``_parent_propagation_vector`` loop.
+    No k is **reduced** modulo the lattice: an integer k in a centred parent,
+    (1, 0, 0) in an F-centred cell, is a zone-boundary vector and not Γ, so it
+    is kept as the file wrote it.  ``None`` is a file that states no k; an
+    empty tuple is refused, since it would say the same thing a second way.
+
+    A record of what the file states, not a multi-k model: several k are kept
+    so a read and a write keep every one (ruled by Mike, 2026-12-08, in place
+    of the singular field decided on 2026-11-01).  Which k belong to one star
+    or one irrep is the multi-k model's question, not this record's.
+    """
+
+    space_group: str | None = None
+    child_transform_Pp_abc: str | None = None
+    propagation_vectors: tuple[tuple[str, str, str], ...] | None = None
+
+    @field_validator("propagation_vectors")
+    @classmethod
+    def _none_not_empty(cls, value):
+        """Refuse ``()``: a file stating no k is ``None``."""
+        if value is not None and not value:
+            raise ValueError(
+                "parent.propagation_vectors is empty; a parent that states no "
+                "k is propagation_vectors=None")
+        return value
+
+    @field_validator("child_transform_Pp_abc")
+    @classmethod
+    def _a_transform(cls, value: str | None) -> str | None:
+        """Refuse a child transform that is not a (P,p) in magCIF's form."""
+        if value is None:
+            return value
+        from ..crystallography.magnetic.operators import parse_transform
+
+        try:
+            parse_transform(value)
+        except ValueError as exc:
+            raise ValueError(f"parent.child_transform_Pp_abc: {exc}") from exc
+        return value
+
+
 class MagneticSymmetry(Base):
     """A magnetic (Shubnikov) space group as the two magCIF loops that state it.
 
@@ -1230,12 +1283,13 @@ class MagneticSymmetry(Base):
     which fills all four fields.  What is stored is still the operator list.
 
     A commensurate k ≠ 0 structure is stated in its **magnetic supercell**
-    with the parent's k recorded in ``propagation_vector_parent``: that is what
-    magCIF itself does, and it is what lets one reflection list and one scale
-    serve the nuclear and the magnetic contribution.  It is a *record* of
-    provenance, never a propagation vector that generates reflections (that is
-    WP-1326's route, which a moment model refuses:
-    :func:`refuse_moment_model_with_k`).
+    with the parent it came from recorded in ``parent``
+    (:class:`MagneticParent`: the parent's space group, the child transform
+    and k): that is what magCIF itself does, and it is what lets one
+    reflection list and one scale serve the nuclear and the magnetic
+    contribution.  It is a *record* of provenance, never a propagation vector
+    that generates reflections (that is WP-1326's route, which a moment model
+    refuses: :func:`refuse_moment_model_with_k`).
     """
 
     operations: list[str]
@@ -1249,11 +1303,39 @@ class MagneticSymmetry(Base):
     #: as in ``'b,-a,c;0,0,0'``, or ``None`` where it is not known.  Metadata,
     #: never applied; the writer omits a value that is not in that form (#610).
     setting: str | None = None
-    #: k of the parent cell this supercell was built from, as three rational
-    #: strings — a record of provenance for the report, never used to generate
-    #: a reflection (the supercell's own reflections are the satellites).
-    #: Written by ``magnetic.supercell.magnetic_supercell``.
-    propagation_vector_parent: tuple[str, str, str] | None = None
+    #: The parent structure this phase is stated against, magCIF's
+    #: ``_parent_space_group`` and ``_parent_propagation_vector`` as one
+    #: record (WP-1918 I-b, decided 2026-11-01), or ``None`` where nothing
+    #: names one.  Provenance, never used to generate a reflection.  Written
+    #: by the magCIF reader and by ``magnetic.supercell.magnetic_supercell``.
+    parent: MagneticParent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_parent_k(cls, value):
+        """A document from before schema 0.63 opens: its
+        ``propagation_vector_parent`` is the one k of
+        ``parent.propagation_vectors``.
+
+        The field vanished with no alias (WP-1918 I-b): the maintainer's
+        standing ruling is that old files always open and old code need not.
+        An explicit ``parent.propagation_vectors`` wins, as in every renamed
+        field's migration.
+        """
+        if not isinstance(value, dict) or "propagation_vector_parent" not in value:
+            return value
+        out = dict(value)
+        k = out.pop("propagation_vector_parent")
+        if k is None:
+            return out
+        parent = out.get("parent")
+        if isinstance(parent, MagneticParent):
+            parent = parent.model_dump()
+        if parent is None:
+            out["parent"] = {"propagation_vectors": [k]}
+        elif isinstance(parent, dict) and parent.get("propagation_vectors") is None:
+            out["parent"] = {**parent, "propagation_vectors": [k]}
+        return out
 
     @model_validator(mode="before")
     @classmethod
