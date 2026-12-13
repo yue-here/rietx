@@ -653,11 +653,53 @@ class PhaseQuantity(Base):
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
     names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
     and whose Z·M·V no structure gives.
+
+    **Mole fractions** (WP-1340), on two bases that each say which in their
+    name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
+    the measured phases, so it needs no formula unit and is reported wherever
+    ``weight_fraction`` is, except on every row where a calibrated phase is
+    measured beside another phase (the last sentence below).  ``mole_fraction_formula_unit`` is per **formula
+    unit**, from Z·S·V, and is reported only when every measured phase's Z is
+    established: otherwise it is ``None`` on every row, since one phase on the
+    per-cell basis spoils the comparison for all of them, and
+    :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` says which phase.
+    ``z_source`` is where this row's ``z`` came from: ``"composition"`` (every
+    site full or empty and the occupancy-weighted counts reduce to integers),
+    ``"declared"`` (``Phase.formula_units``, the caller's claim, which
+    ``molar_mass`` then follows), or ``"unresolved"`` (a mixed or partly
+    occupied site, or counts that do not reduce: ``z`` is then 1, the whole
+    cell, or the GCD of counts that happen to be whole, and in neither case a
+    formula unit).  ``mole_fraction`` counts cells, so it is the mol % of
+    formula units only where every phase's cell holds the same number of them.  ``None`` on a result stored before the field and on a calibrated
+    phase (below).  Both
+    esds go through the correlated scale block as σ(W) does, and are ``None``
+    wherever σ(W) is, and also where the molar basis is absent (a massless
+    phase, or Σ S·V ≤ 0).  The number divides weight by the cell mass, so it
+    has W's scope: the modelled crystalline content.  Both are on the
+    uncorrected basis: no Brindley-corrected mole fraction is reported beside
+    ``weight_fraction_corrected``.  A phase whose cell has
+    no mass (every site empty) has W = 0 but no mole fraction on either
+    basis: its cell count rides a scale the data cannot move.  Its basis
+    withholds nothing, being out of both sums.  ``z`` from the composition is
+    the GCD of the integer counts, the reduced formula (benzene's Z = 4 cell
+    reads z = 24, CH), so the per-formula-unit column counts reduced formula
+    units unless a ``Phase.formula_units`` says otherwise.  A phase holding a
+    calibrated cell mass (PONKCS, WP-2321) has ``z``, ``z_source`` and
+    ``molar_mass`` ``None`` and counts no cells, so a fit holding one reports
+    no mole fraction on either basis, for any phase, and
+    :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` names it.  A
+    calibrated phase measured alone is 100 % of the phases seen, as an
+    ordinary one is, and reads 1.0 on both bases with nothing withheld.
     """
 
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    # -- mole fractions (WP-1340); None where weight_fraction is, or withheld --
+    mole_fraction: float | None = None              # per unit cell: S·V renormalised
+    mole_fraction_stderr: float | None = None       # its σ, through Cov(S)
+    mole_fraction_formula_unit: float | None = None  # per formula unit: Z·S·V; None unless every Z is established
+    mole_fraction_formula_unit_stderr: float | None = None
     #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
     #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
     #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
@@ -667,6 +709,7 @@ class PhaseQuantity(Base):
     weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
+    z_source: Literal["composition", "declared", "unresolved"] | None = None
     molar_mass: float | None = None                 # M, g/mol per formula unit
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
@@ -776,6 +819,14 @@ class QuantitativePhaseAnalysis(Base):
     phase still makes them sum to 1.  Internal-standard / amorphous
     quantification is fenced to v2.
 
+    ``formula_unit_withheld`` (WP-1340): why every row's
+    ``mole_fraction_formula_unit`` is ``None``, naming the measured phase
+    whose formula unit is not established; ``None`` when the column is
+    reported (or there was nothing to withhold).  The ``microabsorption_skipped``
+    pattern: the reason travels with the result, in the field and
+    in no diagnostic (an info code would fire on every solid solution and tell
+    one fit from another on nothing).
+
     ``unmeasured_phases`` (WP-1958): the phases with no reflection in the
     fitted range.  Each has no fraction, and the others sum to 1 over the
     phases seen in range, so they are relative to those, not to the modelled
@@ -806,6 +857,7 @@ class QuantitativePhaseAnalysis(Base):
     # Both None ⇔ no phase asked for a correction.
     microabsorption: MicroabsorptionCorrection | None = None
     microabsorption_skipped: str | None = None
+    formula_unit_withheld: str | None = None
 
 
 class PhaseAgreement(Base):
@@ -1135,12 +1187,20 @@ class DistortionTotal(Base):
     block, a column the data cannot see, a singular block, or ``esd`` at
     a_tau = 0).
 
-    ``driving`` says a generic displacement inside this block alone has
+    ``primary`` says a generic displacement inside this block alone has
     exactly the child's group (``None`` where the record's parent operations
     do not map its reference structure onto itself, so the action the answer
     is read from cannot be built), the block's isotropy group being the child's
-    own (Perez-Mato 2010 p. 561, primary and secondary); LaMnO₃'s Pnma has no
-    such block, its R4+ and M3+ being needed together.  ``sign_convention``
+    own (Perez-Mato, Orobengoa & Aroyo 2010, p. 561, primary and secondary).
+    It is primary from the symmetry viewpoint (Perez-Mato et al. 2010, § 2),
+    not § 4's energetic sense, which this flag cannot decide.  All ``False``
+    on Pnma means the primaries are coupled (Campbell, Stokes, Tanner & Hatch
+    2006, *J. Appl. Cryst.* **39**, 607, § 4.6); the amplitudes show which.
+    LaMnO₃'s Pnma is that case, its R4+ and M3+ being needed together.  The
+    field was ``driving`` until #2020: ``IrrepModes.primary`` asks the same
+    question, so it carries the same word.  A stored result's ``driving``
+    key reads as ``primary``, and the attribute ``driving`` names it.
+    ``sign_convention``
     states which sign the amplitudes carry, and ``largest_displacement`` is the
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
@@ -1168,11 +1228,17 @@ class DistortionTotal(Base):
     esd: float | None = None
     esd_label: str
     t2: float | None = None
-    driving: bool | None
+    primary: bool | None
     sign_convention: str
     largest_displacement: float
     reference_strain: tuple[float, float, float] | None = None
     reference_strain_esd: tuple[float | None, float | None, float | None] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_driving_as_primary(cls, value: Any) -> Any:
+        """Open a result stored while this field was ``driving`` (#2020)."""
+        return _fold_renamed(value, "driving", "primary")
 
 
 class GeometryTable(Base):
@@ -1398,10 +1464,11 @@ class MomentAngleTest(Base):
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:
-    """A stored result's field read under the name WP-2305 gave it.
+    """A stored result's field read under the name a rename gave it.
 
     WP-2305 renamed the joint fit's "histogram" fields to "pattern"
-    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``).
+    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``),
+    and #2020 ``DistortionTotal.driving`` to ``primary``.
     A result JSON written before then still opens, as every renamed field's
     does (``_migrate_v1_2_n_background_peaks``); an explicit new-name value
     wins.  A caller's keyword is folded too, since a validator cannot tell the
