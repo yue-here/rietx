@@ -166,7 +166,7 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 ## Handover log
 
 - **2026-12-13** — PR #2025 merged, as merge commit `a38968482` (head `395ccfcfa`). Close-out
-  entry, PR #PRNUM, written by a ghostshift runner; it records the merge and changes no code.
+  entry, PR #2214, written by a ghostshift runner; it records the merge and changes no code.
   The box term is now on main. A refiner can give a constant-wavelength instrument a
   flat-topped line shape, refine its two coefficients on a standard and hold them on a sample.
   One defect was found and fixed on the way in. Main's new batched Jacobian builder dropped
