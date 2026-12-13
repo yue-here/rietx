@@ -1441,7 +1441,8 @@ def _hold_width_twins(table: ParameterTable, unseen: set[int]
 #:
 #: A derivative-scale step (1e-6) does not answer the question this probe is
 #: asking.  The intensity as a function of a moment's azimuth is *stationary*
-#: at every direction the symmetry fixes, so its first derivative vanishes
+#: at every direction the symmetry fixes (and at one the powder average cannot
+#: tell from its mirror image), so its first derivative vanishes
 #: there even when the angle is perfectly well determined — measured on
 #: Cr₂WO₆ at 4 K, where a 1e-6 step reads 5e-7 of the modulus's response with
 #: the moment along **a** and 1e0 with it at 45° to a.  A first-derivative
@@ -1522,8 +1523,8 @@ def _flat_rotation_axis(model: CompiledModel, values: dict[str, float],
     **u** is linear in **u**: three columns (rotations about the frame's own
     axes) span it.  A flat *axis* is a null vector of that 3-column block —
     but at a single direction the block always has one, **u** = **m** itself
-    (a rotation that does nothing), and at a direction the symmetry fixes it
-    has more, because every first derivative vanishes at a stationary point
+    (a rotation that does nothing), and at a direction the symmetry fixes, or
+    an even one of the powder average, it has more, because every first derivative vanishes at a stationary point
     (the reason :data:`MOMENT_PROBE_ANGLE_RAD` is finite).  So the block is
     stacked over the current direction *and* two generic ones
     (:data:`_FLAT_AXIS_TEST_DIRECTIONS`): a rotation trivial at one is not at
@@ -1672,7 +1673,8 @@ def _flat_moment_scan(model: CompiledModel, table: ParameterTable,
         # moment by |μ|·δφ, so the modulus is probed by exactly that much
         scale = response(modulus, MOMENT_PROBE_ANGLE_RAD * max(mu, 1e-6))
         # **Both signs** (WP-1929).  The pattern is even about every direction
-        # the symmetry fixes, so from a start 0.05 rad off one a +0.1 rad turn
+        # the symmetry fixes (and every one the powder average cannot tell
+        # from its mirror image), so from a start 0.05 rad off one a +0.1 rad turn
         # lands on the start's mirror image and moves nothing.  That held a
         # determined angle, and the fit ended at χ² 20614.  A direction is flat
         # only when neither turn moves the pattern.
@@ -7340,6 +7342,8 @@ class Refinement:
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
                 phase_support_sigma=plan.phase_support_sigma, curves=curves)
+            self._attach_fit_range(data, two_theta_limits, model, table,
+                                   outcome.theta)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -8114,6 +8118,7 @@ class Refinement:
                     declared_wavelengths=declared_wavelengths,
                     significance=hold.significance,
                     phase_support_sigma=phase_support_sigma, curves=curves)
+                self._attach_fit_range(data, ttl, model, table, outcome.theta)
                 rows = self.result_.parameters
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
@@ -8159,6 +8164,37 @@ class Refinement:
                 self._orbit_split = None
             if recorder is not None:
                 recorder.close()
+
+    def _attach_fit_range(self, data: PatternData,
+                          two_theta_limits: tuple[float, float] | None,
+                          model, table, theta) -> None:
+        """Set ``result_.fit_range`` (WP-2075): which part of ``data`` the
+        result fitted, and what lies outside each cut.
+
+        Called by the two builders that hold the whole pattern, ``fit``'s
+        pass and ``run_stage``; a result has only its fitted channels and
+        ``report()`` no pattern, so nowhere else can say a cut happened.
+        """
+        from .report.fit_range import (
+            describe_outside,
+            fit_range_record,
+            model_reflections,
+        )
+
+        if data.two_theta is None:
+            # a time-of-flight bank's cuts are in microseconds, and the record
+            # is in 2θ degrees (``FitRange``): unmeasured is ``None``, never a
+            # figure on the wrong axis
+            return
+        fit_range = fit_range_record(data, two_theta_limits)
+        if fit_range.outside:
+            answer = table.decode(theta)
+            fit_range = describe_outside(
+                fit_range, data, two_theta_limits, self.result_.y_background,
+                model_reflections(model, answer,
+                                  [p.name for p in self.structure.phases]),
+                model.generation_window(answer))
+        self.result_.fit_range = fit_range
 
     def _stamp(self, result: RefinementResult, tree: RefinementTree | None) -> None:
         if tree is not None:
@@ -8678,6 +8714,14 @@ class Refinement:
         if self._excluded_regions:
             ranges = ", ".join(f"{lo:.2f}-{hi:.2f}°" for lo, hi in self._excluded_regions)
             lines.append(f"    excluded: {ranges}")
+        # WP-2075: beside ``excluded:``, never in place of it, until the
+        # maintainer rules which (#1219's question 2); only where the limits
+        # or an excluded region cut channels, since an uncut fit's line would
+        # restate the file's range on every fit (and a channel dropped for
+        # σ <= 0 alone is no cut of the caller's)
+        fit_range = self.result_.fit_range
+        if fit_range is not None and fit_range.outside:
+            lines.append(f"    {fit_range.line()}")
         support = self.result_.data_support
         stats = self.result_.statistics
         if support is not None:
@@ -14584,8 +14628,10 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     gathers the two numbers.  Declines, rather than guessing, where the model's
     width is not one number per angle: a phase with a Stephens ``microstrain``
     block or a width peak equation (its width is per reflection, and the
-    isotropic law alone would under-read it; WP-2107), or a width law that is
-    not finite and positive on the grid.
+    isotropic law alone would under-read it; WP-2107), a live monochromator
+    box (the line is a pseudo-Voigt convolved with a box of its own width,
+    which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
+    or a width law that is not finite and positive on the grid.
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.
@@ -14599,7 +14645,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
 
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
-    if not model.phases or _is_tof(model) or any(
+    if not model.phases or _is_tof(model) or getattr(model, "box", False) or any(
             ph.microstrain is not None
             or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
             for ph in structure.phases):
