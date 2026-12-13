@@ -1,6 +1,6 @@
 # WP-1943 — the PbSO₄ round robin as an acceptance case
 
-Milestone: unscheduled · Status: ✅ 2026-11-09 — PbSO₄ round robin gated against Hill's envelope; `.gpx` histograms read as patterns (PR #1482)
+Milestone: unscheduled · Status: ✅ 2026-12-13 — PbSO₄ round robin gated against Hill's envelope; `.gpx` histograms read as patterns (PR #1482, merged as `7d6ce811a`)
 Track: Coming from another code
 Depends on: —
 
@@ -149,6 +149,32 @@ many ways, not from replicate measurements (his footnote, p. 606).
 - Issue #875; issues #876 and #877 came from the same runs.
 
 ## Handover log
+
+- **2026-12-13** — merged: PR #1482 as `7d6ce811a`, closing #875 (closeout by a
+  ghostshift runner, PR #2212). The round robin on PbSO₄ is now an acceptance case
+  on `main`, and any constant-wavelength histogram in a GSAS-II project reads as a
+  pattern with the file's own weights. Every task was already ticked and the WP was
+  marked closed on its branch on 2026-11-09, so this entry records the merge and the
+  commits no entry described. What it leaves is WP-2325's (issue #1485): the
+  anisotropic neutron arm against Table 9, a time-of-flight histogram in a `.gpx`, and
+  the two tests still unpickling the file by hand.
+  *Done.* Status line dated to the merge. The milestone heading in
+  `docs/milestones/v1.14.md` names the merge, and its narrative gains the probe
+  sentence below and WP-2325's number. WP-2325's `Priority:` is re-rated, since its one
+  blocker was this merge. Commits on the PR that no entry here described:
+  `d1dfa391f` (2026-11-23: the reader records the probe a histogram states, `PNC` as
+  neutron and `PXC` as X-ray, so `suggest_instrument` no longer pre-fills an X-ray
+  instrument for a neutron pattern; a stated Kα2 ratio of zero records no Kα2; pdCIF's
+  private run list became the shared `base.excluded_runs`), `2830c3f32` (the
+  `PATTERN_WEIGHT_UNUSABLE` help text names this reader), `c94309273` and `66d441d92`
+  (the `io/CLAUDE.md` row under its budget), `8dea5d78b` (the round-robin fixture names
+  its scan, as reads must since main's `require_scan` ruling) and `9ed98d0c1` (import
+  order after a merge). `8d26515f3` added `domain` and `features` to the three claims,
+  and the 2026-12-07 round took them back out.
+  The 2026-11-09 question (should the case also be a `rietx compare` standard?) has no
+  answer on `main`; it moves to WP-2325's `### Inherited`, as this WP is closed. This
+  entry is a correction to this WP's own record and asks no work here.
+  *Next:* WP-2325.
 
 - **2026-12-07** — round 2 of Yue's review on PR #1482. The three PbSO₄
   claims in `tests/validation_matrix.py` are `characterisation`, not `spread`
