@@ -83,6 +83,31 @@ Average over the images with `orbit_mean(...)`, which gives each peak the mean o
 Or use `harmonic(l, n)`, a symmetrised spherical harmonic of the reflection's direction, which the Laue class keeps the same on every image.
 The check runs at the stored coefficients and at random trial ones, so `if(l == 0, a, b)` is refused even while a and b are equal.
 
+## Read a factor from a table
+
+Some factors have no formula.
+On a pattern integrated from an area detector, the line shift caused by a specimen displacement depends on the detector's tilt and on which pixels were integrated.
+Another program can compute the factor on a grid of angles.
+Store that grid as an `rx.Table1D` in `Instrument.tables`, or in `Phase.tables` for a phase's equation, and call it by name in the expression:
+
+```{literalinclude} ../../../examples/guides/peak_equation.py
+:language: python
+:start-after: "# guide: table start"
+:end-before: "# guide: table end"
+```
+
+<!-- output of examples/guides/peak_equation.py -->
+```text
+z = 1.9961 +/- 0.0056
+```
+
+The pattern was made with z = 2.0, from a synthetic factor G on 96 nodes at 1°, so z lies 0.7 esd from its truth.
+The `displaced` function in the script declares the table and the equation.
+The equation reads G twice, the second time at the angle the shift has already moved the peak to.
+Between two nodes the table is the straight line through them, and outside its nodes it holds the end value.
+The derivative of z is exact: the slope of the segment each reflection's angle falls in.
+[Tables](../reference/data.md#tables) lists what a table refuses.
+
 ## Share a coefficient across patterns
 
 In a joint fit a phase's coefficient is shared by default, and an instrument's is per pattern.

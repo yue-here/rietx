@@ -120,6 +120,15 @@ background. Tasks 7 and 8 are outside that ruling.
   against the tree at d87c8cc91: `auto_background` exists
   (`background/auto.py:92`) and the REML tasks are unticked. The figures were
   not re-run. They come from one source, the same forward model.
+
+### Inherited
+
+- **From WP-2368, 2026-12-11.** In Pawley, the esd of the `auto_background` P-spline from the
+  data rows alone (penalty rows left out) reads 7.5 to 29 % of the background at the end of three
+  real overlapped patterns (PbSO₄ X-ray and neutron, Ba₂FeSbSe₅), against 1.4 to 4.6 %
+  for a Chebyshev of 6 or 13 terms. The data do not fix the P-spline there; its penalty does.
+  `docs/wp/2368-probe/real_patterns.txt`.
+
 ## Non-goals
 
 - The Chebyshev order scan and its cap report: WP-1931, shipped.

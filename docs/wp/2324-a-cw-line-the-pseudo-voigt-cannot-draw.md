@@ -73,6 +73,11 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-08, from WP-2338 (PR #2092): the HRPT NAC fixture reads directly once that PR
+  merges.** `read_pattern` claims PSI's `.dat` as `fullprof_ins8` and returns the counts with
+  the file's own σ, `lambda` as `wavelength` metadata. The NAC8 file is not vendorable (PSI's
+  terms are non-commercial), and WP-2338 never read the real file, so the first session that
+  reads it here checks it reads to 3220 points, 3.55-164.5°, and says so in WP-2338's log.
 - **2026-12-05, from the issue triage (#2019): the HRPT NAC fixture has no reader yet.**
   `read_pattern` refuses PSI's HRPT `.dat` layout (a counts block, then a σ block) by name at
   `e40199d9f`. WP-2338 files the reader. Until it lands, this WP's NAC fixture needs a

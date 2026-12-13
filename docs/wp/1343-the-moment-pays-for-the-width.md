@@ -526,6 +526,16 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ## Handover log
 
+- **2026-12-08** — the maintainer ruled the two stored-format questions PR #1854 (the
+  closing stage for a plan that frees a magnetic width) raised: "Accept both". Recorded by
+  the rulings PR (ghostshift runner); PR #1854 itself is the reporter's and was not touched.
+  (1) A project's `project.json`, its history file's header and an `.rxt` document may store
+  `"auto"` for `closing_window_tol`, as the PR builds. (2) Opening a project 1.13 wrote does
+  not rewrite its stored `null`: a 1.13 project keeps what it stored. Nobody holds an archive
+  of `.rex` projects, and the compatibility chapter tightens only when one exists, so the
+  silent-rewrite question under Rule 1 and the `package_version` restamp question are moot.
+  Standing part in `docs/rulings.md` § Names and stored files.
+
 - **2026-11-29** — PR #1706 merged. When a phase carries its own magnetic peak width, that
   width's peaks are now built only where the magnetic group lets a reflection scatter. Before,
   they were built for every reflection, including NiO's nuclear-only rows. The fit is unchanged

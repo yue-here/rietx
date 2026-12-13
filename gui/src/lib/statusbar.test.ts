@@ -35,9 +35,9 @@ describe("the run state's words (WP-2207)", () => {
 
   it("counts a Le Bail alternation's passes", () => {
     const run = frame("running", { stage: "profile", lebail: { pass: 2, of: 4 } });
-    expect(runWords(run)).toBe("profile · pass 2 of 4");
+    expect(runWords(run)).toBe("profile, pass 2 of 4");
     expect(runWords(frame("running", { stage: "profile", lebail: { pass: 3, of: null } })))
-      .toBe("profile · pass 3");
+      .toBe("profile, pass 3");
   });
 });
 

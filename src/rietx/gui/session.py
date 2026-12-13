@@ -72,7 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
-from ..schemas.common import phase_modes
+from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -100,6 +100,7 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    scan_facts,
     scrub,
     unknown_species,
 )
@@ -421,10 +422,7 @@ class GuiSession:
 
         try:
             staged = self.uploads.get(token, "pattern")
-            return {"scans": [
-                {"index": s.index, "label": s.label, "n_points": s.n_points,
-                 "two_theta_range": list(s.two_theta_range)}
-                for s in list_scans(staged.path)]}
+            return {"scans": [scan_facts(s) for s in list_scans(staged.path)]}
         except UploadRefused as exc:
             raise GuiError(str(exc), code=exc.code, status=exc.status,
                            where=exc.where) from None
@@ -590,11 +588,11 @@ class GuiSession:
             # them in memory, never in project.json.  On the document rather
             # than on the open route's answer alone, so a reload's
             # `GET /api/project` still says it; in the readers' order, as
-            # `Diagnostic` dumps, the order to show them being the panel's.
-            "data_diagnostics": [d.model_dump(mode="json")
-                                 for d in p.data_diagnostics],
-            "history_diagnostics": [d.model_dump(mode="json")
-                                    for d in p.history_diagnostics],
+            # `Diagnostic` dumps carrying how each prints (`full`,
+            # `warning_under`) as the result's rows do, the order to show
+            # them being the panel's.
+            "data_diagnostics": _viewed(p.data_diagnostics),
+            "history_diagnostics": _viewed(p.history_diagnostics),
         }
 
     def project_patch(self, body: dict) -> dict:
@@ -1250,13 +1248,18 @@ class GuiSession:
         arms are first run on a history-free copy (:func:`rehearse`).  A
         refusal there names its arm's path and leaves the model, the head and
         the history as they were.
+
+        ``warnings`` lists what the verbs warned on the real run
+        (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
+        parameter (WP-2303).  A request that landed can still have done
+        nothing a person meant, and the console is where the client says so.
         """
         self._require_idle()
         p = self._need_project()
         arms = self._param_arms(body)
         rehearse(p.refinement, lambda ref: _apply_param_arms(ref, *arms))
-        changed = _apply_param_arms(p.refinement, *arms)
-        return {"changed": changed, **self.params()}
+        changed, said = _warned(lambda: _apply_param_arms(p.refinement, *arms))
+        return {"changed": changed, "warnings": said, **self.params()}
 
     @staticmethod
     def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict, dict]:
@@ -1296,7 +1299,8 @@ class GuiSession:
                      else PlanSpec.from_plan(self._effective_plan()))
         return {"plan": effective.model_dump(mode="json"),
                 "selected": p.doc.plan is not None,
-                "preset": effective.preset_name(),
+                "preset": effective.preset_name(
+                    p.doc.mode, p.refinement.instrument.geometry.kind),
                 "mode": p.doc.mode}
 
     def plan_put(self, body: dict) -> dict:
@@ -1310,7 +1314,8 @@ class GuiSession:
             # profile_only's stages — the same mapping ``fit`` would apply, made
             # visible in the editor instead of happening at run time
             spec = PlanSpec.from_plan(
-                resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode))
+                resolve_plan(_as_plan_argument(body["preset"]), p.doc.mode,
+                             p.refinement.instrument.geometry.kind))
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
             # a stored plan may hold a budget under one iteration (an old
@@ -1889,8 +1894,13 @@ class GuiSession:
                 "structure of a project in rietveld mode; set the mode to "
                 "'lebail' or 'pawley' first (POST /api/project)",
                 where=["mode"])
+        # the body is written in the working structure's atom numbering, which
+        # ``Refinement.edit`` reads its restraints from; so their indices are
+        # checked there, after the carry, and a removed restrained atom's
+        # restraint is dropped as the python verb drops it (WP-2140)
         node = self._edit(
-            structure=_as_structure(_need(body, "structure"), self.uploads),
+            structure=_as_structure(_need(body, "structure"), self.uploads,
+                                    context=EDIT_CANDIDATE),
             label=body.get("label") or "structure edited")
         return {"node_id": node, **self.structure()}
 
@@ -2298,6 +2308,13 @@ class GuiSession:
                 # own, so writing them into it would leave orphans no document
                 # can interpret on the next open (see gui/series.py)
                 history=True)
+            # the groups left unticked under "Refined in each pattern" (task
+            # 10), held on every pattern at the value the series starts from;
+            # none held passes no declaration, the series call's default
+            from ..schemas.declaration import Declaration
+
+            held, _ = self._series_held(p)
+            declare = Declaration(held=held) if held else None
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -2316,6 +2333,7 @@ class GuiSession:
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         refit=setup.refit, direction=setup.direction,
+                        declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
@@ -3294,9 +3312,31 @@ class GuiSession:
             **payload["protocol"],
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
             "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        # what each later pattern refines, by group (WP-2243 task 10)
+        payload["refined"] = series_mod.refined_groups(
+            p.parameters(), [ph.name for ph in p.refinement.structure.phases],
+            [g for stage in plan.run_stages() for g in stage.turn_on],
+            self._series.held)
+        # a held glob this model has no parameter for, which the run drops
+        payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note()}
+
+    def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
+        """The staged held globs the run declares, and those it drops.
+
+        A glob matching no parameter of the working model (an unticked group
+        of a phase since deleted) is dropped rather than passed, since the
+        series call raises on an unknown literal path and one stale glob
+        would refuse the whole run.  :meth:`series` names the dropped ones
+        (``held_unmatched``), so the call the Console shows is the one made.
+        """
+        paths = [row.path for row in p.parameters()]
+        kept, dropped = [], []
+        for glob in self._series.held:
+            (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
+        return kept, dropped
 
     def _series_agreement(self, p: Project) -> dict | None:
         """Where the staged members disagree on 2θ range, step or wavelength,
@@ -3318,8 +3358,9 @@ class GuiSession:
         ``"range"`` where fewer than the 10 channels ``compile_model`` requires
         are left once the project's 2θ range, excluded regions and the σ rule
         apply, ``"counts"`` where every channel left reads zero.  Either fit
-        fails on every rung, the second with a bare division by zero, and the
-        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        fails on every rung, and the run reports it only after it ends
+        (measured 2026-12-03, WP-2243 Q7).  The second is refused before any
+        solve by :func:`rietx.schemas.pattern.require_counts` (WP-2334).
         No threshold of its own: which channels a run fits is
         :func:`rietx.project.fitted_mask`'s answer, asked of the member with
         the project's regions added as ``series.read_members`` adds them, and
@@ -3467,10 +3508,20 @@ class GuiSession:
         about that file rather than a chain that dies half way through.
 
         Idle-gated: the settings are what the next run will be *called* with.
+
+        ``warnings`` lists each ``carry`` pattern that matches no parameter of
+        the working model, in the words the run would warn them, without the
+        run's ``refine_sequential:`` prefix, since no call is echoed beside
+        them (``sequential._carry_findings``, WP-2303).  It is judged when a PUT
+        sends ``carry``, since the run warns only on the server's stderr; a
+        PUT without ``carry`` answers an empty list.
         """
+        from ..sequential import _carry_findings
+
         self._require_idle()
-        self._need_project()
-        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label"}
+        p = self._need_project()
+        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label",
+                               "held"}
         if unknown:
             raise GuiError(f"unknown series setting(s): {sorted(unknown)}; the "
                            "mode, plan, limits and excluded regions are the "
@@ -3480,8 +3531,9 @@ class GuiSession:
         carry = body.get("carry", setup.carry)
         refit = body.get("refit", setup.refit)
         direction = body.get("direction", setup.direction)
+        held = body.get("held", setup.held)
         try:
-            series_mod.check_settings(carry, refit, direction)
+            series_mod.check_settings(carry, refit, direction, held)
             members = (series_mod.members_from(body["patterns"], self.uploads,
                                               setup.members)
                        if "patterns" in body else setup.members)
@@ -3491,12 +3543,14 @@ class GuiSession:
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
+        said = (_carry_findings(p.refinement.structure, p.refinement.instrument,
+                                [str(g) for g in carry]) if "carry" in body else [])
         members, x_label = self._header_coordinates(
             list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
             members=members, carry=[str(g) for g in carry], refit=refit,
-            direction=direction, x_label=x_label)
-        return self.series()
+            direction=direction, x_label=x_label, held=[str(g) for g in held])
+        return {**self.series(), "warnings": said}
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
         """A newly staged file's coordinate from its header, where the reader
@@ -3841,18 +3895,12 @@ class GuiSession:
         answer, with no deliverable, as ``str(result)`` prints it (WP-2037).
         """
         from ..report.schemas import MATURITY_MAX_RWP
-        from ..schemas.results import diagnostic_view
 
         res = self._need_result()
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "sigma"})
-        # How each diagnostic prints (WP-2037): whether in full, and the
-        # purposes it is a warning under, from the one filter every renderer
-        # calls, so the panel lays the rows out and never derives either
-        view = {id(row.diagnostic): row for row in diagnostic_view(res.diagnostics)}
-        for d, item in zip(res.diagnostics, payload["diagnostics"], strict=True):
-            item["full"] = view[id(d)].full
-            item["warning_under"] = list(view[id(d)].warning_under)
+            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
+            "sigma"})
+        _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it
         how = self._how
@@ -4341,10 +4389,12 @@ class GuiSession:
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
         if override is not None:
-            return resolve_plan(_as_plan_argument(override), p.doc.mode)
+            return resolve_plan(_as_plan_argument(override), p.doc.mode,
+                                p.refinement.instrument.geometry.kind)
         if p.doc.plan is not None:
             return p.doc.plan.to_plan()
-        return resolve_plan("mccusker_default", p.doc.mode)
+        return resolve_plan("mccusker_default", p.doc.mode,
+                            p.refinement.instrument.geometry.kind)
 
 
 # ----------------------------------------------------------------------
@@ -4363,6 +4413,28 @@ def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
                                     header=header)
     except _packed.OffPattern as exc:
         raise GuiError(str(exc), code="RESULT_NOT_ON_PATTERN", status=409) from None
+
+
+def _view_fields(diagnostics: list, items: list[dict]) -> None:
+    """Stamp how each diagnostic prints onto its dump (WP-2037): whether in
+    full, and the purposes it is a warning under.  Both come from
+    ``diagnostic_view``, the one filter every renderer calls, so a panel lays
+    the rows out and never derives either, whichever list they came from: a
+    result's, or what reading the project repaired (WP-1522)."""
+    from ..schemas.results import diagnostic_view
+
+    view = {id(row.diagnostic): row for row in diagnostic_view(diagnostics)}
+    for d, item in zip(diagnostics, items, strict=True):
+        item["full"] = view[id(d)].full
+        item["warning_under"] = list(view[id(d)].warning_under)
+
+
+def _viewed(diagnostics: list) -> list[dict]:
+    """``diagnostics`` as JSON dumps in stored order, each with its view's
+    fields (``_view_fields``)."""
+    items = [d.model_dump(mode="json") for d in diagnostics]
+    _view_fields(diagnostics, items)
+    return items
 
 
 def tree_payload(tree) -> dict:
@@ -4726,14 +4798,14 @@ def _need(body: dict, key: str):
     return value
 
 
-def _validate(model, payload, where: str):
+def _validate(model, payload, where: str, context=None):
     """``model.model_validate`` with pydantic's complaint kept addressable."""
     from pydantic import ValidationError
 
     if not isinstance(payload, dict):
         raise GuiError(f"{where} must be an object", where=[where])
     try:
-        return model.model_validate(payload)
+        return model.model_validate(payload, context=context)
     except ValidationError as exc:
         # a model-level error has an empty loc; ``"structure."`` would be a
         # dot-path to nothing, and the GUI highlights fields by this string
@@ -4845,9 +4917,43 @@ def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
     import warnings
 
     trial = refinement._trial(record=False)
-    with warnings.catch_warnings():
+    with _WARNINGS_STATE, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         apply(trial)
+
+
+# ``warnings.catch_warnings`` saves and restores process-global state, and the
+# server answers on threads; two blocks interleaving would restore each
+# other's filters.  One lock for every such block here.
+_WARNINGS_STATE = threading.RLock()
+# where a re-emitted warning's "once per location" is remembered
+_REEMITTED: dict = {}
+
+
+def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
+    """``apply()``'s answer, and each sentence its verbs warned (WP-2303).
+
+    A GUI user never sees a python warning, which reaches only the server's
+    stderr.  A verb's ``UserWarning`` is its word to the caller, such as a
+    glob that matched no parameter, so a route returns the sentences beside
+    its answer for the client's console.  Within one call a repeated
+    sentence is kept once, in order.  Across calls each is said again:
+    ``"always"`` keeps python's once-per-line filter from hiding a second
+    Apply's warning.  Any other category is passed on as it came.
+    """
+    import warnings
+
+    with _WARNINGS_STATE, warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        answer = apply()
+    said = []
+    for w in caught:
+        if issubclass(w.category, UserWarning):
+            said.append(str(w.message))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
+                                   registry=_REEMITTED)
+    return answer, list(dict.fromkeys(said))
 
 
 def _edit_on(refinement, *, structure: Structure | None = None,
@@ -5260,7 +5366,7 @@ def _typed_cell_structure(payload: dict) -> Structure:
                            name=name or "phase")
 
 
-def _as_structure(payload, uploads=None) -> Structure:
+def _as_structure(payload, uploads=None, context=None) -> Structure:
     """A :class:`Structure` from ``None``, an inline dict, a typed cell, a CIF,
     an upload, or a list of those.
 
@@ -5284,6 +5390,10 @@ def _as_structure(payload, uploads=None) -> Structure:
     themselves — ``project_new`` does — because the absence of a key and a
     ``null`` value are the same thing to ``dict.get`` and only one of them is a
     deliberate answer.
+
+    ``context`` is the validation context of the inline form:
+    :data:`~rietx.schemas.common.EDIT_CANDIDATE` for a structure handed to
+    ``Refinement.edit``, whose restraints are checked there.
     """
     if payload is None:
         return Structure(phases=[])
@@ -5300,7 +5410,7 @@ def _as_structure(payload, uploads=None) -> Structure:
             phases.extend(_structure_form(item, uploads).phases)
         structure = Structure(phases=phases)
     else:
-        structure = _structure_form(payload, uploads)
+        structure = _structure_form(payload, uploads, context)
     unknown = unknown_species(structure)
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
@@ -5314,7 +5424,7 @@ def _as_structure(payload, uploads=None) -> Structure:
     return structure
 
 
-def _structure_form(payload, uploads=None) -> Structure:
+def _structure_form(payload, uploads=None, context=None) -> Structure:
     """One non-list ``structure`` form read as a :class:`Structure`, unchecked.
 
     :func:`_as_structure` is the boundary and runs the species check; this is
@@ -5353,7 +5463,7 @@ def _structure_form(payload, uploads=None) -> Structure:
             raise GuiError(f"could not read structure from {name}: {message}",
                            where=["structure.cif"]) from None
     else:
-        structure = _validate(Structure, payload, "structure")
+        structure = _validate(Structure, payload, "structure", context=context)
     return structure
 
 

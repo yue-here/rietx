@@ -193,7 +193,8 @@ def read_fullprof_ins0(path: str | Path, *,
             f"start, step and end, giving at least {_MIN_POINTS} points).")
     at, (start, step, npts) = found
     other = ("A file in another of FullProf's layouts (Ins other than 0) is "
-             "not read by this build.")
+             "not read by this reader. PSI's Ins = 8 file is read by the "
+             "fullprof_ins8 reader when its line 2 opens with lambda=.")
     values: list[float] = []
     for n, line in enumerate(lines[at + 1:], at + 2):
         fields = _numbers(line)

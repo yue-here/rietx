@@ -2034,7 +2034,7 @@ def test_the_launch_button_is_drawn_only_for_a_run_in_a_project(browser,
             "  !tr.querySelector('td.gui button').hidden])")
         page.close()
     assert not errors, errors
-    # the names carry a `· legacy` tail, these runs having no `meta.json`;
+    # the names carry a `(legacy)` tail, these runs having no `meta.json`;
     # the first word is the label and the second value is the whole claim
     assert dict(seen) == {"sample.rex": True, "loose": False}
 
