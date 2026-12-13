@@ -1,5 +1,6 @@
 """WP-2352: a Le Bail fit from a Lorentzian start stalls far above the minimum a
-Gaussian start reaches, and says nothing that sets ``usable`` False.
+Gaussian start reaches, and says nothing that sets ``usable`` False.  Pawley,
+from the same starts, reaches its own minimum.
 
 The fixture is a synthetic LaB₆-like pattern in the regime an outside lab
 reported (Cu Kα₁,₂ on a flat plate, 2θ 25-122° at a 0.095° step).  The peaks
@@ -10,15 +11,19 @@ constant starts at the 5th percentile of pattern - blank, as the reporter's
 protocol has it.  Each fit is the reporter's plan: scale and background, then
 W, then the other free widths, under ``lebail_passes = 8``.
 
-Measured on macOS arm64, ``[dev]`` (Rwp over the Gaussian start's):
+Measured on macOS arm64, ``[dev]``, 2026-12-13 (Rwp over the same mode's
+Gaussian start's; ``usable`` True on every row):
 
-==========================================================  =======  ========
-start                                                       Rwp      usable
-==========================================================  =======  ========
-U = V = 0, W = (0.6H)², X = 0.6H: SKILL.md §1, U-Y free     34×      True
-the reference's own widths held from the first cycle        7.2×     True
-the same, on a Gaussian truth of the same width             1.00×    True
-==========================================================  =======  ========
+==========================================================  =======  =======
+start                                                       Le Bail  Pawley
+==========================================================  =======  =======
+U = V = 0, W = (0.6H)², X = 0.6H: SKILL.md §1, U-Y free     34×      0.99×
+the reference's own widths held from the first cycle        7.2×     1.00×
+the same, on a Gaussian truth of the same width             1.00×    —
+==========================================================  =======  =======
+
+The manual's § Le Bail passes (``docs/docs/reference/refinement.md``) quotes
+this table.
 
 **The mechanism** (WP-2352 handover, 2026-12-09).  The first partition hands
 the reflections every count between the low seed and the truth: after pass 1
@@ -33,11 +38,12 @@ held fit reaches the reference within its eight passes.  On the reporter's
 pattern the held fit does not arrive at all: at 100 passes it stops at a fixed
 point a few times the reference.
 
-The two goal tests are strict ``xfail`` until the WP's ruled fix lands, and
-``slow``: they and their reference fit cost about 50 s serially, and only the
-fix can change their answer.  The mechanism tests stay in the fast tier.  Their
-bars (0.95 on a measured 0.913, 1.05 on a measured 1.00) sit on fits of fixed
-Poisson draws, so only the solver's stopping point can move them.
+The maintainer ruled on 2026-12-11 that Le Bail keeps the established
+programs' alternation and the documentation steers to Pawley.  So the stall is
+recorded by the two mechanism tests and the table above, and the two Pawley
+tests hold the claim the steer rests on.  The mechanism tests' bars (0.95 on a
+measured 0.913, 1.05 on a measured 1.00) sit on fits of fixed Poisson draws, so
+only the solver's stopping point can move them.
 """
 
 from __future__ import annotations
@@ -114,7 +120,7 @@ def _data(values) -> rx.PatternData:
 
 
 def _fit(y, blank, start: dict, *, free: str = "uvwy", held: bool = False,
-         passes: int = 8, name: str | None = None):
+         passes: int = 8, name: str | None = None, mode: str = "lebail"):
     """The reporter's protocol: one start, the plan scale and background, W,
     the rest; a held profile runs the first stage alone.  Returns the result
     and the fitted widths, held ones included."""
@@ -139,7 +145,7 @@ def _fit(y, blank, start: dict, *, free: str = "uvwy", held: bool = False,
                 [f"instrument.profile.{k}" for k in "uvwxy" if k not in free]))
     with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):
         warnings.simplefilter("ignore")
-        result = ref.fit(_data(y), mode="lebail", plan=plan, two_theta_limits=LIMITS,
+        result = ref.fit(_data(y), mode=mode, plan=plan, two_theta_limits=LIMITS,
                          telemetry=False)
     if name is not None:
         from rietx.viz.plots import plot_result
@@ -165,12 +171,13 @@ def lorentzian():
 
 
 @pytest.fixture(scope="module")
-def reference(lorentzian):
-    """The minimum a Gaussian start reaches: W = max((0.6H)², 0.02), U V W Y free."""
+def pawley_reference(lorentzian):
+    """The minimum a Gaussian start reaches under Pawley: W = max((0.6H)², 0.02),
+    U V W Y free."""
     y, blank, _ = lorentzian
     h = _half_max_width(y)
     start = {"u": 0.0, "v": 0.0, "w": max((0.6 * h) ** 2, 0.02), "x": 0.0, "y": 0.0}
-    return h, _fit(y, blank, start, name="reference")
+    return h, _fit(y, blank, start, mode="pawley", name="pawley_reference")
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
@@ -205,23 +212,22 @@ def test_the_stall_needs_the_lorentzian_tails():
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-@pytest.mark.slow
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="WP-2352: the fix waits on the maintainer's ruling")
-def test_a_lorentzian_start_reaches_the_gaussian_minimum_or_says_so(lorentzian, reference):
+def test_pawley_from_a_lorentzian_start_reaches_its_gaussian_minimum(
+        lorentzian, pawley_reference):
+    """SKILL.md §1's start, where Le Bail stalls at 34 times (measured 0.993)."""
     y, blank, _ = lorentzian
-    h, base = reference
+    h, base = pawley_reference
     start = {"u": 0.0, "v": 0.0, "w": (0.6 * h) ** 2, "x": 0.6 * h, "y": 0.0}
-    result, _ = _fit(y, blank, start, free="uvwxy", name="skill_start")
-    assert (result.statistics.rwp <= 1.10 * base[0].statistics.rwp) or not result.usable
+    result, _ = _fit(y, blank, start, free="uvwxy", mode="pawley", name="pawley_skill_start")
+    assert result.statistics.rwp <= 1.10 * base[0].statistics.rwp
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-@pytest.mark.slow
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="WP-2352: the fix waits on the maintainer's ruling")
-def test_a_profile_held_from_the_first_cycle_reaches_it_or_says_so(lorentzian, reference):
+def test_pawley_with_its_profile_held_from_the_first_cycle_reaches_it(
+        lorentzian, pawley_reference):
+    """The calibrated-profile route, where Le Bail stalls at 7.2 times (measured
+    0.998)."""
     y, blank, _ = lorentzian
-    _, base = reference
-    result, _ = _fit(y, blank, base[1], held=True, name="held")
-    assert (result.statistics.rwp <= 1.05 * base[0].statistics.rwp) or not result.usable
+    _, base = pawley_reference
+    result, _ = _fit(y, blank, base[1], held=True, mode="pawley", name="pawley_held")
+    assert result.statistics.rwp <= 1.05 * base[0].statistics.rwp

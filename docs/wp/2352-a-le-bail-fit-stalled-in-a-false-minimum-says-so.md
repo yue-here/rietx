@@ -104,15 +104,19 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 - [ ] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
       nothing (2062 moves the default to Pawley), with how it sits beside WP-1542's Q1
       ruling. Record the ruling here. *Ruled 2026-12-11: D (2026-12-11 entry).*
-- [ ] Build the ruled option: the skill (through WP-2008's caps) and the manual steer a
+- [x] Build the ruled option: the skill (through WP-2008's caps) and the manual steer a
       user with Lorentzian-rich lab data to Pawley. No Le Bail code changes. Decide the
-      two strict-`xfail` goal tests, which no fix will now flip.
-- [ ] Regression tests on the synthetic fixture, with obs/calc/diff PNGs to
-      `tests/output/`.
+      two strict-`xfail` goal tests, which no fix will now flip. *SKILL.md §2 and the
+      manual's § Le Bail passes; the goal tests became the two Pawley tests (2026-12-13
+      entry).*
+- [x] Regression tests on the synthetic fixture, with obs/calc/diff PNGs to
+      `tests/output/`. *Pawley from the skill start and from a held profile, fast tier,
+      `lebail_false_minimum_pawley_*.png`.*
 - [ ] Run the reporter's harness locally: `pytest -m "today or falseminimum" -rxX` shows
       A1 and A2 as XPASS and `today` still passing; record the numbers.
-- [ ] Skill: the diagnostic's row in `references/diagnostics.md` if one is added, or
-      "none" and why.
+- [x] Skill: the diagnostic's row in `references/diagnostics.md` if one is added, or
+      "none" and why. *None: no diagnostic is added, and `LEBAIL_ALTERNATION_STOPPED`'s
+      row already says to fit Pawley.*
 
 ## Acceptance
 
