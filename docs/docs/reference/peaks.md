@@ -107,7 +107,7 @@ Q rather than d or 2θ is the working coordinate, because Q is linear in the rec
 
 ### The flags
 
-`ObservedPeak.flags` holds members of a closed vocabulary of twenty.
+`ObservedPeak.flags` holds members of a closed vocabulary of twenty-one.
 Ten take a line out of `PeakList.usable`; the other ten report evidence and leave it in.
 [Peak flags](settings.md#peak-flags) gives each flag's meaning as the GUI shows it.
 
