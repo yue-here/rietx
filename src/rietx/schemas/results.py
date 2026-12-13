@@ -1097,12 +1097,20 @@ class DistortionTotal(Base):
     block, a column the data cannot see, a singular block, or ``esd`` at
     a_tau = 0).
 
-    ``driving`` says a generic displacement inside this block alone has
+    ``primary`` says a generic displacement inside this block alone has
     exactly the child's group (``None`` where the record's parent operations
     do not map its reference structure onto itself, so the action the answer
     is read from cannot be built), the block's isotropy group being the child's
-    own (Perez-Mato 2010 p. 561, primary and secondary); LaMnO₃'s Pnma has no
-    such block, its R4+ and M3+ being needed together.  ``sign_convention``
+    own (Perez-Mato, Orobengoa & Aroyo 2010, p. 561, primary and secondary).
+    It is primary from the symmetry viewpoint (Perez-Mato et al. 2010, § 2),
+    not § 4's energetic sense, which this flag cannot decide.  All ``False``
+    on Pnma means the primaries are coupled (Campbell, Stokes, Tanner & Hatch
+    2006, *J. Appl. Cryst.* **39**, 607, § 4.6); the amplitudes show which.
+    LaMnO₃'s Pnma is that case, its R4+ and M3+ being needed together.  The
+    field was ``driving`` until #2020: ``IrrepModes.primary`` asks the same
+    question, so it carries the same word.  A stored result's ``driving``
+    key reads as ``primary``, and the attribute ``driving`` names it.
+    ``sign_convention``
     states which sign the amplitudes carry, and ``largest_displacement`` is the
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
@@ -1130,11 +1138,17 @@ class DistortionTotal(Base):
     esd: float | None = None
     esd_label: str
     t2: float | None = None
-    driving: bool | None
+    primary: bool | None
     sign_convention: str
     largest_displacement: float
     reference_strain: tuple[float, float, float] | None = None
     reference_strain_esd: tuple[float | None, float | None, float | None] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_driving_as_primary(cls, value: Any) -> Any:
+        """Open a result stored while this field was ``driving`` (#2020)."""
+        return _fold_renamed(value, "driving", "primary")
 
 
 class GeometryTable(Base):
@@ -1360,10 +1374,11 @@ class MomentAngleTest(Base):
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:
-    """A stored result's field read under the name WP-2305 gave it.
+    """A stored result's field read under the name a rename gave it.
 
     WP-2305 renamed the joint fit's "histogram" fields to "pattern"
-    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``).
+    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``),
+    and #2020 ``DistortionTotal.driving`` to ``primary``.
     A result JSON written before then still opens, as every renamed field's
     does (``_migrate_v1_2_n_background_peaks``); an explicit new-name value
     wins.  A caller's keyword is folded too, since a validator cannot tell the
@@ -2539,6 +2554,28 @@ class RefinementResult(Base):
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
+    #: How firmly the data fix :attr:`y_background`: its esd at each channel,
+    #: in counts, from the data rows of the answer's Jacobian alone, marginal
+    #: over every other free column, the Pawley intensities included (WP-2368;
+    #: the formula is :mod:`rietx.optimize.background_band`'s).  A smoothness
+    #: penalty's rows are left out, since kept they make a fallen P-spline
+    #: read as confident.  Read it against :attr:`y_obs` over the last tenth
+    #: of the range: on 75 simulated crowded patterns whose background fell it
+    #: is at least 11 % of the observed intensity with a Chebyshev background
+    #: and 160 % with a P-spline, against at most 4.9 % and 17 % on seven
+    #: healthy standards.  No threshold separates the two: three real
+    #: overlapped patterns read up to 19 % and 65 %.
+    #:
+    #: **A precision, never a check that the curve is right.**  A background
+    #: the data fix in the wrong place reads small, and so does one too stiff
+    #: to follow the data (the manual's ``pawley-background`` section names
+    #: both).  An element is ``None`` where a direction the data do not fix
+    #: reaches that channel: undetermined, never small.  The whole field is
+    #: ``None`` outside a Pawley fit, on a joint fit (which does not compute
+    #: it), where no free column reaches the background, where no covariance
+    #: was computed, and on a result written before the field.  One writer:
+    #: ``refine._build_result``, from the answer stage's solve.
+    y_background_esd: list[float | None] | None = None
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)

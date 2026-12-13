@@ -352,6 +352,12 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
+  2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
+  joint fit over time-of-flight banks: the four `BANK_*` codes and the constants in
+  `report/tof_banks.py`) take Yue's dated approval or Mike's. So the dated `approved` on a
+  time-of-flight row of `rietx._audit` is Mike's, as on a distortion-mode row, even on a row his
+  own PR adds. `docs/rulings.md` carries it beside the 2026-12-09 ruling.
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
   close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
   crystallite size carried from a scan to a bank was read about 88 times too wide; now a

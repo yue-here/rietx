@@ -59,7 +59,7 @@ A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep b
 | `DistortionBlockTest.a_det` | Read it as calibrated. On LaMnO₃ white noise it was +2 % (five-mode Γ block), +9 to +12 % (ten-mode zone-boundary block) and +48 % (one mode of a 57-mode P1 child) off the 50 % point at bar 6, and it is uncalibrated on misfit, and it needs your own positive `detectability_probe` (Å) beside the bar: the scaling is leading-order, so the figure depends on it (the three offsets were measured, WP-1419, LaMnO₃ synthetic arms; the dependence on the probe is the leading-order argument, not measured against a second probe) |
 | `DistortionRestart.tests_before` | Read a row there as evidence about its block. It stands against a fit the restart proved short of its optimum (a restricted refit cannot lie below the full model's optimum: Kerman et al. 2012, *Acta Cryst.* A68, 222, p. 231); read `DistortionBlockTests.tests` |
 | `DistortionBlockTest.delta_bic` ≤ 0 with `lambda_p` ≥ 0.05 | Drop those blocks. Other blocks can carry a real block's intensity (the inclusion step of Kerman et al. 2012, *Acta Cryst.* A68, 222, § 3.5); read its `DistortionBlockTests.reduced_retests` entry, a number, not a ruling |
-| `DistortionTotal.driving` `None` | Read it as "not driving". The record's parent operations did not map its reference structure onto itself, so the answer could not be built; the other fields stand |
+| `DistortionTotal.primary` `None` | Read it as "not primary". The record's parent operations did not map its reference structure onto itself, so the answer could not be built; the other fields stand |
 | `DistortionBlockTests.restarts` non-empty | Read the rows against the fit you passed in. A restricted refit fell below it, so the full fit was refitted; the rows compare against `DistortionBlockTests.restarted_result` |
 
 ## Moment codes
@@ -95,8 +95,10 @@ On a `SeriesResult` (the series' own `diagnostics`, or a pattern's entry), from 
 
 | code | what you must not assume, and what to do |
 |---|---|
-| `SEQUENTIAL_MOMENT_HOLD` | Read the held patterns as small moments, or plot them as zero with an error bar. A held point's `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd there. The message names the successors reseeded to the floor instead of warm-started |
-| `SEQUENTIAL_MOMENT_ONSET` | Quote the midpoint as a critical temperature with that ± as its uncertainty: it is a **bracket** between the last released and the first held pattern, the ± half *your pattern spacing*, and nothing fits `m ∝ (1 − T/T_N)^β`. Nor quote it when `MagneticOnset.bracket_verdicts_final` is False (the early-stopped modulus had not finished falling), nor from one pass: `direction="both"` carries both chains' brackets and says whether they overlap, and one chain's warm start can carry a moment across the transition |
+| `SEQUENTIAL_MOMENT_HOLD` | Read held patterns as small moments, or plot them as zero. A held `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd. It fires on `MOMENT_UNSUPPORTED` patterns; a no-verdict one is not held |
+| `SEQUENTIAL_MOMENT_ONSET` | (`info`) It is a **bracket** (`MagneticOnset`), its ± half *your pattern spacing*, not a fitted critical temperature; quote it only when no `…_UNRESOLVED` names the site, and not from one pass |
+| `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` | (`info`, `direction="both"`) One chain gave no verdict, so the other's onset went unchecked; quote it as one pass's |
+| `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` | (**warning**) Quote no onset for that site; the message says why (stopped early: raise `max_iter`; verdicts switch more than once; chains disagree) |
 
 ## Candidate codes
 
