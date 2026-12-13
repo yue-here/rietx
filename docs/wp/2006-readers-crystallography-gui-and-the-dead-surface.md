@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-09 — part 3 merged (PR #2066) and the picker's look approved; Rulings 7-15 and 18-22 and five constants for Yue remain
+Milestone: generality · Status: 🔄 2026-12-13 — Rulings 14 and 18 built (PR #NNNN); a half-occupied site's reading waits on Yue; Rulings 7-13, 15 and 19-22 and five constants for Yue remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -123,7 +123,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       part: § Rulings 16-17's seven codes written at tier 3 as ruled, and of the six
       constants sent to the judge one judge-checked and five back to Yue at unaudited.
       Rulings 7-15 and 18-22 change code or wait on a measurement, and are the
-      successor's.)
+      successor's. 2026-12-13: Rulings 14 and 18 built; Ruling 15 not built, see the entry.)
 - [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
@@ -209,7 +209,7 @@ maintainer, who answered "All as recommended".
     deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too. **Built 2026-12-12**: both fields gone, with a release note.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
     `CIF_PRINTED_ROUNDING`'s per-file printed-digit rule and become tier 1 (Rule 5,
-    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`).
+    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-13**: Ruling 18 took hematite off the snap, so the build first counts the CIF sites on disk whose snap acts beyond `SITE_TOL`, and that count has not run; the occupancy and U tokens also still need carrying through `_site_statements` (handover entry, 2026-12-13).
 16. Keep at tier 3 as written: `TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG` (the WP-1028 band
     in the root CLAUDE.md), `SYMMETRY_ANGLE_TOL_DEG`, `MAX_HKL_GRID_POINTS` (the shape of the
     approved memory caps), `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` (an XAFS citation would move
@@ -254,6 +254,112 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-13** — the crystallography and project half, by three ghostshift runners in turn. PR #NNNN.
+  A site now counts as sitting on a special position when every symmetry operation moves it
+  by at most 2e-4 in fractional coordinates, where the limit was 1e-4. That is GSAS-II's
+  limit on the same quantity. Hematite's oxygen on rhombohedral axes, printed to four
+  decimals 2e-4 off x + y = 3/2, now reads with the right count through that rule alone. The
+  project-format capability's `refuses` field, which no format had set since WP-2013, is
+  gone. One consequence waits on Yue: a half-occupied site in the newly reached band now
+  counts as one atom on the special position, where it was read as a possible split pair
+  with both readings named. Ruling 15's build is left for the next session.
+
+  *Done*: Ruling 14 (`17fd03473`): `ProjectFormat.refuses` and
+  `ProjectFormatCapability.refuses` retired, with a release note. Ruling 18 (`c9058a75a`,
+  `57753156f`, `e5ad6b7b4`): `symmetry.SITE_TOL` = 2e-4 at tier 2 (GSAS-II's `GenAtom`,
+  `atol=2e-4`); `CHILD_SITE_TOL` takes the tier under Ruling 4 and Mike's ruling;
+  `bodies._SNAP_REACH` follows in value and, on the judge's reading of the inheritance rule,
+  in tier (2). Fixtures inside the wider reach moved outside it, each keeping its intent: the
+  twin-merge tests (offsets 1e-4 and 6e-5 to 2e-4 and 1.5e-4, y = 0.2501 to 0.2502, the
+  coupled positions to 4e-4), the stated-multiplicity snap (x + y = 1.5004), the silence
+  fixtures of `SITE_TWINS_MERGED`, `SITE_SNAPPED_TO_SPECIAL_POSITION` and
+  `SITE_MULTIPLICITY_KEPT`, the fresh-compile split test, the near-special magnetic fixture
+  (1e-4 to 5e-4 off the `P m -3 m` origin), and the orbit sweeps, now in units of
+  `SITE_TOL`. The inclusive-boundary test keeps ICSD 18318's float at an explicit
+  `tol=1e-4`, since the slack is relative. Yue's `P m -3 m` case lands at y = 0 through the
+  orbit snap now, and the old merge is asserted at `tol=1e-4`. A new test reads hematite's
+  row at the orbit tolerance; it sits on the boundary, inside through the 1e-9 slack. Two
+  rigid-body assertions loosened: the bound's agreement to rel 1e-5 (the template's spacing
+  moves at O(h²), 1.5e-6 at h = 1e-4), and the overlap refusal names either O, since the two
+  sit equally far off. The help entries of `SITE_MULTIPLICITY_KEPT` and
+  `SITE_DOFS_RENUMBERED`, the skill's reading rows and the manual's structure-files page give
+  the new reach. Release note `wp2006c.numbers-that-move.md`.
+  *Ruling 15, re-checked*: hematite, the one case the 2026-12-12 objection rested on, no
+  longer depends on the stated-multiplicity snap. Whether another file needs the snap between
+  2e-4 and 1e-3 is unmeasured, so the build starts by counting the CIF sites on disk whose
+  snap acts beyond `SITE_TOL` and beyond half a printed digit. Zero leaves the 11-22
+  settlement as written; any other count re-settles the snap's reach first. Not built in this
+  PR, for two reasons: the count has to come first and was not run, and the occupancy and U
+  tokens still need carrying through `_site_statements`, a change of its own.
+  *Measured* (`.venv [dev]`, darwin/arm64): the orbit sweep over gemmi's 564 settings at
+  2e-4, 6 bases × 8 offsets from 0 to 5 × 2e-4 × 3 draws, 81 216 sites: every multiplicity
+  divides |G| with |orbit| × |stabiliser| = |G|, 0 failures, 0 raises; 5 936 sites differ
+  from 1e-4, all at offsets between the two reaches. 25 CIF blocks (375 sites) and 8 project
+  files (175 sites) under `tests/data`, `~/rietx-local-data` and the bench cases: 0
+  multiplicity changes. Rigid-body tilt: builds at 0.99 × the bound, refused at 1.01 ×.
+  Fast selection on the merged tree (`6f891f40e`, `origin/main` at `f1622b1f6` merged in;
+  `.venv [dev]`, darwin/arm64, one run): 17 863 passed, 536 skipped, 31 xfailed, 0 failed,
+  512 s.
+  Collected against `origin/main`: +1 (`test_cif_stated_columns.py` +2, the hematite test;
+  `test_projects_registry.py` −1, Ruling 14's stub); every other changed file equal.
+  Added-test cost (`tests.added_test_times`, that run): the hematite test, 2 cases, 0.01 s.
+  `tests.reader_output` exits 0 against `f1622b1f6`.
+  *Generality* (judge, 2026-12-13), verdict paragraphs as given, tables omitted:
+  `SITE_TOL` **holds**: "The case for acting is stronger: GSAS-II uses the same 2e-4 by
+  default on the same quantity, and I checked that in its source in this repository's bench
+  copy. The case against is narrow. It is the half-occupied site in the newly reached band,
+  and this change gives it a weaker warning than it had before." Would change it: "a program
+  among the seven that by default treats a partly occupied near-special site differently, or
+  a file on disk whose half-occupied site sits in the 5e-5 to 1e-4 band off a mirror."
+  Author: agreed; the docstring's "each coordinate rounded on its own" is corrected, and the
+  half-occupied site goes to Yue (below).
+  `CHILD_SITE_TOL` **weak**: "The tier coupling is sound ... But the row's justification
+  does not hold at most of the places the alias is used. In those places, doubling the value
+  doubles a reach in Å that GSAS-II's figure does not speak to." Author: Mike's; in WP-1918's
+  Inherited.
+  `_SNAP_REACH` **weak**: "The value is right ... But the tier contradicts the rule's
+  inheritance sentence." Author: agreed; tier 2.
+  `SITE_SNAPPED_TO_SPECIAL_POSITION` **holds**. Author: its stale line numbers corrected.
+  *Review*: `/code-review high --fix` found 3 and fixed 1 (the help text and skill rows still
+  quoting 1e-4); a sweep for the class found one more, in `twins.py`. Declined 2: the
+  supercell matches (Mike's, WP-1918) and the half-occupied site's message (Yue's, below).
+  *Settled by Claude* (checked blind by a fresh agent, which agreed on every pick; most
+  important first): (1) the tilt case passes at 2e-4 with its two fixture assertions
+  loosened, since both compare the fixture's own arithmetic, not the axis test. Grounds:
+  Ruling 18's condition names the case, and the 0.99/1.01 split held. Alternative: count it
+  failed and keep 1e-4 at tier 3. (2) Ruling 15 stands, with the measurement above first.
+  Alternative: build now, or re-settle the reach now. (3) Yue's case keeps its coordinates
+  and asserts the orbit snap. Alternative: move the coordinates. (4) The boundary test runs
+  at an explicit 1e-4. Alternative: construct a float on 2e-4.
+  *For Yue* (the blind check routed it there under the 2026-11-28 trigger, a reader's form
+  for an ambiguous input): a part-occupied site 5e-5 to 1e-4 off a mirror, or 1e-4 to 2e-4
+  off another relation, was general and the merge kept it with `SITE_TWINS_KEPT`, which
+  names both readings. Now the orbit snap counts it special, 4 × 0.5 in place of 8 × 0.5
+  atoms, and `SITE_SNAPPED_TO_SPECIAL_POSITION` names the multiplicity alone. A site under
+  5e-5 off a mirror was already handled that way. How many real files it reaches: none
+  measured. Of the 550 sites on disk above, 0 change multiplicity between the two reaches,
+  so 0 sit in the band, part-occupied or not (1 CIF did not parse; 127 files with a
+  project extension did not build a structure and were not counted). The options, as each
+  reads a user's file with such a site: (a) keep the snap as built: the site moves onto the
+  special position by at most 2e-4, the cell holds half the atoms a split-pair reading
+  gives, and the warning names the new multiplicity alone; (b) keep the snap and widen its
+  message, a class fix for every snapped distance: the same model, and the warning gives
+  the site's atoms per cell both ways; (c) keep the snap's old reach, 1e-4, for a site with
+  occupancy below 1: such a site stays general and `SITE_TWINS_KEPT` names both readings,
+  at the cost of a second rule on one tolerance; (d) nothing beyond (a). Both reviewers
+  lean to (b). All four undo cleanly, and no file measured changes under any.
+  *For Mike* (WP-1418 and WP-1918's Inherited): the widening reaches the magnetic defaults
+  (the moment basis of a site in the band) and doubles `CHILD_SITE_TOL`'s supercell reach;
+  `isotropy._silent` is not invariant to an overall moment scale between 1.05e-4 and 4e-4
+  off the `P m -3 m` origin, which the old fixture avoided.
+  *Gotchas*: a fixture offset near a special position has to clear `SITE_TOL`/2 on a mirror
+  and `SITE_TOL` elsewhere; a test whose intent is "general but near" now needs 1e-4 to
+  5e-4 off a mirror to reach the merge.
+  Next: (1) Yue answers the half-occupied site. (2) Mike's two notices, posted on #1075 by
+  the shift lead. (3) Ruling 15: count, then build. (4) The five constants wait on Yue
+  (`TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`,
+  `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV`).
 
 - **2026-12-09** — PR #2066 merged: the maintainer approved the New project dialog's look, once
   its width was shown not to change as a file loads (660 px before and after, both GUIs, six
