@@ -1,6 +1,6 @@
 # WP-2314 — a structural Jacobian costs one structure factor, not one per column
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — every task landed, the rigid-body columns last (PR #2131); the ≥ 10× target waits on WP-1945's cell columns, then one acceptance measurement and the close
+Milestone: unscheduled · Status: 🔄 2026-12-13 — claimed by ghostshift runner (MacBook-Air-c4aacd): the acceptance measurement and the close
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
 Priority: P2 2026-12-12 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; WP-1945's cell columns landed (PR #2202), so only the acceptance measurement against main and the close remain
