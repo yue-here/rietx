@@ -260,8 +260,26 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def _without_parent(structure):
+    """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
+
+    The parent record (WP-1918 I-b) is read from a magCIF and not yet written
+    back: WP-1911's C-f writes it.  Until then it is the one field a round
+    trip loses, pinned by
+    ``test_the_parent_record_is_read_as_stated_and_not_yet_written``.
+    """
+    return structure.model_copy(update={"phases": [
+        phase.model_copy(update={"magnetic_symmetry": (
+            None if phase.magnetic_symmetry is None
+            else phase.magnetic_symmetry.model_copy(update={"parent": None}))})
+        for phase in structure.phases]})
+
+
 def _stored(phase) -> str:
     """The magnetic half of a phase, as a canonical JSON blob to hash.
+
+    Less ``MagneticSymmetry.parent``, which a round trip does not carry yet
+    (:func:`_without_parent`).
 
     "Every stored field", spelled out rather than left to a model dump of the
     whole phase: the claim this file makes about a round trip is about the
@@ -269,7 +287,8 @@ def _stored(phase) -> str:
     when a field is added.
     """
     return json.dumps({
-        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(mode="json"),
+        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(
+            mode="json", exclude={"parent"}),
         "moments": {a.label: a.moment.model_dump(mode="json")
                     for a in phase.atoms if a.moment is not None},
     }, sort_keys=True)
@@ -925,16 +944,15 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 
     A commensurate k != 0 structure is stated in its magnetic supercell — the
     generic MAGNDATA record, e.g. ``child_transform_Pp_abc 'a,b,2c;0,0,0'``
-    with k = (0, 1, 1/2) — and the asymmetric unit of the magnetic group in
-    that cell generally splits **one nuclear orbit into several sites with
-    different moments**. WP-1327 stores one moment per atom of the *nuclear*
-    asymmetric unit and propagates it over that site's magnetic orbit, so those
-    moments have nowhere to go, and building the phase from them under a
-    nuclear space group would count the nuclear atoms more than once in
-    |F_N|^2.
+    with k = (0, 1, 1/2) — listing the asymmetric unit of its own magnetic
+    group in that cell.  WP-1327 builds a magnetic phase in the parent cell,
+    and building it from these sites under the parent's operators may place
+    atoms the file does not state or count one orbit twice.  The refusal does
+    not say which of the two a file would hit: the read in the file's own cell
+    (WP-1918 I-c) takes both, and the parent route already detects the double
+    count exactly (``_orbit_mismatch``; ruled by Mike, 2026-12-08).
 
-    So it is refused, and the message names both halves of what would be
-    needed. This is a real gap and not a formatting question.
+    So it is refused, and the message names the case and what would be needed.
     """
     with pytest.raises(magcif.MagCifError, match="not the parent cell"):
         _read(tmp_path, "LaMnO3", child="a,b,2c;0,0,0", k="0 1 1/2")
@@ -942,6 +960,99 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
     with pytest.raises(magcif.MagCifError, match="magnetic supercell"):
         _read(tmp_path, "LaMnO3", k="1/2 0 0")
 
+
+
+def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
+    """WP-1918 I-b: ``_parent_space_group`` and ``_parent_propagation_vector``
+    are read into one ``MagneticSymmetry.parent`` record, each as stated, and
+    no k is reduced: a decimal Γ keeps its spelling.  The writer does not
+    write the record back yet; WP-1911's C-f does, and inverts the last
+    assertion."""
+    from rietx.schemas.structure import MagneticParent
+
+    structure = _read(tmp_path, "LaMnO3")
+    assert structure.phases[0].magnetic_symmetry.parent == MagneticParent(
+        space_group="P n m a", child_transform_Pp_abc="a,b,c;0,0,0",
+        propagation_vectors=(("0", "0", "0"),))
+    stated = _read(tmp_path, "LaMnO3", k="0.0 1 -1.00").phases[0]
+    assert stated.magnetic_symmetry.parent.propagation_vectors == (
+        ("0.0", "1", "-1.00"),)
+    path = tmp_path / "out.mcif"
+    structure.to_cif(str(path))
+    assert structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent is None
+
+
+def test_an_integer_k_in_a_centred_parent_is_kept_not_read_as_gamma(tmp_path):
+    """WP-1918 I-b and its acceptance: an integer k in an F-centred parent is a
+    zone-boundary vector, not Γ.  The file is stated in the parent's own cell
+    (|det| = 1), so it reads there as it did, and the record keeps
+    k = (1, 0, 0) as the file wrote it, never (0, 0, 0)."""
+    phase = _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0]
+    assert phase.magnetic_symmetry.parent.space_group == "F m -3 m"
+    assert phase.magnetic_symmetry.parent.propagation_vectors == (("1", "0", "0"),)
+
+
+def test_every_parent_k_is_kept_in_file_order(tmp_path):
+    """WP-1918 I-b (ruled by Mike, 2026-12-08): the record keeps every k the
+    file states, in its order, so a read and a write keep them all.
+    cif_mag.dic's own example, the star of X in an F-centred parent (k1
+    [0 0 1], k2 [0 1 0], k3 [1 0 0]), keeps all three and none reads as Γ;
+    before this record the file's k was read for the refusal alone and then
+    forgotten.  The structure reads exactly as it did with one k.  One k stated
+    under both tags is kept once."""
+    structure = _read(tmp_path, "LaMnO3", parent="F m -3 m",
+                      k="0 0 1]\nk2 [0 1 0]\nk3 [1 0 0")
+    parent = structure.phases[0].magnetic_symmetry.parent
+    assert parent.space_group == "F m -3 m"
+    assert parent.propagation_vectors == (
+        ("0", "0", "1"), ("0", "1", "0"), ("1", "0", "0"))
+    assert _stored(structure.phases[0]) == _stored(
+        _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0])
+    twice = _read(tmp_path, "LaMnO3", k="0 0 0",
+                  extra="\n_magnetic_propagation_vector_kxkykz '0 0 0'\n")
+    assert twice.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "0"),)
+    # two rows of the dictionary's own loop are two statements, both kept
+    rows = _read(tmp_path, "LaMnO3", k="1 0 0]\nk2 [1 0 0")
+    assert rows.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("1", "0", "0"), ("1", "0", "0"))
+
+
+def test_a_document_with_propagation_vector_parent_opens(tmp_path):
+    """WP-1918 I-b: ``propagation_vector_parent`` vanished with no alias, and a
+    document written before still opens, its k the one entry of
+    ``parent.propagation_vectors``.  An explicit new-name value wins."""
+    from rietx.schemas.structure import MagneticParent, MagneticSymmetry
+
+    old = {"operations": ["x,y,z,+1"], "propagation_vector_parent": ["1/2", "0", "0"]}
+    assert MagneticSymmetry.model_validate(old).parent == MagneticParent(
+        propagation_vectors=(("1/2", "0", "0"),))
+    both = {**old, "parent": {"space_group": "P n m a",
+                              "propagation_vectors": [["0", "0", "1/2"]]}}
+    assert MagneticSymmetry.model_validate(both).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("0", "0", "1/2"),))
+    partial = {**old, "parent": {"space_group": "P n m a"}}
+    assert MagneticSymmetry.model_validate(partial).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
+    assert MagneticSymmetry.model_validate(
+        {**old, "propagation_vector_parent": None}).parent is None
+    # through a whole saved Structure, as a project's JSON stores it
+    structure = _read(tmp_path, "LaMnO3")
+    blob = json.loads(structure.model_dump_json())
+    blob["phases"][0]["magnetic_symmetry"].pop("parent")
+    blob["phases"][0]["magnetic_symmetry"]["propagation_vector_parent"] = ["0", "0", "1/2"]
+    back = rx.Structure.model_validate(blob)
+    assert back.phases[0].magnetic_symmetry.parent.propagation_vectors == (
+        ("0", "0", "1/2"),)
+    with pytest.raises(ValueError, match="child_transform_Pp_abc"):
+        MagneticParent(child_transform_Pp_abc="2a,b")
+    with pytest.raises(ValueError, match="propagation_vectors=None"):
+        MagneticParent(propagation_vectors=())
+    # an instance takes the old k too, never drops it
+    assert MagneticSymmetry(
+        operations=["x,y,z,+1"], parent=MagneticParent(space_group="P n m a"),
+        propagation_vector_parent=("1/2", "0", "0")).parent == MagneticParent(
+        space_group="P n m a", propagation_vectors=(("1/2", "0", "0"),))
 
 
 def test_the_manual_describes_the_transform_tag_the_writer_writes():
@@ -967,7 +1078,7 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
     above does not fire: it reads back as a k = 0 structure in that cell.
 
     Operators, moments, positions and the predicted pattern survive.  What does
-    not is ``propagation_vector_parent``, the record of which parent k the
+    not is ``MagneticSymmetry.parent``, the record of which parent and k the
     cell came from: writing it as magCIF does, beside a child transform, is
     exactly what the fence refuses.
     """
@@ -1003,8 +1114,8 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
             if a.moment is not None} == {
         a.label: (a.moment.values(), a.moment.ion) for a in phase.atoms
         if a.moment is not None}
-    assert phase.magnetic_symmetry.propagation_vector_parent is not None
-    assert back.magnetic_symmetry.propagation_vector_parent is None
+    assert phase.magnetic_symmetry.parent.propagation_vectors is not None
+    assert back.magnetic_symmetry.parent is None
 
     # the phase scale is a fit quantity a magCIF does not carry, and the
     # statement's is the parent's over |det P|², so the read-back takes it
@@ -1134,7 +1245,7 @@ def test_a_decimal_k_that_is_exactly_an_integer_is_gamma(tmp_path):
         assert _stored(_read(tmp_path, "LaMnO3", k=k).phases[0]) == baseline
     assert magcif.is_commensurate_zero(("0.0", "1.0", "-2.000"))
     assert not magcif.is_commensurate_zero(("0.0", "0.0", "0.5"))
-    with pytest.raises(magcif.MagCifError, match="incommensurate"):
+    with pytest.raises(magcif.MagCifError, match="not judged commensurate or incommensurate"):
         _read(tmp_path, "LaMnO3", k="0.0 0.0 0.5")
     with pytest.raises(magcif.MagCifError, match="magnetic supercell"):
         _read(tmp_path, "LaMnO3", k="0.0 0.0 1/2")
@@ -1365,11 +1476,143 @@ def test_a_loop_holding_a_text_field_never_hides_a_k(tmp_path):
         ("0", "0", "0"), ("1/2", "0", "0"))
 
 
-def test_an_incommensurate_k_is_refused_with_its_own_sentence(tmp_path):
-    """A k that is not a rational has no commensurate cell to be read in at
-    all, which is a different refusal from the supercell one and says so."""
-    with pytest.raises(magcif.MagCifError, match="incommensurate"):
-        _read(tmp_path, "LaMnO3", child="a,b,7c;0,0,0", k="0 0 0.128")
+def test_a_decimal_k_in_the_parent_cell_is_refused_with_its_own_sentence(tmp_path):
+    """#1833, item 2 (WP-1918 I-a): a decimal k with no supercell transform
+    gets its own lead-in and its own "what would be needed", a modulated-moment
+    model naming #678, and none of the supercell sentences.  The k is not
+    called incommensurate either: a decimal is not judged (review of #478).
+    Shaped on Fe₂SiO₄'s file (k [0.7757 0 0] in the parent cell; the deposit
+    doi:10.7488/ds/2439), synthetic here."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", k="0.7757 0 0")
+    msg = str(err.value)
+    assert "states a k ≠ 0 in the parent cell" in msg
+    assert "[0.7757 0 0]" in msg
+    assert "not judged commensurate or incommensurate" in msg
+    assert "modulated-moment (superspace) model" in msg and "#678" in msg
+    assert "not the parent cell" not in msg
+    assert "nuclear space group of the supercell" not in msg
+
+
+def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
+    """#1833, item 1 (WP-1918 I-a): a k written as decimals in a file whose
+    child transform is a supercell is never called incommensurate.  Whether it
+    repeats in that cell is computed exactly, Pᵀk with no tolerance (D140,
+    ruled by Mike 2026-12-10).  Where it does, the refusal says k is
+    commensurate with that cell: MnO's shape (k [0.5 0.5 0.5],
+    '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  Where it does not, the
+    decimals may round a k that does (``0.3333`` in ``3c``), so the refusal
+    claims only what the file states: Yue's ``0.128`` in ``7c`` from the
+    review of #2101, item 1, which the determinant alone had called
+    commensurate."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="2a,2b,2c;0,0,0", k="0.5 0.5 0.5")
+    msg = str(err.value)
+    assert "[0.5 0.5 0.5]" in msg
+    assert ("commensurate k ≠ 0 structure stated in its magnetic supercell "
+            "of 8 parent cells; k is commensurate with that cell: in the child "
+            "cell's basis it is Pᵀk = [1 1 1], integral") in msg
+    assert "incommensurate" not in msg
+    for child, k, size in (("a,b,7c;0,0,0", "0 0 0.128", 7),
+                           ("a,b,3c;0,0,0", "0 0 0.3333", 3)):
+        with pytest.raises(magcif.MagCifError) as err:
+            _read(tmp_path, "LaMnO3", child=child, k=k)
+        msg = str(err.value)
+        assert f"[{k}]" in msg
+        assert (f"The file states this k with a supercell of {size} parent "
+                f"cells, so it is treated as commensurate with that cell."
+                ) in msg
+        # the claim the code did not check is not made anywhere else in the
+        # message either (D140: a decimal misfit says only what the file states)
+        assert "commensurate k ≠ 0 structure" not in msg
+        assert "determinant settles" not in msg
+        assert "contradict" not in msg and "Pᵀk" not in msg
+        assert "incommensurate" not in msg
+        assert "WP-1918 plans" in msg
+
+
+def test_a_rational_k_in_a_supercell_is_checked_exactly(tmp_path):
+    """D140 (ruled by Mike 2026-12-10): a k written as rationals is the value
+    it states, so Pᵀk decides exactly whether it repeats in the child cell.
+    1/7 in ``a,b,7c`` does (Pᵀk = [0 0 1]).  1/3 in ``a,b,2c`` does not
+    (Pᵀk = [0 0 2/3]), and the refusal names the contradiction, k, the
+    transform and Pᵀk, and points at no reading in the file's own cell,
+    which could not repair a file that contradicts itself (3 of 881
+    MAGNDATA supercell files with k ≠ 0 have this shape; the review of
+    #2101, item 1)."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,7c;0,0,0", k="0 0 1/7")
+    msg = str(err.value)
+    assert ("magnetic supercell of 7 parent cells; k is commensurate with "
+            "that cell: in the child cell's basis it is Pᵀk = [0 0 1]") in msg
+    assert "contradict" not in msg
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,2c;0,0,0", k="0 0 1/3")
+    msg = str(err.value)
+    assert "'a,b,2c;0,0,0', |det| = 2" in msg
+    assert "[0 0 1/3]" in msg
+    assert "the two contradict each other" in msg
+    assert "Pᵀk = [0 0 2/3], which is not integral" in msg
+    assert "WP-1918 plans" not in msg
+    assert "treated as commensurate" not in msg
+    assert "incommensurate" not in msg
+
+
+def test_a_k_zero_superstructure_is_named_as_one(tmp_path):
+    """WP-1918 I-a: an enlarged child cell with k = 0 is the nuclear
+    structure's own superstructure, not a magnetic supercell, and a child cell
+    smaller than the parent's is named as that, with k = 0 or k ≠ 0."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="2a,b,c;0,0,0", k="0 0 0")
+    msg = str(err.value)
+    assert "|det| = 2, and it states k = 0" in msg
+    assert "k = 0 nuclear superstructure of the parent" in msg
+    assert "magnetic supercell" not in msg
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a/2,b,c;0,0,0", k="0 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "a cell smaller than the parent cell" in msg
+    assert "|det| = 1/2" in msg
+    assert "superstructure" not in msg
+    # the review of #2101, item 2: with k ≠ 0 too, a smaller cell is named as
+    # that, with the k the file states, and never as a supercell of 1/2 cells
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a/2,b,c;0,0,0", k="1/2 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "a cell smaller than the parent cell" in msg
+    assert "|det| = 1/2, and it states _parent_propagation_vector.kxkykz [1/2 0 0]" in msg
+    assert "magnetic supercell" not in msg and "superstructure" not in msg
+
+
+def test_a_child_transform_that_does_not_parse_is_named(tmp_path):
+    """WP-1918 I-a: a child transform the reader cannot parse states
+    *something*; the refusal names it as unparsed rather than as a
+    supercell."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b;0,0,0", k="0 0 0")
+    msg = str(err.value)
+    assert "is not a usable (P,p) transform" in msg
+    assert "magnetic supercell" not in msg
+
+
+def test_a_singular_child_transform_is_named_as_singular(tmp_path):
+    """A child transform that parses to a singular matrix has no cell; the
+    refusal quotes the parser's reason instead of calling it unparsed."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", child="a,b,0;0,0,0", k="0 0 0")
+    msg = str(err.value).split(".mcif", 1)[1]
+    assert "is not a usable (P,p) transform" in msg
+    assert "is singular: |P| = 0" in msg
+
+
+def test_a_rational_k_with_no_supercell_names_the_missing_transform(tmp_path):
+    """WP-1918 I-a: a rational k ≠ 0 with no child transform enlarging the
+    cell names the transform as what would be needed."""
+    with pytest.raises(magcif.MagCifError) as err:
+        _read(tmp_path, "LaMnO3", k="1/2 0 0")
+    msg = str(err.value)
+    assert "states a commensurate k ≠ 0 in a cell that is not enlarged" in msg
+    assert "child_transform_Pp_abc is missing" in msg
 
 
 def test_a_parent_setting_change_is_read_not_refused(tmp_path):
@@ -1527,7 +1770,7 @@ def test_a_setting_no_tabulated_symbol_names_is_read_as_its_operation_list(
     out = tmp_path / "shifted_p1bar_out.cif"
     structure.to_cif(str(out))
     again = structure_from_cif(str(out))
-    assert again.model_dump() == structure.model_dump()
+    assert again.model_dump() == _without_parent(structure).model_dump()
 
 
 def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
@@ -1573,7 +1816,8 @@ def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
     (back,) = structure_from_cif(str(out)).phases
     assert back.space_group == phase.space_group
     assert back.symmetry_operations == phase.symmetry_operations
-    assert back.magnetic_symmetry == phase.magnetic_symmetry
+    assert back.magnetic_symmetry == phase.magnetic_symmetry.model_copy(
+        update={"parent": None})
     assert back.atoms[0].moment == ref.fitted_structure.phases[0].atoms[0].moment
 
 

@@ -296,6 +296,26 @@ $\partial(\Gamma, \eta)/\partial(\Gamma_G, \Gamma_L)$ differentiated from
 an equation must give every image of the orbit one value; the compile refuses
 one that does not.
 
+An equation may read a table $G$ the user supplies, with nodes
+$x_0 < x_1 < \dots < x_{n-1}$ and values $G_i$, as a function of any
+expression $u$. Between two nodes it is the straight line through them, and
+outside the nodes it holds the end value:
+
+```{math}
+:label: fm-peak-equation-table
+
+G(u) = G_{i-1} + \frac{G_i - G_{i-1}}{x_i - x_{i-1}}\,(u - x_{i-1})
+\quad (x_{i-1} \le u < x_i),\qquad
+\frac{\partial G}{\partial c} = \frac{G_i - G_{i-1}}{x_i - x_{i-1}}\,
+\frac{\partial u}{\partial c}.
+```
+
+{source}`rietx.params.expression.table_slope`
+
+The slope is that of the segment $u$ falls in, and zero outside the nodes. It
+jumps at each node, as the derivative of `abs` jumps at zero. No frozen
+quantity depends on the segment, so the segment follows $u$ during a solve.
+
 ## The residual row layout
 
 The residual carries four blocks of rows, and the data is the first. The
