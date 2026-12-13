@@ -305,6 +305,25 @@ def test_every_analytic_column_matches_fd_with_the_box_live():
     _assert_columns_match_fd(model, table)
 
 
+def test_the_batched_cell_and_width_columns_carry_the_box(monkeypatch):
+    """WP-1945's column batch builds a cell or width column's four per-peak
+    scalars in one broadcast; with the box live it must carry the fifth, or
+    the cell column loses the box's tanθ coupling (3.7e-05 against FD).  Held
+    to the per-column bytes, which are the ones the FD check above passes."""
+    from rietx.model import compiled
+    from tests.test_batched_columns import _assert_bytes, _both
+    structure, ins, pattern = _live_lab_state()
+    was = compiled.set_enabled(False)
+    try:
+        model, table = _compiled(ins, structure, pattern,
+                                 [*ANALYTIC_FAMILIES, *BOX])
+        batched, oracle, sizes = _both(model, table, monkeypatch)
+    finally:
+        compiled.set_enabled(was)
+    assert sizes and sizes[0] >= 2, "no column took the batch"
+    _assert_bytes(batched, oracle, table)
+
+
 def test_batched_forward_is_the_per_reflection_loop():
     structure, ins, pattern = _live_lab_state()
     model, table = _compiled(ins, structure, pattern, BOX)
