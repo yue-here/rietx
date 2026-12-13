@@ -1095,7 +1095,8 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
                         lo: np.ndarray, hi: np.ndarray,
                         inequalities: list[LinearInequality] | None = None
                         ) -> float | None:
-    """½∂²S/∂θ_i² at ``x``, by a central second difference of ``S = rᵀr``.
+    """½∂²S/∂θ_i² at ``x``, by a second difference of ``S = rᵀr``: central,
+    or one-sided into the box at a bound.
 
     The step is ``h = ε^¼·max(|θ_i|, 1)``.  The difference's truncation error
     is ``h²·S⁗/12`` and its rounding error about ``4u·S/h²`` (u = ε/2), so
@@ -1108,8 +1109,9 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
     difference at ``x ± h``, so the step's argument above holds there: the
     reading is the curvature ``h`` into the box, which serves a diagonal that
     need only exceed the damped model's.  Numerical differentiation does the same at a
-    bound: scipy's ``approx_derivative`` keeps its step and turns its scheme
-    one-sided where the central one would cross a bound.  Without it the
+    bound: scipy's ``approx_derivative`` turns its scheme one-sided where the
+    central one would cross a bound, keeping its step where the box has room
+    (it shrinks the step in a narrower box, where this returns ``None``).  Without it the
     coordinate a crawl most needs measured, one an earlier stage left on its
     bound with a column that vanishes there, kept its flat diagonal, and the
     stage stopped at its start cost (WP-1955, #1991: an FCJ aperture on 0).

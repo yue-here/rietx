@@ -1181,6 +1181,22 @@ def test_a_coordinate_on_its_bound_is_measured_one_sided_into_the_box():
     assert lm._measured_curvature(residual, x, s, 0, x, inf, [row]) is None
 
 
+def test_a_held_curvature_on_its_bound_is_rechecked_one_sided_at_a_stop():
+    """WP-1955: the would-be stop's re-check shares the measurement, so a
+    held curvature whose coordinate now sits on its bound is read one-sided,
+    and dropped where it has turned negative.  S = (2 − θ²)² has ½S'' = −4
+    near θ = 0; before #1991 the re-check returned nothing on the bound and
+    the held curvature stood."""
+    def residual(th):
+        return np.array([2.0 - th[0] ** 2])
+
+    x = np.array([0.0])
+    s = float(residual(x) @ residual(x))
+    lo, hi = np.zeros(1), np.full(1, np.inf)
+    assert lm._measured_curvature(residual, x, s, 0, lo, hi) < 0.0
+    assert lm._turned_curvatures(np.array([5.0]), residual, x, s, lo, hi, []) == [0]
+
+
 def _vanishing_column_on_a_bound(sign, flip=0):
     """``_vanishing_column`` with φ ≥ 0 (``sign`` +1) or φ ≤ 0 (−1) and φ
     started on that bound.  The column at φ = 0 is rounding, as FCJ's at a
