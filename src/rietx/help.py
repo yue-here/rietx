@@ -371,7 +371,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "`axial_hl`: swapping the two gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
-            "move it (see `axial_hl`)."
+            "move it (see `axial_hl`). `Refinement.suggest` scores it from that start "
+            "too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",
@@ -390,7 +391,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "and integration points sized for a ratio of 0.02, so the curve differs from the same model with "
             "both held by up to about 5e-5 of the strongest peak. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.01, or at 0.02 "
-            "when `axial_sl` already sits at 0.01."
+            "when `axial_sl` already sits at 0.01. `Refinement.suggest` scores it from "
+            "that start too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",
@@ -6553,6 +6555,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The background part of `y_calc` at each channel: the whole declared "
             "background, any background humps included."
+        ),
+    ),
+    "RefinementResult.y_background_esd": HelpEntry(
+        title="Background curve esd",
+        description=(
+            "On a Pawley fit, the esd of `y_background` at each fitted channel, from "
+            "the data rows alone: how firmly the data fix the curve. It is a precision "
+            "and not a check that the curve is right. An element is `None` where a "
+            "direction the data do not fix reaches that channel, and the whole field "
+            "is `None` outside a Pawley fit."
         ),
     ),
     "RefinementResult.sigma": HelpEntry(

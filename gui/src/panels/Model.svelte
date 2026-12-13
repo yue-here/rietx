@@ -81,6 +81,7 @@
     varyStillPending,
     type ParamRow,
   } from "../lib/table";
+  import { warned } from "../lib/py";
   import { MODEL_MIN, fitColumns, modelStacks } from "../lib/resize";
   import type { ModelDraft } from "../lib/recovery";
   import type { Theme } from "../lib/theme";
@@ -511,7 +512,7 @@
       }
       if (Object.keys(values).length || Object.keys(vary).length
           || posDelta.moves.length) {
-        await api.patchParams(body);
+        const answer = await api.patchParams(body);
         if (Object.keys(values).length) {
           say(`ref.set_values({${Object.entries(values)
             .map(([k, v]) => `"${k}": ${v}`).join(", ")}})`);
@@ -527,6 +528,7 @@
         for (const [path, flag] of varyPending) {
           say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
         }
+        for (const line of warned(answer)) say(line);   // WP-2303
         if (varyPending.size) moves.push(`${varyPending.size} refine flag(s)`);
       }
       if (strDelta?.fields.length) {
