@@ -341,12 +341,14 @@ def test_a_pawley_snapshot_counts_the_intensity_block():
     sink = _Built()
     result = ref.fit(pattern, mode="pawley", events=sink)
     _save(result, "snapshot_pawley")
-    nodes = {n.action.name: n for n in ref.history.nodes.values()
-             if n.action.kind == "stage"}
+    # paired by order, never by name: a plan may run two stages of one name
+    nodes = [n for n in ref.history.nodes.values() if n.action.kind == "stage"]
     assert sink.payloads and len(sink.payloads) == len(nodes)
     assert any(model.pawley.n > 0 for _, model, _, _ in sink.payloads)
-    for name, model, n_table, payload in sink.payloads:
-        got, want = payload["statistics"], nodes[name].metrics.statistics
+    for (name, model, n_table, payload), node in zip(sink.payloads, nodes,
+                                                     strict=True):
+        assert node.action.name == name
+        got, want = payload["statistics"], node.metrics.statistics
         assert got["n_free"] == want.n_free_parameters == n_table + model.pawley.n
         assert got["gof"] == pytest.approx(want.gof, rel=1e-12)
         assert got["chi2"] == pytest.approx(want.chi2, rel=1e-12)
@@ -358,7 +360,8 @@ def test_every_statistic_takes_p_from_the_one_count():
     reads ``free_paths`` counts the table alone, and drops the Pawley block.
     ``count_free_parameters`` is the single-pattern count; the joint fit's
     pooled count adds its blocks by ``_joint_aux_counts``, the joint vector's
-    own layout."""
+    own layout. It reads each call's own arguments, so a P counted into a
+    variable on an earlier line is out of its reach."""
     import ast
 
     takers = {"compute_statistics", "residual_is_noise", "durbin_watson_q"}

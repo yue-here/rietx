@@ -1382,11 +1382,12 @@ def count_free_parameters(model, table) -> int:
     """P for one pattern's fit: the table's free columns plus the Pawley
     intensity block ``run_least_squares`` appends after them (WP-2354).
 
-    The one count every single-pattern reader of P takes: the stage's Rwp,
-    its history node, the result's statistics, the live view's snapshot and
-    the Durbin-Watson hold test.  The block is not a table path, so a reader
-    counting ``table.free_paths`` alone reports a Pawley fit's GoF and χ²
-    against a few parameters where the solve had hundreds.  A joint fit lays
+    The one count every single-pattern reader of P takes: the stage's history
+    node, the result's statistics, the live view's snapshot, the GUI's
+    preview and background band, and the Durbin-Watson hold test.  The block
+    is not a table path, so a reader counting ``table.free_paths`` alone
+    reports a Pawley fit's GoF and χ² against a few parameters where the solve
+    had hundreds.  A joint fit lays
     its blocks out per pattern (``least_squares._joint_aux_counts``).
     """
     pawley = getattr(model, "pawley", None)
