@@ -229,7 +229,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
-| `Identifiability.correlation` | the whole correlation matrix, a `CorrelationMatrix`, or `None` where it was not measured | every pair's ρ; `top_correlations` and `HIGH_CORRELATION` carry the worst few |
+| `Identifiability.correlation` | the whole correlation matrix, a `CorrelationMatrix`, or `None` where it was not measured | every pair's ρ |
 
 | Field | Is |
 |---|---|
@@ -245,10 +245,10 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 `CorrelationMatrix.matrix` unpacks the triangle into the symmetric P × P array, with NaN where a pair is not determined.
 `CorrelationMatrix.rho` returns one pair by dot-path; `CorrelationMatrix.from_square` packs a square array.
-`top_correlations` is cut from this matrix, so a pair quoted there has the same value here (joint-fit views: see below).
+`top_correlations` is cut from this matrix, so its pairs read the same here.
 It is on the result, never a history node: at 300 free parameters the triangle is 45 150 numbers.
 `Refinement.write_correlation_table` writes it to a file ([Exports and derived tables](exports.md)).
-A joint fit carries the joint solve's matrix, over the joint free parameters, an undetermined pair `None` as in a single fit.
+A joint fit carries the joint solve's matrix over its free parameters.
 Its `top_correlations` and `soft_modes` are measured on that same matrix (WP-2028), and `exchangeability` stays empty there.
 `RefinementResult.for_pattern` hands each pattern's view the block over its own rows and the shared ones, spelled as its `parameters` spell them.
 A pair with another pattern's own row, or in a `where` that keeps the `pattern.<h>.` spelling, is looked up on the joint matrix; `rho` raises `KeyError` for a path not among the view's own.
