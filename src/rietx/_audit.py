@@ -4325,10 +4325,13 @@ ROWS: tuple[Row, ...] = (
                  "decision 9, 2026-11-16), and its ground is the real hump: Si SRM 640c in a "
                  "Kapton capillary scores 0.099, and against a fit with the measured "
                  "empty-capillary background 3 deg knots land within 0.43 esd on lambda, zero and "
-                 "Biso while 8 deg knots move Biso 3.0 esd and lor_size 4.0 esd. OWED: a second "
-                 "real hump pattern whose score sits near 0.05; no pattern near the switch has "
-                 "been measured. The score and its trigger travel beside the pick on "
-                 "BackgroundChoice."),
+                 "Biso while 8 deg knots move Biso 3.0 esd and lor_size 4.0 esd. The second real "
+                 "hump was measured on 2026-11-19: LaB6 + cubic BN in its Kapton capillary scores "
+                 "0.048, just under the switch, where the pick's 8 deg knots move X and Y 1.62 "
+                 "and 1.82 esd from the measured blank. Both humps are 11-BM capillary data: a "
+                 "hump from another instrument, or a score above 0.05 on a hump that 3 deg "
+                 "knots follow too closely, is unmeasured. The score and its trigger travel "
+                 "beside the pick on BackgroundChoice."),
         approved="2026-11-17"),
     Row("rietx.background.auto._KNOT_STEP_HUMPY_DEG", "constant", tier=3, value=3.0,
         evidence=("WP-1454: 3° knots on IUCr CPD sample 2 (qarr) held Rwp and Biso flat from λ "
@@ -4359,9 +4362,13 @@ ROWS: tuple[Row, ...] = (
                   "and AIR_SCATTER_UNDECLARED fired there; "
                   "WP-2017 group F (2026-11-16): none of nine patterns scored under the trigger, so 8 "
                   "deg was reached only where the pick would not use it (on Si SRM 640c, Biso 3.0 esd "
-                  "from the measured blank); whether WP-2002's five synchrotron or low-background "
-                  "patterns at 0.036-0.067 include one under 0.05 to test it on was not checked "
-                  "(docs/wp/2017-batch/group_f_summary.md)"),
+                  "from the measured blank) (docs/wp/2017-batch/group_f_summary.md); WP-2017 part B "
+                  "(2026-11-19, docs/wp/2017-batch/group_f_b2_summary.md): 11-BM SRM 660b LaB6 + "
+                  "cubic BN in its Kapton capillary scores 0.048, under the trigger, so the pick "
+                  "takes 8 deg knots (85 in-tree patterns scored); against the measured empty "
+                  "capillary 8 deg moves the instrument's Lorentzian X and Y 1.62 and 1.82 plain "
+                  "esd and no structural row past 0.56, while 3 deg lands within 0.41 on every row; "
+                  "one pattern under the trigger measured, one instrument"),
         grounds=("On the default path, since the skill tells every agent to call "
                  "auto_background (B12's ruling); kept as a pick rather than an abstention "
                  "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
@@ -5823,7 +5830,9 @@ ROWS: tuple[Row, ...] = (
                   "stage recompiles, and the answers of the floors 0.02 and 0.05 differ by 0.229, "
                   "0.516 and 0.380 plain esd on LaB6, FAP and cpd-1a without the closing stage and "
                   "by 0.007, 0.002 and 0.138 behind it, cpd-1a's 0.138 being 0.010 since the "
-                  "width twin hold (tests/test_staged_start_invariance.py; WP-2002, "
+                  "width twin hold and 0.116 since the 2026-11-19 plan reorder (lines_axial "
+                  "before sample_broadening; a non-strict xfail on one platform, past the 0.1 "
+                  "bar; tests/test_staged_start_invariance.py; WP-2002, "
                   "2026-10-21); since WP-2012 held "
                   "H/L, SRM 660c reads 0.602 plain esd on u behind it, a strict xfail: the 0.05 "
                   "floor's closing stage starts past the (333)/(511) Ka2 row of the Gamma_G^2 cone "
@@ -5838,7 +5847,7 @@ ROWS: tuple[Row, ...] = (
                   "0.516, cpd-1a 0.349 and LaB6 0.210 plain esd (lor_size, corundum scale, "
                   "profile.x) and 0.01 moves FAP 0.158 and cpd-1a 0.269; behind it 0.01 and 0.05 "
                   "move FAP and cpd-1a at most 0.0095 (WP-2002's 0.138 on cpd-1a was before the "
-                  "twin hold), and 0.05 moves LaB6's profile.u 0.582 (re-measured 0.602 on 2026-12-05, above), its two minima (WP-2084): "
+                  "twin hold; the 2026-11-19 plan reorder put it at 0.116, above), and 0.05 moves LaB6's profile.u 0.582 (re-measured 0.602 on 2026-12-05, above), its two minima (WP-2084): "
                   "one more polish at 0.02 reaches the same u (Rwp 0.087326 against 0.087327), "
                   "so not a window; 11-BM NAC frees no axial term and is "
                   "bit-identical at every floor, as is LaB6 at 0.01, whose S/L 0.037 and H/L "
@@ -5846,8 +5855,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  The seventh round's Q2 (ruled "
                  "2026-10-21) left it alone if it passed behind the closing stage; today it "
-                 "passes on FAP and cpd-1a (0.010) and misses on LaB6 (SRM 660c, 0.602 plain "
-                 "esd from the cone face), one family, so it stays here; the eighth round "
+                 "passes on FAP and misses on cpd-1a (0.116 plain esd on fluorite's lor_strain "
+                 "since the 2026-11-19 plan reorder, past the 0.1 bar) and on LaB6 (SRM 660c, "
+                 "0.602 plain esd from the cone face), so it stays here; the eighth round "
                  "(ruled 2026-10-22) keeps it at tier 3 for WP-2017's second pass over a "
                  "refine-from-zero floor of its own.  Grounds re-worded to these facts and the "
                  "approval re-dated, tier kept (maintainer, 2026-11-17)."),
@@ -6348,9 +6358,13 @@ ROWS: tuple[Row, ...] = (
                   "radii plus 0.45 A, or Kerr's radii plus 0.40 A for s-block to p-block "
                   "pairs, then tuned by hand; rietx uses Cordero's radii with 0.40 A for every "
                   "pair, so no program default matches"),
-        grounds=("Our own chosen band: it decides which loop a row is listed in and nothing "
-                 "else (a pair past it is still reported, as a contact); kept at 0.40 A "
-                 "(Yue's review of #1577, 2026-11-21)."),
+        grounds=("Our own chosen band with two readers. In model/geometry it decides which "
+                 "loop a row is listed in (a pair past it is still reported, as a contact). "
+                 "In report/body_misfit.py (the bond search at about :319 and :370) it finds a "
+                 "rigid body's bonds and angles, which become the soft restraints of the "
+                 "released-arm fit behind RIGID_BODY_MISFIT. Kept at 0.40 A "
+                 "(Yue's review of #1577, 2026-11-21; second reader named in round 5, "
+                 "2026-12-13)."),
         approved="2026-11-21"),
     Row("rietx.model.geometry.CONTACT_MAX_ANG", "constant", tier=1, value=3.5,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): every contact within "
@@ -6469,8 +6483,8 @@ ROWS: tuple[Row, ...] = (
                   "code implies K = 1.0 (Yue's review of #1577, 2026-11-21); WP-2017 group S, 2026-11-17: metadata confirmed "
                   "(Scherrer, Nachr. Ges. Wiss. Goettingen, Math.-Phys. Kl. 1918, 98-100; Langford "
                   "& Wilson 11, 102-113, doi:10.1107/S0021889878012844) and K is applied to a FWHM "
-                  "(caglioti.apparent_size), the right family for a FWHM constant; neither source "
-                  "held here")),
+                  "(caglioti.apparent_size), the right family for a FWHM constant; neither paper is "
+                  "in our corpus, so the section 3 quotation is as given in Yue's review")),
     Row("rietx.model.profiles.caglioti._MIN_GAMMA_G2", "constant", tier=3, value=1e-08,
         evidence=("Gaussian-variance floor (WP-2002, 2026-10-21, tests/test_gaussian_width_floor.py): "
                   "max |dy|/sigma at fixed parameters 0 on SRM 660c, FAP and NAC and 4.8e-9 on cpd-1a; "
@@ -7406,7 +7420,9 @@ ROWS: tuple[Row, ...] = (
                   "reaching the answer that met it is cpd-1a with zircon, under its 0.0055 esd noise: one "
                   "family. No arm changed whether any of the nine starts reached the answer. On starts that "
                   "miss it the value picks the minimum: NAC +3 % arm 20 loses NAC, Rwp 0.139 to 0.794, under "
-                  "MODEL_FAR_FROM_DATA_RWP; cpd-1a +3 % arm 5 moves 103 esd against noise 3.99, to a lower chi2"
+                  "the far-from-data test (MODEL_FAR_FROM_DATA, now Hamilton's test at "
+                  "MODEL_FAR_FROM_DATA_ALPHA; the Rwp bar this measurement used was "
+                  "MODEL_FAR_FROM_DATA_RWP, deleted by PR #1577); cpd-1a +3 % arm 5 moves 103 esd against noise 3.99, to a lower chi2"
                   " than shipped"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
@@ -7781,11 +7797,16 @@ ROWS: tuple[Row, ...] = (
                   "column has no esd and leaves W's within 1e-12 at x10 and /10, a live one "
                   "keeps its marginal esd within 1e-4); a gauss_size column at 0 is live "
                   "(it adds to the Gaussian variance linearly), so what moved cpd-1a's is "
-                  "open (PR #1577)"),
+                  "open (PR #1577). Group N scaled the whole step table at once, and none of "
+                  "the four protocols refines extinction, so the um2 size (FLOOR_SEED_UM2) was "
+                  "not reached by any arm: every esd that moved was a width or W row. No case "
+                  "that reaches it exists yet"),
         grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
                  "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
-                 "tier 3 as _MIN_GAMMA_G2. A test on that real state showing the esds steady "
-                 "would move it back to tier 1 (Yue's review of #1577, 2026-11-21)."),
+                 "tier 3 as _MIN_GAMMA_G2. The um2 size itself is unmeasured: a fit that frees "
+                 "extinction, with its esd read at x10 and /10, would reach it. A test on the "
+                 "real width state showing the esds steady would move the width size back to "
+                 "tier 1 (Yue's review of #1577, 2026-11-21)."),
         approved="2026-11-21"),
     Row("rietx.params.vector.PARENT_STRAIN_PD_MARGIN", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the box sum 2|s_j|.|E_j|_2 < lambda_min(C) keeps the child metric "
@@ -7872,8 +7893,10 @@ ROWS: tuple[Row, ...] = (
                   "families"),
         grounds=("Stops an opt-in alternation once a pass no longer lowers Rwp; kept at tier 3 "
                  "under the 2026-11-05 ruling (Yue accepted, 2026-11-17), WP-1323's LaB6+cBN "
-                 "case being the one it was set on. The stated failing case of the neighbouring "
-                 "lebail_tol is cpd-1a: its Le Bail fit moves 0.76-0.82 esd either side, and "
+                 "case being the one it was set on. The neighbouring lebail_tol was measured on "
+                 "cpd-1a before WP-2316's Newton solve: under the old partition cycles its "
+                 "Le Bail fit moved 0.76-0.82 esd either side, and it now reads 0.000 esd "
+                 "(see the StageSpec:lebail_tol row), so that is no longer a failing case. "
                  "Pawley is the direction (WP-2062). No new Le Bail family is owed."),
         approved="2026-11-17"),
     Row("rietx.refine.LOW_ANGLE_MIN_CHANNELS", "constant", value=10),
@@ -8076,9 +8099,10 @@ ROWS: tuple[Row, ...] = (
                   "and none comes near LEBAIL_GAP_NOTABLE (1.5), so no arm here could change that "
                   "verdict"),
         grounds=("A numerical setting whose fixed-point claim holds on one family of three "
-                 "and no test reads it; a later change could stop the partition at "
-                 "LEBAIL_CONVERGED_REL instead, which would retire the constant "
-                 "(Yue's review of #1577, 2026-11-21)."),
+                 "and no test reads it; the partition stops on lebail_update's tol "
+                 "(StageSpec.lebail_tol), not on LEBAIL_CONVERGED_REL, which stops the "
+                 "multi-pass alternation; a later change to the partition's own stop could "
+                 "retire this constant (Yue's review of #1577, 2026-11-21)."),
         approved="2026-11-21"),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),
@@ -8797,8 +8821,8 @@ ROWS: tuple[Row, ...] = (
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.strategy.magnetic.SOLVE_K_TRIALS", "constant", tier=3, value=2,
-        evidence=("magnetic.py docstring: Ba2FeSbSe5 1.5 K (Phys. Rev. B 103, 054115; not "
-                  "vendored), two k index the same 11 peaks and intensity separates them; one "
+        evidence=("magnetic.py docstring: Ba2FeSbSe5 1.5 K (Phys. Rev. B 103, 054115; the LLB G4.1 "
+                  "patterns are vendored in tests/data as llb_g41_ba2fesbse5_*.xy), two k index the same 11 peaks and intensity separates them; one "
                   "family; "
                   "WP-2017 group L (2026-11-16), solve_magnetic on Cr2WO6 at 4 K and 150 K (HFIR HB-2A), LaMnO3 at 50 K (NIST BT-1) and Ba2FeSbSe5 at 1.5 K (LLB G4.1, now in tests/data), three laboratories, all development data: reached on Ba2FeSbSe5 alone, the one solve with a runner-up k "
                   "inside the offset margin: 1 drops the (1/2,1/2,0) trial (best dBIC 47.9 against "
