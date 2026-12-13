@@ -1907,6 +1907,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
+    Row("INDEX_VALIDATION_BACKGROUND_UNSIZED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: the validation fitted the background the instrument "
+                  "declared, because the order scan raised"),
+        scope=("all",),
+        evidence=("arithmetic: fires exactly when _size_validation_background's order "
+                  "scan raised and the declared Chebyshev background was fitted, a case "
+                  "PawleyValidation.background_terms alone reads like 'the scan asked "
+                  "for no more' (WP-2113, Yue's review of #1472, round 2)")),
     Row("INDEX_VOLUME_TOO_LARGE", "code", tier=3, ambiguity=2,
         response="warning",
         responds=("quote the candidate's volume beside the max_volume the search was given, "
@@ -9750,6 +9759,11 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SINGLE_ENGINE.suggestion", "suggestion", value=1),
     Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", value=1),
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
+    Row("INDEX_VALIDATION_BACKGROUND_UNSIZED.suggestion", "suggestion",
+        tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the one action open when the order scan raised, "
+                  "declaring the Chebyshev term count to fit; the scan runs on the data "
+                  "alone, so the declaration is the only input left (WP-2113)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "

@@ -134,3 +134,20 @@ def test_sizing_keeps_a_declared_background(steep):
     spline.background = BackgroundPSpline.for_range(*LIMITS, knot_step_deg=8.0)
     kept, notes = _size_validation_background(spline, steep, LIMITS)
     assert kept is spline and notes == []
+
+
+def test_a_failed_scan_is_said_not_silent(steep, monkeypatch):
+    """A scan that raises falls back to the declared background, and the note
+    says so: background_terms alone reads like "the scan asked for no more"."""
+    import rietx.background.select as select
+
+    def boom(*a, **k):
+        raise RuntimeError("scan broke")
+
+    monkeypatch.setattr(select, "select_chebyshev_order", boom)
+    kept, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
+    assert kept is INSTRUMENT
+    [note] = notes
+    assert note.code == "INDEX_VALIDATION_BACKGROUND_UNSIZED" and note.level == "info"
+    assert "RuntimeError: scan broke" in note.message
+    assert f"{len(INSTRUMENT.background.coefficients)}-term" in note.message

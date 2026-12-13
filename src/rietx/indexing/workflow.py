@@ -423,7 +423,9 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
     declared coefficients are kept as starts and zeros appended.  A background of
     another kind (a P-spline, a fixed curve plus Chebyshev) is the caller's
     declaration and comes back unchanged, as does every background when the
-    order scan raises, so the fit then runs as it did before WP-2113.
+    order scan raises, so the fit then runs as it did before WP-2113; that
+    failure is not silent: ``notes`` carries an info
+    ``INDEX_VALIDATION_BACKGROUND_UNSIZED``.
 
     **Why** (WP-2113, issue #1382).  Layer 0 reads every local maximum of
     Δ/σ ≥ 5 with no tick within 0.08° as an observed peak the cell does not
@@ -448,9 +450,9 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
     so when the order it raised the background to is the cap, ``notes`` carries
     it (info), restated for the validation, and the caller puts it on the record:
     ``CHEBYSHEV_MAX_ORDER``'s audit row rests on a scan ending at the cap saying
-    so.  ``notes`` is empty whenever the declared background is kept.  Any
-    failure of the scan falls back to the declared background rather than
-    aborting the run.
+    so.  ``notes`` is empty whenever the declared background is kept because the
+    scan asked for no more.  Any failure of the scan falls back to the declared
+    background rather than aborting the run, and says so in ``notes``.
     """
     from ..background.select import select_chebyshev_order
     from ..schemas.common import Parameter
@@ -463,8 +465,17 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
             float(two_theta_limits[0]), float(two_theta_limits[1]))
         selection = select_chebyshev_order(scanned)
         n = int(selection.selected)
-    except Exception:                               # noqa: BLE001
-        return instrument, []
+    except Exception as exc:                        # noqa: BLE001
+        # a failed scan reads like "the scan asked for no more" in
+        # background_terms (the declared count either way), so it says so
+        return instrument, [Diagnostic(
+            level="info", code="INDEX_VALIDATION_BACKGROUND_UNSIZED",
+            message=(f"The order scan for the indexing validation's background "
+                     f"raised {type(exc).__name__}: {str(exc).rstrip('.')}. The "
+                     f"declared {len(declared.coefficients)}-term Chebyshev "
+                     f"background was fitted."),
+            suggestion=("Declare the number of Chebyshev terms the validation "
+                        "should fit on the instrument's background."))]
     if n <= len(declared.coefficients):
         return instrument, []
     out = instrument.model_copy(deep=True)
@@ -474,13 +485,12 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
     out.background.coefficients += [Parameter(value=0.0, vary=vary)
                                     for _ in range(n - len(declared.coefficients))]
     notes = [d.model_copy(update=dict(
-                 message=("The indexing validation's background was sized from the "
-                          "data (WP-2113) and took the order scan's cap: "
-                          + d.message),
-                 suggestion=("The background_terms of each validation is the cap, not "
-                             "an order the data settled; pass size_background=False "
-                             "to validate_by_pawley, or declare a P-spline background, "
-                             "to fit one of your own.")))
+                 message=("The indexing validation's background took the order "
+                          "scan's cap: " + d.message),
+                 suggestion=("Declare a P-spline background on the instrument, or "
+                             "call validate_by_pawley(..., size_background=False) "
+                             "on a candidate by hand, to fit a background of your "
+                             "own.")))
              for d in selection.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
     return out, notes
 

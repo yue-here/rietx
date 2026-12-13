@@ -499,7 +499,7 @@ A predicted line is absent when it is resolved from every picked line, the peak-
 `PawleyValidation.rwp` is not a panel member.
 It costs a refinement, so it is computed for a shortlist rather than for every candidate, and reading it as a rank would bring back the blind spot it exists to close.
 A converged fit of a cell that predicts every reflection of another cell fits at least as well as that cell, so `rwp` separates a wrong metric. It cannot separate an oversized cell, or a primitive cell standing in for a centred one.
-On a laboratory magnetite pattern the wrong primitive description reads 0.174 against the true cell's 0.180.
+On a laboratory magnetite pattern the wrong primitive description reads 0.161 against the true cell's 0.164.
 Read `predicted_but_absent` as "this cell predicts lines the pattern lacks", never as "this cell is too big".
 It counts against the lattice group, so a space-group extinction (a glide plane, a screw axis) shows in the count on a correct cell, and the extinction screen afterwards separates the two ([The extinction symbol](extinction.md)).
 The caveat of the same name reads only the absences no extinction could cancel, inside the first twenty lines, and it caps rather than refutes: a correct cell's weak reflections read absent too, so the supercell check is what refutes.
