@@ -153,7 +153,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
 ## Handover log
 
-- **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #PRNUM).
+- **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #2209).
   The 2026-12-07 Status line sent the close to the maintainer. A Claude session wrote
   that line, so under the maintainer's rule of 2026-11-22 a clear answer is settled
   here. Measured, the answer is that the WP is not done. Its row in the parametric

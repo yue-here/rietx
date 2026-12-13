@@ -148,7 +148,7 @@ one per pattern.
   fit on `main` now takes a structure's soft restraints: a restraint on the shared
   structure counts once, and one on a pattern's own parameter counts in that pattern
   under its weight. One task is left, the penalty written as an expression in 1964's
-  grammar, so the WP stays open. Post-merge bookkeeping by a ghostshift runner, PR #PRNUM.
+  grammar, so the WP stays open. Post-merge bookkeeping by a ghostshift runner, PR #2209.
   *Done.* The Status line says merged. No task box changed; tasks 1-5 and 7 were
   ticked by the PR itself. Nothing was run here.
   *Carried elsewhere.* WP-2103's 2026-11-22/23 entry said a gap in the joint restart
