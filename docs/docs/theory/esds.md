@@ -353,7 +353,7 @@ suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 
 A moment refines as a modulus and one or two angles. At a direction the site
 symmetry fixes, or one the powder average cannot tell from its mirror image (a
-moment at 90° to a uniaxial structure's axis, Shirane 1959), the pattern is even
+moment at 90° to a uniaxial structure's axis {cite}`shirane1959`), the pattern is even
 in each angle, so the angle's Jacobian
 column vanishes there while its curvature does not. The covariance of
 {eq}`est-cov` scales every column to unit norm before the pseudo-inverse. Beside
