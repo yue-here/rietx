@@ -1068,6 +1068,20 @@ an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
 
+Also in 0.63 (WP-1918 I-b, decided 2026-11-01): ``MagneticSymmetry.parent``,
+one ``MagneticParent`` record mirroring magCIF's ``_parent_space_group`` and
+``_parent_propagation_vector`` categories: ``space_group``,
+``child_transform_Pp_abc`` and ``propagation_vectors``, every k the file
+states, each as stated and unreduced (a tuple by Mike's ruling of
+2026-12-08, where the 2026-11-01 decision named one k).  It replaces
+``MagneticSymmetry.propagation_vector_parent``, which keeps no alias.  A
+document written before still opens: a ``mode="before"`` validator on
+``MagneticSymmetry`` reads the old key as the one entry of
+``parent.propagation_vectors``, and an explicit new-name value wins.  The
+magCIF reader fills the record on every file naming a parent, so a magnetic
+phase read from a magCIF serializes the new key, and an older build refuses
+it.
+
 Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
 the patterns each equation applies to as its ``patterns=`` or ``where=``
 resolved, since a stored condition is re-evaluated at every resolution and the
@@ -1081,3 +1095,11 @@ bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
 ``BOUND_QUANTILE`` esds of zero.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
 refuses a result carrying either key.
+
+Also in 0.63 (WP-2368, the maintainer's ruling of 2026-12-11, decision 5):
+``RefinementResult.y_background_esd``, the esd of the background curve at each
+fitted channel from the data rows alone, on a Pawley result. An element is
+``None`` where a direction the data do not fix reaches the channel. Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
+a result written before the field. An older build refuses a result carrying the
+key.
