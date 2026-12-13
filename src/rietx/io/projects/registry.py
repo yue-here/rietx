@@ -198,18 +198,33 @@ class ProjectModel:
 
 
 def _matches_fullprof_pcr(path: Path) -> bool:
-    """A ``.pcr`` opens with a ``COMM`` title line.
+    """A ``.pcr`` opens with a title line, then ``NPATT`` or the control line.
 
-    The sniff and the parser agree by construction: ``read_fullprof_pcr``
-    refuses any file whose first non-blank line is not ``COMM``, so a file this
-    claims is one that reader will at least get past its own first check.  That
-    is the strongest evidence any member of this registry has, which is why it
-    is first in the order.
+    The title is "any 80 characters" (manual p. 66), and ``COMM`` at its start
+    is a keyword FullProf reserves, not a requirement, so a title line opening
+    with it claims the file at once and any other title claims it only when the
+    data line after it is what follows a title in the format: the ``NPATT``
+    keyword, or the single-pattern control line of exactly
+    ``len(fullprof._CONTROL_FIELDS)`` integers.  Either is evidence no other
+    member's file carries on its second line.  ``NPATT`` is claimed in order to
+    be refused by name, as ``topas`` claims ``STR(``: "no format claims this"
+    would be the worse message.  The comments are cut by the reader's own
+    :func:`~.fullprof._strip`, so the sniff and the parser agree on which line
+    is the second.
     """
-    for line in head(path, HEAD_BYTES).text.splitlines():
-        if stripped := line.strip():
-            return stripped.upper().startswith("COMM")
-    return False
+    lines = [t for t in (fullprof._strip(line) for line in
+                         head(path, HEAD_BYTES).text.splitlines()) if t]
+    if not lines:
+        return False
+    if lines[0].upper().startswith("COMM"):
+        return True
+    if len(lines) < 2:
+        return False
+    second = lines[1].split()
+    if second and second[0].upper() == "NPATT":
+        return True
+    return (len(second) == len(fullprof._CONTROL_FIELDS)
+            and all(re.fullmatch(r"[-+]?\d+", t) for t in second))
 
 
 #: The top-level directives a **phase-less** ``.inp`` still states, so a Pawley
@@ -293,31 +308,10 @@ def _matches_gsas_exp(path: Path) -> bool:
     return any(ln.startswith(_EXP_KEYS) for ln in lines)
 
 
-#: The tree-item labels a ``.gpx`` head carries, as bytes.  Every corpus file's
-#: first 4 kB holds at least one: 33 of 34 open on ``Notebook`` and the
-#: thirty-fourth on ``Phases``.  They are matched as bytes because the file is
-#: one, and pickled strings carry a length prefix rather than a quote, so a
-#: decoded head would only add a way to lose a byte.
-_GPX_LABELS = (b"Notebook", b"Controls", b"Covariance", b"Constraints",
-               b"Restraints", b"Rigid bodies", b"Phases", b"PWDR ")
-
-
 def _matches_gsas2_gpx(path: Path) -> bool:
-    """A ``.gpx`` is a pickle whose first item is a labelled tree item.
-
-    Two tests, because neither alone is safe.  The stream has to **open as a
-    pickle**: either the protocol-2 header byte, or the list opcode that a tree
-    item starts with directly.  And one of GSAS-II's own top-level labels has to
-    appear in the head.  A file passing both is not plausibly anything else; a
-    file passing only the first is any pickle at all, which is exactly what this
-    reader must not open on the strength of a suffix.
-
-    **The header byte is not enough on its own, and that is measured**: 11 of
-    the 34 tutorial projects carry no protocol header at all, so a sniff written
-    to the protocol-2 magic alone would have declined a third of them.
-    """
-    raw = head(path, HEAD_BYTES).raw
-    return raw[:1] in (b"\x80", b"]") and any(k in raw for k in _GPX_LABELS)
+    """A ``.gpx`` head, by the one test both registries share
+    (:func:`gsas2.looks_gpx`, which says why it takes two clauses)."""
+    return gsas2.looks_gpx(head(path, HEAD_BYTES).raw)
 
 
 def _matches_topas_inp(path: Path) -> bool:
@@ -372,7 +366,8 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
             name="fullprof_pcr",
             title="FullProf .pcr",
             extensions=(".pcr",),
-            sniff="a COMM title line, which the format requires first",
+            sniff=("a title line opening with COMM, or any title line followed by "
+                   "NPATT or the 19-integer control line"),
             carries=("phases", "sites", "refine flags and their ties",
                      "a Jbt = ±1 phase's moments and magnetic group, where it "
                      "restates a nuclear phase in that phase's cell with k = 0",
