@@ -51,6 +51,14 @@ choosing a fix.
 
 ### Inherited
 
+- **2026-12-09, from WP-2358.** Two facts for the tie's build. (1) `lab_calibrate`'s
+  docstring (`strategy/staged.py`, "close to GSAS-II's single SH/L") misstates GSAS-II:
+  `pypowder.for:146` passes SH/L/2 as both S/L and H/L, so GSAS-II's one parameter is the
+  tie. (2) WP-2358's `instrument_calibrate` takes the tie where no slit height is declared
+  (an analyser beamline declares none) and waits on this WP's plan channel. Measured on
+  11-BM, the tie against H/L at 0 moves a refined λ by +11.7 ppm on SRM 640c and +2.9 ppm
+  on SRM 660a (WP-2358's 2026-12-09 entry).
+
 - **2026-11-30, from the issue triage (issue #1910).** Both lab presets hold H/L at its
   stored value, and a pattern that declares no slit height leaves it at the constructor's 0.
   The 2026-11-01 ruling's own text left that case open: "Its fit-quality cost on a real

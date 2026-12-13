@@ -1,9 +1,8 @@
 # WP-2314 — a structural Jacobian costs one structure factor, not one per column
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — angles 1-7 and the site columns' accumulation landed (the last in PR #2040: bit-identical, the bench fit 1.04-1.08× faster); the rigid-body columns open
+Milestone: unscheduled · Status: ✅ 2026-12-13 — one structural Jacobian on `bigcell-structural` costs 23-25× less than before angle 1 (15-16 ms against 376-378 ms), the fit 30 s → 4 s, every value within 0.011 esd (PR #2211)
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
-Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); a 40-atom structural fit spends most of its time rebuilding one structure factor per column, and the user's Rietveld stages take ~25 min each
 
 ## Goal
 
@@ -179,23 +178,6 @@ is held, and rebuilt per evaluation where the cell is free.
    new kernel under `compiled.py`'s four rules. Decide on the measurement after
    1-6.
 
-### Inherited
-
-- **From WP-2317, 2026-11-27 (task 2 and the cross-code timing).** The bench
-  case is `bigcell-structural` in `examples/bench_refinement.py`: 10.90-11.30 s
-  over two blocks on one Mac, Rwp 0.08675, coordinates 10 and biso 16
-  evaluations. GSAS-II 5.8.4 on the same pattern and free set took
-  18.13-20.41 s in 20 cycles at Rwp 0.08753, so after the hoist rietx is
-  already 1.6-1.9× faster than GSAS-II here. WP-2317's Context has the
-  protocol. (Its pointer to a runaway guard on the case is consumed: the
-  guard is a count, the 2026-11-27 second-session entry.)
-- **From WP-2317, 2026-11-27 (4th session): the case is now a real
-  structure.** `bigcell-structural` carries Nb₁₈W₁₆O₉₃ (COD 2107344, Pbam,
-  43 sites, eight co-sited Nb/W pairs tied), freeing 66 coordinate and 35 Biso
-  columns over 886 reflections where probe 1 freed 120 and 40 over 913. The
-  figures in the entry above are probe 1's, so this WP's "before" is
-  re-measured on the new case. WP-2317's Context has the new range.
-
 ## Non-goals
 
 - The peak-chain (position, width) columns, and the bit-identical batched Biso
@@ -235,10 +217,15 @@ is held, and rebuilt per evaluation where the cell is free.
       *(2026-12-05: `forward.accumulate_columns`, the shipped scatter kernel
       run across the kernel pool by column, every Jacobian byte-equal;
       `test_compiled_kernels.py::test_many_columns_land_on_the_one_column_bits`.)*
-- [ ] Rigid-body and Z-matrix columns from the cache, once the body block's
+- [x] Rigid-body and Z-matrix columns from the cache, once the body block's
       partials are exact where the true partial is zero (an atom at a turn's
       centre now gets ~1e-17, which an analytic sum turns into a live noise
       column; `_site_reach_ok`'s docstring).
+      *(2026-12-09: `RigidBodyBlock._zero_still_atoms` writes exact zeros at
+      an atom a body input moves by less than `TORSION_STILL_TOL` per radian
+      or per Å, and `_SITE_PARENT_PATH` admits the body's own inputs.
+      `tests/test_body_columns.py`; the existing body configs of
+      `test_cross_backend.py` now exercise the branch.)*
 - [x] Angles 5-6. The full suite, since jax/torch goldens move. Every moved number
       checked against R0 (a).
       *(2026-12-04: `structure_factor._site_block`, one exponential over a
@@ -265,7 +252,7 @@ is held, and rebuilt per evaluation where the cell is free.
       chain rule over single-atom kernels, a tied column as the sum of its
       untied ones, a Richardson difference, and the count guard with its
       negative control.)*
-- [ ] Skill: none (no API change).
+- [x] Skill: none (no API change).
 
 ## Acceptance
 
@@ -288,6 +275,202 @@ is held, and rebuilt per evaluation where the cell is free.
 - WP-1327's `moment_f2_grads`: the cached-per-evaluation shape this copies.
 
 ## Handover log
+
+- **2026-12-13** — The acceptance measurement, and the WP closes (a ghostshift runner, no
+  package code; PR #2211). On `bigcell-structural`, one Jacobian of the Biso stage, with
+  117 free columns, costs 15-16 ms on today's main. Main before angle 1 took 376-378 ms
+  for the same Jacobian, so it is now 23-25 times cheaper, against the 10× target. The
+  whole fit runs in 3.9-4.0 s where it took 30.2-30.4 s. Every refined value lands within
+  0.011 esd of where the old code put it. What is left of the fit's cost is no longer
+  mostly the Jacobian: the Jacobians are now about a third of the fit's wall time.
+  - *Measured* (darwin arm64, Python 3.12.10, `[dev]` venv, rietx-kernels 1.5.0, compiled
+    tier on in every arm; three `git archive` snapshots of `src`, interleaved three times
+    under the suite lock at load 2-4; driver `2314-probe/accept_bigcell.py`, which fits the
+    current tree's case with each arm's package code). The arms: main before angle 1
+    (94804b716), main just before WP-1945's batched cell columns (2f563411e), and today's
+    main (60f209a67). All three fit the same simulated pattern (data digest
+    `e56971ef54e4dfd3`). "One Jacobian" is the best of five evaluations at a stage's first
+    θ. Each repeat returned the same matrix bit for bit.
+
+    | `bigcell-structural` | before angle 1 | before WP-1945's PR #2202 | today's main |
+    |---|---|---|---|
+    | one Jacobian, coordinates stage (82 columns) | 254.7-256.5 ms | 16.3-17.4 ms | 13.9-14.7 ms |
+    | one Jacobian, Biso stage (117 columns) | 376.0-378.0 ms | 18.0-19.0 ms | 15.4-16.3 ms |
+    | one Jacobian, profile stage (16 columns) | 17.1-18.3 ms | 10.4-11.0 ms | 8.0-8.7 ms |
+    | Jacobians in the fit | 119 | 106 | 106 |
+    | time in Jacobians, whole fit | 26.7-27.0 s | 1.48-1.55 s | 1.27-1.33 s |
+    | fit wall, the repeats subtracted | 30.2-30.4 s | 4.03-4.18 s | 3.86-3.96 s |
+    | Rwp | 0.0351836321 | 0.0351836330 | 0.0351836330 |
+
+    The ratio for the Biso stage's Jacobian is 23.1-24.6× against today's main, and
+    19.8-21.0× before WP-1945's cell columns. The coordinates stage's is 17.3-18.5×. The
+    ratio covers everything that merged between the two snapshots, WP-1945's work included.
+    The middle arm puts WP-1945's share of the Biso-stage Jacobian at 9-19 %.
+    Across the 219 refined values with an esd, the largest move from the old code is
+    0.011 esd (`phases.0.atoms.4.y`) and the median 9e-4 esd. No esd moved by more than
+    0.13 % of itself. Each angle's moves were checked under R0 (a) when it landed; this is
+    their sum. The bench's own command on today's tree, best of three:
+    3.71-3.79 s, Rwp 0.03518, 117 free. One profiled run of today's main gives shares, not
+    timings: the Jacobians are about two thirds of `lm.minimize`, and the stage set-up
+    outside the solver (compile, guards) costs about four fifths of the Jacobians.
+  - *Gates* (darwin arm64, Python 3.12.10, `[dev]` venv, so the jax and torch rows skip;
+    on 60f209a67 plus this branch's docs): the acceptance files, 311 passed, 251 skipped,
+    3 xfailed; the fast selection, 17 932 passed, 548 skipped, 31 xfailed. The branch
+    changes no package code or test, so the full selection did not run.
+    `tests.reader_output` exits 0, unchanged. CI's lint steps, Vale included, pass.
+  - *Review:* `/code-review high --fix` found no bug in the driver and five text faults.
+    Four are fixed: the v1.14 record said seven of the eight steps moved numbers, where
+    four were bit-identical; a stage width was written 119 for 117; the driver's docstring
+    promised a reading for every stage, where a stage repeating an earlier width gets
+    none; and one profiled run's seconds were quoted as figures, now given as shares. The
+    fifth was this entry's unfilled gate slots.
+  - *Generality:* no heuristic, threshold or default added, so no judge.
+  - *Not generalised:* the fit's remaining cost outside the Jacobians (stage compile,
+    guards, the post-answer work) belongs to WP-2317's track and WP-2354; nothing here
+    measures it beyond the profile line above.
+  - *Settled by Claude* (each one a reviewer could take the other way):
+    (1) "Main's" in the acceptance is main before angle 1 (94804b716). Grounds: the first
+    task's note ("angle 1 as the 'before'") and the 2026-12-09 entry's *Next*. The
+    alternative, today's main, already holds this WP and measures nothing. The ratio
+    includes WP-1945's work, so the middle arm is reported beside it.
+    (2) "One Jacobian evaluation" is read on the Biso stage, the fit's widest, at a fixed
+    θ, best of five. The alternative, the fit's mean per Jacobian, mixes stages of 7 to
+    117 columns, and the two codes run different numbers of Jacobians (119 against 106).
+    Both are in the table, and the coordinates stage's 17-18× also clears the target.
+    (3) The WP closes ✅. Every task is ticked and the target is met by more than twice.
+    The alternative was to keep it open for the cost outside the Jacobians, which its
+    Goal does not name.
+    (4) The acceptance driver is committed beside `drive_bigcell.py` in `2314-probe/`,
+    the precedent this WP set, so the table can be re-run.
+    A `decision-check` agent, given the evidence and the options without these picks,
+    chose the same four, (2) as a lean and the rest as clear calls. It read this entry's
+    page but says it formed its picks from the Goal, Tasks and earlier entries. It found
+    one stale premise: the 2026-12-09 entry said the target needed WP-1945's cell columns
+    first, and the middle arm clears it without them (19.8-21.0×).
+  - *Next:* none in this WP. WP-2317's `### Inherited` has the closing figures for the
+    large-cell track.
+
+- **2026-12-10** — the decision funnel's pass over `TORSION_STILL_TOL` (a ghostshift runner,
+  no code). The judge had sent the row to Yue to read. Settled by Claude: the row needs no
+  dated approval. It is tier 1, and CONTRIBUTING.md and `generality.md` § The rule ask a
+  dated ruling only of tier-3 rows and tier-2 actions. The clause about a constant setting a
+  warning's threshold sits in the tier-3 list, so applying it to a tier-1 row would widen it.
+  `RIGID_BODY_UNSUPPORTED` fires exactly on a zero column, and a torsion whose moved atoms all
+  lie within 1e-6 Å of its axis is already refused at build (`params/bodies.py`), so the
+  warning's reach barely moves. Reusing 1e-6 Å over a new constant near 1e-12 Å is a lean,
+  on convention: one meaning for one constant. A blind `decision-check` agreed with both.
+
+- **2026-12-09** (eighth session) — A rigid body's columns now come from
+  the structure-factor cache, like every other column that moves only atom
+  sites. That covers the body's origin, turns, torsion twists and Z-matrix
+  internals. Each used to re-run the whole phase's structure factor by a
+  finite difference. The columns are also more accurate: they sit 4e-13 to
+  1e-8 of their norm from a converged difference, where the finite
+  difference sat 7e-8 to 4e-5 off. So a converged body fit moves at its
+  stopping level. On the bench's acridine case with three bodies, one
+  Jacobian costs 11-12 ms on the branch against 17-18 ms on main. That
+  fit takes only three Jacobians, so its wall time barely moves. PR #2131.
+  - *Done:* the precondition first. An atom at a turn's centre, or on a
+    torsion's axis line, has a zero partial in truth, and the body's block
+    computed it at rounding size (~1e-17). `RigidBodyBlock._zero_still_atoms`
+    now writes exact zeros in a body input's column at any atom that input
+    moves by less than `TORSION_STILL_TOL` (1e-6 Å) per radian or per Å,
+    measured through the cell. That is the constant's own meaning ("does not
+    move"), extended from the torsion refusal to the partials; its audit
+    row's evidence says so. The origin's and the cell's columns are left as
+    computed. Then `_SITE_PARENT_PATH` admits a body's origin, rotation,
+    twist and Z-matrix paths, so `_site_reach_ok` claims those columns and
+    `_site_df2` sums them over the cached site gradients through the
+    table's local Jacobian, which already chains the block. Its docstring
+    now records the measured failure as the branch's negative control. New
+    `tests/test_body_columns.py`: the chain-rule oracle and a Richardson
+    difference on the five body configs of `test_cross_backend.py`, the
+    exact zeros at a turn's centre and on a torsion's axis line (each
+    against the raw block, asserted nonzero), and the count guard with its
+    negative control. `test_cross_atom_columns.py`'s
+    `test_a_body_column_keeps_the_peak_chain` is gone, since the new file
+    asserts the opposite. The body configs of `test_cross_backend.py`
+    already existed and now exercise the branch, so no new config was
+    needed.
+  - *Measured* (darwin arm64, Python 3.12.10, `[dev]` venv, numpy path,
+    on a loaded machine): over the 43 body columns of those five configs,
+    the chain-rule oracle holds to 1.2e-15 relative, and the Richardson
+    difference (h = 1e-4) to 3.5e-13 to 1.1e-8; main's peak chain sat
+    7.0e-8 to 4.0e-5 from the same reference. One Jacobian of the Z-matrix
+    config costs 72 site expansions (the residual's, the cache's and six
+    cell columns', 8 × 9 sites) against 279 on the peak chain.
+    `test_rigid_body`'s `RIGID_BODY_UNSUPPORTED` case fails without the
+    exact zeros (the origin's esd goes missing, as the angle 4 entry
+    measured) and passes with them.
+    Interleaved, `git archive` snapshots of main (403444d17) and the
+    branch (a50c3deec), driver `~/.cache/ghostshift/rietx/wp-2314/rb/`
+    (`jactime.py`, `bodybench.py`), under the suite lock; the Jacobian rows
+    at load 8-12 from processes outside it, the fit rows at load 3:
+    | `acridine-bodies` | main | branch |
+    |---|---|---|
+    | one Jacobian, k = 1 (38 columns, 6 body) | 5.1-5.5 ms | 3.5-3.9 ms |
+    | one Jacobian, k = 3 (106 columns, 18 body) | 17.5-18.4 ms | 11.2-12.2 ms |
+    | the bench fit, k = 3, wall | 0.40-0.41 s | 0.38-0.39 s |
+    | its Rwp | 0.0711477278 | 0.0711477277 |
+    The cell columns are the rest of a body Jacobian's cost, and they are
+    WP-1945's.
+  - *Gates* (darwin arm64, Python 3.12.10, `[dev]` venv, so the jax and
+    torch rows skip; on a50c3deec, main not moved since the branch point):
+    the fast selection, 17 418 passed, 497 skipped, 31 xfailed; the full
+    selection, 18 416 passed, 509 skipped, 49 xfailed, 1 xpassed, 34 min;
+    both under the suite lock. Main's selection was not run in this venv.
+    The branch adds 13 cases (`tests/test_body_columns.py`) and removes 3
+    (the old guard's parameters), read off the diff. No golden moved.
+    `tests.reader_output` exits 0 unchanged.
+  - *Review:* `/code-review high --fix` found no correctness bug. It fixed
+    one docstring that named the wrong test as the negative control. It
+    also raised the traced backends' residue, which was there before this
+    branch; *Not generalised* below.
+  - *Generality:* the `generality-review` judge, given the diff.
+    `TORSION_STILL_TOL` (tier 1, value 1e-6, evidence changed): **holds.**
+    The case for acting is stronger. The constant's new job is to replace a
+    rounding residue with the exact zero the geometry requires. No reading
+    of the physics puts a real partial below 1e-6 Å per radian. The judge
+    sends the row to the maintainer anyway. The constant now decides
+    whether a rigid-body column is exactly zero, and an exactly-zero column
+    is what `RIGID_BODY_UNSUPPORTED` reads, so the constant sets a
+    warning's threshold, which is his trigger area. It is not a search
+    heuristic, since it never discards or ranks an answer. What would
+    change the verdict: a real structure, such as a body built by
+    `body_from_atoms` from refined coordinates, whose atom sits between
+    ~1e-6 and ~1e-3 Å from a turn centre or torsion axis, and whose zeroed
+    column then hid a turn the data can resolve.
+    `RigidBodyBlock._zero_still_atoms` (a heuristic the table cannot see):
+    **holds.** The case for acting is stronger. It writes the exact answer
+    where arithmetic left a residue. It changes no position and no declared
+    reach. Its one threshold already has a row, and that row's evidence now
+    names it. Relative to origin/main, its only effect is to restore the
+    exact zeros that main's finite-difference path already returned. What
+    would change the verdict: the same as above, or an esd or
+    `RIGID_BODY_UNSUPPORTED` firing that differs from origin/main on an
+    existing rigid-body golden.
+  - *Not generalised:* the traced backends differentiate the block's
+    `xp` twin, so jax and torch still see the rounding residue at a turn's
+    centre; neither uses the site branch, and the covariance they feed is
+    the numpy fit's. A Z-matrix template is recomputed per evaluation, so
+    its zeros are recognised by the same displacement test at each call,
+    not frozen; the test only moves the Jacobian, never the residual.
+  - *Next:* every task is ticked. What remains is the ≥ 10× acceptance
+    target, which needs WP-1945's cell columns first: they are now the
+    largest structural share. Then one acceptance measurement of this WP's
+    whole effect on `bigcell-structural` against main before angle 1
+    (the first entry's "before"), and the close.
+  - *Settled by Claude* (each one a reviewer could take the other way):
+    (1) The exact-zero test reuses `TORSION_STILL_TOL` (1e-6 Å) per radian
+    or per Å, under Rule 5 *Convention* (the constant already means "an atom
+    nearer the line than this does not move"); the alternative was a new
+    rounding-scale constant near 1e-12 Å. Both sit many decades from the
+    ~1e-16 Å residues and from any structural distance, so no number a user
+    reads differs. (2) The zeros are written in the block, where the
+    residue is made, rather than by a cutoff in `_site_df2`, so the body
+    atoms' esds and every other consumer of the local Jacobian read the
+    same zeros. (3) The WP stays 🔄 rather than closing, since its
+    acceptance target is not met and needs WP-1945's cell columns.
 
 - **2026-12-05** (seventh session) — The site columns' accumulation onto
   the pattern now takes every column of a phase in one call. The compiled

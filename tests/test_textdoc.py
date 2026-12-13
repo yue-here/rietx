@@ -298,7 +298,7 @@ def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
     """
     text = td.render(project)
     header = next(line for line in text.splitlines() if line.startswith("phase 0"))
-    assert "# P m -3 m · No. 221 · cubic · Laue m-3m" in header
+    assert "# P m -3 m (No. 221), cubic, Laue m-3m" in header
     assert td.FORMAT_VERSION == "1"
 
     parsed = td.parse(text)
@@ -307,7 +307,7 @@ def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
     assert (errors, delta.is_empty()) == ([], True)
     # typing over the comment changes nothing: comments are stripped before the
     # header is read, so the symbol cannot be edited here even by accident
-    edited = text.replace(header, 'phase 0 "LaB6"   # P 1 · nonsense')
+    edited = text.replace(header, 'phase 0 "LaB6"   # P 1, nonsense')
     delta, errors = td.changes(td.parse(edited), project)
     assert (errors, delta.is_empty()) == ([], True)
     assert project.refinement.structure.phases[0].space_group == "P m -3 m"

@@ -735,6 +735,30 @@ def test_a_pawley_fit_holds_the_cone_under_lm():
     plot_result(result, path=str(OUT / "stephens_pawley_lm_fit.png"))
 
 
+def test_a_block_that_starts_outside_the_cone_fires_the_guard_under_lm():
+    """The LM driver holds no cone for a block that starts a stage outside it
+    (``least_squares.strain_cone_inequalities`` skips it), so the guard can
+    fire under the default driver too (WP-2028), and the texts say so.  The
+    block is held here, so the test pins the finding and its words, not where
+    a freed block would land."""
+    truth, inst = _injection_state(_brucite_coef(600.0))
+    data = _synthetic(truth, inst)
+    bad = _brucite_coef(600.0)
+    bad[_L4_ROW] = -50.0 * abs(bad[_L4_ROW])
+    start, start_inst = _injection_state(bad)
+    result = Refinement(start, start_inst, history=False).fit(
+        data, plan=RefinementPlan(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"])]),
+        telemetry=False)
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(OUT / "stephens_lm_outside_start.png"))
+    assert result.provenance.solver == "lm"
+    (found,) = [d for d in result.diagnostics
+                if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
+    assert "Under LM, this finding means a stage started the block outside" in (
+        found.suggestion)
+
+
 def _fit_isotropic_only(data, *, seed_ppm: float) -> Refinement:
     """Refine the *isotropic* strain only — no microstrain block at all.  This
     is the state the Layer-1 diagnostic has to speak into: a user who has not

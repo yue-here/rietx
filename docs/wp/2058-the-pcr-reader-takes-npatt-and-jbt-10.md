@@ -1,6 +1,6 @@
 # WP-2058 — the FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT`
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — F1 and F2 merged from outside as PR #1199 (`8326bc3d`), the `Nre` limits applied as bounds as PR #1285 (`7d923c05`); the three decisions recorded; F3 (`NPATT`) remains
+Milestone: unscheduled · Status: 🔄 2026-12-07 — F1 and F2 merged from outside as PR #1199 (`8326bc3d`), the `Nre` limits applied as bounds as PR #1285 (`7d923c05`), #1285's three follow-ups as PR #1923 (`602c113d7`); the three decisions recorded; F3 (`NPATT`) remains
 Track: Coming from another code
 Depends on: — (#193 for TOF patterns, fenced)
 Priority: P3 2026-10-26 — a reader with a workaround (rebuild the model by hand); none of FullProf's 94 example `.pcr` files reads today, and a contributor's dataset needs F2 and F3
@@ -108,8 +108,10 @@ bounds, or a report only.
 
 - [x] Decisions (maintainer): `JCONTR = 0`, `W_PAT`, `Nre` (Context).
   2026-11-28: `Nre` by Yue (2026-11-05), `JCONTR = 0` and `W_PAT` settled by Claude (2026-11-16); handover log.
-- [ ] F1: `Nor = 1` (G₂ = 0 → March-Dollase r = G₁; G₂ ≠ 0 refused), `Dum` read and recorded, `Nre` lines read; decide whether `Nba`'s polynomial forms join it.
-- [ ] F2: `Jbt = ±10` through `magnetic_reading`; k ≠ 0 refused naming WP-1918.
+- [x] F1: `Nor = 1` (G₂ = 0 → March-Dollase r = G₁; G₂ ≠ 0 refused), `Dum` read and recorded, `Nre` lines read; decide whether `Nba`'s polynomial forms join it.
+  2026-12-07: checked on the tree, PR #1199 (`8326bc3d`): `Nor` 0 and 1 read, with a non-zero `Pref2` (G₂) under `Nor = 1` refused by name; `Dum`, `Opt` and the `Nre` lines read; the analytic backgrounds `Nba = 0, -1, -3, -4, -5` joined (`io/projects/fullprof.py`).
+- [x] F2: `Jbt = ±10` through `magnetic_reading`; k ≠ 0 refused naming WP-1918.
+  2026-12-07: checked on the tree, PR #1199: a `Jbt = ±10` phase reads its nuclear and magnetic parts in one phase; a moment stated per propagation vector is refused by name, pointing at the magCIF route (WP-1327's single commensurate moment) rather than at WP-1918.
 - [ ] F3: `NPATT` CW layout, `JCONTR`, per-pattern profile blocks, `to_multi()`; per-pattern sample terms → `SharingMap.per_histogram` with an info diagnostic.
 - [ ] Tests: per flag, a synthetic file reading to the same `Structure` as its zero-flag twin apart from the stated field, and a wrong `Nre` line count refused; F2's `Jbt 0` + `Jbt 1` pair against one `Jbt 10` and one `Jbt −10` phase, moments equal to 1e-12 in crystal axes, and a flipped moment changing `predict()`; F3's two-pattern file (X-ray CW + neutron CW) whose per-histogram `predict()` equals the two single-pattern files read alone; FullProf black-box comparisons where the oracle runs. Re-run the example census and record the new first-refusal table.
 - [ ] `_audit` rows and `help.py` entries for each new code; `io/CLAUDE.md`'s `.pcr` notes; `docs/practice.md` survey.
@@ -135,6 +137,23 @@ outside the new scope still refuses by name.
 - Issue #1066; companions #1063 (mCIF), #1068 (single crystal), #193 (TOF).
 
 ## Handover log
+
+- **2026-12-07** — PR #1923 merged (a ghostshift runner, close-only PR #2065). The three
+  follow-ups Yue left on #1285 are on `main`. A caller of the `.pcr` reader can now pass
+  `cell_limits=False` to keep a file's cell limits off the `Structure`, as the TOPAS
+  reader already allows. A limit on W now gives its own reason. The `.pcr` writer writes
+  each free cell entry's and Biso's bounds back as hard limits, so a read and a write
+  round-trip them. A bound the writer cannot carry is named once, under the new info code
+  `FULLPROF_LIMITS_NOT_WRITTEN` (tier 1). F3, `NPATT`, remains.
+  *Done.* Merged on 2026-12-07 as `602c113d7`; the PR's one commit is `b0faae5ac`
+  (2026-11-30). F1 and F2 checked against the tree and ticked, as the 2026-11-28 entry
+  asked; the notes under each say what was checked. F2's refusal names the magCIF route,
+  not WP-1918, so the box's wording is met in substance only. Status line rewritten.
+  *Measured* (the PR's own run, macOS arm64, Python 3.12, `[dev]`): fast suite 16 340
+  passed, 275 skipped, 30 xfailed, 0 failed; `tests.audit_delta` 1 added, 0 at
+  `unaudited`; `tests.reader_output` unchanged. Not re-run here. The PR notes the writer's
+  limits were not checked in FullProf itself, since no binary was at hand.
+  *Next.* F3 (`NPATT`) on decisions (1) and (2) of the 2026-11-28 entry, then its tests.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1285 merged from outside as `7d923c05e` after four review rounds. The `.pcr` reader now applies a file's `Nre` hard limits as `min` and `max` where FullProf's own mapping holds: a cell length or angle, `biso`, and March `r`, each only where the first value carrying the limit's number has multiplier +1. Every other limit is reported once with its reason. A limit the file's own value sits on or past is a warning, `FULLPROF_BINDING_LIMIT_NOT_APPLIED` (new, tier 1). The rest stay at info under `FULLPROF_LIMITS_NOT_APPLIED`, now one diagnostic per limit. So the same file now builds a `Structure` with bounds it did not have in 1.12.0, and a refit can land elsewhere; the release note says so.
   *Ruled by Yue, 2026-11-05.* In the shift bundle's "post all, clear calls" answer, Yue accepted the recommendation that #1285 keeps `FULLPROF_BINDING_LIMIT_NOT_APPLIED` and the `.pcr` bounds. That decides the Context's decision (3): bounds where the mapping holds. It supersedes the 2026-11-01 entry's reading of #1199 as settling (3) as a report only.

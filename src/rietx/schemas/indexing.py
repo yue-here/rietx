@@ -374,7 +374,7 @@ PAIR_REFUTE_K_FRACTION = 0.6
 #: the answer rather than argued.**  A window must span the shift, because
 #: matching happens against uncorrected positions; every degree beyond that is
 #: one more coincidence a wrong lattice is allowed to have.  Swept on the two
-#: certified datasets (WP-1038): corundum keeps the certified trigonal *R*
+#: known-cell datasets (WP-1038): corundum keeps the certified trigonal *R*
 #: lattice at σ_sys = 0, 0.05, 0.0639 (its own amplitude) and 0.070, and flips to
 #: a wrong **hexagonal P** at 0.0767; SRM 660c keeps cubic *P* at 0.0345 and
 #: 0.05, flips to tetragonal *P* at 0.0532, and at 0.060 returns a 35.9 Å³ cell
@@ -644,8 +644,8 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: ``weak_line`` — the component's fitted I/σ_I fails the pattern's
 #: false-discovery threshold (:data:`PEAK_FDR_Q`), so the list cannot tell it
 #: from noise at the rate it promises for the rest.  **Reported, not refused**,
-#: like ``axial_tail``: on the certified lab patterns a component under the bar
-#: is often a real weak line — refusing them took the SRM 676a corundum truth
+#: like ``axial_tail``: on the known-cell lab patterns a component under the bar
+#: is often a real weak line — refusing them took the round-robin corundum truth
 #: from 45 indexed lines to 44 and the GSAS-II fluorapatite truth to 115 of 122,
 #: and moved three more indexing-acceptance rows — while on synthetic silicon
 #: the same flag marks the steep-flank and tail junk and no silicon line.  The

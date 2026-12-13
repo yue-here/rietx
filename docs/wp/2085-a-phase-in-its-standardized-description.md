@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: Data and metadata in, a structure out
-Depends on: #1332 (S0, the setting and the cell), 1452 (moyopy, whose Wyckoff coordinates S1 reads)
+Depends on: #1332 (S0, the setting and the cell; merged 2026-12-07), 1452 (moyopy, whose Wyckoff coordinates S1 reads)
 Priority: P3 2026-11-03 — a workaround covers it (STRUCTURE TIDY or spglib outside the package), and no fit's number depends on it
 
 ## Goal
@@ -17,7 +17,8 @@ order. The CIF writer writes that phase with the transform that produced it.
 Issue #1330 (mustachefeeling, 2026-11-02) proposes standardization in four
 chunks. This WP takes S1 and S2.
 
-- **S0, the setting and the cell**, is the contributor's open PR #1332:
+- **S0, the setting and the cell**, is the contributor's PR #1332 (merged 2026-12-07 as
+  `626b608e4`):
   `crystallography/setting.py` with `change_basis(phase, P, p)` and
   `standard_setting(phase) → StandardSetting`. It covers the 1984 rules 1 to
   3, the enantiomorph rule and the 1985 monoclinic rule. `_standardise` in
@@ -98,7 +99,7 @@ the repository (CLAUDE.md § Licensing, and the unpublished-data rule).
 ### Inherited
 
 - **2026-11-03, from the 2026-11-03 issue triage (issue #1330).** PR #1332
-  (mustachefeeling, open, not draft) builds S0. Read its final diff before the
+  (mustachefeeling; merged 2026-12-07 as `626b608e4`) builds S0. Read its final diff before the
   first task here, since its review may move names. Its body reports the
   standard setting's operations and cell matching a licensed database's
   standardized entry on 99.37 % of 139 243 pairs, with every miss classed. That
@@ -200,6 +201,18 @@ nothing.
   tables; Part 15 (2005) for the Euclidean normalisers.
 
 ## Handover log
+
+- **2026-12-07** — PR #1332 merged from outside (a ghostshift runner, close-only PR
+  #2065). S0 is on `main`. `rietx.crystallography.setting.change_basis` restates a phase
+  in new axes and origin, and `standard_setting` gives the ITA standard setting with
+  Parthé & Gelato's reduced cell, keeping the input's hand unless the caller asks for the
+  mirror (`smaller_screw=False`, as ruled on 2026-11-19). This WP's S1 and S2 build on it.
+  Nothing here can start yet: S1a also waits on 1452 (moyopy), which is ⬜.
+  *Done.* Merged on 2026-12-07 as `626b608e4`. Checked on the tree: `change_basis`,
+  `standard_setting` and its `smaller_screw=False` default are in
+  `crystallography/setting.py`, so the names this WP quotes stand. Depends-on, Context
+  and the `### Inherited` note now say merged. No task box changed. Not run here.
+  *Next.* S1a once 1452 has landed.
 
 - **2026-11-19** — Ruled by Yue 2026-11-19, in chat, answering a shift's
   brief on PR #1332 (S0). The enantiomorph mirror is opt-in. S0's
