@@ -952,6 +952,14 @@ only by ``index_residue`` on a pick standing on the subtracted phase's
 profile.  Additive: no existing list carries it, and an older build refuses
 a list that does.
 
+Also in 0.63 (WP-1340): ``PhaseQuantity.mole_fraction``,
+``.mole_fraction_stderr``, ``.mole_fraction_formula_unit``,
+``.mole_fraction_formula_unit_stderr`` and ``.z_source``;
+``QuantitativePhaseAnalysis.formula_unit_withheld``; and
+``Phase.formula_units``, a caller-declared Z read only by QPA.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule: a result stored before reads
+as "not computed"; an older build refuses a document carrying any of them.
+
 Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
 default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
 document that omits the key (or the whole geometry) reads at the old
@@ -1066,12 +1074,34 @@ new-name value wins, as in every renamed field's migration.  ``PawleyValidation.
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
 
+Also in 0.63 (#2020, Yue's decision of 2026-12-06): ``DistortionTotal.driving``
+is ``DistortionTotal.primary``, the word ``IrrepModes.primary`` uses for the same
+test.  A result written before reads its ``driving`` key as ``primary``
+(``results._fold_renamed``), and an explicit ``primary`` wins; the attribute
+``driving`` raises naming ``primary``.  An older build refuses a result carrying
+the new key.  ``DistortionCandidate.driving``, the irrep a candidate was built
+from, keeps its name.
+
 Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
 condition on the coordinate columns, stored as written and re-evaluated at
 every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
 an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
+
+Also in 0.63 (WP-1918 I-b, decided 2026-11-01): ``MagneticSymmetry.parent``,
+one ``MagneticParent`` record mirroring magCIF's ``_parent_space_group`` and
+``_parent_propagation_vector`` categories: ``space_group``,
+``child_transform_Pp_abc`` and ``propagation_vectors``, every k the file
+states, each as stated and unreduced (a tuple by Mike's ruling of
+2026-12-08, where the 2026-11-01 decision named one k).  It replaces
+``MagneticSymmetry.propagation_vector_parent``, which keeps no alias.  A
+document written before still opens: a ``mode="before"`` validator on
+``MagneticSymmetry`` reads the old key as the one entry of
+``parent.propagation_vectors``, and an explicit new-name value wins.  The
+magCIF reader fills the record on every file naming a parent, so a magnetic
+phase read from a magCIF serializes the new key, and an older build refuses
+it.
 
 Also in 0.63 (WP-2327): ``RefinedParametricEquation.patterns``, the indices of
 the patterns each equation applies to as its ``patterns=`` or ``where=``

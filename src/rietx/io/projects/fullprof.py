@@ -754,7 +754,8 @@ class FullProfModel:
 
     #: The file this was read from, so every refusal downstream can name it.
     path: str | None = None
-    #: The ``COMM`` title line.
+    #: The title line, without a leading ``COMM`` keyword (LINE 1, manual
+    #: p. 66: any 80 characters, ``COMM`` optional).
     title: str | None = None
     #: ``! Current global Chi2 (Bragg contrib.) =`` — FullProf rewrites this
     #: comment every cycle, so it is the converged value, and it is the reason
@@ -1530,13 +1531,23 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             if stripped]
     cur = _Cursor(path, data)
 
-    first = cur.take("the COMM title line")
-    if not first.text.upper().startswith("COMM"):
+    # LINE 1 is "a title line, made of any 80 characters" (manual p. 66).
+    # ``COMM`` at its start is a reserved keyword that only asks FullProf to
+    # *rewrite* the file in the single-pattern form; a title without it is as
+    # much a title, and with no ``NPATT`` line after it "the rest of the file
+    # follows the same format as that of previous versions of FullProf for
+    # single pattern refinement" (p. 66). ``TITL`` is the other reserved word,
+    # the "command mode" the manual says is "not available yet".
+    first = cur.take("the title line")
+    if first.text.upper().startswith("TITL"):
         raise FullProfPcrError(
-            f"{path}: line {first.number} is {first.text!r}, and a .pcr opens "
-            f"with a COMM title line — this is not a FullProf control file, or "
-            f"its header was edited away")
-    model.title = first.text[4:].strip() or None
+            f"{path}: line {first.number} is {first.text!r}, and a title line "
+            f"opening with TITL is FullProf's reserved \"command mode\", which "
+            f"its manual says is not available (LINE 1, p. 66). Only the "
+            f"positional layout is read; put COMM, or no keyword, before the "
+            f"title.")
+    commented = first.text.upper().startswith("COMM")
+    model.title = (first.text[4:] if commented else first.text).strip() or None
 
     # The multi-pattern layout announces itself on the line after COMM, and it
     # is a different grammar from here down: per-pattern control lines that shed
@@ -1553,8 +1564,21 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
             f"bank's resolution function to return is a question the file does "
             f"not answer. Single-pattern .pcr files only.")
 
-    _, control = cur.ints("the Job/Npr/Nph control line",
-                          expect=len(_CONTROL_FIELDS))
+    try:
+        _, control = cur.ints("the Job/Npr/Nph control line",
+                              expect=len(_CONTROL_FIELDS))
+    except FullProfPcrError as exc:
+        if commented:
+            raise
+        # With no COMM, line 1 was read as a free title, so a file that is
+        # not a .pcr at all reaches here rather than failing on its first
+        # line; the refusal says which reading failed, not only the count.
+        raise FullProfPcrError(
+            f"{path}: line {first.number}, {first.text!r}, was read as the "
+            f"title (a .pcr's first line, with or without COMM), and the line "
+            f"after it is not the {len(_CONTROL_FIELDS)}-field control line: "
+            f"this is not a FullProf control file, or its header was edited "
+            f"away. {exc}") from exc
     model.control = dict(zip(_CONTROL_FIELDS, control, strict=True))
 
     job = model.control["job"]
