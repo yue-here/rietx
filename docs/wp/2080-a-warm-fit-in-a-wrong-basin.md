@@ -198,6 +198,10 @@ this session).
 
 ## Handover log
 
+### 2026-12-13 — post-close record (bookkeeping PR #2217)
+
+A correction to this closed WP's own record: after the 2026-11-16 close, `b7f0304d6` (2026-12-07, Michael Gaultois, review round of PR #1473) moved this WP's narrative from the v1.13 record to v1.14's, named the protocol in the release note and the ladder page, and matched tasks 2-5 to the ruling; PR #1473 then merged on 2026-12-13 (`f23effdd5`). No work is asked here.
+
 ### 2026-11-16 — the maintainer's ruling: the ratio as a field, no automatic retry (PR #1473)
 
 The maintainer ruled that a series does not retry a pattern on the GoF step. This reverses
