@@ -5255,10 +5255,11 @@ class Refinement:
         (*considering* freeing is not a refinement move), and
         ``result_``/working state are untouched.
 
-        Surface roughness on its floor and a Stephens block at S ≡ 0 are
-        probed from their stage's seed (``seeded=True``, ``seed_value`` says
-        from where).  A width on its floor is probed where it is, from its
-        physical column (``strategy.suggest`` has the measurement).  The
+        Surface roughness on its floor, a Stephens block at S ≡ 0 and an FCJ
+        axial ratio on zero are probed from where their stage would start
+        (``seeded=True``, ``seed_value`` says from where).  A width on its
+        floor is probed where it is, from its physical column
+        (``strategy.suggest`` has the measurement).  The
         seeds live in a **second** build whose only
         contribution is those candidates' columns: the residual, the free
         block and every live column come from the unseeded current state.
@@ -5344,10 +5345,11 @@ class Refinement:
         blocks_now = blocks[0]
         fp = table.free_paths
 
-        # build 2 — two kinds of floor candidate only.  A Stephens block at
-        # S ≡ 0 (√'s unbounded slope) and Suortti roughness at b = 0 (the
-        # identity) are scored from the seeded state a stage would start such
-        # a solve at, so those columns (and only those) come from build 2.
+        # build 2 — three kinds of floor candidate only.  A Stephens block at
+        # S ≡ 0 (√'s unbounded slope), Suortti roughness at b = 0 (the
+        # identity) and an FCJ aperture on zero (a nearly zero column) are
+        # scored from the seeded state a stage would start such a solve at,
+        # so those columns (and only those) come from build 2.
         # A width on its floor stays in build 1.  Its column there is the
         # physical one (WP-1938), and probed from a 1e-3 seed it led the list
         # with gains no refit realised (``strategy.suggest`` has the numbers).
@@ -5360,6 +5362,13 @@ class Refinement:
         entries = {e.path: e for e in table.entries}
         for p in table.seed_stephens(strain, SUGGEST_SEED_STEPHENS):
             seeded[p] = entries[p].value
+        # an FCJ aperture on zero, from where a stage freeing it starts
+        # (WP-1955): S/L first, so H/L reads its partner's lifted value and
+        # the pair never sits on the S/L = H/L line
+        for p in apertures_to_lift(cand_paths):
+            start = axial_lift_start(
+                p, table.decode(table.x0())[axial_partner(p)])
+            seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
             for i, p in enumerate(fp):
@@ -6292,6 +6301,7 @@ class Refinement:
                                     backend=self._backend, solver=self._solver,
                                     cancel=cancel,
                                     phase_support_sigma=phase_support_sigma,
+                                    background_esd=stage_index == n_stages,
                                     **stage_ftol)
         # the table commits a moment in its principal chart (#604), and the
         # outcome is restated in that chart so every later reader of its
@@ -6540,7 +6550,8 @@ class Refinement:
                 model, table, max_iter=stage.max_iter, events=events,
                 stage=stage.name, backend=self._backend,
                 solver=self._solver, cancel=cancel,
-                phase_support_sigma=phase_support_sigma, **stage_ftol)
+                phase_support_sigma=phase_support_sigma,
+                background_esd=stage_index == n_stages, **stage_ftol)
             if second.non_finite is not None:
                 # The second solve starts from the first one's answer with
                 # what the reset and the collapse put back, and it is that
@@ -6558,8 +6569,10 @@ class Refinement:
                     table.push_moment_frames(model)
                 if pawley_start is not None:
                     model.set_pawley_intensities(pawley_start)
+                # the background esd was taken where the values no longer are
                 second = dataclasses.replace(second, theta=table.x0(),
-                                             cost_final=outcome.cost_initial)
+                                             cost_final=outcome.cost_initial,
+                                             background_esd=None)
             else:
                 signs = table.commit(second.theta)
                 second = rechart_outcome(second, table.x0(), signs,
@@ -6586,7 +6599,9 @@ class Refinement:
                 # same re-derivation as the first reset above, on ``second``
                 # rather than ``outcome`` — the merge just below carries
                 # ``second``'s ``theta`` field forward untouched otherwise.
-                second = dataclasses.replace(second, theta=table.x0())
+                # and the background esd, taken at the escaped cell, is absent
+                second = dataclasses.replace(second, theta=table.x0(),
+                                             background_esd=None)
             # same measurement as the first solve, re-taken on the values the
             # collapse-restore's own second solve landed on -- merged by
             # driver rather than concatenated, so a driver still escaping
@@ -7304,6 +7319,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=stage_results, diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -7786,6 +7802,7 @@ class Refinement:
             model, table, outcome.theta, mode=mode, status=outcome.status,
             stage_results=[], diagnostics=list(stage_diagnostics),
             structure=self.structure, stderr_internal=outcome.stderr_internal,
+            background_esd=outcome.background_esd,
             esd_inflation=outcome.esd_inflation,
             correlation=outcome.correlation,
             discarded=outcome.discarded_subspace, backend=self._backend,
@@ -8058,6 +8075,7 @@ class Refinement:
                 model, table, outcome.theta, mode=mode, status=outcome.status,
                 stage_results=[stage_result], diagnostics=diagnostics,
                 structure=self.structure, stderr_internal=outcome.stderr_internal,
+                background_esd=outcome.background_esd,
                 esd_inflation=outcome.esd_inflation,
                 correlation=outcome.correlation,
                 discarded=outcome.discarded_subspace, backend=self._backend,
@@ -11614,6 +11632,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   held_scales: set[int] | None = None,
                   with_geometry: bool = True,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
+                  background_esd: np.ndarray | None = None,
                   ) -> RefinementResult:
     values = table.decode(theta)
     # ``curves``: ``model``'s own ``(y_calc, y_bkg)`` at ``theta``, already
@@ -11975,6 +11994,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         tof=model.grid.tolist() if _is_tof(model) else None,
         y_obs=model.y_obs.tolist(),
         y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
+        # the answer stage's solve wrote it (WP-2368); ``inf`` is undetermined
+        y_background_esd=(None if background_esd is None else
+                          [float(e) if np.isfinite(e) else None
+                           for e in background_esd]),
         sigma=model.sigma.tolist(),
         ticks=ticks, tick_hkl=tick_hkl, radiation=_radiation(model, values),
         qpa=qpa, restraints=restraints_report, geometry=geometry,
