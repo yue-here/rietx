@@ -159,6 +159,13 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
+  Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
+  `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
+  LaB₆ pattern Le Bail stalls at 34 and 7.2 times its reference from two documented
+  starts, with `usable` True, and Pawley reaches 0.99 and 1.00 times its own.
+  `tests/test_lebail_false_minimum.py` holds both columns. When this WP changes the
+  structure-free default, reword those two texts with the rest of site C.
 - **2026-12-08, from the issue triage (#2100): three of site C's texts still send a known
   structure's first fit somewhere other than Pawley.** An agent ran four rounds of Rietveld
   fits on synchrotron capillary data from COD structures, every round at `mccusker_default`,
