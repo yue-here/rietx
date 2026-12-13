@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #2204); the pole-only width floors are held, because a width walked to 1e-6 comes back with no warning, and wait on a report of a dead column (question for the maintainer); the suggestion cut-offs wait on #1383
+Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #2204); the width floors stay at 0.005° and 0.1° and are tiered 3, as ruled 2026-12-13; the suggestion cut-offs wait on #1383
 Track: The audits
 Depends on: 2002
 
@@ -57,7 +57,8 @@ instrument width, about 0.02°) can fire. On a time-of-flight bank the same 0.1 
 µs, below the underflow on channels tens of µs wide. B9's precedent moved `MARCH_R_MIN` to
 the pole-only value, and the standing ruling of 2026-10-21 asks callers to set bounds
 themselves (`docs/rulings.md`). So both floors wait on the step-derived design.
-Settled 2026-12-12 for a pole-only floor (§ Tasks).
+Settled 2026-12-12 for a pole-only floor (§ Tasks). Ruled 2026-12-13: the floors stay as
+they are (§ Ruled: the width floors stay).
 
 **Open: the microabsorption fallback advice.** `MICROABSORPTION_SKIPPED.suggestion`'s
 per-cause branches read the record, but its fallback sentence ("supply particle_radius_um on
@@ -199,10 +200,26 @@ tree 3549ee8e4).
 - The model stays defined at 1e-6: every run finished with a finite Rwp, and the hump's
   closed-form partials give zero, never NaN, where the Gaussian underflows.
 
+## Ruled: the width floors stay (2026-12-13)
+
+Ruled by Yue, 2026-12-13: (b). The question was whether a fit should warn on any free parameter
+whose Jacobian column is identically zero, so that the floors could drop to a pole-only value.
+The options were (a) build that warning, (b) keep today's floors and close the question, and (c)
+do nothing yet. He chose (b).
+
+- `EXTRA_PEAK_FWHM_MIN` stays 0.005° and `HUMP_FWHM_MIN` 0.1°. Both rows leave `unaudited` for
+  tier 3, approved by this ruling. The grounds are § Measured: a width walked to the floor. At
+  0.005° every walk that ended near the floor carried `COVARIANCE_DIRECTION_DISCARDED` and
+  `FLAT_DIRECTION`. At 1e-6, 5 of 8 ended on the floor with no warning.
+- Tier 3 is the option's own wording. Tier 2 does not fit, because every program checked floors
+  the width lower (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10). Tier 1 does not fit, because the
+  value is chosen and has a named dissenter (a sharp line on 11-BM or ID22 data).
+- No dead-column warning is built, and the step-derived floor is not pursued.
+
 ## Non-goals
 
-- Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
-  it is now the open task below, so the two rows keep an owner.
+- Changing any value or default. The width floors' design was a non-goal until 2026-12-09,
+  became the task below, and was closed by the 2026-12-13 ruling.
 - Rows owned by WPs 2003-2007, anything under `indexing/`, `report/`, `refine.py` or
   `crystallography/`, and `SUGGEST_SEED_ROUGHNESS`.
 
@@ -219,7 +236,7 @@ tree 3549ee8e4).
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
 - [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
-- [ ] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
+- [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is
       reported by the zero-gradient machinery (`_cov_free`, `FLAT_DIRECTION`), not floored.
@@ -235,6 +252,8 @@ tree 3549ee8e4).
       underflow to exactly zero gets no esd and no warning, and the 0.005 floor was what kept
       that case reported. The floors stay as they are, at `unaudited`, until a fit reports a
       free parameter whose column is identically zero (the question in the 2026-12-13 entry).
+      *Closed by the ruling of 2026-12-13, unbuilt:* the floors stay and are tiered 3
+      (§ Ruled: the width floors stay).
 - [x] Key `MICROABSORPTION_SKIPPED.suggestion`'s fallback as settled in § Open: the
       microabsorption fallback advice, with no new field, then tier the row.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
@@ -249,6 +268,14 @@ tree 3549ee8e4).
 ```
 
 ## Handover log
+
+- **2026-12-13 (second)** — Yue ruled on the width-floor question: the floors stay at 0.005°
+  and 0.1°, and no dead-column warning is built (PR #2204, a ghostshift runner recording the
+  ruling).
+  *Done.* § Ruled: the width floors stay. `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` tiered 3
+  with `approved="2026-12-13"` (the maintainer's) and taken off `UNAUDITED_BASELINE`. The floor
+  task is closed unbuilt. Status line.
+  *Next*: the three suggestion cut-offs, after #1383.
 
 - **2026-12-13** — the microabsorption warning's advice is now true for every reason the
   correction can be skipped (PR #2204, a ghostshift runner). The width floors did not land. Built
@@ -290,6 +317,8 @@ tree 3549ee8e4).
   one exists the floors stay at 0.005° and 0.1°, unaudited. Alternatives: a warning for
   declared extra components only (smaller, but a second mechanism for one class), or keep the
   chosen floors and tier them 3.
+  **Ruled by Yue, 2026-12-13: (b)**, keep the floors and close the question (§ Ruled: the
+  width floors stay).
   *Not done.* No time-of-flight wording was needed: the uncorrected-quote sentence is true on
   a bank, so nothing goes to Mike from task 2.
   *Next*: the maintainer's answer above; then either a dead-column warning (its own WP, since
