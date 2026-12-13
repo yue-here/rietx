@@ -426,3 +426,24 @@ def test_a_fit_that_goes_on_leaves_the_declining_d_on_its_history_node(lab6, mon
                 if n.metrics is not None and n.metrics.statistics is not None]
     assert any(d == pytest.approx(declined[0], rel=1e-9) for d in recorded), (
         declined, recorded)
+
+
+def test_the_hold_reads_p_with_the_pawley_block(monkeypatch):
+    """Hill & Flack's Q takes P, the refined parameters, and a Pawley fit's
+    intensities are refined columns of the same solve; the record beside the
+    declined hold's d counts them too (WP-2354). No fixture reaches the hold
+    with a block present, so the count handed to the test is pinned here."""
+    refine = sys.modules["rietx.refine"]  # the package exports a function of that name
+    from tests.test_pawley import _overlapped_lab6, _synth_overlapped
+
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = rx.Refinement(s, ins, history=False)
+    ref.fit(pattern, mode="pawley")
+    model, table = ref._model, ref._probe_table("pawley")
+    seen = []
+    monkeypatch.setattr(refine, "residual_is_noise",
+                        lambda delta, n_free: seen.append(n_free) or True)
+    refine._residual_is_noise(model, table)
+    assert model.pawley.n > 0
+    assert seen == [len(table.free_paths) + model.pawley.n]
