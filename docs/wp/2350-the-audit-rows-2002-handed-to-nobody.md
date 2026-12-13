@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #NNNN); the pole-only width floors are held, because a width walked to 1e-6 comes back with no warning, and wait on a report of a dead column (question for the maintainer); the suggestion cut-offs wait on #1383
+Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #2204); the pole-only width floors are held, because a width walked to 1e-6 comes back with no warning, and wait on a report of a dead column (question for the maintainer); the suggestion cut-offs wait on #1383
 Track: The audits
 Depends on: 2002
 
@@ -251,7 +251,7 @@ tree 3549ee8e4).
 ## Handover log
 
 - **2026-12-13** — the microabsorption warning's advice is now true for every reason the
-  correction can be skipped (PR #NNNN, a ghostshift runner). The width floors did not land. Built
+  correction can be skipped (PR #2204, a ghostshift runner). The width floors did not land. Built
   at 1e-6 and tested before landing, the lower floor let a fit return a declared sharp peak
   narrower than the scan can see, with an area but no esd and no warning. The old floor kept
   that case flagged. So the floors stay where they are until a fit names a parameter the data
