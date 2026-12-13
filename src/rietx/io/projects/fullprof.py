@@ -189,7 +189,7 @@ from ...crystallography.twins import (
     labels_renamed,
     merge_site_twins,
     message_notes,
-    renamed_repeats,
+    renamed_labels,
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
@@ -3969,10 +3969,10 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 return rx.Moment.from_values(components, ion, vary=free)
 
             # FullProf names an atom by its place in the list, so a repeated
-            # label is legal there and renaming it loses nothing; a phase
-            # here refuses one (WP-2140)
+            # label, or one that cannot be a path segment, is legal there and
+            # renaming it loses nothing; a phase here refuses one (WP-2140)
             labels = [atom.label for atom in ph.atoms]
-            renames = renamed_repeats(labels)
+            renames = renamed_labels(labels, [atom.species for atom in ph.atoms])
             for k, _, new in renames:
                 labels[k] = new
             if renames and diagnostics is not None:

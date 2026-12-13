@@ -89,7 +89,7 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 It exits 1 when the result abstains.
 The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
 
-This run on the SRM 676a corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45

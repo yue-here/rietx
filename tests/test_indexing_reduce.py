@@ -1060,7 +1060,7 @@ def test_the_uncancellable_extras_answer_without_the_class():
 
     A superstructure whose class extinguishes some of its extras, and whose
     remaining ones are weak — eight observed, the rest below the floor, as on
-    certified corundum.  Asked of the whole lattice, the extinguished extras
+    the round-robin corundum.  Asked of the whole lattice, the extinguished extras
     count as absent and the true cell reads as chance.  The class removes them;
     so does counting only the reflections no class could remove, and the two
     counts agree here as they do on corundum (8 of 18 either way).
