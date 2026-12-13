@@ -638,7 +638,7 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     """
     from tests.test_project import _BARE, _age_log, _bare_occ
 
-    _, client = blank
+    session, client = blank
     clean = tmp_path / "clean.rex"
     _project(clean, pattern_file)
     status, doc = client.post("/api/project/open", {"path": str(clean)})
@@ -669,6 +669,18 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     assert (left["level"], left["where"], left["value"]) == (
         "warning", ["phases.0.atoms.1.occ"], -2.0)
     assert "-2.0 in n0000" in left["message"]
+
+    # each row says how it prints, from the filter the result's rows go
+    # through (WP-2037), so the panel folds a read row as it folds a fit's
+    from rietx.schemas.results import diagnostic_view
+    read = session.project.data_diagnostics + session.project.history_diagnostics
+    sent = {d["code"]: d for d in doc["data_diagnostics"] + doc["history_diagnostics"]}
+    rows = diagnostic_view(read)
+    assert len(rows) == len(sent) == 3
+    for row in rows:
+        item = sent[row.diagnostic.code]
+        assert (item["full"], item["warning_under"]) == (row.full, list(row.warning_under))
+    assert restored["warning_under"] and not restored["full"]
 
     # the session's own read, so a reload's GET says the same, item for item
     status, again = client.get("/api/project")
