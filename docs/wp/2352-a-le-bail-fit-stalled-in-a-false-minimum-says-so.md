@@ -165,7 +165,13 @@ or each `usable == False`.
   reference Rwp is 0.00463 against the true model's 0.00453. The test file runs in 6-26 s
   serially on a shared machine; the "about 50 s" the old docstring gave is gone with the
   slow tests. Reporter's harness (`today or falseminimum`): 7 passed, 2 xfailed, as filed.
-  Fast suite: see the PR body for the counts on the merged tree.
+  Fast suite on main merged in (`[dev]`, macOS arm64, other runners active, 9.5 min):
+  17896 passed, 548 skipped, 31 xfailed, 4 failed. The four were this branch's: the
+  skill's new "660c" needed a `NOT_CLAIMS` row in `test_skill_claims.py`, and the two
+  committed skill copies needed `rietx skill --install . --copy`. After both, those four
+  files plus the skill, docs-consistency and fixture tests: 313 passed, 1 skipped. The
+  branch adds three fast tests (4.3 s together in that run); the two removed goal tests
+  were `slow`.
 
   *Settled by Claude* (Le Bail calls are Claude's since 2026-12-12; the steer itself rests
   on ruling D and Rule 5's *Structure-free fitting*). A blind `decision-check` ran on all
