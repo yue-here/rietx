@@ -1,8 +1,8 @@
 # WP-2324 — A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — the box term's machinery is in review; the code, the lock, the CW calibration plan and the Bérar–Baldinozzi term remain
+Milestone: unscheduled · Status: 🔄 2026-12-13 — the box term's machinery is on main (PR #2025); the maintainer's rulings, the compiled box kernels, the code, the lock, the CW calibration plan and the Bérar–Baldinozzi term remain
 Track: The specimen is not an angle, and the neutron follow-through
-Depends on: 2056 soft (its diagnostic, in PR #1493, is the low-angle half's first rung)
+Depends on: 2056 soft (its diagnostic, merged in PR #1493, is the low-angle half's first rung)
 Priority: P3 2026-12-01 — a workaround covers it: the misfit shows in the residual and the asymmetry is held at 0 by protocol; no number is silently wrong that a held term would fix, and the cost to coordinates is unmeasured
 
 ## Goal
@@ -165,6 +165,56 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 
 ## Handover log
 
+- **2026-12-13** — PR #2025 merged, as merge commit `a38968482` (head `395ccfcfa`). Close-out
+  entry, PR #PRNUM, written by a ghostshift runner; it records the merge and changes no code.
+  The box term is now on main. A refiner can give a constant-wavelength instrument a
+  flat-topped line shape, refine its two coefficients on a standard and hold them on a sample.
+  One defect was found and fixed on the way in. Main's new batched Jacobian builder dropped
+  the box width from the cell and width columns, so with a box live the analytic cell column
+  disagreed with finite differences by 3.7e-05. Everything else the WP promised beyond the machinery is still to do,
+  so the WP stays open.
+  - **The defect.** PR #2202 (WP-1945, merge `60f209a67`) batched the peak-chain columns. Its
+    builder carries four per-peak scalars per column (intensity, position, width, mixing)
+    and had no slot for the box width. Merging main into the branch (`edc9de998`)
+    turned CI run 49141490508 red on two tests, on every leg:
+    `test_monochromator_box.py::test_every_analytic_column_matches_fd_with_the_box_live`
+    (`phases.0.cell.a` analytic against FD, 3.71e-05) and
+    `test_cross_backend.py::test_every_fd_column_meets_a_converged_oracle[families_box]`
+    (`phases.0.cell.a` 1.09e-03 from the truth against a 1e-03 bar). The branch head before
+    that merge, `66206350d`, lacks `60f209a67` and was green. Mike's `2fd0f219b` adds the fifth
+    scalar to `_batched_chain_columns`: the box width read at the column-batched positions,
+    differenced against `pp.d_box` like the other three planes. A new test,
+    `test_the_batched_cell_and_width_columns_carry_the_box`, holds the batched columns to the
+    per-column bytes; its commit says it fails on the old code (not re-run here). CI on
+    `2fd0f219b` (run 49143781449) was green.
+  - **What else landed after the 2026-12-07 entry.** `54f98bb9d`, a docstring only:
+    `ParameterTable.commit` lists the box sign flip beside its other chart moves, and its ±1
+    return names it. Then merges of main. Mike's merges at `66206350d`, `204cb6a0d` and
+    `4d82d08f7` rebuilt the committed GUI dist from the merged sources; `e5964ef41` kept both
+    0.63 schema notes, #2058's first. The shift's `0cd159ada` resolved conflicts in the three
+    dist files alone (`git show --remerge-diff` lists only `app.js`, `next.js` and
+    `build-info.json`), rebuilt with node v24.22.1. `395ccfcfa` is a clean merge with no
+    resolution of its own. Nothing else in the PR lacks an entry above.
+  - **Measured.** CI run 49175591163 and the GUI frontend run were green on `395ccfcfa`. On
+    merged main `a38968482` (darwin/arm64, CPython 3.12.10, a `[dev]` venv without jax or
+    torch, one run): `tests/test_monochromator_box.py` and `tests/test_cross_backend.py -k box`
+    gave 83 passed, 4 skipped. `test_monochromator_box` collects 79. The 4 skips are the
+    cross-backend box rows of jax and torch, which this venv lacks.
+  - **Unblocked by this merge.** (1) The compiled box kernels (the 2026-12-06 Inherited note,
+    issue #2027): the crate PR for `rietx-kernels` 1.6.0 may now open, then the caller PR.
+    (2) WP-2351's exponential-tail kernel, which waited on this seam; a note is in its
+    `### Inherited`. Already unblocked before this entry: PR #1493 merged on 2026-12-06
+    (`8748de49d`). Checked at `a38968482`: `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` still reports its
+    per-line shifts only in message text (`report/magnetic.py`, `low_angle_asymmetry_findings`),
+    so the structured-fields task is open and can start.
+  - **Still waiting on the maintainer**, unchanged since the 2026-12-04 entry: the width law,
+    box only or box and doublet, the sample-fit lock, and the box/U trade. No ruling is
+    recorded in this file or in `docs/rulings.md`.
+  - **Next**, in order: (1) the maintainer's rulings above, since they decide how the
+    calibration plan frees the box. (2) The kernel crate PR, then its caller PR, by Mike on
+    his branch `wp2324-box-kernel`. (3) `PEAK_FLAT_TOP_UNMODELLED`. (4) Structured fields on
+    `LOW_ANGLE_ASYMMETRY_UNCALIBRATED`, which depends on nothing else. (5) The CW-neutron
+    calibration plan, then the lock if ruled, then the Bérar–Baldinozzi term.
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issues #1913, #1499). Checked
   against the tree at `adc4fcd79`: no flat-topped or Bérar–Baldinozzi term exists, and
   `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` is only in PR #1493. No open WP owns the work: WP-2056

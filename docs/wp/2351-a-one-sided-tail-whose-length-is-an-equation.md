@@ -135,6 +135,13 @@ the displacement or the transparency shift). The third has none short of the tai
 
 ### Inherited
 
+- **2026-12-13, from WP-2324: PR #2025 merged** (merge commit `a38968482`). The box seam
+  this WP's kernel builds on is on main: `model/profiles/box.py`, the `pp.d_box` plane in the
+  peak chain, and its slot in the batched column builder (`_batched_chain_columns`, added by
+  `2fd0f219b` after PR #2202). A new per-peak scalar such as a tail length needs a slot there
+  too: the box's was missing until then, and its cell column was off with no error raised; `test_monochromator_box.py`'s
+  `test_the_batched_cell_and_width_columns_carry_the_box` is the pattern for its test. The
+  build now waits only on the spelling question.
 - **2026-12-09, from WP-2155** (PR #2147, not yet merged). A peak equation calls a table
   by name, `F(two_theta)`, from `Instrument.tables` or `Phase.tables` (`rx.Table1D`,
   grammar 3). An extent written as a peak equation can read one the same way, and the
