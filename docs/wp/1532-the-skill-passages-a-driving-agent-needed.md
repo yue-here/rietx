@@ -1,6 +1,6 @@
 # WP-1532 — the skill passages a driving agent needed: fourteen rows, placed where each is cheapest
 
-Milestone: unscheduled · Status: ✅ 2026-11-16 — PR #1596
+Milestone: unscheduled · Status: ✅ 2026-12-13 — PR #1596
 Track: The repo's own process
 Depends on: — (PR #660 soft: the docstring and diagnostic-text half of the same findings)
 
@@ -68,7 +68,7 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 | 2 | match another program's background order | reference | `diagnostics-projects.md`'s TOPAS mapping block, the `bkg` row (`model.background_terms`); the default `BackgroundChebyshev` still carries 4 terms (measured) |
 | 3 | f′/f″ above 70 keV, `dispersion = None` | package output | the band refusal ends on `dispersion.OUT_OF_BAND_ESCAPE`, which also says no `DISPERSION_NEGLECTED` sizes the neglect out of band (WP-1925's silence); the "TOPAS zeroes above 30 keV" clause is declined (a claim from the program's own prose, and WP-1925's measurement) |
 | 4 | TCHZ bound box per preset | declined: placed | the `ProfileTCHZ` docstring states both boxes (PR #660, rewritten by WP-2002, which changed the boxes the issue quotes) |
-| 5 | two starts, two basins | reference | `numbers.md`, after "an esd is a number about one basin" |
+| 5 | two starts, two basins | no place | the paragraph moved to `judging.md` § 4b (WP-2008), which is at its size budget (14 200 B), so a sentence there is paid for by a cut in text this WP does not own; it stays in issue #661 |
 | 6 | `RESOLUTION_NOT_POSITIVE` is revisable | reference | `history.md`, rule 1 of reading the rungs, for every `_REVISABLE_CODES` member |
 | 7 | reflection table without a fit | moved | WP-1947 (issue #1381) |
 | 8 | a coordinate `dof` reads 0 after a fit | package output | `help.py`'s `phases.*.atoms.*.dof.*` entry; measured: `dof.0` = 0.0 and `x` at the fitted value, one esd for both |
@@ -109,6 +109,11 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 
 ## Handover log
 
+- **2026-12-13** — round 2 of Yue's review (PR #1596). `diagnostics-projects.md` was
+  1 163 B over its WP-2008 budget: the TOPAS table is now 664 B added, 22 B left. Row 5
+  (two basins) has no place: its paragraph moved to `judging.md` § 4b, at its 14 200 B
+  budget; milestone section moved to `docs/milestones/v1.14.md`.
+
 - **2026-11-16** — closed (ghostshift runner, PR #1596). Every row issue #661
   proposed, and #728's fifteenth, now has a place or a reason it has none,
   and the skill body grew by nothing. An agent that hits the 70 keV refusal or
@@ -121,7 +126,7 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
   `io/recipe.py` and `io/projects/fullprof.py`, which have taken or refuse
   the escape), the neutron hint for a tabulated element-first nuclide,
   `help.py`'s `dof.*` entry. References: `diagnostics-projects.md`,
-  `history.md`, `numbers.md`, `diagnostics-indexing.md`; copies re-synced.
+  `history.md`, `diagnostics-indexing.md` (row 5 has no place, above); copies re-synced.
   *Measured* (macOS arm64, worktree venv `[dev]`; the workstation, Linux,
   `rietx-py312` venv): the 74.5 keV refusal and its escape, `Li7` refused
   at `predict` with the hint and `7Li` evaluating, `dof.0` = 0.0 after a fit
