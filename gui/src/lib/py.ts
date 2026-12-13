@@ -29,3 +29,16 @@ export function py(value: unknown): string {
       .map(([k, v]) => `${JSON.stringify(k)}: ${py(v)}`).join(", ")}}`;
   return String(value);
 }
+
+/**
+ * What a request's verbs warned, one Console line per sentence (WP-2303).
+ * A route returns the sentences in the answer's `warnings`, since a GUI user
+ * never sees the server's stderr. A glob that matched no parameter is the case
+ * that needs it. The line is spelled as the Console spells the server's other
+ * words about a call, `refused: …`. An answer without the field warned
+ * nothing.
+ */
+export function warned(answer: unknown): string[] {
+  const said = (answer as { warnings?: unknown } | null | undefined)?.warnings;
+  return Array.isArray(said) ? said.map((m) => `warning: ${String(m)}`) : [];
+}

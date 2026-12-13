@@ -588,11 +588,11 @@ class GuiSession:
             # them in memory, never in project.json.  On the document rather
             # than on the open route's answer alone, so a reload's
             # `GET /api/project` still says it; in the readers' order, as
-            # `Diagnostic` dumps, the order to show them being the panel's.
-            "data_diagnostics": [d.model_dump(mode="json")
-                                 for d in p.data_diagnostics],
-            "history_diagnostics": [d.model_dump(mode="json")
-                                    for d in p.history_diagnostics],
+            # `Diagnostic` dumps carrying how each prints (`full`,
+            # `warning_under`) as the result's rows do, the order to show
+            # them being the panel's.
+            "data_diagnostics": _viewed(p.data_diagnostics),
+            "history_diagnostics": _viewed(p.history_diagnostics),
         }
 
     def project_patch(self, body: dict) -> dict:
@@ -1248,13 +1248,18 @@ class GuiSession:
         arms are first run on a history-free copy (:func:`rehearse`).  A
         refusal there names its arm's path and leaves the model, the head and
         the history as they were.
+
+        ``warnings`` lists what the verbs warned on the real run
+        (:func:`_warned`), such as a ``vary`` or ``hold`` glob that matched no
+        parameter (WP-2303).  A request that landed can still have done
+        nothing a person meant, and the console is where the client says so.
         """
         self._require_idle()
         p = self._need_project()
         arms = self._param_arms(body)
         rehearse(p.refinement, lambda ref: _apply_param_arms(ref, *arms))
-        changed = _apply_param_arms(p.refinement, *arms)
-        return {"changed": changed, **self.params()}
+        changed, said = _warned(lambda: _apply_param_arms(p.refinement, *arms))
+        return {"changed": changed, "warnings": said, **self.params()}
 
     @staticmethod
     def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict, dict]:
@@ -3341,8 +3346,9 @@ class GuiSession:
         ``"range"`` where fewer than the 10 channels ``compile_model`` requires
         are left once the project's 2θ range, excluded regions and the σ rule
         apply, ``"counts"`` where every channel left reads zero.  Either fit
-        fails on every rung, the second with a bare division by zero, and the
-        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        fails on every rung, and the run reports it only after it ends
+        (measured 2026-12-03, WP-2243 Q7).  The second is refused before any
+        solve by :func:`rietx.schemas.pattern.require_counts` (WP-2334).
         No threshold of its own: which channels a run fits is
         :func:`rietx.project.fitted_mask`'s answer, asked of the member with
         the project's regions added as ``series.read_members`` adds them, and
@@ -3490,9 +3496,18 @@ class GuiSession:
         about that file rather than a chain that dies half way through.
 
         Idle-gated: the settings are what the next run will be *called* with.
+
+        ``warnings`` lists each ``carry`` pattern that matches no parameter of
+        the working model, in the words the run would warn them, without the
+        run's ``refine_sequential:`` prefix, since no call is echoed beside
+        them (``sequential._carry_findings``, WP-2303).  It is judged when a PUT
+        sends ``carry``, since the run warns only on the server's stderr; a
+        PUT without ``carry`` answers an empty list.
         """
+        from ..sequential import _carry_findings
+
         self._require_idle()
-        self._need_project()
+        p = self._need_project()
         unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label",
                                "held"}
         if unknown:
@@ -3516,12 +3531,14 @@ class GuiSession:
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
+        said = (_carry_findings(p.refinement.structure, p.refinement.instrument,
+                                [str(g) for g in carry]) if "carry" in body else [])
         members, x_label = self._header_coordinates(
             list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
             members=members, carry=[str(g) for g in carry], refit=refit,
             direction=direction, x_label=x_label, held=[str(g) for g in held])
-        return self.series()
+        return {**self.series(), "warnings": said}
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
         """A newly staged file's coordinate from its header, where the reader
@@ -3866,18 +3883,12 @@ class GuiSession:
         answer, with no deliverable, as ``str(result)`` prints it (WP-2037).
         """
         from ..report.schemas import MATURITY_MAX_RWP
-        from ..schemas.results import diagnostic_view
 
         res = self._need_result()
         payload = res.model_dump(mode="json", exclude={
-            "two_theta", "y_obs", "y_calc", "y_background", "sigma"})
-        # How each diagnostic prints (WP-2037): whether in full, and the
-        # purposes it is a warning under, from the one filter every renderer
-        # calls, so the panel lays the rows out and never derives either
-        view = {id(row.diagnostic): row for row in diagnostic_view(res.diagnostics)}
-        for d, item in zip(res.diagnostics, payload["diagnostics"], strict=True):
-            item["full"] = view[id(d)].full
-            item["warning_under"] = list(view[id(d)].warning_under)
+            "two_theta", "y_obs", "y_calc", "y_background", "y_background_esd",
+            "sigma"})
+        _view_fields(res.diagnostics, payload["diagnostics"])
         # how the fit ran (WP-2227), only while this result is that fit's: a
         # stage run or a checkout since has replaced it
         how = self._how
@@ -4392,6 +4403,28 @@ def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
         raise GuiError(str(exc), code="RESULT_NOT_ON_PATTERN", status=409) from None
 
 
+def _view_fields(diagnostics: list, items: list[dict]) -> None:
+    """Stamp how each diagnostic prints onto its dump (WP-2037): whether in
+    full, and the purposes it is a warning under.  Both come from
+    ``diagnostic_view``, the one filter every renderer calls, so a panel lays
+    the rows out and never derives either, whichever list they came from: a
+    result's, or what reading the project repaired (WP-1522)."""
+    from ..schemas.results import diagnostic_view
+
+    view = {id(row.diagnostic): row for row in diagnostic_view(diagnostics)}
+    for d, item in zip(diagnostics, items, strict=True):
+        item["full"] = view[id(d)].full
+        item["warning_under"] = list(view[id(d)].warning_under)
+
+
+def _viewed(diagnostics: list) -> list[dict]:
+    """``diagnostics`` as JSON dumps in stored order, each with its view's
+    fields (``_view_fields``)."""
+    items = [d.model_dump(mode="json") for d in diagnostics]
+    _view_fields(diagnostics, items)
+    return items
+
+
 def tree_payload(tree) -> dict:
     """A history tree as nodes a client can draw, without any node's full state.
 
@@ -4872,9 +4905,43 @@ def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
     import warnings
 
     trial = refinement._trial(record=False)
-    with warnings.catch_warnings():
+    with _WARNINGS_STATE, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         apply(trial)
+
+
+# ``warnings.catch_warnings`` saves and restores process-global state, and the
+# server answers on threads; two blocks interleaving would restore each
+# other's filters.  One lock for every such block here.
+_WARNINGS_STATE = threading.RLock()
+# where a re-emitted warning's "once per location" is remembered
+_REEMITTED: dict = {}
+
+
+def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
+    """``apply()``'s answer, and each sentence its verbs warned (WP-2303).
+
+    A GUI user never sees a python warning, which reaches only the server's
+    stderr.  A verb's ``UserWarning`` is its word to the caller, such as a
+    glob that matched no parameter, so a route returns the sentences beside
+    its answer for the client's console.  Within one call a repeated
+    sentence is kept once, in order.  Across calls each is said again:
+    ``"always"`` keeps python's once-per-line filter from hiding a second
+    Apply's warning.  Any other category is passed on as it came.
+    """
+    import warnings
+
+    with _WARNINGS_STATE, warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        answer = apply()
+    said = []
+    for w in caught:
+        if issubclass(w.category, UserWarning):
+            said.append(str(w.message))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
+                                   registry=_REEMITTED)
+    return answer, list(dict.fromkeys(said))
 
 
 def _edit_on(refinement, *, structure: Structure | None = None,
