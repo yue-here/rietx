@@ -17,7 +17,10 @@ same ``mode="before"`` validator cannot tell a stored document from a caller's
 constructor call.  So a reader of stored models validates with the
 :data:`~rietx.schemas.common.STORED_DOCUMENT` context, and the validator fills
 the old placeholder only under it (:data:`STORED_DOCUMENT_READ_POINTS`).
-``HumpComponent.position`` (schema 0.60, WP-2013) is the one such field.
+``HumpComponent.position`` (schema 0.60, WP-2013) is one such field.
+``Geometry.kind`` (schema 0.63, WP-2015) is the other, a default that moved
+rather than one that went: a stored geometry without the key, or an
+instrument without a geometry, reads ``debye_scherrer`` as it was written.
 
 **The rename is textual on purpose.**  A dot-path is not confined to
 one schema field: it is a value in a history node's ``free_paths``, a glob in a
@@ -201,8 +204,7 @@ def declared_range_repairs(model: Base, written: str, prefix: str = "") -> list[
     bare attribute and an omission were the same thing, so reading one as the
     other loses nothing a caller could have meant; from it on, an explicit
     ``min=-inf`` is a choice, and a document written then is left alone.  A
-    bound that is merely *wider* than the declared one is never touched:
-    WP-1311 made ``max=60`` on a hot specimen's ``biso`` the documented escape.
+    bound that is merely *wider* than the declared one is never touched.
 
     **In the reader, with a diagnostic, never in a schema validator** (root
     CLAUDE.md: a silent correction is a reader's to make, because only the read
@@ -331,8 +333,7 @@ def _restored_note(candidate: dict, document: str, ids: list[str]) -> Diagnostic
             f"moved."),
         where=[candidate["path"]],
         suggestion=(
-            "Set a range on the Parameter explicitly to keep a different one "
-            "(for example max=60 for a hot specimen's biso)."))
+            "Set a range on the Parameter explicitly to keep a different one."))
 
 
 def _not_restored_note(candidate: dict, document: str, ids: list[str],

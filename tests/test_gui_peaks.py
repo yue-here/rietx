@@ -603,7 +603,7 @@ def ticks_served(tmp_path_factory):
 
 
 def _corundum() -> CellCandidate:
-    """SRM 676a corundum — trigonal R, so the drawn set is a *centred* lattice's
+    """Corundum — trigonal R, so the drawn set is a *centred* lattice's
     and a primitive enumeration would be caught."""
     return CellCandidate(
         cell=(4.7587, 4.7587, 12.9929, 90.0, 90.0, 120.0),

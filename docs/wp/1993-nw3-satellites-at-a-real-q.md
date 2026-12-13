@@ -1,6 +1,6 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — N-W3a (`satellite_positions`, positions at a real q) is in PR #1871, under A2 as ruled; N-W3b (the (h k l m) rows) remains
+Milestone: unscheduled · Status: 🔄 2026-12-07 — N-W3a (`satellite_positions`, positions at a real q) merged as PR #1871, under A2 as ruled; N-W3b (the (h k l m) rows) remains
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
 Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
@@ -81,7 +81,8 @@ branch merges clean.
 
 ## Tasks
 
-- [ ] Decide A2 with the maintainer and record it here as `Decided YYYY-MM-DD`.
+- [x] Decide A2 with the maintainer and record it here as `Decided YYYY-MM-DD`.
+      *(Decided 2026-12-05, in Context; ticked 2026-12-07.)*
 - [x] Satellite positions at a real q (N-W3a).
 - [ ] The (h k l m) rows, dedup, absences and coincidence merge.
 - [ ] Tests: the 1326 fixtures bit-identical at m = ±1; the three de Wolff conditions; the negative control
@@ -101,6 +102,18 @@ branch merges clean.
 - Issues #678, #258, #795.
 
 ## Handover log
+
+- **2026-12-07** — PR #1871 merged (a ghostshift runner, close-only PR #2065). N-W3a is
+  on `main`: `satellites.satellite_positions` gives the satellite positions of a phase at
+  a modulation vector that may be incommensurate, so the k-search and the future forward
+  models have one position call to read. The package does not export it, so no user-facing
+  call changed. N-W3b, the (h k l m) rows, is what remains.
+  *Done.* Merged on 2026-12-07 as `717262c6b`, after round 1 (`8adc0eaa8`, the entry
+  below). Task 1 ticked: the A2 decision is recorded in Context as `Decided 2026-12-05`,
+  and the 2026-12-05 bookkeeping entry changed no box. Status line dated.
+  *Next.* N-W3b: the (h k l m) rows, their dedup, absences and coincidence merge, and the
+  two follow-ups the round-1 entry names (a set for `harmonics` and `lambdas`; a warning
+  for a float λ on a low-denominator rational).
 
 - **2026-12-05** — round 1 on #1871 (Yue). *Done:* a `Fraction` λ beside a
   float is folded into the exact part (q_r += λ_j·f_j) before the real path;

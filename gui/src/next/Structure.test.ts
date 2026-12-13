@@ -117,7 +117,7 @@ describe("the Structure graph", () => {
 
 describe("the helpers", () => {
   it("splits a hover line into the status bar's label and value", () => {
-    expect(structureReadout("Ti1 (Ti)  ·  (0.0000, 0.0000, 0.0000)")!.items[0])
+    expect(structureReadout("Ti1 (Ti)  (0.0000, 0.0000, 0.0000)")!.items[0])
       .toMatchObject({ label: "Ti1 (Ti)", value: "(0.0000, 0.0000, 0.0000)" });
     expect(structureReadout("Ti1–O1  1.948 Å")!.items[0])
       .toMatchObject({ label: "Ti1–O1", value: "1.948 Å" });

@@ -31,7 +31,7 @@ Two things this suite must *not* claim, both recorded in tests/data/README.md:
   beamline against LaB6, so refining a LaB6 cell against it is circular.  It
   lands 16 ppm from the SRM 660a certificate (4.1569162(97) Å at 22.5 °C, with
   this scan at 295.0 K), which is quotable as consistency and nothing more.
-  The absolute cell anchors stay SRM 660c and SRM 676a.
+  The absolute cell anchor stays SRM 660c.
 * **The absolute Biso is not a reference value.**  Neglected anomalous
   dispersion (WP-0504; La at 30 keV, K edge 38.9 keV, f′ = −1.22) moves B(La)
   by −0.044 Å², 2.6× the absorption effect and in the opposite direction.  Two

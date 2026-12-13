@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-11-16 — part 1 in PR #1591: the inventory, proposed tiers, the best_or_none call sites and the clash table; the batch to the maintainer next
+Milestone: generality · Status: 🔄 2026-12-07 — part 1 merged (PR #1591): the inventory, proposed tiers, the best_or_none call sites and the clash table; the inventory's refresh (twelve unjudged items), then the batch to the maintainer
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -197,6 +197,29 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+- **2026-12-07** — repair, and the merge of PR #1591 (a ghostshift runner, close-only
+  PR #2065). Part 1 is now on `main`: the inventory, the proposed tiers, the
+  `best_or_none` call sites and the clash table, all under `docs/wp/2007-batch/`. No tier,
+  value or code moved with it, so nothing a user sees has changed. The WP stays open: five
+  tasks remain, and the first of them is the refresh the 2026-11-24 note asks for. The
+  session-start hook flagged this WP because Yue's 2026-12-03 ruling was committed with no
+  dated entry; the reconstruction below records it.
+  *Done.* PR #1591 merged on 2026-12-07 as `a6ca3018b`. Its last commits were Mike's
+  review round of 2026-11-24 (`16b90aac2`, recorded in the 2026-11-16 entry's dated note)
+  and a merge of `main` on 2026-12-06 (`cf5767c78`). Status line dated. No task box
+  changed: tasks 1, 3 and 4 were ticked by the PR itself, and tasks 2 and 5 to 9 are open.
+  *Next.* Refresh the inventory first. `collate_inventory.py` stops on twelve items that
+  landed after its snapshot, so they need judgements and a rerun with updated counts. Then
+  send the batch, questions (2) to (11), to the maintainer. The volume caveats need no
+  question, since Yue ruled them on 2026-12-03 (below).
+
+- **2026-12-03** — (reconstructed post hoc) one commit, `6bc033100` (Yue's session). It
+  records Yue's ruling on #1999 in the `### Inherited` entry on the volume caveats.
+  Ruling B: both caveats cap a candidate's grade and neither refutes it, so both leave
+  `INDEX_REFUTING_CAVEATS`. The small side's label is wrong for real one-atom cells under
+  15 Å³, so its follow-up brings Yue a corrected label. The commit added no handover entry,
+  and the diff does not say why. WP-2249 built the ruling on 2026-12-05 (`ff665d447`).
 
 - **2026-11-16** — part 1, up to the batch, in PR #1591 (ghostshift runner, unattended).
   Indexing's audit now has a measured inventory instead of a count: 50 codes, 188 module-level

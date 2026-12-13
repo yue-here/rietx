@@ -95,8 +95,10 @@ On a `SeriesResult` (the series' own `diagnostics`, or a pattern's entry), from 
 
 | code | what you must not assume, and what to do |
 |---|---|
-| `SEQUENTIAL_MOMENT_HOLD` | Read the held patterns as small moments, or plot them as zero with an error bar. A held point's `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd there. The message names the successors reseeded to the floor instead of warm-started |
-| `SEQUENTIAL_MOMENT_ONSET` | Quote the midpoint as a critical temperature with that ± as its uncertainty: it is a **bracket** between the last released and the first held pattern, the ± half *your pattern spacing*, and nothing fits `m ∝ (1 − T/T_N)^β`. Nor quote it when `MagneticOnset.bracket_verdicts_final` is False (the early-stopped modulus had not finished falling), nor from one pass: `direction="both"` carries both chains' brackets and says whether they overlap, and one chain's warm start can carry a moment across the transition |
+| `SEQUENTIAL_MOMENT_HOLD` | Read held patterns as small moments, or plot them as zero. A held `value` is its fit's modulus, judged against its *own* esd, so the trajectory withholds the esd. It fires on `MOMENT_UNSUPPORTED` patterns; a no-verdict one is not held |
+| `SEQUENTIAL_MOMENT_ONSET` | (`info`) It is a **bracket** (`MagneticOnset`), its ± half *your pattern spacing*, not a fitted critical temperature; quote it only when no `…_UNRESOLVED` names the site, and not from one pass |
+| `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` | (`info`, `direction="both"`) One chain gave no verdict, so the other's onset went unchecked; quote it as one pass's |
+| `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` | (**warning**) Quote no onset for that site; the message says why (stopped early: raise `max_iter`; verdicts switch more than once; chains disagree) |
 
 ## Candidate codes
 

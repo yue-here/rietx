@@ -396,6 +396,37 @@ def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):
     assert (area * np.abs(after - before)).sum() <= TOL * (area * after).sum()
 
 
+@pytest.mark.parametrize("compiled_on", [False, True])
+@pytest.mark.parametrize("family", ["issue-740", "fap"])
+def test_the_batched_profiles_are_the_per_reflection_loops(monkeypatch, family, compiled_on):
+    """WP-2316: ``_partition_terms`` builds its profiles batched, a regrouping
+    verified at fixed parameters against the loop it replaced.  ``issue-740``'s
+    rows are all symmetric and ``fap``'s nearly all FCJ.  The indices agree
+    exactly.  A profile and its sum agree to the compiled ``exp``'s 1e-13
+    relative bound (``model/compiled.py`` rule 3), and bit for bit on a
+    symmetric row with the kernels off.  On macOS arm64 the FCJ rows measured
+    7e-17 of the row's sum for a profile point and 3e-16 for a sum, and the
+    symmetric rows bit for bit with the kernels on as well."""
+    from rietx.model import compiled
+
+    monkeypatch.setattr(compiled, "_ENABLED", compiled_on)
+    model, values = _family_model(family)
+    batched = model._partition_terms(values)
+    monkeypatch.setattr(model, "_partition_profiles", model._partition_profiles_scalar)
+    looped = model._partition_terms(values)
+    assert [len(lines) for lines in batched] == [len(lines) for lines in looped]
+    for new, old in zip(sum(batched, []), sum(looped, []), strict=True):
+        for field in ("weight", "channel", "owner", "start", "first"):
+            assert np.array_equal(getattr(new, field), getattr(old, field)), field
+        assert (new.spans, new.w_line) == (old.spans, old.w_line)
+        assert (np.abs(new.mass - old.mass) <= 1e-13 * old.mass).all()
+        row_mass = np.repeat(old.mass, [b - a for a, b in old.spans])
+        assert (np.abs(new.omega - old.omega) <= 1e-13 * row_mass).all()
+        if family == "issue-740" and not compiled_on:
+            assert np.array_equal(new.omega, old.omega)
+            assert np.array_equal(new.mass, old.mass)
+
+
 @pytest.mark.parametrize("cycles", [0, 1, 3, 7])
 def test_tolerance_zero_runs_exactly_the_count(pattern, cycles):
     model, values = _model(pattern)
@@ -653,3 +684,39 @@ def test_the_answer_does_not_read_the_tolerance(family):
     for path, (value, esd) in shipped.items():
         if ".background." not in path and esd:
             assert abs(value - tight[path][0]) <= 0.1 * esd, path
+
+
+#: the bench case's runaway guard (WP-2316): its dearest partition and the fit's
+#: total, about ten times what Newton ran when the guard was written (149 and
+#: 305 on darwin/arm64, 2026-12-09) and well under what plain cycles ran before
+#: WP-2316's angle 5 (5 657 and 22 910).  Counts, never seconds, since a clock
+#: in a test is a load sensor (tests/CLAUDE.md § Budgets in tests).
+#: *(Chosen: WP-2316, 2026-12-09 — about 10× Newton's counts over a tighter
+#: margin that compiled-off or Linux runs could cross)*
+BENCH_PARTITION_CYCLES = 1_500
+BENCH_FIT_CYCLES = 3_000
+
+
+@pytest.mark.slow
+def test_the_bench_case_partitions_in_newton_steps_not_thousands_of_cycles():
+    """``bigcell-lebail`` from ``examples/bench_refinement.py``: 886 reflections
+    at 2θ ≤ 90°, where plain cycles ran up to 5 657 in one partition and
+    22 910 in the fit.  A partition that falls back to cycles, or a Newton stop
+    that is never met, runs past these bounds long before the 25 000 cap
+    reports it."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "examples" / "bench_refinement.py"
+    spec = importlib.util.spec_from_file_location("bench_refinement", path)
+    bench = importlib.util.module_from_spec(spec)
+    sys.modules["bench_refinement"] = bench
+    spec.loader.exec_module(bench)
+    setup = {case.key: case for case in bench.CASES}["bigcell-lebail"].build()
+    ref = rx.Refinement(setup.structure, setup.instrument, history=False)
+    result = ref.fit(setup.data, mode="lebail", plan=setup.plan,
+                     two_theta_limits=setup.limits, telemetry=False)
+    _plot(result, "lebail_cycles_bigcell.png")
+    runs = [n for stage in result.stages for n in stage.lebail_cycles_run]
+    assert all(stage.lebail_settled for stage in result.stages), runs
+    assert max(runs) <= BENCH_PARTITION_CYCLES, runs
+    assert sum(runs) <= BENCH_FIT_CYCLES, runs
