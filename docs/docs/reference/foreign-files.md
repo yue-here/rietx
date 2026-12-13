@@ -108,7 +108,7 @@ The order is the dispatch order, and the first format whose test passes claims t
 | Format | Recognised by |
 |---|---|
 | GSAS-II `.gpx` | a pickle stream whose head carries one of GSAS-II's own top-level tree labels |
-| FullProf `.pcr` | a `COMM` title line, which the format requires first |
+| FullProf `.pcr` | a title line opening with `COMM`, or any title line followed by `NPATT` or the 19-integer control line |
 | GSAS `.EXP` | 80-character records whose first 12 characters are a GSAS record key |
 | TOPAS `.inp` | a TOPAS block opener or top-level directive at the start of a line, in the first 64 kB |
 
