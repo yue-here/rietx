@@ -91,9 +91,12 @@ def test_the_census_on_the_reproducer_does_not_move(flat_si):
     assert (len(pl.peaks), len(use)) == (20, 16)
     assert per == [1, 1, 1, 2, 1, 3, 1, 1, 1, 1, 1]
     counts = {f: len(_flagged(pl, f)) for f in
-              ("position_at_bound", "no_intensity", "weak_line", "width_capped")}
+              ("position_at_bound", "no_intensity", "weak_line", "width_capped",
+               "tail_shoulder")}
+    # ``tail_shoulder`` (WP-2120) reports three components and moves no usable
+    # line: it is not in ``PEAK_UNUSABLE_FLAGS`` (ruled report-only, 2026-11-16)
     assert counts == {"position_at_bound": 7, "no_intensity": 3,
-                      "weak_line": 5, "width_capped": 1}
+                      "weak_line": 5, "width_capped": 1, "tail_shoulder": 3}
 
 
 def test_every_position_bound_hit_is_named_with_its_windows_bound(flat_si):

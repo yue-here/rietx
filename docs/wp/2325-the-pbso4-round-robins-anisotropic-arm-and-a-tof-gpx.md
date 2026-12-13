@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: Coming from another code
 Depends on: 1943 (PR #1482: the round-robin fixture and the `gsas2_gpx` pattern reader)
-Priority: P4 2026-12-01 — P3 by the rubric (a reader nobody is waiting for, a validation arm the case does not need), one rung down: nothing can start until #1482 merges
+Priority: P3 2026-12-13 — the rubric's P3 (a reader nobody is waiting for, a validation arm the case does not need); was P4 while #1482 was open, and WP-1943 merged it as `7d6ce811a`
 
 ## Goal
 
@@ -14,7 +14,7 @@ refused by name. No test reaches a `.gpx` array through the private `_read_tree`
 
 ## Context
 
-Issue #1485 (mustachefeeling, 2026-11-09), what WP-1943 leaves. WP-1943 (PR #1482, open)
+Issue #1485 (mustachefeeling, 2026-11-09), what WP-1943 leaves. WP-1943 (PR #1482, merged 2026-12-13 as `7d6ce811a`)
 lands the IUCr CPD PbSO₄ round robin (Hill 1992, *J. Appl. Cryst.* 25, 589-610) as an
 acceptance case, with a `.gpx` pattern reader (`gsas2_gpx`, `scan=` picks the histogram).
 None of the three items blocks that case.
@@ -47,6 +47,13 @@ JSON and `gsas2_gpx` are not (they are #1482's); both tests call `_read_tree`.
 Tiers: none new. The convention is physics with a source; the unit is a measurement.
 
 ### Inherited
+
+- **2026-12-13, from WP-1943 (closed; PR #1482 merged as `7d6ce811a`): a question for the
+  maintainer that its 2026-11-09 entry left open.** Should the PbSO₄ case also be a
+  `rietx compare` standard? WP-1943 built none, because the compare panel shows where a
+  correction acts and this case's reference is a parameter envelope. Nothing on `main`
+  answers it. Ask it when this WP's arm lands, since a Table 9 arm is the next change to
+  the case.
 
 ## Non-goals
 

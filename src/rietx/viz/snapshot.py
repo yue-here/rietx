@@ -187,7 +187,9 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
                                ``compile_model`` set from ``data.sigma is not
                                None``;
     ``statistics``             ``optimize.statistics.compute_statistics`` over
-                               this stage's own arrays;
+                               this stage's own arrays, P from
+                               ``count_free_parameters`` as the stage's record
+                               and node take it (a Pawley block included);
     ``two_theta``/``y_obs``    ``CompiledModel.tt``/``.y_obs``, the in-range
                                points ``compile_model`` masked to;
     ``y_calc``                 ``model.evaluate`` at the decoded θ, read off
@@ -200,7 +202,7 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
                                uncapped ``n_total``;
     ``n_points``/``n_drawn``   the mask's count and the decimation's.
     """
-    from ..optimize.statistics import compute_statistics
+    from ..optimize.statistics import compute_statistics, count_free_parameters
 
     values = table.decode(outcome.theta)
     # ``.grid`` rather than ``.tt``: the axis-blind accessor both
@@ -218,7 +220,8 @@ def build_snapshot(model, table, outcome, stage_name: str, *,
     delta = (y_obs - y_calc) / sigma
 
     stats = compute_statistics(y_obs, y_calc, sigma,
-                               n_free=len(table.free_paths), y_background=y_bkg)
+                               n_free=count_free_parameters(model, table),
+                               y_background=y_bkg)
 
     # One index set for every curve, from the one authority on which points
     # survive — never striding, which drops peak tops (viz/compare.py).  The
