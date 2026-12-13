@@ -138,6 +138,7 @@ from .optimize.statistics import (
     PINV_RCOND,
     berar_lelann_factor,
     compute_statistics,
+    count_free_parameters,
     data_support,
     residual_is_noise,
     structure_r_factors,
@@ -1935,7 +1936,7 @@ def _residual_is_noise(model: CompiledModel, table: ParameterTable) -> bool:
     y = np.asarray(model.evaluate(table.decode(table.x0())), dtype=np.float64)
     delta = (np.asarray(model.y_obs, dtype=np.float64) - y) / np.asarray(
         model.sigma, dtype=np.float64)
-    return residual_is_noise(delta, len(table.free_paths))
+    return residual_is_noise(delta, count_free_parameters(model, table))
 
 
 def _peak_columns_flat_at_answer(model: CompiledModel, table: ParameterTable,
@@ -3432,7 +3433,7 @@ class Refinement:
         y_calc, y_bkg = (curves if curves is not None else
                          model.evaluate_with_background(table.decode(outcome.theta)))
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                                   n_free=len(table.free_paths) + _pawley_n(model),
+                                   n_free=count_free_parameters(model, table),
                                    y_background=y_bkg)
         stats.max_shift_over_esd = outcome.max_shift_over_esd  # copied, never derived
         # the node records the esds the stage's result reports, a tie the
@@ -6691,7 +6692,7 @@ class Refinement:
         y_stage, y_bkg = model.evaluate_with_background(answer, bragg=y_bragg)
         stage_rwp = compute_statistics(
             model.y_obs, y_stage, model.sigma,
-            n_free=len(table.free_paths) + _pawley_n(model),
+            n_free=count_free_parameters(model, table),
             y_background=y_bkg).rwp
         final_held = set(held)
         kept_axes = {b: a for b, a in flat_axes.items()
@@ -7345,6 +7346,8 @@ class Refinement:
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
                 phase_support_sigma=plan.phase_support_sigma, curves=curves)
+            self._attach_fit_range(data, two_theta_limits, model, table,
+                                   outcome.theta)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
             self._fit_pattern = data
@@ -8119,6 +8122,7 @@ class Refinement:
                     declared_wavelengths=declared_wavelengths,
                     significance=hold.significance,
                     phase_support_sigma=phase_support_sigma, curves=curves)
+                self._attach_fit_range(data, ttl, model, table, outcome.theta)
                 rows = self.result_.parameters
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
@@ -8164,6 +8168,37 @@ class Refinement:
                 self._orbit_split = None
             if recorder is not None:
                 recorder.close()
+
+    def _attach_fit_range(self, data: PatternData,
+                          two_theta_limits: tuple[float, float] | None,
+                          model, table, theta) -> None:
+        """Set ``result_.fit_range`` (WP-2075): which part of ``data`` the
+        result fitted, and what lies outside each cut.
+
+        Called by the two builders that hold the whole pattern, ``fit``'s
+        pass and ``run_stage``; a result has only its fitted channels and
+        ``report()`` no pattern, so nowhere else can say a cut happened.
+        """
+        from .report.fit_range import (
+            describe_outside,
+            fit_range_record,
+            model_reflections,
+        )
+
+        if data.two_theta is None:
+            # a time-of-flight bank's cuts are in microseconds, and the record
+            # is in 2θ degrees (``FitRange``): unmeasured is ``None``, never a
+            # figure on the wrong axis
+            return
+        fit_range = fit_range_record(data, two_theta_limits)
+        if fit_range.outside:
+            answer = table.decode(theta)
+            fit_range = describe_outside(
+                fit_range, data, two_theta_limits, self.result_.y_background,
+                model_reflections(model, answer,
+                                  [p.name for p in self.structure.phases]),
+                model.generation_window(answer))
+        self.result_.fit_range = fit_range
 
     def _stamp(self, result: RefinementResult, tree: RefinementTree | None) -> None:
         if tree is not None:
@@ -8683,6 +8718,14 @@ class Refinement:
         if self._excluded_regions:
             ranges = ", ".join(f"{lo:.2f}-{hi:.2f}°" for lo, hi in self._excluded_regions)
             lines.append(f"    excluded: {ranges}")
+        # WP-2075: beside ``excluded:``, never in place of it, until the
+        # maintainer rules which (#1219's question 2); only where the limits
+        # or an excluded region cut channels, since an uncut fit's line would
+        # restate the file's range on every fit (and a channel dropped for
+        # σ <= 0 alone is no cut of the caller's)
+        fit_range = self.result_.fit_range
+        if fit_range is not None and fit_range.outside:
+            lines.append(f"    {fit_range.line()}")
         support = self.result_.data_support
         stats = self.result_.statistics
         if support is not None:
@@ -11691,7 +11734,7 @@ def _answer_statistics(model: AnyCompiledModel, table: ParameterTable,
     else:
         y_calc, y_bkg = curves
     stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                               n_free=len(table.free_paths) + _pawley_n(model),
+                               n_free=count_free_parameters(model, table),
                                y_background=y_bkg)
     # copied from the outcome, never derived here (WP-1076: run_least_squares
     # is the one writer); an evaluate-only caller leaves the honest None
@@ -12340,11 +12383,6 @@ def _frozen_compile_diagnostics(chi2_frozen: float, chi2_fresh: float, *,
 #: relative esd above this — that reflection's intensity is not apportioned by
 #: the data even though the group sum is fixed
 PAWLEY_UNRESOLVED_REL = 0.3
-
-
-def _pawley_n(model: CompiledModel | None) -> int:
-    """Free-parameter count contributed by the Pawley intensity block."""
-    return model.pawley.n if (model is not None and model.pawley is not None) else 0
 
 
 def _pawley_unresolved_diagnostics(model: CompiledModel,
