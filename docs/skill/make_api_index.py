@@ -173,7 +173,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
         "cooperatively, between residual evaluations.",
         ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
-         "rx.fit_trajectory",
+         "rx.fit_trajectory", "rx.TrajectoryFit", "rx.TrajectoryVariable",
+         "rx.TrajectorySkip",
          "rx.JointRefinement", "rx.JointRefinement.report",
          "rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
