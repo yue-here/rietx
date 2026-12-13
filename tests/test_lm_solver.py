@@ -1133,7 +1133,7 @@ def test_a_run_that_never_crawls_never_measures_a_curvature(monkeypatch):
 def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
     """½∂²S/∂θ² of a residual linear in θ is ‖J‖² exactly, the measurement
     reads it to the difference's rounding, and a point whose second difference
-    would leave the box is not measured."""
+    would cross an inequality row is not measured."""
     t = np.linspace(0.0, 1.0, 50)
     col = np.exp(-t)
 
@@ -1145,10 +1145,100 @@ def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
     inf = np.full(1, np.inf)
     c = lm._measured_curvature(residual, x, s, 0, -inf, inf)
     assert c == pytest.approx(float(col @ col), rel=1e-6)
-    assert lm._measured_curvature(residual, x, s, 0, np.array([2.0]), inf) is None
     # nor one whose second difference would cross an inequality row (θ ≤ 2)
     row = lm.LinearInequality(T=np.array([[-1.0]]), c=np.array([2.0 + 1e-6]))
     assert lm._measured_curvature(residual, x, s, 0, -inf, inf, [row]) is None
+
+
+def test_a_coordinate_on_its_bound_is_measured_one_sided_into_the_box():
+    """WP-1955, #1991: where the central difference would leave the box, the
+    curvature is read from the two points inside it, forward from a lower
+    bound and backward from an upper one.  S is quadratic in θ here, so the
+    one-sided difference is exact too, and reads ‖J‖² to its rounding.  A
+    box narrower than the two steps, or a row the far point crosses, leaves
+    the coordinate unmeasured."""
+    t = np.linspace(0.0, 1.0, 50)
+    col = np.exp(-t)
+
+    def residual(th):
+        return 3.0 - th[0] * col
+
+    x = np.array([2.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    h = lm._CURVATURE_STEP * 2.0
+    for lo, hi in ((x, inf),                       # on the floor
+                   (x - 0.5 * h, inf),             # within h of it
+                   (-inf, x),                      # on the ceiling
+                   (-inf, x + 0.5 * h)):           # within h of it
+        c = lm._measured_curvature(residual, x, s, 0, lo, hi)
+        assert c == pytest.approx(float(col @ col), rel=1e-6), (lo, hi)
+    # a box too narrow for either side's two steps
+    assert lm._measured_curvature(residual, x, s, 0, x - 0.5 * h, x + 1.5 * h) is None
+    # θ ≤ 2 + 1.5h: the forward difference's near point is feasible, its far
+    # point is not
+    row = lm.LinearInequality(T=np.array([[-1.0]]), c=np.array([2.0 + 1.5 * h]))
+    assert lm._measured_curvature(residual, x, s, 0, x, inf, [row]) is None
+
+
+def _vanishing_column_on_a_bound(sign, flip=0):
+    """``_vanishing_column`` with φ ≥ 0 (``sign`` +1) or φ ≤ 0 (−1) and φ
+    started on that bound.  The column at φ = 0 is rounding, as FCJ's at a
+    zero aperture is, so its sign is noise: the Jacobian gives it 1e-9·bump
+    pointing into the box after ``flip`` calls, and into the bound before.
+    Pointing out, the Gauss-Newton step along φ is about 0.4/1e-9."""
+    residual, jacobian = _vanishing_column()
+    calls = [0]
+
+    def noisy(th):
+        calls[0] += 1
+        J = jacobian(th)
+        d = -1e-9 if calls[0] > flip else 1e-9
+        J[:, 2] += sign * d * np.exp(-0.5 * ((np.linspace(0.0, 3.0, 60) - 1.5) / 0.2) ** 2)
+        return J
+
+    lo = np.array([-np.inf, -np.inf, 0.0 if sign > 0 else -np.inf])
+    hi = np.array([np.inf, np.inf, np.inf if sign > 0 else 0.0])
+    return residual, noisy, lo, hi
+
+
+def _central_only(real):
+    """The measurement before #1991: unmeasured wherever the central
+    difference would leave the box."""
+    def measured(residual, x, s, i, lo, hi, inequalities=None):
+        h = lm._CURVATURE_STEP * max(abs(float(x[i])), 1.0)
+        if x[i] - h < lo[i] or x[i] + h > hi[i]:
+            return None
+        return real(residual, x, s, i, lo, hi, inequalities)
+    return measured
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("flip", [0, 1])
+def test_a_crawl_on_a_bounded_vanishing_column_is_measured(monkeypatch, sign, flip):
+    """WP-1955, #1991: an FCJ aperture an earlier stage left on 0 has a column
+    of rounding there.  When rounding points it out of the box the trial
+    along it is enormous and rejected, λ climbs, and the gate's measurement
+    is the only rescue, but a central difference leaves the box there.  So
+    the stage stopped ``exhausted_fp64`` with λ at 1e12: at its start cost
+    (χ² 9.571) when the sign points out from the first iteration, as in the
+    issue's first-trial stalls, and after one accepted step (χ² 1.663) when it
+    turns after one, as in the issue's mid-stage ones.  Measured one-sided,
+    each run reaches the minimum, χ² 0.744854, the value the free problem
+    reaches, with φ on its bound to the 1e-9 the noise puts it at."""
+    residual, jacobian, lo, hi = _vanishing_column_on_a_bound(sign, flip)
+    x0 = np.array([1.0, 0.2, 0.0])
+    out = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    assert 2.0 * out.cost == pytest.approx(0.7448542326231441, rel=1e-8)
+    assert out.lambda_final < 1.0 and abs(out.x[2]) < 2e-9
+
+    monkeypatch.setattr(lm, "_measured_curvature", _central_only(lm._measured_curvature))
+    residual, jacobian, lo, hi = _vanishing_column_on_a_bound(sign, flip)
+    blind = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    assert blind.lambda_final > 1e10
+    assert 2.0 * blind.cost > 2.0 * out.cost + 0.5
+    if not flip:
+        np.testing.assert_array_equal(blind.x, x0)
 
 
 def test_a_budget_under_one_evaluation_is_refused_as_trf_refuses_it():

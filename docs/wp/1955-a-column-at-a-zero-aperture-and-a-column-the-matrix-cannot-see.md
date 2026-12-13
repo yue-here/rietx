@@ -226,7 +226,7 @@ when U and V are both zero beside W on its floor. It is the only other
       Measure whether it should score from the lifted state, as it does a
       roughness at b = 0, without manufacturing a gain (`strategy/suggest.py`
       § the seeds' history).
-- [ ] The curvature rescue measures a coordinate on its bound (#1991,
+- [x] The curvature rescue measures a coordinate on its bound (#1991,
       Inherited 2026-12-03): `_measured_curvature` takes a one-sided second
       difference where the central one leaves the box, forward at a lower
       bound and backward at an upper one, with the inequality-row test
@@ -235,6 +235,17 @@ when U and V are both zero beside W on its floor. It is the only other
       reporter's case: a first-trial stall, a mid-stage stall and a
       closing-stage stall each reach the clean endpoint, and a fit that never
       stalled keeps its answer.
+      Landed 2026-12-13 (PR #2206). The reporter's script and data are not in
+      the repo, so the tests are the driver's own: `_vanishing_column` with φ
+      started on a floor or a ceiling, its column 1e-9 pointing out of the box
+      from the first iteration or after one accepted step. The closing stage
+      calls the same driver. Settled by Claude under established practice
+      (scipy's `approx_derivative` turns one-sided at a bound) and the
+      measurement, blind-checked 2026-12-13: the remedy (one-sided against a
+      re-lift, a hold or nothing) and the stencil (the three-point one at the
+      central step, against a four-point second-order one or a step of ε^⅓).
+      The checker picked the same on both, the first a clear call and the
+      second a lean.
 
 ## Acceptance
 
