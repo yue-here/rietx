@@ -1331,8 +1331,9 @@ class MomentAngleTest(Base):
     """One round of the stationary-angle test on a stage's covariance (WP-1929).
 
     A moment's polar angle and azimuth have Jacobian columns that vanish at a
-    direction the symmetry fixes, because the pattern is even in the angle
-    there.  The covariance equilibrates every column to unit norm, so near such
+    direction the symmetry fixes, or one the powder average cannot tell from
+    its mirror image (90° to a uniaxial structure's axis), because the pattern
+    is even in the angle there.  The covariance equilibrates every column to unit norm, so near such
     a direction a column's direction is set by where the solver stopped, and
     so were the other esds.  The test moves ``paths`` together,
     everything else fixed, until every column is below
