@@ -54,7 +54,12 @@ from ..crystallography.magnetic.moments import (
 from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
-from ..model.forward import PHASE_SUPPORT_SIGMA, CompiledModel, DerivativeBases
+from ..model.forward import (
+    PHASE_SUPPORT_SIGMA,
+    ColumnBatch,
+    CompiledModel,
+    DerivativeBases,
+)
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
@@ -708,6 +713,49 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
 #: covariance and the discard test together (WP-2315).  Off only for probes
 #: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
 _SHARE_EIGEN = True
+
+
+def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
+                      corr_full: np.ndarray, subspace: DiscardedSubspace | None
+                      ) -> list[float | None]:
+    """The esd of each overlapped group's summed intensity (#1852).
+
+    ``PAWLEY_OVERLAP_UNRESOLVED`` names a group's sum as the datum, and its
+    members are anticorrelated, so √Σσᵢ² overstates the sum's esd: 24× on
+    #1852's (0 1 2)/(1 0 2) pair, where ρ = −0.998.  The sum is gᵀCg with g
+    the group's indicator, read off the covariance the solve formed before
+    the intensity block of it is dropped.  On an exact overlap the split is a
+    discarded direction and each member's esd is ``inf``, yet the sum is
+    estimable and the pseudo-inverse gives its variance (Searle 1971,
+    *Linear Models*, p. 169), so the members' own pseudo-inverse esds
+    (:attr:`~.statistics.DiscardedSubspace.stderr`) build C and
+    :func:`~.statistics.estimable` asks whether the data determine the sum.
+    ``None`` where they do not, where a member column has no gradient, or
+    where gᵀCg is not positive, which rounding can leave on a pair at ρ ≈ −1
+    with no direction discarded: an esd is marked absent, never clamped.
+    ``cols`` maps the block's columns to the solve's, in
+    :meth:`~rietx.model.forward.PawleyBlock.overlap_groups` order.
+    """
+    from .statistics import estimable
+
+    sd = np.asarray(subspace.stderr if subspace is not None else stderr_full,
+                    dtype=np.float64)
+    out: list[float | None] = []
+    for members, _own in pb.overlap_groups():
+        idx = np.asarray(cols)[members]
+        s = sd[idx]
+        if not np.all(np.isfinite(s)):
+            out.append(None)
+            continue
+        cov = s[:, None] * np.asarray(corr_full)[np.ix_(idx, idx)] * s[None, :]
+        g = np.ones((1, len(idx)))
+        if subspace is not None and not estimable(
+                g, cov, np.asarray(subspace.lost)[idx])[0]:
+            out.append(None)
+            continue
+        var = float(cov.sum())
+        out.append(float(np.sqrt(var)) if var > 0.0 else None)
+    return out
 
 
 def _guarded_covariance(jac, fun, n_free: int, n_data: int
@@ -2643,6 +2691,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
         groups.setdefault(find(i), []).append(i)
 
     L = None
+    lone: list[int] = []
     for members in groups.values():
         rows = sorted({q for i in members for q in reach[i]})
         block = None
@@ -2656,13 +2705,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
             if rank == 0 or rank >= len(members):
                 block = None
         if block is None:
-            for i in members:
-                c = cols[i]
-                path, extra, _ = identities[c]
-                J[:n_data, c] = -sqrt_w * _peak_chain_column(
-                    model, table, bases, theta, values, c, path, intensities,
-                    affected=_affected_phases(model, path, extra),
-                    typical=typicals[c])
+            lone.extend(cols[i] for i in members)
             continue
         _q, _r, piv = scipy.linalg.qr(block, pivoting=True, mode="economic")
         basis = block[:, piv[:rank]]
@@ -2683,6 +2726,212 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                                      identities[cols[members[piv[j]]]][0],
                                      intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
+
+    batch = [c for c in lone if _batch_admits(model, table, identities[c])]
+    if len(batch) < _COLUMN_BATCH_MIN:
+        batch = []
+    batched = set(batch)
+    for c in lone:
+        if c in batched:
+            continue
+        path, extra, _ = identities[c]
+        J[:n_data, c] = -sqrt_w * _peak_chain_column(
+            model, table, bases, theta, values, c, path, intensities,
+            affected=_affected_phases(model, path, extra),
+            typical=typicals[c])
+    if batch:
+        _batched_chain_columns(model, table, bases, theta, values, batch,
+                               identities, typicals, intensities, sqrt_w, J,
+                               n_data)
+
+
+#: The fewest admitted lone columns a Jacobian batches (WP-1945 design rule
+#: 3): a batch of one is the plain path.  Tests set it past any column
+#: count to build the per-column oracle.
+_COLUMN_BATCH_MIN = 2
+
+#: The paths whose every block in :meth:`CompiledModel.phase_peaks`
+#: broadcasts a column axis elementwise (WP-1945): the widths' Caglioti and
+#: size/strain coefficients, and the position shifts.
+_BATCH_WIDTH = re.compile(
+    r"instrument\.profile\.[uvwxy]$|phases\.\d+\.(gauss|lor)_(size|strain)$")
+_BATCH_SHIFT = re.compile(
+    r"instrument\.zero_shift$|instrument\.geometry\.sample_(displacement|transparency)$")
+#: and a phase's cell, whose d every later block reads (WP-1945 task 5)
+_BATCH_CELL = re.compile(r"phases\.(\d+)\.cell\.(a|b|c|alpha|beta|gamma)$")
+
+
+def _batch_admits(model: CompiledModel, table: ParameterTable,
+                  identity: tuple[str, list[str], bool]) -> bool:
+    """Whether a lone peak-chain column joins the Jacobian's column batch.
+
+    Every path it moves is a width, position-shift or cell parameter, the
+    families whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``,
+    ``_BATCH_CELL``).  Routed per column instead, each by its own reason:
+
+    * a table with derived rows: ``decode`` writes them in python per
+      column, and the batched decode is the affine product alone;
+    * a position or cell column under an instrument shift equation, which
+      an evaluator reads scalar by scalar;
+    * a column reaching a phase with peak equations (WP-2107) or a magnetic
+      component drawn on its own family (WP-1343), whose width builders
+      are not held to the column axis by any test;
+    * a cell column of a phase whose intensity reads the cell outside d:
+      March-Dollase or texture (the angle to the axis), Sabine extinction
+      evaluated (the cell volume), or a moment (the magnetic structure
+      factor reads the cell itself).
+
+    A named variable is admitted on what it reaches, as the dispatch reads
+    it (``_column_identities``).
+    """
+    if table.derived:
+        return False
+    path, extra, _ = identity
+    reached = (path, *extra)
+    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q)
+               for q in reached):
+        return False
+    if model.inst_shift is not None and any(
+            _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q) for q in reached):
+        return False
+    for q in reached:
+        if (m := _BATCH_CELL.match(q)) is not None:
+            cp = model.phases[int(m.group(1))]
+            if (cp.po_axis is not None or cp.tex_basis is not None
+                    or cp.magnetic is not None
+                    or (cp.mode == "rietveld" and not cp.skip_extinction)):
+                return False
+    return all(model.phases[ip].peq is None and not model.mag_split(ip)
+               for ip in _affected_phases(model, path, extra))
+
+
+def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
+                           bases: DerivativeBases, theta: np.ndarray,
+                           values: dict[str, float], batch: list[int],
+                           identities: list[tuple[str, list[str], bool]],
+                           typicals: np.ndarray,
+                           intensities: list[np.ndarray] | None,
+                           sqrt_w: np.ndarray, J: np.ndarray, n_data: int) -> None:
+    """Write ``batch``'s peak-chain columns, at most two ``phase_peaks``
+    calls per phase for all of them (WP-1945).
+
+    Each column is the one :func:`_peak_chain_column` writes, bit for bit.
+    Its step is the same :func:`fd_step`.  Its perturbed values come from one
+    product C·[θ + h_k e_k]ₖ over the rows the batch moves, row for row the
+    CSR product ``decode`` makes per column.  Per phase, those values enter
+    :meth:`CompiledModel.phase_peaks` as a :class:`ColumnBatch`: one for the
+    columns moving that phase's cell and one for the rest.  A cell column
+    turns every cell-keyed block into an array, so in one batch with the
+    width and shift columns it would rebuild |F|² and the rest for each of
+    them, where the memo holds them at the expansion point.  So the widths
+    or positions of every column of a batch are one broadcast build, and
+    every block no column of it moves is the memo's expansion point.  The
+    gathers and finite-difference coefficients run over the (K, rows) block
+    in the same elementwise arithmetic.  The scatter stays one call per
+    column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
+    """
+    hs = np.array([fd_step(theta[c], typicals[c]) for c in batch])
+    moved, rows, P = _batched_decode(table, theta, batch, hs)
+    at = {int(r): i for i, r in enumerate(rows)}
+    paths = [table.entries[int(r)].path for r in rows]
+
+    affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
+    by_phase: dict[int, list[int]] = {}
+    for k, aff in enumerate(affected):
+        for ip in aff:
+            by_phase.setdefault(ip, []).append(k)
+
+    # per (phase, component, column): the layout and that column's row of
+    # the coefficient blocks
+    blocks: dict[tuple[int, int, int], tuple] = {}
+    for ip, ks_phase in by_phase.items():
+        # A column moving this phase's cell makes every cell-keyed block
+        # (d, |F|², Lp, absorption, positions, widths) an array, so one in a
+        # batch would rebuild those blocks for every column beside it.  The
+        # cell columns take their own batch, and the rest keep the memo's.
+        prefix = f"phases.{ip}.cell."
+        cell_ks = [k for k in ks_phase
+                   if any(paths[at[int(r)]].startswith(prefix) for r in moved[k])]
+        in_cell = set(cell_ks)
+        rest_ks = [k for k in ks_phase if k not in in_cell]
+        for ks in (cell_ks, rest_ks):
+            if not ks:
+                continue
+            sub = sorted({at[int(r)] for k in ks for r in moved[k]})
+            varied = {paths[i]: P[i, ks][:, None] for i in sub}
+            batch_values = ColumnBatch(values, varied)
+            h = hs[ks][:, None]
+            for component, pp in enumerate(bases.components(ip)):
+                lay = pp.layout
+                if not len(lay.i0):
+                    continue
+                peaks_p = model.phase_peaks(
+                    ip, batch_values, None if intensities is None else intensities[ip],
+                    component=component)
+                pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
+                                        for slot in range(4))
+                pair = pp.finite & np.isfinite(pos1)
+                with np.errstate(invalid="ignore"):
+                    d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
+                    c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
+                    c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
+                    c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                for j, k in enumerate(ks):
+                    blocks[ip, component, k] = (pp, d_i[j], c_p[j], c_g[j], c_e[j])
+
+    for k, c in enumerate(batch):
+        path = identities[c][0]
+        parts = []
+        for ip in affected[k]:
+            for component in range(len(bases.components(ip))):
+                if (ip, component, k) not in blocks:
+                    continue
+                pp, d_i, c_p, c_g, c_e = blocks[ip, component, k]
+                terms = []
+                if np.any(d_i != 0.0):
+                    terms.append((d_i, pp.omega))
+                for coef, plane, what in ((c_p, pp.d_pos, "position"),
+                                          (c_g, pp.d_gamma, "width"),
+                                          (c_e, pp.d_eta, "mixing")):
+                    if np.any(coef != 0.0):
+                        _require_basis(plane, path, what)
+                        terms.append((coef, plane))
+                parts.append((pp.layout, terms))
+        J[:n_data, c] = -sqrt_w * _accumulate(model.n_points, parts)
+
+
+def _batched_decode(table: ParameterTable, theta: np.ndarray, batch: list[int],
+                    hs: np.ndarray) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """``decode(θ + h_k e_{c_k})`` for every column of ``batch`` at once.
+
+    Returns ``(moved, rows, P)``: the table rows each column's C entries
+    reach, their sorted union, and P[i, k], row ``rows[i]``'s value at
+    column k's step.  Every other row decodes to its value at θ, since no
+    product reading it sees the step.  P is the one CSR product ``decode``
+    makes, over the K stepped vectors at once and only the rows they move;
+    each of its rows sums that row's entries in the same order, so it is
+    bit-equal to K decodes (``tests/test_batched_columns.py`` holds it).
+    A table with derived rows is not batched (:func:`_batch_admits`).
+    """
+    K = len(batch)
+    C = table._C
+    csc = C.tocsc()
+    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
+    rows = np.unique(np.concatenate(moved))
+    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
+    tp[batch, np.arange(K)] += hs
+    return moved, rows, C[rows] @ tp + table._d[rows][:, None]
+
+
+def _gather_columns(lay, peaks: list[tuple], slot: int, n_cols: int) -> np.ndarray:
+    """(K, R) :meth:`BatchLayout.gather` of a column-batched ``phase_peaks``
+    result: a (K, n) line block gives each column its own row, an (n,) one
+    the same row to every column."""
+    out = np.empty((n_cols, len(lay.i0)))
+    for il in range(len(lay.line_ptr) - 1):
+        a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+        out[:, a:b] = np.asarray(peaks[il][slot])[..., lay.k[a:b]]
+    return out
 
 
 def _component_columns(model: CompiledModel, table: ParameterTable,
@@ -4638,11 +4887,14 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                     kept[absent] = np.inf
                     subspace = DiscardedSubspace(subspace.lost, kept)
     if stderr_full is not None:
+        if model.pawley is not None:
+            model.pawley.stderr = stderr_full[n_table:]
+            model.pawley.group_sum_stderr = _group_sum_stderr(
+                model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
+                corr_full, subspace)
         stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
         if subspace is not None:
             subspace = subspace.take(slice(0, n_table))
-        if model.pawley is not None:
-            model.pawley.stderr = stderr_full[n_table:]
     esd_curve = None
     if background_esd and model.pawley is not None and stderr_full is not None:
         esd_curve = _data_background_esd(
@@ -5136,7 +5388,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                           n_degenerate_cell_probes=cell_guard.n_degenerate,
                           jacobian_layout=layout)
 
-    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None) -> None:
+    def set_intensities(x: np.ndarray, stderr_full: np.ndarray | None = None,
+                        corr_full: np.ndarray | None = None,
+                        subspace: DiscardedSubspace | None = None) -> None:
         # each pattern's block into its model's per-phase buffers, as the
         # single fit pins its own
         for m, a in zip(models, aux, strict=True):
@@ -5144,6 +5398,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                 m.set_pawley_intensities(x[a])
                 if stderr_full is not None:
                     m.pawley.stderr = stderr_full[a]
+                    m.pawley.group_sum_stderr = _group_sum_stderr(
+                        m.pawley, np.arange(len(x))[a], stderr_full, corr_full,
+                        subspace)
 
     def stopped(kind: str, columns=()) -> LSQOutcome:
         # the evaluations wrote trial intensities; the outcome is the start
@@ -5182,7 +5439,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
-    stderr_full = discards = subspace = None
+    stderr_full = discards = subspace = corr_full = subspace_full = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -5199,6 +5456,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         (stderr_full, corr, esd_inflation, covariance_error, discards,
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
                                          res.fun, len(res.x), n_data=n_data_total)
+        corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
             if subspace is not None:
@@ -5206,7 +5464,10 @@ def run_multi_least_squares(models: list[CompiledModel],
     if pawley:
         # the last evaluation need not sit at the solution (the single fit's
         # reason), so the answer's intensities are written back here
-        set_intensities(res.x, stderr_full)
+        if stderr_full is None:
+            set_intensities(res.x)
+        else:
+            set_intensities(res.x, stderr_full, corr_full, subspace_full)
     jac_table = (res.jac if not n_aux else _table_part(
         res.jac, n_table, [len(mtable.col_map(h)) for h in range(len(mtable.tables))]))
     if isinstance(jac_table, BlockJacobian):
