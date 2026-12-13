@@ -5327,6 +5327,9 @@ class ParameterTable:
         carry; every direction free, A square and invertible; one, a turn
         about one fixed axis a, where composing is addition — J_l(t·a)·a = a,
         so the chart is the identity on that column and the block is left so.
+        Bodies sharing columns write their blocks in turn onto the same ones,
+        so a stage admits only the two shapes where those blocks agree
+        (:meth:`_refuse_shared_turns`, WP-2114).
 
         Two free directions of three are refused at stage start rather than
         approximated: two turns compose into the third, so no matrix maps the
@@ -5383,6 +5386,8 @@ class ParameterTable:
 
         ``joint`` words the remedies for ``JointRefinement``, whose
         ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
+        Then, at the same point, bodies whose turns share a free column
+        (:meth:`_refuse_shared_turns`, ``RIGID_BODY_SHARED_TURN``, WP-2114).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -5411,6 +5416,81 @@ class ParameterTable:
                 "A commit composes the turn into the body's orientation, and two "
                 "turns compose into the third, so the stage cannot keep the "
                 f"directions it was given. {remedy}")
+        self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
+
+    def _refuse_shared_turns(self, who: str) -> None:
+        """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
+
+        A rotation DOF may follow another body's (:meth:`_refuse_body_increment_tie`),
+        so one free column can turn two bodies.  A commit composes each body's
+        turn into its own orientation and restarts it at zero, so the tie then
+        relates the next stage's turns about the new orientations.  Bodies
+        joined by shared columns keep one family of poses through that in two
+        shapes, and :meth:`_chart_matrix` re-charts both exactly:
+
+        * every body turns about one axis (one free direction each): composing
+          about a fixed axis is addition, so each column's chart is the
+          identity, whatever the tie's scales;
+        * every body is a three-direction body off a special position, with
+          rows of C identical over the shared columns (each rotation DOF tied
+          at scale 1 to the same column): one turn applied to each, and each
+          body's block is the same J_l(ω)⁻¹.
+
+        Any other sharing is refused: a scale other than 1, a sign, a body
+        following one direction of a three-direction turn, a linear body
+        (its E moves with its anchor).  WP-2114 measured the re-charted esds
+        1.5 % to 13 % off a fresh solve after a 10° turn, against 3e-7 in the
+        two shapes kept.  A tie mapping one turn onto the other by a proper
+        rotation R is exact too, since J_l(R·ω) = R·J_l(ω)·Rᵀ (3e-7 measured),
+        and is refused with the rest: telling R from a near-rotation needs a
+        rounding bound on the tie's coefficients.  Both shapes survive a later support hold (WP-1301),
+        which holds a column only when nothing it moves is seen: in the second
+        every column moves every body, so all three go or none does.
+        """
+        rows: dict[str, tuple[str, object, np.ndarray, set[int]]] = {}
+        for bbase, name, block in self._bodies:
+            paths = block.rotation_paths(bbase)
+            if not paths:
+                continue
+            a = self._C[[self._paths[q] for q in paths]].toarray()
+            cols = set(np.flatnonzero(np.abs(a).sum(axis=0) > 0.0).tolist())
+            if cols:
+                rows[bbase] = (name, block, a, cols)
+        groups: list[list[str]] = []
+        for bbase in rows:
+            joined = [g for g in groups if any(rows[b][3] & rows[bbase][3] for b in g)]
+            groups = [g for g in groups if g not in joined]
+            groups.append([b for g in joined for b in g] + [bbase])
+        for group in groups:
+            if len(group) < 2:
+                continue
+            mats = [rows[b][2] for b in group]
+            if all(_matrix_rank(a) == 1 for a in mats):
+                continue
+            if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
+                   and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
+                continue
+            group = sorted(group)
+            names = ", ".join(repr(rows[b][0]) for b in group)
+            shared = sorted(set.intersection(*(rows[b][3] for b in group))
+                            or set.union(*(rows[b][3] for b in group)))
+            tied = [q for b in group for q in rows[b][1].rotation_paths(b)
+                    if self.entries[self._paths[q]].tie is not None]
+            each = [f"{b}.rotation.0" for b in group]
+            raise ValueError(
+                f"RIGID_BODY_SHARED_TURN: rigid bodies {names} share free turn "
+                f"columns ({', '.join(self.free_paths[c] for c in shared)}) in a "
+                "form a commit cannot carry. A commit composes each body's turn "
+                "into its own orientation, so after it the tie no longer holds "
+                "about the orientations it was declared on, and the turn's esds "
+                f"cannot be restated. Release the ties with {who}.untie({tied!r}) "
+                "to refine the turns apart. Or, after that, tie them in one of "
+                "the two shared turns a stage accepts. One turn on every body, "
+                "for bodies off a special position with all three directions "
+                f"free: {who}.tie_equal({each!r}), and the same for rotation.1 "
+                "and rotation.2. Or one axis per body: "
+                + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
+                + ".")
 
     def refuse_free_internals(self, *, joint: bool = False) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).
