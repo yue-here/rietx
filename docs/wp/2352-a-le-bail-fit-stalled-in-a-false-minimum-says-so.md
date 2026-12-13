@@ -1,9 +1,8 @@
 # WP-2352 — a Le Bail fit stalled in a false minimum reaches the right one or says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — claimed by a ghostshift runner; ruled D 2026-12-11, building the steer to Pawley
+Milestone: unscheduled · Status: ✅ 2026-12-13 — ruled D: Le Bail unchanged; the skill and the manual steer a structure-free fit to Pawley, and tests hold the stall and Pawley's escape (PR #2207)
 Track: What fires, and what stays silent
 Depends on: 2062 soft (Pawley as the structure-free default shrinks who meets this)
-Priority: P2 2026-12-08 — a fit six to nine times worse than the reference comes back `usable`, on two documented starts; Le Bail is leaving the default path (2062), so it is a path fewer fits run
 
 ## Goal
 
@@ -139,6 +138,65 @@ or each `usable == False`.
 - The outside request of 2026-12-08, held locally (see Context).
 
 ## Handover log
+
+- **2026-12-13** — The ruled option is built, and the WP closes. An agent reading the
+  skill, or a person reading the manual, is now told to fit a structure-free pattern by
+  Pawley, and the manual shows why: on lab data with broad Lorentzian peaks, a Le Bail fit
+  can stop far from its minimum and still call itself usable. Le Bail itself is unchanged.
+  The figures the manual quotes are held by tests on the synthetic fixture, Le Bail's stall
+  and Pawley's escape alike. The reporter's own A1 and A2 stay failing, so the answer to
+  the lab names Pawley. PR #2207.
+
+  *Done.* SKILL.md §2's Pawley paragraph gains two sentences: prefer Pawley to Le Bail, and
+  the trap, sourced to the lab's NIST SRM 660c pattern (body 16 686 → 16 847 B of its
+  17 000 B budget; the unsourced-claims count unchanged). The manual's
+  `reference/refinement.md` § Le Bail passes gains a paragraph and a three-row table on the
+  stall and a line to use `mode="pawley"`; `start/first-fit.md` points there. In
+  `tests/test_lebail_false_minimum.py` the two strict-`xfail` goal tests and their slow
+  reference fit are gone. In their place: Pawley from the skill's start and from a held
+  profile, each against Pawley's own Gaussian start (bars 1.10 and 1.05), and one Le Bail
+  test that the stall persists with `usable` True (bars 10× and 3×). All fast tier.
+  PNGs: `tests/output/lebail_false_minimum_{pawley,lebail}_*.png`; the Pawley fits draw a
+  flat difference curve. WP-2062's `### Inherited` names the two new texts for its
+  rewording.
+
+  *Measured* (macOS arm64, `[dev]`, 2026-12-13, Rwp over the same mode's Gaussian start):
+  Le Bail 34.2× and 7.17×, Pawley 0.993× and 0.998×, each Pawley fit about 0.1 s. Pawley's
+  reference Rwp is 0.00463 against the true model's 0.00453. The test file runs in 6-26 s
+  serially on a shared machine; the "about 50 s" the old docstring gave is gone with the
+  slow tests. Reporter's harness (`today or falseminimum`): 7 passed, 2 xfailed, as filed.
+  Fast suite: see the PR body for the counts on the merged tree.
+
+  *Settled by Claude* (Le Bail calls are Claude's since 2026-12-12; the steer itself rests
+  on ruling D and Rule 5's *Structure-free fitting*). A blind `decision-check` ran on all
+  three.
+  1. The goal tests' fate. Options: delete; record the stall plus Pawley regressions;
+     keep `xfail`; Pawley regressions only. The checker picked Pawley-only, on the manual
+     page's convention (its other measured Le Bail table has no pinning test) and on the
+     cost of "about 50 s" of slow fits. `/code-review` then found the stall the docs quote
+     had no test, and measured the Le Bail fits at under a second each, so the cost premise
+     was stale. Settled by Claude under that measurement and the manual's own claim that
+     the test file holds the figures: the stall is recorded by a fast test, beside the
+     Pawley regressions.
+  2. Where the skill steer goes: SKILL.md §2's Pawley paragraph, the place a
+     structure-free mode is chosen. A `surprises.md` row is read too late, and doing
+     nothing leaves the default single pass, which emits no diagnostic, unsteered. The
+     checker agreed, and caught that "SRM 660c" alone does not match the source regex;
+     "NIST SRM 660c" does.
+  3. The diagnostics-row task: none, since no diagnostic is added and
+     `LEBAIL_ALTERNATION_STOPPED`'s row already says to fit Pawley. The checker agreed.
+
+  *Review* (`/code-review high --fix`, six findings). Fixed: the stall's missing test
+  (call 1); the manual's table lead-in gave Pawley passes; the harness count named no
+  platform; the acceptance command now runs the fixture file. Left to this entry: the
+  stale status and the missing entry. Declined: that the skill sentence breaks Rule 3. Its
+  source is an outside lab's measured pattern, and the direction is Rule 5's.
+
+  *Gotchas.* The Goal and the Acceptance's harness clause still state the Le Bail goal the
+  ruling gave up. They stay as filed, the record of what was asked.
+
+  *Next.* None for this WP. WP-2062 rewords the two texts when Pawley becomes the
+  structure-free default.
 
 - **2026-12-11** — **Ruled D by the maintainer: "D, steer to Pawley".** Le Bail keeps the
   established programs' behaviour and gets no rival fit or warm-up. The docs send a user
