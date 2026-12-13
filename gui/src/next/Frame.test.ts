@@ -199,6 +199,37 @@ describe("the Report tab (WP-2247)", () => {
     expect(panel()).toBeNull();
   });
 
+  it("counts what reading the project repaired, before a fit and beside one (WP-1522)", async () => {
+    project = { ...PROJECT,
+      data_diagnostics: [{ level: "warning", code: "PATTERN_SCAN_REVERSED", message: "put in order", where: [] }],
+      history_diagnostics: [{ level: "warning", code: "DECLARED_RANGE_RESTORED", message: "restored",
+                              where: ["phases.0.scale"] },
+                            { level: "info", code: "PATTERN_SIGMA_CONSTANT", message: "one esd", where: [] }] };
+    try {
+      await boot();
+      const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings");
+      expect(count()!.textContent).toBe("2 findings");
+      count()!.click();
+      for (let i = 0; i < 16; i++) await tick();
+      flushSync();
+      expect([...panel()!.querySelectorAll(".readdiag")].map((r) => r.textContent!.includes("PATTERN_SCAN_REVERSED")))
+        .toEqual([true, false, false]);
+      if (app) unmount(app);
+      app = null;
+      document.body.innerHTML = "";
+      fit = FIT;
+      await boot();
+      expect(count()!.textContent).toBe("4 findings");
+    } finally {
+      project = PROJECT;
+    }
+  });
+
+  it("leaves the status bar empty before a fit when the read repaired nothing", async () => {
+    await boot();
+    expect(document.querySelector(".statusbar button.findings")).toBeNull();
+  });
+
   it("is read only while it shows, and the Console tab leaves it unread", async () => {
     fit = FIT;
     report.mockClear();
