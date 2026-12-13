@@ -313,7 +313,12 @@ alone.
   stalled and gave identical output under both measurements. Targeted:
   `test_lm_solver.py`, `test_budget_and_tolerance_invariance.py`,
   `test_cross_backend.py`, `test_lab_instrument.py`: 334 passed, 238 skipped,
-  23 xfailed. FAST_COUNTS
+  23 xfailed. Fast suite (`-m "not slow"`) on this branch with
+  `main` d5b132919 merged in: 17 898 passed, 548 skipped, 31 xfailed, none
+  failed; six tests added, 0.03 s in all. Before the review's test and the
+  merge, the bare branch gave 17 875 passed, 536 skipped, 31 xfailed, none
+  failed, so no pinned number moved. Full suite not run. `tests.reader_output`:
+  unchanged.
 
   *Settled by Claude* under established practice and the measurement,
   blind-checked 2026-12-13 by the decision-check agent, which picked the
