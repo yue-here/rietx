@@ -604,33 +604,44 @@ def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar, axes=None):
     more images below m_max may land an ulp away.  The traced backends run
     the same expression, and their reductions are their own.
     """
-    xp = get_backend()
     amp_a, amp_b, _f, _t = _site_amplitudes(stol, sites, occ, biso)
+    return amp_a, amp_b, _site_orbits(h, sites, xyz, uaniso, astar, axes)
+
+
+def _site_orbits(h, sites, xyz, uaniso, astar, axes=None):
+    """Every site's orbit sum, (n_asym, N): :func:`_site_block`'s half that
+    reads no d.  An isotropic site's depends on h and its coordinates alone,
+    so a batch of cells shares it (WP-1945)."""
+    xp = get_backend()
     axes = _hkl_axes(h) if axes is None else axes
     orbits = []
     for j0, j1 in _site_blocks(sites, len(h)):
         phase = _block_phase(h, sites, xyz, j0, j1, axes)
         orbits.append(_block_orbits(h, sites, phase, uaniso, astar, j0, j1)[0])
-    orbit = orbits[0] if len(orbits) == 1 else xp.concatenate(orbits, axis=0)
-    return amp_a, amp_b, orbit
+    return orbits[0] if len(orbits) == 1 else xp.concatenate(orbits, axis=0)
 
 
 def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar,
-                          axes=None):
+                          axes=None, orbit=None):
     """(A, B) of the module docstring; ``B`` is ``None`` without dispersion.
 
     The sites are summed in one reduction over :func:`_site_block`'s rows,
     in site order, as the per-site loop it replaced added them.  The one
     exception is a single reflection: numpy then sums 9 or more sites
-    pairwise, an ulp away from the loop.
+    pairwise, an ulp away from the loop.  ``orbit`` is
+    :func:`_site_orbits` already built for these sites, which only a caller
+    sharing it across d-spacings passes.
     """
     xp = get_backend()
     if sites.n_asym == 0:
         A = xp.zeros(len(h), dtype=np.complex128)
         return A, (None if sites.f_anom is None
                    else xp.zeros(len(h), dtype=np.complex128))
-    amp_a, amp_b, orbit = _site_block(h, stol, sites, xyz, occ, biso,
-                                      uaniso, astar, axes)
+    if orbit is None:
+        amp_a, amp_b, orbit = _site_block(h, stol, sites, xyz, occ, biso,
+                                          uaniso, astar, axes)
+    else:
+        amp_a, amp_b, _f, _t = _site_amplitudes(stol, sites, occ, biso)
     A = (amp_a * orbit).sum(axis=0)
     B = None if amp_b is None else (amp_b * orbit).sum(axis=0)
     return A, B
@@ -701,6 +712,43 @@ def structure_factors_squared(
     A, B = _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar,
                                  _hkl_axes(hkl))
     return _abs2(A) if B is None else _abs2(A) + _abs2(B)
+
+
+def structure_factors_squared_columns(
+    hkl: np.ndarray,
+    d: np.ndarray,
+    sites: PhaseSites,
+    xyz: np.ndarray,
+    occ: np.ndarray,
+    biso: np.ndarray,
+) -> np.ndarray:
+    """:func:`structure_factors_squared` at K sets of d-spacings, (K, N).
+
+    For a Jacobian's cell columns, which move d and nothing a site reads
+    (WP-1945).  The orbit sums, the costly half, depend on the indices and
+    the coordinates alone, so they are built once and each row k takes only
+    its own amplitudes f(s)·exp(−B s²).  Row k is bit for bit
+    ``structure_factors_squared(hkl, d[k], ...)``: the same functions in the
+    same order, with the orbit computed once rather than K times.  Numpy
+    only.  An anisotropic site's Debye-Waller factor rides in its orbit sum
+    and moves with the cell, so a phase carrying one is refused here and
+    its caller takes the K calls.
+    """
+    if sites.any_aniso:
+        raise ValueError("structure_factors_squared_columns takes isotropic "
+                         "sites only: an anisotropic orbit sum moves with the cell")
+    xp = get_backend()
+    h = xp.asarray(hkl, dtype=np.float64)
+    axes = _hkl_axes(hkl)
+    orbit = (None if sites.n_asym == 0
+             else _site_orbits(h, sites, xyz, None, None, axes))
+    rows = []
+    for dk in d:
+        stol = 1.0 / (2.0 * xp.asarray(dk, dtype=np.float64))
+        A, B = _structure_factors_ab(h, stol, sites, xyz, occ, biso, None, None,
+                                     axes, orbit=orbit)
+        rows.append(_abs2(A) if B is None else _abs2(A) + _abs2(B))
+    return np.stack(rows)
 
 
 def d_f2_d_sites(
