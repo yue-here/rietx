@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-11-24 — a joint fit holds, ties, sets values and restarts from its answer in one stage; all tasks ticked, PR #1643 merged 2026-12-07 (the close is the maintainer's; follow-ups #1649)
+Milestone: parametric · Status: 🔄 2026-12-13 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PR #1643, merged 2026-12-07); kept open, settled by Claude: three tasks added, the declined verbs refused by name, the restart's restraint weight and ftol, a held coefficient's hold report (follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -92,6 +92,19 @@ goes red with the filter removed.
   stage and moves nothing by more than 0.01 esd.
 - [x] Manual: `reference/joint.md`, and the partition in `tests/api_surface.py`.
 - [x] Skill: the series reference's joint row.
+- [ ] Each declined verb is refused by name with its reason, as the parametric
+  milestone's row for this WP asks (`docs/milestones/parametric.md` § Acceptance):
+  `set_vary`, `run_stage`, `profile_interval`, `remove_variable` and `checkout`. Today
+  each raises Python's plain `AttributeError`. A test calls each. WP-2332's
+  `check_rigid_bodies` refusal is the shape to copy. (Added 2026-12-13.)
+- [ ] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
+  `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
+  records neither weight, so the object keeps what it needs from the fit. A test
+  restarts a converged restrained fit at c_w ≠ 1 and moves nothing past 0.01 esd.
+  Live since PR #1492 merged (2026-12-13). (Added 2026-12-13.)
+- [ ] A stage whose glob reaches a held coefficient's target reports the hold
+  (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
+  reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
 
 ### The survey (2026-11-17)
 
@@ -139,6 +152,40 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #PRNUM).
+  The 2026-12-07 Status line sent the close to the maintainer. A Claude session wrote
+  that line, so under the maintainer's rule of 2026-11-22 a clear answer is settled
+  here. Measured, the answer is that the WP is not done. Its row in the parametric
+  milestone's acceptance asks that each declined verb be refused by name with its
+  reason, and on `main` none is. A joint-fit user who calls `set_vary` or
+  `profile_interval` gets Python's bare `AttributeError`, which names no route. Two
+  other gaps had no owner, so they join the tasks too.
+  - *The call.* Close now, or stay open? Settled by Claude under a written acceptance
+    row (`docs/milestones/parametric.md` § Acceptance, the 2103 row) and the fold-first
+    rule (`docs/wp/TEMPLATE.md`: fold into the open owner, never into a closed WP).
+    Options weighed: close and file the gaps in a new WP; keep open with the gaps as
+    tasks; leave the call to the maintainer; close and loosen the milestone row so the
+    manual's prose counts as the refusal. No trigger sends it to him: no default,
+    release, deletion, stored format or rule reading. A blind `decision-check` agent,
+    given the evidence and options without the pick, chose keep-open, "a lean close to
+    clear". Its reason: the open owner of the gap is this WP, and closing it to file
+    a new WP for five stub refusals is churn. Loosening the row lost on Rule 4 (*A
+    new API* names its likeliest misuse) and on convention, since WP-2332 already
+    refuses a verb the joint class lacks by name. It also asked that the held-coefficient
+    finding become a task, since no WP or issue held it. Taken.
+  - *Measured* (Mac arm64, worktree `.venv`, `main` `42599302e`): `JointRefinement`
+    has no `set_vary`, `run_stage`, `profile_interval`, `remove_variable` or `checkout`
+    attribute and no `__getattr__`.
+  - *Done.* Three tasks added (§ Tasks, dated). The restart gap was carried in the
+    2026-11-22/23 entry as "owed to whichever of this PR and #1492 merges second,
+    tracked in WP-1995's `### Inherited`". #1492 merged second, today, without
+    touching `refit`, so the gap is live. It is a task here rather than a WP-1995
+    mailbox entry, since this WP owns `refit` and stays open. WP-1995's 2026-12-13
+    entry says so. Nothing else was run.
+  - *Next.* The named refusals first: they are small, they meet the milestone row, and
+    a test fixes each. Then the restart's c_w and `ftol`, then the held-coefficient
+    report after reproducing it. #1649's three items stay on the issue.
 
 - **2026-12-07** — PR #1643 merged from outside (a ghostshift runner, close-only PR
   #2068). A joint fit now has `hold`, `tie`, `add_variable`, `set_values` and `refit` on
