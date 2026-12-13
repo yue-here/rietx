@@ -535,7 +535,7 @@
       {/if}
       {#each offered as item (item.name)}
         <option value={item.name} title={item.when_to_use}>
-          {item.title}{item.modes?.includes(mode) ? "" : ` · not for ${mode}`}
+          {item.title}{item.modes?.includes(mode) ? "" : ` (not for ${mode})`}
         </option>
       {/each}
     </select>
@@ -627,9 +627,7 @@
               <summary>
                 <span class="count">+{step.frees.length}</span>
                 {#if step.fixes?.length}<span class="count">−{step.fixes.length}</span>{/if}
-                → {step.n_free} free
-                {#if step.held.length}· {step.held.length} held{/if}
-                {#if step.rwp !== null}· Rwp {pct(step.rwp)}{/if}
+                → {step.n_free} free{#if step.held.length}, {step.held.length} held{/if}{#if step.rwp !== null}, Rwp {pct(step.rwp)}{/if}
               </summary>
               <div class="body">
                 {#if step.frees.length}
@@ -697,9 +695,7 @@
         </div>
         <div class="frees indent muted"
           title="every stage's globs once more, with windows that drop {pct(closing.window_area_tol)} of each peak">
-          <span class="lab">Frees</span> everything above
-          {#if closing.fixes?.length}· keeps {closing.fixes.length} fixed{/if}
-          {#if current && closing.rwp !== null}· Rwp {pct(closing.rwp)}{/if}
+          <span class="lab">Frees</span> everything above{#if closing.fixes?.length}, keeps {closing.fixes.length} fixed{/if}{#if current && closing.rwp !== null}, Rwp {pct(closing.rwp)}{/if}
         </div>
       </li>
     {/if}

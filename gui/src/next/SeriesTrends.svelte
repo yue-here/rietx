@@ -348,7 +348,7 @@
 
 <div class="trends">
   <div class="ghead">
-    <div class="gtitle" title={trends ? `${trends.name}${trends.x == null ? "" : ` · ${trends.x}`}` : null}>
+    <div class="gtitle" title={trends ? `${trends.name}${trends.x == null ? "" : ` at ${trends.x}`}` : null}>
       {#if trends && trends.selected !== null}
         <!-- the selected pattern only (call 26), with the Pattern graph's ‹ › -->
         <span class="sstep">

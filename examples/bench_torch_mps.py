@@ -12,7 +12,7 @@ Two patterns, chosen for opposite hot-loop shapes:
 
 * **11-BM NAC** — synchrotron, one wavelength, no axial asymmetry: the simplest
   possible peak chain, so the loop overhead per reflection dominates.
-* **SRM 676a corundum** — lab Cu Kα doublet through a graphite monochromator,
+* **Round-robin corundum** — lab Cu Kα doublet through a graphite monochromator,
   *with the axial aperture opened* so FCJ quadrature is live: ~2 lines × tens of
   nodes more arithmetic per reflection, which is where a GPU has something to
   bite on.  (The acceptance test runs the same specimen with S/L = H/L = 0, i.e.
@@ -93,7 +93,7 @@ reason it defeats the GPU.
 So the WP-0408 deliverable that survives is the *correctness* one: torch fp64 on
 CPU is an independent third opinion in WP-0404's agreement matrix, and MPS gives
 the first real-hardware confirmation that WP-0403's fp32-column policy converges
-to the same answer (SRM 676a cell within 3e-5 Å — ``tests/test_backend_torch.py``).
+to the same answer (corundum cell within 3e-5 Å — ``tests/test_backend_torch.py``).
 
 Usage::
 
@@ -162,7 +162,7 @@ def nac_state():
 
 
 def corundum_state():
-    """SRM 676a corundum: lab Cu Kα doublet + FCJ quadrature per reflection.
+    """Round-robin corundum (IUCr CPD): lab Cu Kα doublet + FCJ quadrature per reflection.
 
     The state of ``tests/test_acceptance_srm676a`` — inlined rather than imported,
     because an example must run from anywhere without the test package on the
@@ -434,7 +434,7 @@ def main() -> None:
         print(f"torch {torch.__version__}, mps available: "
               f"{torch.backends.mps.is_available()}")
     bench("11-BM NAC (synchrotron, 1 line)", nac_state(), backends)
-    bench("SRM 676a corundum (Cu Kα doublet + FCJ)", corundum_state(), backends)
+    bench("round-robin corundum (Cu Kα doublet + FCJ)", corundum_state(), backends)
     microbenchmarks(backends)
     print("\nReported, not gated — see the module docstring on why the numpy "
           "Jacobian column is not the same algorithm, and why the batched row "

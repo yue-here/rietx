@@ -389,8 +389,8 @@ def test_mps_planarity_columns_run_on_the_device_and_agree():
 @requires_mps
 @pytest.mark.slow
 def test_mps_refine_matches_numpy_cell():
-    """End-to-end on real data: an MPS fp32-column refinement of SRM 676a
-    corundum lands on the same cell as the numpy path.
+    """End-to-end on real data: an MPS fp32-column refinement of the
+    round-robin corundum lands on the same cell as the numpy path.
 
     The bar (3e-5 Å) is WP-0403's fp32-column band, and the point of the test is
     that a *step* computed from reduced columns is re-measured against an fp64

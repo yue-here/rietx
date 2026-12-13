@@ -87,7 +87,7 @@
       {#if remaining === 0}
         edit, run, read, and go back to any state in History
       {:else}
-        {remaining} left · this strip is only here until you dismiss it
+        {remaining} left
       {/if}
     </span>
     <span class="spacer"></span>

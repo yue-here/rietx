@@ -344,9 +344,15 @@ It reads one bank per file, so `bank=` is refused for such a file.
 | `alpha` | `ProfileTOF.alpha1` |
 | `beta-0`, `beta-1` | `ProfileTOF.beta0`, `ProfileTOF.beta1` |
 | `sig-0`, `sig-1`, `sig-2` | `ProfileTOF.sig0`, `ProfileTOF.sig1`, `ProfileTOF.sig2` |
+| `Z`, `X`, `Y` | `ProfileTOF.gam0`, `ProfileTOF.gam1`, `ProfileTOF.gam2` |
 
 `Type`, `2-theta` and `difC` are required.
 `difB` is read because dropping it would move every peak of a project that sets it, with nothing said.
-A key with no published time-of-flight law (`beta-q`, `sig-q`, `Z`, `X`, `Y`) or a constant-wavelength key (`SH/L`, `Polariz.`, `Lam`) is accepted only at exactly zero, reported as dropped, and refused otherwise.
+GSAS-II's documentation gives `Z`, `X` and `Y` no law.
+Run against GSAS-II 5.8.4's own simulation, its Lorentzian width is γ = Z + X·d + Y·d² in µs, which is the bank profile's `gam0 + gam1·d + gam2·d²`.
+A non-zero one is reported as [`GSAS2_INSTPRM_LORENTZ_READ`](diagnostics-files.md#gsas2_instprm_lorentz_read).
+The widths then equal GSAS-II's, but the peak shapes differ by up to 3.3e-3 of peak height where γ is about 40 % of the width, the largest share measured. The difference grows with that share.
+The same difference applies to `gam-0`, `gam-1` and `gam-2` read from a GSAS `.iparm` file.
+A key with no published time-of-flight law (`beta-q`, `sig-q`) or a constant-wavelength key (`SH/L`, `Polariz.`, `Lam`) is accepted only at exactly zero, reported as dropped, and refused otherwise.
 `Bank`, `fltPath` and `Azimuth` are reported as [`GSAS2_INSTPRM_FIELD_DROPPED`](diagnostics-files.md#gsas2_instprm_field_dropped).
 Any other key is refused, spelled out, and so is a repeated key.

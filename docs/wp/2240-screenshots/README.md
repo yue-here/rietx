@@ -31,3 +31,26 @@ in the runner's scratch directory.
 The pictures are a review aid, not a pixel test. The two searches ran separately and under a
 two-minute limit, so their candidate lists differ. Compare the layout, the words and the
 colours.
+
+## No open question
+
+This page asks nothing. [WP-2240](../2240-the-peaks-and-indexing-workflow.md) is closed, and its handover log says what the pictures were for.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `gui-1-pick`<br><img src="gui-1-pick-light.png" width="420"> | <img src="gui-1-pick-dark.png" width="420"> |
+| `gui-1-pick-full`<br><img src="gui-1-pick-full-light.png" width="420"> | <img src="gui-1-pick-full-dark.png" width="420"> |
+| `gui-2-fit`<br><img src="gui-2-fit-light.png" width="420"> | <img src="gui-2-fit-dark.png" width="420"> |
+| `gui-3-index`<br><img src="gui-3-index-light.png" width="420"> | <img src="gui-3-index-dark.png" width="420"> |
+| `gui-3-index-running`<br><img src="gui-3-index-running-light.png" width="420"> |  |
+| `gui-4-judge`<br><img src="gui-4-judge-light.png" width="420"> | <img src="gui-4-judge-dark.png" width="420"> |
+| `gui-4-judge-top`<br><img src="gui-4-judge-top-light.png" width="420"> | <img src="gui-4-judge-top-dark.png" width="420"> |
+| `prototype-1-pick`<br><img src="prototype-1-pick-light.png" width="420"> | <img src="prototype-1-pick-dark.png" width="420"> |
+| `prototype-2-fit`<br><img src="prototype-2-fit-light.png" width="420"> | <img src="prototype-2-fit-dark.png" width="420"> |
+| `prototype-3-index`<br><img src="prototype-3-index-light.png" width="420"> | <img src="prototype-3-index-dark.png" width="420"> |
+| `prototype-4-judge`<br><img src="prototype-4-judge-light.png" width="420"> | <img src="prototype-4-judge-dark.png" width="420"> |
+
+</details>

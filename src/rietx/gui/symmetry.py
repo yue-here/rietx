@@ -198,15 +198,15 @@ def phase_facts(phase, index: int) -> dict:
 
 
 def _constraint_phrase(facts: dict) -> str:
-    """``"b = a, c = a · α = β = γ = 90°"`` — what the setting costs the cell."""
+    """``"b = a, c = a, α = β = γ = 90°"`` — what the setting costs the cell."""
     ties = ", ".join(f"{k} = {v}" for k, v in facts["ties"].items())
     groups: dict[float, list[str]] = {}
     for name, value in facts["fixed_angles"].items():
         groups.setdefault(value, []).append(_ANGLE_GLYPH.get(name, name))
-    held = " · ".join(" = ".join(names) + f" = {value:g}°"
+    held = ", ".join(" = ".join(names) + f" = {value:g}°"
                       for value, names in groups.items())
     parts = [p for p in (ties, held) if p]
-    return " · ".join(parts) if parts else "every cell parameter is free"
+    return ", ".join(parts) if parts else "every cell parameter is free"
 
 
 def phase_summary(structure: Structure) -> list[dict]:

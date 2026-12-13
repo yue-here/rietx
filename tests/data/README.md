@@ -68,7 +68,7 @@ docstring holds the rules.
 | `qarr/cpd-1a.prn` … `qarr/cpd-1h.prn` | IUCr CPD QPA round-robin **Sample 1** suite: eight three-phase corundum (Al₂O₃) / zincite (ZnO) / fluorite (CaF₂) mixtures spanning trace→major for each phase; weighed compositions known (below). 2-column ASCII (2θ°, counts), 5–150° 2θ, 0.02° step, 7251 pts — v0.3 QPA acceptance (`test_acceptance_qpa_roundrobin.py`) | IUCr CPD Quantitative Phase Analysis Round Robin, "col" (2θ,counts) format, `www.iucr.org/__data/iucr/powder/QARR/col/`; retrieved via the Internet Archive (the live IUCr site is behind a Cloudflare JS challenge). **The live site is the better route now** — the challenge clears for a real browser session, which is how the `.rd` files below were fetched in 2026-09; see the WP-1407 section | IUCr CPD / CSIRO Minerals round-robin data, freely released on the web (Nov 1999) "for re-analysis with a standard Rietveld code"; no explicit open licence — redistributed here as an academic QPA benchmark, with attribution (see licence note below) |
 | `qarr/cpd-2.prn` | **Sample 2** = sample-1 phases + brucite Mg(OH)₂ (strongly platy → preferred-orientation test) | same | same |
 | `qarr/cpd-4.prn` | **Sample 4** = corundum / coarse magnetite (Fe₃O₄) / zircon (ZrSiO₄) — microabsorption test | same | same |
-| `qarr/corundum.prn`, `qarr/fluorite.prn`, `qarr/zincite.prn`, `qarr/brucite.prn`, `qarr/magnetit.prn`, `qarr/zircon.prn` | Pure single-phase patterns of the round-robin component phases, same instrument/conditions — component references for the mixtures and the SRM 676a corundum comparison | same | same |
+| `qarr/corundum.prn`, `qarr/fluorite.prn`, `qarr/zincite.prn`, `qarr/brucite.prn`, `qarr/magnetit.prn`, `qarr/zircon.prn` | Pure single-phase patterns of the round-robin component phases, same instrument/conditions — component references for the mixtures and the corundum comparison with SRM 676a's certified cell | same | same |
 | `qarr/corundum.rd`, `qarr/cpd-1e.rd` | The **original logged Philips `.rd`** files behind two of the `.prn` patterns above — binary `V3RD`, 250-byte header, 7251 √-compressed `uint16` intensities, 14752 bytes each. The v1.4 Philips reader's only real fixtures, and the `.prn` beside each is an independent value oracle already in the tree | The same IUCr CPD kit, "Binary Philips RD format (Original logged files)" column, `www.iucr.org/__data/iucr/powder/QARR/philips.zip`, logged 19–21 Dec 1997 — see the WP-1407 section below | same as the `.prn` files (same release, same page, same licence note) |
 | `fm3m_gamma_witnesses.json` | The fourteen Farkas witnesses rietx's own `_classify` found on the `F m -3 m` Γ general-site set (site (0.11, 0.13, 0.17), d_min 1.5 Å, 10 shells, seed 20260906, 12 draws per direction across irreps, restarts 32; nine of them in the consistency rule's rejoin pass), each as the draw's intensity on every shell, the target's live shells, the quoted certificate y on them, the dual's maximiser direction and the d bracket, with the pair's labels. The stored-witness acceptance arm of issue #565 part 5 (`test_magnetic_isotropy.py::test_the_fm3m_set_splits_s8_and_s9_from_the_stored_witnesses`) rebuilds each from these numbers, re-verifies it against the stack the module builds, and injects it in place of the draw | A group × k enumeration at a general site: no measured data. Written on 2026-10-13 (macOS arm64, numpy 2.5.2, scipy 1.18.1) by the part-5 run recorded in that test's docstring | This repository's own numbers (MIT) |
 | `bethanechol_indexing.json` | The **indexing benchmark**: ten sets of twenty 2θ positions for bethanechol chloride (C₇H₁₇ClN₂O₂), the known answer (monoclinic P2₁/n, a = 8.875, b = 16.408, c = 7.137 Å, β = 93.84°, V = 1036.9 Å³), the published M(20) = 197 / F(20) = 1080, and Table 5's scores — v1.0 indexing acceptance (`test_acceptance_indexing.py`) | Bergmann, Le Bail, Shirley & Zlokazov (2004), *Z. Kristallogr.* **219**, 783-790, Tables 5 and 6 | Published tables, transcribed with attribution; **no program output and no code** — see the section below |
@@ -175,7 +175,7 @@ Radiation is the Cu Kα doublet — the Sietronics `.cpi` header records
 λ = 1.54056 Å (Kα1); the diffracted-beam graphite monochromator removes Kβ but
 passes the Kα1/Kα2 doublet. The acceptance tests model it on the
 **NIST/Hölzer wavelength scale** (1.5405929/1.5444274 Å — what the `CuKa`
-preset ships): the SRM 676a certificate anchor lives on that scale, and the
+preset ships): the SRM 676a certificate's values are on that scale, and the
 `.cpi` header's 1.54056 is the same emission line quoted at its older nominal
 value (a 22 ppm d-scale choice that would map straight onto the cell being
 compared). The `.prn` files are plain two-column ASCII (2θ°, counts) — the
@@ -249,15 +249,15 @@ equiaxed grains (chosen to be non-orienting).
   quantity → *outside* the WP-0310 scope; recorded here for completeness only.
 - Certified lattice parameters **at 22.5 °C** (k = 2, Type A ⊕ Type B):
   **a = 4.759355 Å ± 0.000080 Å**, **c = 12.99231 Å ± 0.00015 Å**. Certificate
-  peak positions use Cu Kα λ = 1.5405929 Å (Hölzer et al. 1997). This is the
-  **absolute anchor** the corundum test compares a refined lab-data cell
-  against — but NIST publishes **no raw 676a pattern**, and lab
+  peak positions use Cu Kα λ = 1.5405929 Å (Hölzer et al. 1997). The corundum test compares a refined lab-data cell
+  with these values — but NIST publishes **no raw 676a pattern**, and lab
   zero/displacement systematics dominate ordinary Bragg–Brentano data, so the
   practical cell tolerance is far looser than the certificate's ~17 ppm(a) /
   ~12 ppm(c) uncertainty (a point the test task must set honestly). The
   round-robin `qarr/corundum.prn` is a lab α-Al₂O₃ pattern whose provenance is
   **not** documented as SRM 676a, so it stands in as a corundum *specimen*, not
-  as the certified material itself.
+  as the certified material itself. A comparison with the certified cell
+  therefore measures drift and claims no accuracy (WP-2308).
 
 **Licence note (round-robin data).** The `qarr/*.prn` patterns were placed on
 the public IUCr CPD web site in 1999 explicitly for anyone to download and
@@ -302,8 +302,8 @@ at the beamline against LaB6 itself, so refining a LaB6 cell against it is
 circular: a is pinned by construction to reproduce the standard. It does
 (a = 4.156850 Å vs the certificate's 4.1569162 Å at 22.5 °C, 16 ppm, with the
 scan at 295.0 K worth ≈ −4 ppm of that), and that is quotable as a consistency
-check only. The absolute cell anchors remain SRM 660c (`nist_srm660c_100a.cif`,
-lab flat plate) and SRM 676a (`qarr/corundum.prn`).
+check only. The absolute cell anchor remains SRM 660c (`nist_srm660c_100a.cif`,
+lab flat plate).
 
 **What the acceptance asserts instead.** The Rouse transmission factor is
 *exactly* a constant times exp(c·sin²θ), so applying it is an exact
@@ -376,8 +376,8 @@ standard deviations of the starting value"*. The paper gives the Cu(311)
 monochromator as λ = 1.5402(2) Å with a **second-order contribution at λ/2**.
 
 **Cross-code consistency, not an absolute anchor** — the distinction this file
-draws elsewhere. `nist_srm660c_100a.cif` and `qarr/corundum.prn` are absolute
-cell anchors because a certificate says what the answer is; here the reference is
+draws elsewhere. `nist_srm660c_100a.cif` is the absolute cell anchor
+because a certificate says what the answer is; here the reference is
 another refinement of the same data, so agreement bounds a modelling difference
 rather than an error. The single-phase fit in the acceptance suite lands
 a = 10.342904(60) Å, **+57 ppm** above the published value. Three modelling
@@ -831,7 +831,7 @@ rather than the best of a bad list.
 No new file: `test_acceptance_indexing.py` builds this pattern through
 `test_acceptance_srm660c.build_srm_inputs()` so the two suites cannot disagree
 about the protocol, then throws the `Structure` away.  Three things make it the
-right second known-cell dataset after SRM 676a corundum, and each is a property
+right second known-cell dataset after the round-robin corundum, and each is a property
 of the *specimen* rather than a convenience:
 
 * **P m -3 m has no systematic absences at all.**  That makes it the control for
@@ -863,7 +863,7 @@ need a file that exhibits the case.
 | File | Source | Licence | What only this one proves |
 |---|---|---|---|
 | `rigaku_nims.ras` | `nims-mdpf/M-DaC_XRD`, `source/XRD_RIGAKU.ras` | MIT | **Real** SmartLab export: 3501 points, 25–60° at 0.01°, Cu, `TwoThetaTheta`. Its header keys are spelled the way an instrument spells them, which no synthetic file can establish. Intensities are integers to the last point, so it is also the σ story's "these are counts" arm. |
-| `rigaku_multiscan.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/multiscan.ras` | MIT | Two scans in one file — the `scan=` option, `PATTERN_MULTISCAN_DEFAULTED`, and `list_scans` labelling each from its own `*FILE_COMMENT`. Synthetic (3 points per scan); proves structure, not data. |
+| `rigaku_multiscan.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/multiscan.ras` | MIT | Two scans in one file — the `scan=` option, the refusal of a read naming none (`ScanNotChosen`), and `list_scans` labelling each from its own `*FILE_COMMENT`. Synthetic (3 points per scan); proves structure, not data. |
 | `rigaku_three_column.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/three_column.ras` | MIT | The third (attenuator) column, and `RAS_ATTENUATOR_PRESENT` firing on a column that is not identically 1. Synthetic, and its column is `0.0000` — not a physical attenuator value, which is itself the reason the reader reports rather than applies. |
 
 **Licences were checked per *file*, and it mattered.**  `Dinghao-Wu/xrd-toolkit`
@@ -1011,7 +1011,7 @@ All three are real vendor output; two ship an independent expected-value oracle.
 |---|---|---|---|
 | `panalytical_powder.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/XRD-918-16_10.xrdml` | Apache-2.0 | **Real** Empyrean powder scan: 5027 points, 4.007–69.999°, Cu 45 kV/40 mA, `scanAxis="Gonio"`, schema 1.6, `<intensities unit="counts">`. Integral to the last point, so it is the "raw counts, σ=None is correct" arm. The `.json` is FAIRmat's own reader output for the same file — an **independent implementation's** answer, which is what makes it an oracle rather than a transcription of ours. |
 | `panalytical_attenuator.xrdml` | FAIRmat `readers-xrd`, `tests/data/m54313_om2th_10.xrdml` | Apache-2.0 | **The file that settles `beamAttenuationFactors`** (below). Real ω–2θ scan of a GaAs epilayer, 1800 points, 26.025–79.995° at 0.03°, schema 2.1, `<counts>`. Also the `2Theta-Omega` axis name and a 0.5 s counting time. |
-| `panalytical_mesh.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/m82762_rc1mm_1_16dg_src_slit_phi-101_3dg_-420_mesh_long.xrdml` | Apache-2.0 | **101 scans in one file** — a reciprocal-space map — so it is the `.xrdml` arm of `scan=`, `PATTERN_MULTISCAN_DEFAULTED` and `list_scans`. The only real evidence for the third `positions` form, `listPositions` (255 explicit 2θ values per scan). Its 101 labels are identical but for the ω each scan was fixed at, which is why `list_xrdml_scans` labels from what *varies*. |
+| `panalytical_mesh.xrdml` (+`.json`) | FAIRmat `readers-xrd`, `tests/data/m82762_rc1mm_1_16dg_src_slit_phi-101_3dg_-420_mesh_long.xrdml` | Apache-2.0 | **101 scans in one file** — a reciprocal-space map — so it is the `.xrdml` arm of `scan=`, `ScanNotChosen` and `list_scans`. The only real evidence for the third `positions` form, `listPositions` (255 explicit 2θ values per scan). Its 101 labels are identical but for the ω each scan was fixed at, which is why `list_xrdml_scans` labels from what *varies*. |
 
 **Licences were checked per *file*, and this time they conveyed.** All three
 were committed by `readers-xrd`'s own maintainers into an Apache-2.0 repository
@@ -1125,6 +1125,30 @@ length says the rows are not a profile**.
 The vendored `.brml`'s one mounted optic is a slit and an absorber. Its `AvailableOptics`
 lists optics that are not mounted, so the reader records no optics. A `.brml` with a
 diffracted-beam monochromator or a filter mounted reopens WP-1539's fenced task.
+
+### Zip collections — a plain zip of patterns, with no vendorable file (WP-1315)
+
+A `zip_collection` is a person's archive, not a vendor format: single-pattern
+files zipped for transport. **No fixture is vendored.** The one real archive
+measured is private beamtime data with no vendoring grant (issue #134), so every
+case is built inline by `write_zip_collection` in `tests/test_reader_zip.py`,
+and the synthetic arm of `test_readers_robust.py` truncates a stored one.
+
+What the real archive established, read-only and without extracting it:
+
+| Fact | Value | What it decided |
+|---|---|---|
+| Members | 3802, of which 1372 are GSAS `.fxye` | the reader enumerates *patterns*, not members: `scan=k` counts only members a reader claims |
+| Compression | DEFLATE (`compress_type` 8), 327 MB | a member is read through the container cap, never trusted at its declared size |
+| A lock file among the members | an office suite's `.~lock…#` | dotfiles are skipped, never counted |
+| `identify_format` on main | refused cleanly ("looks binary") | the patterns were unreachable without extracting to disk |
+
+**The stored-zip mis-dispatch was measured on a synthetic archive**, one stored
+`.fxye` member: its `BANK` record lands inside the 4 kB head sniff, `gsas`
+claimed the archive, and `read_gsas` failed on the `PK\x03\x04` bytes. The
+real archive is deflated and never showed it.
+`test_a_stored_zip_of_gsas_text_is_a_zip_not_a_gsas_file` fails on the parent
+commit for that reason.
 
 ### `bruker_raw4_scrambled.raw` — a real header whose intensities are not real
 
@@ -1921,6 +1945,56 @@ GSAS-II 5.8.4's importer (`imports/G2pwd_FP.py`) agrees on the count line and on
 format. It gives a count of zero or below no weight, as FullProf does. It reads until the
 2θ of a point reaches Tf, so it reads a short file without a word.
 
+## PSI HRPT pattern files, FullProf `Ins = 8` (WP-2338)
+
+### The NAC8 standard cannot be vendored
+
+PSI's HRPT data-analysis page (psi.ch/en/sinq/hrpt/data-analysis) offers the NAC calibration
+standard as `NAC8_HRPT_pcr_and_dat.zip`, holding
+`hrpt_n_NAC8_rtsch_new_zero_xy_1p04_0p106_1p89_HI.dat` and its `.pcr`. Issue #2019 reports
+the layout from that file. The page states no licence for its downloads. PSI's terms of use
+(psi.ch/en/nutzungsbedingungen, read 2026-12-08) reserve the rights in site content to PSI
+and allow non-commercial use only, unless a page says otherwise. That is narrower than this
+repository's MIT licence, so the file is **not vendored**. Checked 2026-12-08 (WP-2338).
+
+The reader's tests therefore use synthetic files, written in the test at the format's own
+column widths (`10F8.0`, below). The real file was not downloaded in the session that wrote
+the reader, so no number below was measured on it. Every fact comes from the FullProf
+manual, from PSI's page and `.pcr`, and from the layout issue #2019 read off the file. A
+session that holds the file should read it once and record its point count, range and
+first values here. That is also the check that its rows sit in the 8-character columns the
+manual's format reads (the reader refuses a row that does not).
+
+### The format, against the manual, PSI's page and the issue
+
+The manual is J. Rodríguez-Carvajal, *An Introduction to the Program FullProf 2000*
+(`FullProf_Manual.pdf` in the FullProf 8.20 distribution, version July 2001, section
+`FILE.dat`, `Ins = 8`, "Data from DMC at Paul Scherrer Institute"). It gives the Fortran
+that reads the file. PSI's HRPT page says the beamline supplies its data "in the format #8
+for Fullprof", with an explicit esd for every intensity, and its NAC8 `.pcr` sets `Ins = 8`
+(Thmin 3.55, step 0.05, Thmax 164.5, λ 1.8857 Å). The reader
+`rietx.io.formats.fullprof_ins8` was written from this table.
+
+| fact | manual | PSI's page, `.pcr` and issue #2019 | reader |
+|---|---|---|---|
+| lines 1 and 2 | read as text, `READ(i_dat,'(A)')` twice | line 1 a title (`HRPT, <sample>, …`); line 2 `lambda=  1.88600, T= 298.998, dT=  0.121, Date='…'` | the claim needs line 2 to open `lambda=` with a number; line 1 is `title`, `lambda` is `wavelength` and `T` is `temperature_k`, recorded and never used |
+| line 3 | `READ(i_dat,*) thmin, step, thmax`, list-directed, so the rest of the line is skipped | `3.550   0.050 164.500 12000000., sample="…"`: the fourth number is the monitor | Ti, step and Tf are the first three numbers; `sample="…"` is `sample`; the monitor is not recorded |
+| point count | `npts = (thmax − thmin)/step + 1.005`, truncated | 3220 points from 3.55° to 164.5° at 0.05° | the same rule |
+| counts | `READ(i_dat,'(10F8.0)')` of `npts` values: ten 8-character fields to a line | "n counts, 10 per row" | read by column, eight characters a field, as GSAS's ESD bank is (`gsas.ESD_FIELD_CHARS`): a value filling its field fuses with its neighbour in a whitespace split |
+| σ | a second `READ(i_dat,'(10F8.0)')` of `npts` values, so the σ block starts on a new line. The code squares each value into the variance (`var = var*var`), so the block holds σ | "then n σ values, 10 per row"; the page says the esds "are not necessarily equal to the square-roots of the intensities" (the data are monitor-normalised) | the file's σ, so `DataRef.has_sigma` is true and no Poisson fallback is taken. A σ of zero or below leaves the fit (`PATTERN_SIGMA_NONPOSITIVE`) |
+| layout of each block | a formatted read takes ten fields from every line and reads a short line's missing fields as 0 | every row of ten bar the last of each block | each block is ⌈n/10⌉ rows, ten values each bar its last; another layout is refused naming the line, since FullProf would read it differently |
+| number of values | fewer than 2n stops the read; more are not read | exactly 6440 = 2 × 3220 numbers before the first `key=value` line | exactly 2n, else refused naming both counts |
+| after the σ block | not read | `key=value` lines (`Filelist=`, `Numor=`, `a4=`, `radcol='rc1'`, `calibration=…`) | not read; a row of numbers after the first line that is not one is refused, since it would be a second block |
+| a row not in 8-character columns | read by column whatever it holds | none known | refused naming the line: read by token it might be right, read by column it might not, and the file does not say which |
+| axis | the manual's code builds 2θ from thmin and step | a constant-wavelength diffractometer; line 2 states the wavelength | 2θ, with no diagnostic, since the format states no axis to classify (`src/rietx/io/CLAUDE.md` § The axis is never trusted, fourth case) |
+| wavelength esd, instrument model | none | none | none invented |
+
+The `fullprof_ins0` reader claims the same start-step-end line, so `fullprof_ins8` sits
+directly above it in `PATTERN_FORMATS`. A PSI `Ins = 8` file whose line 2 does not open
+`lambda=` falls to `fullprof_ins0`, which refuses it naming the value count and this reader.
+GSAS-II 5.8.4 ships no importer for this layout (its `imports/G2pwd_*.py`, checked
+2026-12-05), so there is no second reader to compare against.
+
 ## WP-2003 family D — the ILL D1B Co₃O₄ quench series, with planted known-bad patterns
 
 `d1b_co3o4_quench/` holds a second real magnetic series whose truth comes from
@@ -2137,3 +2211,14 @@ Matthew R. Suchomel, Daniel P. Shoemaker, Lynn Ribaud, Moureen C. Kemei and
 Ram Seshadri, "Spin-induced symmetry breaking in orbitally ordered NiCr₂O₄ and
 CuCr₂O₄", *Phys. Rev. B* **86**(5), 054406 (2012), published 6 August 2012,
 doi:10.1103/PhysRevB.86.054406; preprint arXiv:1206.5760.
+
+## `figure3d_one_ellipsoid.pov` — the ray-tracer scene's small case (WP-1537)
+
+The POV-Ray scene `render_structure` writes for one general monoclinic
+ellipsoid (`tests/test_render_structure.py`'s `_one_atom(_general_ellipsoid())`,
+`mode="ellipsoid"`, `size=64`), generated by the package itself. Its atom's
+shape is not symmetric, so the file records that the `matrix` takes the
+shape's columns. `test_the_pov_text_matches_the_committed_small_case` reads it
+with the words exact and the numbers to 1e-9; after a deliberate change to the
+writer, regenerate it with the call that test's docstring names and read the
+diff.

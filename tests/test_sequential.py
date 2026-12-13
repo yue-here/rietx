@@ -692,6 +692,149 @@ def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
                 two_theta_limits=(3.0, 10.0))
 
 
+# -- a held parameter's shift/esd (WP-2336, issue #1556 § 5) ---------------
+
+#: A zero-shift calibration error of 2e-4° on the thermal ramp: about 16 of
+#: the zero shift's own esds on one pattern, and it pulls each cell 26-29 of
+#: the cell's esds off the injected ramp (measured, WP-2336 handover).
+HELD_ZERO_ERROR = 2e-4
+
+
+def _held_ramp(patterns, zero_error):
+    """The ramp with the zero shift and W held, zero ``zero_error`` from the
+    truth the patterns were simulated with and W at its truth."""
+    from rietx import Declaration
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = TRUE_ZERO + zero_error
+    instrument.profile.w.value = TRUE_W
+    runner = SequentialRefinement(structure, instrument)
+    series = runner.fit(patterns, plan="mccusker_default", declare=Declaration(
+        held=["instrument.zero_shift", "instrument.profile.w"]))
+    return runner, series
+
+
+def test_a_held_calibration_says_how_far_each_pattern_would_move_it(
+        thermal_patterns):
+    """Issue #1556 § 5's case: a calibration held through the series with a
+    known error.  Each pattern's ``held_shift_over_esd`` reads the zero
+    shift's error with one sign and a size far beyond its noise on every
+    pattern, and W, held at its truth, reads noise beside it.  Held at the
+    truth, both read noise: the 7-pattern ramp measured |zero| ≤ 2.1 and
+    |W| ≤ 1.4 there, against −15 to −19 for the zero shift held 2e-4° off."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    zero, w = "instrument.zero_shift", "instrument.profile.w"
+    runner, off = _held_ramp(thermal_patterns[:4], HELD_ZERO_ERROR)
+    _, right = _held_ramp(thermal_patterns[:4], 0.0)
+    for k, (bad, good) in enumerate(zip(off.entries, right.entries)):
+        assert set(bad.held_shift_over_esd) == {zero, w}, k
+        # the data pull the held zero shift back down, towards the truth
+        assert bad.held_shift_over_esd[zero] < -10.0, k
+        assert abs(bad.held_shift_over_esd[w]) < 4.0, k
+        assert all(abs(v) < 4.0 for v in good.held_shift_over_esd.values()), k
+    # a field of the entry, so it survives the series' own round trip
+    again = SeriesResult.model_validate_json(off.model_dump_json())
+    assert ([e.held_shift_over_esd for e in again.entries]
+            == [e.held_shift_over_esd for e in off.entries])
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[1], path=str(out / "sequential_held_zero_off_p1.png"))
+    plot_result(runner.results_[1],
+                path=str(out / "sequential_held_zero_off_p1_zoom.png"),
+                two_theta_limits=(5.6, 5.8))
+
+
+def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
+    """The statistic predicts a refit (WP-2336's verification): free the
+    held zero shift beside the fit's own free set and the refit moves it by
+    the predicted number of esds, read as the package's shift test reads an
+    esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
+    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A held
+    path no fit could free (a cubic ``b``, tied to ``a``) reads ``None``."""
+    import warnings
+
+    from rietx.strategy.staged import Stage
+
+    zero = "instrument.zero_shift"
+    data = thermal_patterns[0]
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = held = TRUE_ZERO + HELD_ZERO_ERROR
+    instrument.profile.w.value = TRUE_W
+    ref = rx.Refinement(structure, instrument)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref.hold([zero, "phases.0.cell.b"])
+    first = ref.fit(data, plan="mccusker_default")
+    predicted = ref._held_shift_over_esd(data)
+    assert predicted["phases.0.cell.b"] is None
+
+    ref.unhold([zero])
+    refit = ref.run_stage(data, Stage(
+        "free", [p.path for p in first.parameters] + [zero]))
+    row = next(p for p in refit.parameters if p.path == zero)
+    chi2_red = (refit.statistics.rwp / refit.statistics.rexp) ** 2
+    esd = row.stderr_uncorrected * np.sqrt(min(chi2_red, 1.0) / chi2_red)
+    assert predicted[zero] == pytest.approx((row.value - held) / esd, rel=2e-3)
+    assert predicted[zero] < -10.0
+
+
+def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
+    """Each held path is scored with the others held, so a held wavelength
+    beside a held cell has a number: freed in one call, the cell (earlier in
+    the table) went free first and ``set_vary`` declined the wavelength."""
+    import warnings
+
+    lam = "instrument.source.lines.0.wavelength"
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref.hold(["phases.0.cell.a", lam])
+    ref.fit(thermal_patterns[0], plan="series_sample_refine")
+    shifts = ref._held_shift_over_esd(thermal_patterns[0])
+    assert shifts["phases.0.cell.a"] is not None
+    assert shifts[lam] is not None
+
+
+def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
+    """A probe the model refuses after the fit (a ``ValueError``) leaves each
+    held path in the model ``None`` and warns naming it; a held path the model
+    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    from rietx.sequential import _held_shift_over_esd
+
+    structure, instrument = _start_models()
+    ref = rx.Refinement(structure, instrument)
+    ref.hold(["instrument.zero_shift"])
+    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
+    ref._user_holds.add("phases.3.scale")
+
+    def refuse(self, data):
+        raise ValueError("singular probe")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", refuse)
+    with pytest.warns(UserWarning, match="singular probe"):
+        out = _held_shift_over_esd(ref, None, {})
+    assert out == {"instrument.zero_shift": None}
+
+    def defect(self, data):
+        raise TypeError("a bug")
+
+    monkeypatch.setattr(rx.Refinement, "_held_shift_over_esd", defect)
+    with pytest.raises(TypeError, match="a bug"):
+        _held_shift_over_esd(ref, None, {})
+
+
+def test_a_series_holding_nothing_has_no_held_shift(thermal_series):
+    """Nothing held, nothing measured: ``None`` on every pattern, never an
+    empty mapping that would read as "held, and nothing to say"."""
+    assert [e.held_shift_over_esd for e in thermal_series.entries] == [
+        None] * len(thermal_series.entries)
+
+
 def test_the_series_preset_holds_the_calibrated_instrument(thermal_patterns):
     """The typical temperature series (WP-2301): ``series_sample_refine``
     keeps a calibrated instrument where the calibration put it on every

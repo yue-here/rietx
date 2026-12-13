@@ -126,6 +126,12 @@ def _printed_cell_tokens(source) -> dict[str, Decimal | None]:
     return out
 
 
+def _token_of(token: Decimal | None, value: float) -> Decimal | None:
+    """The printed decimal behind ``value``, or ``None`` where the block
+    printed none or printed a number that does not read as ``value``."""
+    return token if token is not None and float(token) == value else None
+
+
 def _correct_cell_ties(sg, cell: dict[str, float],
                        printed: dict[str, Decimal | None], path: str,
                        diagnostics: list[Diagnostic] | None) -> dict[str, float]:
@@ -148,27 +154,40 @@ def _correct_cell_ties(sg, cell: dict[str, float],
     reported as ``CIF_CELL_TIE_CORRECTED``.  Past the band the value is left
     as written, so the table refuses it: the symbol and the cell then
     contradict each other, and which is wrong is the caller's call.
+
+    Every edge is compared in decimal, on the numbers as printed, so a value
+    exactly on a band's edge is inside it whichever side of its source it
+    lies (#2132).  A binary float put ``4.1575`` past a 1e-4 band from
+    ``4.1576`` and ``4.1577`` inside it.  The table's own float test is kept
+    beside the decimal one, so a value it would build is never left.
     """
-    from .symmetry import cell_constraints, cell_tie_tolerance
+    from .symmetry import cell_constraints, cell_tie_deviation, cell_tie_tolerance
 
     out = dict(cell)
     for name, source in cell_constraints(sg).ties.items():
         value, target = out[name], out[source]
         if value == target or not (math.isfinite(value) and math.isfinite(target)):
             continue
-        mine, theirs = printed.get(name), printed.get(source)
-        own = float(_printed_half(mine)) if mine is not None else 0.0
-        rounding = (own + float(_printed_half(theirs))
-                    if mine is not None and theirs is not None else 0.0)
-        table = cell_tie_tolerance(name) * (abs(target) if name in ("a", "b", "c") else 1.0)
-        delta = value - target
-        if abs(delta) > max(rounding, table):
+        mine_said, theirs_said = (_token_of(printed.get(name), value),
+                                  _token_of(printed.get(source), target))
+        mine = mine_said if mine_said is not None else Decimal(repr(value))
+        theirs = theirs_said if theirs_said is not None else Decimal(repr(target))
+        own = _printed_half(mine_said) if mine_said is not None else Decimal(0)
+        rounding = (own + _printed_half(theirs_said)
+                    if mine_said is not None and theirs_said is not None
+                    else Decimal(0))
+        table = (Decimal(repr(cell_tie_tolerance(name)))
+                 * (abs(theirs) if name in ("a", "b", "c") else 1))
+        gap = abs(mine - theirs)
+        if (gap > max(rounding, table)
+                and cell_tie_deviation(name, value, target) > cell_tie_tolerance(name)):
             continue                      # a contradiction: the table refuses it
         out[name] = target
-        if abs(delta) <= own or diagnostics is None:
+        if gap <= own or diagnostics is None:
             continue                      # the file's own rounding of the value
+        delta = value - target
         unit = " Å" if name in ("a", "b", "c") else "°"
-        why = ("within the digits the file prints" if abs(delta) <= rounding
+        why = ("within the digits the file prints" if gap <= rounding
                else "inside the tolerance the parameter table holds a tied "
                     "value to")
         diagnostics.append(Diagnostic(
@@ -768,23 +787,26 @@ _SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
                         "_rietx_atom_site_moment.label")
 
 
-def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
-    """Give each atom site of ``block`` its own label, or refuse (WP-2140).
+def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
+    """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
 
     Returns the renames, ``(row, old, new)``; the caller says them as
     ``ATOM_LABELS_RENAMED`` once the site list is final, since a site merged
     or dropped later moves every index after it.
 
-    The core dictionary makes ``_atom_site_label`` the key of its category, so
-    a label stated twice breaks the file's own rule, and a phase refuses one
-    (``Phase._labels_are_unique``).  Where nothing else in the file names a
+    A phase refuses a repeated label and one that cannot be a dot-path
+    segment (``Phase._labels_are_unique``).  The core dictionary makes
+    ``_atom_site_label`` the key of its category, so a label stated twice
+    breaks the file's own rule.  Where nothing else in the file names a
     repeated label, renaming the repeats loses nothing, so they are renamed in
-    the block itself, before any column is read by label, and said as
-    ``ATOM_LABELS_RENAMED``.  Where a loop this reader reads names one
-    (:data:`_SITE_REFERENCE_TAGS`), the file does not say which site that row
-    belongs to, so the file is refused, naming the labels and the loop.
+    the block itself, before any column is read by label.  Where a loop this
+    reader reads names one (:data:`_SITE_REFERENCE_TAGS`), the file does not
+    say which site that row belongs to, so the file is refused, naming the
+    labels and the loop.  A label stated once that cannot be a segment
+    (``O1.a``, ``3``) names one site wherever it appears, so it is renamed in
+    those loops too.
     """
-    from .twins import renamed_repeats
+    from .twins import renamed_labels
 
     for tag in ("_atom_site_label", "_atom_site.label"):
         column = block.find_values(tag)
@@ -793,10 +815,19 @@ def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
     else:
         return []
     labels = [gemmi.cif.as_string(column[k]) for k in range(len(column))]
-    renames = renamed_repeats(labels)
+    species = None
+    for tag in ("_atom_site_type_symbol", "_atom_site.type_symbol"):
+        types = block.find_values(tag)
+        if len(types) == len(column):
+            species = [gemmi.cif.as_string(types[k]) for k in range(len(types))]
+            break
+    renames = renamed_labels(labels, species)
     if not renames:
         return []
-    repeated = sorted({old for _, old, _ in renames})
+    counts: dict[str, int] = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    repeated = sorted({old for _, old, _ in renames if counts[old] > 1})
     for tag in _SITE_REFERENCE_TAGS:
         named = {gemmi.cif.as_string(v) for v in block.find_values(tag)}
         if named & set(repeated):
@@ -809,6 +840,15 @@ def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
     for k, _, new in renames:
         # a column holds raw CIF tokens: quoted where the label needs it
         column[k] = gemmi.cif.quote(new)
+    # a label stated once is the one site's in every loop that names it
+    once = {old: new for _, old, new in renames if counts[old] == 1}
+    if once:
+        for tag in _SITE_REFERENCE_TAGS:
+            refs = block.find_values(tag)
+            for k in range(len(refs)):
+                old = gemmi.cif.as_string(refs[k])
+                if old in once:
+                    refs[k] = gemmi.cif.quote(once[old])
     return renames
 
 
@@ -1018,7 +1058,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # would name the wrong cause (issue #1063, item 3)
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
-    renames = _rename_repeated_labels(source, path)
+    renames = _rename_labels(source, path)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
