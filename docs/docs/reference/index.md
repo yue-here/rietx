@@ -33,6 +33,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Parametric conditions and globs](parametric-spellings.md) gives a parametric equation's subset as a condition on the coordinates, and its target as a glob expanded into one declaration per path.
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
+- [The fit range record](fit-range.md) gives the `FitRange` a result carries: what the file held, what the limits and excluded regions cut, and the spans, with the reflections each one holds.
 - [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult`, a `SeriesResult` and a `SeriesEntry` holds, and what it means when it is empty.
 - [Derived quantities](derived.md) gives the distances, angles, cell volumes, crystallite sizes and microstrain a fit computes, with their esds.
 - [Phase fractions](qpa.md) gives the weight fractions a Rietveld fit reports, the width profile that tests whether a fraction is determined, and the Brindley microabsorption correction.
@@ -86,6 +87,7 @@ parametric
 parametric-spellings
 expressions
 result
+fit-range
 result-fields
 derived
 qpa
