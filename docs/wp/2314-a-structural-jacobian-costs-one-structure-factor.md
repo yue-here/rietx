@@ -310,14 +310,19 @@ is held, and rebuilt per evaluation where the cell is free.
     0.011 esd (`phases.0.atoms.4.y`) and the median 9e-4 esd. No esd moved by more than
     0.13 % of itself. Each angle's moves were checked under R0 (a) when it landed; this is
     their sum. The bench's own command on today's tree, best of three:
-    3.71-3.79 s, Rwp 0.03518, 117 free. One profiled run of today's main (7.6 s under the
-    profiler): `lm.minimize` takes 2.2 s, of which 1.5 s is Jacobians; the stage set-up
-    outside the solver (compile, guards) is about 1.2 s.
+    3.71-3.79 s, Rwp 0.03518, 117 free. One profiled run of today's main gives shares, not
+    timings: the Jacobians are about two thirds of `lm.minimize`, and the stage set-up
+    outside the solver (compile, guards) costs about four fifths of the Jacobians.
   - *Gates* (darwin arm64, Python 3.12.10, `[dev]` venv, so the jax and torch rows skip;
     on 60f209a67 plus this branch's docs): the acceptance files, 311 passed, 251 skipped,
     3 xfailed; the fast selection, FASTCOUNTS. The branch changes no package code or test,
     so the full selection did not run. `tests.reader_output` exits READEROUT.
-  - *Review:* REVIEWLINE
+  - *Review:* `/code-review high --fix` found no bug in the driver and five text faults.
+    Four are fixed: the v1.14 record said seven of the eight steps moved numbers, where
+    four were bit-identical; a stage width was written 119 for 117; the driver's docstring
+    promised a reading for every stage, where a stage repeating an earlier width gets
+    none; and one profiled run's seconds were quoted as figures, now given as shares. The
+    fifth was this entry's unfilled gate slots.
   - *Generality:* no heuristic, threshold or default added, so no judge.
   - *Not generalised:* the fit's remaining cost outside the Jacobians (stage compile,
     guards, the post-answer work) belongs to WP-2317's track and WP-2354; nothing here
@@ -329,7 +334,7 @@ is held, and rebuilt per evaluation where the cell is free.
     includes WP-1945's work, so the middle arm is reported beside it.
     (2) "One Jacobian evaluation" is read on the Biso stage, the fit's widest, at a fixed
     θ, best of five. The alternative, the fit's mean per Jacobian, mixes stages of 7 to
-    119 columns, and the two codes run different numbers of Jacobians (119 against 106).
+    117 columns, and the two codes run different numbers of Jacobians (119 against 106).
     Both are in the table, and the coordinates stage's 17-18× also clears the target.
     (3) The WP closes ✅. Every task is ticked and the target is met by more than twice.
     The alternative was to keep it open for the cost outside the Jacobians, which its

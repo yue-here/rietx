@@ -12,8 +12,10 @@ CASEROOT the tree whose ``examples/bench_refinement.py`` and ``tests/`` define
          case of its own.  The printed data digest shows the arms agree.
 
 Each Jacobian is timed once inside the fit.  The first Jacobian of each new
-column count (the first of each stage) is evaluated REPS more times at the
-same θ, and the best of the REPS + 1 is the fixed-state cost of one
+column count is evaluated REPS more times at the same θ.  That is the first of
+each stage only where stages differ in width: a later stage with an earlier
+one's column count (the closing stage, say) gets no repeats.  Each set is
+evaluated at that one θ, and the best of the REPS + 1 is the fixed-state cost of one
 evaluation.  The repeats must return the same matrix bit for bit (asserted),
 and the fit continues from the first.  The fit's wall time includes the
 repeats; subtract them before quoting it.  Readings: the WP-2314 file's
