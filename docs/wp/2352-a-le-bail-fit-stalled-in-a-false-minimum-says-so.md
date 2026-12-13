@@ -98,10 +98,11 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 - [x] Trace the mechanism: confirm or refute the reporter's hypothesis on the fixture.
       *Confirmed (2026-12-09 entry): the tails take the pedestal. Far from every
       reflection the excess is 1 % of the background.*
-- [ ] Measure options 1 and 3 on the fixture and on the reporter's A1 and A2, run
+- [x] Measure options 1 and 3 on the fixture and on the reporter's A1 and A2, run
       locally: Rwp against A0, the extra cost in fit time, and every golden that moves.
-      *Measured 2026-12-09, all but the goldens, which need the built option.*
-- [ ] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
+      *Measured 2026-12-09, all but the goldens, which need the built option. Ruled D
+      builds neither, so no golden moves.*
+- [x] Bring the choice to the maintainer: a decision brief on options 1-3 and doing
       nothing (2062 moves the default to Pawley), with how it sits beside WP-1542's Q1
       ruling. Record the ruling here. *Ruled 2026-12-11: D (2026-12-11 entry).*
 - [x] Build the ruled option: the skill (through WP-2008's caps) and the manual steer a
@@ -112,8 +113,9 @@ scope, and so does this WP. Existing tests: `tests/test_lebail_alternation.py`,
 - [x] Regression tests on the synthetic fixture, with obs/calc/diff PNGs to
       `tests/output/`. *Pawley from the skill start and from a held profile, fast tier,
       `lebail_false_minimum_pawley_*.png`.*
-- [ ] Run the reporter's harness locally: `pytest -m "today or falseminimum" -rxX` shows
-      A1 and A2 as XPASS and `today` still passing; record the numbers.
+- [x] Run the reporter's harness locally: `pytest -m "today or falseminimum" -rxX` shows
+      A1 and A2 as XPASS and `today` still passing; record the numbers. *Superseded by
+      ruling D: A1 and A2 stay XFAIL. 2026-12-13: 7 passed, 2 xfailed, as filed.*
 - [x] Skill: the diagnostic's row in `references/diagnostics.md` if one is added, or
       "none" and why. *None: no diagnostic is added, and `LEBAIL_ALTERNATION_STOPPED`'s
       row already says to fit Pawley.*
