@@ -1,6 +1,6 @@
 # WP-1316 — a NeXus/HDF5 multi-scan reader, behind an extra
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — reader, extra and σ tiers in PR #1607; the Poisson self-check and follow-ups in #1618
+Milestone: unscheduled · Status: 🔄 2026-12-13 — reader, extra and σ tiers merged as PR #1607 (`d8f4ad502`); the Poisson self-check and follow-ups in #1618
 Track: One file, many patterns
 Depends on: —
 Priority: P3 2026-09-23 — a reader nobody is waiting for; the reel exports as files
@@ -98,6 +98,7 @@ through axis discovery and `nexus` would describe less than it reads. The
   PR #1607 keeps this WP 🔄 and its status line names #1618. Checked against the tree at
   `e63ea4931`: `src/rietx/io/formats/` holds no HDF5 reader yet, so nothing can start
   before #1607 merges.
+  *Unblocked 2026-12-13:* #1607 merged as `d8f4ad502`, so all seven items can start.
 
 - **2026-11-17, from the issue triage round (issue #1446).** Decided
   2026-11-16 by the maintainer: raw time-of-flight reduction (per-pixel event
@@ -156,6 +157,31 @@ The shipping PR carries `Closes #135`.
 
 ## Handover log
 
+- **2026-12-13** — the first slice merged: PR #1607 as `d8f4ad502` (closeout by a
+  ghostshift runner, PR #2212). A released build can now read a NeXus/HDF5 in-situ
+  reel as N scans once h5py is installed, and refuses it by name without h5py. The
+  2026-11-16 entry below describes what the slice does. The WP stays open: the Poisson
+  self-check (task 4) and the other follow-ups in #1618 remain, and issue #135 stays
+  open until the last of them.
+  *Done.* Status line synced to the merge. The 2026-11-16 entry's question about
+  `_audit.WALKED` was stale: the PR answered it on 2026-11-17, and `src/rietx/_audit.py`
+  on `main` holds `io/formats/hdf5.py` in `WALKED` with four rows (one tier 1, three
+  tier 3, all approved 2026-11-17). That line now says so. The #1618 entry in
+  `### Inherited` is marked unblocked. Commits on the PR after the 2026-11-16 entry,
+  none recorded here before: `54ee66c78` (the audit rows), `3470db4c1` and `ddf10a263`
+  (the `io/CLAUDE.md` row under its budget), `cc1c49b67` (every parser exception
+  converted; a span fitting both 2θ and Q names Q; the release note) and `971b68fde`
+  (the unchosen-scan wording follows main's `require_scan`).
+  *Checked, not changed.* The 2026-11-17 `### Inherited` entry (#1446) still stands:
+  `io/formats/hdf5.py` has no `NXevent_data` test, and no named refusal of a raw
+  time-of-flight `.nxs` exists in `src/` yet, so a raw spallation run is not refused by
+  that message. WP-2146's copy of that item quoted the old "looks binary" refusal, which
+  an HDF5 file no longer reaches; a dated note there says the refusal now belongs in this
+  reader. Nothing was run here.
+  *Next:* the Poisson self-check (#1618 item 1, a new code with an audit row); then
+  choosing among several `NXdata` groups (#1618 item 2); and the raw-run refusal above,
+  in `io/formats/hdf5.py`, with its wording sent to the maintainer.
+
 - **2026-11-16** — first slice, PR #1607 (ghostshift runner). `read_pattern`
   now opens a NeXus/HDF5 in-situ reel as N scans when h5py is installed
   (`pip install 'rietx[hdf5]'`), and without it recognises the file and refuses
@@ -199,6 +225,9 @@ The shipping PR carries `Closes #135`.
     `_audit.WALKED`? Then `MAX_TWO_THETA_DEG` is tier 1 and the three span
     floors tier 3 (grounds: the prototype's archive family, one by lab; every
     reading they admit warns), each needing your dated approval.
+    *Answered 2026-11-17, landed in PR #1607:* it joined `WALKED` (`54ee66c78`),
+    with `MAX_TWO_THETA_DEG` at tier 1 and the three span floors at tier 3, each
+    row `approved="2026-11-17"`.
   - *Next:* the Poisson self-check (#1618 item 1), which needs a code and an
     audit row; then a way to choose among several `NXdata` groups (#1618 item 2).
 
