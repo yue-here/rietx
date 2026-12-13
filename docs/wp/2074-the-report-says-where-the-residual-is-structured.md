@@ -1,6 +1,6 @@
 # WP-2074 — The report says where the residual is structured: a coherent-residual scan, the background's bulge, a replica scan on isolated lines
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-09 — three readings landed (#2119); their names wait on Yue; split_lines, the bulge under a line, stack_residuals open
 Track: Render what the fit already knows
 Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
 Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
@@ -114,27 +114,41 @@ as rows later.
 - `too_stiff` and the other report gates: WP-2004.
 - `AIR_SCATTER_UNDECLARED`'s text: WP-2005.
 - An asymmetry column with FCJ off: WP-2054. The SRM 1976a small-δ hits (up to 47 % at
-  0.3 FWHM) are likely width or asymmetry; whether the replica scan's nuisance set holds
-  2054's width and odd terms is a question for both.
+  0.3 FWHM) are likely width or asymmetry. *Superseded in part 2026-12-09:* WP-2054 closed
+  2026-11-05 on the FCJ column at a nominal aperture and built no width or odd-term
+  decomposition, so no WP owns that nuisance question now; the replica scan keeps #1216's
+  set (amplitude, shift, linear baseline) and its docstring names the blind spot.
 - The auto P-spline's low-edge error: WP-2339 (moved from WP-1931, 2026-12-06).
 
 ## Tasks
 
 - [x] The maintainer's ruling on surface (always on, on demand, bulge only): on demand only,
       Yue 2026-11-17 (#1585).
-- [ ] The tier-3 choices; rows into `_audit` with tiers.
-- [ ] Null texts beside χ²_red (sd √(2/(N−P))), DW (≈ 2/√N) and the off-region pair: text only.
-- [ ] Coherent-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
-      fitted run; cached Monte Carlo null (or the Siegmund–Worsley tail, as ruled).
-- [ ] Bulge row, with the width skip measured on a measured-blank case before it lands.
-- [ ] Replica scan on isolated lines, and `split_lines(result, lines=, calibrant=)`; blind spots
-      (asymmetry 0.01, split 3e-4) in the docstring.
+- [x] The tier-3 choices; rows into `_audit` with tiers. Settled by Claude 2026-12-09 under
+      the funnel with a blind check (handover entry): degrees for the scan widths, net line ≥ 1σ
+      for "on peak", a 3.5-FWHM replica window, the analytic null, #1215's edge windows over
+      #1568's per-region rows, #1216's nuisance set. Thirteen rows in `rietx._audit`.
+- [x] Null spreads of χ²_red (√(2/(N−P))) and DW (2/√N): fields on the on-demand
+      `CoherentResidual`, printed nowhere (settled by Claude under the 2026-10-23 ruling).
+- [x] Coherent-residual scan + edge windows + Σz/√N with the counts-σ offset, per contiguous
+      fitted run: `rietx.report.coherent_residual`, with the Siegmund tail as its null.
+- [x] Bulge: `rietx.report.background_bulge`. The width skip measured on 11-BM Si 640c with
+      the Kapton blank held: the blank's noise spikes are skipped, its halo is reported.
+- [x] Replica scan on isolated lines: `rietx.report.replica_scan`; blind spots in the docstring.
+- [ ] The bulge under a sharp line: `background_bulge` reads each hull stretch from its
+      highest point, so a line on a broad hump takes the reading or hides it (review
+      finding, 2026-12-09). A grey opening at `HUMP_MIN_WIDTH_MULT` line widths before
+      the hull is one fix; it changes what `n_narrow` counts.
+- [ ] `split_lines(result, lines=, calibrant=)`: open. A calibrant comparison runs today as
+      `replica_scan` on both fits; the refit, the per-family table and the name wait for a case.
 - [ ] Gated: `stack_residuals` over a series (#1218 S1), only after a planted broad-overshoot
       case and one real series are measured.
-- [ ] Cost: within WP-1335's budget (the issues quote 0.15 s first call, then < 1 ms; 7 ms for
-      9 lines).
-- [ ] Tests on both synthetic families and the four public patterns + PNGs to `tests/output/`.
-- [ ] Skill: none unless a row gains a name an agent reads; then its reference row.
+- [x] Cost: on demand, outside the report build. Measured on five standards (5 332-116 001
+      channels): scan 2-41 ms, bulge 4-224 ms, replica 24-347 ms.
+- [x] Tests on both synthetic families (`tests/test_residual_structure.py`) and two public
+      standards, slow, + PNGs to `tests/output/`; five standards read in the handover entry.
+- [x] Skill: none. No report row gains a name; the functions are documented in the manual's
+      report-evidence page.
 
 ## Acceptance
 
@@ -157,6 +171,89 @@ J. Appl. Cryst. 20, 356; Davies 1977, Biometrika 64, 247; Davies 1987, Biometrik
 
 ## Handover log
 
+- **2026-12-09** — A caller can now ask a finished fit where its residual has structure and how
+  large it is, without refitting. Three functions over the stored curves: a scan of the
+  weighted residual at four widths, the background's rise above its own lower hull, and a test
+  of each isolated line for a shifted copy of itself. None prints by default, per Yue's
+  2026-11-17 ruling. On the public standards they reproduce the issues' own figures, for
+  example FAP's misfit over 43-53° at 29 % of the background and the 11-BM capillary's
+  background bulge of 45.6 % holding 18.5 % of its counts. They also confirm the issues'
+  warning: on real data every reading is far above its null, so the content is where and how
+  large, never whether. `split_lines` and `stack_residuals` are not built.
+  *Done* (PR #2119): `src/rietx/report/residual_structure.py` (`coherent_residual`,
+  `background_bulge`, `replica_scan`, exported from `rietx.report`); 13 rows in
+  `rietx._audit` (9 tier 3 with the judge's approval, 4 tier 1);
+  `tests/test_residual_structure.py` (20 fast, 2 slow); a section "Where the residual is
+  structured" in `docs/docs/reference/report-evidence.md`. The Non-goals' WP-2054 pointer
+  is marked superseded: 2054 closed 2026-11-05 without a width or odd-term decomposition.
+  *Measured* (macOS arm64, worktree `[dev]` venv, Python 3.12; compare-page protocols,
+  development data):
+
+  | standard | N, runs | scan 10° (null 99 %) | bulge | replica at p<0.01, median amplitude |
+  |---|---|---|---|---|
+  | SRM 660c | 5332, 24 | not scanned; 0.3° +29σ (4.5) on a line | none | 19/24, 3.5 % |
+  | FAP | 5750, 1 | +24.8σ (3.9), 43-53°, +29 % of bkg, 99 % on peak | 18.8 % at 121°, 16.5° wide, 1.3 % | 12/21, 1.9 % |
+  | 11-BM LaB₆ 660a | 116001, 1 | +25.9σ (3.9), 10-20°, +14 %, 26 % on peak | 45.6 % at 29.5°, 31° wide, 18.5 % | 36/66, 0.9 % |
+  | corundum (CPD) | 7251, 1 | +18.3σ (4.0), 39-49° | 59 % at 137°, 6.6 % | 11/12, 5.9 % |
+  | NAC + CaF₂ | 22003, 1 | not scanned (22° run) | 12 % at 15°, 6.6 % | 43/56, 1.1 % |
+
+  Cost per call: scan 2-41 ms, bulge 4-224 ms, replica 24-347 ms (5 332 to 116 001 channels).
+  A 2000-draw Monte Carlo scan null took 13.3 s on the 116 001-channel pattern; the analytic
+  tail that replaced it is held within 0.15 of a 4000-draw Monte Carlo on five configurations.
+  Width skip on a real measured blank (11-BM Si 640c, Kapton blank held, Chebyshev 3): five
+  features 0.001-0.004° wide, the blank's own noise, are skipped; the Kapton halo at 5.12°
+  reads 184 % above the hull, 0.59° wide, and is kept. That halo is very likely #1215's
+  "185 % bulge from a measured blank's sharp line": at about sixty Si line widths no width
+  skip can remove it, and it is a true fact about the fitted curve, so the docstring says
+  a declared blank's features read here. The acceptance line "the bulge on a measured blank's
+  sharp line is skipped" holds for the blank's narrow features only.
+  *Settled by Claude* (funnel step 3, blind `decision-check`, which agreed on every pick):
+  null spreads of χ²_red and DW as fields on the on-demand result, printed nowhere (2026-10-23
+  ruling; alternative: always printed); #1215's edge windows over #1568's per-region rows
+  (close call: #1568 is the only measurement against a refiner's read; the edges reuse the
+  scan's null and cover exclusion borders); scan widths in degrees (alternative: FWHM
+  multiples; `scales_deg=` takes either); "on peak" = net line ≥ 1σ (alternative: Layer 0's
+  regions, which read 37 % on a window centred on a line); replica window and isolation 3.5
+  FWHM (alternative: #1216's 2.5, where amplitudes read up to 35 %); the analytic null
+  (alternative: Monte Carlo, 13 s); #1216's nuisance set (alternative: add width and odd
+  terms); 99 % and 1 % levels kept; `split_lines` deferred.
+  *Question for Yue* (his trigger: a public API name with no standard term, rulings.md
+  § Delegations): the three names, `rietx.report.coherent_residual`, `background_bulge` and
+  `replica_scan`. They sit beside `cumulative_delta_chi2` and `split_localisation`, off the
+  top-level `rx.`. The checker notes "coherent" collides with coherent scattering and the
+  package's "coherent domain size". A rename is cheap until a release ships them.
+  *Generality*: the `generality-review` judge's verdict lines, quoted unedited (its
+  per-question tables are not repeated here).
+  `EDGE_WIDTHS_DEG` **holds**; `NULL_LEVEL` **holds**; `ON_PEAK_NET_SIGMA` **holds** ("One
+  quoted comparison in the evidence is not like for like and should be reworded": reworded);
+  `REPLICA_COUNT_LEVEL` **holds**; `REPLICA_DELTA_FWHM` **holds**; `REPLICA_LINE_FLOOR_SIGMA`
+  **holds**; `REPLICA_WINDOW_FWHM` **holds** ("The row should say in so many words that the
+  other four are its held-out cases": now says so); `SCAN_MAX_RUN_FRACTION` **holds**;
+  `SCAN_SCALES_DEG` **holds**; `RUN_GAP_NEIGHBOURS`, `RUN_GAP_STEPS`, `_NU_RHO` (tier 1)
+  **hold**; the inline 8-channel guard, the nearest-tick width, the seed and the bisection
+  **hold**. `NULL_DRAWS` (tier 1) **weak**: "The bar holds for each line's p value. The same
+  draws also set a floor on the BH q". Author: the floor L/(NULL_DRAWS + 1) is now stated on
+  `ReplicaLine.q_value`. `HUMP_MIN_WIDTH_MULT` reused as the bulge's width skip **weak**: "on a
+  nanocrystalline specimen … the halo is dropped as narrow". Author: nothing is dropped now;
+  a narrower feature goes to `BackgroundBulge.narrow` with its position and size. The row
+  itself stays on `UNAUDITED_BASELINE`, owned by WP-2002's walk of `strategy/`.
+  *Code review*: `/code-review high --fix` found eight. Seven fixed: the binomial
+  tail overflowed past about 1030 lines (now `scipy.stats.binom.sf`); a line inside or across
+  an excluded region was read on one flank (now skipped); `on_peak_share` read 0.0 with no
+  background (now `None`); a non-positive width (now refused); a negative dof; two docstrings.
+  Declined as a fix, kept open as a task: a sharp line on a broad hump takes the bulge's
+  reading or hides the hump (a grey opening before the hull is one fix). The replica counts
+  above were re-read after the excluded-region fix and did not move.
+  *Gates*: fast selection 17 365 passed, 497 skipped, 31 xfailed, 0 failed (macOS
+  arm64, worktree `[dev]` venv, Python 3.12, through the shift's suite queue; 13 min). The new
+  file adds 23 fast cases (16 functions, 6.75 s in all by `tests.added_test_times`) and 2 slow
+  cases (3-4 s each, a real fit apiece, hence slow). `tests.reader_output` exit 0, unchanged
+  against the merge-base 1a814fc2d. ruff clean; `test_docs_consistency.py` and
+  `test_manual.py` 127 passed, 1 skipped; Vale clean on the edited page. Full suite not run:
+  nothing a fit computes changed.
+  *Next*: Yue's answer on the names (rename in one commit if he picks others). Then
+  `split_lines` only when a case needs the per-family table; `stack_residuals` stays gated on
+  a planted broad-overshoot case and a real series.
 - **2026-11-28** — Post-merge bookkeeping for PR #1585, merged on 2026-11-28 as merge commit
   fa28c2fc4. That PR folded issue #1568 into this WP's `### Inherited` and recorded Yue's
   2026-11-17 acceptance there. This entry marks the WP's open decision as decided. The report
