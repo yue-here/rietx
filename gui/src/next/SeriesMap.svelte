@@ -447,7 +447,7 @@
         const what = these.length > 1
           ? `Mean of ${these.length} patterns, ${rowLabel(h, these[0])}–${rowLabel(h, these[these.length - 1])}`
           : name(these[0]);
-        ctx.fillText(what + (diff ? " · difference in esd" : ""), Lm + 8, pT + 16);
+        ctx.fillText(what + (diff ? ", difference in esd" : ""), Lm + 8, pT + 16);
         ctx.font = `11px ${font}`;
       }
       if (cutIn) {

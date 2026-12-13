@@ -2185,7 +2185,8 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and WP-1419 C3b's one-parent rule for the two records in the same number,
     # and WP-1419's block-test records (statuses, pre-restart rows, untested
     # list, reduced-child retest, collinearity) in the same number,
-    # and WP-1453's ``SeriesResult.direction_costs`` in the same number.
+    # and WP-1453's ``SeriesResult.direction_costs`` in the same number,
+    # and WP-1965's ``ParametricEquation.where`` in the same number.
     assert caps.schema_version == "0.63"
 
 

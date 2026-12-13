@@ -278,7 +278,7 @@ export function stripReadout(p: StripPoint, n: number, axis: string,
   const verdicts = p.marks.map((c) => markWord(trace, c)).join(", ");
   return {
     items: [
-      { id: "pattern", label: "Pattern", value: `${p.label} · ${p.index + 1} of ${n}`, slot: 22, left: true },
+      { id: "pattern", label: "Pattern", value: `${p.label} (${p.index + 1} of ${n})`, slot: 22, left: true },
       { id: "x", label: splitAxis(axis).name || "x", value: p.x === null ? "—" : String(p.x), slot: 8 },
       { id: "rwp", label: "Rwp", value: p.rwp === null ? "—" : `${p.rwp.toFixed(2)} %`, slot: 8 },
       { id: "warnings", label: "Warnings", value: String(p.warnings), slot: 3 },

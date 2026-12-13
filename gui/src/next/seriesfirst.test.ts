@@ -33,7 +33,7 @@ describe("the First fit step's rows", () => {
   });
 
   it("counts stages while the fit runs", () => {
-    expect(fittingLine("T300", 2, 5)).toBe("Fitting T300 · stage 2 of 5");
+    expect(fittingLine("T300", 2, 5)).toBe("Fitting T300, stage 2 of 5");
     expect(fittingLine("T300", null, 5)).toBe("Fitting T300");
   });
 });

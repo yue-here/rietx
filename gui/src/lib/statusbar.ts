@@ -19,7 +19,7 @@ export function runWords(run: RunState | null): string {
   let text = r.stage ?? "starting";
   if (r.stage_index) text += ` (${r.stage_index}/${r.n_stages})`;
   if (r.lebail?.pass) {
-    text += ` · pass ${r.lebail.pass}`;
+    text += `, pass ${r.lebail.pass}`;
     if (r.lebail.of) text += ` of ${r.lebail.of}`;
   }
   return text;

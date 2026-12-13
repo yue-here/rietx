@@ -1,9 +1,9 @@
 # WP-1945 — the peak-chain columns of a Jacobian built in one pass per phase
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — task 1 in PR #1603 (memo pins the expansion point); tasks 2-9 open
+Milestone: unscheduled · Status: 🔄 2026-12-12 — every task landed, bit-identical (PR #2202); the speed acceptance is not met (fit 1.07× on trigger and 1.06-1.12× on cpd-1a against 1.2×), so what is left is finding the rest of the column cost
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1938 soft (it rewrites `decode` and the FD step that tasks 3-5 batch; task 1 needs nothing)
-Priority: P3 2026-10-11 — cost only, no user at the wall: 1.27× on trigger and 1.33× on cpd-1a with every column bit-identical, and task 1 is a bit-neutral 3 % on its own; 1938 landed (#883), so tasks 3-5 can start
+Priority: P3 2026-12-12 — cost only, no user at the wall: the batch landed bit-identical at 1.06-1.12× on the fit, short of the 1.2× this WP set; WP-2314's acceptance measurement no longer waits on it
 
 ## Goal
 
@@ -51,10 +51,15 @@ fusion nor threading reaches: WP-1115's compiled tier bought 1.03× here
 against 2× and 11× on the plane seams. 1121 named the lever ("fewer, larger
 numpy calls") and no WP took it. This WP is that lever.
 
+The probes this section names lived in `1945-prototype/`, deleted once
+[examples/bench_batched_columns.py](../../examples/bench_batched_columns.py)
+replaced them (task 9). `git show eb3fca424:docs/wp/1945-prototype/<probe>.py`
+reads one.
+
 ### Measured shares, 2026-10-11
 
 One timer around `_peak_chain_column` and one around the scatter inside it
-([shareprobe.py](1945-prototype/shareprobe.py)), two fits a case after a warm
+(`shareprobe.py`), two fits a case after a warm
 one.
 
 | | trigger | cpd-1a | nac |
@@ -70,7 +75,7 @@ the perturbed `phase_peaks` alone at 27-28 % of trigger, 29 % of cpd-1a and
 
 ### The prototype, 2026-10-11
 
-[batchprobe.py](1945-prototype/batchprobe.py) runs inside a real fit. At every
+`batchprobe.py` runs inside a real fit. At every
 10th Jacobian (every 2nd on nac) it replays the fit's own peak-chain columns
 two ways, interleaved three times, best of three each:
 
@@ -139,10 +144,10 @@ come out any other way.
 
 It costs real rebuilds. A phase with two or more cell columns pushes the
 expansion point out of a two-deep slot, so the next column of that phase
-rebuilds every block at the expansion point. [missprobe.py](1945-prototype/missprobe.py)
+rebuilds every block at the expansion point. `missprobe.py`
 prints it on trigger: at `phases.1.lor_size`, after `cell.a` and `cell.c`, the
 slot holds the two perturbed cells and no third entry. Counted with
-[colprobe.py](1945-prototype/colprobe.py):
+`colprobe.py`:
 
 | trigger, in the columns | shipped (depth 2) | lookup scans, depth 4 | lookup scans, depth 8 |
 |---|---|---|---|
@@ -167,7 +172,9 @@ rebuilds from the columns it covers, so its 2.36× and this 3 % overlap.
 2. **Bit-identity per family is the bar.** Goldens do not move. The cell
    family's `einsum` is held to `d_spacings` by test, as is the batched
    decode to K decodes. Both agreed on every column measured, and nothing
-   here shows why, so a test is what holds them.
+   here shows why, so a test is what holds them. *(Built 2026-12-12: each
+   cell column's d is its own `d_spacings` call, so no `einsum` needs
+   holding; the batched decode is held by test.)*
 3. **A group of one column takes the plain path.**
 4. **Numpy only.** jax and torch build their Jacobians by autodiff
    (`_jacobian_for`) and never reach `_peak_chain_column`. `phase_peaks` is
@@ -284,24 +291,24 @@ first.
       cache). Extend `tests/test_scalar_memo.py` with a phase of two cell
       columns that must hit at the expansion point. Bit-neutral, asserted as
       1121 asserted it: nfev, njev and Rwp unchanged on the four bench cases.
-- [ ] The A/B harness lands as `examples/bench_batched_columns.py` from
+- [x] The A/B harness lands as `examples/bench_batched_columns.py` from
       `1945-prototype/batchprobe.py`, its arm B calling the package once
       task 4 lands.
-- [ ] One decode for every column of a Jacobian: one CSR product, bit-equal
+- [x] One decode for every column of a Jacobian: one CSR product, bit-equal
       to K decodes, on whichever `decode` 1938 left.
-- [ ] `phase_peaks` takes a column axis, width and position-shift families
+- [x] `phase_peaks` takes a column axis, width and position-shift families
       first; K = 1 is today's call, a group of one takes it.
-- [ ] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
+- [x] The cell family: d over a batch of reciprocal metrics, 2θ, positions,
       widths, |F|² on tiled hkl, Lp, absorption and the intensity assembly.
-- [ ] Each refused correction covered or routed per column (design rule 6).
-- [ ] Measured first, kept only if bit-identical: |F|² orbit sums shared
+- [x] Each refused correction covered or routed per column (design rule 6).
+- [x] Measured first, kept only if bit-identical: |F|² orbit sums shared
       across a batch's cell columns, and Biso columns batched.
-- [ ] Tests: `tests/test_batched_columns.py`, every family's batched column
+- [x] Tests: `tests/test_batched_columns.py`, every family's batched column
       equal to the per-column one bit for bit on the trigger, cpd-1a and nac
       fixtures, plus one phase per refused correction. No golden is touched.
-- [ ] Delete `1945-prototype/` once the bench replaces it, and point this
+- [x] Delete `1945-prototype/` once the bench replaces it, and point this
       file's Context at the bench.
-- [ ] Skill: none. No number an agent reads moves.
+- [x] Skill: none. No number an agent reads moves.
 
 ## Acceptance
 
@@ -336,6 +343,121 @@ main's own range.
   physical units.
 
 ## Handover log
+
+### 2026-12-12 — tasks 2-10: width, shift and cell columns built per phase in one pass (PR #2202)
+
+A Jacobian now builds its width, position-shift and cell columns together.
+It decodes them once and calls `phase_peaks` at most twice per phase. Each
+column used to decode and call once on its own. Every column is the same
+bytes as before, at every Jacobian of the trigger, cpd-1a and nac fits, so no
+golden and no fitted number moves. The cell columns also share their
+structure factor's orbit sums, which read no d-spacing. The fit is 1.07×
+faster on trigger, 1.06-1.12× on cpd-1a and unchanged on nac. This WP's
+acceptance asked for 1.2× on the fit and 2× on the column work, so it stays
+open. The peak-chain columns alone gain 1.37× on trigger, 1.58× on
+`bigcell-structural` and nothing on cpd-1a. A ghostshift runner did this work.
+Task 7's Biso half has nothing left to batch, since WP-2314 made those
+columns analytic. Task 10 needed no skill change.
+
+*Done.*
+
+- **One decode.** `least_squares._batched_decode` forms C·[θ + h_k e_k]ₖ
+  over only the rows the batch moves, row for row the CSR product `decode`
+  makes per column. A test holds the bytes.
+- **`phase_peaks` takes a column axis.** `forward.ColumnBatch` is a dict
+  whose varied entries are (K, 1) arrays. While a memo key is computed, a
+  read of a varied entry raises `_BatchedRead`. That block is then built for
+  all K columns and never stored. Every other block is the pinned expansion
+  point from task 1.
+- **Cell columns.** Each column's d is its own `d_spacings` call, stacked.
+  `structure_factor.structure_factors_squared_columns` builds the orbit sums
+  once and each column's amplitudes at its own d. A phase with an
+  anisotropic site takes one structure factor per column instead.
+- **Two batches per phase.** The code review found that one cell column in a
+  batch made every cell-keyed block an array. That rebuilt |F|² for the
+  width and shift columns beside it (29 builds against 5 on the fixture).
+  The columns moving a phase's cell now take their own batch.
+  `test_a_cell_column_leaves_the_others_on_the_memo` counts the builds.
+- **Refusals are named** in `_batch_admits`: derived rows, an instrument
+  shift equation, peak equations, a magnetic family on a phase reached, and
+  for a cell column March-Dollase, texture, evaluated extinction or a
+  moment. Each routes per column and has a case in
+  `test_the_refused_corrections_route_per_column`.
+- **The scatter stays one call per column** (design rule 7).
+- `examples/bench_batched_columns.py` is the A/B bench. The prototype
+  directory is deleted; `git show eb3fca424:docs/wp/1945-prototype/<probe>.py`
+  reads one.
+- `_COLUMN_BATCH_MIN = 2` has an `invariant` row in `rietx._audit`. The
+  generality judge held it. It held `_batch_admits` too, as a dispatch
+  between byte-equal paths.
+
+*Measured* on darwin arm64, python 3.12.10, numpy 2.5.5, `[dev]` venv. Each
+run held the ghostshift suite lock on a shared machine (load average 25-31).
+
+- **Fit wall**, `bench_refinement.py --cases trigger,cpd-1a,nac --repeats 3`,
+  main (0e7584db7) and this branch alternated three times, best-of-3 ranges:
+
+  | case | main | branch |
+  |---|---|---|
+  | trigger | 2.48-2.57 s | 2.32-2.41 s |
+  | cpd-1a | 1.14-1.18 s | 1.03-1.12 s |
+  | nac | 0.31-0.34 s | 0.30-0.31 s |
+
+- **Peak-chain columns alone**, `bench_batched_columns.py`, every 5th
+  Jacobian of the fit, per column (A) against batched (B) interleaved, best
+  of 3: trigger 1.36-1.37× (two runs), `bigcell-structural` 1.58× (one run),
+  cpd-1a 1.01-1.02×, nac 0.68×. Every sampled Jacobian was byte-equal to the
+  fit's own. On nac most batches hold two or three columns, too few to repay
+  the batch's fixed cost. Its fit wall did not move. A cProfile of nac's
+  widest batch (seven columns) shows B 10 % faster.
+- **Fast selection**: 17853 passed, 536 skipped, 31 xfailed, no failures
+  (`-n auto --dist loadgroup -m "not slow"`, same venv and platform). The 10
+  added fast tests take 0.81 s together. The slow whole-fit byte test passed
+  on trigger, cpd-1a and nac.
+- **Mutations**: scaling the batched gather or the shared-orbit d by
+  (1 + 1e-15) fails the tests.
+
+*Gotchas.*
+
+- In `_memo`, a build inside the `except _BatchedRead` ran before the
+  `finally` reset the keying flag, so the build raised too. The handler now
+  sets the key to `None`, and the block is built after the `try`.
+- `cell_key` turned a varied cell entry into a `float` outside the keying
+  window. It raises `_BatchedRead("cell")` itself now.
+
+*Next.*
+
+- The speed acceptance is not met. Before more batching, profile where
+  cpd-1a's column time goes, since its batch gains 1.01× there. The
+  candidates are the per-column scatter (design rule 7 keeps it one call per
+  column) and the derivative bases, which this WP did not touch. If the rest
+  is the scatter, WP-2314's `accumulate_columns` keeps the bits only for
+  one-term columns (see Inherited), so a four-term pool split is the route.
+  Closing at the measured gain instead would be the maintainer's call, since
+  the targets are this WP's own.
+- WP-2314's acceptance measurement can run, since the cell columns are
+  batched.
+- The generality judge noted that a per-phase correction added to
+  `phase_peaks` later is admitted by default. A builder that reduces across
+  the whole array would then mix columns silently. A check listing the
+  corrections a compiled phase carries would close it, failing on one
+  `_batch_admits` does not name. Not built: no such correction exists now.
+- Not batched: a cell column on a phase with March-Dollase, texture,
+  evaluated extinction or a moment. Each needs its builder held to the
+  column axis, with its own byte case.
+
+*Settled by Claude* (each one a reviewer could take the other way).
+
+1. Cell columns take their own batch per phase, under a measurement: 29
+   against 5 |F|² builds on the fixture. The alternative was one batch per
+   phase, which the review measured slower than per column.
+2. `_COLUMN_BATCH_MIN` stays 2, although nac's two- and three-column batches
+   lose at the column level. The ground is the measurement that nac's fit
+   wall did not move. The alternative was a larger minimum, tuned on one
+   dataset.
+3. Task 7's Biso half is ticked as having nothing to batch, under WP-2314's
+   record that those columns are analytic now. The alternative was leaving
+   it open.
 
 ### 2026-11-16 — task 1: the memo pins the expansion point (PR #1603)
 
@@ -378,7 +500,7 @@ its module. That predates this change, it is safe under loadgroup today, and
 I left it.
 
 *Measured.* The replay script is
-[replay.py](1945-prototype/replay.py), committed with the review fix-ups on
+`replay.py`, committed with the review fix-ups on
 2026-11-16. Rerun then on nac, it reproduced this branch's record field for
 field (1752 builds). The logs are in the runner's scratch, not the repo. The
 replay used `examples/bench_refinement.py`'s setups for nac,

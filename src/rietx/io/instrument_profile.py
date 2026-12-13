@@ -37,7 +37,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from .._about import PROFILE_FORMAT_KEY
 from ..model.profiles.caglioti import (
@@ -132,8 +132,8 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
     on the sample's own instrument; it is three lines and it is where the
     centre bounds belong.
     """
-    # A bank would be written and could not be read back (the loader's
-    # ``_iter_parameters`` is a constant-wavelength list), so it is refused here.
+    # The profile format is constant-wavelength (the loader refuses a bank), so
+    # a bank is refused here rather than written into a file nothing reads.
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(None, "save_instrument_profile()", instrument=instrument)
@@ -159,11 +159,15 @@ def load_instrument_profile(path: str | Path, *,
     """Read a profile file back as a **frozen** instrument.
 
     Every stored parameter comes back with ``vary=False`` — the calibration
-    is data, not a starting guess.  The background is a fresh default
-    (attach the model the new measurement needs); displacement and
-    transparency are 0 and refinable per the sample plan, and surface roughness
-    and specimen absorption are absent (declare them per specimen if the fit
-    needs them).
+    is data, not a starting guess.  That covers every parameter the file
+    holds: the widths, the zero, the axial ratios, the emission lines'
+    weights and wavelengths, the capillary offsets, a neutron source's
+    harmonic weights and a peak equation's coefficients.  The background is a
+    fresh default (attach the model the new measurement needs); displacement
+    and transparency are 0 and refinable per the sample plan.  Surface
+    roughness and specimen absorption are absent from a file
+    :func:`save_instrument_profile` wrote (declare them per specimen if the fit
+    needs them); a hand-written file that carries them gets them back held.
 
     ``diagnostics``, when a list is passed, collects what the read repaired:
     a profile saved before a class inherited its declared ranges (issue #204)
@@ -190,8 +194,10 @@ def load_instrument_profile(path: str | Path, *,
         if diagnostics is not None:
             diagnostics.extend(notes)
     # A profile file holding a bank (written by a version that did not refuse
-    # one) is refused by name: ``_iter_parameters`` lists constant-wavelength
-    # parameters, and a bank's ``difc`` and ``profile_tof.*`` would stay free.
+    # one) is refused by name, because the format is constant-wavelength and
+    # the writer refuses one.  The first reason given here, that the freeze
+    # below would leave a bank's ``difc`` and ``profile_tof.*`` free, expired
+    # when the freeze began walking every field (WP-2365).
     # The file leads the message, as every other refusal here does: a reader
     # raises naming the file (CLAUDE.md § Invariants, WP-1047).
     from ..schemas.pattern import require_two_theta
@@ -203,14 +209,33 @@ def load_instrument_profile(path: str | Path, *,
 
 
 def _iter_parameters(ins: Instrument):
-    yield ins.zero_shift
-    yield ins.source.polarization
-    for line in ins.source.lines:
-        yield line.weight
-    g = ins.geometry
-    yield from (g.sample_displacement, g.sample_transparency, g.axial_sl, g.axial_hl)
-    p = ins.profile
-    yield from (p.u, p.v, p.w, p.x, p.y)
+    """Every :class:`Parameter` the instrument carries, bar the background's.
+
+    Found by walking the model's fields rather than listed by name, so a field
+    added to the schema is frozen with the rest (WP-2365).  The list it
+    replaced named eleven fields and missed a peak equation's coefficients,
+    the wavelengths, the capillary offsets and a neutron source's harmonic
+    weights.  The background is left out because it belongs to the next
+    measurement: the loader replaces it with a fresh default.
+    """
+    for name in type(ins).model_fields:
+        if name != "background":
+            yield from _parameters_in(getattr(ins, name))
+
+
+def _parameters_in(node):
+    """Every :class:`Parameter` inside a schema value, in field order."""
+    if isinstance(node, Parameter):
+        yield node
+    elif isinstance(node, BaseModel):
+        for name in type(node).model_fields:
+            yield from _parameters_in(getattr(node, name))
+    elif isinstance(node, list | tuple):
+        for item in node:
+            yield from _parameters_in(item)
+    elif isinstance(node, dict):
+        for item in node.values():
+            yield from _parameters_in(item)
 
 
 # ---------------------------------------------------------------------------
@@ -1734,8 +1759,8 @@ def from_instrument_gsas2(instrument: Instrument, *,
     the same reason: an ``.instprm`` states no refine flags at all, a
     calibration having refined nothing by the time it ships.
 
-    Refused by name: a ``flat_plate_transmission`` geometry, GSAS-II's
-    ``Diff-type`` naming two sample kinds and not that one; more than two
+    Refused by name: a ``flat_plate_transmission`` or ``unstated`` geometry,
+    GSAS-II's ``Diff-type`` naming two sample kinds and neither of those; more than two
     emission lines; a declared λ/n harmonic, which GSAS-II's constant-wavelength
     model has no term for; and a non-finite value, which ``repr`` spells ``inf``
     and no real program parses.

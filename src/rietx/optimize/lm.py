@@ -1096,25 +1096,54 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
                         lo: np.ndarray, hi: np.ndarray,
                         inequalities: list[LinearInequality] | None = None
                         ) -> float | None:
-    """½∂²S/∂θ_i² at ``x``, by a central second difference of ``S = rᵀr``.
+    """½∂²S/∂θ_i² at ``x``, by a second difference of ``S = rᵀr``: central,
+    or one-sided into the box at a bound.
 
     The step is ``h = ε^¼·max(|θ_i|, 1)``.  The difference's truncation error
     is ``h²·S⁗/12`` and its rounding error about ``4u·S/h²`` (u = ε/2), so
     their sum is least for h near ``u^¼`` in the coordinate's own size.
-    Returns ``None`` when either point leaves the box or crosses a row of
-    ``inequalities``, where the model is clamped, or when the difference
-    is under what fp64 resolves against S (:data:`_PREDICTED_FLOOR`), or not
-    finite.  It may be negative.
+
+    Where the central difference would leave the box, as for a coordinate on
+    its bound or within ``h`` of it, the difference is one-sided into the box:
+    ``S(x) − 2S(x+h) + S(x+2h)`` from a lower bound, ``S(x) − 2S(x−h) +
+    S(x−2h)`` from an upper one, with the same ``h``.  That is the central
+    difference at ``x ± h``, so the step's argument above holds there: the
+    reading is the curvature ``h`` into the box, which serves a diagonal that
+    need only exceed the damped model's.  Numerical differentiation does the same at a
+    bound: scipy's ``approx_derivative`` turns its scheme one-sided where the
+    central one would cross a bound, keeping its step where the box has room
+    (it shrinks the step in a narrower box, where this returns ``None``).  Without it the
+    coordinate a crawl most needs measured, one an earlier stage left on its
+    bound with a column that vanishes there, kept its flat diagonal, and the
+    stage stopped at its start cost (WP-1955, #1991: an FCJ aperture on 0).
+
+    Returns ``None`` when the two outer points cannot both lie in the box, or
+    when either crosses a row of ``inequalities``, where the model is
+    clamped, or when the difference is under what fp64 resolves against S
+    (:data:`_PREDICTED_FLOOR`), or not finite.  It may be negative.
     """
     h = _CURVATURE_STEP * max(abs(float(x[i])), 1.0)
-    if x[i] - h < lo[i] or x[i] + h > hi[i]:
+    if x[i] - h >= lo[i] and x[i] + h <= hi[i]:
+        outer = (h, -h)                 # central
+    elif x[i] + 2.0 * h <= hi[i] and x[i] - h < lo[i]:
+        outer = (h, 2.0 * h)            # forward, from a lower bound
+    elif x[i] - 2.0 * h >= lo[i] and x[i] + h > hi[i]:
+        outer = (-h, -2.0 * h)          # backward, from an upper bound
+    else:
         return None
-    e = np.zeros_like(x)
-    e[i] = h
-    if any(iq.crossed(x, e) or iq.crossed(x, -e) for iq in inequalities or ()):
+    steps = []
+    for d in outer:
+        e = np.zeros_like(x)
+        e[i] = d
+        steps.append(e)
+    if any(iq.crossed(x, e) for iq in inequalities or () for e in steps):
         return None
-    r_plus, r_minus = residual(x + e), residual(x - e)
-    diff = float(r_plus @ r_plus) + float(r_minus @ r_minus) - 2.0 * s
+    r_a, r_b = residual(x + steps[0]), residual(x + steps[1])
+    s_a, s_b = float(r_a @ r_a), float(r_b @ r_b)
+    if outer[0] == -outer[1]:
+        diff = s_a + s_b - 2.0 * s
+    else:
+        diff = s - 2.0 * s_a + s_b
     if not np.isfinite(diff) or abs(diff) <= _PREDICTED_FLOOR * max(abs(s), 1.0):
         return None
     return 0.5 * diff / h**2

@@ -156,12 +156,6 @@ def _lebail_gap_orientation():
     assert "ratio=float(rwp_rietveld / max(rwp_lb" in inspect.getsource(layer0)
 
 
-def _effective_sample_size():
-    from rietx.optimize.statistics import effective_sample_size
-
-    assert effective_sample_size(1000, 2.0) == pytest.approx(250.0)
-
-
 #: fragment of the body -> the check holding it to the package.
 CLAIMS: dict[str, Callable[[], None]] = {
     "Python 3.11+": _python_floor,
@@ -179,7 +173,6 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least "
     "`rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10)": _rival_ratio,
     "Rietveld Rwp over Le Bail Rwp: ≫ 1": _lebail_gap_orientation,
-    "ΔBIC at N/f² with f = `esd_inflation`": _effective_sample_size,
 }
 
 #: fragment of the body -> why its number is not the package's to pin.
@@ -188,6 +181,7 @@ NOT_CLAIMS: dict[str, str] = {
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
     "no occupancy above 1": "physics, not a package setting",
+    "NIST SRM 660c": "a reference material's name, the trap's source (WP-2352)",
 }
 
 
