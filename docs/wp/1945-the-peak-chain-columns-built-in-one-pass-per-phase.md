@@ -208,6 +208,12 @@ first.
 
 ### Inherited
 
+- **2026-12-13, from WP-2314's acceptance measurement (PR #2211): PR #2202's effect,
+  interleaved.** On `bigcell-structural`, main just before PR #2202 (2f563411e) against the
+  merge (60f209a67), three runs each on one Mac: one Jacobian of the 117-column stage
+  18.0-19.0 ms against 15.4-16.3 ms, of the 16-column profile stage 10.4-11.0 ms against
+  8.0-8.7 ms. The fit ran 4.03-4.18 s against 3.86-3.96 s, with identical Rwp. WP-2314's
+  entry of that date has the table.
 - **2026-12-05, from WP-2314 (PR #2040): a batch of one-term columns over one
   phase's Ω has a scatter that keeps every bit.** `forward.accumulate_columns`
   takes a (columns, rows) block of coefficients and returns one pattern
