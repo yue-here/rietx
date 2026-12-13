@@ -199,7 +199,7 @@ as strongly correlated with the free ones.
       floor; checked blind. The author first picked a floor taken from the scan step; the
       checker named the Q6 ruling, and the author adopted its pick. Alternatives: the
       step-derived floor, tier 3 as they stand, unaudited.*
-- [ ] Key `MICROABSORPTION_SKIPPED.suggestion`'s fallback as settled in § Open: the
+- [x] Key `MICROABSORPTION_SKIPPED.suggestion`'s fallback as settled in § Open: the
       microabsorption fallback advice, with no new field, then tier the row.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names
       `result.diagnostics`; both committed copies re-synced.
