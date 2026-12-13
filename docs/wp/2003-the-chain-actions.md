@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-11-30 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 in Mike's PR #1410; the rows waiting on X14 and `is_shared`'s survey open
+Milestone: generality · Status: 🔄 2026-12-12 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 merged as Mike's PR #1410 (`5be8fbe31`); the rows waiting on X14 and `is_shared`'s survey open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -404,6 +404,20 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-12 — PR #1410 merged as `5be8fbe31`
+
+Mike's PR #1410 merged on 2026-12-12 as `5be8fbe31`. C8's onset split, C11's three invariant
+defaults and #1411's items 1, 8 and 10 are now on `main`. The 2026-11-18 and 2026-11-04
+entries below record what it landed, and nothing is added to them here. The first next step
+of the 2026-11-30 entry is done: #1410 merged main in before it landed.
+
+The WP stays open. The approved-demotions task still owes the tiers of the rung fields and
+`fit:refit` (C2), C10 q1's hand rows and the four rows waiting on X14. The goldens, tests and
+skill tasks are open, and so is issue #1411 for its remaining items.
+Post-merge bookkeeping by a ghostshift runner, PR #2193.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order.
 
 ### 2026-11-30 (seventh session, from 2026-11-29) — the rulings of 2026-11-21 to 11-29 built; the Le Bail chain measured; the flat-pair defect filed
 
