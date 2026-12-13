@@ -1,9 +1,8 @@
 # WP-1340 — QPA on a molar basis, and the basis travels with the number
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — every task landed, in review as PR #1598; the schema additions and the new code wait on the maintainer
+Milestone: unscheduled · Status: ✅ 2026-12-13 — mole fractions per unit cell and per formula unit, with the basis named (PR #1598, merged as `457b3f807`); what is left is issue #1600
 Track: Render what the fit already knows
 Depends on: — (1320 soft: both touch `PhaseQuantity` and add a diagnostic row)
-Priority: P3 2026-09-23 — a second basis for a number QPA already reports
 
 ## Goal
 
@@ -115,6 +114,9 @@ The two inherited entries were checked against `main` and folded here; the
   extracted phase reports `PhaseQuantity.molar_mass` as `None`, because its cell mass
   is a calibrated constant on the table's scale, not Z·M. A molar basis cannot
   include it, and has to say so rather than drop the phase.
+  *(This entry reached the file on 2026-12-03, by the merge of `main` into the PR
+  branch, after the 2026-11-16 fold. Answered in that merge (`33a582e47`): see
+  the 2026-12-13 handover entry.)*
 
 - **From 1338 (superseded in part).** `references/diagnostics.md` is no longer
   over its budget: it was split further and now sits at 28 861 B against
@@ -146,7 +148,10 @@ The two inherited entries were checked against `main` and folded here; the
 - [x] `mole_fraction_formula_unit`, withheld unless **every** phase resolves
       `z`; and `mole_fraction_basis` beside them (landed as
       `PhaseQuantity.z_source`; the handover says why).
-- [x] The abstention diagnostic, naming the phase and the reason.
+- [x] The abstention diagnostic, naming the phase and the reason (landed as the
+      field `QuantitativePhaseAnalysis.formula_unit_withheld`; the code
+      `QPA_FORMULA_UNIT_WITHHELD` was dropped at Yue's request on 2026-11-17,
+      `11de28faf`).
 - [x] Decide volume fraction in or out, and say which in the handover (out:
       the 2026-11-16 entry, and issue #1600).
 - [x] Optional: a caller-declared `z` per phase (`Phase.formula_units`).
@@ -177,6 +182,56 @@ available, and withholds the formula-unit column by name where they are not.
   called unambiguous.
 
 ## Handover log
+
+- **2026-12-13** — closed: PR #1598 merged today as `457b3f807` (Michael
+  Gaultois's branch; this closeout is a ghostshift runner's, PR #2213).
+  A QPA now reports mole fractions beside the weight fractions. One column
+  counts unit cells and is always given. The other counts formula units and is
+  given only when every phase's formula unit is known. When it is not, a text
+  field names the phase. Two things changed after the 2026-11-16 entries
+  below, and they make parts of those entries wrong. First, the maintainer
+  dropped the info diagnostic on 2026-11-17, so the reason travels in the field
+  alone. Second, a phase whose cell mass is calibrated from a standard
+  (PONKCS, WP-2321) now withholds both mole fractions for every phase, and the
+  same field names it. What is left is in issue #1600.
+
+  *Done since the 2026-11-16 entries* (from the PR's commits; no entry
+  described them):
+  - `11de28faf` (2026-11-18) dropped `QPA_FORMULA_UNIT_WITHHELD` at Yue's
+    request of 2026-11-17: it would have fired on every solid solution. The
+    reason lives only in `QuantitativePhaseAnalysis.formula_unit_withheld`.
+    The 2026-11-16 entries' "an info diagnostic names the phase" and its
+    `_audit` rows, skill row and generality verdicts on the code are
+    superseded. `grep` finds the code nowhere in `src/`, `tests/`, the skill or
+    the manual at `457b3f807`.
+  - `33a582e47` (2026-12-03, the merge of WP-2321's PONKCS work) answers the
+    2026-12-02 Inherited entry above. Verified at `457b3f807`, not assumed. In
+    `optimize/qpa.py`, a measured calibrated phase beside any other phase
+    leaves `mole_fraction` and `mole_fraction_formula_unit` `None` on every
+    row. `formula_unit_withheld` then carries `_calibrated_withheld_reason`,
+    naming the phase. So the molar basis says so rather than dropping the
+    phase, and the other phases are not renormalised over a subset the weight
+    fractions do not share. A calibrated phase measured alone reads 1.0 on
+    both bases and withholds nothing (`9f7a056ee`), as a lone ordinary phase
+    does. Its row's `z`, `z_source` and `molar_mass` are `None`.
+  - The release note is staged as `docs/releases/unreleased/1598.new.md`. The
+    export columns went to WP-2073's Inherited in the PR.
+
+  *Measured* (this closeout, the worktree's `[dev]` venv, macOS arm64, main at
+  `457b3f807`): `tests/test_ponkcs.py` and `tests/test_qpa.py`, 75 passed with
+  `-n 4 --dist loadgroup`. The two PONKCS molar tests are among them:
+  `test_a_calibrated_phase_withholds_the_molar_bases_for_every_phase` and
+  `test_a_lone_calibrated_phase_is_one_on_either_basis_and_withholds_nothing`.
+  The PR's own counts are in its body and the 2026-11-16 entries.
+
+  *Not here.* Issue #235, which this WP answers, is still open, because PR
+  #1598 carried no closing keyword. This closeout's PR names it.
+
+  *Next.* Nothing in this WP. Issue #1600 holds volume fraction, a molar range
+  on `FractionProfile`, the CIF writer and reader and a declared Z, a declared
+  Z that does not divide the counts, and the `None`-versus-0.0 esd convention
+  for a fraction that is 1.0 by definition. Its items 3 and 5 are the
+  maintainer's calls. WP-2073 holds the export columns.
 
 - **2026-11-16** — review fix-ups on PR #1598 (ghostshift runner). The
   per-formula-unit column now also withholds when a phase has a mixed or
