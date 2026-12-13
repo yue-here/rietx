@@ -600,6 +600,14 @@ what it costs here.
 
 ### Inherited
 
+- **2026-12-13, from WP-2314 (closed; PR #2211): the structural Jacobian's figures on
+  `bigcell-structural`.** Measured interleaved on one Mac against main before WP-2314's
+  first step (94804b716): one Jacobian of the Biso stage, with 117 columns, costs 15.4-16.3
+  ms against 376.0-378.0 ms (23-25×). The fit runs in 3.86-3.96 s against 30.2-30.4 s,
+  every value within 0.011 esd. The Jacobians are now 1.27-1.33 s of that fit. One profiled
+  run puts the stage set-up outside the solver at about four fifths of the Jacobians. So the track's next large
+  share on this case is no longer the Jacobian. WP-2314's entry of that date has the table
+  and the driver.
 - **2026-12-09, from WP-2017's synthetic `FTOL` case (PR #1921, round-1 review): the shift
   test on a slow contraction.** On the contraction residual that case uses as its positive
   arm, the shift test stops 0.94 esd short at ρ 0.9 and 3 esd short at ρ 0.97 (each decrease

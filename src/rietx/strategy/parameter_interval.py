@@ -296,8 +296,9 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # would free the cell the fit held, and the profile would then measure
         # a different model from the fit it is quoted for (#1075).  A refit
         # may still hold more, since a lower pinned scale can hide a phase the
-        # fit saw.
-        t = refinement._trial(record=record)
+        # fit saw.  Each refit returns its statistics alone, since χ², the
+        # status and the node are all a point reads (WP-2354, C1a).
+        t = refinement._trial(record=record, statistics_only=True)
         t.set_vary([path, *frozen], False)
         return t
 
