@@ -138,6 +138,7 @@ from .optimize.statistics import (
     PINV_RCOND,
     berar_lelann_factor,
     compute_statistics,
+    count_free_parameters,
     data_support,
     residual_is_noise,
     structure_r_factors,
@@ -1936,7 +1937,7 @@ def _residual_is_noise(model: CompiledModel, table: ParameterTable) -> bool:
     y = np.asarray(model.evaluate(table.decode(table.x0())), dtype=np.float64)
     delta = (np.asarray(model.y_obs, dtype=np.float64) - y) / np.asarray(
         model.sigma, dtype=np.float64)
-    return residual_is_noise(delta, len(table.free_paths))
+    return residual_is_noise(delta, count_free_parameters(model, table))
 
 
 def _peak_columns_flat_at_answer(model: CompiledModel, table: ParameterTable,
@@ -3433,7 +3434,7 @@ class Refinement:
         y_calc, y_bkg = (curves if curves is not None else
                          model.evaluate_with_background(table.decode(outcome.theta)))
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                                   n_free=len(table.free_paths) + _pawley_n(model),
+                                   n_free=count_free_parameters(model, table),
                                    y_background=y_bkg)
         stats.max_shift_over_esd = outcome.max_shift_over_esd  # copied, never derived
         # the node records the esds the stage's result reports, a tie the
@@ -6692,7 +6693,7 @@ class Refinement:
         y_stage, y_bkg = model.evaluate_with_background(answer, bragg=y_bragg)
         stage_rwp = compute_statistics(
             model.y_obs, y_stage, model.sigma,
-            n_free=len(table.free_paths) + _pawley_n(model),
+            n_free=count_free_parameters(model, table),
             y_background=y_bkg).rwp
         final_held = set(held)
         kept_axes = {b: a for b, a in flat_axes.items()
@@ -11692,7 +11693,7 @@ def _answer_statistics(model: AnyCompiledModel, table: ParameterTable,
     else:
         y_calc, y_bkg = curves
     stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                               n_free=len(table.free_paths) + _pawley_n(model),
+                               n_free=count_free_parameters(model, table),
                                y_background=y_bkg)
     # copied from the outcome, never derived here (WP-1076: run_least_squares
     # is the one writer); an evaluate-only caller leaves the honest None
@@ -12341,11 +12342,6 @@ def _frozen_compile_diagnostics(chi2_frozen: float, chi2_fresh: float, *,
 #: relative esd above this — that reflection's intensity is not apportioned by
 #: the data even though the group sum is fixed
 PAWLEY_UNRESOLVED_REL = 0.3
-
-
-def _pawley_n(model: CompiledModel | None) -> int:
-    """Free-parameter count contributed by the Pawley intensity block."""
-    return model.pawley.n if (model is not None and model.pawley is not None) else 0
 
 
 def _pawley_unresolved_diagnostics(model: CompiledModel,

@@ -167,6 +167,7 @@ WALKED: dict[str, int] = {
     "io/formats/fullprof_ins0.py": 2006,
     "io/formats/fullprof_ins8.py": 2006,
     "io/formats/gsas.py": 2006,
+    "io/formats/hdf5.py": 2006,
     "io/formats/pdcif.py": 2006,
     "io/formats/peaklist.py": 2006,
     "io/formats/total_scattering.py": 2006,
@@ -4768,7 +4769,12 @@ ROWS: tuple[Row, ...] = (
                   "converged amplitudes within 0.01 esd of each other on synthetic NaTaO3 P4/mbm "
                   "and LaMnO3 Pnma, two perovskites, untested beyond them; tests/"
                   "test_displacive_statement.py::test_the_seed_magnitude_does_not_move_the_answer")),
-    Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", value=1e-06),
+    Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical round-off bound: two fractions this close are one position, and a "
+                  "paired displacement field the child's own modes reach leaves a residual of "
+                  "4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the hand chains), against 6.6 to "
+                  "7.5 A where the pairing broke the stated group; above it mode_amplitudes and "
+                  "displacive_statement refuse (tests/test_mode_pairing.py)")),
     Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", value=0.05),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", value=0.001),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
@@ -5483,6 +5489,20 @@ ROWS: tuple[Row, ...] = (
                   'tests/data/README.md vnb5053 section for the real file)'),
         grounds="A format's own field width; stated in the GSAS manual's TIME_MAP record."),
     Row("rietx.io.formats.gsas._GSAS_TIME_MAP_SCAN_BYTES", "constant", value=65536),
+    Row("rietx.io.formats.hdf5.MAX_TWO_THETA_DEG", "constant", tier=1, value=180.0,
+        evidence="physics: no scattering angle exceeds 180 degrees, so neither end of a 2θ axis may"),
+    Row("rietx.io.formats.hdf5.MAX_Q_PER_ANGSTROM", "constant", tier=3, value=30.0,
+        evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
+        grounds=("The largest Q a found axis may reach and still be taken for a momentum transfer in Å⁻¹. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
+        approved="2026-11-17"),
+    Row("rietx.io.formats.hdf5.MIN_Q_SPAN_PER_ANGSTROM", "constant", tier=3, value=1.0,
+        evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
+        grounds=("The narrowest span a found axis may have and still be taken for a Q axis. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
+        approved="2026-11-17"),
+    Row("rietx.io.formats.hdf5.MIN_TWO_THETA_SPAN_DEG", "constant", tier=3, value=5.0,
+        evidence=("the maintainer's prototype rules (issue #135), measured on one archive family from one lab; no independent reference"),
+        grounds=("The narrowest span a found axis may have and still be taken for a powder 2θ scan; a declared axis is never held to it. Every reading it lets through raises PATTERN_X_AXIS_ASSUMED. A span that fits both 2θ and Q is read as 2θ, and the warning names Q; a span that fits only Q is refused. So a wrong value costs a refusal or a warning and never misreads a file in silence (accepted 2026-11-17)."),
+        approved="2026-11-17"),
     Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
@@ -10390,7 +10410,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.magnetic.scattering.INVARIANCE_POS_TOL",
     "rietx.crystallography.magnetic.scattering.METRIC_TOL",
     "rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL",
-    "rietx.crystallography.representation.distortion._POSITION_TOL",
     "rietx.crystallography.representation.distortion._PROBE_AMPLITUDE",
     "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
     "rietx.crystallography.representation.distortion._RANK_TOL",

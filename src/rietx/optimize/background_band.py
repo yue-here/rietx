@@ -62,6 +62,7 @@ import numpy as np
 from ..model import rows as row_layout
 from .statistics import (
     berar_lelann_factor,
+    count_free_parameters,
     discarded_directions,
     equilibrated_eigen,
     estimable,
@@ -84,6 +85,7 @@ class CurveEsd:
     column_unmeasured: bool
     chi2_red: float | None
     factor: float | None
+    #: P, the Pawley block included (``statistics.count_free_parameters``)
     n_free: int
     n_background_free: int
 
@@ -112,7 +114,7 @@ def background_esd(model, table, theta: np.ndarray, jac: np.ndarray,
     touches = background_columns(model, table)
     if not touches:
         return CurveEsd(None, None, "no free background term", False, None,
-                        None, len(free), 0)
+                        None, count_free_parameters(model, table), 0)
 
     theta = np.asarray(theta, dtype=np.float64)
     jac = np.asarray(jac, dtype=np.float64)
@@ -159,4 +161,5 @@ def background_esd(model, table, theta: np.ndarray, jac: np.ndarray,
         undetermined |= reached & ~estimable(g, cov, lost)
     esd = factor * np.sqrt(np.maximum(var, 0.0))
     return CurveEsd(esd, undetermined, None, bool(dead.any() or gone),
-                    chi2_red, factor, len(free), len(touches))
+                    chi2_red, factor, count_free_parameters(model, table),
+                    len(touches))
