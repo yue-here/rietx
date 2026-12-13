@@ -1779,6 +1779,12 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
     moves only a Stephens block takes the √'s derivative in place of its
     secant (:func:`_strain_tangent`).
     """
+    if path.startswith("instrument.profile.box_") and not model.box:
+        # a box coefficient on a model compiled with the term off: the
+        # forward ignores it, so the column would be silently zero
+        raise AssertionError(
+            f"{path!r} is a free column, but the monochromator box term was "
+            f"compiled off; compile with moving_paths naming it (WP-2324)")
     parts = []
     for ip in affected:
         tangent = (None if values is None
@@ -1807,6 +1813,14 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                # WP-2324: the monochromator box width, a fifth per-peak
+                # scalar while the term is live.  It moves with box_a/box_b
+                # and, through tanθ at the drawn position, with everything
+                # that moves a peak, so every chained column carries it.
+                c_b = None
+                if pp.box is not None:
+                    box1 = model._gather_box(lay, values_p, peaks_p)
+                    c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
             if tangent is not None and component == 0:
                 # the nuclear family's widths are the ones Λ(hkl) moves; a
                 # magnetic family is indexed by its own reflections
@@ -1817,8 +1831,9 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 terms.append((d_i, pp.omega))
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
-                                      (c_e, pp.d_eta, "mixing")):
-                if np.any(coef != 0.0):
+                                      (c_e, pp.d_eta, "mixing"),
+                                      (c_b, pp.d_box, "box width")):
+                if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
             parts.append((lay, terms))
@@ -2880,8 +2895,19 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                     c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                     c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                     c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                    # WP-2324: the box width, the fifth per-peak scalar, read
+                    # off the same column-batched positions (box_widths
+                    # broadcasts over the column axis like the shapes)
+                    c_b = None
+                    if pp.box is not None:
+                        boxes = model.box_widths(batch_values, peaks_p)
+                        box1 = _gather_columns(
+                            lay, [(b,) for b in boxes], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
                 for j, k in enumerate(ks):
-                    blocks[ip, component, k] = (pp, d_i[j], c_p[j], c_g[j], c_e[j])
+                    blocks[ip, component, k] = (
+                        pp, d_i[j], c_p[j], c_g[j], c_e[j],
+                        None if c_b is None else c_b[j])
 
     for k, c in enumerate(batch):
         path = identities[c][0]
@@ -2890,14 +2916,15 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
             for component in range(len(bases.components(ip))):
                 if (ip, component, k) not in blocks:
                     continue
-                pp, d_i, c_p, c_g, c_e = blocks[ip, component, k]
+                pp, d_i, c_p, c_g, c_e, c_b = blocks[ip, component, k]
                 terms = []
                 if np.any(d_i != 0.0):
                     terms.append((d_i, pp.omega))
                 for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                           (c_g, pp.d_gamma, "width"),
-                                          (c_e, pp.d_eta, "mixing")):
-                    if np.any(coef != 0.0):
+                                          (c_e, pp.d_eta, "mixing"),
+                                          (c_b, pp.d_box, "box width")):
+                    if coef is not None and np.any(coef != 0.0):
                         _require_basis(plane, path, what)
                         terms.append((coef, plane))
                 parts.append((pp.layout, terms))
