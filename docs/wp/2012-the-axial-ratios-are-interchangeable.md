@@ -204,6 +204,14 @@ choosing a fix.
 
 ## Handover log
 
+- **2026-12-13 (review round 3 of PR #1422; the WP reopened)** — The entries below say the
+  WP closed on 2026-11-05. It did not stay closed: the 2026-11-30 merge from `main` added the
+  task that builds the maintainer's ruling on #1910, so the WP is 🔄 again. This PR's recipe
+  hold (S/L free, H/L held at the half the recipe states) stands as the interim model until
+  WP-2117 builds the tie. The milestone section this PR had added to `docs/milestones/v1.13.md`
+  is removed: 1.13.0 has shipped, so that file takes no new section, and the narrative moves to
+  the record of the release in flight when the #1910 task lands and the WP closes.
+
 - **2026-11-05 (ghostshift runner, the choice; WP closed)** — Claude chose to keep
   the hold; the maintainer had not ruled. An imported GSAS-II recipe frees S/L from its one `SH/L` flag and holds H/L at the
   half the recipe states, as PR #1422 built it. With that, every path that refines axial
