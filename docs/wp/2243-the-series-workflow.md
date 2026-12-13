@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-09 — task 10 built (Refined in each pattern, every group ticked) and its two affordances ruled (PR #2064 merged); task 11 open on Q7
+Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 11 done (Q7 settled 2026-12-12); the whole-piece review waits
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -333,30 +333,37 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   why the axis stayed the pattern number. The switch makes the default reversible: a
   jittering header still fills, as in A, and Against puts the pattern number back.
 
+- **Q7 (task 11). A pattern with no signal.** *Settled by Claude, 2026-12-12, under
+  DESIGN-RULES Rule 1's third kind (a blank frame may be the experiment's result or a beam
+  dump, facts outside the pattern) and the 2026-11-16 trigger on thresholded verdicts;
+  checked blind, agreed.* No blank-frame verdict; the Map is the check. The no-usable-channel
+  line built 2026-12-03 stays. Alternatives: a thresholded verdict; a total-counts column
+  per member (a table-layout change, to Yue if anyone asks).
+  The question as it was asked: a blank frame (background only) needs a threshold nothing
+  has measured, so no verdict on one is built. Before any fit, the Map draws such a frame at
+  the bottom of its colour key. Measured 2026-12-03 (a three-pattern ramp, the middle member
+  altered, run through the GUI's routes): a member with **no channel the fit can use** fails
+  on every rung the chain tries, and the run reports it only after it ends, as
+  `SERIES_PATTERN_FAILED` naming the pattern. A member read wholly outside the project's 2θ
+  range fails as "fewer than 10 points remain in the fit range". A member reading zero
+  counts then failed as a bare `ZeroDivisionError`. Since WP-2334 (`require_counts`,
+  `ce87f3680`, 2026-12-04) the fit refuses it before any solve, saying every count is zero.
+  A file whose esd column is all zero is no such member: the reader drops the column and
+  the fit runs under Poisson weights. Built for that narrow case, as a defect fix (Rule 4:
+  refuse or name before any work), a warning line under the Patterns table: "Nothing to fit
+  in #2: fewer than 10 usable channels in the fitted 2θ range", or "…: every count in the
+  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
+  threshold.
+
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
-the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
-its lean. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
+the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 was settled on
+2026-12-12 (§ Rulings), so none is open. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
 a long series, the switch's home) are ruled and settled (§ Rulings).
 
-- **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
-  only) needs a threshold nothing has measured, so no verdict on one is built. Before any
-  fit, the Map draws such a frame at the bottom of its colour key. Measured 2026-12-03 (a
-  three-pattern ramp, the middle member altered, run through the GUI's routes): a member
-  with **no channel the fit can use** fails on every rung the chain tries, and the run
-  reports it only after it ends, as `SERIES_PATTERN_FAILED` naming the pattern. A member
-  read wholly outside the project's 2θ range fails as "fewer than 10 points remain in the
-  fit range". A member reading zero counts fails as a bare `ZeroDivisionError` (Rwp's
-  denominator in `optimize.statistics.compute_statistics`), which says nothing a person can
-  act on. A file whose esd column is all zero is no such member: the reader drops the
-  column and the fit runs under Poisson weights. Built for that narrow case, as a defect
-  fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
-  "Nothing to fit in #2: fewer than 10 usable channels in the fitted 2θ range", or "…: every count in the
-  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
-  threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 
 ## Non-goals
 
@@ -467,7 +474,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   Known and not generalised: the held globs name phases by place, and survive a model
   edit, so deleting phase 0 while phase 1's cell is unticked leaves the old phase 1, now
   phase 0, held. No case has asked for a reset on a change of phases.
-- [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
+- [x] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
   range and step; a pattern with no signal found before it is fitted; the project's 2θ range
   and excluded regions quoted for the whole series, with a link to where they are edited
   (`gui/CLAUDE.md` § Series: the protocol is quoted, never offered); the coordinate from
@@ -484,8 +491,8 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the quoted range and regions (Q8, ruled B). Built 2026-12-04, on Q11's answer (§ Rulings):
   the header fill under GSAS-II's test with a line saying when it was withheld, a table of
   header quantities, a column pasted into the coordinate cells, a multi-word axis name kept
-  whole ("Sort by Applied load"), and Against shared by Trends and Map. Open with the
-  maintainer: Q7's blank frame (§ Open questions).
+  whole ("Sort by Applied load"), and Against shared by Trends and Map. Q7's blank frame:
+  settled 2026-12-12, no verdict; the Map is the check (§ Rulings).
 - [x] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
   Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the
@@ -517,6 +524,61 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #2203)
+
+The last open question of task 11 is settled, so task 11 is done. The series workflow will not
+judge whether a pattern is blank: a frame with no peaks may be the experiment's result or a beam
+dump, and only facts outside the pattern say which. The colour map already shows such a frame
+before any fit, and the narrow warning for a member with nothing the fit can use stays. The
+record also corrects a stale claim: a member reading only zero counts no longer fails as a bare
+division by zero, since WP-2334 refuses it before the fit with a named message.
+
+*Done.* Q7 moved from § Open questions to § Rulings with its grounds and alternatives. Task 11
+ticked. The stale `ZeroDivisionError` text corrected in Q7 and noted in the 2026-12-03 entry,
+and the same correction made in `GuiSession._series_agreement`'s docstring (docstring only;
+the module's syntax tree is unchanged apart from it). Recorded by a ghostshift runner from the
+shift's decision funnel of 2026-12-12.
+
+*Next.* The whole-piece review beside the prototype (§ Acceptance), which is the maintainer's
+look. The several-scans design in § Inherited can go before or after.
+
+### 2026-12-11 — a repair: task 10's review page, ruling and merge recorded
+
+Task 10 is done and merged. PR #2064 merged on 2026-12-09. Yue ruled its two
+affordances on the review page the same day, both as built: a group the plan
+never frees has no row, and the "Refined in each pattern" heading has no
+tooltip (§ Rulings). No handover entry recorded either step, so the
+session-start scan flagged the WP. The ruling and the status line were written
+on 2026-12-09 inside a merge of main into WP-2006's branch (`cda8ef5ab`), which
+PR #2066 landed. The review page itself was rebuilt on 2026-12-08, reconstructed
+in the entry below. This repair changed only this file and the index
+(ghostshift runner, close-only batch, PR #2179).
+
+*Open.* Task 11 waits on Q7 alone (§ Open questions): what counts as a pattern
+with no signal. Its lean is unchanged: no verdict on a blank frame, and the Map
+is the check. It is the maintainer's question. One item also waits in
+§ Inherited, from WP-2006 (2026-12-07): a file of several scans is refused as a
+series member, so an in-situ run stored as one file of N scans cannot yet become
+a series. A per-member scan picker, or one file expanding to N members, is this
+WP's to design.
+
+*Next.* The maintainer's answer to Q7, then task 11 closes on it. Then the
+whole-piece review beside the prototype (§ Acceptance). The several-scans
+design can go before or after; nothing else waits on it.
+
+### 2026-12-08 — the review page asks task 10's two questions (reconstructed post hoc)
+
+Reconstructed from the commit's stat and message, and dated by it.
+`44123a3c9` (23:35 UTC) changed `docs/wp/2243-screenshots/README.md` and
+`docs/wp/2243-screenshots/task8a/README.md` alone (109 lines added and 34
+removed between them). Its message says the page had named its pictures as
+backtick globs and drawn none. It now opens with a "What to decide" section
+holding task 10's two questions: whether a group the plan never frees has no
+row or a disabled one, and whether the heading keeps no tooltip. Each light
+picture sits under the item it shows, with the dark theme in a fold. It follows
+`29d58e0ec` of the same evening, which made every screenshots README a page that
+embeds its pictures. No code changed.
 
 ### 2026-12-07 — task 10 built: Refined in each pattern, every group ticked (PR #2064)
 
@@ -764,7 +826,8 @@ from the prototype's envelope drawing.
 
   *Measured.* Q7 (a three-pattern ramp through the GUI's routes, 2026-12-03): a member read
   wholly outside the project's 2θ range fails every rung as "fewer than 10 points remain in
-  the fit range"; a member of zero counts fails as a bare `ZeroDivisionError`; an all-zero
+  the fit range"; a member of zero counts fails as a bare `ZeroDivisionError` (refused
+  before the fit since WP-2334, 2026-12-04; noted 2026-12-12); an all-zero
   esd column is dropped by the reader and fits under Poisson. Q10: reopening a project stages
   no series and serves `NO_SERIES_RESULT`; only `live/<run id>/` telemetry is left.
   Gates (arm64 macOS, worktree venv `[dev]` plus playwright, Python 3.12.10, node 24.22.1,
@@ -793,7 +856,9 @@ from the prototype's envelope drawing.
   *For the record, found and left.* `optimize.statistics.compute_statistics` divides by
   Σw·y² and raises `ZeroDivisionError` on an all-zero pattern; the GUI now names such a member
   before the run, but the API still raises bare. Owner: none found; a one-line guard for the
-  next WP touching statistics. The shot drivers read the coordinate column before Add files'
+  next WP touching statistics. (Fixed by WP-2334 on 2026-12-04: `require_counts` refuses such a
+  pattern before any fit, and `compute_statistics` raises a named `ValueError`. Noted
+  2026-12-12.) The shot drivers read the coordinate column before Add files'
   PUT answer landed, which looked like a lost header fill; a probe showed the fill arrives
   (no defect).
 

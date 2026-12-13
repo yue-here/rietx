@@ -41,7 +41,7 @@ const HELP_KEYS: string[] = JSON.parse(readFileSync(
   "utf-8")).keys;
 
 describe("the table's numbers (WP-1209)", () => {
-  // the certified corundum pattern, as the picker leaves it: two components
+  // the round-robin corundum pattern, as the picker leaves it: two components
   // on their zero bound (2.1e-49 and 5.5e-19 — the bound, not an area), one
   // with the degenerate σ the equilibrated covariance now reports (111°),
   // one whose position esd underflows the fourth place (1e-13)

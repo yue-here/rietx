@@ -104,8 +104,8 @@ N1_MAX_TWO_THETA = 56.0
 #: zero-absorbed ``converged`` from passing (PROTOCOL.md § Episodes)
 C1_DISP_TOL = 0.005
 
-#: W2's specimen: the single-phase corundum pattern (doubles as the SRM 676a
-#: cell anchor, tests/data/README.md)
+#: W2's specimen: the single-phase corundum pattern (set beside SRM 676a's
+#: certified cell, which belongs to another specimen; tests/data/README.md)
 W2_SAMPLE = "corundum"
 
 

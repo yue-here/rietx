@@ -283,7 +283,7 @@ Three things about the screen that change how you use its answer:
    question was not asked. The third clause of testable — the class's own fit
    must leave the window below the detection threshold — is what stops a
    badly-modelled peak tail refuting a true class, and it is measured: on
-   certified corundum, sham positions 1–3 FWHM below an allowed line, carrying no
+   the round-robin corundum, sham positions 1–3 FWHM below an allowed line, carrying no
    reflection at all, clear the same 3σ test on 40–50 % of probes.
 3. **The absence-free class winning is a result, not a failure.** On NAC (I 2₁3)
    it is the *correct* answer: I-centring already extinguishes the very
