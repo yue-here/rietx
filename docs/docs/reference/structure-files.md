@@ -95,8 +95,9 @@ A fit that keeps a negative B reports [`BISO_NEGATIVE`](diagnostics-refinement.m
 
 A site whose coordinates are its special position rounded to the digits the file prints is read on that position, and nothing is reported.
 A coordinate printed to d decimals stands for any value within half its last digit (`rietx.crystallography.cif.CIF_PRINTED_ROUNDING`), so a move no larger than that is the file's rounding and not a number of the file's.
-A site further off, but within 1e-4 of a special position, has its orbit expanded at that position.
-The 1e-4 bounds each operation's displacement R·x + t − x, so on a mirror, which moves the site by twice its offset, the reach is 5e-5.
+A site further off, but within 2e-4 of a special position (`rietx.crystallography.symmetry.SITE_TOL`), has its orbit expanded at that position.
+The 2e-4 bounds each operation's displacement R·x + t − x, so on a mirror, which moves the site by twice its offset, the reach is 1e-4.
+GSAS-II uses the same reach on the same quantity.
 Its multiplicity is the special one, and [`SITE_SNAPPED_TO_SPECIAL_POSITION`](diagnostics-structures.md#site_snapped_to_special_position) names the site, the shift and the multiplicity.
 The stored coordinates are unchanged and the fit is unaffected, with one exception.
 Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.

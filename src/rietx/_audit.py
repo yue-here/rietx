@@ -2988,7 +2988,7 @@ ROWS: tuple[Row, ...] = (
                   "past it is SequentialRefinement.fit:on_error's own row, tier 3")),
     Row("SITE_SNAPPED_TO_SPECIAL_POSITION", "code", tier=2, ambiguity=1,
         evidence=('read both raise sites. symmetry.py:1288-1340 (snap_diagnostics): a site '
-                  'within SITE_TOL (1e-4, fractional, per operation displacement) of a special '
+                  'within SITE_TOL (2e-4, fractional, per operation displacement) of a special '
                   'position is expanded there, so its multiplicity is the special one; the '
                   'stored coordinate is not rewritten. cif.py:1395-1465: a site whose file '
                   'states a smaller multiplicity is moved onto the position within '
@@ -4733,11 +4733,12 @@ ROWS: tuple[Row, ...] = (
                   'nuclear magnetons, r_0 = 2.818 fm the classical electron radius, CODATA), in '
                   'the unit of the Sears table (scattering.py:70-76); tests/test_magnetic.py '
                   'pins the magnetic-to-nuclear scale')),
-    Row("rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL", "constant", value=0.0001,
+    Row("rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL", "constant", tier=2,
+        value=0.0002,
         evidence=("an alias, CHILD_SITE_TOL = SITE_TOL, with no free factor: the child "
                   "positions are the parent's pushed through an exact rational transform. "
-                  "Takes symmetry.SITE_TOL's tier when that row is given one (Mike on PR "
-                  "#1636, 2026-11-23: not tier 3 on its own)")),
+                  "Takes symmetry.SITE_TOL's tier, 2 (Mike on PR #1636, 2026-11-23: not tier 3 "
+                  "on its own; WP-2006 Rulings 4 and 18)")),
     Row("rietx.crystallography.metric.COSINE_SNAP", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: P^T.G.P puts a symmetry-forced cosine within ~2e-16 of 0 or +-1/2 "
                   "(hexagonal gamma 119.99999999999999 unsnapped); 1e-12 on a cosine is 6e-11 deg at 90, "
@@ -5012,17 +5013,26 @@ ROWS: tuple[Row, ...] = (
                  "Claude 2026-11-22, checked blind (WP-2006 § Rulings 16); approved_by "
                  "records the generality judge's check."),
         approved="2026-12-07", approved_by="checked"),
-    Row("rietx.crystallography.symmetry.SITE_TOL", "constant", value=0.0001,
-        evidence=("unaudited, for the maintainer's tier. Besides site_orbit's snap it has two "
+    Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0002,
+        evidence=("practice: GSAS-II 5.8.4 counts an image within 2e-4 per fractional coordinate "
+                  "as the site itself (GenAtom, np.allclose(newX, X, atol=2e-4), "
+                  "GSASIIspc.py:2236-2240), the same quantity as site_orbit's per-operation "
+                  "displacement R x + t - x. Widened from 1e-4 under WP-2006 Rulings 18, "
+                  "settled by Claude 2026-11-22 and checked blind, on the measurement it named: "
+                  "the orbit sweep over gemmi's 564 settings, 6 bases x 8 offsets from 0 to 5 x "
+                  "2e-4 x 3 draws (81 216 sites), gave every multiplicity a divisor of |G| with "
+                  "|orbit| x |stabiliser| = |G| and the shift within the tolerance, 0 failures, "
+                  "0 raises; and no site of 25 CIF blocks (375 sites) and 8 project files (175 "
+                  "sites) on disk changed multiplicity. The four-decimal case it covers: "
+                  "hematite's 6e site on rhombohedral axes, x + y = 1.5002, now special by the "
+                  "snap (tests/test_cif_stated_columns.py). Besides site_orbit's snap it has two "
                   "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
                   "sites holds the exact invariance miss to _BODY_SITE_MISS_FACTOR x SITE_TOL, "
                   "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen). (2) "
                   "params.bodies._SNAP_REACH, the snap's reach per fractional coordinate, "
                   "from which RigidBodyBlock._axis_tilt_bound derives the linear-body axis "
-                  "test's tilt bound in radians (a derived value, whose tier follows this "
-                  "row's once given); that test compared the tilt with "
-                  "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
-                  "body on the P n m a mirror whose atoms all passed the site check")),
+                  "test's tilt bound in radians; at 2e-4 the tilt case builds at 0.99 x the "
+                  "bound and is refused at 1.01 x (tests/test_rigid_body_special.py)")),
     Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant",
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
@@ -7302,7 +7312,7 @@ ROWS: tuple[Row, ...] = (
                   "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
-    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00010000000010000001,
+    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00020000000020000002,
         evidence=("arithmetic: site_orbit's snapped position is the mean of images each within "
                   "SITE_TOL x (1 + _SITE_TOL_SLACK) of the typed site in every fractional "
                   "coordinate (its step-1 test), so the mean is too, and it lies on the site's "
@@ -7313,10 +7323,9 @@ ROWS: tuple[Row, ...] = (
                   "n.u = sum s_i h_i / sum s_i^2 exactly (h_i the point's offset from the "
                   "site's plane or line), so the tilt's sine is at most the reach x "
                   "sum |s_i| / sum s_i^2. It replaces the comparison of that sine with "
-                  "SITE_TOL itself (#1226). Its tier follows SITE_TOL's: the value is SITE_TOL "
-                  "x (1 + _SITE_TOL_SLACK), both still unaudited, and the derivation has no "
-                  "free factor, so it takes whatever tier SITE_TOL is given "
-                  "(docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
+                  "SITE_TOL itself (#1226). The value is SITE_TOL x (1 + _SITE_TOL_SLACK), the "
+                  "derivation has no free factor, and SITE_TOL's own choice is tiered on its "
+                  "row (2) (docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
                   "P n m a mirror with an O typed up to SITE_TOL/2 off it builds at b = 6 and "
                   "20 A, as one along the P 1 2 1 2-fold does, both refused on main; a body "
                   "exempt from the overlap refusal builds at 0.99 x the bound and is refused "
@@ -10368,7 +10377,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.magnetic.scattering.INVARIANCE_MOMENT_TOL",
     "rietx.crystallography.magnetic.scattering.INVARIANCE_POS_TOL",
     "rietx.crystallography.magnetic.scattering.METRIC_TOL",
-    "rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL",
     "rietx.crystallography.representation.distortion._POSITION_TOL",
     "rietx.crystallography.representation.distortion._PROBE_AMPLITUDE",
     "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
@@ -10379,7 +10387,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.modes.POSITION_ATOL",
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
-    "rietx.crystallography.symmetry.SITE_TOL",
     "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
     "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",

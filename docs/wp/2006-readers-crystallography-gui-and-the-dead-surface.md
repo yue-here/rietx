@@ -206,7 +206,7 @@ maintainer, who answered "All as recommended".
 13. `gui.imports.WAVELENGTH_RTOL`: match a header to the rounding of its own printed digits,
     so 0.71 Å reads as Mo and 0.56 Å as Ag. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`).
 14. `ProjectFormat.refuses`: retire it. No member has set it since WP-2013 (Rule 5). It is a
-    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too.
+    deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too. **Built 2026-12-12**: both fields gone, with a release note.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
     `CIF_PRINTED_ROUNDING`'s per-file printed-digit rule and become tier 1 (Rule 5,
     convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`).
@@ -220,7 +220,7 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
 18. `SITE_TOL`: widen to GSAS-II's reach (2e-4 per coordinate) at tier 2 if the 564-setting
     orbit sweep and the rigid-body tilt case pass at it, else keep it at tier 3 with the
-    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case.
+    four-decimal case named. **Settled by Claude 2026-11-22, checked blind:** proposal as written: the measurement decides. Run the orbit sweep and the tilt case; widen to 2e-4 at tier 2 if they pass, else tier 3 naming the case. **Built 2026-12-13**: both passed, so `SITE_TOL` is 2e-4 at tier 2, and `CHILD_SITE_TOL` takes the tier (Ruling 4). The sweep: 564 settings, 81 216 sites, 0 invariant failures, 0 raises. The tilt case builds at 0.99 × its bound and is refused at 1.01 ×. No site of the 550 in CIF and project files on disk changed multiplicity.
 19. `HEAD_BYTES` and `gsas._GSAS_TIME_MAP_SCAN_BYTES`: one 64 kB sniff window, dropping the
     two escalations it makes redundant. The 2026-11-17 probe found no change in which reader
     claims any of the 210 files in `tests/data`. **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the 2026-11-17 probe.

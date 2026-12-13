@@ -151,17 +151,17 @@ def test_a_joint_fit_keeps_the_split_too(truth):
 
 
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
-    (0.5, 4e-5, 10), (0.5, 6e-5, 12), (1.0, 4e-5, 12), (1.0, 6e-5, 12)])
+    (0.5, 8e-5, 10), (0.5, 1.2e-4, 12), (1.0, 8e-5, 12), (1.0, 1.2e-4, 12)])
 def test_a_fresh_compile_decides_from_the_coordinates(truth, occ, delta,
                                                       o_per_cell):
     """``predict()`` outside a fit: the split follows y across the tolerance.
 
-    On a mirror the image moves 2δ, so the effective radius is 5e-5.  At
+    On a mirror the image moves 2δ, so the effective radius is 1e-4.  At
     occupancy 1/2 the general split is the truth's density, and the split
     jumps there: this is the discontinuity a fit no longer crosses.  At
     occupancy 1 the site would put two atoms at one place, so ``Refinement``
     construction merges it onto the mirror (WP-1991, ``SITE_TWINS_MERGED``,
-    within 5e-4) and both offsets read the truth.  Before WP-1991 the 6e-5
+    within 5e-4) and both offsets read the truth.  Before WP-1991 the 1.2e-4
     offset counted 16 O.
     """
     ref = rx.Refinement(rx.Structure(phases=[_toy(0.25 + delta, occ=occ)]),
