@@ -104,6 +104,7 @@ PowderLine's own rule for an engine is to reject loudly what it cannot represent
 | an `LG_eta` outside 0 to 1 | it is the Lorentzian share of one magnitude. GSAS-II does not bound it, and a committed reference fit refined it to 1.5×10<sup>4</sup> |
 | a background peak whose Lorentzian FWHM is wider than one 2θ step | rietx's background peak, `HumpComponent`, is a Gaussian |
 | an atom with `ADP` set to `Uaniso` | anisotropic displacement through a recipe is not read yet |
+| a site key that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only | the key is the atom's label, and a label is one segment of a parameter path. A renamed key would not join with a reference engine's `atom_name` column |
 | a top-level `single_peaks` block with any live entry | free-standing peaks are not part of a refinement here, and `fit_peaks` fits them on their own. The `background.single_peaks` block is a different block, and the reader reads it |
 
 A missing or malformed field also raises, naming its path in the document.

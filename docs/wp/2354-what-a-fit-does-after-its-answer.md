@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — C2 landed (each model evaluated at an answer once); C1b is Mike's to decide, on #1075 (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-11 — C2 landed (each model evaluated at an answer once, PR #2170 merged); C1a next; C1b is Mike's to decide, on #1075 (handover entry)
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
@@ -206,6 +206,32 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-11 — a repair: the test fix that landed after C2's entry
+
+One commit landed on PR #2170's branch after the entry of 2026-12-10, and no
+entry recorded it, so the session-start scan flagged the WP. The commit fixed a
+test, not the package: the new evaluation counter read 0 on Python 3.11, so
+CI's 3.11 leg failed on it. The entry below reconstructs it. This repair
+changed only this file and the index (ghostshift runner, close-only batch,
+PR #2179). The WP stays open: C1a is unbuilt, C1b is Mike's to decide on #1075,
+and C3, C4 and the live view's Pawley degrees of freedom stay as the entry of
+2026-12-10 left them.
+
+*Next.* Unchanged from the entry of 2026-12-10: C1a, then C1b on Mike's answer.
+
+### 2026-12-10 (2nd session) — the evaluation counter reads past a comprehension (reconstructed post hoc)
+
+Reconstructed from the commit's stat and message, and dated by it.
+`62c9e00a6` (08:25 UTC) changed `tests/test_answer_evaluated_once.py` alone
+(+14, -1). Its message gives the cause. The counter named the reader of each
+evaluation by its immediate caller's frame. Python 3.11 runs a list
+comprehension in a frame of its own, which 3.12 inlines (PEP 709). The joint
+runner's `_stage_end_rows` evaluates inside one, so its count read 0 on CI's
+py3.11 leg. The counter now walks past comprehension and generator frames to
+the function that holds them. The package is unchanged, and so is every number
+the entry below quotes. PR #2170 merged at 09:17 UTC. The commit records no
+local run of its own.
 
 ### 2026-12-10 — C2 landed: each model is evaluated at an answer once
 

@@ -1,9 +1,8 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — angle 5 (a Newton partition) recorded as meeting the 10× acceptance, seven of nine interleaved pairs clearing it; angles 1-4, 6 and 7 declined on the numbers, angle 8 held by ruling; left: build the partition's profile terms batched (a third of the bench fit)
+Milestone: unscheduled · Status: ✅ 2026-12-11 — a Newton partition (8-44× on the bench case, acceptance met) and batched profile terms (1.3-2.3× more, answers within 2e-5 esd); the other angles declined on the numbers, angle 8 held by ruling
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
-Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
 
 ## Goal
 
@@ -194,10 +193,6 @@ for. It is not about what one partition costs. WP-1323 closed on 2026-10-03 and
 does not record this finding, so it went to WP-2062's § Inherited on 2026-12-10,
 beside WP-1542's re-partition question.
 
-### Inherited
-
-None open: the three entries were folded into Context on 2026-12-09.
-
 ## Non-goals
 
 - Which structure-free method is the default: WP-2062.
@@ -250,12 +245,14 @@ None open: the three entries were folded into Context on 2026-12-09.
       entry for `lebail_tol` changes with it (`help.py`). *Angle 5 changed
       what `lebail_tol` measures, so its help, the schema text and the skill's
       `LEBAIL_CYCLES_AT_CAP` row were reworded 2026-11-29.*
-- [ ] Build `_partition_terms` batched. Its per-reflection loop through
+- [x] Build `_partition_terms` batched. Its per-reflection loop through
       `_reflection_profile` builds 31 376 profiles per update on the bench case
       at 2θ ≤ 120°: 1.43 s of a 4.52 s profiled fit, the largest partition cost
       left. The route is `_omega_batch` with the spelling the scalar profile
       uses passed in (root CLAUDE.md, the two Ω builders), verified at fixed
-      parameters and re-pinned under R0 (a). *Added 2026-12-10.*
+      parameters and re-pinned under R0 (a). *Added 2026-12-10. Built
+      2026-12-11: verified at fixed parameters against the loop, which stays
+      as the oracle; the bit goldens held, so nothing was re-pinned.*
 
 ## Acceptance
 
@@ -283,6 +280,108 @@ None open: the three entries were folded into Context on 2026-12-09.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-12-11 — the partition's profiles built batched; the WP closes (PR #2184)
+
+A Le Bail partition now builds its reflections' profiles the way the fitted curve
+already did: one batched pass per phase instead of one call per reflection. Nothing
+it computes has changed beyond rounding. Against the per-reflection loop at fixed
+parameters, every reflection with a symmetric profile is identical to the last bit,
+and every reflection with an axial-divergence profile agrees to 4e-17 of its own
+area. Whole fits move by at most 2e-5 esd. On the bench case the partitions take
+1.5-2.6 times less time, and the whole fit 1.3-2.3 times less. With this the last
+task is done and the acceptance was already met, so the WP closes.
+
+*Done.*
+- `_partition_terms` (`model/forward.py`) builds each phase's profiles through
+  `_omega_batch` in the forward model's spelling (`SPELL_FORWARD`), the planes the
+  residual already uses. The per-reflection loop stays as
+  `_partition_profiles_scalar`: the path on a traced backend, which
+  `reflection_support` gates the same way, and the oracle.
+- Each window's profile sum is taken alone, as the loop takes it. A first version
+  summed over the padded row. That regrouped the additions and moved the
+  `toy_lebail` and `toy_pawley` bit goldens (`tests/test_backend_shim.py`) by one
+  ulp (1.1e-13 and 2.3e-13 absolute). Summed alone, both goldens hold bit for bit,
+  so nothing was re-pinned. The per-row sum costs 26 ms over the bench fit's
+  31 376 rows (review's measurement).
+- `test_the_batched_profiles_are_the_per_reflection_loops`
+  (`tests/test_lebail_cycles.py`, four cases): `issue-740` (all symmetric rows)
+  and `fap` (656 of 658 rows axial), kernels on and off. Indices exactly equal,
+  profiles and sums to 1e-13 relative per row, bit-equal on `issue-740` with the
+  kernels off. Seen to fail with the bases' spelling (`SPELL_BASIS`) passed in.
+- Review (`/code-review high --fix`): two fixes, one commit. The batched path kept
+  a row on `mass > 0`, the loop on `not sum <= 0`, so a NaN sum split them. And the
+  test bounded every row's sum by the line's smallest. One nit declined: the
+  kernels-on case does not skip when the kernel wheel is absent, since the wheel
+  is a hard dependency and the other kernel tests use the same switch.
+- Not generalised: the other per-reflection loops through `_reflection_profile`
+  (`structure_intensity_partition`, `_reflection_support_split`,
+  `report/strain.py`, `report/magnetic.py`) run once per fit or per report,
+  never per partition, so they are not a cost on any measured fit.
+- No generality review: the audit table is untouched and no heuristic was added,
+  since the row test is the loop's own. No rulebook, skill or help text changed.
+
+*Measured* (macOS arm64, worktree `[dev]` venv, compiled kernels on unless
+stated; a scratch snapshot of each tree run by `PYTHONPATH`; load average 21-84).
+- Fixed parameters, `_partition_terms` batched against the loop, at each
+  family's start values. Symmetric rows (`issue-740`, `-weak`, corundum, nac,
+  LaMnO3): profiles and sums bit-equal, kernels on and off. Axial rows: profile
+  points to 2e-17 (kernels off) and 7e-17 (on) of the row's sum on `fap`, 4e-17
+  on the bench case; sums to 3e-16 relative. One call on the bench case at
+  2θ ≤ 120° (3 138 rows, 3 134 axial): 0.72-1.18 s looped, 0.13-0.14 s batched
+  with the kernels on, 0.79-1.15 s with them off (the numpy node mix is no
+  faster than the loop).
+- Bench case at 2θ ≤ 120°, three interleaved pairs against main `e5fdc3ab1`:
+
+  | | main | branch |
+  |---|---|---|
+  | wall | 4.18-9.75 s | 3.14-6.76 s |
+  | CPU | 5.31-9.52 s | 4.38-7.66 s |
+  | time in partitions | 3.20-7.58 s | 2.15-4.67 s |
+  | cycles per stage | identical | identical |
+  | reflections on the floor per partition | identical | identical |
+
+  Per-pair ratios: wall 1.33, 2.28, 1.44; partitions 1.49, 2.59, 1.62. Each arm
+  is bit-identical across its three repeats.
+- Answers, branch against main: all 23 parameters with an esd moved, the largest
+  by 1.8e-5 esd (cell c and a), Rwp by 7e-8 of itself (3.733351 % both to six
+  figures). These are within R0 (a) by four orders of magnitude.
+- A profile of one branch fit, loaded machine (9.7 s): the partition 5.6 s, of
+  which the Newton solve 5.3 s and the profile build about 0.3 s. The Newton solve
+  is now the partition's cost.
+- Acceptance files (`test_lebail_cycles.py` with its slow rows,
+  `test_window_domain.py`, `test_compiled_kernels.py`, `test_backend_shim.py`):
+  133 passed, 1 skipped, 9 xfailed.
+- Fast selection, on this branch merged with main `2dcebc7d7` (macOS arm64, worktree `[dev]` venv, through `serial.py`): 17 723 passed,
+  536 skipped, 31 xfailed, none failed. The four added cases are in it (0.92 s
+  together, one local run). Main's own count was not re-measured, so the +4 is by
+  construction, not by subtraction. The full suite was not run: the slow rows that
+  reach a Le Bail partition (`test_lebail_cycles.py`'s) ran above.
+- `tests.reader_output`: exit 0, unchanged against `2dcebc7d7`. Vale as CI runs
+  it: 0 errors.
+
+*Settled by Claude* under Rule 5 *Arithmetic accuracy* and the 2026-11-27
+delegation of speed trades:
+1. Sum each window alone, keeping the goldens bit-identical, over a vectorised
+   sum that would re-pin them by one ulp. The cost is 26 ms a fit. The
+   alternative is the plain row sum and a re-pin.
+2. Keep the loop as the traced-backend path and the oracle, as
+   `reflection_support` and `_phase_component_scalar` do, over deleting it. The
+   alternative drops the oracle and leaves a traced caller on the batched numpy
+   code.
+3. Close the WP. Every task is ticked and the acceptance was recorded met on
+   2026-12-10. The Newton solve's cost is no task of this WP, and the closing
+   record names it. The alternative is to keep the WP open for it.
+
+*Gotchas.*
+- `_omega_batch` with the kernels off is no faster than the loop on axial rows.
+  The speed comes from the compiled node-mix kernel, which a default install runs.
+- Scratch: `~/.cache/ghostshift/rietx/wp-2316/r4/` (`fixed.py`, `measure.py`,
+  `run_ab.sh`, `answers.py`, the logs).
+
+*Next.* None in this WP. If a large-cell Le Bail fit needs to be faster still,
+the Newton solve is the cost: its sparse Hessian products, Cholesky and mat-vec.
+Measure before choosing a form.
 
 ### 2026-12-10 — the acceptance measured over nine pairs; angles 1-4, 6 and 7 declined on the numbers (PR #2150)
 

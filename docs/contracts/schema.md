@@ -885,6 +885,13 @@ by name — the twin of the σ²(d) check.
 **No constant-wavelength number moves**: every new field is read by the
 flight-time forward model and by nothing else.
 
+Also in 0.63 (WP-2155): ``Table1D`` added, and ``Instrument.tables`` and
+``Phase.tables``, each a mapping from a name to a ``Table1D``, defaulting to
+empty.  A peak equation calls a table by that name.  Additive: a document
+written before has no tables and loads as it did, and an empty mapping builds
+the model it always built.  A document that holds a table is refused by a
+release before this one (``extra="forbid"``).
+
 Also in 0.63 (issue #193, the staged Lorentzian window tolerance):
 ``PlanSpec.intermediate_lorentz_window_tol``, defaulting to 1e-2, and
 ``StageSpec.lorentz_window_tol``, defaulting to ``None`` ("take the plan's"):
@@ -939,6 +946,14 @@ list of ``DistortionUntested``), ``reduced_retests`` (a list of
 statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
+
+Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
+default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
+document that omits the key (or the whole geometry) reads at the old
+``"debye_scherrer"`` through the same readers.  Every writer here writes
+the key, so only a hand-written file meets this.  The new field
+``RefinementResult.instrument_at_defaults`` is additive and defaults to
+``None``, "a result stored before the field".
 
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
@@ -1066,3 +1081,11 @@ bound on a size (``lower``) or a strain (``upper``) whose coefficient lies under
 ``BOUND_QUANTILE`` esds of zero.  Additive and defaulted to ``None``, the
 0.25 → 0.26 rule; ``value`` and ``esd`` keep their numbers, and an older build
 refuses a result carrying either key.
+
+Also in 0.63 (WP-2368, the maintainer's ruling of 2026-12-11, decision 5):
+``RefinementResult.y_background_esd``, the esd of the background curve at each
+fitted channel from the data rows alone, on a Pawley result. An element is
+``None`` where a direction the data do not fix reaches the channel. Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
+a result written before the field. An older build refuses a result carrying the
+key.

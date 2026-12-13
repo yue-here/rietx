@@ -74,7 +74,8 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
   issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
   anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
-  reading, for Yue to correct. Source:
+  reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
+  time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
   [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
@@ -178,7 +179,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
   they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,

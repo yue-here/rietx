@@ -2487,6 +2487,28 @@ class RefinementResult(Base):
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
+    #: How firmly the data fix :attr:`y_background`: its esd at each channel,
+    #: in counts, from the data rows of the answer's Jacobian alone, marginal
+    #: over every other free column, the Pawley intensities included (WP-2368;
+    #: the formula is :mod:`rietx.optimize.background_band`'s).  A smoothness
+    #: penalty's rows are left out, since kept they make a fallen P-spline
+    #: read as confident.  Read it against :attr:`y_obs` over the last tenth
+    #: of the range: on 75 simulated crowded patterns whose background fell it
+    #: is at least 11 % of the observed intensity with a Chebyshev background
+    #: and 160 % with a P-spline, against at most 4.9 % and 17 % on seven
+    #: healthy standards.  No threshold separates the two: three real
+    #: overlapped patterns read up to 19 % and 65 %.
+    #:
+    #: **A precision, never a check that the curve is right.**  A background
+    #: the data fix in the wrong place reads small, and so does one too stiff
+    #: to follow the data (the manual's ``pawley-background`` section names
+    #: both).  An element is ``None`` where a direction the data do not fix
+    #: reaches that channel: undetermined, never small.  The whole field is
+    #: ``None`` outside a Pawley fit, on a joint fit (which does not compute
+    #: it), where no free column reaches the background, where no covariance
+    #: was computed, and on a result written before the field.  One writer:
+    #: ``refine._build_result``, from the answer stage's solve.
+    y_background_esd: list[float | None] | None = None
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)
@@ -2547,6 +2569,23 @@ class RefinementResult(Base):
     # estimable.  Carries the equivalent Biso bias, because that — not Rwp — is
     # what the correction buys.
     absorption: AbsorptionCorrection | None = None
+
+    #: The instrument values this fit held at a value equal to a package
+    #: default (WP-2015, the B9 ruling; named by the maintainer's ruling of
+    #: 2026-12-09): dot-path → the value.  Three can appear.
+    #: ``instrument.geometry.kind`` when it is ``"unstated"``;
+    #: ``instrument.polarization`` when held at 0.5 (the unpolarised beam
+    #: every preset but the capillary one seeds) or at 0.99
+    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); and each
+    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``.
+    #: Only the values are checked, not who supplied them: a caller who
+    #: typed the same number is listed too.  A refined value is measured
+    #: and never listed.  An empty dict is "no held value equals a
+    #: default"; ``None`` is "not recorded": a
+    #: result stored before the field, or a joint fit's, since
+    #: ``JointRefinement`` does not write it yet.  Written by
+    #: ``refine._build_result``.
+    instrument_at_defaults: dict[str, float | str] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
