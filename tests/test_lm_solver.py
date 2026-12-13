@@ -1131,9 +1131,8 @@ def test_a_run_that_never_crawls_never_measures_a_curvature(monkeypatch):
 
 
 def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
-    """½∂²S/∂θ² of a residual linear in θ is ‖J‖² exactly, the measurement
-    reads it to the difference's rounding, and a point whose second difference
-    would cross an inequality row is not measured."""
+    """½∂²S/∂θ² of a residual linear in θ is ‖J‖² exactly, and the
+    measurement reads it to the difference's rounding."""
     t = np.linspace(0.0, 1.0, 50)
     col = np.exp(-t)
 
@@ -1145,9 +1144,49 @@ def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
     inf = np.full(1, np.inf)
     c = lm._measured_curvature(residual, x, s, 0, -inf, inf)
     assert c == pytest.approx(float(col @ col), rel=1e-6)
-    # nor one whose second difference would cross an inequality row (θ ≤ 2)
-    row = lm.LinearInequality(T=np.array([[-1.0]]), c=np.array([2.0 + 1e-6]))
-    assert lm._measured_curvature(residual, x, s, 0, -inf, inf, [row]) is None
+
+
+@pytest.mark.parametrize("interior", [False, True])
+def test_a_coordinate_on_a_rows_face_is_measured_one_sided_into_the_feasible_side(
+        interior):
+    """WP-1955 task 10: a row of ``inequalities`` is a bound on a combination,
+    so at its face the measurement turns one-sided as at a box bound, on the
+    side whose two points cross no row.  Before, a central difference that
+    crossed a row returned nothing, and a Stephens coefficient on the strain
+    cone kept its flat diagonal.  The cone's rows are ``interior``, so both
+    kinds are read.  Rows pinning both sides leave the coordinate unmeasured,
+    and a point the central difference measures reads as before."""
+    t = np.linspace(0.0, 1.0, 50)
+    col = np.exp(-t)
+
+    def residual(th):
+        return 3.0 - th[0] * col
+
+    x = np.array([2.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    h = lm._CURVATURE_STEP * 2.0
+
+    def row(sign, at):            # sign·θ ≥ sign·at
+        return lm.LinearInequality(T=np.array([[float(sign)]]),
+                                   c=np.array([-sign * at]), interior=interior)
+
+    for rows in ([row(1, 2.0)],                    # θ ≥ 2, on its face
+                 [row(-1, 2.0)],                   # θ ≤ 2
+                 [row(-1, 2.0 + 1e-6)],            # θ ≤ 2 + 1e-6, within h
+                 [row(1, 2.0 - 0.5 * h)]):         # θ ≥ 2 − h/2, within h
+        c = lm._measured_curvature(residual, x, s, 0, -inf, inf, rows)
+        assert c == pytest.approx(float(col @ col), rel=1e-6), rows
+    # rows on both sides closer than two steps: no stencil fits
+    assert lm._measured_curvature(residual, x, s, 0, -inf, inf,
+                                  [row(1, 2.0), row(-1, 2.0 + 1.5 * h)]) is None
+    # a row and a box bound on opposite sides: the same
+    assert lm._measured_curvature(residual, x, s, 0, x, inf,
+                                  [row(-1, 2.0 + 1.5 * h)]) is None
+    # a row far from the point changes nothing: the central difference, bit
+    # for bit
+    far = lm._measured_curvature(residual, x, s, 0, -inf, inf, [row(1, -5.0)])
+    assert far == lm._measured_curvature(residual, x, s, 0, -inf, inf)
 
 
 def test_a_coordinate_on_its_bound_is_measured_one_sided_into_the_box():
@@ -1251,6 +1290,54 @@ def test_a_crawl_on_a_bounded_vanishing_column_is_measured(monkeypatch, sign, fl
     monkeypatch.setattr(lm, "_measured_curvature", _central_only(lm._measured_curvature))
     residual, jacobian, lo, hi = _vanishing_column_on_a_bound(sign, flip)
     blind = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    assert blind.lambda_final > 1e10
+    assert 2.0 * blind.cost > 2.0 * out.cost + 0.5
+    if not flip:
+        np.testing.assert_array_equal(blind.x, x0)
+
+
+def _central_at_rows(real):
+    """The measurement before WP-1955 task 10: unmeasured wherever the central
+    difference fits the box but crosses a row."""
+    def measured(residual, x, s, i, lo, hi, inequalities=None):
+        h = lm._CURVATURE_STEP * max(abs(float(x[i])), 1.0)
+        if x[i] - h >= lo[i] and x[i] + h <= hi[i]:
+            for d in (h, -h):
+                e = np.zeros_like(x)
+                e[i] = d
+                if any(iq.crossed(x, e) for iq in inequalities or ()):
+                    return None
+        return real(residual, x, s, i, lo, hi, inequalities)
+    return measured
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("flip", [0, 1])
+def test_a_crawl_on_a_rows_face_is_measured(monkeypatch, sign, flip):
+    """WP-1955 task 10: the bounded vanishing column of the test above, with
+    φ ≥ 0 (or φ ≤ 0) held by an interior row, as the Stephens cone holds a
+    coefficient, instead of by the box.  The box is open, so the central
+    difference fits it, and then crossed the row and returned nothing: the
+    run stopped ``exhausted_fp64`` with λ at 1e12, at its start cost (χ²
+    9.571) or after one accepted step (χ² 1.663), as at a box bound before
+    #1991.  Measured one-sided, each run reaches the minimum χ² 0.744854.
+
+    With ``flip`` 1 the first step, a Gauss-Newton step of about 4e8 solved
+    over the row, lands φ some 4e-7 past the face, a rounding of its length;
+    the bar on φ is that rounding's, and is not this test's subject."""
+    residual, jacobian, _, _ = _vanishing_column_on_a_bound(sign, flip)
+    inf = np.full(3, np.inf)
+    row = lm.LinearInequality(T=np.array([[0.0, 0.0, float(sign)]]),
+                              c=np.zeros(1), label="φ", interior=True)
+    x0 = np.array([1.0, 0.2, 0.0])
+    out = lm.minimize(residual, jacobian, x0, lo=-inf, hi=inf, inequalities=[row])
+    assert 2.0 * out.cost == pytest.approx(0.7448542326231441, rel=1e-8)
+    assert out.lambda_final < 1.0 and abs(out.x[2]) < 1e-8
+
+    monkeypatch.setattr(lm, "_measured_curvature",
+                        _central_at_rows(lm._measured_curvature))
+    residual, jacobian, _, _ = _vanishing_column_on_a_bound(sign, flip)
+    blind = lm.minimize(residual, jacobian, x0, lo=-inf, hi=inf, inequalities=[row])
     assert blind.lambda_final > 1e10
     assert 2.0 * blind.cost > 2.0 * out.cost + 0.5
     if not flip:
