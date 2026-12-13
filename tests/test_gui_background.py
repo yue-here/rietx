@@ -84,6 +84,26 @@ def test_the_band_is_the_curve_s_esd_through_the_whole_covariance(fap):
     np.testing.assert_array_equal(answer.arrays["y_obs"], model.y_obs)
 
 
+def test_a_pawley_band_counts_the_intensity_block():
+    """The tooltip's "N background and M other parameters free" counts the
+    Pawley intensities the band was marginalised over, as its χ²_red does
+    (WP-2354): read off the table alone, M left the whole block out."""
+    import rietx as rx
+    from tests.test_pawley import _overlapped_lab6, _synth_overlapped
+
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)
+    ref = rx.Refinement(s, ins, history=False)
+    result = ref.fit(pattern, mode="pawley")
+    model, table = ref._model, ref._probe_table("pawley")
+    table.set_vary(["instrument.background.*"], True)
+    _esd, facts = background.band_esd(model, table)
+    assert model.pawley.n > 0
+    assert facts["n_free"] == len(table.free_paths) + model.pawley.n
+    assert facts["n_background_free"] + facts["n_other_free"] == facts["n_free"]
+    assert facts["chi2_red"] == pytest.approx(result.statistics.chi2, rel=1e-9)
+
+
 def test_the_header_quotes_the_terms_and_the_statistics(fap):
     header = background.answer(fap).header
     assert header["kind"] == "chebyshev"
@@ -253,9 +273,13 @@ def test_a_pending_glob_hold_is_held_as_the_hold_verb_resolves_it(tmp_path_facto
     np.testing.assert_array_equal(swept.arrays["band_esd"],
                                   session.background().arrays["band_esd"])
     assert swept.header["pending_holds"] == ["phases.0.atoms.*.adp.*"]
-    # the verb's sweep, which since WP-2303 warns that the pattern names nothing
+    # the verb's sweep, which since WP-2303 warns that the pattern names
+    # nothing, and Apply's answer carries that sentence to the console
     with pytest.warns(UserWarning, match=r"'phases\.0\.atoms\.\*\.adp\.\*'"):
         assert project.refinement.hold("phases.0.atoms.*.adp.*") == []
+    answer = session.params_patch({"hold": {"phases.0.atoms.*.adp.*": True}})
+    assert answer["changed"]["hold"] == {"phases.0.atoms.*.adp.*": []}
+    assert answer["warnings"][0].startswith("hold held nothing for 'phases.0.atoms.*.adp.*'")
 
 
 def test_releasing_a_pending_hold_reuses_the_unheld_answer(tmp_path_factory, tmp_path, monkeypatch):
