@@ -352,7 +352,9 @@ suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 ## A moment angle at a direction the symmetry fixes
 
 A moment refines as a modulus and one or two angles. At a direction the site
-symmetry fixes, the pattern is even in each angle, so the angle's Jacobian
+symmetry fixes, or one the powder average cannot tell from its mirror image (a
+moment at 90° to a uniaxial structure's axis {cite}`shirane1959`), the pattern is even
+in each angle, so the angle's Jacobian
 column vanishes there while its curvature does not. The covariance of
 {eq}`est-cov` scales every column to unit norm before the pseudo-inverse. Beside
 such a direction the scaled column points wherever the solver happened to stop,
