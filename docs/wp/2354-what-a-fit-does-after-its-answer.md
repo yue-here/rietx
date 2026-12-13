@@ -179,14 +179,17 @@ The (C) items, each with what a user would lose if it went off by default.
       fitted ones could imitate. Off by default, that evidence would come only
       from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
       otherwise; it is the cheapest (C) item.
-- [ ] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
+- [x] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
       by C2's code review, older than it). `viz.snapshot` counts free
       parameters as `len(table.free_paths)`. The stage's record and its node
       add the Pawley intensity block (`refine._pawley_n`). So on a Pawley fit
       `rietx watch` shows a GoF and χ² that disagree with `StageResult` and the
       history node. Rwp agrees. The fix passes the count in without `viz`
       importing `refine`. It changes what the live view shows, so it is a
-      change of its own.
+      change of its own. *Landed 2026-12-13* as one count,
+      `optimize.statistics.count_free_parameters`, which every single-pattern
+      reader of P now takes, with the GUI's preview and the Durbin-Watson hold
+      test (handover entry).
 - [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
       change no output.
 

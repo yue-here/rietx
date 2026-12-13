@@ -298,19 +298,87 @@ def test_weighted_reports_whether_sigma_was_measured(synthetic_pattern):
 
 def test_statistics_are_the_stages_own(last_stage):
     """Computed once here, so ``status.json`` cannot disagree with the plot."""
-    from rietx.optimize.statistics import compute_statistics
+    from rietx.optimize.statistics import compute_statistics, count_free_parameters
 
     model, table, outcome, name = last_stage
     payload = snap.build_snapshot(model, table, outcome, name)
     values = table.decode(outcome.theta)
     stats = compute_statistics(
         model.y_obs, model.evaluate(values), model.sigma,
-        n_free=len(table.free_paths), y_background=model.background(values))
+        n_free=count_free_parameters(model, table),
+        y_background=model.background(values))
 
     assert payload["statistics"]["rwp"] == pytest.approx(stats.rwp)
     assert payload["statistics"]["gof"] == pytest.approx(stats.gof)
     assert payload["statistics"]["n_free"] == stats.n_free_parameters
     assert payload["schema"] == snap.SCHEMA_VERSION
+
+
+class _Built(EventStream):
+    """A sink that builds each stage's payload inside the call, as the real
+    sinks do, and keeps it beside the stage's name and model."""
+
+    def __init__(self):
+        super().__init__()
+        self.payloads = []
+
+    def write_snapshot(self, model, table, outcome, stage_name):
+        self.payloads.append((stage_name, model, len(table.free_paths),
+                              snap.build_snapshot(model, table, outcome,
+                                                  stage_name)))
+
+
+def test_a_pawley_snapshot_counts_the_intensity_block():
+    """The live view's GoF, χ² and P are the stage node's on a Pawley fit too
+    (WP-2354). The intensity block is no table path, so a P read off
+    ``table.free_paths`` alone put the view's χ² under the node's: 1.97
+    against 2.04 on the fluorapatite tutorial's last stage."""
+    from tests.test_pawley import _overlapped_lab6, _save, _synth_overlapped
+
+    pattern, _, _ = _synth_overlapped()
+    s, ins = _overlapped_lab6(a=4.160, w=1e-2)  # perturbed start
+    ref = rx.Refinement(s, ins)
+    sink = _Built()
+    result = ref.fit(pattern, mode="pawley", events=sink)
+    _save(result, "snapshot_pawley")
+    nodes = {n.action.name: n for n in ref.history.nodes.values()
+             if n.action.kind == "stage"}
+    assert sink.payloads and len(sink.payloads) == len(nodes)
+    assert any(model.pawley.n > 0 for _, model, _, _ in sink.payloads)
+    for name, model, n_table, payload in sink.payloads:
+        got, want = payload["statistics"], nodes[name].metrics.statistics
+        assert got["n_free"] == want.n_free_parameters == n_table + model.pawley.n
+        assert got["gof"] == pytest.approx(want.gof, rel=1e-12)
+        assert got["chi2"] == pytest.approx(want.chi2, rel=1e-12)
+        assert got["rwp"] == pytest.approx(want.rwp, rel=1e-12)
+
+
+def test_every_statistic_takes_p_from_the_one_count():
+    """The class behind the Pawley snapshot: a call taking P whose argument
+    reads ``free_paths`` counts the table alone, and drops the Pawley block.
+    ``count_free_parameters`` is the single-pattern count; the joint fit's
+    pooled count adds its blocks by ``_joint_aux_counts``, the joint vector's
+    own layout."""
+    import ast
+
+    takers = {"compute_statistics", "residual_is_noise", "durbin_watson_q"}
+    root = Path(rx.__file__).parent
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            func = call.func
+            name = getattr(func, "id", None) or getattr(func, "attr", None)
+            if name not in takers:
+                continue
+            args = [*call.args, *(k.value for k in call.keywords)]
+            names = {getattr(n, "attr", None) or getattr(n, "id", None)
+                     for a in args for n in ast.walk(a)}
+            if "free_paths" in names and "_joint_aux_counts" not in names:
+                found.append(f"{path.relative_to(root)}:{call.lineno}")
+    assert not found, f"P counted from the table alone at {found}"
 
 
 def test_a_non_finite_point_is_null_and_the_file_still_parses(tmp_path,
