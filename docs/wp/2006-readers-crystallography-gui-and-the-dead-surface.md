@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-13 — Rulings 14 and 18 built (PR #NNNN); a half-occupied site's reading waits on Yue; Rulings 7-13, 15 and 19-22 and five constants for Yue remain
+Milestone: generality · Status: 🔄 2026-12-13 — Rulings 14 and 18 built (PR #2205); a half-occupied site's reading waits on Yue; Rulings 7-13, 15 and 19-22 and five constants for Yue remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -255,7 +255,7 @@ reading defaults.
 
 ## Handover log
 
-- **2026-12-13** — the crystallography and project half, by three ghostshift runners in turn. PR #NNNN.
+- **2026-12-13** — the crystallography and project half, by three ghostshift runners in turn. PR #2205.
   A site now counts as sitting on a special position when every symmetry operation moves it
   by at most 2e-4 in fractional coordinates, where the limit was 1e-4. That is GSAS-II's
   limit on the same quantity. Hematite's oxygen on rhombohedral axes, printed to four
