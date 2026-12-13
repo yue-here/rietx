@@ -1441,7 +1441,8 @@ def _hold_width_twins(table: ParameterTable, unseen: set[int]
 #:
 #: A derivative-scale step (1e-6) does not answer the question this probe is
 #: asking.  The intensity as a function of a moment's azimuth is *stationary*
-#: at every direction the symmetry fixes, so its first derivative vanishes
+#: at every direction the symmetry fixes (and at one the powder average cannot
+#: tell from its mirror image), so its first derivative vanishes
 #: there even when the angle is perfectly well determined — measured on
 #: Cr₂WO₆ at 4 K, where a 1e-6 step reads 5e-7 of the modulus's response with
 #: the moment along **a** and 1e0 with it at 45° to a.  A first-derivative
@@ -1522,8 +1523,8 @@ def _flat_rotation_axis(model: CompiledModel, values: dict[str, float],
     **u** is linear in **u**: three columns (rotations about the frame's own
     axes) span it.  A flat *axis* is a null vector of that 3-column block —
     but at a single direction the block always has one, **u** = **m** itself
-    (a rotation that does nothing), and at a direction the symmetry fixes it
-    has more, because every first derivative vanishes at a stationary point
+    (a rotation that does nothing), and at a direction the symmetry fixes, or
+    an even one of the powder average, it has more, because every first derivative vanishes at a stationary point
     (the reason :data:`MOMENT_PROBE_ANGLE_RAD` is finite).  So the block is
     stacked over the current direction *and* two generic ones
     (:data:`_FLAT_AXIS_TEST_DIRECTIONS`): a rotation trivial at one is not at
@@ -1672,7 +1673,8 @@ def _flat_moment_scan(model: CompiledModel, table: ParameterTable,
         # moment by |μ|·δφ, so the modulus is probed by exactly that much
         scale = response(modulus, MOMENT_PROBE_ANGLE_RAD * max(mu, 1e-6))
         # **Both signs** (WP-1929).  The pattern is even about every direction
-        # the symmetry fixes, so from a start 0.05 rad off one a +0.1 rad turn
+        # the symmetry fixes (and every one the powder average cannot tell
+        # from its mirror image), so from a start 0.05 rad off one a +0.1 rad turn
         # lands on the start's mirror image and moves nothing.  That held a
         # determined angle, and the fit ended at χ² 20614.  A direction is flat
         # only when neither turn moves the pattern.
