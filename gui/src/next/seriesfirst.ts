@@ -59,5 +59,5 @@ export function startedFromAt(rung: Rung | string | null, fromFirst: boolean): s
 /** The progress line while the fit runs: the run frame's stage count, the
  *  Console's (a fit's evaluation count is not known until it ends). */
 export function fittingLine(label: string, stage: number | null, nStages: number | null): string {
-  return stage && nStages ? `Fitting ${label} · stage ${stage} of ${nStages}` : `Fitting ${label}`;
+  return stage && nStages ? `Fitting ${label}, stage ${stage} of ${nStages}` : `Fitting ${label}`;
 }

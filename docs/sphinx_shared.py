@@ -68,6 +68,7 @@ from rietx.model.geometry import (
     ANGLE_LINEARISATION_LIMIT_DEG,
     VARIANCE_CANCELLATION_FLOOR,
 )
+from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
@@ -227,6 +228,10 @@ MYST_SUBSTITUTIONS = {
     "CYLINDER_MU_R_MAX": CYLINDER_MU_R_MAX,
     "EFFECTIVE_OBS_ALPHA": EFFECTIVE_OBS_ALPHA,
     "HILL_FLACK_Z": HILL_FLACK_Z,
+    # the one-sided quantile under which a width reads as a bound (WP-2232),
+    # and its square, the boundary mixture's 95 % point
+    "BOUND_QUANTILE": f"{BOUND_QUANTILE:.3f}",
+    "BOUND_QUANTILE_SQ": f"{BOUND_QUANTILE ** 2:.2f}",
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",

@@ -422,3 +422,32 @@ describe("the Refine choice's label", () => {
     expect(/one cycle/i.test(uncommented("// One cycle\n/* One cycle */\n<!-- One cycle -->"))).toBe(false);
   });
 });
+
+/**
+ * No centre dot separates two facts (the maintainer, 2026-12-09, `gui/STYLE.md`
+ * § Numbers and words on screen): a row of values joined by dots has to be
+ * parsed. A dot with no space on either side is a symbol and passes: a
+ * product (`k·σ`), a hydrate's formula, an unknown hold's mark.
+ */
+describe("centre dots", () => {
+  const DOT = /\s·|·\s|[}>]·|·[{<]/;
+  const uncommented = (text: string) =>
+    text
+      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+      .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "))
+      .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+
+  it("separate no two facts on screen", () => {
+    const found: string[] = [];
+    for (const rel of allSources().filter((r) => !/\.test\.ts$|(^|\/)test-/.test(r)))
+      uncommented(read(rel)).split("\n").forEach((line, i) => {
+        if (DOT.test(line)) found.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    expect(found).toEqual([]);
+  });
+
+  it("would see one, and passes a symbol", () => {
+    for (const bad of ["`${a} · ${b}`", "{/if}· pass", "· {x}"]) expect(DOT.test(bad)).toBe(true);
+    for (const good of ["k·σ window", "CuSO4·5H2O", '"·"']) expect(DOT.test(good)).toBe(false);
+  });
+});

@@ -38,7 +38,6 @@ RigidBody.riding
 RigidBody.rotation_vary
 RigidBody.template
 RigidBody.torsions
-RigidBody.zmatrix_origin
 TetherRestraint
 TetherRestraint.atom_i
 TetherRestraint.atom_j
