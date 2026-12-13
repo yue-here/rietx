@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from ..theme import TOKENS
-from . import cut, glyphs, raster, rings, vector, views
+from . import cut, glyphs, raster, rings, scene3d, vector, views
 from . import report as rp
 from . import scene as sc
 from .report import FigureReport
@@ -49,6 +49,8 @@ LETTER_EM_CSS = 11.5
 OUTLINE_CSS = 1.0
 #: The default long side: an agent looking at its own picture.
 DEFAULT_SIZE = 1000
+#: The default antialiasing: samples along each side of a pixel.
+DEFAULT_SUPERSAMPLE = 2
 MAX_SUPERSAMPLE = 4
 #: The palette a figure shown in a notebook is quantised to: the fit figure's
 #: ``viz.plots._NOTEBOOK_COLOURS``, restated rather than imported because this
@@ -60,8 +62,12 @@ NOTEBOOK_COLOURS = 256
 #: held equal by the same test.
 NOTEBOOK_DARK_GROUND = "#1d1813"
 MODES = ("ball", "ellipsoid")
-#: What ``path=`` writes, by its suffix (WP-1536 D1); the raster runs either way.
-WRITERS = (".png", ".svg")
+#: What ``path=`` writes, by suffix: the picture (``.png``, or ``.svg`` as vector
+#: shapes, WP-1536 D1; the raster runs either way) or the scene for a ray tracer
+#: (``.pov``, ``.glb``: :mod:`.scene3d`, WP-1537).
+WRITERS = (".png", ".svg", ".pov", ".glb")
+#: The two of them that write the scene, which carries no pixel.
+SCENES = (".pov", ".glb")
 #: The places tried for a site label, in order, as (right, up) signs: up and
 #: to the right first, which is where every label went before #666.
 LABEL_ANCHORS = ((1, 1), (1, 0), (0, 1), (-1, 1), (-1, 0), (1, -1), (0, -1), (-1, -1))
@@ -85,7 +91,7 @@ class StructureFigure:
     :meth:`to_px` applies.
     ``atoms`` has one entry per atom drawn, ``letters`` one per a, b, c: where
     each landed, in pixels from the top-left corner, so a caller can annotate
-    without re-projecting.  ``path`` is the PNG written, if any.
+    without re-projecting.  ``path`` is the file written (PNG, SVG, POV-Ray scene or glTF binary), if any.
     ``palette`` is each site label drawn and the colour it is drawn in, as
     ``#rrggbb`` before any dimming of the images outside the cell, for a legend
     drawn beside the figure.  A site recoloured in part
@@ -720,7 +726,7 @@ def _png_bytes(image: np.ndarray, dpi: float | None) -> bytes:
 
 def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="opening",
                      up=None, turn: str | None = None, size=DEFAULT_SIZE,
-                     supersample: int = 2, probability: float | None = None,
+                     supersample: int = DEFAULT_SUPERSAMPLE, probability: float | None = None,
                      bond_tolerance: float | None = None, max_atoms: int | None = None,
                      exaggeration: float = 1.0, stick: float = 1.0,
                      hidden=(), boundary: bool = True, cell: bool = True, polyhedra=None,
@@ -801,13 +807,20 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     other as its convex hull (``rings.face_fill``).  ``atom_labels=True`` writes each site
     label beside its atom, in the first of eight places around it clear of
     atoms, bonds and the labels before it.  The report counts what each label
-    still meets.  ``path`` writes the picture, its suffix picking the format:
-    ``.png`` the array, with ``dpi`` only in its ``pHYs`` chunk, and ``.svg``
-    the same picture as vector shapes (:mod:`.vector`, WP-1536), one element
-    per atom, stick piece, face and letter, each classed by its site, in user
-    units that are the PNG's pixels and with ``dpi`` setting its physical
-    size.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
-    either way.
+    still meets.  ``path`` writes the file its suffix names: ``.png`` the
+    picture, with ``dpi`` only in its ``pHYs`` chunk; ``.svg`` the same picture
+    as vector shapes (:mod:`.vector`, WP-1536), one element per atom, stick
+    piece, face and letter, each classed by its site, in user units that are
+    the PNG's pixels and with ``dpi`` setting its physical size; ``.pov`` a
+    POV-Ray 3.7 scene and ``.glb`` a glTF 2.0 binary, each with the figure's
+    camera and light, for a ray tracer to draw with shadows
+    (:mod:`.scene3d`).  Render the ``.pov`` at the figure's size,
+    ``povray +W<width> +H<height>``; a ``.glb`` opens in Blender with its
+    camera.  ``outline``, ``depth_cue``, ``supersample`` and ``dpi`` set how
+    the picture is drawn and are refused with a scene, as is a scene with
+    nothing in it (every species hidden and ``cell=False``), which glTF cannot
+    hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
+    whatever the suffix.
     """
     from ...gui import structure3d as s3
 
@@ -819,11 +832,24 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     s = int(supersample)
     if not 1 <= s <= MAX_SUPERSAMPLE:
         raise ValueError(f"supersample {supersample!r}: 1 to {MAX_SUPERSAMPLE}")
-    if path is not None and Path(path).suffix.lower() not in WRITERS:
+    suffix = None if path is None else Path(path).suffix.lower()
+    if suffix is not None and suffix not in WRITERS:
         raise ValueError(f"path {str(path)!r}: render_structure writes "
-                         f"{' or '.join(WRITERS)}, picked by the suffix; JPEG's block "
-                         "artifacts smear the thin rings and lines a structure figure "
-                         "is read by")
+                         f"{', '.join(WRITERS)}, picked by the suffix; not JPEG, whose "
+                         "block artifacts smear the thin rings and lines a structure "
+                         "figure is read by")
+    if suffix in SCENES:
+        drawn_only = [name for name, asked in (
+            ("outline=", bool(outline)), ("depth_cue=", bool(depth_cue)),
+            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None)) if asked]
+        if drawn_only:
+            one = len(drawn_only) == 1
+            them = "it" if one else "them"
+            raise ValueError(f"{', '.join(drawn_only)} {'sets' if one else 'set'} how the "
+                             f"picture is drawn, and a {suffix} scene does not carry {them}: "
+                             f"leave {them} at the default, and let the ray tracer draw "
+                             "edges and depth (POV-Ray's fog, Blender's mist), antialias "
+                             "and set the resolution")
     if (isinstance(pad, bool) or not isinstance(pad, (int, float, np.integer, np.floating))
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "
@@ -949,6 +975,14 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      atom_labels=atom_labels)
     strokes, letters = text_strokes(labels, frame, accent=tokens["--accent"],
                                     ink=tokens["--fg"])
+    if suffix in SCENES and scene3d.empty(scene, strokes):
+        why = ([f"hidden= leaves out {', '.join(map(str, hidden_asked))}"] if hidden else []
+               ) + (["cell=False leaves out the frame"] if not cell else [])
+        invalid = "is not valid glTF" if suffix == ".glb" else "is an empty union"
+        raise ValueError(f"path {str(path)!r}: the scene has nothing in it, no atom, stick, "
+                         f"line, face or letter ({'; '.join(why) or 'the geometry draws none'}), "
+                         f"and a {suffix} of nothing {invalid}: show a species, or the cell "
+                         "with cell=True")
     ol = None
     if outline:
         step = sc.stick_radius(geometry, mode, exaggeration, float(stick))
@@ -973,7 +1007,11 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     written = None
     if path is not None:
         target = Path(path)
-        if target.suffix.lower() == ".svg":
+        if suffix == ".pov":
+            target.write_text(scene3d.pov(scene, R, frame, strokes, bg), encoding="utf-8")
+        elif suffix == ".glb":
+            target.write_bytes(scene3d.glb(scene, R, frame, strokes))
+        elif suffix == ".svg":
             items = vector.display_list(
                 scene, geometry, R, frame, labels=labels, em=LETTER_EM_CSS * frame.px_scale,
                 accent=sc.rgb(tokens["--accent"]), ink=sc.rgb(tokens["--fg"]), fog=fog)

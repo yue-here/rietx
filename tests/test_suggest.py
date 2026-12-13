@@ -60,6 +60,50 @@ def test_joint_gain_equals_lstsq_ssr_drop(seed):
     assert gains["grp"] == pytest.approx(expected, rel=1e-9, abs=1e-12)
 
 
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("noise", [0.5, 3.0])
+def test_shift_is_the_gauss_newton_step_over_its_esd(seed, noise):
+    """``one_parameter_shifts`` (WP-2336) is the held column's component of
+    the explicit Gauss-Newton step on ``[F | j]``, δ = −lstsq(J, r), over
+    √(min(χ²_red, 1)·[(JᵀJ)⁻¹]_jj), χ²_red counting the column free.
+    ``noise`` puts χ²_red under 1 and over it, so the cap is crossed both
+    ways; a rescaled column reads the same number, since units cancel."""
+    from rietx.optimize.statistics import one_parameter_shifts
+
+    rng = np.random.default_rng(300 + seed)
+    m, n_free, n_cand = 150, 5, 4
+    jac = rng.standard_normal((m, n_free + n_cand))
+    r = noise * rng.standard_normal(m)
+    block = list(range(n_free))
+    targets = [(n_free + i, f"cand.{i}") for i in range(n_cand)]
+    shifts = one_parameter_shifts(jac, r, block, targets)
+    for k, path in targets:
+        design = np.column_stack([jac[:, block], jac[:, k]])
+        step, *_ = np.linalg.lstsq(design, -r, rcond=None)
+        chi2 = min(float(r @ r) / (m - n_free - 1), 1.0)
+        esd = np.sqrt(chi2 * np.linalg.inv(design.T @ design)[-1, -1])
+        assert shifts[path] == pytest.approx(step[-1] / esd, rel=1e-9)
+    scaled = jac.copy()
+    scaled[:, n_free] *= -3.7e-6
+    again = one_parameter_shifts(scaled, r, block, targets[:1])["cand.0"]
+    # a column of the opposite sign is a parameter of the opposite sign
+    assert again == pytest.approx(-shifts["cand.0"], rel=1e-9)
+
+
+def test_shift_is_none_where_no_esd_exists():
+    """A zero column and one the free block absorbs have no esd, so their
+    shift/esd is ``None`` rather than a number made of rounding."""
+    from rietx.optimize.statistics import one_parameter_shifts
+
+    rng = np.random.default_rng(11)
+    jac = rng.standard_normal((60, 5))
+    jac[:, 3] = 0.0
+    jac[:, 4] = 2.0 * jac[:, 0] - jac[:, 1]
+    r = rng.standard_normal(60)
+    shifts = one_parameter_shifts(jac, r, [0, 1, 2], [(3, "dead"), (4, "absorbed")])
+    assert shifts == {"dead": None, "absorbed": None}
+
+
 def test_gain_scale_invariant():
     """Rescaling a candidate column (any dp/du) leaves its gain unchanged."""
     rng = np.random.default_rng(7)
@@ -390,6 +434,32 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
 
 
+def test_a_pattern_matching_nothing_warns_naming_it(truth):
+    """Rule 4 (WP-2303): a misspelt ``include`` scored nothing and a misspelt
+    ``exclude`` let its candidates through, each without a word.  A literal
+    is judged too, since ``suggest`` never raised on an unknown one."""
+    import warnings
+
+    r, data = _refinement(truth)
+    with pytest.warns(UserWarning) as caught:
+        r.suggest(data, include=["instrument.zero_shif", "instrument.*"],
+                  exclude=["instrument.geometry.axal_*"])
+    pointer = "which matches no parameter of this model. " \
+              "Refinement.parameters() lists every path."
+    assert [str(w.message) for w in caught] == [
+        "suggest(include=) scored nothing for 'instrument.zero_shif', which "
+        "matches no parameter of this model. Did you mean "
+        "'instrument.zero_shift'?",
+        f"suggest(exclude=) excluded nothing for 'instrument.geometry.axal_*', "
+        f"{pointer}"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")      # a pattern that matched says nothing
+        # a bare string is one pattern; split, its "*" excluded everything
+        res = r.suggest(data, include="instrument.*", exclude="instrument.zero_*")
+    assert res.n_evaluated > 0
+    assert not any(p.startswith("instrument.zero_") for p in _member_paths(res))
+
+
 def test_a_cold_pawley_probe_partitions_before_it_scores(truth):
     """WP-2062: a Pawley *fit* starts its intensities flat and solves them,
     but ``suggest`` solves nothing.  Before any Pawley fit its probe has no
@@ -589,7 +659,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
         stages=[Stage(name="background", turn_on=["instrument.background.*"])]))
     assert all(getattr(r.structure.phases[0], n).value == 0.0 for n in widths)
     assert not any(r.structure.phases[0].microstrain.values())
-    assert "next: free" in r.summary()
+    assert "free one only if it means something physically" in r.summary()
 
     # a seeded column reaches the result, not only the return: the probe on
     # the fitted channels (the ones summary() asks about) reports the block's

@@ -19,8 +19,8 @@ paragraph after it), and only the covariance depends on the aₙ.  They solve
 which zeroes each atom's Ω-collapsed off-diagonal sum in A′ = A + Σ_p t_p t_pᵀ
 (eq 20), so the restrained normal matrix is as nearly diagonal as it can be
 along the floating directions.  Here A is the **data** rows' normal matrix,
-so bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P, measured by central
-difference at the stage's start (:func:`site_curvatures`).
+so bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P, built from the
+analytic coordinate columns at the stage's start (:func:`site_curvatures`).
 
 Three rules carry the rest of the package's invariants:
 
@@ -46,8 +46,9 @@ import numpy as np
 
 from ..backend import get_backend
 
-#: the central-difference step, in fractional coordinates, of the curvature bₘ.
-#: The data rows are smooth in a coordinate, so the O(h²) truncation is ~1e-10
+#: the central-difference step, in fractional coordinates, of the curvature bₘ
+#: where it is not analytic (a magnetic phase, :func:`site_curvatures_fd`).
+#: The data rows are smooth in a coordinate, so the O(h²) truncation is ~1e-8
 #: of the curvature at 1e-5, far inside the 1e-3 the Appendix solves eq 21 to
 ORIGIN_FD_STEP = 1e-5
 
@@ -297,16 +298,50 @@ def origin_partials(compiled: CompiledOrigin, table) -> np.ndarray:
 
 
 def site_curvatures(model, values: dict, phase: int,
-                    members: list[tuple[int, ...]], directions: np.ndarray,
-                    *, step: float = ORIGIN_FD_STEP) -> np.ndarray:
+                    members: list[tuple[int, ...]], directions: np.ndarray
+                    ) -> np.ndarray:
     """bₘ = Σ_p ‖√w ⊙ ∂y/∂(site m moved alone by Δ_p)‖² / P (eq 21's right side).
 
-    The data rows alone, by central difference: each site's atoms (one, or a
-    rigid body's) are moved by ±h·Δ_p in fractional coordinates and the
-    weighted pattern differenced, 2·N·P forward evaluations.  Σ_{ij}
-    A_{im,jm}Ω_{ij} is Σ_p Δ_pᵀA_{mm}Δ_p by eq 3, and a shift along Δ_p is
-    allowed at every site (the axis is fixed by every stabiliser), so this is
-    the paper's sum over the refined variables (its [111] example included).
+    The data rows alone.  Σ_{ij} A_{im,jm}Ω_{ij} is Σ_p Δ_pᵀA_{mm}Δ_p by
+    eq 3, and a shift along Δ_p is allowed at every site (the axis is fixed
+    by every stabiliser), so this is the paper's sum over the refined
+    variables (its [111] example included).
+
+    Analytic where the Jacobian's own coordinate columns are (WP-2029): a
+    site's atoms (one, or a rigid body's) moving together by Δ_p change only
+    |F_N|², by Σ_j ∂|F_N|²/∂x_j·Δ_p, and that goes onto the pattern through
+    the site columns' chain (``optimize.least_squares._site_columns``).  The
+    cost is one structure-factor expansion and one Ω build, where the central
+    difference (:func:`site_curvatures_fd`) took 2·N·P forward evaluations.
+    A phase whose coordinate columns are not analytic (a moment rides on the
+    site, ``CompiledModel.structural_grad_supported``) keeps the difference,
+    as its Jacobian keeps the peak-chain column.
+    """
+    cp = model.phases[phase]
+    if cp.mode != "rietveld" or not model.structural_grad_supported(phase):
+        return site_curvatures_fd(model, values, phase, members, directions)
+    from ..optimize.least_squares import _site_columns
+
+    atoms = sorted({j for site in members for j in site})
+    g_xyz = model.structural_f2_grads(phase, values, xyz_atoms=atoms)[0]
+    df2s = [sum(g_xyz[j] @ d for j in site) for site in members
+            for d in directions]
+    bases = model.derivative_bases(values, None, axial_derivs=False,
+                                   profile_derivs=False)
+    cols = _site_columns(model, bases, values, phase, df2s)
+    sqrt_w = 1.0 / model.sigma
+    out = np.array([float(np.dot(sqrt_w * col, sqrt_w * col)) for col in cols],
+                   dtype=np.float64)
+    return out.reshape(len(members), len(directions)).sum(axis=1) / len(directions)
+
+
+def site_curvatures_fd(model, values: dict, phase: int,
+                       members: list[tuple[int, ...]], directions: np.ndarray,
+                       *, step: float = ORIGIN_FD_STEP) -> np.ndarray:
+    """:func:`site_curvatures` by central difference: each site's atoms are
+    moved by ±h·Δ_p in fractional coordinates and the weighted pattern
+    differenced, 2·N·P forward evaluations.  The path of a phase whose
+    coordinate columns are not analytic, and the analytic one's oracle.
     """
     sqrt_w = 1.0 / model.sigma
     out = np.zeros(len(members), dtype=np.float64)
@@ -342,35 +377,147 @@ def compile_origin(model, table) -> CompiledOrigin | None:
     if not slides:
         return None
     values = table.decode(table.x0())
-    phases = table.origin_phases
-    paths: list[str] = []
-    blocks: list[tuple[np.ndarray, list[str]]] = []
-    records: list[OriginPhaseRows] = []
-    for ip, axes in sorted(slides.items()):
-        rec = phases[ip]
-        delta = orthonormal_directions(axes)
-        bases = list(rec.sites)
-        labels = [rec.sites[s][0] for s in bases]
-        b = site_curvatures(model, values, ip, [rec.sites[s][1] for s in bases],
-                            delta)
-        solve = centroid_coefficients(b)
-        if not solve.a.any():
+    rows = [_phase_rows(*_phase_curvatures(model, table, values, ip, axes))
+            for ip, axes in sorted(slides.items())]
+    return _assemble([r for r in rows if r is not None], values)
+
+
+def compile_joint_origin(models, tables, canonical, weights=None
+                         ) -> list[CompiledOrigin | None]:
+    """The origin restraint of a joint solve, as one ``model.origin`` per
+    pattern (WP-2029).
+
+    The restraint is one row per floating direction **per structure**
+    (eq 9), never one per pattern: the joint residual stacks the patterns'
+    rows √w_h·r_h, so its normal matrix is A = Σ_h w_h·A_h, and eq 21's bₘ is
+    the same sum of each pattern's :func:`site_curvatures`.  A phase whose
+    coordinate DOFs are shared (``canonical(h, path)`` names one joint
+    column for every pattern, :func:`_dof_names`) gets its rows once, on
+    the first pattern that slides it, with every pattern's curvature in its
+    weights; a phase whose coordinate DOFs are a pattern's own gets that
+    pattern's rows from its data alone, as a single fit would.  The joint
+    driver multiplies a pattern's rows by √w_h, so the owner's matrix carries
+    aₙ/√w_h and the stacked row is aₙ·Δ_p itself, the row eq 20 is solved
+    for.
+
+    A phase whose coordinates are shared in part is refused
+    (:func:`check_joint_origin_sharing`).
+    """
+    n = len(models)
+    w = [1.0] * n if weights is None else [float(x) for x in weights]
+    # the phases each pattern slides, keyed by the joint columns of their sites
+    slid: list[tuple[int, int, tuple, tuple]] = []
+    for h, (model, table) in enumerate(zip(models, tables, strict=True)):
+        if model.mode != "rietveld":
             continue
-        cols = [f"{s}.{c}" for s in bases for c in "xyz"]
-        block = np.zeros((len(delta), len(cols)), dtype=np.float64)
-        for n in range(len(bases)):
-            block[:, 3 * n:3 * n + 3] = solve.a[n] * delta
-        keep = [k for k in range(len(cols)) if block[:, k].any()]
-        blocks.append((block[:, keep], [cols[k] for k in keep]))
-        paths.extend(cols[k] for k in keep)
-        records.append(OriginPhaseRows(
-            phase=ip, space_group=rec.space_group, axes=tuple(axes),
-            labels=tuple(labels), sites=tuple(bases), b=b, a=solve.a,
-            clipped=None if solve.clipped is None else labels[solve.clipped],
-            converged=solve.converged))
-    if not records:
+        for ip, axes in sorted(table.origin_slides().items()):
+            names = _dof_names(h, table.origin_phases[ip], canonical)
+            slid.append((h, ip, axes,
+                         (names, tuple(tuple(int(v) for v in f) for f in axes))))
+    check_joint_origin_sharing(tables, canonical)
+    groups: dict[tuple, dict] = {}
+    values = {}
+    for h, ip, axes, key in slid:
+        if h not in values:
+            values[h] = tables[h].decode(tables[h].x0())
+        rec, _ip, _axes, delta, bases, b = _phase_curvatures(
+            models[h], tables[h], values[h], ip, axes)
+        g = groups.get(key)
+        if g is None:
+            groups[key] = {"owner": h, "args": [rec, ip, axes, delta, bases],
+                           "b": w[h] * b}
+        else:
+            g["b"] = g["b"] + w[h] * b
+    per: list[list] = [[] for _ in range(n)]
+    for g in groups.values():
+        h = g["owner"]
+        out = _phase_rows(*g["args"], g["b"], scale=1.0 / math.sqrt(w[h]))
+        if out is not None:
+            per[h].append(out)
+    return [_assemble(per[h], values[h]) if per[h] else None for h in range(n)]
+
+
+def check_joint_origin_sharing(tables, canonical) -> None:
+    """Refuse a ``"centroid"`` phase whose coordinates the joint patterns
+    share only in part (WP-2029).
+
+    One atom's coordinates per pattern and the rest shared: the shift that
+    keeps every pattern's intensities moves all of them, so one row per
+    pattern would restrain a combination of coordinates the data determine,
+    and rietx builds no single row across patterns for it.  Asked of every
+    declaring phase's sites, whatever a stage frees, so the joint fit asks
+    it at construction, before any work (``JointRefinement.__init__``), and
+    :func:`compile_joint_origin` again for a table changed since.
+    """
+    claimed: dict[str, tuple] = {}
+    for h, table in enumerate(tables):
+        for ip, rec in sorted(table.origin_phases.items()):
+            if rec.mode != "centroid":
+                continue
+            key = (ip, _dof_names(h, rec, canonical))
+            for name in key[1]:
+                # a name two patterns both reach is a shared column, so a
+                # clash always names the shared side
+                if claimed.setdefault(name, key) != key:
+                    raise ValueError(
+                        f"phase {ip} ({rec.space_group}) declares "
+                        f"floating_origin='centroid', and the patterns share "
+                        f"its coordinates only in part ({name!r} is one "
+                        f"column for every pattern while others are each "
+                        f"pattern's own). rietx builds no "
+                        f"single origin restraint across patterns for it. "
+                        f"Share every coordinate of the phase, declare every "
+                        f"one per pattern (Declaration(per_pattern=[...])), "
+                        f"or use floating_origin='hold'")
+
+
+def _dof_names(h: int, rec, canonical) -> tuple[str, ...]:
+    """The joint columns of a phase's coordinate DOFs in pattern ``h``.
+
+    Keyed on the DOFs, never on the ``x/y/z`` rows they drive: a row is
+    tied to its DOFs, and ``canonical`` names a tied row by its own path, so
+    ``per_pattern=["phases.*.atoms.*.dof.*"]`` leaves every row's name bare
+    while each pattern's coordinates are its own columns.
+    """
+    return tuple(canonical(h, d) for d in rec.labels)
+
+
+def _phase_curvatures(model, table, values, ip, axes):
+    """One phase's sites, its orthonormal directions and their curvatures bₙ."""
+    rec = table.origin_phases[ip]
+    delta = orthonormal_directions(axes)
+    bases = list(rec.sites)
+    b = site_curvatures(model, values, ip, [rec.sites[s][1] for s in bases], delta)
+    return rec, ip, axes, delta, bases, b
+
+
+def _phase_rows(rec, ip, axes, delta, bases, b, scale: float = 1.0):
+    """``((block, column paths), record)`` of one phase's rows, or ``None``
+    where no site scatters (every aₙ zero).  The block is aₙ·Δ_p·``scale``;
+    the record carries aₙ unscaled."""
+    labels = [rec.sites[s][0] for s in bases]
+    solve = centroid_coefficients(b)
+    if not solve.a.any():
         return None
-    paths = list(dict.fromkeys(paths))
+    cols = [f"{s}.{c}" for s in bases for c in "xyz"]
+    block = np.zeros((len(delta), len(cols)), dtype=np.float64)
+    for n in range(len(bases)):
+        block[:, 3 * n:3 * n + 3] = (solve.a[n] * scale) * delta
+    keep = [k for k in range(len(cols)) if block[:, k].any()]
+    record = OriginPhaseRows(
+        phase=ip, space_group=rec.space_group, axes=tuple(axes),
+        labels=tuple(labels), sites=tuple(bases), b=b, a=solve.a,
+        clipped=None if solve.clipped is None else labels[solve.clipped],
+        converged=solve.converged)
+    return (block[:, keep], [cols[k] for k in keep]), record
+
+
+def _assemble(rows, values) -> CompiledOrigin | None:
+    """The phases' blocks stacked over the union of their columns."""
+    if not rows:
+        return None
+    blocks = [blk for blk, _rec in rows]
+    paths = list(dict.fromkeys(p for _bl, names in blocks for p in names))
     col = {p: k for k, p in enumerate(paths)}
     matrix = np.zeros((sum(bl.shape[0] for bl, _ in blocks), len(paths)))
     row = 0
@@ -381,4 +528,4 @@ def compile_origin(model, table) -> CompiledOrigin | None:
     return CompiledOrigin(
         paths=tuple(paths), matrix=matrix,
         x0=np.array([float(values[p]) for p in paths], dtype=np.float64),
-        phases=tuple(records))
+        phases=tuple(rec for _blk, rec in rows))

@@ -292,7 +292,7 @@ def _fork(page, url: str) -> None:
 def _compare_two(page) -> None:
     """Select a node and compare another against it, so the table is populated.
 
-    Empty, the panel says `select · ⇄ compare` and shows nothing, which is the
+    Empty, the panel says `select, ⇄ compare` and shows nothing, which is the
     resting state rather than what the section is about.
     """
     page.click(f'.node:has(.id:text-is("{FORK_FROM}")) button.pick')

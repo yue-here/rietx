@@ -406,7 +406,9 @@ def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], lis
     rows each reading with its esd (Å for a size, Δd/d bare) or the reason it
     has none, and the tail the agreement ratios and the separability verdict
     beside them.  Those four print even when ``None``, since ``None`` there is
-    the field's answer: not readable, or not assessed.
+    the field's answer: not readable, or not assessed.  A term carrying a
+    one-sided bound (``lower`` on a size, ``upper`` on a strain) prints
+    ``≥``/``≤`` and the bound in place of its value and esd (WP-2232).
     """
     def ratio(x):
         return "None" if x is None else f"{x:.3g}"
@@ -417,7 +419,12 @@ def microstructure_sections(block) -> tuple[str, list[tuple[str, str, str]], lis
             f"scherrer_k {block.scherrer_k:g}, wavelength {wavelength}")
     rows = []
     for t in block.terms:
-        value = "" if t.value is None else _number(t.value, t.esd)
+        if t.lower is not None:
+            value = f"≥ {significant(t.lower)}"
+        elif t.upper is not None:
+            value = f"≤ {significant(t.upper)}"
+        else:
+            value = "" if t.value is None else _number(t.value, t.esd)
         if value and t.kind == "size":
             value += " Å"
         rows.append((t.path, value, t.unavailable or ""))

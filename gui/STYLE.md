@@ -156,6 +156,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 - No caption or readout restates what the plot shows. [Yue 2026-11-07]
 - Labels are few and plain, in sentence case, and use the field's term: "user variables" for the values a person defines. [Yue 2026-11-08 for the name; inferred for the rest]
 - A placeholder is a word, such as `default`, never a plausible number. [inferred, WP-1206]
+- No centre dot separates facts. Where there is room, each fact takes a label or a column (`Facts.svelte`). In a tooltip, a readout or a one-line status, commas and plain words separate them. A dot inside a product or a hydrate's formula is a symbol and stays. `gui/src/lib/style.test.ts` checks it. [Yue 2026-12-09 for the dots and the structure; inferred for where commas do]
 - No tab label is shortened. [inferred, WP-1034]
 - What a name means is a `rietx.help` entry, and a short label comes from that entry's label field. [inferred, WP-1203, WP-1209]
 - Text in prose takes the minus sign −, and a number a person may copy takes the hyphen-minus -. [inferred, WP-1213]

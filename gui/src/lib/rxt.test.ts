@@ -70,10 +70,10 @@ describe("the scanner", () => {
   });
 
   it("takes a comment to end of line, whatever it contains", () => {
-    const line = 'pattern "synth.xye"   # xy · sha256 19b265… · 3–23.995° · σ from file';
+    const line = 'pattern "synth.xye"   # xy, sha256 19b265…, 3–23.995°, σ from file';
     expect(tokens(line)).toEqual([
       ["keyword", "pattern"], ["string", '"synth.xye"'],
-      ["comment", "# xy · sha256 19b265… · 3–23.995° · σ from file"]]);
+      ["comment", "# xy, sha256 19b265…, 3–23.995°, σ from file"]]);
   });
 
   it("only calls a keyword a keyword when it opens the line", () => {

@@ -29,7 +29,7 @@ many things at once, and it is a format you can read.
 ```text
 rxt 1
 project "fap"
-pattern "FAP.XRA"                 # gsas · sha256 b567c0… · 5753 pts · 15–130.04°
+pattern "FAP.XRA"                 # gsas, sha256 b567c0…, 5753 pts, 15–130.04°
 mode rietveld
 limits none
 excluded 129.99 1000
@@ -40,7 +40,7 @@ closing 0.001                     # closing_window_tol
 stage scale_bkg   free phases.*.scale, instrument.background.*
 stage cell        free phases.*.cell.*
 
-phase 0 "fluorapatite"            # P 63/m · No. 176 · hexagonal · Laue 6/m
+phase 0 "fluorapatite"            # P 63/m (No. 176), hexagonal, Laue 6/m
   cell.a                  9.3717  min 1
   cell.b                  9.3717  min 1  = 1·phases.0.cell.a
   cell.alpha                  90  locked
@@ -187,7 +187,9 @@ hidden. So the palette lists everything the app can do, rather than what it can
 do at this moment.
 
 The same echo prints in the console when you click a control. Anything you did
-by pointing, you can look up as the call that did it. A session of clicking
+by pointing, you can look up as the call that did it. When a call warns, a
+`warning:` line under it says what Python would have printed. The usual case
+is a pattern that matches no parameter. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
 [](../guides/branch.md) describe.

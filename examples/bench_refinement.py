@@ -2,6 +2,10 @@
 
 Run: ``.venv/bin/python examples/bench_refinement.py``
 
+``--session`` times the calls around a fit as well (the table, the report,
+the verbs), and ``--sweep`` runs that up a ladder of sizes (WP-2347; the
+block comment above ``SESSION_CALLS``).
+
 One command prints the table the **v1.1 milestone is judged by** — named
 cases, wall-clock ranges, evaluation counts, per-stage iterations — so every
 later speed WP quotes *this* harness for its before/after instead of inventing
@@ -95,7 +99,7 @@ structural claim.
              the saving one of them is quoted for was never measured at this
              width.
 
-The last four are WP-2317's large cell: a **real** structure with a
+The next four are WP-2317's large cell: a **real** structure with a
 **simulated** pattern (the block comment above ``_BIGCELL_SCALE``).
 Nb₁₈W₁₆O₉₃ from COD 2107344, 12.2 × 36.7 × 3.95 Å Pbam, 43 sites, Cu Kα
 doublet + FCJ, started at the truth's atoms with the cell 500 ppm high.
@@ -109,10 +113,26 @@ doublet + FCJ, started at the truth's atoms with the cell 500 ppm high.
              (WP-2315).
 ``bigcell-lebail``  the same pattern at 2θ ≤ 90°, Le Bail from an
              ``auto_background`` seed, as the skill says (WP-2316).
+``hkust1-structural``  a group of order 192 where the large cell's is 8:
+             HKUST-1 from COD 4002052, F m -3 m, a = 26.27 Å, six sites,
+             simulated the same way, ``mccusker_structural`` at 2θ ≤ 60°
+             (WP-2349; the block comment above ``_HKUST1_SCALE``).
+
+The last two size the parameter table rather than the pattern, for
+``--sweep`` (WP-2355).  Each is fitted by one stage of two iterations, so the
+session's reads after the fit are what is measured.
+
+``bigcell-phases``  the large cell as 1, 2, 4 and 6 phases against the
+             one-phase pattern, untied: the free-path axis.
+``acridine-bodies``  acridine (COD 2242872, ``test_body_misfit``'s body
+             of 14 heavy atoms and 9 riding H) as 1, 2 and 3 rigid bodies,
+             one a phase, on a simulated Cu pattern: the rigid-body axis.
 
 Runtime: the whole harness at the default three repeats is ~35 minutes before
 the large-cell cases, nearly all of it the three ``trigger`` cases; the four
-large-cell cases add about 3 minutes (2026-11-27, darwin/arm64).  ``--cases``
+large-cell cases add about 3 minutes (2026-11-27, darwin/arm64).
+``hkust1-structural`` adds under half a minute: its fit took 3.1-3.5 s at
+2θ ≤ 60° under ``--session`` (2026-12-09, darwin/arm64).  ``--cases``
 selects; ``--list`` shows the keys.
 
 Configurations
@@ -925,10 +945,16 @@ def _bigcell_instrument(*, truth: bool) -> rx.Instrument:
 def _bigcell_pattern(two_theta_max: float) -> rx.PatternData:
     """The truth model on 5° to ``two_theta_max`` at 0.02°, Poisson-sampled at
     probe 1's seed."""
+    return _simulated_pattern(_bigcell_phase(0.0), two_theta_max)
+
+
+def _simulated_pattern(phase: rx.Phase, two_theta_max: float) -> rx.PatternData:
+    """``phase`` on the large-cell truth instrument, 5° to ``two_theta_max``
+    at 0.02°, Poisson-sampled at probe 1's seed."""
     from rietx.params.vector import ParameterTable
 
     tt = np.arange(5.0, two_theta_max, 0.02)
-    structure = rx.Structure(phases=[_bigcell_phase(0.0)])
+    structure = rx.Structure(phases=[phase])
     instrument = _bigcell_instrument(truth=True)
     blank = rx.PatternData(two_theta=tt.tolist(),
                            intensity=np.ones_like(tt).tolist())
@@ -952,10 +978,11 @@ def _bigcell(mode: str, two_theta_max: float, plan: rx.RefinementPlan,
               "above _BIGCELL_SCALE; WP-2317")
 
 
-def _bigcell_structural() -> Setup:
+def _bigcell_structural(two_theta_max: float = 90.0) -> Setup:
     from test_large_cell_refinement import tie_co_sited
 
-    setup = _bigcell("rietveld", 90.0, rx.RefinementPlan.mccusker_structural(),
+    setup = _bigcell("rietveld", two_theta_max,
+                     rx.RefinementPlan.mccusker_structural(),
                      "mccusker_structural")
     setup.prepare = tie_co_sited
     setup.title += ", co-sited Nb/W tied"
@@ -991,6 +1018,103 @@ def _bigcell_lebail() -> Setup:
     return setup
 
 
+# -- the high-symmetry case, a real structure (WP-2349) ---------------------
+#
+# The large cell above is P b a m, a group of order 8, so no case here paid
+# for a group's order.  A site orbit and a reflection list cost per operation,
+# and Fm-3m has 192.  HKUST-1 is real: Cu₃(BTC)₂ from COD 4002052 (Peterson
+# et al. 2014, ``tests/data/cod_4002052.cif``), F m -3 m, a = 26.2711 Å, six
+# sites, O1 on the 192-fold general position.  Everything else is the large
+# cell's protocol: Biso, widths and instrument declared, the pattern simulated
+# and Poisson-sampled, the start 500 ppm off in the cell.  Nothing here
+# validates the compound, and Rwp is an identity check only.
+
+#: the phase scale, putting the strongest peak near the large cell's 4 × 10⁴
+#: counts over its 900-count background
+_HKUST1_SCALE = 1.75e-6
+
+
+def _hkust1_phase(drift: float) -> rx.Phase:
+    from test_large_cell_refinement import DATA, large_cell_phase
+
+    return large_cell_phase(DATA / "cod_4002052.cif", scale=_HKUST1_SCALE,
+                            drift=drift)
+
+
+def _hkust1_structural(two_theta_max: float = 60.0) -> Setup:
+    data = _simulated_pattern(_hkust1_phase(0.0), two_theta_max)
+    return Setup(
+        f"high symmetry: HKUST-1 (COD 4002052), F m -3 m, a = 26.27 Å, 6 sites, "
+        f"simulated pattern, 2θ ≤ {two_theta_max:g}°, rietveld, mccusker_structural",
+        data, rx.Structure(phases=[_hkust1_phase(5e-4)]),
+        _bigcell_instrument(truth=False),
+        rx.RefinementPlan.mccusker_structural(),
+        notes="real structure, simulated pattern — see the block comment "
+              "above _HKUST1_SCALE; WP-2349")
+
+
+# Two cases sized by what the table holds rather than by the pattern, for
+# ``--sweep`` (WP-2355).  A verb rebuilds the parameter table, and its cost
+# grew with the free paths and with each rigid body's derived rows.  Their fit
+# is two iterations of one stage: the session's reads after it are the
+# measurement, and the fit is there to leave a free set behind.
+
+#: what the free-path ladder's one stage frees
+_PHASES_GLOBS = ["phases.*.scale", "instrument.background.*", "phases.*.cell.*",
+                 "phases.*.atoms.*.dof.*", "phases.*.atoms.*.biso"]
+
+
+def _bigcell_phases(k: int = 1) -> Setup:
+    """``k`` copies of the Nb₁₈W₁₆O₉₃ start against the one-phase pattern.
+
+    Each copy starts at the scale divided by ``k``, so the pattern's height is
+    kept; the scales are not tied.  The copies are degenerate with each other,
+    which costs the two iterations nothing worth reading.
+    """
+    data = _bigcell_pattern(90.0)
+    phases = [_bigcell_phase(5e-4) for _ in range(k)]
+    for ph in phases:
+        ph.scale.value = _BIGCELL_SCALE / k
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", _PHASES_GLOBS, max_iter=2)])
+    return Setup(
+        f"large cell ×{k}: Nb₁₈W₁₆O₉₃ (COD 2107344) as {k} phase(s), "
+        "2θ ≤ 90°, one stage of two iterations",
+        data, rx.Structure(phases=phases), _bigcell_instrument(truth=False),
+        plan, notes="the bigcell block comment's structure and pattern; WP-2355")
+
+
+def _acridine_bodies(k: int = 1) -> Setup:
+    """``k`` copies of acridine (COD 2242872) as one rigid body each.
+
+    ``test_body_misfit._acridine``'s phase, 14 heavy atoms and 9 riding H in
+    one body, on ``test_rigid_body``'s instrument, against a pattern of one
+    copy over 5° to 45°.
+    """
+    from test_body_misfit import _acridine
+    from test_rigid_body import BODY_GLOBS, INS
+
+    from rietx.params.vector import ParameterTable
+
+    one = _acridine()
+    tt = np.arange(5.0, 45.0, 0.02)
+    blank = rx.PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    table = ParameterTable(one, INS)
+    y = np.asarray(compile_model(one, INS, blank).evaluate(table.decode(table.x0())))
+    counts = np.random.default_rng(1989).poisson(np.clip(y + 30.0, 1.0, None))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=counts.astype(float).tolist())
+    phases = [one.phases[0].model_copy(deep=True) for _ in range(k)]
+    for ph in phases:
+        ph.scale.value /= k
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "body", [*BODY_GLOBS, "phases.*.cell.*", "phases.*.atoms.*.biso"],
+        max_iter=2)])
+    return Setup(
+        f"acridine ×{k}: COD 2242872 as {k} rigid bod(ies), 23 atoms each, "
+        "simulated pattern, one stage of two iterations",
+        data, rx.Structure(phases=phases), INS.model_copy(deep=True), plan,
+        notes="test_body_misfit's acridine body; WP-2355")
+
+
 CASES: tuple[Case, ...] = (
     Case("nac-lebail", _nac_lebail, "22 003 pts, 1 phase — the Le Bail seed leg"),
     Case("nac", _nac, "22 003 pts, no FCJ — the dispatch-light case"),
@@ -1021,6 +1145,15 @@ CASES: tuple[Case, ...] = (
     Case("bigcell-lebail", _bigcell_lebail,
          "Nb18W16O93 (COD), 4 250 pts, 886 refl, Le Bail, seeded background"
          " — WP-2316's case"),
+    Case("hkust1-structural", _hkust1_structural,
+         "HKUST-1 (COD), F m -3 m, |G| = 192, 2θ ≤ 60°, mccusker_structural"
+         " — WP-2349's case"),
+    Case("bigcell-phases", _bigcell_phases,
+         "Nb18W16O93 (COD) as 1 phase, one short stage — WP-2355's free-path "
+         "ladder"),
+    Case("acridine-bodies", _acridine_bodies,
+         "acridine (COD) as 1 rigid body, one short stage — WP-2355's "
+         "rigid-body ladder"),
 )
 
 
@@ -1209,6 +1342,197 @@ def _header(repeats: int, configs: list[Config]) -> str:
             f"carries its own, and a number quoted without one is ambiguous")
 
 
+# -- a session at size (WP-2347) ---------------------------------------------
+#
+# The rows above time ``fit`` and nothing else, at one size per case.  The
+# waits WP-2347's audit found were outside the fit: the report, a verb, the
+# table a read builds.  ``--session`` times those calls beside the fit, from
+# outside and call by call, and ``--sweep`` runs the session up a ladder of
+# sizes so a call that grows faster than its fit shows as one.
+#
+# It is read by a person and asserts nothing.  Rules 1 to 3 at the top of this
+# file hold here unchanged: a range, interleaved (the rungs of a ladder are the
+# arms), never across machines.  WP-2347 § Decisions, 4 says who runs it: a WP
+# that fixes a cost, before and after, on one machine.
+
+#: the calls of one session, in the order they are made
+SESSION_CALLS: tuple[str, ...] = ("table", "fit", "report", "parameters",
+                                  "set_vary", "summary")
+
+
+@dataclass
+class Rung:
+    #: the axis value, as printed
+    size: str
+    build: Callable[[], Setup]
+
+
+@dataclass
+class Ladder:
+    """One case built at several sizes along one named axis.
+
+    Real structures only, as every case here (the block comment above
+    ``_BIGCELL_SCALE``).  A WP that fixes a cost off this axis adds the ladder
+    its before and after needs.
+    """
+
+    #: the :class:`Case` key this ladder sweeps
+    case: str
+    axis: str
+    rungs: tuple[Rung, ...]
+
+
+def _bigcell_rung(two_theta_max: float) -> Rung:
+    return Rung(f"{two_theta_max:g}",
+                lambda: _bigcell_structural(two_theta_max))
+
+
+def _hkust1_rung(two_theta_max: float) -> Rung:
+    return Rung(f"{two_theta_max:g}",
+                lambda: _hkust1_structural(two_theta_max))
+
+
+def _copies_rung(build: Callable[[int], Setup], k: int) -> Rung:
+    return Rung(str(k), lambda: build(k))
+
+
+LADDERS: tuple[Ladder, ...] = (
+    Ladder("bigcell-structural", "2θ max (°)",
+           tuple(_bigcell_rung(t) for t in (50.0, 70.0, 90.0, 120.0))),
+    # a group of order 192 against the large cell's 8 (WP-2349)
+    Ladder("hkust1-structural", "2θ max (°)",
+           tuple(_hkust1_rung(t) for t in (40.0, 60.0, 80.0))),
+    Ladder("bigcell-phases", "phases (free paths in the free column)",
+           tuple(_copies_rung(_bigcell_phases, k) for k in (1, 2, 4, 6))),
+    Ladder("acridine-bodies", "rigid bodies, one a phase",
+           tuple(_copies_rung(_acridine_bodies, k) for k in (1, 2, 3))),
+)
+
+
+@dataclass
+class Session:
+    #: seconds per call, keyed by :data:`SESSION_CALLS`
+    walls: dict[str, float]
+    rwp: float
+    free: int
+
+
+def _session_once(setup: Setup) -> Session:
+    """One session of a single-fit case, timed call by call from outside.
+
+    ``table`` is the ``Refinement`` built and read once (``parameters()``
+    before any fit), so it is what a GUI pays to show a model.  ``report`` and
+    ``summary`` are each called as a reader calls them, so ``summary`` builds
+    a report of its own.  ``set_vary`` is one glob over the phase scales.
+    The fit runs under the control configuration, recording nothing.
+    """
+    if setup.patterns is not None:
+        raise SystemExit(
+            "a series case has no session: --session times the calls around "
+            "one fit — name a single-fit case")
+    walls: dict[str, float] = {}
+
+    def timed(key: str, call: Callable[[], object]) -> object:
+        t0 = time.perf_counter()
+        out = call()
+        walls[key] = time.perf_counter() - t0
+        return out
+
+    def build() -> rx.Refinement:
+        ref = rx.Refinement(setup.structure.model_copy(deep=True),
+                            setup.instrument.model_copy(deep=True),
+                            history=False)
+        if setup.prepare is not None:
+            setup.prepare(ref)
+        ref.parameters()
+        return ref
+
+    with _configured(CONFIGS[0], _Account()) as kwargs:
+        ref = timed("table", build)
+        result = timed("fit", lambda: ref.fit(
+            setup.data, plan=setup.plan, mode=setup.mode,
+            two_theta_limits=setup.limits, **kwargs))
+        timed("report", lambda: ref.report(plan=setup.plan))
+        timed("parameters", ref.parameters)
+        timed("set_vary", lambda: ref.set_vary("phases.*.scale", True))
+        timed("summary", lambda: ref.summary(plan=setup.plan))
+    freed: set[str] = set()
+    for stage in result.stages:
+        freed |= set(stage.freed)
+    return Session(walls, result.statistics.rwp, len(freed))
+
+
+SESSION_HEAD = (f"  {'case':18s} {'size':>6s} {'pts':>6s} {'free':>5s} "
+                + " ".join(f"{c:>13s}" for c in SESSION_CALLS))
+
+
+def _session_row(label: str, size: str, pts: int, sessions: list[Session]) -> None:
+    cells = []
+    for call in SESSION_CALLS:
+        walls = [s.walls[call] for s in sessions]
+        cells.append(f"{min(walls):.2f}-{max(walls):.2f}")
+    print(f"  {label:18s} {size:>6s} {pts:6d} {sessions[-1].free:5d} "
+          + " ".join(f"{c:>13s}" for c in cells))
+    rwps = {round(s.rwp, 6) for s in sessions}
+    if len(rwps) > 1:
+        print(f"    !! Rwp differs between repeats {sorted(rwps)} — these are "
+              f"not the same fit, so no range on this row is one either")
+
+
+def _session_main(selected: list[Case], repeats: int, sweep: bool,
+                  named: frozenset[str] = frozenset()) -> int:
+    """The ``--session`` table, and under ``--sweep`` one row per rung.
+
+    ``named`` holds the keys ``--cases`` spelled out.  A series case among
+    them is refused; one that an empty ``--cases`` swept in is skipped with a
+    line, or the table would stop at the first of them.
+    """
+    ladders = {ladder.case: ladder for ladder in LADDERS}
+    if sweep:
+        missing = [c.key for c in selected if c.key not in ladders]
+        if missing:
+            raise SystemExit(
+                f"no ladder for {', '.join(missing)}: --sweep runs "
+                f"{', '.join(ladders)} — name one with --cases")
+    # every case is built before any is timed, so a refusal costs no session
+    built: list[tuple[Case, list[tuple[str, Setup]] | str]] = []
+    for case in selected:
+        rungs = (ladders[case.key].rungs if sweep
+                 else (Rung("-", case.build),))
+        try:
+            setups = [(rung.size, rung.build()) for rung in rungs]
+        except (FileNotFoundError, OSError) as exc:        # dataset absent
+            built.append((case, f"skipped ({exc})"))
+            continue
+        if any(setup.patterns is not None for _, setup in setups):
+            if case.key in named:
+                raise SystemExit(
+                    f"{case.key} is a series case and has no session: "
+                    f"--session times the calls around one fit — name a "
+                    f"single-fit case")
+            built.append((case, "skipped (a series case has no session)"))
+            continue
+        built.append((case, setups))
+    print(_header(repeats, [CONFIGS[0]]))
+    print("a session, call by call, seconds as min-max; under --sweep the "
+          "rungs of a ladder are interleaved within each repeat")
+    print()
+    print(SESSION_HEAD)
+    for case, setups in built:
+        if isinstance(setups, str):
+            print(f"  {case.key:18s} {setups}")
+            continue
+        if sweep:
+            print(f"    axis: {ladders[case.key].axis}")
+        by_rung: list[list[Session]] = [[] for _ in setups]
+        for _ in range(repeats):
+            for n, (_, setup) in enumerate(setups):
+                by_rung[n].append(_session_once(setup))
+        for (size, setup), sessions in zip(setups, by_rung, strict=True):
+            _session_row(case.key, size, _shape(setup)[0], sessions)
+    return 0
+
+
 HEAD = (f"  {'case':14s} {'config':11s} {'pts':>6s} {'pairs':>6s} {'win':>5s} "
         f"{'free':>5s} {'wall (s)':>15s} {'nfev':>6s} {'njev':>6s} "
         f"{'Rwp':>8s}  status")
@@ -1353,6 +1677,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--profile", action="store_true",
                     help="also cProfile each case once, top 10 by tottime")
     ap.add_argument("--list", action="store_true", help="list the cases and exit")
+    ap.add_argument("--session", action="store_true",
+                    help="time a whole session per single-fit case (table, "
+                    "fit, report, parameters, set_vary, summary) instead of "
+                    "the fit alone")
+    ap.add_argument("--sweep", action="store_true",
+                    help="the session up a ladder of sizes (implies "
+                    f"--session; ladders: {','.join(x.case for x in LADDERS)})")
     args = ap.parse_args(argv)
 
     if args.list:
@@ -1368,6 +1699,24 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         ap.error(f"unknown case(s): {', '.join(sorted(unknown))}")
     selected = [c for c in CASES if not wanted or c.key in wanted]
+    if args.repeats < 1:
+        ap.error("--repeats must be at least 1: a table of no runs has no "
+                 "range to print")
+
+    if args.session or args.sweep:
+        ignored = [flag for flag, given in (
+            ("--configs", args.configs != CONFIGS[0].key),
+            ("--profile", args.profile)) if given]
+        if ignored:
+            ap.error(f"{' and '.join(ignored)} would be ignored: a session "
+                     f"runs under the {CONFIGS[0].key} configuration and "
+                     f"profiles nothing — drop {' and '.join(ignored)}")
+        if args.sweep and not wanted:
+            # empty means every ladder here, never every case: most have none
+            selected = [c for c in CASES
+                        if c.key in {ladder.case for ladder in LADDERS}]
+        return _session_main(selected, args.repeats, args.sweep,
+                             frozenset(wanted))
 
     asked = [c.strip() for c in args.configs.split(",") if c.strip()]
     unknown = set(asked) - {c.key for c in CONFIGS}
