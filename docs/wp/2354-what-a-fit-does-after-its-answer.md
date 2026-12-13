@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — C2 landed (each model evaluated at an answer once, PR #2170 merged); C1a next; C1b is Mike's to decide, on #1075 (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-13 — the live view's Pawley count landed (PR #2210); C1b is Mike's to decide, on #1075; C3 and C4 open
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
@@ -139,14 +139,17 @@ The (C) items, each with what a user would lose if it went off by default.
 - [ ] **C1. Automatic profile intervals** (`attach_stationary_intervals`,
       WP-2002 B2; the modulus half ruled by Mike on #1075). Runs only on a fit
       whose stationary moment-angle test passed. Two changes, separable:
-  - [ ] C1a. Stop each interval refit building a whole `RefinementResult`. The
+  - [x] C1a. Stop each interval refit building a whole `RefinementResult`. The
         refit reads only `r.statistics` (`parameter_interval._walk`'s
         `data_chi2(r.statistics)`), and `_final_compile` is what those
         statistics come from, so it stays. Bond geometry, data support, ticks,
         QPA and the answer freeze are built and dropped on every refit.
         Measured: 29-31 % of the interval time (8.9-17.6 s on the `stationary` fixture). No number moves. A user loses
         nothing. Speed-only, so Claude's call (Rule 5, *Arithmetic accuracy*;
-        Yue 2026-11-27).
+        Yue 2026-11-27). *Landed 2026-12-12*: a profile's trial returns its
+        statistics, stage record and node alone (handover entry). One
+        exception to "no number moves": a probe at which the whole result
+        would have raised is now measured, where it used to end its side.
   - [ ] C1b. Make the intervals opt-in. **Waits on the decision in the
         handover entry.** A user would lose: an angle row with no esd carries
         no `RefinedParameter.interval` until `ref.profile_interval(...)` is
@@ -176,14 +179,17 @@ The (C) items, each with what a user would lose if it went off by default.
       fitted ones could imitate. Off by default, that evidence would come only
       from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
       otherwise; it is the cheapest (C) item.
-- [ ] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
+- [x] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
       by C2's code review, older than it). `viz.snapshot` counts free
       parameters as `len(table.free_paths)`. The stage's record and its node
       add the Pawley intensity block (`refine._pawley_n`). So on a Pawley fit
       `rietx watch` shows a GoF and χ² that disagree with `StageResult` and the
       history node. Rwp agrees. The fix passes the count in without `viz`
       importing `refine`. It changes what the live view shows, so it is a
-      change of its own.
+      change of its own. *Landed 2026-12-13* as one count,
+      `optimize.statistics.count_free_parameters`, which every single-pattern
+      reader of P now takes, with the GUI's preview and the Durbin-Watson hold
+      test (handover entry).
 - [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
       change no output.
 
@@ -206,6 +212,163 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-13 — the live view counts a Pawley fit's intensities
+
+On a Pawley fit, `rietx watch` showed a GoF and χ² computed as if the fit had
+only its table parameters, leaving out the hundreds of reflection intensities
+it also refined. The history record and the result had them right. The live
+view now quotes the same numbers as the record, because every reader of the
+parameter count takes it from one function. The GUI's background band and the
+automatic instrument hold read that count too now. Rietveld and Le Bail fits
+are unchanged to the last bit.
+
+*Done.* PR #2210. `optimize.statistics.count_free_parameters(model, table)` is
+P for one pattern: the table's free paths plus the Pawley block. It replaces
+`refine._pawley_n` at its three sites (the stage's Rwp, the node, the result's
+statistics) and the table-only count at four more: `viz.snapshot` (the live
+view and `status.json`), `gui.preview` (sends Rwp alone, so nothing visible
+moves), `optimize.background_band.CurveEsd.n_free` with the GUI band's header
+(the tooltip's "M other parameters free"), and `refine._residual_is_noise`
+(Hill & Flack's Q in the instrument hold). The viz module imports
+`optimize.statistics`, never `refine`, so the WP's constraint holds without
+changing the sink's signature. Tests: a Pawley fit whose every stage's
+snapshot equals its node's GoF, χ² and P (`tests/test_snapshot.py`); a source
+scan failing any call taking P whose argument reads `free_paths`, bar the
+joint fit's `_joint_aux_counts` layout; the band's counts on a Pawley model
+(`tests/test_gui_background.py`); the P the hold hands Q
+(`tests/test_instrument_hold_noise.py`). Each broken on purpose once: the
+snapshot test failed on P 3 against 20, the scan named `viz/snapshot.py`, the
+hold test on 10 against 27.
+
+*Measured* (macOS arm64, `.venv` `[dev]`, numpy backend). The live view's last
+stage, before and after, on three Pawley fits; after equals the node:
+synthetic LaB₆ (`tests/test_pawley.py`, N 3167, P 10 → 27) GoF 1.0360 →
+1.0388; NAC 11-BM (`examples/nac_11bm.py`'s Pawley step, N 22 003, P 13 → 65)
+GoF 5.1104 → 5.1164; fluorapatite (`tests/test_acceptance_fap.py`, N 5750, P
+14 → 220) GoF 1.4022 → 1.4281, reduced χ² 1.97 → 2.04. The gap grows with
+the block's share of the points: 0.3 %, 0.1 % and 4 % in χ².
+
+*Settled by Claude* (blind `decision-check`: the same pick on all five, each a
+clear call, no trigger). (1) The count lives in `optimize.statistics` and the
+snapshot calls it, under CLAUDE.md's "optimize.statistics is the one
+authority" for counts and Rule 5, *Convention*. The alternatives were the
+WP's own suggestion, passing the count into `write_snapshot` (a duck-typed
+sink protocol a caller's own object implements), and a method on both model
+classes. (2) The Durbin-Watson hold takes the same P, under Hill & Flack's
+definition of P as the refined parameters and its docstring's promise that d
+sits beside the record's N and P. It declines the hold more often, only where
+a Pawley block exists and every phase reads unseen; no fixture reaches that.
+The alternative was the table count. (3) The band tooltip counts the block,
+since the band's covariance and χ²_red already did. The alternatives were
+words saying M is table parameters only, or nothing. (4) What a reader
+receives changes on Pawley fits only, as corrections to existing values,
+under the 2026-11-22 delegation (`docs/rulings.md`). (5) Not generalised, see
+below.
+
+*Not generalised.* The `stage_start` event's `n_free` stays
+`len(free_paths)`: the event declares it aligned with its `free_paths` list
+and the `eval` values, Pawley tail excluded, and nothing divides by it. The
+GUI plan panel's per-stage "N free" stays a table count: it is read before
+any compile, when the block's size is unknown, and says what a glob frees.
+The joint fit's per-pattern count spells the block out beside its own table
+layout (`joint.py`), already right.
+
+*Code review* (`/code-review high --fix`): seven nits, no bug. Acted on: the
+band tooltip (a missed sibling, now counted), the snapshot test pairs stages
+by order, the count's docstring lists its real readers, the joint comment
+says it mirrors the count, the scan says its reach (it sees a call's own
+arguments, not a P counted into a variable first). Declined: `stage_start`'s
+count (above), and a Pawley test of the hold's decision, replaced by the
+pinned count after the decision check asked for one.
+
+*Gates.* The fast selection on `33f25bf25` (same venv and platform, under the
+serial lock, load average 10-15): 17912 passed, 548 skipped, 31 xfailed, 0
+failed, in 9.3 min. Main moved since the last quoted count, so the +3 tests
+are not checked against a base run. The three added cost 3.2 s together, 2.8 s
+of it the source scan. The hold test landed after that run and passed alone
+with its file (25 passed). Lint as CI runs it: ruff clean, tutorials format
+clean, Vale 0 errors and 307 warnings, none on a file this branch touches.
+`tests.reader_output`: exit 0. No full suite: no measured number moves. No
+generality review: the audit table is untouched and nothing here adds a
+heuristic.
+
+*Next.* C1b on Mike's answer on #1075. Then C3 and C4 as the inventory left
+them.
+
+### 2026-12-12 — C1a landed: a profile refit builds its statistics alone
+
+A profile interval refits the model once for every value it tries. Each refit
+used to assemble a whole result, with bond geometry, phase fractions and every
+answer diagnostic, and then read one number from it: the data's χ². Each refit
+now stops once that number exists. The intervals a fit reports are unchanged to
+the last bit, and so is every history node the refits record. On the magnetic
+fixture where the intervals run unasked, they now take two thirds of the time
+they took. Whether they run by default at all is C1b, still Mike's to decide
+on #1075.
+
+*Done.* PR #2201. `Refinement._trial(statistics_only=True)` marks a trial whose
+`run_stage` computes the statistics and the parameter rows, writes the rows'
+esds onto the models as a whole run does, and returns a private
+`_ProfileRefit` (status, statistics, stage record, node id). It builds no
+`RefinementResult` and freezes no answer. `parameter_interval._walk` builds
+its trials that way, so the automatic intervals and `Refinement.profile_interval`
+both gain. `_build_result`'s statistics and parameter rows moved, unchanged,
+into `_answer_statistics` and `_refined_rows`, which both paths call.
+`_apply_esds` now takes the rows rather than a result. New test in
+`tests/test_parameter_interval.py`: the same profile forced back to whole
+results is equal field for field, every recorded node's state and metrics
+included, with and without history (2 cases). Broken on purpose once (the
+esds not written in the lean path): the history case failed on the node
+states. The file's module fixture now draws its fit to `tests/output/`.
+
+*Measured* (macOS arm64, `.venv` `[dev]`, numpy backend, compiled tier on;
+base `f32db7f91` against `80ca041d4`, each a snapshot; telemetry off; run
+under the shift's serial lock, load average under 10). Bit-identity: the six
+fits of the inventory, `stationary` three times, compared as JSON with every
+history node's metrics. Only `provenance.created_utc` differed. `stationary`:
+the automatic intervals took 6.32-6.42 s before and 4.20-4.22 s after, a third
+less. The whole fit went from 6.74-6.84 s to 4.62-4.65 s. The other five fits
+run no interval, and their totals agreed within one run's noise. The
+inventory's 29-56 s for the same intervals was measured on 2026-12-08 at a
+load average of 30-40, before WP-2317's later stops; read the ratio, not the
+seconds. The intervals still cost about ten times the 0.4 s fit they follow.
+
+*Settled by Claude.* (1) A probe at which the whole result would have raised
+is now measured, where it used to end its side of the interval as an error.
+Grounds: the interval measures a χ² profile, and a failure in a builder χ²
+never reads is not a fact about the profile; no fixture has such a probe. The
+alternative was to keep running the builders that can raise, giving back most
+of the saving. (2) The lean path is a private flag on the trial, like
+`_auto_intervals`, so `run_stage`'s annotation still says it returns a result
+while a statistics-only trial returns `_ProfileRefit`. Grounds: Rule 5,
+*Convention*; the flag has one setter and one caller. The alternatives were a
+union return type in the public signature, or moving the stage body into a
+private method. The blind `decision-check` picked the same on both: (1) a
+clear call, (2) a lean towards clear. It asked that the task's "no number
+moves" name (1), now done.
+
+*Not generalised.* `fraction_profile.profile_fraction` refits the same way
+but reads each refit's phase fractions, so it keeps whole results. The
+other trials (layer 2's rivals, distortion, body misfit, the GUI's trial run)
+read more of the result than χ². The timing quoted in
+`attach_stationary_intervals`' docstring (2.6-16.7 s) is from WP-2060 on other
+fixtures and was not re-measured.
+
+*Code review* (`/code-review high --fix`): four nits. It wrote finding (1)
+above into `_ProfileRefit`'s docstring, and found the test file drew no plot.
+Declined: the return annotation (settled call 2), and a recorder summary for a
+statistics-only trial with telemetry on, which no caller can reach since every
+profile refit passes `telemetry=False`.
+
+*Gates.* The fast selection (same venv and platform, under the serial lock) ran 17837 passed, 536 skipped, 31 xfailed, 0 failed, in 10.6 min. The new test's two cases cost 9.9 s together in that run (`tests.added_test_times`), each two fits and two profiles. Lint as CI runs it: ruff clean, tutorials format clean, Vale
+0 errors and 307 warnings, none on a file this branch touches; audit table,
+code references, rulebook and skill caps unchanged. `tests.reader_output`: exit
+0. No full suite, since no measured number can move. No generality review: the
+audit table is untouched and nothing here is a heuristic.
+
+*Next.* C1b on Mike's answer on #1075. Then C3 and C4 as the inventory left
+them, and the live view's Pawley degrees of freedom.
 
 ### 2026-12-11 — a repair: the test fix that landed after C2's entry
 

@@ -80,7 +80,7 @@ from ..model.forward import (
     compile_model,
     orbit_split_of,
 )
-from ..optimize.statistics import compute_statistics
+from ..optimize.statistics import compute_statistics, count_free_parameters
 from ..params.vector import ParameterTable
 from ..schemas.pattern import require_counts
 from ..viz.packed import Packed
@@ -327,7 +327,7 @@ def evaluate(project, body: Any) -> Packed:
         y_calc, y_bkg, parts = model.evaluate_parts(values)
         y_calc = np.asarray(y_calc, dtype=np.float64)
         stats = compute_statistics(model.y_obs, y_calc, model.sigma,
-                                   len(base.table.free_paths))
+                                   count_free_parameters(model, base.table))
         # without the support, which evaluates every reflection's window and
         # cost more than the curve itself on the fluorapatite example
         ticks, tick_hkl, _support = _tick_rows(model, project.refinement.structure,
