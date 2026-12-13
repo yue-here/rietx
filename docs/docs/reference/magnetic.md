@@ -120,7 +120,10 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 | `MagneticSymmetry.bns_number`, `MagneticSymmetry.og_number`, `MagneticSymmetry.uni_number` | the group's numbers, filled when the group was given as a number |
 | `MagneticSymmetry.symbol` | a record you may set; nothing reads it |
 | `MagneticSymmetry.setting` | the magCIF `transform_BNS_Pp_abc` to the BNS standard setting, a record |
-| `MagneticSymmetry.propagation_vector_parent` | the parent cell's k a supercell was built from, a record |
+| `MagneticSymmetry.parent` | the parent the phase is stated against, a `MagneticParent` record, or `None` where nothing names one |
+| `MagneticParent.space_group` | the parent's symbol, magCIF's `_parent_space_group.name_H-M_alt` |
+| `MagneticParent.child_transform_Pp_abc` | the (P,p) from the parent's setting to this phase's cell, `_parent_space_group.child_transform_Pp_abc`, as in `"2a,b,c;0,0,0"` |
+| `MagneticParent.propagation_vectors` | every parent k the file states, in its order, each three strings as written and never reduced, so an integer k in a centred parent stays a zone-boundary vector; `None` where none is stated |
 
 The operator list is the model.
 A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers with `setting` `"a,b,c;0,0,0"`.
@@ -221,6 +224,8 @@ Quote the angle to the axis, not the direction.
 ### An angle at a symmetry direction
 
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
+It can also end at one the powder average cannot tell from its mirror image, whatever the site symmetry: a moment at 90° to the axis of a uniaxial structure {cite}`shirane1959`, on a site whose symmetry is only an inversion.
+The test sees the same vanishing column in both cases, so the finding names both and does not say which.
 The data determine the angle there and the fit does not hold it.
 But the angle's Jacobian column vanishes at that direction, so an esd read from it would depend on where the solver stopped, and so would the esds of everything correlated with it.
 After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/esds.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).

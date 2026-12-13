@@ -1,9 +1,9 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — tasks 1-5 landed (PRs #1321, #1372; the gate test made deterministic, PR #1821); tasks 6-8 open
+Milestone: unscheduled · Status: 🔄 2026-12-13 — tasks 1-5, 8 and 9 landed (PRs #1321, #1372, #1821, #1924, #2206); tasks 6, 7 and 10 open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-03 — was P3: #1991, a later stage stalls at its start cost on an aperture an earlier stage left on zero and reports converged (a wrong answer nothing flags, on a path few fits run); also left are the start value's evidence, the Gaussian-width floor and suggest's scoring of a zero aperture
+Priority: P3 2026-12-13 — was P2 for #1991, which PR #2206 fixes; left are the start value's evidence, the Gaussian-width floor and the same stall at an inequality row (not reproduced)
 
 ## Goal
 
@@ -221,12 +221,12 @@ when U and V are both zero beside W on its floor. It is the only other
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
       `test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]`).
-- [ ] `Refinement.suggest` scores an aperture on zero from its exact,
+- [x] `Refinement.suggest` scores an aperture on zero from its exact,
       nearly zero column, while a stage freeing it now starts at 0.02.
       Measure whether it should score from the lifted state, as it does a
       roughness at b = 0, without manufacturing a gain (`strategy/suggest.py`
       § the seeds' history).
-- [ ] The curvature rescue measures a coordinate on its bound (#1991,
+- [x] The curvature rescue measures a coordinate on its bound (#1991,
       Inherited 2026-12-03): `_measured_curvature` takes a one-sided second
       difference where the central one leaves the box, forward at a lower
       bound and backward at an upper one, with the inequality-row test
@@ -235,6 +235,28 @@ when U and V are both zero beside W on its floor. It is the only other
       reporter's case: a first-trial stall, a mid-stage stall and a
       closing-stage stall each reach the clean endpoint, and a fit that never
       stalled keeps its answer.
+      Landed 2026-12-13 (PR #2206). The reporter's script and data are not in
+      the repo, so the tests are the driver's own: `_vanishing_column` with φ
+      started on a floor or a ceiling, its column 1e-9 pointing out of the box
+      from the first iteration or after one accepted step. The closing stage
+      calls the same driver, and no closing-stage test was added. A fit that
+      never stalled keeping its answer rests on the fast suite (no pinned
+      number moved) and `test_a_run_that_never_crawls_never_measures_a_curvature`.
+      Settled by Claude under established practice
+      (scipy's `approx_derivative` turns one-sided at a bound) and the
+      measurement, blind-checked 2026-12-13: the remedy (one-sided against a
+      re-lift, a hold or nothing) and the stencil (the three-point one at the
+      central step, against a four-point second-order one or a step of ε^⅓).
+      The checker picked the same on both, the first a clear call and the
+      second a lean.
+
+- [ ] The same stall at an inequality row (found by the review of PR #2206):
+      a coordinate pinned on a row's face, such as a Stephens coefficient on
+      the strain cone, still returns no curvature, since a central stencil
+      that crosses a row returns `None` without trying the side inside. The
+      remedy is task 9's, one-sided into the feasible side. It moves fits on
+      a cone face where the gate fires, so measure the Stephens protocols
+      (brucite) before and after, and find a stall to test first.
 
 ## Acceptance
 
@@ -255,6 +277,103 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+- **2026-12-13** — Task 9 done (#1991, PR #2206). A stage could stop at its
+  start cost, reporting converged, when an earlier stage had left an FCJ
+  aperture on 0. The driver's rescue for a crawling parameter measures that
+  parameter's real curvature, but it skipped any parameter on or within one
+  step of its bound. It now measures such a parameter from the side inside
+  the box. A fit that never meets that case runs the same arithmetic as
+  before; one that does now moves where it had stalled. #1924 (task 8) does
+  not touch the driver, so it had not fixed #1991.
+
+  *Done.* `lm._measured_curvature` takes S(x) − 2S(x+h) + S(x+2h) at a lower
+  bound and the mirror at an upper one, same `_CURVATURE_STEP`, inequality
+  rows checked at both outer points; `None` only when neither side fits. The
+  central branch is the old arithmetic in the old order. Both call sites
+  (the gate and `_turned_curvatures`) take it unchanged. Manual
+  `theory/estimation.md` gained one sentence; release note
+  `docs/releases/unreleased/2206.numbers-that-move.md`; the `_CURVATURE_STEP`
+  audit row's evidence gained the clause that the one-sided stencil is the
+  central one centred h into the box.
+
+  *Measured* (macOS arm64, Python 3.12.10, venv `[dev]`). The reporter's
+  script and npz are not in the repo, so the tests are the driver's:
+  `_vanishing_column` with φ ≥ 0 (or ≤ 0) started on 0 and its column
+  1e-9·bump pointing out of the box. Central-only, the run ends
+  `exhausted_fp64` with λ 1e12 at its start χ² 9.571 (sign out from the first
+  iteration), or at 1.663 after one accepted step (sign out from the second);
+  one-sided, each reaches the free minimum 0.744854 in 10 evaluations with
+  λ 0.0016. Five of the six new tests fail on main's `lm.py` (5 failed, 14
+  passed in the selection, run before the sixth was added); the sixth pins
+  that the stop's re-check now reads a coordinate on its bound one-sided and
+  drops a held curvature that reads negative there. A 48-fit scan of a four-stage synthetic rutile fit (both
+  apertures freed in stage 2, one landing on 0 by stage 3, then freed again
+  with B and coordinates; seeds 1, 3, 7, start nudges k·2⁻⁵², k = 0-7) never
+  stalled and gave identical output under both measurements. Targeted:
+  `test_lm_solver.py`, `test_budget_and_tolerance_invariance.py`,
+  `test_cross_backend.py`, `test_lab_instrument.py`: 334 passed, 238 skipped,
+  23 xfailed. Fast suite (`-m "not slow"`) on this branch with
+  `main` d5b132919 merged in: 17 898 passed, 548 skipped, 31 xfailed, none
+  failed; six tests added, 0.03 s in all. Before the review's test and the
+  merge, the bare branch gave 17 875 passed, 536 skipped, 31 xfailed, none
+  failed, so no pinned number moved. Full suite not run. `tests.reader_output`:
+  unchanged.
+
+  *Settled by Claude* under established practice and the measurement,
+  blind-checked 2026-12-13 by the decision-check agent, which picked the
+  same on both: the remedy (one-sided difference, against re-lifting an
+  aperture an earlier stage refined, holding the coordinate, or nothing; a
+  clear call) and the stencil (three-point at the central step, against a
+  four-point second-order stencil or a step of ε^⅓; a lean, since the
+  three-point stencil is the central difference at x ± h and its value need
+  only exceed the damped diagonal).
+
+  *Generality* (generality-review, unedited verdict line): **holds.** No new
+  row; the `_CURVATURE_STEP` row's evidence takes one clause (done). Its two
+  gaps: no field records that a curvature measurement ran (inherited from the
+  `_CURVATURE_GATE` row), and the fast suite's count of fits reaching the new
+  branch was not given; the fast suite's pinned numbers stand as the
+  evidence that none moved.
+
+  *Review* (`/code-review high --fix`): five findings. Three fixed (the
+  docstring's first line, its scipy sentence, the sixth test). One recorded
+  as task 10: a coordinate on an inequality row's face is still unmeasured.
+  One answered in task 9's note (which tests carry the "never stalled"
+  clause).
+
+  *Gotchas.* The reporter's mid-stage and closing-stage stalls were not re-run
+  under the patch by anyone; the closing stage calls the same driver.
+
+  Next: task 6 (the lift's start-value evidence), then task 7 (the
+  Gaussian-width floor). If the reporter shares the script, re-run its
+  mid-stage and closing-stage stalls under this branch.
+
+- **2026-12-13** — PR #1924 (Mike's task 8, the 2026-11-30 entry below) merged
+  into `main` as `696a608c61d30b441bbf9acecab66effcb9780fd`. Its two review
+  rounds asked for the gain test to assert rank, `seeded`, `seed_value` and a
+  gain above the noise floor rather than a ratio of two converged fits, which
+  landed before the merge. Task 8 is done on `main`.
+
+- **2026-11-30** — Task 8 measured and done: `suggest` now scores an aperture
+  on zero from the stage's lift (`axial_lift_start`, S/L first), in the
+  second probe build beside roughness and Stephens, with no constant of its
+  own. On synthetic rutile at lab counts (truths 0.03/0.02, 0.05/0.01,
+  0.035/0.025; four noise seeds each; both ratios free, or S/L alone with H/L
+  held) the exact column at zero put the pair second to the {zero,
+  displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised; from the
+  lift it leads at 0.75 to 0.98, never above. On data with both at zero the
+  seeded gains are 0.00 to 1.02 against a noise floor of 9.4 to 9.8, so it
+  manufactures no gain. On the tutorial fluorapatite (the next-parameter
+  guide) the exact column was further off: S/L scored 14, under a floor of
+  693, after the cell stage, where freeing it realises Δχ² 157 929, and the
+  pair read non-separable (absorption 0.956) after the widths, where S/L
+  freed alone realises 932 at t = 33. Seeded the pair leads there (1385,
+  1141), above that one refit by up to 1.5×, so the guide's quoted output
+  and its last paragraph move. Tests: `test_suggest_scores_an_aperture_on_zero_from_the_stages_lift`
+  (fails on main: the tie leads) and the control
+  `test_suggest_does_not_raise_an_aperture_the_data_lack`. Task 6's rows are
+  untouched.
 
 - **2026-11-24** — Main went red after #1372 merged, on one test that
   asserted a fit lands a value on exactly 0. Nothing in the package was
