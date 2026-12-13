@@ -371,7 +371,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "`axial_hl`: swapping the two gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
-            "move it (see `axial_hl`)."
+            "move it (see `axial_hl`). `Refinement.suggest` scores it from that start "
+            "too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",
@@ -390,7 +391,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "and integration points sized for a ratio of 0.02, so the curve differs from the same model with "
             "both held by up to about 5e-5 of the strongest peak. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.01, or at 0.02 "
-            "when `axial_sl` already sits at 0.01."
+            "when `axial_sl` already sits at 0.01. `Refinement.suggest` scores it from "
+            "that start too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",
@@ -4347,15 +4349,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PATTERN_WEIGHT_UNUSABLE": HelpEntry(
-        title="A pdCIF weight column could not give σ",
+        title="A weight column could not give σ",
         description=(
-            "The file's `_pd_proc_ls_weight` column holds a negative entry, a missing "
-            "one (`?` or `.`) or no positive entry, so it cannot be read as w = 1/σ². "
+            "A pdCIF file's `_pd_proc_ls_weight` column, or a GSAS-II `.gpx` histogram's "
+            "weight array, holds a negative entry or no positive entry (a pdCIF column "
+            "may also hold a missing one, `?` or `.`), so it cannot be read as "
+            "w = 1/σ². "
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
             "with no weights, and did not repair the column: it drops the whole column, "
-            "not only the bad entries, even where most weights are positive. The message "
-            "counts the negative and the missing entries separately; the code's value is "
-            "their sum (0 when the column holds no positive weight and no bad entry). "
+            "not only the bad entries, even where most weights are positive. "
+            "A pdCIF message counts the negative and the missing entries separately and the "
+            "code's value is their sum; a `.gpx` message counts the negative ones only "
+            "and the value is that count. The value is 0 when the column holds no "
+            "positive weight and no bad entry. "
             "If the file's counting time varies across the scan, the Poisson σ is not "
             "the deposit's; quote χ² and esds accordingly, or supply σ yourself."
         ),
@@ -4383,9 +4389,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Zero-weight points became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement. The reader turned each run of such points into an "
-            "excluded region, so the fit leaves out exactly the points the file's author "
-            "left out, and every other point keeps σ = 1/√w. The code's value is the "
+            "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
+            "takes a point out of every sum. The reader turned each run of such points "
+            "into an excluded region, so the fit leaves out exactly the points the "
+            "file's author left out, and every other point keeps σ = 1/√w. The code's value is the "
             "number of points excluded. Their σ is the Poisson value, a placeholder the "
             "fit never reads; remove a region from `excluded_regions` only if you mean "
             "to fit those points."
@@ -4409,7 +4416,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "intensity has a large relative esd, or none. No restraint sets the split "
             "by default, so the split shown is wherever the fit stopped. Use the "
             "summed intensity of the group as the "
-            "datum. Individual values from the group are not measurements. Reflections "
+            "datum. Individual values from the group are not measurements. Take "
+            "the sum's esd from the message. The members' esds added in quadrature "
+            "overstate it, because the members are negatively correlated. Where "
+            "the data do not determine the sum either, the message says so, and "
+            "the sum is no datum. Reflections "
             "whose d-spacings agree in every cell of the space group are refined as one "
             "intensity instead, and their sums are in ReflectionState.merged_groups. A "
             "phase with a Stephens strain block, a peak equation, satellites or a "
@@ -6719,6 +6730,24 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` when the result did not come from a fit."
         ),
         unit="Å³",
+    ),
+    "RefinementResult.fit_range": HelpEntry(
+        title="Fit range",
+        description=(
+            "Which part of its file the fit fitted: the file's range and point "
+            "count, the 2θ limits and excluded regions as asked and as applied, "
+            "the fitted channels and the counts on each side. `outside` holds one "
+            "span per stretch the limits and excluded regions cut (a channel "
+            "left out only for a σ of zero or below is in no span; `sigma_rule` "
+            "counts it), with its share of the file's "
+            "counts, its level and slope at the cut against the fitted median, "
+            "its largest excess over the background envelope, and the "
+            "reflections the model put in it or within 3 of their own FWHM of its "
+            "edge (`straddle_fwhm`). Facts, with no "
+            "threshold: nothing reads them to decide anything. `None` when the "
+            "result did not come from `fit` or `run_stage`, or came from a "
+            "time-of-flight bank (its cuts are in microseconds)."
+        ),
     ),
     "RefinementResult.microstructure": HelpEntry(
         title="Size and strain",
