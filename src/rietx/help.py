@@ -1641,8 +1641,9 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "not find a minimum there. The component may not be a line of its own. A "
             "shoulder on the axial-divergence tail of a much stronger line ends here "
             "too, because the peak shape does not carry all of that tail. That tail is "
-            "on the low-2θ side below 90° and the high-2θ side above it. One also "
-            "flagged `axial_tail` often is such a shoulder."
+            "on the low-2θ side below 90° and the high-2θ side above it. On a list "
+            "detection picked, one also flagged `axial_tail` is flagged "
+            "`tail_shoulder`, and stays usable."
         ),
     ),
     "asymmetry_unmodelled": HelpEntry(
@@ -1684,7 +1685,8 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "points to. That side is low 2θ below 90° and high 2θ above it. The screen "
             "looks on one side only, because nothing else in a powder pattern flips "
             "sign at 90°. The line stays usable, since a real line can coincide with a "
-            "tail."
+            "tail; on a list detection picked, one that also sits on its position "
+            "bound is flagged `tail_shoulder`, and stays usable too."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
@@ -1772,6 +1774,24 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "line of the phase that set the width law. It stays in the list and is "
             "unusable."
         ),
+    ),
+    "tail_shoulder": HelpEntry(
+        title="A shoulder on a stronger line's tail, at its position bound",
+        label="tail shoulder",
+        description=(
+            "The component carries both `axial_tail` and `position_at_bound`. It is a weak "
+            "shoulder on the axial-divergence tail side of a much stronger component in its "
+            "group, and the fit pushed it from detection's seed to its position bound. On "
+            "three laboratory instruments (the IUCr CPD round robin, SRM 660c, SRM "
+            "1976a) every such component sat below the stronger line's own reflection; "
+            "untested on synchrotron or dense low-symmetry patterns. That is a finding "
+            "on those patterns, not a property of the two flags: in a synthetic sweep "
+            "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
+            "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
+            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "a list it picked; a position you named is never flagged."
+        ),
+        anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
 }
 
@@ -4467,7 +4487,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Weak components lie within 3.5 FWHM of a stronger group-mate on the side "
             "axial divergence points. They may be real lines and are reported rather "
-            "than removed."
+            "than removed; on a list detection picked, those the fit also pushed to "
+            "their position bound are flagged `tail_shoulder`, and stay usable."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
@@ -6731,6 +6752,24 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         unit="Å³",
     ),
+    "RefinementResult.fit_range": HelpEntry(
+        title="Fit range",
+        description=(
+            "Which part of its file the fit fitted: the file's range and point "
+            "count, the 2θ limits and excluded regions as asked and as applied, "
+            "the fitted channels and the counts on each side. `outside` holds one "
+            "span per stretch the limits and excluded regions cut (a channel "
+            "left out only for a σ of zero or below is in no span; `sigma_rule` "
+            "counts it), with its share of the file's "
+            "counts, its level and slope at the cut against the fitted median, "
+            "its largest excess over the background envelope, and the "
+            "reflections the model put in it or within 3 of their own FWHM of its "
+            "edge (`straddle_fwhm`). Facts, with no "
+            "threshold: nothing reads them to decide anything. `None` when the "
+            "result did not come from `fit` or `run_stage`, or came from a "
+            "time-of-flight bank (its cuts are in microseconds)."
+        ),
+    ),
     "RefinementResult.microstructure": HelpEntry(
         title="Size and strain",
         description=(
@@ -7331,6 +7370,20 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "to tell them apart. A blank frame read GoF 1.00 against 1.06 with expected "
             "Rwp 0.159 against 0.040, a right model over counts fallen 4x a similar GoF, "
             "and an unmodelled phase GoF 16.7. `None` for the first pattern walked."
+        ),
+    ),
+    "SeriesEntry.warm_gof_over_seed": HelpEntry(
+        title="Warm GoF over its seed",
+        description=(
+            "The first warm attempt's GoF divided by the GoF of the pattern its warm "
+            "start came from. A record and no trigger: nothing retries a pattern on it. "
+            "GoF divides the misfit by the pattern's own noise, so falling counts do not "
+            "raise it the way they raise Rwp, but more counts at the same systematic "
+            "misfit do: compare the counts before reading a jump as a worse fit. A warm "
+            "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
+            "reads about 1. A high ratio is a reason to rerun that pattern with "
+            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
+            "too. `None` without a warm start or when the first attempt raised."
         ),
     ),
     "SeriesEntry.seeded_from": HelpEntry(
