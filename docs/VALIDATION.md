@@ -977,6 +977,16 @@ The one cross-code comparison. GSAS-II's converged fluorapatite tutorial, with i
 
 **Measured:** Rwp 0.0786244 at the shipped start, every stage converged, the closing stage included, 329 columns in the final model (one start, macOS arm64).  1.9.0 read 0.0782443 at that start and 329 columns; on 2026-10-12 it read 0.07824432 on all five starts, 343 columns at the profile stage and 0.8 s idle (macOS arm64)
 
+#### `test_the_readers_scale_start_is_answer_invariant`
+
+`own_result` · dataset `fap`
+
+**Claims:** the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the file's own scale being on another code's normalisation) does not move the answer: three orders of magnitude off either way, the protocol lands on the same parameters
+
+**Referenced to:** this package's own fit from the readers' 1e-3 start, on the same channels and plan.  Bar: every parameter within 1e-3 of its own esd, an answer-invariance bar rather than an accuracy one (WP-2006 Ruling 20)
+
+**Measured:** 4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to six figures; the default plan and seed_phase_scales' 1.5e-3 start agree as closely (2026-12-12, macOS arm64)
+
 #### `test_the_file_states_a_wider_free_set_than_this_plan`
 
 `cross_code` `identity` · dataset `fap`

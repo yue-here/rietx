@@ -1106,6 +1106,40 @@ def test_the_occupancy_column_reduces_to_a_common_factor(tmp_path):
     assert [a.occ.value for a in atoms] == pytest.approx([1.0] * 4)
 
 
+def test_a_vacancy_of_four_parts_in_a_thousand_is_refused_not_built_full(tmp_path):
+    """The ratios agree to the file's own printing, never to a looser band
+    (WP-2006 Ruling 7).  Cr at Occ x 0.996 (0.49800 for 0.50000) was built full
+    with no record under the old 5e-3; the printed five decimals put the reach
+    at 5e-6 in Occ, so it is a partial occupancy and refused.  A disagreement
+    in the last printed place, the size five-decimal rounding of 1/3 or 1/6
+    leaves between two sites, still reads."""
+    vacant = _PHASE_SITES.replace("0.31111  0.21111   0.50000",
+                                   "0.31111  0.21111   0.49800", 1)
+    model = read_fullprof_pcr(_pcr(tmp_path, "vacant.pcr", _phase(atoms=vacant)))
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
+
+    rounded = _PHASE_SITES.replace("0.36666  0.17777   1.00000",
+                                    "0.36666  0.17777   0.99999", 1)
+    model = read_fullprof_pcr(_pcr(tmp_path, "rounded.pcr", _phase(atoms=rounded)))
+    assert [a.occ.value for a in to_structure(model).phases[0].atoms] == [1.0] * 4
+
+
+def test_a_coarse_occ_printing_cannot_hide_a_factor_of_two(tmp_path):
+    """The printing only narrows the relative band, never widens it.  An
+    ``Occ`` spelled ``1.`` prints to the units place, so its half-unit reach
+    is half the ratio itself, and two sites a factor of two apart (the size a
+    wrong origin choice leaves) agreed inside it and were built full.  Here
+    Cr reads 4 and O2 reads 2 (Occ x M/m); refused under the relative band."""
+    sites = "\n".join(_PHASE_SITES.splitlines()[0:2] + _PHASE_SITES.splitlines()[6:8])
+    sites = (sites.replace("0.31111  0.21111   0.50000", "0.31111  0.21111   1.     ", 1)
+                  .replace("0.36666  0.17777   1.00000", "0.36666  0.17777   1.     ", 1))
+    model = read_fullprof_pcr(_pcr(tmp_path, "coarse.pcr", _phase(nat=2, atoms=sites)))
+    assert [a._occ_rounding for a in model.phases[0].atoms] == [0.5, 0.5]
+    with pytest.raises(FullProfPcrError, match="does not reduce"):
+        to_structure(model)
+
+
 def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path):
     """A partially occupied site's chemical occupancy is **not in the file** —
     it is inseparable from the arbitrary common factor — so it is refused.
@@ -1126,7 +1160,8 @@ def test_an_occupancy_that_does_not_reduce_is_refused_naming_the_ratios(tmp_path
     message = str(exc.value)
     assert "partial.pcr" in message
     assert "does not reduce" in message
-    assert "Cr=1.4000" in message and "W=2.0000" in message
+    # six decimals, since the band is now the file's own printing (WP-2006 Ruling 7)
+    assert "Cr=1.400000" in message and "W=2.000000" in message
 
 
 def test_a_phase_with_no_sites_is_refused_rather_than_dropped(tmp_path):
@@ -1998,6 +2033,23 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert blind[0].level == "warning"
     assert "single site" in blind[0].message
     assert blind[0].where == ["phases.0.atoms.0.occ"]
+
+
+def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):
+    """F m -3 m has one origin setting, so there was no choice for the check to
+    license and nothing to warn about (WP-2006 Ruling 8)."""
+    sites = ("Cu1    CU      0.00000  0.00000  0.00000  0.35000   0.02083"
+             "   0   0   0    1\n"
+             "                  0.00     0.00     0.00     0.00      0.00")
+    cell = "   3.615000   3.615000   3.615000  90.000000  90.000000  90.000000"
+    pcr = _pcr(tmp_path, "one_site_fm3m.pcr",
+               _phase(nat=1, sg="F M -3 M", atoms=sites, cell=cell,
+                      cell_codes=_PHASE_CELL_CODES))
+    diagnostics: list = []
+    structure = to_structure(read_fullprof_pcr(pcr), diagnostics=diagnostics)
+    assert len(structure.phases[0].atoms) == 1
+    assert [d for d in diagnostics
+            if d.code == "FULLPROF_OCCUPANCY_UNCHECKED"] == []
 
 
 def test_a_multi_site_phase_makes_no_such_claim(tmp_path):

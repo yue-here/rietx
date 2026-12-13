@@ -30,6 +30,7 @@ from rietx.io.projects.gsas import (
     read_prcf_header,
     split_records,
 )
+from rietx.schemas.instrument import BRAGG_BRENTANO_RADIUS_MM
 
 
 def _icons(*, lam1=0.5, lam2=None, zero=None, refine="", damping=None,
@@ -723,25 +724,37 @@ def test_no_coefficients_past_eight_is_not_reported_as_a_drop(tmp_path):
     assert "11 coefficient(s) past position 8" in prcf.message
 
 
-def test_the_geometry_is_chosen_rather_than_read_and_says_so():
+def test_the_geometry_is_chosen_rather_than_read_and_says_so(tmp_path):
     """A ``.prm`` states no geometry at all, and ``HTYPE PXCR`` spans
-    Bragg-Brentano and Debye-Scherrer.  The reader picks the capillary its
-    corpus is and must say so, because ``Geometry.kind`` selects the position
+    Bragg-Brentano and Debye-Scherrer.  The reader takes GSAS-II's own rule
+    (one wavelength is Debye-Scherrer, a doublet Bragg-Brentano; WP-2006
+    Ruling 22) and must say so, because ``Geometry.kind`` selects the position
     correction and the two geometries' absorption corrections have different
-    *off* states (``mu_r = 0`` against ``mu_t = inf``) — so a flat-plate
-    calibration read in silence arrives with the wrong half of that machinery
-    armed.
+    *off* states (``mu_r = 0`` against ``mu_t = inf``) — so a calibration of
+    the other geometry read in silence arrives with the wrong half of that
+    machinery armed.
     """
     diagnostics: list = []
     ins = read_gsas_prm(DATA / "mg090.prm", diagnostics=diagnostics)
     assert ins.geometry.kind == "debye_scherrer"
+
+    doublet = tmp_path / "doublet.prm"
+    doublet.write_text(_prm(icons=_icons(lam1=1.5405, lam2=1.5443, damping=0,
+                                         pola=0.7, kratio=0.5)), encoding="utf-8")
+    found: list = []
+    lab = read_gsas_prm(doublet, diagnostics=found)
+    assert lab.geometry.kind == "bragg_brentano"
+    assert lab.geometry.goniometer_radius_mm == BRAGG_BRENTANO_RADIUS_MM
+    said = [d for d in found if d.code == "GSAS_PRM_GEOMETRY_ASSUMED"]
+    assert len(said) == 1 and "a doublet is bragg_brentano" in said[0].message
+    assert f"{BRAGG_BRENTANO_RADIUS_MM:g} mm" in said[0].message
 
     assumed = [d for d in diagnostics if d.code == "GSAS_PRM_GEOMETRY_ASSUMED"]
     assert len(assumed) == 1, "fires on every read, not only on a suspect file"
     assert assumed[0].level == "warning"
     assert assumed[0].where == ["instrument.geometry.kind"]
     assert "not read from the file" in assumed[0].message
-    assert "flat-plate" in (assumed[0].suggestion or "")
+    assert "other geometry" in (assumed[0].suggestion or "")
 
 
 def test_a_refusal_leaves_no_half_list_on_the_callers_list():
@@ -1211,8 +1224,13 @@ def test_a_single_line_source_writes_no_doublet(tmp_path):
 
 def test_the_written_file_says_what_it_could_not_state(tmp_path):
     """The mirror of the reader's own ``GSAS_PRM_GEOMETRY_ASSUMED``: a ``.prm``
-    states no geometry at all, so a Bragg-Brentano calibration comes back
-    Debye-Scherrer and the writer says so before the file is on disk."""
+    states no geometry, so a Debye-Scherrer doublet comes back Bragg-Brentano
+    and the writer says so before the file is on disk.  What no ``.prm`` states
+    for any instrument is the docstring's and the help entry's, so an
+    instrument that loses nothing by the format writes in silence (WP-2006
+    Ruling 9)."""
+    from rietx.io.instrument_profile import _iter_parameters
+
     inst = _calibrated()
     inst.profile.u.vary = True
     diagnostics: list = []
@@ -1220,9 +1238,15 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
 
     (row,) = [d for d in diagnostics if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "debye_scherrer" in row.message
-    assert "S/L and H/L are the two geometry numbers that do cross" in row.message
+    assert "geometry.kind" in row.message and "bragg_brentano" in row.message
     assert "every refine flag" in row.message
+
+    lab = rx.Instrument.bragg_brentano()
+    for param in _iter_parameters(lab):
+        param.vary = False
+    quiet: list = []
+    rx.write_gsas_prm(lab, tmp_path / "quiet.prm", diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS_PRM_FIELD_NOT_WRITTEN"] == []
 
 
 def test_write_gsas_prm_refuses_a_non_zero_zero_shift(tmp_path):

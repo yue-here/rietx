@@ -9,7 +9,7 @@ decimal comma or a thousands separator), which read as a separator splits the
 number in two and is a different pattern.  Because there
 is nothing to recognise, this reader is the last entry in the dispatch order and
 claims whatever is left — which is **not** the same as everything: a file whose
-first 4 kB holds a NUL is binary and is not claimed, so it reaches
+first 64 kB holds a NUL is binary and is not claimed, so it reaches
 ``identify_format``'s refusal by name rather than this reader's decoder.
 
 **The x column is 2θ unless the file says otherwise, and only a declaration
@@ -690,7 +690,7 @@ XY = PatternFormat(
           "fallback; a FullProf XYDATA heading's INTER fac_y multiplies y and "
           "σ alike",
     options=("axis", "nonpositive_sigma"),
-    # last, but no longer *total*: a file with a NUL in its first 4 kB is not
+    # last, but no longer *total*: a file with a NUL in its first 64 kB is not
     # claimed, so a binary vendor pattern reaches identify_format's refusal —
     # which names the formats this build reads — instead of reaching
     # ``read_text`` and dying as a bare UnicodeDecodeError.  "Does this format

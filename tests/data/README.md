@@ -1727,7 +1727,7 @@ drawn width of `y_calc − y_bkg` in `fit_profile.txt`:
 | `Itth_weights` | 1/σ² | `PatternData.sigma` = 1/√w | Confirmed against `easydiff/conversions.py:crop_and_sigma` |
 | `fit_range` | °2θ, **inclusive** both ends | `two_theta_limits` | Same source |
 | `Uiso` | Å² | `biso` = 8π²·Uiso | Direct |
-| Chebyshev coefficients | GSAS-II domain | count and `refine_flag` carried; **coefficients re-seeded** | The two codes scale the Chebyshev domain differently; carrying the numbers would be a wrong start dressed as a right one |
+| Chebyshev coefficients | GSAS-II `chebyschev-1`, T_n over the fitted range | count, `refine_flag` and curve carried, the coefficients **restated** on rietx's fitted range | GSAS-II's fitted range ends at `x[searchsorted(x, hi)]`, one channel past a limit between channels (`GSASIIstrMath.getPowderProfile`, 5.8.4); on DRX_33 the restated curve matches GSAS-II's `y_bkg` column to 0.0056 counts, the printed coefficients' rounding, where the unconverted numbers miss by 0.033 (WP-2006 Ruling 21) |
 
 ## Philips/PANalytical pattern formats (WP-1407)
 

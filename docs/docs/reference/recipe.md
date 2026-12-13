@@ -103,6 +103,7 @@ PowderLine's own rule for an engine is to reject loudly what it cannot represent
 | a size or strain magnitude of zero or less | a crystallite size and a microstrain are positive |
 | an `LG_eta` outside 0 to 1 | it is the Lorentzian share of one magnitude. GSAS-II does not bound it, and a committed reference fit refined it to 1.5×10<sup>4</sup> |
 | a background peak whose Lorentzian FWHM is wider than one 2θ step | rietx's background peak, `HumpComponent`, is a Gaussian |
+| a background peak that states some field but no position | a background peak's position is the caller's to state, and any stand-in value starts the peak at a place the recipe never named |
 | an atom with `ADP` set to `Uaniso` | anisotropic displacement through a recipe is not read yet |
 | a site key that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only | the key is the atom's label, and a label is one segment of a parameter path. A renamed key would not join with a reference engine's `atom_name` column |
 | a top-level `single_peaks` block with any live entry | free-standing peaks are not part of a refinement here, and `fit_peaks` fits them on their own. The `background.single_peaks` block is a different block, and the reader reads it |
@@ -156,7 +157,7 @@ Where the recipe flags `LG_eta` itself and both halves are non-zero, both refine
 
 Some numbers in a recipe describe another engine's state, and the reader replaces them.
 
-- The Chebyshev background coefficients start at zero (`RECIPE_BACKGROUND_RESEEDED`). The two codes scale the polynomial's domain differently, so the numbers would describe a different curve here. The term count and the refine flag carry across.
+- The Chebyshev background carries across: its term count, its refine flag and its curve. GSAS-II's `chebyschev-1` background is the same Chebyshev basis over the fitted range, and GSAS-II's fitted range ends one channel past an upper limit that falls between channels. So the coefficients are restated on this package's fitted range, and the curve matches GSAS-II's own to the coefficients' printed digits. A recipe that states a term count and no coefficients starts them at zero (`RECIPE_BACKGROUND_RESEEDED`). One whose count and coefficient list disagree is refused.
 - Each phase scale is re-seeded so that the summed calculated intensity matches the data (`RECIPE_SCALE_RESEEDED`). Each code normalises a scale its own way, and on the committed recipes GSAS-II and TOPAS converge four orders of magnitude apart for the same specimen.
 - A broadening block present with a null magnitude is left at zero broadening (`RECIPE_ENGINE_DEFAULT_DECLINED`). GSAS-II fills it with its own project defaults, 1 µm and 1000 × 10⁻⁶. The recipe states no value, so rietx adds none.
 - Anomalous dispersion is switched off where the wavelength lies outside the bundled table's 3-70 keV band (`RECIPE_DISPERSION_DECLINED`). Both committed recipes are at 0.1665 Å (74.5 keV).
@@ -192,8 +193,10 @@ A recipe that flags nothing gets one stage that frees nothing, and `RECIPE_NOTHI
 
 Two controls are not translated.
 `refinement_cycles` is GSAS-II's cycle count, while a stage's iteration limit in rietx guards against a runaway fit and is not a schedule.
+`refinement_cycles` is reported as `RECIPE_FIELD_DROPPED`, at `info`.
 `refinement_algorithm` is not read, and the fit runs rietx's own solver.
-Each is reported as `RECIPE_FIELD_DROPPED`.
+A recipe that names one is reported as `RECIPE_FIELD_DROPPED`, at `info`.
+Every GSAS-II algorithm minimises the same weighted χ², so a converged answer does not depend on the choice.
 
 ## The four tables
 

@@ -43,7 +43,7 @@ print(sorted({note.code for note in notes}))
 fap.inp 9.3717 7
 fap.pcr 9.3717 7
 fap.EXP 9.3717 7
-['GSAS2_CIF_FIELD_NOT_WRITTEN', 'GSAS_EXP_VALUE_NARROWED']
+['GSAS_EXP_VALUE_NARROWED']
 ```
 
 GSAS-II has no text project format, so its pair is a phase CIF and an instrument `.instprm`.
@@ -307,7 +307,9 @@ No single symbol satisfies both, so each tag carries the spelling its own reader
 | `_space_group_symop_operation_xyz` | the operations themselves | both; GSAS-II checks its reading of the symbol against them |
 
 [`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-projects.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
-[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what a CIF cannot state: the refine flags, the phase scale and the sample broadening, and a Stephens block, a preferred orientation, a texture, extinction or restraints where the structure has them.
+No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
+[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction or restraints.
+A structure with none of these writes without it.
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.
 So an isotope other than deuterium is refused by name: write the element, then choose the isotope in GSAS-II.

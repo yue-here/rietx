@@ -386,13 +386,27 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
     inst = _calibrated()
     inst.profile.u.vary = True
     diagnostics: list = []
+    inst.geometry.sample_displacement.value = 0.01
     rx.write_gsas2_instprm(inst, tmp_path / "said.instprm",
                            diagnostics=diagnostics)
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "the background" in row.message
+    assert "geometry.sample_displacement" in row.message
     assert "every refine flag" in row.message
+    assert "background" not in row.message     # no .instprm holds one
+
+    # an instrument that loses nothing by the format writes in silence
+    # (WP-2006 Ruling 9): what no .instprm states is the docstring's
+    from rietx.io.instrument_profile import _iter_parameters
+
+    quiet_inst = _calibrated()
+    for param in _iter_parameters(quiet_inst):
+        param.vary = False
+    quiet: list = []
+    rx.write_gsas2_instprm(quiet_inst, tmp_path / "quiet.instprm",
+                           diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"] == []
 
 
 def test_the_writer_refuses_a_geometry_gsas_ii_cannot_state():

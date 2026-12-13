@@ -521,16 +521,17 @@ def test_the_order_is_strongest_evidence_first():
     assert "COMM" in PROJECT_FORMATS[text.index("fullprof_pcr")].sniff
 
 
-def test_the_sniff_budgets_differ_by_kind_not_by_taste():
-    """A first-line test needs ``HEAD_BYTES``; a keyword scan needs more.
-
-    The ``.inp`` budget is the only one asked for by name in this package, so
-    the reason is worth pinning: a ``.inp`` has no required opening, and its
-    first block opener sits behind whatever preamble the author wrote.
-    """
+def test_a_topas_opener_behind_a_long_preamble_is_still_claimed(tmp_path):
+    """A ``.inp`` has no required opening, and its first block opener sits
+    behind whatever preamble the author wrote.  The one sniff window holds a
+    preamble of 32 kB (WP-2006 Ruling 19), which once needed its own budget."""
     from rietx.io.formats.base import HEAD_BYTES
 
-    assert registry.INP_SNIFF_BYTES > HEAD_BYTES
+    preamble = "' a comment line the author wrote, padded to a fixed width\n" * 550
+    assert 30_000 < len(preamble) < HEAD_BYTES
+    path = tmp_path / "long.inp"
+    path.write_text(preamble + "xdd data.xy\n", encoding="utf-8")
+    assert registry.identify_project_format(path).name == "topas_inp"
 
 
 def test_the_three_readers_left_out_are_left_out_on_purpose():

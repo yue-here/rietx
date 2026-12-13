@@ -391,11 +391,14 @@ def test_a_refusal_is_an_entry_in_capabilities_not_a_side_table():
 # --------------------------------------------------------------------- head
 def test_the_head_read_is_bounded_and_reports_the_mark(tmp_path):
     """A sniff may not cost O(file): the predecessor decoded a whole file and
-    then sliced 4 kB off it, once per registered format."""
+    then sliced the head off it, once per registered format."""
+    from rietx.io.formats.base import HEAD_BYTES
+
     p = tmp_path / "big.xy"
     p.write_text("BANK 1\n" + "0.0 1.0\n" * 40_000, encoding="utf-8")
+    assert p.stat().st_size > 4 * HEAD_BYTES
     h = head(p)
-    assert len(h.raw) == 4096 and h.encoding == "utf-8" and h.bom is False
+    assert len(h.raw) == HEAD_BYTES and h.encoding == "utf-8" and h.bom is False
     assert h.text.startswith("BANK 1")
 
 
@@ -1756,20 +1759,16 @@ def _gsas_behind_long_time_map(path, *, table_rows, data_rows=40):
 
 
 def test_a_bank_past_the_sniff_window_is_still_claimed_as_gsas(tmp_path):
-    """A ``TIME_MAP`` step table can push the first ``BANK`` record past the 4 kB
-    ``head`` window, and the sniff read only that window — so a real GSAS file
-    was not claimed and fell to the ``xy`` catch-all, which read its
-    fixed-format records as columns and refused with the wrong cause (a 2θ axis
-    it never had, and only a misread column running backwards kept that from
-    being a plausible *wrong pattern* instead).  The ``TIME_MAP`` token is
-    GSAS-shaped evidence and does land in the window, so a file showing it earns
-    one more bounded read to look past the table — the ``.chi`` count-check
-    discipline, not a widened window for every file.
+    """A ``TIME_MAP`` step table can push the first ``BANK`` record past 4 kB
+    (the real ``vnb5053.dat``: byte 6068), and the sniff once read only 4 kB —
+    so a real GSAS file was not claimed and fell to the ``xy`` catch-all, which
+    read its fixed-format records as columns and refused with the wrong cause
+    (a 2θ axis it never had).  The 64 kB window holds it (WP-2006 Ruling 19).
     """
     from rietx.io.formats.base import HEAD_BYTES
     p, bank_offset = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
-    assert bank_offset > HEAD_BYTES          # the fixture really is past-window
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
+    assert 4096 < bank_offset < HEAD_BYTES   # past the old window, inside this one
     assert identify_format(p).name == "gsas"
 
 
@@ -1784,9 +1783,8 @@ def test_a_time_map_bank_past_the_window_refuses_by_name_not_as_missing(tmp_path
     it absent — a file plainly holding a ``BANK`` record told it had none, and
     the by-name refusal #142 built never reached.
     """
-    from rietx.io.formats.base import HEAD_BYTES
     p, _ = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
     with pytest.raises(ValueError) as e:
         rx.read_pattern(p)
     msg = str(e.value)
@@ -3530,6 +3528,25 @@ def test_an_unfamiliar_drive_is_read_as_two_theta_and_says_so(tmp_path):
     diagnostics = []
     assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
     assert "PATTERN_X_AXIS_ASSUMED" in [x.code for x in diagnostics]
+
+
+def test_a_flagged_drive_counts_as_the_scanned_one_only_at_the_start_angle_itself(tmp_path):
+    """The drive test is absolute, 1e-6° and no relative term (WP-2006 Ruling 5).
+
+    numpy's default ``rtol`` would widen it to 1e-4° at a 10° start, enough to
+    take a flagged θ drive 5e-5° off the start as the scanned axis and refuse a
+    locked-coupled scan.  At the written tolerance the flag and the position
+    disagree, so the scan type answers, as for an unflagged file.
+    """
+    from tests.writers_xrd import write_raw4
+
+    p = write_raw4(tmp_path / "near.raw", [dict(
+        start=10.0, step=0.01, intensity=[500.0] * 50,
+        drives=(("2Theta", 10.0, 0), ("Theta", 10.00005, 2)))])
+
+    diagnostics = []
+    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
+    assert [x.code for x in diagnostics] == []
 
 
 def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):

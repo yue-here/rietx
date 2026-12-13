@@ -70,6 +70,7 @@ from .base import (
     pattern_data,
     require_scan,
     sigma_by_arithmetic,
+    stated_number,
 )
 
 #: The first line of every ``.ras``; the format's own required marker, and what
@@ -269,7 +270,7 @@ def read_ras(path: str | Path, *, scan: int | None = None,
         scan_axis=axis, sample=header.get("FILE_SAMPLE") or None,
         title=header.get("FILE_COMMENT") or None,
         anode=header.get("HW_XG_TARGET_NAME") or None,
-        wavelength=_float(header, "HW_XG_WAVE_LENGTH_ALPHA1"),
+        wavelength=stated_number(header.get("HW_XG_WAVE_LENGTH_ALPHA1")),
         wavelength_alpha2=_float(header, "HW_XG_WAVE_LENGTH_ALPHA2"),
         intensity_unit=header.get("MEAS_SCAN_UNIT_Y") or None,
         count_time_s=count_time)

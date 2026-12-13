@@ -967,6 +967,21 @@ CLAIMS: tuple[Claim, ...] = (
         features=("lebail_pawley",),
     ),
     Claim(
+        "test_acceptance_fap", "test_the_readers_scale_start_is_answer_invariant",
+        "fap", ("own_result",),
+        "the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the "
+        "file's own scale being on another code's normalisation) does not "
+        "move the answer: three orders of magnitude off either way, the "
+        "protocol lands on the same parameters",
+        reference="this package's own fit from the readers' 1e-3 start, on the "
+                  "same channels and plan.  Bar: every parameter within 1e-3 "
+                  "of its own esd, an answer-invariance bar rather than an "
+                  "accuracy one (WP-2006 Ruling 20)",
+        measured="4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to "
+                 "six figures; the default plan and seed_phase_scales' 1.5e-3 "
+                 "start agree as closely (2026-12-12, macOS arm64)",
+    ),
+    Claim(
         "test_acceptance_fap",
         "test_the_file_states_a_wider_free_set_than_this_plan",
         "fap", ("cross_code", "identity"),
