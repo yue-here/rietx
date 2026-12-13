@@ -1378,6 +1378,22 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
     return q >= 4.0 or d >= q
 
 
+def count_free_parameters(model, table) -> int:
+    """P for one pattern's fit: the table's free columns plus the Pawley
+    intensity block ``run_least_squares`` appends after them (WP-2354).
+
+    The one count every single-pattern reader of P takes: the stage's history
+    node, the result's statistics, the live view's snapshot, the GUI's
+    preview and background band, and the Durbin-Watson hold test.  The block
+    is not a table path, so a reader counting ``table.free_paths`` alone
+    reports a Pawley fit's GoF and χ² against a few parameters where the solve
+    had hundreds.  A joint fit lays
+    its blocks out per pattern (``least_squares._joint_aux_counts``).
+    """
+    pawley = getattr(model, "pawley", None)
+    return len(table.free_paths) + (0 if pawley is None else int(pawley.n))
+
+
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
                        n_free: int, y_background: np.ndarray | None = None) -> Statistics:
     """The agreement indices of one fit (McCusker, Von Dreele, Cox, Louër &
@@ -1592,7 +1608,9 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
 
-    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``,
+    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
+    half a monochromator box's width each way where one is live (the paper's
+    FWHM is the line's, and a box flattens the line that wide; WP-2324),
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1627,25 +1645,32 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for line in lines:
+        # WP-2324: each line's monochromator box widths, None while off; a
+        # flight-time bank has no box (``compile_tof_model`` refuses one)
+        boxes = ((model.box_widths(values, lines) if getattr(model, "box", False)
+                  else None) or [None] * len(lines))
+        for line, box in zip(lines, boxes, strict=True):
             pos = np.asarray(line[0], dtype=np.float64)
             widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm))
+                           np.asarray(line[-1], dtype=np.float64), fwhm,
+                           None if box is None else np.asarray(box, dtype=np.float64)))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, ws, i, f in cooked:
+            for p, ws, i, f, bx in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
-                              float(i[k])))
-                edges.append((float(p[k]) - alpha * float(f[k]),
-                              float(p[k]) + alpha * float(f[k])))
+                              float(i[k]), None if bx is None else float(bx[k])))
+                # a box widens the line's flanks by half its width each way,
+                # so the interval does too (WP-2324); 0 while the box is off
+                half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
+                edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
@@ -1755,9 +1780,12 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, widths, intensity in peaks:
+    for pos, widths, intensity, box in peaks:
+        # the box keyword only where a box is drawn: a flight-time bank's
+        # ``profile_at`` has none (WP-2324)
+        kw = {} if box is None else {"box": box}
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, *widths), dtype=np.float64)
+            model.profile_at(x - pos, *widths, **kw), dtype=np.float64)
     return out
 
 
