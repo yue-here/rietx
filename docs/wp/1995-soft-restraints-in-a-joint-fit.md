@@ -1,6 +1,6 @@
 # WP-1995 — Soft restraints in a joint fit
 
-Milestone: parametric · Status: 🔄 2026-11-09 — restraints reach a joint fit (PR #1492); the expression penalty task remains
+Milestone: parametric · Status: 🔄 2026-12-13 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); the expression penalty task remains
 Depends on: 1964 (the grammar, for the penalty task alone)
 Priority: P2 2026-11-04 — was P3: the parametric milestone takes it, since an expert's restraints stop at the joint fit, and a penalty is how a bound on a nonlinear target can hold
 
@@ -143,6 +143,25 @@ one per pattern.
   WP-1912 (the centroid refusal).
 
 ## Handover log
+
+- **2026-12-13** — Mike's PR #1492 merged on 2026-12-13 as `d5b132919`. A joint
+  fit on `main` now takes a structure's soft restraints: a restraint on the shared
+  structure counts once, and one on a pattern's own parameter counts in that pattern
+  under its weight. One task is left, the penalty written as an expression in 1964's
+  grammar, so the WP stays open. Post-merge bookkeeping by a ghostshift runner, PR #2209.
+  *Done.* The Status line says merged. No task box changed; tasks 1-5 and 7 were
+  ticked by the PR itself. Nothing was run here.
+  *Carried elsewhere.* WP-2103's 2026-11-22/23 entry said a gap in the joint restart
+  was owed to whichever of #1643 and #1492 merged second, to be tracked here.
+  `JointRefinement.refit` builds its one restart stage with the last stage's window
+  fraction but not its `restraint_weight_scale` or `ftol`, and `StageResult` records no
+  restraint weight. Since this merge a joint fit can carry restraints, so a restart of a
+  fit whose last stage ran at c_w ≠ 1 now solves at 1.0. WP-2103 stays open, so the fix
+  is a task there, beside the verb it repairs, and not an entry in this WP's mailbox.
+  *Next.* Task 6, the expression penalty: its weight and placement were settled on
+  #1492 (2026-11-24 entry). The two `### Inherited` entries come next: WP-2332's
+  `check_rigid_bodies` refusal can now be lifted, and WP-2029's origin-row placement is
+  a precedent to weigh.
 
 - **2026-11-24** — Rounds 2 and 3 of the review on PR #1492. A per-pattern
   restraint row now carries that pattern's `√w_h`, a shared row does not, and a
