@@ -5235,7 +5235,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The message names every one that followed and every one "
             "that was dropped. Nothing was moved: "
             "this is the bookkeeping of a site whose symmetry changed without a merge, "
-            "for instance onto a mirror within 1e-4, after a fit wrote the coordinate "
+            "for instance onto a mirror within 5e-5, after a fit wrote the coordinate "
             "back, or off one by an `edit` or a `checkout`."
         ),
     ),
@@ -5245,8 +5245,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A fit decides each site's multiplicity once, from the coordinates it "
             "starts at, and keeps it for every stage and for the compile its result "
             "is measured on. GSAS-II does the same for a whole refinement. This site "
-            "ended within the site tolerance of a special position it started off (2e-4 "
-            "fractional, an offset of 1e-4 on a mirror). A fresh compile of the "
+            "ended within the site tolerance of a special position it started off (1e-4 "
+            "fractional, an offset of 5e-5 on a mirror). A fresh compile of the "
             "returned coordinates therefore counts it at fewer positions. A site that "
             "leaves a special position, as a rigid body's pose can move one, gets its "
             "full orbit at the next compile and is not reported. The usual case is a half-occupied general atom, written as "

@@ -1,13 +1,11 @@
 """What a CIF row states, read as stated: a multiplicity, a zero B, a zero occupancy.
 
 Two readers' silences, both wrong *models* rather than wrong fits.  A site
-further from its special position than the orbit tolerance (``SITE_TOL``,
-2e-4) reads as a general position: twice the oxygen, absorbed by a
-displacement parameter, with the file's own
-``_atom_site_symmetry_multiplicity 6`` beside it.  The 6e site of
-rhombohedral-axes hematite at x + y = 1.5002 was that case while the tolerance
-was 1e-4; at 2e-4 the orbit snap reaches it, and the stated-multiplicity snap
-is tested at x + y = 1.5004.  And a stated
+quoted to four decimals with each coordinate rounded on its own can sit 2e-4
+from its special position (the 6e site of rhombohedral-axes hematite,
+x + y = 1.5002), which the orbit tolerance (1e-4) reads as a general position:
+twice the oxygen, absorbed by a displacement parameter, with the file's own
+``_atom_site_symmetry_multiplicity 6`` beside it.  And a stated
 ``_atom_site_B_iso_or_equiv 0.000`` or occupancy 0 was read as "absent", giving
 0.5 Å² and 1.
 
@@ -36,13 +34,10 @@ _cell_angle_gamma 55.300
 _symmetry_space_group_name_H-M 'R -3 c :R'
 """
 
-#: Fe on 4c (x, x, x); O on 6e (x, 1/2 - x, 1/4), its y off on its own:
-#: 0.6870 + 0.8134 = 1.5004, which is 4e-4 from the position, twice SITE_TOL.
-#: O_HEMATITE is hematite's own four-decimal row, 1.5002: on SITE_TOL's
-#: boundary, inside it only through the inclusive slack (_SITE_TOL_SLACK).
+#: Fe on 4c (x, x, x); O on 6e (x, 1/2 - x, 1/4), its y rounded on its own:
+#: 0.6870 + 0.8132 = 1.5002, which is 2e-4 from the position.
 FE = ("Fe1", "Fe", "0.1054", "0.1054", "0.1054")
-O_ROUNDED = ("O1", "O", "0.6870", "0.8134", "0.2500")
-O_HEMATITE = ("O1", "O", "0.6870", "0.8132", "0.2500")
+O_ROUNDED = ("O1", "O", "0.6870", "0.8132", "0.2500")
 O_EXACT = ("O1", "O", "0.6870", "0.8130", "0.2500")
 O_FAR = ("O1", "O", "0.3000", "0.1000", "0.2000")
 
@@ -90,7 +85,7 @@ def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path):
 
 def test_without_a_stated_multiplicity_the_snap_is_not_the_one_that_acts(tmp_path):
     """The negative arm: the column is what makes the *snap* act.  Without it
-    the 4e-4 site is no longer left a general position (its images sit ~2e-3 Å
+    the 2e-4 site is no longer left a general position (its images sit ~1e-3 Å
     from their twins, which ``CIF_SITE_TWINS_MERGED`` collapses and says so),
     but nothing is reported as a snap to a stated multiplicity."""
     phase, found = _read(tmp_path, _cif([FE, O_ROUNDED]))
@@ -98,23 +93,6 @@ def test_without_a_stated_multiplicity_the_snap_is_not_the_one_that_acts(tmp_pat
     [merged] = [d for d in found if d.code == "CIF_SITE_TWINS_MERGED"]
     assert merged.where == ["phases.0.atoms.1"]
     assert _multiplicity(phase, "O1") == 6
-
-
-@pytest.mark.parametrize("stated", [None, {MULT: ["4", "6"]}])
-def test_hematites_four_decimal_site_is_special_at_the_orbit_tolerance(tmp_path, stated):
-    """WP-2006 § Rulings 18: at ``SITE_TOL`` = 2e-4 the orbit snap itself reaches
-    x + y = 1.5002, so the site counts 6 with or without the column, is stored
-    as printed, and the orbit snap's own report names it; no merge and no
-    stated-multiplicity move is needed."""
-    phase, found = _read(tmp_path, _cif([FE, O_HEMATITE], stated))
-    assert _multiplicity(phase, "O1") == 6
-    o = next(a for a in phase.atoms if a.label == "O1")
-    assert (o.x.value, o.y.value) == (0.6870, 0.8132)
-    [snap] = [d for d in found if d.code == "SITE_SNAPPED_TO_SPECIAL_POSITION"]
-    assert "within 0.0002 of a special position" in snap.message
-    assert "O1 (1.0e-04 → multiplicity 6)" in snap.message
-    assert not [d for d in found if d.code in (
-        "CIF_SITE_TWINS_MERGED", "CIF_SITE_MULTIPLICITY_DISAGREES")]
 
 
 def test_a_wyckoff_symbol_states_the_multiplicity_too(tmp_path):

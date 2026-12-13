@@ -686,7 +686,7 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
     """Where each coordinate DOF of ``old`` goes in ``new``, wherever a site's DOFs differ.
 
     The one reading of "this structure's DOF numbering changed", whatever
-    changed it: a merge, a coordinate a fit landed within 1e-4 of a mirror
+    changed it: a merge, a coordinate a fit landed within 5e-5 of a mirror
     (which :func:`~.symmetry.site_orbit` already counts as special, so no
     merge fires), a value ``set_values`` wrote, an edit that moved a site off
     its position.  A holder of a hold, tie, free path or stored path applies it

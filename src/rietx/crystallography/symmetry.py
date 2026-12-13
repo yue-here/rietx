@@ -1022,21 +1022,13 @@ def rotation_matrices(sg) -> np.ndarray:
 
 
 #: Default tolerance, in fractional coordinates, for "this operation fixes this
-#: site".  A published structure quoted to four decimals can miss an exact
-#: relation such as x + y = 3/2 by 2e-4, more than its printed digits explain
-#: (the 6e site of hematite on rhombohedral axes, which lands on the boundary
-#: and is inside it through :data:`_SITE_TOL_SLACK`), which is why the
-#: boundary sits here rather than at roundoff.  It bounds each operation's
-#: displacement R·x + t − x, so on a mirror, which moves a site by twice its
-#: offset, the effective reach is ``SITE_TOL``/2 (issue #1007); a site further
-#: off whose images still coincide is :func:`site_twin_merge`'s.  The value is
-#: GSAS-II's on the same quantity (``GSASIIspc.GenAtom``, ``np.allclose`` on
-#: each image with ``atol=2e-4``, 5.8.4).  *(Chosen: WP-2006, 2026-12-13 —
-#: widened from 1e-4 under § Rulings 18; at 2e-4 the orbit sweep over gemmi's
-#: 564 settings, 81 216 sites, kept every multiplicity a divisor of the group
-#: order with no raise, and none of 550 sites in the CIF and project files on
-#: disk changed multiplicity.)*
-SITE_TOL = 2e-4
+#: site".  A structure whose coordinates are quoted to five decimals — the
+#: ICSD's usual precision — can miss an exact relation such as y = 2x by 1e-4,
+#: which is why the boundary sits here rather than at roundoff.  It bounds each
+#: operation's displacement R·x + t − x, so on a mirror, which moves a site by
+#: twice its offset, the effective reach is ``SITE_TOL``/2 (issue #1007); a
+#: site further off whose images still coincide is :func:`site_twin_merge`'s.
+SITE_TOL = 1e-4
 
 #: Relative slack making the :data:`SITE_TOL` comparison **inclusive**.  A
 #: five-decimal file lands on the boundary *exactly*: the deviation computed

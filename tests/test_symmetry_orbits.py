@@ -50,24 +50,21 @@ def test_b11_shape_is_the_float_that_bit() -> None:
     assert y - 2 * x > 1e-4          # a strict `<` tolerance excludes it
 
 
-@pytest.mark.parametrize("offset", [-1.2, -1.0, -0.8, 0.0, 0.8, 1.0, 1.2])
+@pytest.mark.parametrize("offset", [-1.2e-4, -1.0e-4, -8e-5, 0.0,
+                                    8e-5, 1.0e-4, 1.2e-4])
 def test_orbit_is_always_a_divisor_of_the_group_order(offset: float) -> None:
     """Sweeping across the tolerance prints only 18 or 36 — never 22 or 30."""
     sg = get_spacegroup("R -3 m:H")
-    xyz = np.array([R3M_X, 2 * R3M_X + offset * SITE_TOL, R3M_Z])
-    n = len(expand_positions(sg, xyz))
+    n = len(expand_positions(sg, np.array([R3M_X, 2 * R3M_X + offset, R3M_Z])))
     assert n in (18, 36), f"orbit {n} is not a possible multiplicity under |G|=36"
     assert len(sg.operations()) % n == 0
 
 
 def test_the_tolerance_boundary_is_inclusive() -> None:
-    """A deviation *at* the tolerance is within it; which side of `<` is fp, not
-    physics.  The slack is relative, so it is tested at the tolerance the
-    ICSD float bit, 1e-4, passed explicitly (``SITE_TOL`` is 2e-4 since
-    WP-2006 § Rulings 18)."""
+    """A deviation *at* 1e-4 is within it; which side of `<` is fp, not physics."""
     sg = get_spacegroup("R -3 m:H")
-    assert len(expand_positions(sg, np.array(B11_SHAPE), tol=1e-4)) == 18
-    orbit = site_orbit(sg, np.array(B11_SHAPE), tol=1e-4)
+    assert len(expand_positions(sg, np.array(B11_SHAPE))) == 18
+    orbit = site_orbit(sg, np.array(B11_SHAPE))
     assert orbit.multiplicity == 18
     assert orbit.shift == pytest.approx(5e-5, rel=1e-6)
     # snapped exactly onto y = 2x, and only along the forbidden direction
@@ -131,8 +128,8 @@ def test_the_invariant_holds_across_every_setting_gemmi_knows(sample) -> None:
     for sg in settings:
         order = len(sg.operations())
         for base in bases:
-            for scale in (0.0, 0.3, 0.99, 1.01, 5.0):
-                orbit = site_orbit(sg, base + scale * SITE_TOL * rng.standard_normal(3))
+            for scale in (0.0, 3e-5, 9.9e-5, 1.01e-4, 5e-4):
+                orbit = site_orbit(sg, base + scale * rng.standard_normal(3))
                 assert order % orbit.multiplicity == 0
                 assert orbit.multiplicity * len(orbit.stabilizer) == order
                 assert orbit.shift <= SITE_TOL * (1 + 1e-9)

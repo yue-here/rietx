@@ -1,10 +1,10 @@
 """A site whose own images coincide is one atom at every boundary that can say so (#1007).
 
-``site_orbit`` snaps a site within ``SITE_TOL`` (2e-4, fractional) of a special
-position, and on a mirror that is 1e-4 of the coordinate, because the test
+``site_orbit`` snaps a site within ``SITE_TOL`` (1e-4, fractional) of a special
+position, and on a mirror that is 5e-5 of the coordinate, because the test
 compares the 2δ displacement.  PbSO₄'s S2 (``tests/data/gsas2_pbso4.gpx``, Pnma
-4c on the mirror at y = ¼) moved 1.5e-4 off it is a general position: two images
-0.0016 Å apart, 8 S in a cell of 4.  #765 merged such twins for a CIF read; the
+4c on the mirror at y = ¼) moved 6e-5 off it is a general position: two images
+0.0006 Å apart, 8 S in a cell of 4.  #765 merged such twins for a CIF read; the
 same rule (``symmetry.site_twin_merge``, 5e-4 fractional per coordinate) now runs at the boundaries that
 can report it, through ``twins.merge_site_twins``: the project readers,
 ``RefinementTree.load`` and the ``Refinement`` verbs that take a structure in.
@@ -92,7 +92,7 @@ def _pattern(structure: Structure) -> PatternData:
                        sigma=np.sqrt(y).tolist())
 
 
-@pytest.mark.parametrize("dy", [1.5e-4, 2e-4, 4e-4])
+@pytest.mark.parametrize("dy", [6e-5, 1e-4, 4e-4])
 def test_issue_reproducer_counts_four_sulfur(pbso4, dy):
     """#1007's reproducer, verbatim in its core: raw coordinates into ``phase_zmv``."""
     atoms = [(a.species, a.x.value, a.y.value + (dy if a.label == "S2" else 0),
@@ -101,7 +101,7 @@ def test_issue_reproducer_counts_four_sulfur(pbso4, dy):
     assert (c["Pb"], c["S"], c["O"]) == (4, 4, 16)      # PbSO₄, Z = 4
 
 
-@pytest.mark.parametrize("dy", [1.5e-4, 2e-4, 4e-4])
+@pytest.mark.parametrize("dy", [6e-5, 1e-4, 4e-4])
 def test_the_merge_puts_the_site_on_the_mirror_and_says_so(pbso4, dy):
     structure = Structure(phases=[_moved(pbso4, "S2", y=dy)])
     merged, found = _merge(structure)
@@ -122,8 +122,8 @@ def test_the_merge_puts_the_site_on_the_mirror_and_says_so(pbso4, dy):
 
 def test_phase_validation_is_strict_and_moves_nothing(pbso4):
     """The schema has no diagnostics channel, so it holds the coordinate as stated."""
-    phase = _moved(pbso4, "S2", y=2e-4)
-    assert _y(Structure(phases=[phase])) == pytest.approx(0.25 + 2e-4, abs=1e-15)
+    phase = _moved(pbso4, "S2", y=1e-4)
+    assert _y(Structure(phases=[phase])) == pytest.approx(0.25 + 1e-4, abs=1e-15)
     assert _multiplicity(phase, "S2") == 8
     again = Phase.model_validate_json(phase.model_dump_json())
     assert again.model_dump() == phase.model_dump()
@@ -150,17 +150,17 @@ def _phase(group: str, cell, xyz, *, occ: float = 1.0) -> Phase:
 
 
 # group, cell, the Wyckoff position (ITA vol. A) and its multiplicity, a point
-# 2e-4 off it that SITE_TOL leaves general, and the point it is
+# 1e-4 off it that SITE_TOL leaves general, and the point it is
 @pytest.mark.parametrize("group, cell, stated, special, mult, general", [
     # 2-fold axis: C2/c 4e (0, y, ¼)
     ("C 1 2/c 1", (10.0, 8.0, 9.0, 90, 105, 90),
-     (2e-4, 0.3, 0.25 - 2e-4), (0.0, 0.3, 0.25), 4, 8),
+     (1e-4, 0.3, 0.25 - 1e-4), (0.0, 0.3, 0.25), 4, 8),
     # 3-fold axis: Pa-3 8c (x, x, x)
     ("P a -3", (6.0, 6.0, 6.0, 90, 90, 90),
-     (0.1, 0.1 + 2e-4, 0.1 - 2e-4), (0.1, 0.1, 0.1), 8, 24),
+     (0.1, 0.1 + 1e-4, 0.1 - 1e-4), (0.1, 0.1, 0.1), 8, 24),
     # inversion centre: P-1 1a (0, 0, 0)
     ("P -1", (5.0, 6.0, 7.0, 80, 85, 95),
-     (2e-4, -2e-4, 4e-4), (0.0, 0.0, 0.0), 1, 2),
+     (1e-4, -1e-4, 2e-4), (0.0, 0.0, 0.0), 1, 2),
 ])
 def test_a_site_near_an_axis_or_a_centre_lands_on_its_wyckoff_position(
         group, cell, stated, special, mult, general):
@@ -183,13 +183,13 @@ def test_a_split_site_is_left_split():
     assert merged is structure and not found
 
 
-# Pnma, b = 8 Å: a general site 2e-4 off the mirror at y = ¼ (images 0.0032 Å
+# Pnma, b = 8 Å: a general site 1e-4 off the mirror at y = ¼ (images 0.0016 Å
 # apart, 8c in ITA vol. A) collapses onto 4c.  The merge keeps the occupancy, so
 # at occupancy ½ the site goes from 8 × ½ = 4 to 4 × ½ = 2 atoms per cell: the
 # split-pair reading of #1088, which the message must name (C2 of the split-site
 # scoping, 2026-10-20).
 _PNMA = ("P n m a", (7.0, 8.0, 6.0, 90, 90, 90))
-_OFF, _ON = (0.1, 0.25 + 2e-4, 0.3), (0.1, 0.25, 0.3)
+_OFF, _ON = (0.1, 0.25 + 1e-4, 0.3), (0.1, 0.25, 0.3)
 
 
 def _atoms_per_cell(xyz, occ: float) -> float:
@@ -220,12 +220,12 @@ def test_the_cif_route_keeps_a_half_occupied_site_and_says_both_readings(tmp_pat
         "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
         "_symmetry_space_group_name_H-M 'P n m a'\nloop_\n_atom_site_label\n"
         "_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
-        "_atom_site_fract_z\n_atom_site_occupancy\nFe1 Fe 0.1 0.2502 0.3 0.5\n",
+        "_atom_site_fract_z\n_atom_site_occupancy\nFe1 Fe 0.1 0.2501 0.3 0.5\n",
         encoding="utf-8")
     found: list = []
     structure = structure_from_cif(path, diagnostics=found)
     assert [d.code for d in found if "TWINS" in d.code] == ["SITE_TWINS_KEPT"]
-    assert structure.phases[0].atoms[0].y.value == 0.2502
+    assert structure.phases[0].atoms[0].y.value == 0.2501
     (d,) = [d for d in found if d.code == "SITE_TWINS_KEPT"]
     assert d.where == ["phases.0.atoms.0"] and str(path) in d.message
 
@@ -238,7 +238,7 @@ def test_the_cif_route_merges_where_the_site_would_overfill(tmp_path):
         "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
         "_symmetry_space_group_name_H-M 'P n m a'\nloop_\n_atom_site_label\n"
         "_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
-        "_atom_site_fract_z\n_atom_site_occupancy\nFe1 Fe 0.1 0.2502 0.3 1.0\n",
+        "_atom_site_fract_z\n_atom_site_occupancy\nFe1 Fe 0.1 0.2501 0.3 1.0\n",
         encoding="utf-8")
     found: list = []
     structure = structure_from_cif(path, diagnostics=found)
@@ -302,7 +302,7 @@ def test_a_rigid_body_atom_is_left_to_the_body(pbso4):
 
     off = pbso4.model_copy(deep=True)
     (s2,) = [a for a in off.atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4
+    s2.y.value = 0.25 + 1e-4
     body = body_from_atoms(off, ["S2", "O5", "O4"], "frag")
     doc = off.model_dump()
     doc["rigid_bodies"] = [body.model_dump()]
@@ -315,11 +315,11 @@ def test_site_twin_merge_takes_a_six_tuple_or_a_gemmi_cell():
     import gemmi
 
     sg = resolve_group("P n m a", None)
-    xyz = (0.1, 0.25 + 2e-4, 0.3)
+    xyz = (0.1, 0.25 + 1e-4, 0.3)
     a = site_twin_merge(sg, (7.0, 8.0, 6.0, 90, 90, 90), xyz)
     b = site_twin_merge(sg, gemmi.UnitCell(7.0, 8.0, 6.0, 90, 90, 90), xyz)
     assert a is not None and b is not None
-    assert a.gap == pytest.approx(2 * 2e-4 * 8.0) and a.gap == b.gap
+    assert a.gap == pytest.approx(2e-4 * 8.0) and a.gap == b.gap
     assert np.array_equal(a.position, b.position)
 
 
@@ -375,7 +375,7 @@ def test_a_fullprof_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, t
     write_fullprof_pcr(Structure(phases=[pbso4]), written)
     edited = tmp_path / "off.pcr"
     edited.write_text(_s2_off_the_mirror(written.read_text(encoding="utf-8"),
-                                         "0.2502"), encoding="utf-8")
+                                         "0.2501"), encoding="utf-8")
     found: list = []
     phase = pcr_to_structure(read_fullprof_pcr(edited), diagnostics=found).phases[0]
     assert [a.occ.value for a in phase.atoms] == [1.0] * 5
@@ -389,7 +389,7 @@ def test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, tmp_
 
     path = tmp_path / "off.inp"
     path.write_text(_s2_off_the_mirror(topas.from_structure(Structure(phases=[pbso4])),
-                                       "0.2502"), encoding="utf-8")
+                                       "0.2501"), encoding="utf-8")
     found: list = []
     phase = topas.to_structure(topas.read_topas_inp(path), diagnostics=found).phases[0]
     assert _counts(phase) == {"Pb": 4, "S": 4, "O": 16}
@@ -404,7 +404,7 @@ def test_a_gsas2_project_with_the_site_off_the_mirror_reads_four_sulfur():
 
     model = read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")
     phase = model.phases[0]
-    atoms = tuple(dataclasses.replace(a, y=a.y + 2e-4) if a.label == "S2" else a
+    atoms = tuple(dataclasses.replace(a, y=a.y + 1e-4) if a.label == "S2" else a
                   for a in phase.atoms)
     model = dataclasses.replace(
         model, phases=(dataclasses.replace(phase, atoms=atoms),) + model.phases[1:])
@@ -418,7 +418,7 @@ def test_a_gsas2_project_with_the_site_off_the_mirror_reads_four_sulfur():
 
 
 def _tree_with_s2_stored_off_the_mirror(tmp_path, pbso4, data) -> Path:
-    """A history log whose nodes all store S2 at y = 0.2502, as a script or an old release left it."""
+    """A history log whose nodes all store S2 at y = 0.2501, as a script or an old release left it."""
     path = tmp_path / "h.jsonl"
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=path)
     ref.run_stage(data, Stage("scale", ["phases.*.scale"]))
@@ -430,7 +430,7 @@ def _tree_with_s2_stored_off_the_mirror(tmp_path, pbso4, data) -> Path:
         if node is not None:
             for atom in node["state"]["structure"]["phases"][0]["atoms"]:
                 if atom["label"] == "S2":
-                    atom["y"]["value"] = 0.2502
+                    atom["y"]["value"] = 0.2501
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -462,9 +462,9 @@ def test_a_coordinate_assigned_after_construction_is_merged_and_reported_on_run_
         pbso4, pattern):
     structure = Structure(phases=[pbso4.model_copy(deep=True)])
     (s2,) = [a for a in structure.phases[0].atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4                       # after the Structure was built
+    s2.y.value = 0.25 + 1e-4                       # after the Structure was built
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
-    assert _y(ref.structure) == 0.25 and s2.y.value == 0.25 + 2e-4  # caller's object untouched
+    assert _y(ref.structure) == 0.25 and s2.y.value == 0.25 + 1e-4  # caller's object untouched
     result = ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
     assert [d.code for d in result.diagnostics].count("SITE_TWINS_MERGED") == 1
     # said once: the next result carries nothing new
@@ -475,7 +475,7 @@ def test_a_coordinate_assigned_after_construction_is_merged_and_reported_on_run_
 def test_a_coordinate_assigned_after_construction_is_reported_on_fit(pbso4, pattern):
     structure = Structure(phases=[pbso4.model_copy(deep=True)])
     (s2,) = [a for a in structure.phases[0].atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4
+    s2.y.value = 0.25 + 1e-4
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
     result = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale"], max_iter=5)]))
@@ -485,7 +485,7 @@ def test_a_coordinate_assigned_after_construction_is_reported_on_fit(pbso4, patt
 def test_edit_merges_the_proposed_structure_and_reports_it(pbso4, pattern):
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT)
     ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
-    ref.edit(structure=Structure(phases=[_moved(pbso4, "S2", y=2e-4)]))
+    ref.edit(structure=Structure(phases=[_moved(pbso4, "S2", y=1e-4)]))
     assert _y(ref.structure) == 0.25
     assert _y(ref.history[ref.history.head].state.structure) == 0.25
     result = ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
@@ -493,7 +493,7 @@ def test_edit_merges_the_proposed_structure_and_reports_it(pbso4, pattern):
 
 
 def test_set_values_next_to_the_mirror_merges_and_reports(pbso4, pattern):
-    """A general oxygen (O5) whose DOF puts y at 0.2502 (Pnma 8d → 4c) counts as one atom.
+    """A general oxygen (O5) whose DOF puts y at 0.2501 (Pnma 8d → 4c) counts as one atom.
 
     A coordinate is tied to its Wyckoff DOF, so ``set_values`` reaches it
     through ``dof.1``; the verb moves the site and the next result says so.
@@ -502,7 +502,7 @@ def test_set_values_next_to_the_mirror_merges_and_reports(pbso4, pattern):
     j = [a.label for a in ref.structure.phases[0].atoms].index("O5")
     assert _multiplicity(ref.structure.phases[0], "O5") == 8
     y0 = _y(ref.structure, "O5")
-    ref.set_values({f"phases.0.atoms.{j}.dof.1": 0.2502 - y0})
+    ref.set_values({f"phases.0.atoms.{j}.dof.1": 0.2501 - y0})
     assert _y(ref.structure, "O5") == 0.25
     assert _multiplicity(ref.structure.phases[0], "O5") == 4
     result = ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
@@ -514,7 +514,7 @@ def test_checkout_of_a_node_stored_off_the_mirror_merges_and_reports(pbso4, patt
     ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
     state = ref.snapshot()
     (s2,) = [a for a in state.structure.phases[0].atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4
+    s2.y.value = 0.25 + 1e-4
     node = ref.history.add(parents=[ref.history.head],
                            action=rx.schemas.history.NodeAction(kind="edit_model"),
                            state=state)
@@ -529,7 +529,7 @@ def test_replay_of_a_node_stored_off_the_mirror_merges_and_reports(pbso4, patter
     ref.run_stage(pattern, Stage("scale", ["phases.*.scale"]))
     state = ref.snapshot()
     (s2,) = [a for a in state.structure.phases[0].atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4
+    s2.y.value = 0.25 + 1e-4
     node = ref.history.add(parents=[ref.history.head],
                            action=rx.schemas.history.NodeAction(kind="edit_model"),
                            state=state)
@@ -540,7 +540,7 @@ def test_replay_of_a_node_stored_off_the_mirror_merges_and_reports(pbso4, patter
 def test_a_joint_fit_merges_its_structure_and_reports_it(pbso4):
     structure = Structure(phases=[pbso4.model_copy(deep=True)])
     (s2,) = [a for a in structure.phases[0].atoms if a.label == "S2"]
-    s2.y.value = 0.25 + 2e-4
+    s2.y.value = 0.25 + 1e-4
     joint = rx.JointRefinement(structure, [INSTRUMENT, INSTRUMENT])
     assert all(_y(s) == 0.25 for s in joint.fitted_structures)
     assert [d.code for d in joint._twin_findings] == ["SITE_TWINS_MERGED"]
@@ -553,7 +553,7 @@ def _predict(structure: Structure) -> np.ndarray:
 
 def test_predict_on_the_merged_site_equals_the_site_stated_on_the_mirror(pbso4):
     on = Structure(phases=[pbso4])
-    off = Structure(phases=[_moved(pbso4, "S2", y=2e-4)])
+    off = Structure(phases=[_moved(pbso4, "S2", y=1e-4)])
     a, b = _predict(on), _predict(off)
     assert np.max(np.abs(a - b)) / np.max(a) < 1e-12
 
@@ -584,7 +584,7 @@ def test_a_refinement_leaves_a_half_occupied_site_and_names_both_readings():
     assert codes.count("SITE_TWINS_KEPT") == 1 and "SITE_TWINS_MERGED" not in codes
     (d,) = [d for d in result.diagnostics if d.code == "SITE_TWINS_KEPT"]
     assert d.level == "warning" and d.where == ["phases.0.atoms.0"]
-    assert d.value == pytest.approx(2 * 2e-4 * 8.0)
+    assert d.value == pytest.approx(2e-4 * 8.0)
     assert "nothing was moved" in d.message
     # one atom off its position: 4 × 0.5 = 2 there; a split pair: 8 × 0.5 = 4 as stored
     assert _atoms_per_cell(_ON, 0.5) == 2.0 and _atoms_per_cell(_OFF, 0.5) == 4.0
@@ -657,7 +657,7 @@ def test_the_load_warning_is_one_per_site_when_every_node_stores_another_coordin
             k += 1
             for atom in doc["node"]["state"]["structure"]["phases"][0]["atoms"]:
                 if atom["label"] == "S2":
-                    atom["y"]["value"] = 0.25 + 2e-4 + 1e-5 * k  # another one each node
+                    atom["y"]["value"] = 0.25 + 1e-4 + 1e-5 * k  # another one each node
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     found: list = []
@@ -748,7 +748,7 @@ def test_a_hold_follows_its_direction_through_the_dof_renumbering(pbso4):
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=False)
     ref.hold([f"{site}.dof.1", f"{site}.dof.2"])         # y and z on the general position
-    ref.set_values({f"{site}.dof.1": 0.2502 - pbso4.atoms[j].y.value})   # y → 0.2502
+    ref.set_values({f"{site}.dof.1": 0.2501 - pbso4.atoms[j].y.value})   # y → 0.2501
     assert _y(ref.structure, "O5") == 0.25
     assert ref._user_holds == {f"{site}.dof.1"}          # was dof.2: z
     rows = {r.path: r for r in ref.parameters()}
@@ -763,7 +763,7 @@ def test_a_tie_on_a_renumbered_dof_follows_it_or_is_dropped(pbso4):
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=False)
     ref.tie(f"{site}.dof.2", f"{site}.dof.0")            # z follows x
-    ref.set_values({f"{site}.dof.1": 0.2502 - pbso4.atoms[j].y.value})
+    ref.set_values({f"{site}.dof.1": 0.2501 - pbso4.atoms[j].y.value})
     assert list(ref._ties) == [f"{site}.dof.1"]          # the tie on z, renumbered
     assert ref._ties[f"{site}.dof.1"].sources == [f"{site}.dof.0"]
     rows = {r.path: r for r in ref.parameters()}
@@ -775,7 +775,7 @@ def test_a_tie_on_the_direction_the_position_fixes_is_dropped_and_said(pbso4):
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(Structure(phases=[pbso4]), INSTRUMENT, history=False)
     ref.tie(f"{site}.dof.2", f"{site}.dof.1")            # z follows y
-    ref.set_values({f"{site}.dof.1": 0.2502 - pbso4.atoms[j].y.value})
+    ref.set_values({f"{site}.dof.1": 0.2501 - pbso4.atoms[j].y.value})
     assert not ref._ties
     (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
     assert f"the tie on {site}.dof.2 was dropped" in d.message
@@ -793,7 +793,7 @@ def test_a_stored_history_carries_its_holds_through_the_merge(tmp_path, pbso4, p
     for line in path.read_text(encoding="utf-8").splitlines():
         doc = json.loads(line)
         if doc.get("node") is not None:
-            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2502
+            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     tree = RefinementTree.load(path)
@@ -946,9 +946,9 @@ def test_an_edit_reads_the_old_numbering_off_the_current_model_not_the_candidate
     assert not any("dropped" in d.message for d in ref._twin_findings)
 
 
-@pytest.mark.parametrize("y", [0.25008, 0.2502])
+@pytest.mark.parametrize("y", [0.25004, 0.2501])
 def test_a_site_that_becomes_special_without_a_merge_carries_its_constraints(pbso4, y):
-    """1e-4 of the mirror ``site_orbit`` already counts the site as special, so no
+    """5e-5 of the mirror ``site_orbit`` already counts the site as special, so no
     merge fires, but the DOFs still renumber."""
     ref, j, site = _o5_state(pbso4)
     ref.hold([f"{site}.dof.1", f"{site}.dof.2"])
@@ -973,7 +973,7 @@ def test_a_loaded_history_keeps_the_constraints_note_when_only_later_nodes_hold_
     for line in path.read_text(encoding="utf-8").splitlines():
         doc = json.loads(line)
         if doc.get("node") is not None:
-            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2502
+            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     found: list = []
@@ -1010,7 +1010,7 @@ def _route_set_values(ref, j, site, y0):
 
 
 def _route_set_values_merge(ref, j, site, y0):
-    ref.set_values({f"{site}.dof.1": 0.2502 - y0})
+    ref.set_values({f"{site}.dof.1": 0.2501 - y0})
     return ref
 
 
@@ -1153,24 +1153,16 @@ def test_a_site_near_a_fourfold_axis_merges_wherever_the_axis_or_a_mirror_is_in_
 
 
 def test_the_reviewers_site_near_the_cubic_axis_merges():
-    """Yue's case: Fe at (-0.000513, 0.000096, 0.1232) in P m-3m, a = 5 Å.
-
-    Three mirrors of 4mm have a fixed point within the merge's reach (y = 0 at
-    9.6e-5, x = -y at 3.0e-4, x = y at 4.3e-4) and the site lands on the
-    nearest, y = 0 (round 8, item 1): x untouched, 24 positions.  Since
-    ``SITE_TOL`` is 2e-4 (WP-2006 § Rulings 18) the orbit snap reaches y = 0
-    itself (displacement 1.9e-4), so the same answer comes from ``site_orbit``
-    and nothing is left for the merge."""
+    """Yue's case: Fe at (-0.000513, 0.000096, 0.1232) in P m-3m, a = 5 Å."""
     sg = resolve_group("P m -3 m", None)
-    xyz = np.array([-0.000513, 0.000096, 0.1232])
-    orbit = site_orbit(sg, xyz)
-    assert orbit.multiplicity == 24
-    assert orbit.position == pytest.approx([1.0 - 0.000513, 0.0, 0.1232], abs=1e-9)
-    assert site_twin_merge(sg, (5.0, 5.0, 5.0, 90, 90, 90), xyz) is None
-    # at the old reach the merge was what put it there, on the same position
-    merge = site_twin_merge(sg, (5.0, 5.0, 5.0, 90, 90, 90), xyz, tol=1e-4)
-    assert merge is not None and (merge.before, merge.after) == (48, 24)
+    merge = site_twin_merge(sg, (5.0, 5.0, 5.0, 90, 90, 90),
+                            np.array([-0.000513, 0.000096, 0.1232]))
+    assert merge is not None and merge.before > merge.after
+    # three mirrors of 4mm have a fixed point within reach (y = 0 at 9.6e-5,
+    # x = -y at 3.0e-4, x = y at 4.3e-4): the site lands on the nearest, y = 0
+    # (round 8, item 1), so x is untouched and y goes to zero
     assert merge.position == pytest.approx([-0.000513, 0.0, 0.1232], abs=1e-9)
+    assert (merge.before, merge.after) == (48, 24)
 
 
 @pytest.mark.parametrize("shift", [+1, -1])
@@ -1279,7 +1271,7 @@ def test_a_snapshot_reads_as_the_structure_it_was_taken_from(pbso4):
 
 # ------------------------------------------------ round 6, item 8: FullProf's Occ column
 
-def _pcr_model_off_the_mirror(pbso4, tmp_path, y="0.2502"):
+def _pcr_model_off_the_mirror(pbso4, tmp_path, y="0.2501"):
     from rietx.io.projects.fullprof import read_fullprof_pcr, write_fullprof_pcr
     written = tmp_path / "on.pcr"
     write_fullprof_pcr(Structure(phases=[pbso4]), written)
@@ -1373,7 +1365,7 @@ def _onto_coupled(group, cell, y_of_x, hold: list[int], *, free: list[int] = (),
         ref.set_vary([f"{site}.dof.{k}" for k in free], True)
     if tie is not None:
         ref.tie(f"{site}.dof.{tie[0]}", f"{site}.dof.{tie[1]}")
-    ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 4e-4 - 0.29})
+    ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 2e-4 - 0.29})
     return ref, site
 
 
@@ -1454,7 +1446,7 @@ def test_a_loaded_history_carries_its_recorded_actions_through_the_merge(
     """Round 5/6: ``RefinementTree.load`` carried each node's state and not its action,
     so a ``cherry_pick`` of a stage whose ``turn_on`` names ``dof.2`` (z on the general
     position) asked for a DOF the merged site no longer has, and one naming ``dof.1``
-    (y) would have freed z.  O5 stored at y = 0.2502 merges onto the mirror (x, z)."""
+    (y) would have freed z.  O5 stored at y = 0.2501 merges onto the mirror (x, z)."""
     j = _o5(pbso4)
     site = f"phases.0.atoms.{j}"
     path = tmp_path / "acts.jsonl"
@@ -1468,7 +1460,7 @@ def test_a_loaded_history_carries_its_recorded_actions_through_the_merge(
     for line in path.read_text(encoding="utf-8").splitlines():
         doc = json.loads(line)
         if doc.get("node") is not None:
-            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2502
+            doc["node"]["state"]["structure"]["phases"][0]["atoms"][j]["y"]["value"] = 0.2501
         lines.append(json.dumps(doc))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     found: list = []
@@ -1493,7 +1485,7 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
     within reach of the mirror is merged and renumbered before the ``constrain=`` hook
     runs, and the hook's ``dof.2`` (z, as the declared structure numbers it) raised
     "unknown parameter path"; its ``dof.1`` (y) would have held z.  ``prepare`` stands
-    in for the warm start here, moving O5 to y = 0.2502 on the second pattern."""
+    in for the warm start here, moving O5 to y = 0.2501 on the second pattern."""
     from rietx.sequential import SequentialRefinement
     from rietx.strategy.staged import RefinementPlan
     j = _o5(pbso4)
@@ -1502,7 +1494,7 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
 
     def prepare(index, data, structure, instrument):
         if index == 1:
-            structure.phases[0].atoms[j].y.value = 0.2502
+            structure.phases[0].atoms[j].y.value = 0.2501
 
     def constrain(index, ref):
         ref.hold([f"{site}.dof.1", f"{site}.dof.2"])              # y and z
@@ -1796,7 +1788,7 @@ def test_a_hold_and_a_tie_on_an_adp_pattern_follow_it_onto_the_mirror(pbso4):
     assert _tied_to(ref, f"{site}.u13") == [f"{site}.adp.4"]
     ref.hold([f"{site}.adp.3", f"{site}.adp.4"])             # U12 and U13 on 8d
     ref.tie(f"{site}.adp.0", f"{site}.adp.4")                # U11 follows U13
-    ref.set_values({f"{site}.dof.1": 0.2502 - phase.atoms[j].y.value})
+    ref.set_values({f"{site}.dof.1": 0.2501 - phase.atoms[j].y.value})
     assert _y(ref.structure, "O5") == 0.25
     (u13,) = _tied_to(ref, f"{site}.u13")
     assert _tied_to(ref, f"{site}.u12") == []                # zero on the mirror
@@ -1822,7 +1814,7 @@ def test_a_hold_on_u22_holds_the_adp_pattern_a_position_couples_it_into():
     site = "phases.0.atoms.0"
     assert _tied_to(ref, f"{site}.u22") == [f"{site}.adp.1"]
     ref.hold([f"{site}.adp.1"])                              # U22 on the general position
-    ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 4e-4 - 0.29})
+    ref.set_values({f"{site}.dof.1": (y_of_x(x) % 1.0) + 2e-4 - 0.29})
     assert _multiplicity(ref.structure.phases[0], "X") == mult
     want = set(_tied_to(ref, f"{site}.u22"))
     assert want and ref._user_holds == want

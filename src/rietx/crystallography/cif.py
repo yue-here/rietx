@@ -548,7 +548,7 @@ def _cartesian_gap(cell, d) -> float:
 def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
     """A site within :data:`TWIN_COORD_TOL` of a special position, put on it where the gate says.
 
-    ``site_orbit`` snaps a site within ``SITE_TOL`` (2e-4, fractional) of a
+    ``site_orbit`` snaps a site within ``SITE_TOL`` (1e-4, fractional) of a
     special position.  A file stating the 6h site (x, 2x, ¼) of P6₃/mmc as
     (0.828, 0.657, ¼) is 1e-3 off it, so every image counts as a distinct atom
     0.005 Å from its twin and the site scatters as two atoms per position.
@@ -1470,12 +1470,10 @@ def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
 
 #: How far :func:`structure_from_cif` will move a site to reach the special
 #: position the file's own ``_atom_site_symmetry_multiplicity`` states.  A site
-#: quoted to three decimals can sit up to 1e-3 from it, past the orbit
-#: tolerance (``symmetry.SITE_TOL``, 2e-4), which reads it as a general
-#: position of twice the multiplicity.  Three decimals is as coarse as a CIF is
-#: quoted.  Hematite's four-decimal 6e site on rhombohedral axes
-#: (x + y = 1.5002) needed this snap while ``SITE_TOL`` was 1e-4; the orbit
-#: snap reaches it now (WP-2006 § Rulings 18).
+#: quoted to four decimals can sit 2e-4 from it, each coordinate rounded on its
+#: own (the 6e site of rhombohedral-axes hematite: x + y = 1.5002), which the
+#: orbit tolerance (``symmetry.SITE_TOL``, 1e-4) reads as a general position
+#: of twice the multiplicity.  Three decimals is as coarse as a CIF is quoted.
 CIF_STATED_MULTIPLICITY_SNAP_TOL = 1e-3
 
 

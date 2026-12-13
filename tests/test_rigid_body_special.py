@@ -952,8 +952,7 @@ def test_a_linear_body_typed_within_the_mirror_snap_builds_at_any_cell_edge(b):
         table = _build_co2(_mirror_co2(b, dy1, dy2))
         block = table._bodies[0][2]
         assert block.body_axes.shape[1] == 2 and _dofs(table) == (2, 1), (dy1, dy2)
-    # the template's s moves O(h²) with the last offset typed: 1.5e-6 at h = 1e-4
-    assert block.axis_tol == pytest.approx(_bound(_mirror_co2(b, 0.0)), rel=1e-5)
+    assert block.axis_tol == pytest.approx(_bound(_mirror_co2(b, 0.0)), rel=1e-6)
 
 
 def test_a_linear_body_typed_off_the_two_fold_builds_along_it():
@@ -975,8 +974,8 @@ def test_a_linear_body_tilted_past_the_bound_is_refused_naming_its_atom(scale, o
     a ``disorder_group``, the axis test is what decides: 0.99 × the derived
     bound builds, 1.01 × is refused, on the mirror and on the 2-fold, naming
     an O (the two sit equally far off).  Without the exemption the same tilt
-    puts an O off the mirror next to its own image, refused as an overlap
-    naming an O (the two sit equally far off)."""
+    puts O1 off the mirror next to its own image, refused as an overlap
+    naming O1."""
     b = 20.0
     dy = CO * scale * _bound(_mirror_co2(b, 0.0)) / b
     a = float(np.linalg.norm(np.asarray(cartesian_frame(
@@ -996,7 +995,7 @@ def test_a_linear_body_tilted_past_the_bound_is_refused_naming_its_atom(scale, o
             _build_co2(phase)
     if not ok:
         with pytest.raises(ValueError, match=(
-                r"RIGID_BODY_IMAGE_OVERLAP: rigid body 'CO2' has the image of its atom 'O[12]'")):
+                r"RIGID_BODY_IMAGE_OVERLAP: rigid body 'CO2' has the image of its atom 'O1'")):
             _build_co2(_mirror_co2(b, dy, -dy))
 
 

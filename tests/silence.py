@@ -81,7 +81,7 @@ def _read_cif(text: str) -> list:
 
 
 def _snap_fires() -> list:
-    """The 6e oxygen of a corundum-type oxide 4e-4 off its position, with the
+    """The 6e oxygen of a corundum-type oxide 2e-4 off its position, with the
     file's own multiplicity 6 beside it: the reader moves it there and says so
     (``cif.py``'s ``_snap_to_stated_multiplicity``)."""
     from tests.test_cif_stated_columns import FE, MULT, O_ROUNDED, _cif
@@ -409,7 +409,7 @@ def _merge_findings(structure) -> list:
 
 
 def _site_merged_fires():
-    return _merge_findings(_s2_moved(1.5e-4))
+    return _merge_findings(_s2_moved(6e-5))
 
 
 def _site_merged_silent():
@@ -1749,7 +1749,7 @@ SILENCE: dict[str, Pair] = {
         _stale_fires, _stale_silent, "tests/test_planarity_restraints.py"),
     "SITE_MULTIPLICITY_KEPT": Pair(
         functools.partial(_multiplicity_kept, 0.25 + 1e-6),
-        functools.partial(_multiplicity_kept, 0.2502),
+        functools.partial(_multiplicity_kept, 0.2501),
         "tests/test_site_multiplicity_kept.py"),
     "SITE_SNAPPED_TO_SPECIAL_POSITION": Pair(
         _snap_fires, _snap_silent, "tests/test_cif_stated_columns.py"),

@@ -127,16 +127,14 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
 
-- **2026-12-13, from WP-2006 (§ Rulings 4 and 18): `supercell.CHILD_SITE_TOL` is now 2e-4,
-  and the generality judge calls its row weak, for Mike.** It is an alias of
-  `symmetry.SITE_TOL` and took its tier 2, as Mike ruled on PR #1636. Only the comparison at
-  `supercell.py:1011` works in the parent's frame (`d @ parent_axes.T`); `_same_site` at the
-  other call sites (`:777`, `:1048`, `:1122`, `:1151`, `:1206`, `:1210`, `:1846`) compares
-  supercell coordinates, so along an axis N parent cells long the same number reaches N
-  times further in Å: at 2e-4 on a 40-cell axis, two parent positions 0.008 apart (about
-  0.08 Å on a 10 Å cell) count as one site. The class predates the widening, which doubles
-  it. What would settle it: Mike confirming those matches work in the parent's frame or that
-  the reach is acceptable, or a test on a long supercell with a split site.
+- **2026-12-13, from WP-2006 (§ Rulings 4 and 18, PR #2205): moot.** The note said
+  `supercell.CHILD_SITE_TOL` would become 2e-4 with `symmetry.SITE_TOL`. Yue reversed
+  Ruling 18 the same day, so both stay 1e-4 at their main tiers. One observation in it did
+  not rest on 2e-4. Only the comparison at `supercell.py:1011` works in the parent's frame
+  (`d @ parent_axes.T`). `_same_site` at the other call sites compares supercell
+  coordinates, so along an axis N parent cells long the same tolerance reaches N times
+  further in Å. At 1e-4 on a 40-cell axis that is two parent positions 0.004 apart (about
+  0.04 Å on a 10 Å cell). It is recorded here for Mike; nothing waits on it.
 
 - **2026-12-01, from the issue triage (#1804, a bug; in PR #1806): the shipped `Pu3+` rows
   are Brown's fit to the Pu⁵⁺ curve.** The reporter scored every shipped actinide row

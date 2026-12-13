@@ -125,21 +125,18 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
-- **2026-12-13, from WP-2006 (§ Rulings 18, PR for the crystallography half): two
-  consequences of `symmetry.SITE_TOL` going from 1e-4 to 2e-4, for Mike.** (1) The widening
-  reaches the magnetic defaults through `SITE_TOL`: it is the default `tol` of
-  `fixes_site`, `site_stabilizer`, `site_orbit` and `allowed_moment_basis`
-  (`magnetic/operators.py`), and `scattering.py` uses it at `magnetic_orbit` and the
-  atom-match test. A magnetic site 1e-4 to 2e-4 off a special position (half that off a
-  mirror) now takes the special site's allowed moment basis. No magnetic test besides (2)
-  moved. (2) `isotropy._silent` is not invariant to an overall moment scale, which
-  `test_the_certificate_labels_do_not_move_with_an_overall_moment_scale` asserts. For a
-  site 1.05e-4 to 4e-4 off the `P m -3 m` origin, one family's |F|max lies within two decades
-  of `INTENSITY_RTOL` (1e-11 to 8e-8), so scaling every moment by 10⁻² or 10² moves it across
-  the absolute floor and the silent set changes. The fixture sat at 1e-4, where that family
-  stayed under the floor at every scale; 1e-4 is now snapped onto the origin, and the fixture
-  moved to 5e-4, where the test passes. The defect predates the widening: those offsets
-  are general sites under 1e-4 as well, so the same families are built (reasoned, not run). Measured by a scan of 14 offsets from 5e-5 to 5e-4 (darwin/arm64).
+- **2026-12-13, from WP-2006 (§ Rulings 18, PR #2205): `isotropy._silent` is not invariant
+  to an overall moment scale, for Mike.** Ruling 18 (widening `symmetry.SITE_TOL` to 2e-4)
+  was reversed by Yue the same day, so `SITE_TOL` stays 1e-4. The note's first part, on the
+  magnetic defaults following the wider tolerance, is moot. This part predates the widening
+  and stands. `test_the_certificate_labels_do_not_move_with_an_overall_moment_scale` asserts
+  that the silent set does not move when every moment is scaled. For a site 1.05e-4 to 4e-4
+  off the `P m -3 m` origin, one family's |F|max lies within two decades of
+  `INTENSITY_RTOL` (1e-11 to 8e-8). Scaling every moment by 10⁻² or 10² then moves it across
+  the absolute floor, and the silent set changes. The fixture sits at 1e-4, where that
+  family stays under the floor at every scale. Sites at those offsets are general sites
+  under 1e-4, so the same families are built there (reasoned, not run). Measured by a scan
+  of 14 offsets from 5e-5 to 5e-4 on the 2e-4 branch (darwin/arm64).
 
 - **2026-12-11, from the issue triage: #2171, a single site's moment support read on a
   zero-moment refit, as PR #1725 reads a co-sited position's.** A follow-up to #1692's
