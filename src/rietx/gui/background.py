@@ -60,6 +60,7 @@ import numpy as np
 
 from ..optimize.background_band import background_columns, background_esd
 from ..optimize.least_squares import _make_jacobian, _make_residual
+from ..optimize.statistics import count_free_parameters
 from ..params.vector import is_literal_path
 from ..viz.packed import Packed
 from . import preview
@@ -129,9 +130,9 @@ def band_esd(model, table) -> tuple[np.ndarray | None, dict[str, Any]]:
     theta = np.asarray(table.x0(), dtype=np.float64)
     if model.pawley is not None:
         theta = np.concatenate([theta, model.pawley_x0()])
-    free = list(table.free_paths)
-    facts: dict[str, Any] = {"n_free": len(free), "n_background_free": 0,
-                             "n_other_free": len(free),
+    n_free = count_free_parameters(model, table)
+    facts: dict[str, Any] = {"n_free": n_free, "n_background_free": 0,
+                             "n_other_free": n_free,
                              "chi2_red": None, "esd_inflation": None,
                              "band_absent": None}
     if not background_columns(model, table):
