@@ -7926,7 +7926,24 @@ ROWS: tuple[Row, ...] = (
                   "(an infinite one is refused, PeakComponent._window_bounds_are_finite); "
                   "0.5 deg sets the default window near +-8 deg, a cost the caller resizes "
                   "by stating max")),
-    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", value=0.005),
+    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", tier=3, value=0.005,
+        evidence=("a chosen floor on a declared extra peak's width: 5 channels at the "
+                  "0.001 deg step of 11-BM, the finest scan tested (the constant's comment); outside practice's "
+                  "range, which floors only the pole (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; "
+                  "docs/practice.md), and its reason is the dead column: a Gaussian narrower than "
+                  "about 0.03 of the step has an exactly-zero column, reported only by its "
+                  "absent esd; synthetic case (tests.test_extra_components.synthetic_hump_case "
+                  "with a one-channel spike, WP-2350 § Measured: a width walked to the floor): "
+                  "at 0.005, 6 of 8 walks end near the floor and all 6 carry "
+                  "COVARIANCE_DIRECTION_DISCARDED and FLAT_DIRECTION; at 1e-6, 5 of 8 end on it "
+                  "with no warning; a dead column at 0.005 needs a step above about 0.16 deg; "
+                  "fails where a real line is sharper, at 11-BM's or ID22's low-angle widths, "
+                  "where the caller states a lower fwhm.min"),
+        grounds=("Kept as it stands by the maintainer's ruling of 2026-12-13 on WP-2350's "
+                 "question (option b, keep the floors and close the question): the floor keeps "
+                 "a peak walked below what the scan resolves reporting itself, which a "
+                 "pole-only floor does not until a fit names a dead free column."),
+        approved="2026-12-13"),
     Row("rietx.schemas.instrument.HARMONIC_WEIGHT_SEED", "constant", tier=3, value=0.01,
         evidence=("answer-invariant behind the closing stage only (closing_window_tol=None "
                   "keeps the 0.15 esd it moved before): seeds 0.001 and 0.3 against 0.01 within "
@@ -7939,7 +7956,22 @@ ROWS: tuple[Row, ...] = (
                  "has no conditional form (MAGNETIC_SIZING_FLOOR's precedent): tier 3, with "
                  "WP-2017 measuring the start without the closing stage on three families."),
         approved="2026-10-23"),
-    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", value=0.1),
+    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", tier=3, value=0.1,
+        evidence=("a chosen floor on a hump's width: 5 steps of 0.02 deg, the finest "
+                  "routine step, under background.diagnostics.STEPS_PER_FWHM_MIN (the "
+                  "constant's comment); outside practice's range, which floors only the pole "
+                  "(TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; docs/practice.md); the same "
+                  "dead-column reason as EXTRA_PEAK_FWHM_MIN, whose WP-2350 walk measured the "
+                  "pole-only floor ending silent in 5 of 8 runs; a hump at its floor is also "
+                  "named by HUMP_TOO_NARROW; fails on a fine scan, where 0.1 deg is 100 "
+                  "channels at 11-BM's 0.001 deg step and binds before HUMP_TOO_NARROW (about "
+                  "0.02 deg) can fire, and on a time-of-flight bank, where it reads as 0.1 us, "
+                  "below the underflow on channels tens of us wide (the generality-review "
+                  "judge, 2026-12-09)"),
+        grounds=("Kept as it stands by the maintainer's ruling of 2026-12-13 on WP-2350's "
+                 "question (option b, keep the floors and close the question), over the "
+                 "judge's 2026-12-09 finding that the value is a chosen width."),
+        approved="2026-12-13"),
     Row("rietx.schemas.instrument.KA2_RATIO", "constant", tier=2, value=0.5,
         evidence=("GSAS-II 5.8.4's default lab instrument carries I(L2)/I(L1) = 0.5 "
                   "(defaultIparms.py:35, GSASIIpwd.py:5782; checked); the 2j+1 degeneracy ratio, "
@@ -9856,7 +9888,17 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_WIDTH_MOVED_MOMENT.suggestion", "suggestion", value=1),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", value=2),
     Row("MAGNETIC_WIDTH_UNMODELLED.suggestion", "suggestion", value=1),
-    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", value=1),
+    Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: reads the model, in _apply_microabsorption's check order. An "
+                  "unmeasured phase gets the range or the phase; a phase still without a radius "
+                  "is named (_radius_advice). A calibrated cell mass, or a model with every "
+                  "radius given, gets 'quote the fractions uncorrected', since no act of the "
+                  "caller's supplies the coefficient. With every radius given the skip is no "
+                  "wavelength, no attenuation table for the source, or a failed lookup: an "
+                  "element or nuclide absent from McMaster or Sears, an X-ray energy outside "
+                  "the tabulated band or in an interval holding an absorption edge, or a "
+                  "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
+                  "field")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
@@ -10366,7 +10408,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
-    "MICROABSORPTION_SKIPPED.suggestion",
     "MODEL_FAR_FROM_DATA",
     "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
@@ -10777,8 +10818,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
     "rietx.schemas.indexing.SMITH_VOLUME_C1",
     "rietx.schemas.indexing.SMITH_VOLUME_C2",
-    "rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN",
-    "rietx.schemas.instrument.HUMP_FWHM_MIN",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",

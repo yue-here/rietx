@@ -474,8 +474,7 @@ def microabsorption_diagnostics(qpa: QuantitativePhaseAnalysis,
                 "composition, so it has no attenuation coefficient: quote the "
                 "fractions uncorrected, with that caveat."
                 if any(r.cell_mass_calibration for r in qpa.phases) else
-                "Supply particle_radius_um on every phase, and use a "
-                "wavelength inside the attenuation tables."),
+                _fallback_advice(structure)),
         ))
         return out
     offenders = [r for r in qpa.phases
@@ -505,6 +504,27 @@ def _radius_advice(structure: Structure | None) -> str:
     if bare:
         return f" Supply particle_radius_um on {', '.join(bare)} too."
     return " The radii were supplied."
+
+
+def _fallback_advice(structure: Structure | None) -> str:
+    """The advice for a skip in :func:`_apply_microabsorption`, keyed on the
+    model rather than on the message (WP-2350).
+
+    Its first test is the radii, so a phase without one is that skip, and the
+    advice names the phase.  With every radius given, the skip is one of the
+    other three: no wavelength (a time-of-flight bank), no attenuation table
+    for the source, or no entry at this wavelength.  No act of the caller's
+    supplies the coefficient in any of them, so the advice is to quote the
+    fractions uncorrected.  ``None`` cannot tell the two apart, so it says
+    both.
+    """
+    if structure is None:
+        return ("Supply particle_radius_um on any phase without one. If every "
+                "phase has one, quote the fractions uncorrected, with that "
+                "caveat.")
+    if _phases_without_radius(structure):
+        return _radius_advice(structure).strip()
+    return "Quote the fractions uncorrected, with that caveat."
 
 
 def _phases_without_radius(structure: Structure) -> list[str]:

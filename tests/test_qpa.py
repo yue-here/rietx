@@ -363,6 +363,38 @@ def test_the_skipped_brindley_advice_names_a_phase_still_missing_its_radius():
     assert "either" not in diag.message
 
 
+@pytest.mark.parametrize("kw", [
+    dict(wavelength=None),                                  # a time-of-flight bank
+    dict(wavelength=1.5406, source_kind="neutron_tof"),     # no table for the source
+    dict(wavelength=500.0),                                 # outside the table
+])
+def test_a_skip_no_radius_can_fix_says_to_quote_the_fractions_uncorrected(kw):
+    """Every radius given, and the correction still cannot run (WP-2350).
+
+    The advice used to say "supply particle_radius_um on every phase, and use
+    a wavelength inside the attenuation tables" whatever the reason, which
+    names an act a time-of-flight bank cannot take.  With every radius given
+    the skip is one no act of the caller's mends, so the advice is to quote
+    the fractions uncorrected.  The positive arm, a phase without a radius,
+    names that phase, whatever else would have skipped it next.
+    """
+    from rietx.optimize.qpa import microabsorption_diagnostics
+
+    structure, values, compute_qpa = _two_phase_decoded([0.4, 0.4])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.code == "MICROABSORPTION_SKIPPED"
+    assert diag.suggestion == "Quote the fractions uncorrected, with that caveat."
+    structure, values, compute_qpa = _two_phase_decoded([0.4, None])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.suggestion == "Supply particle_radius_um on CaF2 too."
+    # with no model to read, the advice cannot tell the two apart
+    (diag,) = microabsorption_diagnostics(qpa)
+    assert "particle_radius_um" in diag.suggestion
+    assert "uncorrected" in diag.suggestion
+
+
 def test_a_lone_phase_seen_is_whole_by_definition_with_no_esd():
     structure, values, compute_qpa = _three_phase_decoded([None] * 3)
     cov = np.diag([1e-10, 1e-10])
