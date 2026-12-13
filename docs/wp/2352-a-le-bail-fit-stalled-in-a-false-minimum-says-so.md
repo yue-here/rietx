@@ -192,6 +192,29 @@ or each `usable == False`.
   stale status and the missing entry. Declined: that the skill sentence breaks Rule 3. Its
   source is an outside lab's measured pattern, and the direction is Rule 5's.
 
+  *Generality* (the `generality-review` judge, 2026-12-13). Its verdicts and evidence,
+  shortened by the author where marked; nothing in a verdict is changed.
+
+  **1. SKILL.md §2, Pawley paragraph.** **Verdict: holds.** The case for the steer is stronger. Three things support it: the maintainer's ruling D (2026-12-11), the ruled direction of DESIGN-RULES Rule 5 ("Pawley is the structure-free method rietx leads with"), and the default of TOPAS and BGMN. The trap was measured on an outside lab's real pattern and reproduced synthetically, with its mechanism traced. The case against is real but has no measurement behind it. No measured case shows Le Bail doing better.
+
+  | Question | Author's answer (where) | What I found | Verdict |
+  |---|---|---|---|
+  | 1. What it decides that the caller did not ask for | "Where the skill steer goes: SKILL.md §2's Pawley paragraph, the place a structure-free mode is chosen" (handover call 2) | Nothing in code decides. `mode` stays an explicit argument, and its default is `rietveld`. Every agent reads SKILL.md whole, so the steer sets which structure-free mode an agent picks. The second sentence states a trap: `usable` can be True on a fit 6-9× above the minimum. | Stated correctly |
+  | 2. Kind of ambiguity | **none given** as a kind | The trap is a measured fact. The choice of method is not Rule 1's first kind, because practice divides (row 3). The line is advice, not an action, and the caller still names the mode, so the unanimity gate does not bind it. Skill prose is outside what the audit table can see. | none given; harmless here because nothing is automated |
+  | 3. Case against acting | "Declined: that the skill sentence breaks Rule 3" (handover, Review) | Dissenters by default steer, from `docs/practice.md` § Structure-free fitting: FullProf offers Le Bail only; RIETAN-FP steers Le Bail first; MAUD's help says Le Bail first, then Pawley; GSAS-II defaults to neither. Le Bail (2005) says two round robins could not show either method better; Kariuki et al. (1999) found it faster for testing many cell hypotheses. WP-2368 measured Pawley's background falling on crowded synthetic patterns, high-angle intensities +240 % to +5607 % of truth with `usable` True. The unconditional "Prefer" sends an agent into that regime. Le Bail on those crowded cases: not measured. | Real but weak: no measured case where Le Bail does better |
+  | 4. Case for acting | "D, steer to Pawley" (2026-12-11 entry) | On the reporter's pattern A1 and A2 reach 6.0× and 9.0× at 8 passes; A2 stops at a fixed point of 3.4× after 100 passes. On the fixture at the default single pass, 34× and 38×, and no diagnostic fires. An emulation of practice's once-per-cycle extraction still stalls on the real pattern. The stall belongs to the method. | Strong |
+  | 5. Tier and source | **none given** (no row) | Tier 2. TOPAS defaults to Pawley (Technical Reference v5 §8, p.84, per practice.md); BGMN's structure-free mode is Pawley-type. The dissenters in row 3 leave it at tier 2. Rule 5 is a second ground. | Tier 2, supported |
+  | 6. Families and reference | "(a lab NIST SRM 660c pattern)" | One real family (one Cu Kα area-detector flat-plate instrument) and one synthetic fixture (development data). The row claims existence ("can stop"), and one reproducible case plus the traced mechanism is enough for that. "NIST" names the specimen, not a source for the practice; TOPAS's default could be named. | Adequate for "can"; the source token is weak |
+  | 7. Field or code that says it fired | "None: no diagnostic is added" (WP task list) | The advice fires nothing. `LEBAIL_ALTERNATION_STOPPED` fires only when `lebail_passes` > 1, as `info` at a fixed point. At the default single pass nothing fires. | No package-side record of the trap; ruling D accepts that |
+
+  What would change the verdict: a measurement on the same data where Le Bail gives a lower χ² or a more accurate answer than Pawley. One candidate is WP-2368's crowded patterns run under `mode="lebail"`.
+
+  **2. Manual, § Le Bail passes and the first-fit pointer.** **Verdict: holds.** Its scope matches the ruling's own text, and every figure it quotes is held by a test. One gap: the table leaves out the default single pass, which is the silent case. (Rows 1, 2, 4-7 as item 1; the conditional scope matches ruling D. Row 3: the table quotes eight passes only; at the default `lebail_passes = 1` the fixture reaches 34× and 38× and no code fires.)
+
+  **3. Test bars.** **Verdict: holds.** None of the bars belongs in the audit table. The Le Bail test is Rule 2's `characterisation` tier; the Pawley tests verify a claim the manual makes against rietx's own output. One weakness: the Pawley claim is checked against another Pawley start, not against the fixture's known truth (measured 0.00463 against the true model's 0.00453, not asserted).
+
+  *Author's answers.* Item 1's crowding point is filed in WP-2368's `### Inherited`, where the crowded fixtures are. Item 2's gap is answered by the paragraph's first sentences, which say the stall needs no warning to happen; the single-pass figures stay in the 2026-12-09 entry. Item 3's weakness is left: the reference sits 2 % above the true model's Rwp, measured once here.
+
   *Gotchas.* The Goal and the Acceptance's harness clause still state the Le Bail goal the
   ruling gave up. They stay as filed, the record of what was asked.
 
