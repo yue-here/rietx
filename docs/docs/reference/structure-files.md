@@ -230,7 +230,9 @@ The model builds a magnetic phase in the parent cell, one moment per nuclear sit
 
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
-The parent k is read for this test alone, and is not stored or written back.
+The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
+A file stating several k keeps them all, in its order.
+The record is not written back yet.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 
