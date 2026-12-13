@@ -256,6 +256,12 @@ alone.
 
 ## Handover log
 
+- **2026-12-13** — PR #1924 (Mike's task 8, the 2026-11-30 entry below) merged
+  into `main` as `696a608c61d30b441bbf9acecab66effcb9780fd`. Its two review
+  rounds asked for the gain test to assert rank, `seeded`, `seed_value` and a
+  gain above the noise floor rather than a ratio of two converged fits, which
+  landed before the merge. Task 8 is done on `main`.
+
 - **2026-11-30** — Task 8 measured and done: `suggest` now scores an aperture
   on zero from the stage's lift (`axial_lift_start`, S/L first), in the
   second probe build beside roughness and Stephens, with no constant of its
