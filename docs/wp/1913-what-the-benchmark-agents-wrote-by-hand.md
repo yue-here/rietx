@@ -150,6 +150,12 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
 
 ## Handover log
 
+- **2026-12-13** — PR #1924 (Mike), which carries the seed ask of the
+  2026-11-30 entry below, merged into `main` as
+  `696a608c61d30b441bbf9acecab66effcb9780fd`. The seed ask is done on `main`.
+  Part 4's construction half, part 3's verb name and the skill sentence are
+  still open.
+
 - **2026-11-30** — The seed ask is done (WP-1955 task 8 carries the
   measurement): `suggest` probes an FCJ axial ratio on zero at the start a
   stage takes, 0.02 for S/L and 0.01 for H/L, reported `seeded=True`. Context's
