@@ -184,7 +184,7 @@ available, and withholds the formula-unit column by name where they are not.
 ## Handover log
 
 - **2026-12-13** — closed: PR #1598 merged today as `457b3f807` (Michael
-  Gaultois's branch; this closeout is a ghostshift runner's, PR #PRNUM).
+  Gaultois's branch; this closeout is a ghostshift runner's, PR #2213).
   A QPA now reports mole fractions beside the weight fractions. One column
   counts unit cells and is always given. The other counts formula units and is
   given only when every phase's formula unit is known. When it is not, a text
