@@ -1,9 +1,9 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — ruled (c); rows retiered and every label corrected (PR #2164); left: tutorial 03's output rebuilt on a quiet machine, then close
+Milestone: unscheduled · Status: 🔄 2026-12-11 — every task done (PR #2164, tutorial 03 rebuilt); open on one question to the maintainer, the landing page's two corundum rows (handover entry)
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
-Priority: P4 2026-12-08 — was P3: the record is done; what remains is wording (labels that call a round-robin corundum SRM 676a), and it changes no number
+Priority: P4 2026-12-11 — the record and every label in the package are done; what remains is the landing page's wording, the maintainer's, and it changes no number
 
 ## Goal
 
@@ -88,6 +88,44 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-11** — a repair, and one question for the maintainer (ghostshift runner,
+  close-only batch, PR #2179). Two commits landed on PR #2164's branch after the last entry,
+  and no entry recorded them, so the status still said tutorial 03 waited on a rebuild. It
+  does not: the second entry below reconstructs both commits. Every task is now done. The WP
+  stays open on the landing page alone, whose words are the maintainer's. This repair changed
+  only this file and the index.
+
+  *Question for the maintainer.* The landing page's validation table
+  (`docs/landing/src/index.html`, lines 177 and 181) still names the lab corundum pattern
+  "NIST SRM 676a corundum". This WP found it is a round-robin specimen, not SRM 676a. The
+  c/a row (+29 ppm) compares it with SRM 676a's certified cell, which belongs to another
+  specimen, so that row reads as a check against a certificate when it measures drift only.
+  The indexing row (correct cell first, a +89, c +60 ppm) has the same label. Everything else
+  in the tree was relabelled on 2026-12-10, and the manual's table of checks against a
+  certificate dropped its corundum row for the same reason. The choices: relabel both rows in
+  your words, drop the c/a row as the manual did, or keep the page as it is. Whichever you
+  pick closes this WP. Nothing else waits on it.
+
+  Next: the maintainer's answer above; then close the WP, moving its narrative to the v1.14
+  record.
+
+- **2026-12-10 (second)** — (reconstructed post hoc, from the two commits' stat and messages;
+  dated by them.) Two commits landed on PR #2164's branch after the entry below, and the PR
+  merged at 06:29 UTC.
+
+  *Done.* `a024a7e76` (03:30 UTC) rebuilt tutorial 03 with `examples/tutorials/build.py`.
+  The notebook's diff is one printed help paragraph, now "the round-robin corundum" where it
+  said "SRM 676a corundum", and no other output moved. So the rebuild kept the confident
+  cell that the load-starved attempt of the entry below had lost. The commit does not record
+  the machine's load. `9885f75bf` (06:02 UTC) trimmed the relabel to the rulebook size
+  budgets. Its message says the relabel had grown `docs/ROADMAP.md` by 34 B and
+  `tests/CLAUDE.md` by 26 B past the base's budgets. The v0.3 row now reads "Round-robin
+  corundum: c/a +30 ppm vs SRM 676a", the v0.4 row says "corundum", and the `tests/CLAUDE.md`
+  dataset bullet says the comparison with the 676a certificate measures drift only.
+
+  *Gotchas.* No handover entry followed these commits, so the status line still named the
+  rebuild as waiting and the session-start scan flagged the WP for repair.
 
 - **2026-12-10** — the remaining labels are corrected (PR #2164, ghostshift runner).
 

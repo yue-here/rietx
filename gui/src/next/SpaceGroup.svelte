@@ -173,10 +173,6 @@
     color: var(--fg);
   }
 
-  .mono {
-    font-family: var(--mono-family);
-  }
-
   .preview {
     margin-top: 12px;
     max-height: 40vh;
@@ -185,7 +181,6 @@
 
   p {
     margin: 4px 0;
-    font-size: var(--text-sm);
   }
 
   .muted {

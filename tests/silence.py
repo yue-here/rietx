@@ -784,6 +784,61 @@ def _unrecovered_silent() -> list:
             + _unrecovered("max_iter"))
 
 
+def _onset_fires() -> list:
+    """Verdicts that switch more than once: no single onset to quote."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _INTERLEAVED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_INTERLEAVED))
+
+
+def _onset_silent() -> list:
+    """One clean 60 → 75 bracket, a moment supported everywhere, and that
+    bracket beside a backward chain that gave no verdict: the bracket is
+    ``info``, never the warning, and a check that could not run is not a
+    reason to withhold it (#1411 item 8)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_BRACKETED))
+            + _moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _fold_rows(_verdicts(_BRACKETED), _quiet(None)))
+
+
+def _unchecked_fires() -> list:
+    """A clean forward bracket and a backward chain whose every fit diverged."""
+    from tests.test_magnetic_series import _BRACKETED, _fold_rows, _quiet, _verdicts
+
+    return _fold_rows(_verdicts(_BRACKETED), _quiet(None))
+
+
+def _unchecked_silent() -> list:
+    """The same bracket against a backward chain that agrees, and against one
+    that disagrees: both chains judged, so the comparison ran."""
+    from tests.test_magnetic_series import _BRACKETED, _EVERYWHERE, _fold_rows, _verdicts
+
+    return (_fold_rows(_verdicts(_BRACKETED), _verdicts(_BRACKETED))
+            + _fold_rows(_verdicts(_BRACKETED), _verdicts(_EVERYWHERE)))
+
+
+def _hold_fires() -> list:
+    """Two of five patterns unsupported."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _BRACKETED, _verdicts
+
+    return _moment_diagnostics(_verdicts(_BRACKETED))
+
+
+def _hold_silent() -> list:
+    """A moment supported everywhere, and a series whose every fit diverged:
+    a pattern that gives no verdict is no held moment (#1411 item 1)."""
+    from rietx.sequential import _moment_diagnostics
+    from tests.test_magnetic_series import _EVERYWHERE, _quiet, _verdicts
+
+    return (_moment_diagnostics(_verdicts(_EVERYWHERE))
+            + _moment_diagnostics(_quiet(None)))
+
+
 def _short_series(*, cancel_after_first: bool) -> list:
     """Two cheap patterns of ``tests/test_sequential.py``'s ramp, the chain
     cancelled once the first pattern's fit ends where ``cancel_after_first``,
@@ -1160,6 +1215,44 @@ def _sigma_nonpositive_silent() -> list:
     return (_sigma_xye(_SIGMA_OK)
             + _sigma_xye([0.0 if i == 5 else v for i, v in enumerate(_SIGMA_OK)],
                          nonpositive_sigma="poisson"))
+
+
+# ------------------------------------------------------- the unstated geometry
+
+
+def _geometry_diagnostics(*kinds: str) -> list:
+    """``refine._geometry_unstated_diagnostics`` on the suite's LaB6 compiled
+    under each geometry kind, never fitted: the code reads the compiled kind
+    alone."""
+    from rietx.model.forward import compile_model
+    from rietx.refine import _geometry_unstated_diagnostics
+    from rietx.schemas.instrument import Instrument
+    from tests.test_data_support import _lab6, _sampled
+
+    structure, _ = _lab6()
+    data = _sampled(0.005, 2.5e-4)
+    out: list = []
+    for kind in kinds:
+        instrument = {
+            "unstated": lambda: Instrument(source=Instrument.bragg_brentano().source),
+            "bragg_brentano": Instrument.bragg_brentano,
+            "debye_scherrer": lambda: Instrument.debye_scherrer(wavelength=0.4139),
+            "flat_plate_transmission": Instrument.flat_plate_transmission,
+        }[kind]()
+        model = compile_model(structure, instrument, data, mode="rietveld")
+        out += _geometry_unstated_diagnostics(model)
+    return out
+
+
+def _geometry_unstated_fires() -> list:
+    """A hand-built instrument, which states no geometry (WP-2015)."""
+    return _geometry_diagnostics("unstated")
+
+
+def _geometry_unstated_silent() -> list:
+    """Each of the three presets, every one of which states its geometry."""
+    return _geometry_diagnostics("bragg_brentano", "debye_scherrer",
+                                 "flat_plate_transmission")
 
 
 def _not_counts_xy(y: list[float]) -> list:
@@ -1569,6 +1662,9 @@ SILENCE: dict[str, Pair] = {
     "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED": Pair(
         _rhombohedral_axes_fires, _rhombohedral_axes_silent,
         "tests/test_projects_fullprof.py"),
+    "GEOMETRY_UNSTATED": Pair(
+        _geometry_unstated_fires, _geometry_unstated_silent,
+        "tests/test_geometry_unstated.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
     "GSAS2_INSTPRM_GEOMETRY_ASSUMED": Pair(
@@ -1632,6 +1728,12 @@ SILENCE: dict[str, Pair] = {
         _dofs_renumbered_fires, _dofs_renumbered_silent, "tests/test_site_twins_merged.py"),
     "SEQUENTIAL_CANCELLED": Pair(
         _cancelled_fires, _cancelled_silent, "tests/test_sequential.py"),
+    "SEQUENTIAL_MOMENT_HOLD": Pair(
+        _hold_fires, _hold_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNCHECKED": Pair(
+        _unchecked_fires, _unchecked_silent, "tests/test_magnetic_series.py"),
+    "SEQUENTIAL_MOMENT_ONSET_UNRESOLVED": Pair(
+        _onset_fires, _onset_silent, "tests/test_magnetic_series.py"),
     "SEQUENTIAL_PATH_CHECK_NOT_RUN": Pair(
         _path_not_run_fires, _path_not_run_silent,
         "tests/test_sequential.py, tests/test_series_error_policy.py"),
