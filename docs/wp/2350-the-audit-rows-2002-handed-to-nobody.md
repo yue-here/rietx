@@ -1,6 +1,6 @@
 # WP-2350 — The audit rows WP-2002 handed to nobody
 
-Milestone: generality · Status: 🔄 2026-12-11 — nine rows tiered (PR #2109); the summary counts and names none, as ruled, its NAC golden re-pinned (PR #2178); the suggestion cut-offs wait on #1383; the width floors and the microabsorption advice settled 2026-12-12, to build
+Milestone: generality · Status: 🔄 2026-12-13 — nine rows tiered (PR #2109); the summary counts and names none, as ruled (PR #2178); the microabsorption advice follows its reason (PR #NNNN); the pole-only width floors are held, because a width walked to 1e-6 comes back with no warning, and wait on a report of a dead column (question for the maintainer); the suggestion cut-offs wait on #1383
 Track: The audits
 Depends on: 2002
 
@@ -169,6 +169,36 @@ as strongly correlated with the free ones.
 - A count of none prints that it says nothing about a missing phase or effect, which is the ramp's
   case above.
 
+## Measured: a width walked to the floor (2026-12-13)
+
+The settled floor task said a width too narrow for the grid "is reported by the zero-gradient
+machinery, not floored". Built at 1e-6 for both members and run before landing, it is not.
+Fixture: `tests.test_extra_components.synthetic_hump_case` (LaB6, 6-120° at 0.05°), plus one
+channel at 40.00° raised by a spike of 300 or 3000 counts. A pure-Gaussian declared peak
+(η held at 0) is freed in its centre, area and width, with the scale and background. It
+starts at a width of 0.1° (the default) or 0.02°, centred on the spike or 0.02° beside it.
+Probes `~/.cache/ghostshift/rietx/wp-2350/probe_walk*.py` (`.venv` cpython 3.12, macOS arm64,
+tree 3549ee8e4).
+
+| floor | spike runs that end within 2× the floor | of those, with a warning naming the peak |
+|---|---|---|
+| 0.005 | 6 of 8, at 0.0050-0.0066 | 6 of 6: `COVARIANCE_DIRECTION_DISCARDED` and `FLAT_DIRECTION` |
+| 1e-6 | 5 of 8, at 1e-6 exactly | 0 of 5 |
+
+- At 1e-6 the five runs return areas of 9.9 to 95 counts·deg, with no esd on the centre, area
+  or width and no warning about the peak. Rwp is the same to four figures as at 0.005. Every
+  column of the peak has underflowed to exactly zero, and a dead column is reported only by
+  its absent esd (`ParameterTable._cov_free`; `COVARIANCE_DIRECTION_DISCARDED` counts
+  directions "beyond dead columns"). No code names a dead free column except
+  `RIGID_BODY_UNSUPPORTED`, which covers rigid bodies only.
+- A hump at its floor is still named, by `HUMP_TOO_NARROW`, because the width is far under the
+  instrument's. A sharp peak with η free keeps a live Lorentzian column and is named by
+  `FLAT_DIRECTION`.
+- At the 0.005 floor, an exactly-zero column would need a scan step above about 0.16°, so the
+  old floor kept this case reported on every real scan.
+- The model stays defined at 1e-6: every run finished with a finite Rwp, and the hump's
+  closed-form partials give zero, never NaN, where the Gaussian underflows.
+
 ## Non-goals
 
 - Changing any value or default. The width floors' design was a non-goal until 2026-12-09;
@@ -189,7 +219,7 @@ as strongly correlated with the free ones.
       their tier waits on the maintainer (§ Measured, and the handover's question).
 - [x] Group 5: both width floors left at `unaudited`, the step-derived floor recorded open.
 - [ ] After #1383: the three suggestion cut-offs, by the steps in § Ruled.
-- [x] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
+- [ ] Lower `EXTRA_PEAK_FWHM_MIN` and `HUMP_FWHM_MIN` to a pole-only value inside practice's
       range (TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; `docs/practice.md`), rewrite both
       comments, and tier both rows 2 on that practice. A width whose column underflows is
       reported by the zero-gradient machinery (`_cov_free`, `FLAT_DIRECTION`), not floored.
@@ -199,6 +229,12 @@ as strongly correlated with the free ones.
       floor; checked blind. The author first picked a floor taken from the scan step; the
       checker named the Q6 ruling, and the author adopted its pick. Alternatives: the
       step-derived floor, tier 3 as they stand, unaudited.*
+      *Superseded in part 2026-12-13: built, measured and reverted on this branch.* The
+      premise that the zero-gradient machinery reports such a width does not hold for a
+      declared sharp peak (§ Measured: a width walked to the floor). A width whose columns
+      underflow to exactly zero gets no esd and no warning, and the 0.005 floor was what kept
+      that case reported. The floors stay as they are, at `unaudited`, until a fit reports a
+      free parameter whose column is identically zero (the question in the 2026-12-13 entry).
 - [x] Key `MICROABSORPTION_SKIPPED.suggestion`'s fallback as settled in § Open: the
       microabsorption fallback advice, with no new field, then tier the row.
 - [x] Skill: the `HIGH_CORRELATION_OMITTED` row in `references/diagnostics.md` names

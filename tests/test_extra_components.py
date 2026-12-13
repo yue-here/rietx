@@ -324,8 +324,8 @@ def test_the_hump_partials_meet_a_complex_step_derivative():
     A forward difference carries O(h) truncation, so it can only certify the
     FD column it is a copy of.  The complex step is exact to rounding at any
     point, so the bar is a few ulps of the column's own scale.  Three points:
-    the hump's centre on the grid, a centre off the grid, and a hump at the
-    floor, where every column but the grid point's has underflowed.
+    the hump's centre on the grid, a centre off the grid, and a narrow hump
+    whose tails are nearly zero.
     """
     tt = np.arange(15.0, 110.0, 0.05)
     for pos, height, fwhm in ((32.0, 400.0, 7.0), (61.37, 55.0, 23.0),
@@ -946,75 +946,6 @@ def test_the_declared_count_reaches_the_record_and_the_report():
     assert build_report(none).background.n_peaks == 0
 
 
-def _width_at_the_floor(member: str):
-    """A hump or a sharp peak declared at its width floor, off the grid.
-
-    The centre sits half a step from every grid point, so at Γ = 1e-6 every
-    point is 25 000 widths away and the Gaussian's columns underflow to zero:
-    the width a scan cannot resolve, which a fit that walked down to the floor
-    would leave behind.
-    """
-    if member == "hump":
-        return HumpComponent(
-            position=Parameter(value=13.025, unit="deg"),
-            height=Parameter(value=30.0, min=0.0, unit="counts"),
-            fwhm=Parameter(value=HUMP_FWHM_MIN, min=HUMP_FWHM_MIN, unit="deg"))
-    return PeakComponent(
-        center=Parameter(value=40.025, min=39.5, max=40.5, unit="deg"),
-        area=Parameter(value=50.0, min=0.0, unit="counts*deg"),
-        fwhm=Parameter(value=EXTRA_PEAK_FWHM_MIN, min=EXTRA_PEAK_FWHM_MIN,
-                       max=0.5, unit="deg"),
-        eta=Parameter(value=0.5, min=0.0, max=1.0))
-
-
-@pytest.mark.parametrize("member,eta,warned", [
-    ("hump", None, "HUMP_TOO_NARROW"),
-    ("peak", "free", "FLAT_DIRECTION"),
-    ("peak", 0.0, None),
-])
-def test_a_width_the_grid_cannot_resolve_is_reported_not_floored(member, eta,
-                                                                  warned):
-    """The floors keep a width off its pole and do nothing else (WP-2350).
-
-    A width narrower than the grid can see is the fit's to report.  The report
-    every case shares is the zero-gradient one: the width carries no esd,
-    because ``ParameterTable._cov_free`` leaves out a column the data do not
-    move (root CLAUDE.md § Invariants, "consumers mark, never clamp").  What
-    else names it depends on the member, and the third case pins that nothing
-    else does.  A hump that narrow is under the instrument's width, so
-    ``HUMP_TOO_NARROW`` names it.  A peak whose Lorentzian half keeps its
-    columns barely alive is named by ``FLAT_DIRECTION``.  A pure Gaussian
-    whose columns underflow to exactly zero is named by no warning, and its
-    rows carry no esd.  Every case ends with a finite Rwp: a floor at the pole
-    is safe only where the model is defined.
-    """
-    data, structure, ins, _truth = synthetic_hump_case()
-    component = _width_at_the_floor(member)
-    turn_on = ["phases.*.scale", "instrument.background.*",
-               "instrument.extra_components.*"]
-    if eta is not None and eta != "free":
-        component.eta.value = eta
-        turn_on[-1:] = [f"instrument.extra_components.0.{name}"
-                        for name in ("center", "area", "fwhm")]
-    ins.extra_components = [component]
-    plan = rx.RefinementPlan(stages=[rx.Stage(name="widths", turn_on=turn_on)])
-    result = rx.Refinement(structure, ins, history=False).fit(data, plan=plan)
-
-    assert np.isfinite(result.statistics.rwp)
-    path = "instrument.extra_components.0.fwhm"
-    (row,) = [r for r in result.parameters if r.path == path]
-    assert row.value < 1e-3, row.value
-    assert row.stderr is None
-    named = {d.code for d in result.diagnostics
-             if d.level == "warning" and path in (d.where or [])}
-    if warned is None:
-        assert named == set(), named
-        assert all(r.stderr is None for r in result.parameters
-                   if r.path.startswith("instrument.extra_components."))
-    else:
-        assert warned in named, named
-
-
 def test_a_replayed_node_reports_the_peaks_its_instrument_declares():
     """The count is *declared*, so it does not live behind the guard.
 
@@ -1436,8 +1367,8 @@ def test_a_stored_zero_width_bound_is_repaired_at_this_members_floor():
 
     A stored `min: 0.0` deserializes straight back into the pole and no
     `default_factory` runs on that path, so the repair has to live in a
-    validator.  Both floors are the pole-only 1e-6 (WP-2350), TOPAS's default
-    minimum for a pseudo-Voigt width.
+    validator.  The floor differs from the hump's by 20x and that is the whole
+    difference: 5 channels of the finest scan step rather than of the coarsest.
     """
     blob = make_peak().model_dump(mode="json")
     blob["fwhm"]["min"] = 0.0
@@ -1445,7 +1376,7 @@ def test_a_stored_zero_width_bound_is_repaired_at_this_members_floor():
     back = PeakComponent.model_validate(blob)
     assert back.fwhm.min == EXTRA_PEAK_FWHM_MIN
     assert back.fwhm.value == EXTRA_PEAK_FWHM_MIN
-    assert EXTRA_PEAK_FWHM_MIN == HUMP_FWHM_MIN == 1e-6
+    assert EXTRA_PEAK_FWHM_MIN == pytest.approx(5 * 0.001)
 
 
 def test_the_field_registry_covers_every_member_and_agrees_with_the_union():

@@ -44,7 +44,7 @@ A value the data push past a bound ends exactly on it.
 A `min=0.0` parameter can end at exactly `0.0`.
 That is harmless where zero is the off state, as for a width or an extinction coefficient.
 Where the physics divides by the value, the parameter carries a floor above zero instead.
-`PreferredOrientation.r` stops at `MARCH_R_MIN` (1e-6), a hump's width at `HUMP_FWHM_MIN` (1e-6), and `ProfileTCHZ.w` at 1e-8 deg².
+`PreferredOrientation.r` stops at `MARCH_R_MIN` (1e-6), a hump's width at `HUMP_FWHM_MIN` (0.1°), and `ProfileTCHZ.w` at 1e-8 deg².
 :::
 
 `stderr` is the only field a fit writes back.

@@ -7827,16 +7827,7 @@ ROWS: tuple[Row, ...] = (
                   "(an infinite one is refused, PeakComponent._window_bounds_are_finite); "
                   "0.5 deg sets the default window near +-8 deg, a cost the caller resizes "
                   "by stating max")),
-    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", tier=2, value=1e-06,
-        evidence=("TOPAS gives a pseudo-Voigt width (pv_fwhm) a default minimum of 1e-6 "
-                  "(Technical Reference v5, Table 3-1, p.7; docs/practice.md § Peak-width "
-                  "limits); MAUD floors a half-width at 1e-7 and FullProf substitutes 1e-10. "
-                  "A pole floor only: at 1e-6 the pseudo-Voigt and its columns are finite, and a "
-                  "width the grid cannot resolve is reported by its absent esd, with "
-                  "FLAT_DIRECTION where a column stays barely live "
-                  "(test_a_width_the_grid_cannot_resolve_is_reported_not_floored). Lowered from "
-                  "0.005 (five 11-BM channels, a chosen width) by WP-2350, settled 2026-12-12 "
-                  "under the 2026-10-20 and 2026-10-21 Q6 rulings")),
+    Row("rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN", "constant", value=0.005),
     Row("rietx.schemas.instrument.HARMONIC_WEIGHT_SEED", "constant", tier=3, value=0.01,
         evidence=("answer-invariant behind the closing stage only (closing_window_tol=None "
                   "keeps the 0.15 esd it moved before): seeds 0.001 and 0.3 against 0.01 within "
@@ -7849,16 +7840,7 @@ ROWS: tuple[Row, ...] = (
                  "has no conditional form (MAGNETIC_SIZING_FLOOR's precedent): tier 3, with "
                  "WP-2017 measuring the start without the closing stage on three families."),
         approved="2026-10-23"),
-    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", tier=2, value=1e-06,
-        evidence=("TOPAS's default minimum for a pseudo-Voigt width, 1e-6 (Technical "
-                  "Reference v5, Table 3-1, p.7; docs/practice.md § Peak-width limits); MAUD "
-                  "floors a half-width at 1e-7 and FullProf substitutes 1e-10. A pole floor "
-                  "only, in deg or in us on a bank: at 1e-6 hump_partials gives zero, never NaN, "
-                  "where the Gaussian underflows, and such a width is reported by its absent esd "
-                  "and HUMP_TOO_NARROW "
-                  "(test_a_width_the_grid_cannot_resolve_is_reported_not_floored). Lowered from "
-                  "0.1 (five channels of a 0.02 deg scan, a chosen width that bound before "
-                  "HUMP_TOO_NARROW on 11-BM) by WP-2350, settled 2026-12-12")),
+    Row("rietx.schemas.instrument.HUMP_FWHM_MIN", "constant", value=0.1),
     Row("rietx.schemas.instrument.KA2_RATIO", "constant", tier=2, value=0.5,
         evidence=("GSAS-II 5.8.4's default lab instrument carries I(L2)/I(L1) = 0.5 "
                   "(defaultIparms.py:35, GSASIIpwd.py:5782; checked); the 2j+1 degeneracy ratio, "
@@ -10692,6 +10674,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
     "rietx.schemas.indexing.SMITH_VOLUME_C1",
     "rietx.schemas.indexing.SMITH_VOLUME_C2",
+    "rietx.schemas.instrument.EXTRA_PEAK_FWHM_MIN",
+    "rietx.schemas.instrument.HUMP_FWHM_MIN",
     "rietx.schemas.plan.CORRELATION_GUARD",
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
