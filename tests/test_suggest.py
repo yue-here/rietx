@@ -378,6 +378,9 @@ def test_build_a_bound_inside_the_step_matches_a_bounded_solve(seeded):
     assert pc.gain == pytest.approx(
         _bounded_oracle(jac, r, [0, 1, 2], [3], [lo - value], [np.inf]), rel=1e-8)
     assert res.groups[0].gain == pc.gain
+    # the per-candidate ΔBIC is charged at the bounded gain, as the group is
+    # (a one-member group adds one parameter, the same as the candidate)
+    assert pc.delta_bic == res.groups[0].delta_bic
 
 
 def test_build_a_groups_joint_gain_is_bounded_by_its_members_boxes():

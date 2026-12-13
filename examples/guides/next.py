@@ -120,7 +120,8 @@ assert not {"instrument.geometry.axial_sl", "instrument.geometry.axial_hl"} & {
     c.path for c in at_profile.non_separable}
 # Narrowed to the phase without occupancies: extinction, on its floor with
 # the data pushing it below, can reach none of its gain and is held back by
-# its bound (WP-1998); ΔBIC refuses what is left, and so does `best_or_none`.
+# its bound (WP-1998); nothing is left, so `groups` is empty and
+# `best_or_none` abstains.
 [held] = narrowed.bound_limited
 assert held.path == "phases.0.extinction" and held.gain == 0.0
 assert f"{held.gain_unbounded:.1f}" == "106.3"

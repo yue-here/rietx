@@ -1,6 +1,6 @@
 # WP-1998 — A suggestion whose gain lies past its bound
 
-Milestone: unscheduled · Status: ✅ 2026-11-03 — suggest scores the gain a candidate's bounds let it reach; best_or_none abstains where ΔBIC refuses (PR #1383; open questions in #1392)
+Milestone: unscheduled · Status: 🔄 2026-12-13 — the work is in PR #1383; open questions in #1392 and WP-2115
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -122,7 +122,7 @@ template line):
   leaves the box, `min(gain, reach)`), `Candidate.value/lo/hi`;
   `refine.py`'s `suggest` reads `x0()`/`bounds()` after seeding and after
   freezing the cell window and strain/size caps as `run_least_squares` does
-  (the review's finding 1); `_next_parameter_line` counts the held-back ones.
+  (the review's finding 1); `_next_parameter_line` counted the held-back ones (see 2026-12-13).
   New fields `ParameterCandidate.gain_unbounded` (writer `build_suggestion`)
   and `SuggestionResult.bound_limited`. `best_or_none` gates on the leader's
   `delta_bic > 0` and does not promote a lower group. Guide `next.md` and its
@@ -181,3 +181,5 @@ template line):
   now compare with 1.13.0, which shipped without this change, and the fluorapatite
   guide's number is the current 106. The schema number stays main's 0.63. No code
   changed.
+
+- **2026-12-13** — Review round 3 of #1383. The merge of main's WP-2350 rewrite of the fit summary replaced `_next_parameter_line` with "fixed parameters to consider: N of M", which counts only candidates whose own ΔBIC is positive, so `Refinement.summary()` no longer counts candidates held back by a bound; `SuggestionResult.summary` does, and `SuggestionResult.bound_limited` carries the fact. The per-candidate `ParameterCandidate.delta_bic` that WP-2350 added is charged at the bounded `gain` (on the fluorapatite guide extinction: bounded gain 0, ΔBIC −7.17, which `compare_freed` realises as −7; the unbounded 106.3 would give about +1.4), pinned in `tests/test_suggest.py`. Status moved to 🔄: closing stays the maintainer's after the merge.
