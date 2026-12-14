@@ -1,9 +1,9 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — claimed by @ghostshift runner for task 6 (the lift's start-value evidence); tasks 1-5 and 8-10 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216); task 7 open
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-10 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219); tasks 7 and 11 open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left are the start value's evidence and the Gaussian-width floor
+Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left are the Gaussian-width floor and the traced columns past the ξ cap (optional backends only)
 
 ## Goal
 
@@ -220,7 +220,7 @@ when U and V are both zero beside W on its floor. It is the only other
       Done 2026-12-14 (PR #2219): four families (SRM 660c LaB6, FAP, cpd-1a,
       APS 11-BM Si 640c), no row moved by more than 6e-4 plain esd; the
       columns meet jax to 2.4e-6 at 0.001-0.005 and 4e-9 under the cap. No
-      constant changed. The 2026-12-14 (second) entry has the numbers.
+      constant changed. The 2026-12-14 (second session) entry has the numbers.
 - [ ] The Gaussian-width floor (Context, from WP-1467): the FD width column
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
@@ -302,6 +302,92 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-14 (second session) — Task 6 done (PR #2219)
+
+Where a fit starts an axial-divergence ratio it frees from zero does not
+change the answer. Starting S/L at 0.002 or 0.005 instead of the shipped 0.02
+moves no reported number by more than 6e-4 of its esd, on four real patterns:
+NIST's SRM 660c LaB6, the GSAS-II fluorapatite, the CPD round robin's cpd-1a,
+and APS 11-BM's Si 640c, a synchrotron pattern whose answer (0.0024) is a tenth
+of the start. The only cost of the lab-scale start on synchrotron data is
+iterations (130 against about 70). The exact aperture column also holds at
+synchrotron-scale apertures and under the ξ cap (the low-angle limit on the
+FCJ integration). One new defect turned up on the optional jax backend: past
+the cap it returns NaN in every column (task 11). No constant or default
+changed. This entry is a ghostshift runner's.
+
+*Done.* `tests/test_staged_start_invariance.py`: three slow tests, one xdist
+group per family. The start moved to 0.002 and 0.005 on the four families
+(8 rows); TRF with the lift switched off against the lifted answer, under
+`ROUTE_BAR` 1.0 (fap, cpd1a, si640c); the protocol's declared S/L against zero
+plus the lift (lab6, fap). Each protocol runs with its freed S/L on zero, so the
+lift fires on all four; the module docstring carries the table.
+`tests/test_cross_backend.py`: `test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`,
+numpy against jax on a synthetic LaB6 state at 11-BM's wavelength, 5 rows and
+one strict xfail (task 11), bar `APERTURE_JAX_REL_MAX` 1e-4. The audit rows of
+`AXIAL_SL_START`, `AXIAL_HL_START` and `AXIAL_NODE_STEP` now carry the numbers;
+tier, value and Yue's 2026-11-17 approval unchanged. Task 11 filed in this WP.
+
+*Measured* (macOS arm64, Python 3.12, venv `[dev,jax]`, compiled tier on;
+largest shift against the shipped start in plain esd, every row but the
+background).
+
+| route | LaB6 | FAP | cpd-1a | Si 640c |
+|---|---|---|---|---|
+| S/L answer | 0.03704(26) | 0.01720(62) | 0.03929(73) | 0.002422(14) |
+| lifted to 0.002 | 0.0000 | 0.0000 | 0.0005 | 0.0000 |
+| lifted to 0.005 | 0.0000 | 0.0000 | 0.0006 | 0.0000 |
+| TRF, no lift | stays on 0 | 0.067 | 0.100 | 0.037 |
+| LM, no lift | 59.8 | 0.0000 | 0.0002 | 0.0000 |
+| declared start | 0.0023 | 0.0002 | n/a | n/a |
+
+- FAP's shipped arm starts S/L at 0.01, since its declared H/L is 0.02.
+  LaB6 (S/L zeroed beside H/L 0.025) is the one family where leaving zero
+  needs the lift: both drivers stay on zero there at χ² 69 % above the lifted
+  answer, the displacement 60 esd off. TRF's 0.100 on cpd-1a is corundum's
+  Biso, with TRF's χ² 3.8e-6 relative above LM's: an early stop.
+- Iterations summed over the plan, Si 640c: 130 from 0.02, 69 and 71 from
+  0.002 and 0.005, 84 with no lift. Other families: within 6 of each other.
+- Columns, numpy against jax (rel-L2). Apertures 0.001-0.005, both nonzero:
+  1.4e-8 to 2.4e-6 (synthetic 11-BM LaB6 and the lab `families` state alike).
+  Under the cap (LaB6 (100) at 5.706°, S/L + H/L above its tan 2θ of 0.0999,
+  the kink below the cap): under 4e-9. One aperture on zero beside a partner of
+  0.001-0.005: the column is 1e-10 of the largest, jax and numpy disagree by
+  0.2 to 300, and a whole-model one-sided difference changes by more than the
+  column between steps of 1e-6 and 1e-5. Nothing resolves it, so it is not a
+  row. Beside a partner of 0.02 or 0.03 all three agree to 4e-3.
+- Past the cap (|S/L − H/L| above tan 2θ): jax NaN in all 7 columns over the
+  capped reflection's rows. Measured in the node routine: ∂2φ/∂S/L is NaN at
+  the second segment's nodes and the weights' derivative is finite. numpy's
+  column is finite and meets a one-sided difference at a step of 1e-6 to 6e-4.
+  torch not installed here.
+- `tests.reader_output`: unchanged, exit 0.
+- Fast suite (`-m "not slow"`, through `serial.py`) on this branch merged with `main` 6b18e966e: 18 551 passed, 324 skipped, 32 xfailed, none failed. This branch adds 5 passed and 1 xfailed there (the column test); the 13 lift rows are slow and passed on their own (13 passed, `-n 4 --dist loadgroup`, 19.7 s). Full suite not run: no pinned number can move.
+- Added test seconds (this run's junit, this machine, under `-n auto`): the column test 14.6 s over its 5 cases, the first paying jax's compile. It stays in the fast tier because it runs only where jax is installed (CI's `[dev,jax]` job).
+
+*Generality* (generality-review, verdict lines unedited): AXIAL_SL_START
+**holds**; AXIAL_HL_START **holds**; AXIAL_NODE_STEP **holds, but one phrase
+in the evidence must change before the approval is recorded** ("11-BM LaB6" is
+a synthetic state). Author's answer: fixed in the row text, with the four
+families marked as development data, the Si tie named, H/L's symmetry with
+FAP's arm cited, and "both apertures nonzero" added. The judge suggested
+re-dating the three approvals to today with `approved_by="checked"`. Not done:
+Yue approved these rows himself, the values are unchanged, and the branch only
+adds the evidence his approval waited on.
+
+*Review* (`/code-review high --fix`): five fixes, committed. One xdist group
+per family; the shipped start asserted per family (0.01 for FAP only); Chosen
+tags on both new bars; the node-step row names task 11; a docstring's range.
+Declined: `test_window_domain._shift` passes when no row was compared
+(pre-existing, shared by many slow tests).
+
+*Gotchas.* `import rietx.refine` binds the function `rietx.refine`, not the
+module; patch through `sys.modules["rietx.refine"]`. The gc warning on every
+git verb in this worktree is the shared repository's, not the branch's.
+
+Next: task 7 (the Gaussian-width floor), then task 11 (the traced past-the-cap
+NaN; a guard where the second segment has zero length).
 
 - **2026-12-14** — Task 10 done (PR #2216), narrowed. The driver's rescue for a crawling
   parameter, which task 9 taught to measure a parameter on its box bound from the side
