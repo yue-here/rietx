@@ -149,7 +149,7 @@ def test_an_asymmetry_the_model_lacks_shows_as_a_negative_shift_at_the_magnetic_
     assert moments and all(w.startswith("phases.0.atoms.") and w.endswith(".moment")
                            for w in moments), d.where
     assert "(0 0 1) " in d.message and "1 magnetic-only line of phase 0 does" in d.message
-    assert "not determinable from this sample's nuclear lines" in d.message
+    assert "not determinable from this sample's nuclear-only lines" in d.message
     assert "held at 0" in d.message and "predicts" in d.message
 
 
@@ -417,3 +417,25 @@ def test_the_predicted_esd_is_positive_when_the_first_nuclear_line_is_above_90_d
     assert float(esd) > 0.0, d.message
     # A = -0.004 cot 60 / cot^2 60 = -6.93 mdeg; times cot 100 deg = +1.22 mdeg
     assert float(value) == pytest.approx(1.2, abs=0.05), d.message
+
+
+def test_a_half_magnetic_line_below_the_anchor_is_named_and_not_denied(monkeypatch):
+    """Yue's review of #1493, follow-up 5: the anchor skips half-magnetic lines,
+    so a mixed line below it is partly nuclear, and "No nuclear line the data
+    sees lies below X" was false.  The message says nuclear-only and names the
+    mixed line; the line still neither anchors nor fires.  Fails on the old
+    wording."""
+    (d,) = _stub_findings(monkeypatch, [(9.0, 1.0, -0.03, 0.001),
+                                        (12.3, 0.4, -0.01, 0.002),
+                                        (17.8, 0.0, -0.002, 0.001)])
+    assert "No nuclear line" not in d.message
+    assert "No nuclear-only line the data sees lies below 17.80 deg" in d.message
+    assert ("A half-magnetic line also lies there, partly nuclear: "
+            "12.30 deg (0 0 2), 40 % magnetic") in d.message, d.message
+    assert "The first nuclear-only line, at 17.80 deg" in d.message
+    assert "1 magnetic-only line of phase 0 does" in d.message
+    assert d.value == pytest.approx(-0.03)
+    # with no half-magnetic line below the anchor, nothing is added
+    (plain,) = _stub_findings(monkeypatch, [(9.0, 1.0, -0.03, 0.001),
+                                            (17.8, 0.0, -0.002, 0.001)])
+    assert "half-magnetic" not in plain.message

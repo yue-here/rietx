@@ -1285,7 +1285,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     magnetic fraction at or above 1 − :data:`~.schemas.MAGNETIC_WIDTH_PURITY`)
     below the lowest seen nuclear-only line of any phase (a fraction at or
     below it: WP-1343's control side), or with no nuclear-only line seen at
-    all.  A half-magnetic line neither fires it nor silences it.  **What it says is arithmetic**:
+    all.  A half-magnetic line neither fires it nor silences it; one below
+    the anchor is partly nuclear, so the message names it rather than say no
+    nuclear line lies there.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
     and what a cot 2θ shape through the magnetic-only lines predicts there
@@ -1345,6 +1347,11 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     if not low:
         return out
     anchor = lines[first] if first < len(lines) else None
+    # half-magnetic lines below the anchor are partly nuclear, so the message
+    # names them rather than deny a nuclear line is there (#1493 review,
+    # follow-up 5); they still neither anchor nor fire
+    mixed = [ln for ln in lines[:first]
+             if MAGNETIC_WIDTH_PURITY < ln[3] < 1.0 - MAGNETIC_WIDTH_PURITY]
     sl = float(values["instrument.geometry.axial_sl"])
     hl = float(values["instrument.geometry.axial_hl"])
     phases = sorted({ln[0] for ln in low})
@@ -1362,17 +1369,31 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     owner = (f"phase {phases[0]}" if len(phases) == 1
              else "phases " + ", ".join(str(p) for p in phases))
     message = (
-        f"No nuclear line the data sees lies {where_from}, where "
+        f"No nuclear-only line the data sees lies {where_from}, where "
         f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
         f"{'does' if one else 'do'}, so the axial asymmetry is not "
-        f"determinable from this sample's nuclear lines where it is largest. "
+        f"determinable from this sample's nuclear-only lines where it is "
+        f"largest. "
         f"The best-fit rigid {'position shift' if one else 'position shifts'} "
         f"of the drawn {'profile' if one else 'profiles'} "
         f"{'is' if one else 'are'} {shown}{more} "
         f"(negative: observed at lower angle).")
+    if mixed:
+        single = len(mixed) == 1
+        lead = ("A half-magnetic line also lies" if single
+                else f"{len(mixed)} half-magnetic lines also lie")
+        listed = ", ".join(
+            f"{ln[1]:.2f} deg {name(ln)}, {100 * ln[3]:.0f} % magnetic"
+            for ln in mixed[:4])
+        extra = "" if len(mixed) <= 4 else f" and {len(mixed) - 4} more"
+        message += (
+            f" {lead} there, partly nuclear: {listed}{extra}; "
+            f"{'its' if single else 'their'} shape also carries the moment, "
+            f"so {'it is' if single else 'they are'} neither the anchor nor "
+            f"listed.")
     if anchor is not None:
         message += (
-            f" The first nuclear line, at {anchor[1]:.2f} "
+            f" The first nuclear-only line, at {anchor[1]:.2f} "
             f"deg, sits {1e3 * anchor[4]:+.1f}({1e3 * anchor[5]:.1f}) mdeg.")
         shape = _cot_through(low)
         if shape is not None:
