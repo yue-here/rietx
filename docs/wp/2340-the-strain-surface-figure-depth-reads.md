@@ -128,6 +128,14 @@ Plus Yue's recorded pick in this file's handover, quoted with its date.
 
 ## Handover log
 
+- **2026-12-13** — a correction to this file's record, by a bookkeeping PR (#2217). Three
+  commits prefixed `WP-2340:` are not this WP's work: `38e299ba6`, `ec4f59678` and
+  `7d91f6d02` (2026-12-07 and 12-08) record Yue's rulings on the three-valued refine setting
+  in `docs/wp/2340-a-parameter-is-refined-fixed-or-left-to-the-plan.md`. That plan was filed
+  under 2340 on a branch while #2062 gave the number to this WP, and `d884a4fa0` renumbered
+  it to WP-2341 after those commits. Their work belongs to WP-2341's record. Nothing here
+  changed: WP-1318's PR #1620 is still the first task's gate.
+
 - **2026-12-07** — PR #2062 merged from outside (a ghostshift runner, close-only PR
   #2068). It filed this WP with its survey plan and changed no code. Merged on 2026-12-07
   as `12308fa96`. No task box changed. Not run here.
