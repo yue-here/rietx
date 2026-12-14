@@ -10,6 +10,7 @@ augmented residual, and the data-row statistics are proved unchanged.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import pytest
@@ -22,6 +23,7 @@ from rietx.model.restraints import (
     _atom_xyz,
     _metric_g,
     _resolve_image,
+    restraint_partials,
     summarise_restraints,
 )
 from rietx.optimize.least_squares import (
@@ -35,11 +37,16 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import (
     AngleRestraint,
+    AntiBumpRestraint,
     Atom,
     BondRestraint,
     Cell,
     Phase,
+    PlanarityRestraint,
+    Restraint,
     Structure,
+    TetherRestraint,
+    TorsionRestraint,
     ValueRestraint,
 )
 from tests.test_coordinates import RUTILE_OX, make_rutile, synthesize_rutile
@@ -785,6 +792,57 @@ def test_restraint_tension_flags_conflict_with_data():
     assert flagged, "restraint fighting the data was not flagged"
     assert "rutile" in " ".join(flagged[0].where)
     assert abs(result.restraints.rows[0].deviation_over_sigma) > 3.0
+
+
+def test_every_restraint_kind_reads_only_the_paths_it_declares():
+    """``CompiledRestraints.item_rows`` declares by hand the entries each
+    item reads (``_item_paths``), and a joint fit decides from that list
+    whether it holds the item once or once per pattern
+    (``_joint_restraint_shared``).  So the nonzero columns of each item's
+    rows in ``restraint_partials`` must lie inside its declared paths, for
+    every kind: a kind that reads a path it does not declare would be held
+    once by mistake (#1492 review).  The phase carries one restraint of each
+    kind in the schema's ``Restraint`` union, so a new kind fails here until
+    it is added."""
+    xyz = [(0.40, 0.40, 0.50), (0.55, 0.40, 0.51), (0.60, 0.54, 0.49),
+           (0.47, 0.60, 0.52), (0.30, 0.70, 0.30)]
+    restraints = [
+        BondRestraint(atom_i=0, atom_j=1, target=1.5, sigma=0.01),
+        AngleRestraint(atom_i=0, atom_j=1, atom_k=2, target_deg=109.5, sigma=1.0),
+        ValueRestraint(path="phases.0.atoms.4.occ", target=0.9, sigma=0.05),
+        # active on both sides: 0–2 is ~2.4 Å, 0–4 ~3.7 Å
+        TetherRestraint(atom_i=0, atom_j=2, max_distance=1.0, sigma=0.01),
+        AntiBumpRestraint(atom_i=0, atom_j=4, min_distance=5.0, sigma=0.01),
+        PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01),
+        TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=10.0, sigma=1.0),
+    ]
+    assert {type(r) for r in restraints} == set(get_args(Restraint)), (
+        "a restraint kind is missing from this test")
+    phase = Phase(
+        name="p", space_group="P1",
+        cell=Cell(**{k: Parameter(value=v, vary=True) for k, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"),
+            (10.0, 10.5, 11.0, 88.0, 93.0, 91.0), strict=True)}),
+        atoms=[Atom(label=f"C{k}", species="C", x=Parameter(value=x, vary=True),
+                    y=Parameter(value=y, vary=True), z=Parameter(value=z, vary=True))
+               for k, (x, y, z) in enumerate(xyz)],
+        restraints=restraints)
+    s = Structure(phases=[phase])
+    table = ParameterTable(s, LAB)
+    model = compile_model(s, LAB, _blank(20.0, 40.0, 0.1), mode="rietveld")
+    values = table.decode(table.x0())
+    r_phys = restraint_partials(model.restraints, values, table)
+    items = model.restraints.item_rows()
+    assert len(items) == len(restraints)
+    for (rows, declared), restraint in zip(items, restraints, strict=True):
+        read = {table.entries[c].path
+                for c in np.flatnonzero(np.any(r_phys[rows] != 0.0, axis=0))}
+        kind = type(restraint).__name__
+        assert read, f"{kind}'s rows read nothing: the check would be vacuous"
+        assert read <= set(declared), (
+            f"{kind} reads {sorted(read - set(declared))}, which it does not "
+            "declare, so a joint fit could hold it once while a pattern's own "
+            "row moves it")
 
 
 def test_a_joint_residual_holds_a_shared_restraint_once():
