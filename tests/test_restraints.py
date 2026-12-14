@@ -794,16 +794,10 @@ def test_restraint_tension_flags_conflict_with_data():
     assert abs(result.restraints.rows[0].deviation_over_sigma) > 3.0
 
 
-def test_every_restraint_kind_reads_only_the_paths_it_declares():
-    """``CompiledRestraints.item_rows`` declares by hand the entries each
-    item reads (``_item_paths``), and a joint fit decides from that list
-    whether it holds the item once or once per pattern
-    (``_joint_restraint_shared``).  So the nonzero columns of each item's
-    rows in ``restraint_partials`` must lie inside its declared paths, for
-    every kind: a kind that reads a path it does not declare would be held
-    once by mistake (#1492 review).  The phase carries one restraint of each
-    kind in the schema's ``Restraint`` union, so a new kind fails here until
-    it is added."""
+def _every_kind_model():
+    """A P1 phase carrying one restraint of each kind in the schema's
+    ``Restraint`` union, cell and coordinates free: ``(restraints, model,
+    table)``."""
     xyz = [(0.40, 0.40, 0.50), (0.55, 0.40, 0.51), (0.60, 0.54, 0.49),
            (0.47, 0.60, 0.52), (0.30, 0.70, 0.30)]
     restraints = [
@@ -817,7 +811,7 @@ def test_every_restraint_kind_reads_only_the_paths_it_declares():
         TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=10.0, sigma=1.0),
     ]
     assert {type(r) for r in restraints} == set(get_args(Restraint)), (
-        "a restraint kind is missing from this test")
+        "a restraint kind is missing from this fixture")
     phase = Phase(
         name="p", space_group="P1",
         cell=Cell(**{k: Parameter(value=v, vary=True) for k, v in zip(
@@ -830,6 +824,20 @@ def test_every_restraint_kind_reads_only_the_paths_it_declares():
     s = Structure(phases=[phase])
     table = ParameterTable(s, LAB)
     model = compile_model(s, LAB, _blank(20.0, 40.0, 0.1), mode="rietveld")
+    return restraints, model, table
+
+
+def test_every_restraint_kind_reads_only_the_paths_it_declares():
+    """``CompiledRestraints.item_rows`` declares by hand the entries each
+    item reads (``_item_paths``), and a joint fit decides from that list
+    whether it holds the item once or once per pattern
+    (``_joint_restraint_shared``).  So the nonzero columns of each item's
+    rows in ``restraint_partials`` must lie inside its declared paths, for
+    every kind: a kind that reads a path it does not declare would be held
+    once by mistake (#1492 review).  The fixture carries one restraint of
+    each kind in the schema's ``Restraint`` union, so a new kind fails here
+    until it is added."""
+    restraints, model, table = _every_kind_model()
     values = table.decode(table.x0())
     r_phys = restraint_partials(model.restraints, values, table)
     items = model.restraints.item_rows()
@@ -843,6 +851,32 @@ def test_every_restraint_kind_reads_only_the_paths_it_declares():
             f"{kind} reads {sorted(read - set(declared))}, which it does not "
             "declare, so a joint fit could hold it once while a pattern's own "
             "row moves it")
+
+
+def test_a_cut_of_the_restraints_is_the_report_of_the_items_kept():
+    """A joint fit reports the restraints it holds once apart from those each
+    pattern holds, and the cut is ``summarise_restraints`` over the items kept
+    (``keep=``), so its ``restraint_chi2`` has the one authority every report
+    has (#1492 review).  The planarity item fills four rows, so the cut must
+    take an item's rows whole."""
+    _, model, table = _every_kind_model()
+    values = table.decode(table.x0())
+    whole = summarise_restraints(model.restraints, values, 2.5)
+    keep = [True, False, True, False, True, True, False]
+    cut = summarise_restraints(model.restraints, values, 2.5, keep=keep)
+    rest = summarise_restraints(model.restraints, values, 2.5,
+                                keep=[not k for k in keep])
+    expected = [row for (rows, _), k in zip(model.restraints.item_rows(), keep,
+                                            strict=True)
+                if k for row in whole.rows[rows]]
+    assert cut.rows == expected
+    assert cut.n_restraints == len(expected) == 1 + 1 + 1 + 4
+    assert cut.weight_scale == 2.5
+    assert cut.restraint_chi2 + rest.restraint_chi2 == pytest.approx(
+        whole.restraint_chi2, rel=1e-14)
+    assert 0.0 < cut.restraint_chi2 < whole.restraint_chi2
+    with pytest.raises(ValueError, match="one per item"):
+        summarise_restraints(model.restraints, values, keep=keep[:-1])
 
 
 def test_a_joint_residual_holds_a_shared_restraint_once():

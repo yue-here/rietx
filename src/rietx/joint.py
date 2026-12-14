@@ -1638,22 +1638,18 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
-def _restraint_rows_held(report, model, shared: list[bool], *, once: bool):
-    """``report`` cut to the restraints a joint fit holds once (``once``) or
-    per pattern (WP-1995).
+def _restraint_rows_held(model, values: dict, shared: list[bool], *, once: bool):
+    """The report of the restraints a joint fit holds once (``once``) or per
+    pattern (WP-1995), at ``values``.
 
     ``shared`` is :func:`~rietx.optimize.least_squares._joint_restraint_shared`'s
-    answer, one flag per compiled item, whose rows the report lists in item
-    order (a planarity item's one per atom).  ``restraint_chi2`` is summed over
-    the rows kept, so the cut is a report of its own.
+    answer, one flag per compiled item.  The cut is
+    :func:`~rietx.model.restraints.summarise_restraints` over the items kept,
+    so its ``restraint_chi2`` comes from the one place every report's does.
     """
-    rows = [row for (sl, _), flag in zip(model.restraints.item_rows(), shared,
-                                         strict=True)
-            if flag == once for row in report.rows[sl]]
-    return report.model_copy(update={
-        "rows": rows, "n_restraints": len(rows),
-        "restraint_chi2": float(sum(r.weight * r.deviation_over_sigma ** 2
-                                    for r in rows))})
+    return summarise_restraints(model.restraints, values,
+                                model.restraint_weight_scale,
+                                keep=[flag == once for flag in shared])
 
 
 #: A keyword the joint call took before v1.14, answered with what replaced it
@@ -3448,7 +3444,7 @@ class JointRefinement:
             restraint_reports.append(restraints)
             if restraints is not None:
                 diags.extend(_restraint_tension_diagnostics(
-                    _restraint_rows_held(restraints, model, shared, once=False),
+                    _restraint_rows_held(model, values, shared, once=False),
                     struct))
             diags.extend(_reader_diagnostics(model, diags))
 
@@ -3510,7 +3506,7 @@ class JointRefinement:
         # residual and so told once (WP-1995, SPECIMEN)
         if restraint_reports[0] is not None:
             diagnostics = diagnostics + _restraint_tension_diagnostics(
-                _restraint_rows_held(restraint_reports[0], models[0], shared,
+                _restraint_rows_held(models[0], per_values[0], shared,
                                      once=True), mt.structures[0])
         # the compile-time findings about the declared rows (WP-1814 C1), as
         # the single fit appends them: every pattern compiles the one
