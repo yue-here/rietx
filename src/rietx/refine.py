@@ -3793,7 +3793,7 @@ class Refinement:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
         moves = numbering_moves(self.structure, candidate)
-        origin_before = self._origin_held_now(moves)
+        origin_before = self._origin_held_now(moves, candidate)
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
@@ -3838,21 +3838,33 @@ class Refinement:
         self._head_id = node.id
         return node.id
 
-    def _origin_held_now(self, moves) -> list[str]:
-        """The paths the working table holds to fix a floating origin, in the
-        numbering ``moves`` leads to: what an :meth:`edit` may take back.
+    def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
+        """The paths the working table holds to fix a floating origin, on the
+        phases whose declaration ``candidate`` withdraws or changes, in the
+        numbering ``moves`` leads to: what an :meth:`edit` takes back.
 
-        Empty without a declaring phase, so no other edit pays a table build,
-        and where the current state has no table, which an edit may be
-        repairing (the check is on the proposed pair).
+        A phase keeping its declaration is left out: an edit there can only
+        move the hold to another atom, and the table's own rule for a moved
+        hold gives the old atom back the ``vary`` its caller asked for
+        (``ParameterTable._fix_origin``).  A phase is matched by index and
+        name, so one an edit renumbered releases nothing.  Empty without such
+        a phase, so no other edit pays a table build, and where the current
+        state has no table, which an edit may be repairing (the check is on
+        the proposed pair).
         """
-        if not any(ph.floating_origin is not None for ph in self.structure.phases):
+        old, new = self.structure.phases, candidate.phases
+        changed = {ip for ip, ph in enumerate(old)
+                   if ph.floating_origin is not None and ip < len(new)
+                   and new[ip].name == ph.name
+                   and new[ip].floating_origin != ph.floating_origin}
+        if not changed:
             return []
         try:
             table = self._working_table()
         except ValueError:
             return []
-        held = [p for p in table.origin_holds if table.held_by(p) == "origin"]
+        held = [p for p, (ip, _f) in table.origin_holds.items()
+                if ip in changed and table.held_by(p) == "origin"]
         if isinstance(moves, NumberingMoves) and moves.atoms:
             held = [n for p in held if (n := moves.renumber(p))]
         return held
@@ -3863,6 +3875,8 @@ class Refinement:
 
         :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
         taking back a declaration is not a decision to move the parameter.
+        ``before`` holds only the phases whose declaration the edit changed
+        (:meth:`_origin_held_now`).
         Without this, a DOF a glob had freed before the declaration came back
         free after ``edit(floating_origin=None)`` and fixed after ``unhold``,
         and one whose model flag said ``vary=True`` came back free after
