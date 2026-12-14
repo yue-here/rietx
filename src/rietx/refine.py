@@ -1835,6 +1835,47 @@ def _axis_in_crystal_axes(axis: np.ndarray, frame: np.ndarray) -> list[float]:
     return [float(c) for c in np.asarray(axis) @ np.asarray(frame)]
 
 
+def _axes_across_frames(axes: dict[str, np.ndarray],
+                        before: tuple[Mapping[str, np.ndarray], Mapping[str, float]],
+                        after: tuple[Mapping[str, np.ndarray], Mapping[str, float]]
+                        ) -> dict[str, np.ndarray]:
+    """Frame-coefficient axes taken in one frame, restated in another.
+
+    ``before`` and ``after`` are each ``(moment_frames(), decoded values)``.
+    A flat axis is a lattice direction (the [111] a rhombohedral cell is
+    uniaxial about), and a frame-coefficient vector names it only in the frame
+    it was taken in.  So a site whose frame was rebuilt between the scan and
+    the turn (a restore that put its cell back,
+    :meth:`ParameterTable.restore_stage_start`) has its axis carried across as
+    that lattice direction: crystal-axis components divided by the old cell's
+    lengths, multiplied by the new cell's, solved on the new frame's rows and
+    normalised there (the frame is orthonormal in the unit metric of the cell
+    it was built at).  Not the crystal-axis components alone, since those are
+    components on unit vectors and move with the lengths: a supercell's
+    lengths follow its parent's angle, and on NiO's R-3m:R child a restore
+    that moved the child's α by 6e-3° moved b and c by 4e-5 relative, the
+    components by 3e-5, and a turn about that axis missed the flat-direction
+    floor.  A site whose frame did not change keeps its axis as it was, bit
+    for bit.
+    """
+    frames0, values0 = before
+    frames1, values1 = after
+    out: dict[str, np.ndarray] = {}
+    for base, axis in axes.items():
+        site = _site(base)
+        old, new = frames0[site], frames1[site]
+        if np.array_equal(old, new):
+            out[base] = axis
+            continue
+        cell = f"phases.{site.split('.')[1]}.cell."
+        lengths0 = np.array([values0[cell + k] for k in "abc"], dtype=np.float64)
+        lengths1 = np.array([values1[cell + k] for k in "abc"], dtype=np.float64)
+        crystal = np.asarray(_axis_in_crystal_axes(axis, old)) / lengths0 * lengths1
+        coefficients = np.linalg.solve(np.asarray(new, dtype=np.float64).T, crystal)
+        out[base] = coefficients / np.linalg.norm(coefficients)
+    return out
+
+
 def _hold_flat_moments(model: CompiledModel, table: ParameterTable
                        ) -> tuple[list[str], dict[str, list[float]],
                                   dict[str, list[float]]]:
@@ -6562,14 +6603,22 @@ class Refinement:
                 # DOF goes back in the frame its start value was taken in,
                 # and a frame rebuilt at the answer is rebuilt again at the
                 # values restored (review of #1908, item 1).
+                answer_values = table.decode(table.x0())
                 if table.restore_stage_start(start_values, collapsed,
                                              start_frames):
                     table.push_moment_frames(model)
                 # a collapsed combination is turned at the restored values,
-                # then held — the stage-start order
+                # then held — the stage-start order.  Its axis was found in
+                # the answer's frame, and a restore that put the phase's cell
+                # back rebuilt that frame at the start cell, so the axis is
+                # carried across as a lattice direction (review of #1908,
+                # round 3)
                 moment_turned.update(_turn_onto_meridians(
-                    model, table, {b: a for b, a in collapse_axes.items()
-                                   if f"{b}.dof2" in collapsed}))
+                    model, table, _axes_across_frames(
+                        {b: a for b, a in collapse_axes.items()
+                         if f"{b}.dof2" in collapsed},
+                        (frames, answer_values),
+                        (table.moment_frames(), table.decode(table.x0())))))
                 # read while they are still columns, as at stage start
                 held_reach.update(_reach_beyond_self(table, collapsed))
                 table.set_vary(collapsed, False)
