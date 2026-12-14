@@ -627,6 +627,26 @@ def test_the_refusals_run_at_stage_start_for_a_glob():
             Stage("z", ["phases.*.scale", f"{B0}.zmatrix.*"], max_iter=5)]))
 
 
+def test_a_series_takes_its_three_path_sets_from_one_table(monkeypatch):
+    """#1665 follow-up: ``_series_paths`` builds one ``ParameterTable`` where the
+    three single-set functions built one each, and returns what they do."""
+    from rietx import sequential
+
+    s = zbody_structure()
+    want = (sequential._relative_paths(s, INS), sequential._angle_paths(s, INS),
+            sequential._dihedral_paths(s, INS))
+    assert want[0] and want[2], want  # the body's rotations; its dihedrals
+    builds = []
+
+    class Counted(ParameterTable):
+        def __init__(self, *a, **k):
+            builds.append(1)
+            super().__init__(*a, **k)
+    monkeypatch.setattr(sequential, "ParameterTable", Counted)
+    assert sequential._series_paths(s, INS) == want
+    assert len(builds) == 1
+
+
 # ----------------------------------------------------------- T6b, M24, M30
 def test_the_propagated_esd_matches_monte_carlo():
     """T6b: J·Cov·Jᵀ against 4000 draws (5 %) for an intra-body distance two
