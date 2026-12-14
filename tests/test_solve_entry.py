@@ -668,20 +668,29 @@ def test_an_interrupted_run_resumes_byte_identical(acr, acr_run, tmp_path, unit,
 def test_a_throttled_checkpoint_resumes_to_the_same_answer(acr, acr_run, tmp_path):
     """``checkpoint_every_s`` throttles writes and decides nothing a unit computes:
     cut mid-seed at 3 600 s, resumed, every field but the spec (which holds the
-    throttle) equals the uninterrupted run's.  A throttled run may have no
-    checkpoint of the in-flight seed, which then restarts from sweep 0."""
+    throttle) equals the uninterrupted run's.  The stop writes past the throttle,
+    so the in-flight seed resumes from its last boundary (sweep 1 000), not from
+    sweep 0 (#1262 round 2, follow-up)."""
     def answer(res):
         return res.model_dump_json(exclude={"timings", "provenance", "resumed", "spec"})
     spec = dataclasses.replace(ACR_SPEC, checkpoint_every_s=3600.0)
     assert spec.checkpoint_every_s != ACR_SPEC.checkpoint_every_s
     ck = tmp_path / "throttled.ckpt"
     token = CancelToken()
-    cut = acr.solve(spec, checkpoint=ck, cancel=token,
-                    events=_cancel_at(token, f"seed:{GROUP}:s1", 1500))
+    target = f"seed:{GROUP}:s1"
+    cut = acr.solve(spec, checkpoint=ck, cancel=token, events=_cancel_at(token, target, 1500))
     assert cut.status == "cancelled" and cut.partial
-    again = acr.solve(spec, checkpoint=ck)
+    saved = json.loads(ck.read_text(encoding="utf-8"))
+    assert saved["current"] is not None and saved["current"]["unit"] == target
+    assert saved["current"]["state"]["done"] == 1000
+    events: list[dict] = []
+    again = acr.solve(spec, checkpoint=ck, events=events.append)
     assert again.resumed and again.status == "done"
     assert answer(again) == answer(acr_run[0])
+    # the resumed seed ran only its last 1 000 sweeps
+    steps = [e["data"]["sweep"] for e in events
+             if e["kind"] == "solve_step" and e["data"]["unit"] == target]
+    assert steps and min(steps) > 1000
 
 
 def test_a_finished_checkpoint_returns_the_run_without_running_it(acr, acr_run, tmp_path):
