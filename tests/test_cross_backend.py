@@ -2660,6 +2660,33 @@ def test_multi_histogram_restraint_rows_carry_the_weight_only_per_pattern(mode):
                                rtol=1e-12, atol=1e-300)
 
 
+def test_the_table_part_of_a_blocked_jacobian_keeps_its_restraint_rows():
+    """``_table_part`` drops each pattern's auxiliary (Pawley) columns and
+    keeps every row stripe, the restraint stripe included: a blocked Jacobian
+    with both an auxiliary block and restraint rows comes back as the dense
+    matrix's table columns, entry for entry.  No joint mode has both today
+    (soft restraints compile in Rietveld mode only); without ``n_restr`` the
+    rebuild refused the block shapes (Yue's round-2 review of #1492, follow-up 3)."""
+    from rietx.optimize.blocked import BlockJacobian
+    from rietx.optimize.least_squares import _table_part
+
+    rng = np.random.default_rng(11)
+    n_table = 4
+    # pattern 0: table columns [0, 1, 2] then aux [4, 5]; pattern 1: [0, 3] then aux [6]
+    maps = [np.array([0, 1, 2, 4, 5]), np.array([0, 3, 6])]
+    n_maps = [3, 2]
+    n_data, n_pen, n_restr = [12, 9], [2, 0], [3, 1]
+    blocks = [rng.normal(size=(nd + npen + nr, len(cm)))
+              for nd, npen, nr, cm in zip(n_data, n_pen, n_restr, maps, strict=True)]
+    bj = BlockJacobian(blocks, maps, n_data, n_pen, 7, n_restr=n_restr)
+
+    table = _table_part(bj, n_table, n_maps)
+    assert table.n_restr == n_restr
+    assert table.shape == (bj.shape[0], n_table)
+    np.testing.assert_array_equal(table.toarray(), bj.toarray()[:, :n_table])
+    np.testing.assert_array_equal(table.toarray(), _table_part(bj.toarray(), n_table, n_maps))
+
+
 # ----------------------------------------------------------------------
 # stage boundaries: the frozen state, regenerated
 # ----------------------------------------------------------------------
