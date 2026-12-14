@@ -33,6 +33,7 @@ fixture, in ``tests/test_magnetic_series.py``.  PNGs of the lowest lines go to
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,7 @@ pytestmark = pytest.mark.xdist_group("low-angle-asymmetry")
 CODE = "LOW_ANGLE_ASYMMETRY_UNCALIBRATED"
 SEED = 2056
 ASYMMETRY = 0.03
+_STARTED = time.time()  # a PNG older than this run is a stale one
 
 
 def _truth(asymmetry: float) -> rx.PatternData:
@@ -127,13 +129,26 @@ def arms():
     nuc = rx.Refinement(rx.Structure(phases=[G.nuclear_phase()]), G.instrument())
     out["paramagnetic"] = (nuc, nuc.fit(G.pattern("paramagnetic"), plan=rx.RefinementPlan(
         stages=[rx.Stage("nuclear", ["phases.*.scale", "instrument.background.c*"])])))
-    for stem in ("positive", "null"):
-        _draw(out[stem][1], stem)
+    # every test refinement draws its obs/calc/diff PNG (tests/CLAUDE.md
+    # § Running), not only the two arms the shift is read on
+    for stem, (_, res) in out.items():
+        _draw(res, stem)
     return out
 
 
 def _findings(res):
     return [d for d in res.diagnostics if d.code == CODE]
+
+
+def test_every_arm_draws_its_png(arms):
+    """Yue's review of #1493, follow-up 8: only the positive and null arms drew
+    obs/calc/diff PNGs; tests/CLAUDE.md § Running asks it of every test
+    refinement.  Fails on main, which drew two of the nine."""
+    out = Path(__file__).parent / "output"
+    png = {stem: out / f"low_angle_asymmetry_{stem}.png" for stem in arms}
+    missing = [stem for stem, p in png.items()
+               if not p.is_file() or p.stat().st_mtime < _STARTED - 1.0]
+    assert not missing, missing
 
 
 def test_an_asymmetry_the_model_lacks_shows_as_a_negative_shift_at_the_magnetic_line(arms):
