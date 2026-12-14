@@ -371,6 +371,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "coordinate told once"),
     "_centroid_finding": (
         (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_centroid_declared_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above; it fires only "
+                     "without stage results, which a joint fit always passes, "
+                     "so it answers hold_floating_origin alone (WP-2029)"),
     "_joint_origin_findings": (
         (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
                      "pattern's table"),
