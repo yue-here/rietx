@@ -255,7 +255,10 @@ class _Search:
 
 
 def _group_phase(phase, group: str):
-    if group == phase.space_group:
+    """``phase`` itself when ``group`` names its own setting in any spelling
+    (:func:`_setting`, the key the units gate and :func:`_repeated_groups` read),
+    else a copy in ``group``."""
+    if _setting(group) == _setting(phase.space_group):
         return phase
     return phase.model_copy(update={"space_group": group, "symmetry_operations": None},
                             deep=True)
@@ -502,8 +505,9 @@ def _candidate_structure(phase, group: str, layout: SearchLayout, xyz):
                   y=Parameter(value=float(x[1] % 1.0)), z=Parameter(value=float(x[2] % 1.0)),
                   occ=Parameter(value=a.occ), biso=Parameter(value=a.biso))
              for a, x in zip(layout.atoms, xyz, strict=True)]
-    return Structure(phases=[ph.model_copy(update={"atoms": atoms, "rigid_bodies": [],
-                                                   "restraints": [],
+    # the candidate carries the spelling the caller named, as its records do
+    return Structure(phases=[ph.model_copy(update={"space_group": group, "atoms": atoms,
+                                                   "rigid_bodies": [], "restraints": [],
                                                    "distortion_modes": None}, deep=True)])
 
 

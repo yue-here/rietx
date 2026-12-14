@@ -497,6 +497,24 @@ def test_the_units_gate_reads_a_spelling_of_the_phases_own_group_as_that_group(a
         wf.solve_structure(acr.cost, acr.phase, space_groups=["P 1 21/n 1", "P 21/n"], **kw)
 
 
+def test_a_spelling_of_the_phases_own_group_reuses_the_phase(acr, acr_run):
+    """Round 6, follow-up 2: ``_group_phase`` compares through ``_setting``, the key
+    the units gate reads, so ``"P 21/n"`` reuses the ``P 1 21/n 1`` phase instead of
+    copying it; another setting is still a copy in that setting.  A candidate built
+    under the short spelling carries it, as the records do, and is otherwise the
+    candidate built under the phase's own."""
+    assert acr.phase.space_group == GROUP
+    assert wf._group_phase(acr.phase, "P 21/n") is acr.phase
+    other = wf._group_phase(acr.phase, "P 1 21/c 1")
+    assert other is not acr.phase and other.space_group == "P 1 21/c 1"
+    res = acr_run[0]
+    layout, xyz = res.layouts[0], res.candidates[0].xyz
+    own = wf._candidate_structure(acr.phase, GROUP, layout, xyz).phases[0]
+    short = wf._candidate_structure(acr.phase, "P 21/n", layout, xyz).phases[0]
+    assert short.space_group == "P 21/n"
+    assert short.model_copy(update={"space_group": GROUP}) == own
+
+
 def test_equal_priors_fingerprint_alike(acr):
     """The spec fingerprint reads the priors by value: two equal priors whose
     ``cn`` was built in another order, or whose σ is a numpy float, resume
