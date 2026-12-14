@@ -45,7 +45,7 @@ from rietx.schemas.structure import (
     zmatrix_template,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
-from tests.test_rigid_body import INS, _cell, synthesize
+from tests.test_rigid_body import INS, OUT, _cell, _save_fit_png, synthesize
 
 P = Parameter
 B0 = "phases.0.rigid_bodies.0"
@@ -797,6 +797,8 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
         res = ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
             "z", ["phases.*.scale", f"{B0}.zmatrix.3.r", f"{B0}.zmatrix.4.dihedral"],
             max_iter=60)], closing_window_tol=None))
+        # obs/calc/diff to tests/output/, as every test refinement does
+        _save_fit_png(res, f"zmatrix_recovery_{brk or 'clean'}")
         body = ref.fitted_structure.phases[0].rigid_bodies[0]
     except ValueError as exc:
         return [f"raised: {str(exc)[:80]}"]
@@ -822,6 +824,11 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
 def test_a_planted_length_and_dihedral_are_recovered_and_each_break_is_caught(
         monkeypatch, brk):
     """T6c: the recovery holds, and fails with the tangents zeroed, the
-    template write-back skipped, or the commit's wrap skipped."""
+    template write-back skipped, or the commit's wrap skipped.  Each fit
+    leaves its obs/calc/diff PNG in ``tests/output/``."""
+    png = OUT / f"zmatrix_recovery_{brk or 'clean'}.png"
+    png.unlink(missing_ok=True)
     failed = _recovery(monkeypatch, brk)
+    # a fit that raised drew nothing; every other one drew its PNG
+    assert png.is_file() != any(f.startswith("raised") for f in failed), failed
     assert (not failed) if brk is None else bool(failed), failed
