@@ -384,6 +384,90 @@ def test_a_literal_set_vary_on_the_origin_hold_is_refused():
         ref.set_vary("phases.0.atoms.0.dof.0")
 
 
+def _tied_pair(origin_a, origin_b="same"):
+    """Two ZnO phases, the second a little larger, as a two-phase sample."""
+    a, b = _zno(), _zno()
+    b.name = "zno_b"
+    for edge, value in (("a", 3.30), ("b", 3.30), ("c", 5.30)):
+        getattr(b.cell, edge).value = value
+    a.floating_origin = origin_a
+    b.floating_origin = origin_a if origin_b == "same" else origin_b
+    return rx.Structure(phases=[a, b])
+
+
+@pytest.mark.parametrize("origin_a, origin_b", [
+    ("hold", "same"), ("centroid", "same"), ("hold", None), ("centroid", None)])
+@pytest.mark.parametrize("tie", ["b_follows_a", "a_follows_b", "one_variable"])
+def test_a_cross_phase_tie_fixes_the_joint_shift_once(origin_a, origin_b, tie):
+    """Review of #929 (WP-2029 task 3): Zn of one phase tied to Zn of another
+    left each phase unable to slide alone, so ``_origin_floats`` read both as
+    fixed while the two slide together, every intensity unchanged.  The joint
+    shift is now found, and one DOF holds it, whichever way the tie runs and
+    whether or not the partner declares.  A centroid phase is held too: one
+    phase's centroid cannot fix a shift of two."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(_tied_pair(origin_a, origin_b), ins, history=False)
+    zn_a, zn_b = "phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0"
+    if tie == "b_follows_a":
+        ref.tie(zn_b, zn_a)
+    elif tie == "a_follows_b":
+        ref.tie(zn_a, zn_b)
+    else:
+        ref.add_variable("u", 0.0)
+        ref.tie(zn_a, "vars.u")
+        ref.tie(zn_b, "vars.u")
+    table = ref._working_table()
+    assert len(table.origin_holds) == 1 and table.origin_unfixed == {}
+    held = next(iter(table.origin_holds))
+    expected = ("phases.0.atoms.1.dof.0" if tie != "b_follows_a"
+                else zn_a)   # Zn of phase 0 is tied in the other two
+    assert held == expected
+    table.set_vary(["phases.*.atoms.*.dof.*", "vars.*"], True)
+    assert table.origin_slides() == {}
+
+
+def test_a_fit_of_two_tied_phases_has_no_flat_direction_when_declared():
+    """The fit the table test stands for: undeclared, the pair walks along c
+    together (``FLAT_DIRECTION``); declared, one Zn holds it, every z stays in
+    the cell, the other z keep an esd, and the fix is said once."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    grid = np.arange(20.0, 120.0, 0.02)
+    truth = rx.Refinement(_tied_pair(None), ins, history=False)
+    y = np.asarray(truth.predict(grid)) + 50.0
+    y = np.maximum(y + np.random.default_rng(5).normal(
+        scale=np.sqrt(np.maximum(y, 1.0))), 0)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("xyz", ["phases.*.scale", "instrument.background.c*",
+                         "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    for origin in (None, "hold", "centroid"):
+        start = _tied_pair(origin)
+        start.phases[0].atoms[1].z.value += 0.01
+        fit_ins = ins.model_copy(deep=True)
+        fit_ins.background = rx.auto_background(data).background
+        ref = rx.Refinement(start, fit_ins, history=False)
+        ref.tie("phases.1.atoms.0.dof.0", "phases.0.atoms.0.dof.0")
+        result = ref.fit(data, plan=plan, telemetry=False)
+        codes = [d.code for d in result.diagnostics]
+        if origin is None:
+            assert "FLAT_DIRECTION" in codes
+            continue
+        assert "FLAT_DIRECTION" not in codes and "ORIGIN_NOT_FIXED" not in codes
+        assert codes.count("ORIGIN_FIXED_ON_POLAR_AXIS") == 1
+        atoms = [a for ph in ref.fitted_structure.phases for a in ph.atoms]
+        assert all(0.0 <= a.z.value < 1.0 for a in atoms)
+        assert [a.z.stderr is None for a in atoms] == [True, False, True, False]
+
+
+def test_untied_phases_keep_one_fix_each():
+    """The partner question is asked only through a tie: two declaring
+    phases with nothing between them are held one atom each, as before."""
+    table = _table(*_tied_pair("hold").phases)
+    assert table.origin_holds == {"phases.0.atoms.0.dof.0": (0, (0, 0, 1)),
+                                  "phases.1.atoms.0.dof.0": (1, (0, 0, 1))}
+
+
 def test_a_take_back_restores_the_vary_a_glob_asked_for():
     """Review of #929, item 3: the fix moving off an atom frees it again."""
     table = _table(_declared(_zno()))

@@ -1622,6 +1622,13 @@ class ParameterTable:
         self._origin_held: dict[str, tuple[int, tuple[int, int, int]]] = {}
         #: phase index → the floating directions no entry could be held for
         self._origin_unfixed: dict[int, list[tuple[int, int, int]]] = {}
+        #: phase index → ``(space_group, symmetry_operations)``, for every
+        #: phase: what :meth:`_phase_floats` resolves, lazily, for a phase a
+        #: cross-phase tie couples to a declaring one (WP-2029)
+        self._phase_groups: dict[int, tuple] = {}
+        #: phase index → (its floating directions, the coordinate rows its
+        #: DOFs drive), filled by :meth:`_phase_floats` on first ask
+        self._phase_floating: dict[int, tuple[tuple, tuple[str, ...]]] = {}
         #: the paths a caller marked through :meth:`set_held`, so that moving
         #: the origin fix off an entry leaves the caller's own hold on it
         self._caller_held: set[str] = set()
@@ -1688,6 +1695,7 @@ class ParameterTable:
         tof = instrument.source.kind == "neutron_tof"
         for ip, phase in enumerate(structure.phases):
             sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            self._phase_groups[ip] = (phase.space_group, phase.symmetry_operations)
             base = f"phases.{ip}"
             # the two records of one parent agree, or neither can be read
             # (``model_copy`` skips the ``Phase`` validator that asks this too)
@@ -4028,6 +4036,15 @@ class ParameterTable:
         Cryst. A44, 499-506; :meth:`origin_slides`, ``model.origin``).  With
         one such site there is no centroid to restrain, so that direction is
         held exactly as ``"hold"`` holds it.
+
+        A cross-phase tie can make the phase slide only **together with**
+        another phase it is tied to (``phase=`` in :meth:`_origin_floats`,
+        WP-2029).  That joint shift is flat too, so a ``"hold"`` phase is held
+        for it.  A ``"centroid"`` phase is held for it as well: its restraint
+        is one phase's centroid, which cannot fix a shift of two, and one row
+        per phase would restrain their relative position, a structural
+        degree of freedom.  The partner then cannot slide either, as its tie
+        now reaches a held DOF, so it gets no second hold.
         """
         for path in self._origin_held:
             i = self._paths.get(path)
@@ -4044,10 +4061,11 @@ class ParameterTable:
         rows = self._origin_rows()
         for ip, rec in self._origin.items():
             for f in rec.directions:
-                if rec.mode == "centroid" and len(_candidate_sites(rec, f)) > 1:
-                    continue  # the stage's restraint, never a hold
-                if not self._origin_floats(rec, f, rows):
+                if not self._origin_floats(rec, f, rows, phase=ip):
                     continue
+                if (rec.mode == "centroid" and len(_candidate_sites(rec, f)) > 1
+                        and self._origin_floats(rec, f, rows)):
+                    continue  # the stage's restraint, never a hold
                 path = next((p for p in rec.candidates[f]
                              if self._holdable(p)), None)
                 if path is None:
@@ -4081,12 +4099,20 @@ class ParameterTable:
 
     def _origin_floats(self, rec: _OriginPhase, f: tuple[int, int, int],
                        tied: list[tuple[str, list[tuple[int, float]]]], *,
-                       free_only: bool = False) -> bool:
+                       free_only: bool = False, phase: int | None = None) -> bool:
         """Can the columns a stage could free shift the phase along ``f`` alone?
 
         ``free_only`` asks it of the columns that **are** free now (``vary``
         and untied, the columns of θ) rather than of those a stage could free:
         :meth:`origin_slides`'s question, one solve for both callers.
+
+        ``phase`` (the phase's own index) widens "alone" to "with the phases
+        tied to it" (WP-2029): another phase whose coordinate rows a tie
+        couples to this one may move too, by any shift of its own floating
+        origin (:meth:`_phase_floats`), since that shift changes none of its
+        intensities either.  Asked only where the phase cannot slide alone
+        and a tied row of another phase shares its equations, so a table
+        without cross-phase ties solves once, as it always did.
 
         Exact linear algebra on the affine block, never a reading of names
         (WP-1342's rule): find Δθ over the columns that could be freed with
@@ -4104,24 +4130,61 @@ class ParameterTable:
         structure with no cross ties is one small block per atom and a large
         cell costs what its atoms do.
         """
-        from scipy.sparse.csgraph import connected_components
-
         cols = [i for i, e in enumerate(self.entries)
                 if e.tie is None and not e.locked and not e.held
                 and (e.vary or not free_only)
                 and (e.path in self._anchored_dofs or is_variable_path(e.path))]
-        col = {i: k for k, i in enumerate(cols)}
         targets = {c: float(f["xyz".index(c[-1])]) for c in rec.coords}
+        ok, coupled = self._shift_solves(cols, targets, tied, {})
+        if ok or phase is None:
+            return ok
+        partners = {}
+        for q in sorted(coupled - {phase}):
+            directions, coords = self._phase_floats(q)
+            if directions:
+                partners[q] = (directions, coords)
+        if not partners:
+            return False
+        return self._shift_solves(cols, targets, tied, partners)[0]
+
+    def _shift_solves(self, cols: list[int], targets: dict[str, float],
+                      tied: list[tuple[str, list[tuple[int, float]]]],
+                      partners: dict[int, tuple[tuple, tuple[str, ...]]]
+                      ) -> tuple[bool, set[int]]:
+        """:meth:`_origin_floats`' solve, and the other phases its equations reach.
+
+        ``targets`` is each coordinate row's step along the shift; every
+        other tied row must not move, except a ``partners`` phase's
+        coordinate rows, which may move by any combination of that phase's
+        floating directions (one extra unknown per direction).  Returns
+        whether some Δθ meets every equation in the components the targets
+        reach, and the phase indices of the tied rows in those components.
+        """
+        from scipy.sparse.csgraph import connected_components
+
+        col = {i: k for k, i in enumerate(cols)}
+        extra = {}  # partner coordinate row → [(extra column, coefficient)]
+        n_c = len(cols)
+        for _q, (directions, coords) in sorted(partners.items()):
+            for g in directions:
+                for c in coords:
+                    v = float(g["xyz".index(c[-1])])
+                    if v != 0.0:
+                        extra.setdefault(c, []).append((n_c, -v))
+                n_c += 1
         r_idx: list[int] = []
         c_idx: list[int] = []
         vals: list[float] = []
         rhs: list[float] = []
+        paths: list[str] = []
         for path, terms in tied:
             row = {}
             for j, coeff in terms:
                 k = col.get(j)
                 if k is not None and coeff != 0.0:
                     row[k] = row.get(k, 0.0) + coeff
+            for k, v in extra.get(path, ()):
+                row[k] = row.get(k, 0.0) + v
             t = targets.get(path, 0.0)
             if not row and t == 0.0:
                 continue
@@ -4130,24 +4193,51 @@ class ParameterTable:
                 c_idx.append(k)
                 vals.append(v)
             rhs.append(t)
+            paths.append(path)
         b = np.array(rhs, dtype=np.float64)
         if not b.any() or not cols:
             # no position of this phase to shift, or nothing that could shift it
-            return False
-        n_r, n_c = len(rhs), len(cols)
+            return False, set()
+        n_r = len(rhs)
         a = sparse.csr_matrix((vals, (r_idx, c_idx)), shape=(n_r, n_c))
         graph = sparse.bmat([[None, a], [a.T, None]], format="csr")
         _, label = connected_components(graph, directed=False)
-        for comp in np.unique(label[:n_r][b != 0.0]):
+        reached = np.unique(label[:n_r][b != 0.0])
+        coupled = {int(paths[r].split(".")[1]) for r in
+                   np.flatnonzero(np.isin(label[:n_r], reached))
+                   if paths[r].startswith("phases.")}
+        for comp in reached:
             rows = np.flatnonzero(label[:n_r] == comp)
             cs = np.flatnonzero(label[n_r:] == comp)
             if cs.size == 0:
-                return False
+                return False, coupled
             block = a[rows][:, cs].toarray()
             step, *_ = lapack.lstsq(block, b[rows], rcond=None)
             if float(np.abs(block @ step - b[rows]).max()) > 1e-9:
-                return False
-        return True
+                return False, coupled
+        return True, coupled
+
+    def _phase_floats(self, ip: int) -> tuple[tuple, tuple[str, ...]]:
+        """Phase ``ip``'s floating directions and the coordinate rows its
+        DOFs drive, declared or not (WP-2029).
+
+        A declaring phase's are its record's; any other phase's are resolved
+        here on first ask and kept, since :func:`floating_origin_basis` is
+        the costly half and only a cross-phase tie asks.
+        """
+        rec = self._origin.get(ip)
+        if rec is not None:
+            return rec.directions, rec.coords
+        if ip not in self._phase_floating:
+            sg = resolve_group(*self._phase_groups[ip])
+            directions = tuple(tuple(int(v) for v in f)
+                               for f in floating_origin_basis(sg))
+            prefix = f"phases.{ip}."
+            coords = tuple(dict.fromkeys(
+                c for d, terms in self._anchored_dofs.items()
+                if d.startswith(prefix) for c, _ in terms))
+            self._phase_floating[ip] = (directions, coords)
+        return self._phase_floating[ip]
 
     def held_by(self, path: str) -> Literal["caller", "origin"] | None:
         """Who holds ``path`` on this table: the caller, the origin fix, or nobody.
