@@ -1023,6 +1023,39 @@ def test_a_stage_that_cannot_slide_the_phase_adds_no_row(zincite_data):
     assert "ORIGIN_FIXED_ON_POLAR_AXIS" not in {d.code for d in on.diagnostics}
 
 
+def test_a_first_solve_s_restraint_is_reported_when_the_second_cannot_slide(
+        zincite_data, monkeypatch):
+    """Review of 2026-10-13 (WP-2029 task 3): a stage re-solves after a
+    collapse on a smaller free set, which can no longer slide the phase.  The
+    record keeps every solve's restraint, so the stage that restrained the
+    origin is still named for its first solve, once."""
+    refine = __import__("sys").modules["rietx.refine"]  # the package exports a function of that name
+
+    real = refine._unsupported_phase_paths
+
+    def zincite_collapses(model, table, support=None, *, at_answer=False, **kw):
+        found = real(model, table, support, at_answer=at_answer, **kw)
+        if not at_answer:
+            return found
+        return found + [p for p in table.free_paths if p.startswith("phases.0.")
+                        and not p.endswith(".scale") and p not in found]
+
+    monkeypatch.setattr(refine, "_unsupported_phase_paths", zincite_collapses)
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "xyz", ["phases.*.scale", "instrument.background.c*",
+                "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    ref = _zincite_refinement(zincite_data, "centroid")
+    result = ref.fit(zincite_data, plan=plan, telemetry=False)
+    stage = result.stages[0]
+    assert "phases.0.atoms.0.dof.0" in stage.held     # the second solve's set
+    assert ref._model.origin is None                  # so it built no row
+    found = [d for d in result.diagnostics
+             if d.code == "ORIGIN_FIXED_ON_POLAR_AXIS"]
+    assert len(found) == 1
+    assert "Stage 'xyz' restrained" in found[0].message
+    assert found[0].message.count("'xyz'") == 1
+
+
 def _synthetic(phase, *, seed: int):
     grid = np.arange(15.0, 120.0, 0.02)
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -1243,6 +1276,40 @@ def test_a_joint_fit_restrains_the_centroid_once_per_structure(zincite_fits,
         assert not {d.code for d in h.diagnostics} & {
             "ORIGIN_FIXED_ON_POLAR_AXIS", "ORIGIN_NOT_FIXED"}
     _save_fit_png(result.for_pattern(0), "floating_origin_centroid_joint")
+
+
+def test_a_joint_first_solve_s_restraint_is_reported_when_the_second_cannot_slide(
+        zincite_data, monkeypatch):
+    """The single runner's case, in the joint runner (WP-2029 task 3): the
+    collapse holds every coordinate DOF for the second solve, which builds no
+    row, and the stage is still named for its first."""
+    import rietx.joint as joint
+
+    real = joint._rehold_multi
+
+    def zincite_collapses(models, mtable, held, start_values, **kw):
+        released, collapsed = real(models, mtable, held, start_values, **kw)
+        dofs = [p for p in mtable.free_paths if ".dof." in p]
+        mtable.set_vary(dofs, False)
+        return released, collapsed + dofs
+
+    monkeypatch.setattr(joint, "_rehold_multi", zincite_collapses)
+    instruments = []
+    for _ in range(2):
+        ins = _zincite_instrument()
+        ins.background = rx.auto_background(zincite_data).background
+        instruments.append(ins)
+    ref = rx.JointRefinement(
+        rx.Structure(phases=[_zincite(Z_O + 0.02, "centroid")]), instruments)
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "xyz", ["phases.*.scale", "instrument.background.c*",
+                "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    result = ref.fit([zincite_data, zincite_data], plan=plan)
+    assert all(m.origin is None for m in ref._models)   # the second solve's
+    found = [d for d in result.diagnostics
+             if d.code == "ORIGIN_FIXED_ON_POLAR_AXIS"]
+    assert len(found) == 1
+    assert "Stage 'xyz' restrained" in found[0].message
 
 
 def test_a_joint_origin_row_is_unweighted_by_the_pattern_weight(zincite_data):

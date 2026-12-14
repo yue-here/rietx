@@ -582,12 +582,15 @@ class _StageHold:
     #: outside this file's own fixture.
     cell_runaway_unresolved: list[tuple[str, list[str]]] = dataclasses.field(
         default_factory=list)
-    #: the origin restraint the stage's last solve ran with (WP-1912,
-    #: ``model.origin``), for ``ORIGIN_FIXED_ON_POLAR_AXIS``: built from the
-    #: free set and the values at the solve's start, neither of which the
-    #: table can give back afterwards.  ``None`` where no ``"centroid"``
-    #: phase could slide, which is every stage of every other fit.
-    origin: CompiledOrigin | None = None
+    #: the origin restraint each of the stage's solves ran with, in order
+    #: (WP-1912, ``model.origin``), for ``ORIGIN_FIXED_ON_POLAR_AXIS``: built
+    #: from the free set and the values at the solve's start, neither of which
+    #: the table can give back afterwards.  Every solve's, never only the last:
+    #: a release or a collapse re-solves on a new free set, which may no
+    #: longer slide a phase the first solve restrained (WP-2029).  ``None``
+    #: for a solve where no ``"centroid"`` phase could slide, which is every
+    #: solve of every other fit.
+    origins: list[CompiledOrigin | None] = dataclasses.field(default_factory=list)
     #: ``StageResult.moment_flat_axes`` and ``.moment_turned`` (#599), decided
     #: inside the stage by :func:`_hold_flat_moments` and the post-solve hold
     moment_flat_axes: dict[str, list[float]] = dataclasses.field(
@@ -6308,6 +6311,7 @@ class Refinement:
         # at the compile: its rows exist only where the *free* set can slide
         # the phase, and the holds above have just decided that set
         model.origin = compile_origin(model, table)
+        solve_origins = [model.origin]
         outcome = run_least_squares(model, table, max_iter=stage.max_iter,
                                     events=events, stage=stage.name,
                                     backend=self._backend, solver=self._solver,
@@ -6555,6 +6559,7 @@ class Refinement:
             # the collapse has just changed: asked again, at the values this
             # solve starts from, and frozen for it (WP-1912)
             model.origin = compile_origin(model, table)
+            solve_origins.append(model.origin)
             # Once — never a third solve, whichever way the measurement moved,
             # so the cost of a wrong hold is bounded at one solve's budget
             # (``_run_stage``'s window re-solve can pay it once more).
@@ -6705,7 +6710,7 @@ class Refinement:
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
-            origin=model.origin,
+            origins=solve_origins,
             # Le Bail and Pawley read the screen alone, which the result
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
@@ -7421,8 +7426,9 @@ class Refinement:
         carries every stage's.  ``answer_significance`` is that stage's
         :func:`_answer_significance` too (WP-1523), the vector its hold was
         decided on, which ``PHASE_UNCONSTRAINED`` quotes.  ``origins`` is
-        ``(stage name, _StageHold.origin)`` per stage, the origin restraint
-        each ran with (WP-1912), which ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
+        ``(stage name, origin)`` per solve (``_StageHold.origins``), the
+        origin restraint each ran with (WP-1912), which
+        ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
         ``answer_curves`` is that stage's ``_StageHold.curves``, its frozen
         model at the answer, which :meth:`_final_compile` reads rather than
         evaluates again (WP-2354, C2).
@@ -7585,7 +7591,7 @@ class Refinement:
             answer_runaway = [] if runaway_diag is None else [runaway_diag]
             answer_significance = hold.significance
             answer_curves = hold.curves
-            origins.append((stage.name, hold.origin))
+            origins.extend((stage.name, o) for o in hold.origins)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
                 stage_diagnostics = stage_diagnostics + [runaway_diag]
@@ -8041,7 +8047,8 @@ class Refinement:
                 [stage_result], table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics([stage_result]))
             diagnostics.extend(_origin_diagnostics(
-                table, [stage_result], origins=[(stage.name, hold.origin)]))
+                table, [stage_result],
+                origins=[(stage.name, o) for o in hold.origins]))
             diagnostics.extend(_unknown_path_diagnostics(
                 [stage_result], [e.path for e in table.entries], self.instrument,
                 fixes=_fix_only_globs([stage])))
@@ -10011,13 +10018,16 @@ def _origin_diagnostics(table: ParameterTable,
     ``canonical`` is a joint fit's (``joint._joint_origin_findings``): the
     name a held row carries in the joint fit, for ``where`` and the message.
 
-    ``origins`` is ``(stage name, model.origin)`` per stage, the restraint a
-    ``"centroid"`` phase's stages ran with (Flack & Schwarzenbach 1988).  A
+    ``origins`` is ``(stage name, model.origin)`` per solve, the restraint a
+    ``"centroid"`` phase's stages ran with (Flack & Schwarzenbach 1988); a
+    stage that re-solved after a release lists both solves under its name.  A
     phase one of them restrained gets one ``ORIGIN_FIXED_ON_POLAR_AXIS``,
-    worded from the **last** such stage: its weights are the ones the answer's
-    covariance was read with.  A stage that could not slide the phase built
-    no row, so it says nothing, which is the hold's "only where it mattered"
-    read off the restraint itself.
+    worded from the **last** solve that restrained it: its weights are the
+    ones the answer's covariance was read with.  A solve that could not slide
+    the phase built no row, so it says nothing, which is the hold's "only
+    where it mattered" read off the restraint itself, and a stage whose
+    second solve could not slide the phase is still named for its first
+    (WP-2029).
     """
     name = canonical or (lambda p: p)
     phases = table.origin_phases
@@ -10031,7 +10041,9 @@ def _origin_diagnostics(table: ParameterTable,
     for stage_name, block in origins or ():
         for rows_of in (block.phases if block is not None else ()):
             stages = restrained.get(rows_of.phase, ([], None))[0]
-            restrained[rows_of.phase] = ([*stages, stage_name], rows_of)
+            if stage_name not in stages[-1:]:
+                stages = [*stages, stage_name]  # one stage's two solves, once
+            restrained[rows_of.phase] = (stages, rows_of)
     out: list[Diagnostic] = []
     for ip, rec in sorted(phases.items()):
         if ip in restrained:
