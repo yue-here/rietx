@@ -1146,16 +1146,14 @@ def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
     assert c == pytest.approx(float(col @ col), rel=1e-6)
 
 
-@pytest.mark.parametrize("interior", [False, True])
-def test_a_coordinate_on_a_rows_face_is_measured_one_sided_into_the_feasible_side(
-        interior):
+def test_a_coordinate_on_a_rows_face_is_measured_one_sided_into_the_feasible_side():
     """WP-1955 task 10: a row of ``inequalities`` is a bound on a combination,
     so at its face the measurement turns one-sided as at a box bound, on the
     side whose two points cross no row.  Before, a central difference that
-    crossed a row returned nothing, and a Stephens coefficient on the strain
-    cone kept its flat diagonal.  The cone's rows are ``interior``, so both
-    kinds are read.  Rows pinning both sides leave the coordinate unmeasured,
-    and a point the central difference measures reads as before."""
+    crossed a row returned nothing.  Rows pinning both sides leave the
+    coordinate unmeasured, and a point the central difference measures reads
+    as before."""
+    interior = False
     t = np.linspace(0.0, 1.0, 50)
     col = np.exp(-t)
 
@@ -1187,6 +1185,30 @@ def test_a_coordinate_on_a_rows_face_is_measured_one_sided_into_the_feasible_sid
     # for bit
     far = lm._measured_curvature(residual, x, s, 0, -inf, inf, [row(1, -5.0)])
     assert far == lm._measured_curvature(residual, x, s, 0, -inf, inf)
+
+
+def test_an_interior_rows_face_is_not_measured():
+    """WP-1955 task 10: an ``interior`` row's face is a √ kink (the Stephens
+    cone, Λ = √σ²), where the curvature goes as distance^(−3/2).  On
+    (0.3 − √φ)·e^(−t) at φ = 0 the one-sided reading is 1.3e6, against 10.3
+    for ‖e^(−t)‖², and held for the stage it would over-damp φ wherever the
+    fit takes it.  So a central stencil an interior row refuses returns
+    nothing, as before task 10; the same row without the flag is read."""
+    t = np.linspace(0.0, 3.0, 60)
+    e = np.exp(-t)
+
+    def residual(th):
+        return (0.3 - np.sqrt(max(th[0], 0.0))) * e
+
+    x = np.array([0.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    T, c = np.array([[1.0]]), np.zeros(1)
+    cone = lm.LinearInequality(T=T, c=c, interior=True)
+    assert lm._measured_curvature(residual, x, s, 0, -inf, inf, [cone]) is None
+    smooth = lm.LinearInequality(T=T, c=c)
+    read = lm._measured_curvature(residual, x, s, 0, -inf, inf, [smooth])
+    assert read > 1e4 * float(e @ e)
 
 
 def test_a_coordinate_on_its_bound_is_measured_one_sided_into_the_box():
@@ -1315,8 +1337,8 @@ def _central_at_rows(real):
 @pytest.mark.parametrize("flip", [0, 1])
 def test_a_crawl_on_a_rows_face_is_measured(monkeypatch, sign, flip):
     """WP-1955 task 10: the bounded vanishing column of the test above, with
-    φ ≥ 0 (or φ ≤ 0) held by an interior row, as the Stephens cone holds a
-    coefficient, instead of by the box.  The box is open, so the central
+    φ ≥ 0 (or φ ≤ 0) held by a row, as ``tied_bound_inequalities`` holds a
+    tied parameter's bound, instead of by the box.  The box is open, so the central
     difference fits it, and then crossed the row and returned nothing: the
     run stopped ``exhausted_fp64`` with λ at 1e12, at its start cost (χ²
     9.571) or after one accepted step (χ² 1.663), as at a box bound before
@@ -1328,7 +1350,7 @@ def test_a_crawl_on_a_rows_face_is_measured(monkeypatch, sign, flip):
     residual, jacobian, _, _ = _vanishing_column_on_a_bound(sign, flip)
     inf = np.full(3, np.inf)
     row = lm.LinearInequality(T=np.array([[0.0, 0.0, float(sign)]]),
-                              c=np.zeros(1), label="φ", interior=True)
+                              c=np.zeros(1), label="φ")
     x0 = np.array([1.0, 0.2, 0.0])
     out = lm.minimize(residual, jacobian, x0, lo=-inf, hi=inf, inequalities=[row])
     assert 2.0 * out.cost == pytest.approx(0.7448542326231441, rel=1e-8)

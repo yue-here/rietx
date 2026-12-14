@@ -1118,11 +1118,18 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
 
     A row of ``inequalities`` is a bound on a combination of coordinates, so
     the same rule holds at its face.  Where either central point crosses a
-    row (:meth:`LinearInequality.crossed`), as for a Stephens coefficient on
-    the strain cone, the difference is the one-sided one whose two points
-    cross none.  A point past a row is never evaluated, since the model is
-    clamped there.  The three stencils are tried in the order central,
-    forward, backward, so a point the central one measures reads as before.
+    row (:meth:`LinearInequality.crossed`), as for a parameter whose tied
+    bound is a row (``tied_bound_inequalities``), the difference is the
+    one-sided one whose two points cross none.  A point past a row is never
+    evaluated, since the model is clamped there.  The three stencils are
+    tried in the order central, forward, backward, so a point the central
+    one measures reads as before.  An :attr:`~LinearInequality.interior`
+    row is the exception, and a central stencil crossing one returns
+    ``None`` as before: its face is a √ kink (the Stephens cone), where the
+    curvature goes as distance^(−3/2), so a reading ``h`` inside it, held
+    for the rest of the stage, would over-read it everywhere further in.  On
+    ``(0.3 − √φ)·e^(−t)`` at φ = 0 it read 1.3e6, against 10.3 for
+    ‖e^(−t)‖² (WP-1955 task 10).
 
     Returns ``None`` when no stencil has both outer points in the box and
     on the feasible side of every row, or when the difference is under what fp64 resolves
@@ -1138,8 +1145,12 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
             e = np.zeros_like(x)
             e[i] = d
             steps.append(e)
-        if not any(iq.crossed(x, e) for iq in inequalities or () for e in steps):
+        hit = [iq for iq in inequalities or ()
+               if any(iq.crossed(x, e) for e in steps)]
+        if not hit:
             break
+        if outer[0] == -outer[1] and any(iq.interior for iq in hit):
+            return None                 # an interior row's face is not smooth
     else:
         return None
     r_a, r_b = residual(x + steps[0]), residual(x + steps[1])
