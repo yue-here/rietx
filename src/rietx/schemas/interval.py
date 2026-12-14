@@ -119,7 +119,9 @@ class ParameterInterval(Base):
 
     ``value``, ``stderr`` and ``at_bound`` are the caller's last fit, copied so
     the interval reads on its own.  ``stderr`` is ``None`` for a moment angle
-    the fit's covariance left out at a direction the symmetry fixes
+    the fit's covariance left out at a direction the pattern is even about
+    (one the symmetry fixes, or one the powder average cannot tell from its
+    mirror image)
     (``StageResult.moment_angle_tests``, WP-1929), whose profile steps from
     the half-width that record carries instead.  ``one_sided`` is ``True`` when
     ``at_bound`` is, and for a moment's modulus on 0 whose sign the data

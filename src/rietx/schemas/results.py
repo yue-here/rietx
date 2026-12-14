@@ -1157,6 +1157,16 @@ class DistortionTotal(Base):
     parent cell stated off the crystal's rescales it (by 1/(1 + ε) for a
     cubic parent): the strain says by how much.  Both ``None`` for a phase
     with no ``parent_cell`` (a parent stated by an operator list).
+
+    The strain is read off the parent cell, so the lattice-shift reading below
+    never changes it.  Every other field is read off the fitted structure.
+    Where the amplitudes carry an atom a lattice translation, or onto another image of its element, from
+    the structure they describe (the same crystal, pattern and χ²), the block
+    is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
+    and its esd and T² go through the same linear map; one
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
+    parameters keep the values the fit left.
+
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
     """
@@ -1364,8 +1374,9 @@ class MomentAngleTest(Base):
     """One round of the stationary-angle test on a stage's covariance (WP-1929).
 
     A moment's polar angle and azimuth have Jacobian columns that vanish at a
-    direction the symmetry fixes, because the pattern is even in the angle
-    there.  The covariance equilibrates every column to unit norm, so near such
+    direction the symmetry fixes, or one the powder average cannot tell from
+    its mirror image (90° to a uniaxial structure's axis), because the pattern
+    is even in the angle there.  The covariance equilibrates every column to unit norm, so near such
     a direction a column's direction is set by where the solver stopped, and
     so were the other esds.  The test moves ``paths`` together,
     everything else fixed, until every column is below
