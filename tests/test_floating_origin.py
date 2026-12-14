@@ -315,6 +315,37 @@ def test_unholding_a_callers_hold_leaves_the_declaration_standing():
     assert row.held and row.origin_axis == (0, 0, 1)
 
 
+@pytest.mark.parametrize("freed_by", ["glob", "model"])
+@pytest.mark.parametrize("verb", ["unhold", "edit_none", "edit_centroid"])
+def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by):
+    """Review of 2026-10-13 (WP-2029 task 3): after ``unhold`` Zn's DOF read
+    ``vary=False``, after ``edit(floating_origin=None)`` ``vary=True``, where
+    a glob had freed it before the declaration.  Where the model's own flag
+    said ``vary=True``, both verbs freed it.  Taking the declaration back by
+    either verb, or switching it to ``"centroid"``, now leaves it fixed."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    structure = rx.Structure(phases=[_zno()])
+    if freed_by == "model":
+        for atom in structure.phases[0].atoms:
+            atom.z.vary = True
+    ref = rx.Refinement(structure, ins, history=False)
+    if freed_by == "glob":
+        ref.set_vary("phases.*.atoms.*.dof.*")
+    ref.hold_floating_origin()
+    zn, o = "phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows[zn].held and not rows[zn].vary and rows[o].vary
+    if verb == "unhold":
+        ref.unhold(zn)
+    else:
+        edited = ref.structure.model_copy(deep=True)
+        edited.phases[0].floating_origin = None if verb == "edit_none" else "centroid"
+        ref.edit(structure=edited)
+    rows = {r.path: r for r in ref.parameters()}
+    assert not rows[zn].held and not rows[zn].vary
+    assert rows[o].vary   # what the caller freed stays free
+
+
 def test_a_literal_set_vary_on_the_origin_hold_is_refused():
     """Review of #929, item 1: refused as a caller's hold is, never a silent []."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")

@@ -3792,12 +3792,14 @@ class Refinement:
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
+        moves = numbering_moves(self.structure, candidate)
+        origin_before = self._origin_held_now(moves)
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
         # applying is said once — at the edit that ended it — instead of on
         # every listing afterwards (WP-1070).
-        self._carry_twin_moves(numbering_moves(self.structure, candidate), merged)
+        self._carry_twin_moves(moves, merged)
         self._declare_variables(table)
         applied = self._apply_ties(table)
         self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -3813,6 +3815,7 @@ class Refinement:
         # number: kept, it would hold that atom, so the carry above drops it
         # with its own warning (#1264).
         self._apply_holds(table)
+        self._release_origin_fixed(table, origin_before)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
             self._twin_findings.extend(merged)
@@ -3834,6 +3837,48 @@ class Refinement:
             state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
+
+    def _origin_held_now(self, moves) -> list[str]:
+        """The paths the working table holds to fix a floating origin, in the
+        numbering ``moves`` leads to: what an :meth:`edit` may take back.
+
+        Empty without a declaring phase, so no other edit pays a table build,
+        and where the current state has no table, which an edit may be
+        repairing (the check is on the proposed pair).
+        """
+        if not any(ph.floating_origin is not None for ph in self.structure.phases):
+            return []
+        try:
+            table = self._working_table()
+        except ValueError:
+            return []
+        held = [p for p in table.origin_holds if table.held_by(p) == "origin"]
+        if isinstance(moves, NumberingMoves) and moves.atoms:
+            held = [n for p in held if (n := moves.renumber(p))]
+        return held
+
+    def _release_origin_fixed(self, table: ParameterTable,
+                              before: list[str]) -> None:
+        """An origin hold the new ``table`` no longer makes comes back fixed.
+
+        :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
+        taking back a declaration is not a decision to move the parameter.
+        Without this, a DOF a glob had freed before the declaration came back
+        free after ``edit(floating_origin=None)`` and fixed after ``unhold``,
+        and one whose model flag said ``vary=True`` came back free after
+        both.  The free set is the one record either reads, so the released
+        paths leave it, and where none was declared yet it is declared here,
+        as :meth:`_commit_hold_edit` declares one.
+        """
+        released = {p for p in before
+                    if p in table._paths and table.held_by(p) is None}
+        if not released:
+            return
+        if self._free_paths or self._free_set_declared:
+            self._free_paths = [p for p in self._free_paths if p not in released]
+        else:
+            self._free_paths = [p for p in table.free_paths if p not in released]
+            self._free_set_declared = True
 
     def fix_special_positions(self) -> list[str]:
         """Set ``vary=False`` on every coordinate of a fully fixed special position.
@@ -5053,10 +5098,8 @@ class Refinement:
             table.set_held(hits, False)
             self._commit_hold_edit(table, held=[], unheld=hits)
         if origin_hits:
-            # released fixed, as a user hold is: a DOF free before the field was
-            # set must not come back free when the next table restores the set
-            self._free_paths = [p for p in self._free_paths
-                                if p not in origin_hits]
+            # released fixed, as a user hold is: ``edit`` takes each origin
+            # hold it ends out of the free set (``_release_origin_fixed``)
             structure = self.structure.model_copy(deep=True)
             for ip in released:
                 structure.phases[ip].floating_origin = None
