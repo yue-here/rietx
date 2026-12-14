@@ -104,7 +104,10 @@ $\mathbf{f}$ and move nothing else:
 Here $C$ is the block of {eq}`par-affine` over every column that is not held,
 locked or tied. The vector $\mathbf{v}_{\mathbf{f}}$ moves each coordinate row
 of the phase by its component of $\mathbf{f}$ and every other row the forward
-model reads by zero. Where {eq}`par-origin-floats` has a solution, the table
+model reads by zero. One exception applies when a tie couples the phase to
+another phase. That phase's coordinate rows may then move by any shift along
+its own floating directions, which changes none of its intensities either.
+Where {eq}`par-origin-floats` has a solution, the table
 holds the first displacement DOF that the shift moves. Atom $j$ states the
 shift in its own basis as $B_j^\top \mathbf{a}_j = \mathbf{f}$, and the held
 DOF is the first one, in atom order, with a nonzero coefficient:

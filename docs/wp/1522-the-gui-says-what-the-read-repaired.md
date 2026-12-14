@@ -1,9 +1,8 @@
 # WP-1522 — the GUI says what reading the project repaired
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — server half in #1616; the panel and its manual chapter wait for the frontend rebuild (WPs 2202, 2216)
+Milestone: unscheduled · Status: ✅ 2026-12-12 — both Report tabs list what reading the project repaired, and /next's status bar counts it before a fit; server half #1616, GUI half #2194
 Track: Render what the fit already knows
 Depends on: — (1321 landed the history channel this shows)
-Priority: P3 2026-09-29 — a view over what the readers already report; the python API is the workaround
 
 ## Goal
 
@@ -51,15 +50,21 @@ holds the server contract and the panel rules; read it first.
       dumps, and `test_gui_manual.py`'s route partition is kept whole.
       (2026-11-16: on `project_doc`, so `GET /api/project` after a reload
       says it too; no route added, so the partition is unchanged.)
-- [ ] A panel or the existing diagnostics surface shows them on open,
+- [x] A panel or the existing diagnostics surface shows them on open,
       warning level first, with the code, the message and the `where`.
+      (2026-12-12: the existing surface, the Report tab, on both pages: a
+      "Diagnostics on open" section above the fit's own diagnostics, shown
+      with or without a fit. At `/next` the status bar's findings count adds
+      the read's errors and warnings, so it shows on open. `lib/report.ts`'s
+      `readDiagnostics` and `countFindings`.)
 - [x] Tests: a project whose log predates schema 0.35 (the aging helper in
       `tests/test_project.py`) opens in the server with both codes reported.
       (`test_open_says_what_the_readers_repaired`: a reversed scan plus a log
       aged to 0.16, `DECLARED_RANGE_RESTORED` and `_NOT_RESTORED`.)
-- [ ] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
+- [x] Manual: `using/gui-guide.md` (or the chapter the panel belongs to).
       (2026-11-16: the route half is in `reference/gui-power.md`'s project
-      row; the panel's chapter goes with the panel.)
+      row; the panel's chapter goes with the panel. 2026-12-12: a paragraph
+      in `reference/gui-guide.md` § Report, true of both pages' Report tab.)
 - [x] Skill: none expected (an agent reads the lists off `Project`), say so.
       (2026-11-16: none; the change is a GUI wire field, no agent verb.)
 
@@ -79,6 +84,78 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-12** — Opening a project in `rietx gui` now shows what reading it
+  repaired or assumed. Both pages' Report tabs open with a "Diagnostics on
+  open" section above the fit's own diagnostics, there before any fit. At
+  `/next` the status bar's findings count includes the read's errors and
+  warnings, so an old log whose parameter ranges were restored opens reading
+  "2 findings" instead of nothing. The rows fold exactly as the fit's rows do.
+  Yue ruled the two visual questions on 2026-12-12 with "your lean". Two
+  ghostshift runners did the work: the first filled its context and paused,
+  and the second finished it. PR #2194.
+  - *Ruled 2026-12-12* (Yue, in the shift lead's session, "your lean"): Q1,
+    the status bar counts the read's errors and warnings before any fit
+    (option A, built). Q2, the section is named "Diagnostics on open" and sits
+    at the top of the Report tab, above "Fit diagnostics". The review page
+    `docs/wp/1522-screenshots/README.md` records both, with re-shot pictures of
+    what was built.
+  - *Done:* `lib/report.ts` gains `readDiagnostics` (both read lists, errors
+    first, minus any note the fit's own list already holds) and
+    `countFindings`. `next/Report.svelte` and `panels/Report.svelte` draw the
+    section. `next/Frame.svelte` adds the read's findings to the status bar
+    count. `project_doc` stamps `full` and `warning_under` on both read lists
+    through `diagnostic_view`, the filter the result's rows use
+    (`session._view_fields`, shared with the report route). Manual:
+    `reference/gui-guide.md` § Report, one paragraph for both sections.
+  - *Settled by Claude* (a blind decision-check reviewed C1-C6 in the first
+    runner's session; C6 went to Yue and is ruled above):
+    C1, both pages get the section, under the WP's goal ("`rietx gui`", which
+    serves both); the alternative was `/next` alone.
+    C2, the Report tab is the surface, under the WP's task ("the existing
+    diagnostics surface"); the alternative was a new panel.
+    C3, read rows fold by the server's view, under the convention that every
+    renderer calls `diagnostic_view` (ruling 2026-10-23, WP-2247 row 166); the
+    alternative was every row open.
+    C4, rows sort errors first in the fit list's order (`orderDiagnostics`),
+    by convention.
+    C5, info rows are listed and not counted, under the 2026-11-11 ruling that
+    the count is errors and warnings.
+    C7, a pattern-reader note the fit has carried into its own diagnostics
+    (`refine._reader_diagnostics`) shows once, in the fit's list, after a fit.
+    Found by `/code-review`: it was listed and counted twice. Grounds: one
+    authority per fact. The alternative was to keep it in the read list and
+    hide it from the fit's.
+  - *Review:* `/code-review high --fix origin/main..HEAD` found two important
+    defects and fixed both (commit "a reader note the fit carried is shown and
+    counted once"): the double listing (C7), and on today's page a long read
+    list pushing the fit's report out of the panel (the block now shrinks and
+    scrolls). I verified the first claim against `refine._reader_diagnostics`.
+    The layout fix changed no pixel of today's page with three rows.
+  - *Measured* (Mac arm64, worktree `.venv` `[dev]` plus playwright 1.66,
+    node v24.22.1, on the branch merged with `origin/main`): fast suite
+    (`-m "not slow" -n auto`, through the shift's serialiser) 18048 passed,
+    524 skipped, 31 xfailed, 0 failed, 10:42 beside other sessions; playwright
+    puts the browser files in that selection. The first run, before the last
+    two fixes, failed the page cap and the review page's heading; both now
+    pass. vitest 1195 passed (77 files); svelte-check 520 files, 0 errors.
+    Every `tests/*_browser.py` (13 files) with `test_gui_manual.py`,
+    `test_gui_server.py` and `test_docs_consistency.py`, `-n 4`: 501 passed,
+    1 skipped. ruff clean, `ruff format --check examples/tutorials` clean,
+    Vale 0 errors (no warning on the changed lines). No Python test was added
+    this session (`tests.added_test_times`: 0); the vitest cases grew by one.
+  - *Gotchas:* `reference/gui-guide.md` sat at 49 999 of the manual's 50 000-
+    character page cap on main. To fit, the Report section's two diagnostics
+    paragraphs became one, and the Python names moved out (they are in
+    `reference/gui-power.md`'s project row). The page is still within a few
+    dozen characters of the cap, so the next addition to it splits the page.
+    A ruled review page opens with `## No open question`, or
+    `test_docs_consistency.py` fails it.
+  - *Reader output:* `python -m tests.reader_output` exit 0, unchanged. No
+    field added to a result or report type.
+  - *Generality:* no row, threshold, default or automatic action added; the
+    judge was not dispatched.
+  - *Skill:* none. An agent reads the lists off `Project`.
+  - *Next:* none. The WP is closed.
 - **2026-11-16** — The GUI server now hands over what reading a project
   repaired: a reversed scan, a declared range restored to an old log, or one
   left off because a stored value lies outside it now reaches the browser

@@ -375,6 +375,10 @@ single `set_vary` call (same free set).
 
 ## Handover log
 
+### 2026-12-13 — post-close record (bookkeeping PR #2217)
+
+A correction to this closed WP's own record: after the 2026-12-08 close, `347404169` (2026-12-09) renumbered the two fix WPs filed here, 2353 to 2355 and 2354 to 2356, because `main` had taken both numbers, and cut `tests/CLAUDE.md`'s rule to a one-sentence pointer to § The guard to fit the rulebook size budget. No work is asked here.
+
 ### 2026-12-08 (2nd session) — the plan revised after a practice survey, two clean reviews and a blind check: each fix lands with its own guard, the bench shows a session at size, and no level is set
 
 The first plan built an exponent harness and made every fix wait for it. This
