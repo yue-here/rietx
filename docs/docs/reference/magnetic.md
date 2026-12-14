@@ -78,28 +78,15 @@ The satellites become reflections the extraction can put intensity on, and wheth
 Each row's score is −log₁₀ of its matches' chance probability, and its adjusted p is that probability times the number of k scored (Boole's bound: the chance that any k on the grid reaches an adjusted p is at most that p).
 A row clears when its adjusted p is at most `alpha`, 0.01 by default, a convention: over 100 patterns with randomly placed peaks, about one would show a clearing k at most; peaks left by a profile misfit are not placed at random, and the bound does not cover them.
 Peaks within one nuclear FWHM of a nuclear line are set aside, so a k whose satellites all fall that close cannot be found this way.
-k = 0 is not on the grid: its intensity falls on the nuclear lines the windows set aside, so test a k = 0 structure under a k = 0 magnetic space group ([Satellite evidence](#satellite-evidence)).
+k = 0 is not on the grid (its intensity falls on the lines set aside): test it under a k = 0 magnetic space group ([Satellite evidence](#satellite-evidence)).
 `K_SEARCH_CROWDED` warns when the kept peaks still crowd the nuclear lines, as an imperfect nuclear profile leaves them (`crowding.p_value` < `alpha`).
 
 `KSearchResult.best_or_none()` returns `None` on every search: positions rank the k and refinement confirms one; test the leading k as [Satellite evidence](#satellite-evidence) describes.
-One warning says why each `None` is `None`: `K_SEARCH_UNCONFIRMED` when a row clears (naming the leading k and the refinement that tests it), `K_SEARCH_AT_CHANCE` when none does.
-When the windows leave no peak to score, the search returns no rows and `K_SEARCH_NO_PEAKS_KEPT` says so.
-
-How many clean peaks a k needs before it can clear, measured on synthetic constant-wavelength neutron patterns (`Pnma`, 5.74 × 7.70 × 5.54 Å, λ 2.41 Å, 10–140° 2θ, a 0.12° match radius, the whole 1/64 grid, `alpha` 0.01, 40 seeds a cell). No other family, instrument or radius has been tested.
-
-| k planted | peaks | cleared, of 40 |
-|---|---|---|
-| (½, 0, 0) or (½, ½, ½), special points | 3 or 4 | 0 |
-| (½, 0, 0) or (½, ½, ½), special points | 5 or 6 | 40 |
-| (0, ½, 0), a special point | 3 to 5 | 0 |
-| (0, ½, 0), a special point | 6 | 40 |
-| (0, 18/64, 0), on a symmetry line | 3 to 6 | 0 |
-| (0, 18/64, 0), on a symmetry line | 10 (9 kept by the windows) | 40 |
+One warning says why: `K_SEARCH_UNCONFIRMED` when a row clears, `K_SEARCH_AT_CHANCE` when none does, `K_SEARCH_NO_PEAKS_KEPT` when the windows leave no peak (no rows).
 
 `K_SEARCH_FEW_PEAKS` says so when the top row matches every peak and still does not clear.
-More peaks settle it, and so does `strata=` on a stratum named before the search; that is not a cut.
-A stratum picked from this ranking is a cut: the bound counts only the vectors scored.
-A k with fewer satellite lines in range needs fewer peaks; two spurious peaks beside six true ones cut the three points to 34, 26 and 13 of 40.
+More peaks settle it, and so does `strata=` named before the search; a stratum picked from this ranking is a cut, and the bound counts only the vectors scored.
+The peaks a k needs to clear were measured on synthetic patterns only: see the docstring of `search_kvector`.
 
 ### Forbidden lattice points
 

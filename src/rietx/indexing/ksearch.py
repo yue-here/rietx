@@ -602,6 +602,18 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
     peak), ``K_SEARCH_CUT`` (a budget cut the search) and ``K_SEARCH_CROWDED``
     (the crowding p is under ``alpha``).
 
+    How many clean peaks a k needs before it can clear (synthetic
+    constant-wavelength neutron patterns, ``Pnma`` 5.74 × 7.70 × 5.54 Å, λ 2.41 Å,
+    10-140° 2θ, a 0.12° match radius, the whole 1/64 grid, ``alpha`` 0.01, 40
+    seeds a cell; no other family, instrument or radius tested).  Special
+    points: (½, 0, 0) and (½, ½, ½) clear 0 of 40 at 3 or 4 peaks and 40 of 40
+    at 5 or 6; (0, ½, 0) clears 0 of 40 at 3 to 5 and 40 of 40 at 6.  A
+    symmetry line, (0, 18/64, 0), clears 0 of 40 at 3 to 6 peaks and 40 of 40
+    at 10 (9 kept by the windows).
+    A k with fewer satellite lines in range needs fewer peaks; two spurious
+    peaks beside six true ones cut the three special points to 34, 26 and 13
+    of 40.
+
     Likeliest misuse: reading ``best_or_none() is None`` as "no magnetic or
     modulated order".  It is ``None`` on every call; read ``withheld``.
     """
