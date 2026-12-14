@@ -118,7 +118,7 @@ The inherited entries were folded here on 2026-12-12 (from WP-1506, 1438, 1461,
       would change: yes/no", never blocks; the useful signal survives.
 - [x] `gui/CLAUDE.md` and the Commands block's rebuild line updated to say
       whose obligation freshness now is.
-- [ ] Remove the interim `.gitattributes` entry once the maintainer has
+- [x] Remove the interim `.gitattributes` entry once the maintainer has
       turned the switch on (§ By hand, step 3). Until then branches still
       commit bundles, and the entry is what stops two builds splicing.
 - [x] The by-hand instruction: exactly which branch-protection settings the
