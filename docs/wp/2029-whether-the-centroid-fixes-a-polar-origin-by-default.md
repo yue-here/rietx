@@ -252,6 +252,38 @@ bit-identically. The fast suite is green, with each moved number named.
 
 ## Handover log
 
+- **2026-12-14** — task 5, the program survey, by a ghostshift runner (PR #2220; the day's second entry).
+  We now know what the established programs do when every coordinate along a polar axis is
+  refined. Among the Rietveld programs, only Jana2020 says it fixes the origin unasked, and how
+  it does so was not found. GSAS-II detects the axis, warns on screen and in the listing, and
+  its help tells the user to hold one atom. RIETAN-FP's manual says the run aborts and tells the
+  user to fix one coordinate. TOPAS, FullProf, BGMN, MAUD and EasyDiffraction say nothing.
+  SHELXL restrains the origin automatically and tells users not to fix a coordinate. No program
+  found does anything special for a phase tied to another phase. The survey decides nothing:
+  it is evidence for the default on #727 and for the centroid question below.
+
+  *Done.* [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis),
+  a row per program with source lines, manual sections or paper pages, and a "Practice adds up
+  to". The Context's tier paragraph carries a dated superseded note pointing there.
+
+  *Not checked.* GSAS-I and CRYSTALS. Jana2020's mechanism (its manual was not reached; only
+  the change log for build 1.3.24 says "automatic fixing of the origin"). Which weights SHELXL
+  uses (the part of its manual read says only that it generates the restraints). Whether
+  RIETAN-FP's default Marquardt solver really aborts, as § 17.3.14 says, since § 4.1.2 says the
+  damping can make the matrix positive definite.
+
+  *Gotcha.* A FullProf run was tried on PbSO₄ rewritten in P n 2₁ a with every y free. It
+  diverged at cycle 4, and so did the control with one y held. The Pnma pseudo-symmetry makes
+  that fit singular by itself, so the run says nothing about the polar direction and is
+  recorded as not run. A clean FullProf test needs a structure that is genuinely polar, such as
+  the round-robin zincite, written as a `.pcr`.
+
+  *Measured.* Docs only. `tests/test_docs_consistency.py` and the WP index check are quoted in
+  the PR.
+
+  Next: the maintainer's answer to task 3's centroid question (the 2026-12-14 entry below), then
+  the default on #727 (task 6), with this survey as the tier-2 evidence.
+
 - **2026-12-14** — task 3's seven review findings, worked by a ghostshift runner (PR #2218).
   Five were live defects and are fixed. One was a gap in testing and is now tested. One is left
   as a question for the maintainer, with a second case of the same kind that the generality
