@@ -3369,16 +3369,27 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # ``…_ONSET_UNRESOLVED`` at ``warning``.  The one code used to raise
         # at a level computed between the two.
         if onset.x is not None:
+            # a support bracket, never a located transition (#1075 question 3,
+            # ruled 2026-11-25): for a continuous transition the moment drops
+            # below the support cut before it vanishes, so only the supported
+            # end bounds the transition
+            supported = 0 if onset.sense == "falls" else 1
             message = (
-                f"{name}: the moment stops being supported between "
+                f"{name}: the moment loses support between "
                 f"{onset.bracket_labels[0]} and {onset.bracket_labels[1]} "
                 f"({series.x_label} {onset.bracket[0]:g} → "
-                f"{onset.bracket[1]:g}), so the onset is "
+                f"{onset.bracket[1]:g}), a support bracket at "
                 f"{onset.x:g} ± {onset.x_esd:g}. The bracket is set by the "
                 f"spacing of the patterns.")
             spans = onset.note.partition(". The bracket spans ")[2]
             if spans:
                 message += " The bracket spans " + spans.partition(". ")[0] + "."
+            message += (
+                f" It marks where the moment drops below detection, not a "
+                f"located transition: for a continuous transition the last "
+                f"supported pattern, {onset.bracket_labels[supported]} "
+                f"({onset.bracket[supported]:g}), bounds it, and the "
+                f"transition lies beyond it.")
             unquotable = onset.bracket_verdicts_final is False
             # an unquotable bracket points at the row that says why, as the
             # fold does; running the reverse chain cannot finish this one's fit
@@ -3433,8 +3444,10 @@ _OPEN_THE_SWITCHES = ("Open the patterns either side of each switch, and check "
 _SEE_UNRESOLVED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNRESOLVED row on this "
                    "site before quoting the bracket.")
 
-_QUOTE_THE_BRACKET = ("Quote the bracket, with half the pattern spacing as "
-                      "its uncertainty.")
+_QUOTE_THE_BRACKET = ("Quote the bracket as where the moment loses support, "
+                      "with half the pattern spacing as its uncertainty, not "
+                      "as the ordering temperature: its supported end bounds "
+                      "the transition.")
 
 
 _RAISE_MAX_ITER = "Raise the moment stage's max_iter and re-run."
@@ -3707,8 +3720,9 @@ def _fold_onset(mine, other) -> tuple[bool, str, str]:
     # is not agreement: the two chains disagree about which side it is
     same_side = mine.sense == other.sense
     if overlap and same_side and not early:
-        return (True, text + ". It overlaps the forward bracket, so the onset "
-                             "is the data's.", _QUOTE_THE_BRACKET)
+        return (True, text + ". It overlaps the forward bracket, so both "
+                             "chains place the loss of support in the same "
+                             "place.", _QUOTE_THE_BRACKET)
     if overlap and not same_side:
         side = {"falls": "below", "rises": "above"}
         return (False, text + (
