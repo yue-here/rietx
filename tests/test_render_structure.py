@@ -1948,7 +1948,8 @@ def test_the_ringed_sphere_lays_its_triangles_on_the_rings_edges():
 
 @pytest.mark.parametrize("suffix", [".pov", ".glb"])
 @pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}, {"supersample": 4},
-                                {"supersample": 1}, {"dpi": 300}])
+                                {"supersample": 1}, {"dpi": 300},
+                                {"ambient_occlusion": True}])
 def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
     """Every keyword that only changes how the picture is drawn is refused
     with a scene suffix, which would drop it without a word (#1666's review)."""
@@ -1958,6 +1959,18 @@ def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
                                          rf"{re.escape(suffix)} scene does not carry it"):
         render_structure(nac, path=path, **kw)
     assert not path.exists()
+
+
+def test_ambient_occlusion_is_refused_with_an_svg_and_names_the_png(nac, tmp_path):
+    """An .svg is drawn from vector items with no per-pixel darkening, so the
+    option would be dropped without a word and the file would disagree with the
+    call that wrote it (#1641's review); the default, spelled out, is accepted."""
+    path = tmp_path / "nac.svg"
+    with pytest.raises(ValueError, match=r"ambient_occlusion=True .*no vector form.*\.png"):
+        render_structure(nac, size=64, path=path, ambient_occlusion=True)
+    assert not path.exists()
+    render_structure(nac, size=64, path=path, ambient_occlusion=False)
+    assert path.exists()
 
 
 def test_the_png_only_refusal_names_every_switch_it_refuses(nac, tmp_path):

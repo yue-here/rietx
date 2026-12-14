@@ -851,15 +851,17 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     if suffix in SCENES:
         drawn_only = [name for name, asked in (
             ("outline=", bool(outline)), ("depth_cue=", bool(depth_cue)),
-            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None)) if asked]
+            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None),
+            ("ambient_occlusion=", ambient_occlusion is True)) if asked]
         if drawn_only:
             one = len(drawn_only) == 1
             them = "it" if one else "them"
             raise ValueError(f"{', '.join(drawn_only)} {'sets' if one else 'set'} how the "
                              f"picture is drawn, and a {suffix} scene does not carry {them}: "
                              f"leave {them} at the default, and let the ray tracer draw "
-                             "edges and depth (POV-Ray's fog, Blender's mist), antialias "
-                             "and set the resolution")
+                             "edges, depth and occlusion (POV-Ray's fog and shadows, "
+                             "Blender's mist and ambient occlusion), antialias and set "
+                             "the resolution")
     if (isinstance(pad, bool) or not isinstance(pad, (int, float, np.integer, np.floating))
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "
@@ -872,6 +874,10 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                          "give an opaque background")
     if not isinstance(ambient_occlusion, bool):
         raise ValueError(f"ambient_occlusion {ambient_occlusion!r}: True or False")
+    if ambient_occlusion and suffix == ".svg":
+        raise ValueError("ambient_occlusion=True darkens pixels from depth maps, and an "
+                         ".svg has no vector form of per-pixel darkening: write a .png "
+                         "for the occluded picture, or leave ambient_occlusion at False")
     if not isinstance(planar_rings, (bool, str)):
         raise ValueError(f"planar_rings {planar_rings!r}: True, False or a colour "
                          "'#rrggbb'")

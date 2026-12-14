@@ -7,8 +7,7 @@ Priority: P3 2026-10-02 — a workaround covers it: WP-1537's POV-Ray or Blender
 ## Goal
 
 `render_structure(..., ambient_occlusion=True)` and a GUI toggle darken each
-surface by the share of ambient light that cannot reach it, each direction
-weighed by its cosine with the surface normal.
+surface by the share of directions from which ambient light cannot reach it.
 The darkening comes from 64 directional shadow maps, the method ChimeraX
 uses. It is off by default, and both renderers draw the same picture with it
 on.
@@ -137,6 +136,18 @@ bound on what sticks add. The multishadow number is the WP's to measure.
   committed before-and-after pairs. Each becomes a task here, or a follow-up WP, when
   #1641 merges.
 
+- **2026-10-10, from WP-1940 (4th session, PR #864).** The rasteriser's numba twin is
+  deleted in that PR, and its port into `kernels/src/lib.rs` is the next
+  kernel release, 1.1.0 (1940 § Decisions item 9). An occlusion kernel joins
+  that port or a later minor release, held to `raster.py`'s numpy functions
+  on the bit.
+
+- **2026-10-10, from WP-1940 (3rd session).** numba leaves rietx at the
+  kernel migration (1940 § Decisions item 8), and the rasteriser's numba
+  twin is deleted then. The task "the numba kernel, held bit-identical to
+  the numpy path" becomes a kernel in `kernels/src/lib.rs` once 1940 ports
+  the rasteriser, or the numpy path alone before that.
+
 ## Non-goals
 
 - Ambient occlusion in the SVG (WP-1536). Darkening per pixel has no vector
@@ -147,7 +158,7 @@ bound on what sticks add. The multishadow number is the WP's to measure.
 
 ## Tasks
 
-- [x] Ask for Tarini, Cignoni & Montani (2006), and read it before fixing
+- [ ] Ask for Tarini, Cignoni & Montani (2006), and read it before fixing
   D2's constants (2026-11-17: requested; it is closed access
   and was not read. D2's constants were measured instead, and reading it
   went to #1647).
@@ -157,7 +168,7 @@ bound on what sticks add. The multishadow number is the WP's to measure.
   `raster.occlusion_maps` builds each map as an `id_plane` along the light
   and reads the depth back from the ids, so the maps are the same on either
   tier; `raster.occlusion` weighs each direction by its cosine).
-- [x] The numba kernel, held bit-identical to the numpy path (2026-11-17:
+- [ ] The numba kernel, held bit-identical to the numpy path (2026-11-17:
   superseded. WP-1940 deleted the numba twin and ported the rasteriser to
   `kernels/src/raster.rs`, so this is a kernel in a minor wheel release. Until
   one lands the occluded picture is drawn on the numpy path on either tier,
@@ -263,8 +274,8 @@ with the kernel and the paper.
   shade, both modes darken; the `occluded` bit-identity row and the recipe row), +1 parity
   case in `test_structure3d_browser.py` (skips where playwright or chromium is missing, so in
   CI), +1 vitest. Fast suite on the workstation at `8ea887b5e` (main `bc77a934e` merged in;
-  Linux, its `rietx-py312` venv over the tree's `src`, `-n 4 --dist loadgroup -m "not slow"`):
-  14866 passed, 280 skipped, 32 xfailed, 0 failed in 914 s (a `-n 8` run was memory-paused
+  Linux, its `rietx-py312` [dev] venv over the tree's `src`, `-n 4 --dist loadgroup -m "not slow"`):
+  14866 passed, 280 skipped, 32 xfailed, 0 failed in 8-15 min (this PR's runs of the same selection on the workstation, as machine state moved them; a `-n 8` run was memory-paused
   three times by co-tenants and stopped). The added tests cost 1.64 s in that run, the
   slowest 1.32 s (`test_ambient_occlusion_darkens_both_modes_and_is_off_by_default`), so none
   joins the slow tail. Vitest 796 passed, svelte-check 0 errors, Vale 0 errors,
