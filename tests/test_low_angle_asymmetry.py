@@ -439,3 +439,32 @@ def test_a_half_magnetic_line_below_the_anchor_is_named_and_not_denied(monkeypat
     (plain,) = _stub_findings(monkeypatch, [(9.0, 1.0, -0.03, 0.001),
                                             (17.8, 0.0, -0.002, 0.001)])
     assert "half-magnetic" not in plain.message
+
+
+@pytest.mark.parametrize("gap", [1e-5, 1e-12])
+def test_two_near_coincident_lines_are_both_kept_and_solved_singly(gap):
+    """Yue's review of #1493, follow-up 6: two near-coincident lines of
+    different phases make the joint block near-singular without raising;
+    ``inv`` returned a negative diagonal and the ``v > 0`` filter dropped one
+    line with no note, so a nuclear impurity line under the magnetic one
+    could go missing.  Both lines now come back, each solved on its own.
+    Fails on main, which returned one row at both gaps (measured on macOS
+    arm64)."""
+    from rietx.report.magnetic import _solve_shifts
+
+    tt = np.linspace(8.0, 10.0, 401)
+    sigma = np.full(len(tt), 10.0)
+
+    def line(pos, amp):
+        s = 0.2 / 2.3548
+        y = amp * np.exp(-0.5 * ((tt - pos) / s) ** 2)
+        return {"pos": pos, "fwhm": 0.2, "i0": 0, "y": y,
+                "dy": y * (tt - pos) / s ** 2}
+
+    magnetic, nuclear = line(9.0, 1000.0), line(9.0 + gap, 300.0)
+    r = np.random.default_rng(SEED).normal(0.0, 10.0, len(tt))
+    rows = _solve_shifts(tt, r, sigma, [magnetic, nuclear], 8.0, 10.0)
+    assert [ln["pos"] for ln, _, _ in rows] == [9.0, 9.0 + gap]
+    for ln, shift, esd in rows:
+        ((_, alone, alone_esd),) = _solve_shifts(tt, r, sigma, [ln], 8.0, 10.0)
+        assert (shift, esd) == (alone, alone_esd)

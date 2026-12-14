@@ -1176,7 +1176,11 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
     line would otherwise leak into its shift.  Only the shift coefficients
     are reported, each with its counting-noise esd and no serial-correlation
     factor, since that factor is measured on the residual holding the misfit
-    under test.  A singular block is solved one line at a time.
+    under test.  A singular block is solved one line at a time, and so is a
+    near-singular one: two near-coincident lines of different phases give a
+    block ``inv`` returns without raising, with a covariance diagonal that is
+    not positive, and the filter on it would otherwise drop a line unseen
+    (a nuclear impurity line under a magnetic one among them).
     """
     chan = np.nonzero((tt >= lo) & (tt <= hi))[0]
     if not len(chan):
@@ -1197,6 +1201,12 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
         a = np.column_stack([column(ln, key) for ln in lines
                              for key in ("dy", "y")])
         cov = np.linalg.inv(a.T @ a)
+        diag = np.diag(cov)
+        if len(lines) > 1 and not np.all(np.isfinite(diag) & (diag > 0.0)):
+            # near-singular without raising: two lines of different phases
+            # nearly coincide, and the filter below would drop one of them
+            # with no word (#1493 review, follow-up 6)
+            raise np.linalg.LinAlgError("near-singular block")
         coef = cov @ (a.T @ b)
         return [(ln, float(coef[2 * i]), float(cov[2 * i, 2 * i]))
                 for i, ln in enumerate(lines)]
