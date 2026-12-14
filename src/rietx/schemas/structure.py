@@ -809,8 +809,8 @@ class ZLine(Base):
     line indices, not atom labels, since a dummy has no label) at distance
     ``r`` (Å) from b, bond angle ``angle`` A–b–c (degrees) and dihedral
     ``dihedral`` A–b–c–d (degrees), the convention of
-    ``crystallography.fragments.from_zmatrix`` (Coelho, *TOPAS-Academic V6
-    Technical Reference*, § 10.22.1).  Line 0 has none of them, line 1 ``b``
+    ``crystallography.fragments.from_zmatrix`` (Coelho 2015, *TOPAS-Academic
+    V6 Technical Reference*, § 10.22.1, printed p. 98).  Line 0 has none of them, line 1 ``b``
     and ``r``, line 2 adds ``c`` and ``angle``, and every later line has all
     six.  ``atom`` is the member atom's label, or ``None`` for a dummy, which
     is placed (a later line may refer to it) and is no atom of the body.
@@ -843,7 +843,10 @@ def zmatrix_template(zmatrix: list[ZLine], origin) -> list[tuple[float, float, f
 
     Every line placed by ``fragments.zmatrix_points``, the dummies dropped, and
     the frozen point c₀ (``RigidBody.zmatrix_origin``) subtracted, so the
-    template is the record ``RigidBody.template`` must hold.
+    template is the record ``RigidBody.template`` must hold.  The placement is
+    Coelho's (2015, *TOPAS-Academic V6 Technical Reference*, § 10.22.7, printed
+    p. 103): the first line at the origin, the second on +z, the third in the
+    x–z plane (``fragments``' module docstring has the choices it fixes).
     """
     from ..crystallography.fragments import zmatrix_points
 
