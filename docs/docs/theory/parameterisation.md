@@ -104,7 +104,10 @@ $\mathbf{f}$ and move nothing else:
 Here $C$ is the block of {eq}`par-affine` over every column that is not held,
 locked or tied. The vector $\mathbf{v}_{\mathbf{f}}$ moves each coordinate row
 of the phase by its component of $\mathbf{f}$ and every other row the forward
-model reads by zero. Where {eq}`par-origin-floats` has a solution, the table
+model reads by zero. One exception applies when a tie couples the phase to
+another phase. That phase's coordinate rows may then move by any shift along
+its own floating directions, which changes none of its intensities either.
+Where {eq}`par-origin-floats` has a solution, the table
 holds the first displacement DOF that the shift moves. Atom $j$ states the
 shift in its own basis as $B_j^\top \mathbf{a}_j = \mathbf{f}$, and the held
 DOF is the first one, in atom order, with a nonzero coefficient:
@@ -124,7 +127,9 @@ has none. Where a caller's tie or hold already leaves
 {eq}`par-origin-floats` without a solution, the table holds nothing more,
 because a second hold would remove a real degree of freedom.
 
-With `Phase.floating_origin = "centroid"` nothing is held. Each stage whose
+With `Phase.floating_origin = "centroid"` nothing is held, unless the phase
+slides only together with a phase it is tied to. One phase's centroid cannot
+fix that joint shift, so the table holds it as `"hold"` would. Otherwise each stage whose
 *free* columns solve {eq}`par-origin-floats` instead gains one
 pseudo-observation per floating direction, restraining a weighted centroid
 of the phase's sites to where the stage found it {cite}`flack1988` (equation 9):
