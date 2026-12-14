@@ -1,9 +1,9 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — claimed by a ghostshift runner for task 11; tasks 1-6 and 8-10 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219); task 7 open
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-6 and 8-11 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216, #2219, #2221); task 7 open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left are the Gaussian-width floor and the traced columns past the ξ cap (optional backends only)
+Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left is the Gaussian-width floor
 
 ## Goal
 
@@ -309,6 +309,91 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+### 2026-12-14 (third session) — Task 11 done (PR #2221)
+
+The optional jax backend now gives finite axial-divergence columns when one
+aperture is much larger than the other at a low-angle reflection. Before, it
+returned NaN in every column there, which stops a jax fit on its first step.
+The cause was the one task 6 suspected. A few quadrature points sit exactly
+where arccos has an infinite slope, and they do not move. jax multiplied the
+two and got NaN. The same mistake was in the time-of-flight model at zero
+Gaussian width, the default, and is fixed too. The default numpy backend
+computes the same numbers as before. This entry is a ghostshift runner's.
+
+*Done.* `model/profiles/fcj.py`: in `fcj_offsets_weights`, a node with
+cos 2φ = ±1 takes 2φ as the constant arccos gives there (0° or 180°), and
+arccos reads 0.0 on those nodes. That is the package's double-`where`, as in
+`stephens.py` and `extinction.py`. `model/forward_tof.py`: σ = √σ² read
+through the same construction instead of `sqrt(maximum(var, 0))`. Tests: the
+strict xfail row of the aperture-column test is now a plain row;
+`test_the_fcj_nodes_past_the_cap_have_a_finite_derivative` (jax and torch,
+2θ 5.706° and 178°) and
+`test_a_bank_at_zero_gaussian_width_has_finite_traced_columns` (jax and
+torch). Each new test was failed on purpose against the unfixed code: the
+jax rows fail, the torch rows pass (torch was finite before).
+
+*Measured* (macOS arm64, Python 3.12, venv `[dev,jax]` plus torch 2.15.0):
+
+- Node routine, S/L 0.12 beside H/L 0.001, 16 nodes: jax's derivative of the
+  8 capped nodes' 2φ was NaN at 5.706° and at 178° (the 180° side), and is
+  now 0. Under the cap (S/L 0.06, H/L 0.05) the gradient is unchanged to
+  every printed digit.
+- Whole-model aperture columns against numpy on the 11-BM LaB6 state, 4-12°:
+  past the cap jax 2.3e-9 and 2.4e-9 rel-L2, torch the same; under the cap
+  2.1e-9 and 3.2e-9 on both. The row's bar is 1e-4.
+- TOF bank at σ² = 0 (sig0 = sig1 = sig2 = 0): jax NaN on 899 of 7401 rows in
+  every column (cell, scale, sig1), now finite. Against numpy's difference:
+  scale 7e-10, cell 2.3e-3 (numpy's step on peaks this sharp). The sig1
+  column reads 0 on jax, the exact derivative under the profile's σ floor;
+  numpy's difference steps across that floor and is not 0. Neither is the
+  feasible side's slope, which is infinite. torch was finite before.
+- Fast suite (`-m "not slow"`, through `serial.py`, this branch at
+  `0fe99c392` on main `1080367a2`, venv `[dev,jax]` plus torch): 18 816
+  passed, 86 skipped, 31 xfailed, none failed. Against task 6's run
+  (`[dev,jax]`, no torch: 324 skipped, 32 xfailed) the skips fell because
+  torch rows ran, and one xfail became a pass. This branch adds 6 cases
+  (4 node, 2 TOF) and turns 1 xfail into a pass. The review's later edits
+  touched comments only.
+- `tests/test_cross_backend.py` whole: 387 passed, 53 skipped, 2 xfailed.
+- Added test seconds (local junit, `-n auto`): the TOF test 6.8 s over 2
+  cases, the node test 2.3 s over 4. Both are fast-tier; the TOF jax case
+  pays one trace of the bank.
+- `tests.reader_output`: unchanged, exit 0.
+
+*Review* (`/code-review high --fix`): no correctness finding. Three nits
+fixed: the σ comment now names the NaN σ² case, `sample_broadening_terms`'
+docstring no longer cites a softplus floor that does not exist, and the
+Status and Priority lines. A fourth asked for these numbers.
+
+*Siblings swept* (every `xp.sqrt`, `xp.arccos`, `xp.arcsin`, `xp.log`,
+`** 0.2` and `xp.where` in `src/`). Already guarded by a select:
+`caglioti.gaussian_fwhm`, `stephens`, `extinction`, `preferred_orientation`,
+`rotation`, the expression grammar. `tof_pseudovoigt_widths` at σ = γ = 0
+with γ freed is finite under the forward mode both traced backends use
+(measured on jax), since a `where` passes a tangent by selection; reverse
+mode would see 0·∞ in its unselected branch. Not generalised, with the
+reason:
+- `restraints.py` angle restraint, arccos at a straight angle: the true
+  slope is infinite there, so a NaN is no 0·∞ artefact.
+- `lattice.py` two-theta, arcsin of NaN past s = 1: the value itself is
+  absent for a reflection out of range, by design.
+- `parent_cell.py` angles, `derived.py` volume, `tof.py` d-from-TOF: an
+  edge only an unphysical cell or calibration reaches.
+- `forward_tof.peak_fwhm`: never inside the residual.
+- `fcj_offsets_weights_batch`: numpy-only, no derivative taken.
+
+*Gotchas.* A whole-Jacobian jax build of the TOF bank, `moving_paths=None`
+and 4 free columns, peaked at 5.2 GB and was killed. Single-column `jax.jvp`
+is cheap, so the new test uses it. Not investigated: a fit on jax passes
+`moving_paths` and its test runs in 25 s. Also seen, not changed (a
+time-of-flight call, so Mike's): at γ = 0 with γ freed, jax's γ column is 0
+and numpy's difference is not (rel-L2 1.0). The jax path selects the
+Gaussian shape at γ = 0, so its derivative there is the Gaussian's;
+`back_to_back_pseudovoigt_derivs` refuses a γ derivative at 0 for the same
+reason.
+
+Next: task 7 (the Gaussian-width floor), the WP's last open task.
 
 ### 2026-12-14 (second session) — Task 6 done (PR #2219)
 
