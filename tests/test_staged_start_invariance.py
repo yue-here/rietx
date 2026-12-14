@@ -359,6 +359,8 @@ def test_the_harmonic_seed_does_not_change_the_answer(true_weight):
 #: a route that never lifts against one that does: a different minimum reads tens
 #: of esd (LaB6's unlifted stop sits 60 off), while TRF's own stopping point reads
 #: 0.037 to 0.10 plain esd from LM's on the three families it escapes zero on
+#: *(Chosen: WP-1955, 2026-12-14 — 1.0 over the start tests' ESD_BAR of 0.1,
+#: which TRF's early stop on cpd-1a reaches)*
 ROUTE_BAR = 1.0
 
 
@@ -409,9 +411,15 @@ def _answer(rows: dict) -> dict:
 _LIFT_FAMILIES = ["lab6", "fap", "cpd1a", "si640c"]
 
 
-@pytest.mark.xdist_group("staged-start-lift")
+def _lift_params(families: list[str]) -> list:
+    """One xdist group per dataset (``tests/CLAUDE.md``, one dataset, one
+    group): a family's shipped fit is shared by its own tests only."""
+    return [pytest.param(f, marks=pytest.mark.xdist_group(f"staged-start-lift-{f}"))
+            for f in families]
+
+
 @pytest.mark.parametrize("start", [0.002, 0.005])
-@pytest.mark.parametrize("family", _LIFT_FAMILIES)
+@pytest.mark.parametrize("family", _lift_params(_LIFT_FAMILIES))
 def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
     """``AXIAL_SL_START`` 0.02 against ``start`` on four families from three
     laboratories and one synchrotron (WP-1955 task 6).  Only S/L is lifted on
@@ -420,7 +428,8 @@ def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
     import rietx.model.forward as fwd
 
     shipped = _shipped_lift(family)
-    assert shipped["_lifted"].get(SL) in (fwd.AXIAL_SL_START, fwd.AXIAL_HL_START)
+    expected = fwd.AXIAL_HL_START if family == "fap" else fwd.AXIAL_SL_START
+    assert shipped["_lifted"].get(SL) == expected, shipped["_lifted"]
     monkeypatch.setattr(fwd, "AXIAL_SL_START", start)
     moved = _lift_fit(family, tag=f"_start{start}")
     assert moved["_lifted"] == {SL: start}, moved["_lifted"]
@@ -428,8 +437,7 @@ def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
                        f"{family}, lifted S/L from 0.02 against {start}")
 
 
-@pytest.mark.xdist_group("staged-start-lift")
-@pytest.mark.parametrize("family", ["fap", "cpd1a", "si640c"])
+@pytest.mark.parametrize("family", _lift_params(["fap", "cpd1a", "si640c"]))
 def test_the_lift_lands_where_trf_from_zero_does(family, monkeypatch):
     """The other driver, with the lift switched off, leaves zero on these three
     families and lands within ``ROUTE_BAR`` of the lifted LM answer on every
@@ -447,8 +455,7 @@ def test_the_lift_lands_where_trf_from_zero_does(family, monkeypatch):
     assert worst <= ROUTE_BAR, f"{family}: {worst:.3f} plain esd on {path}"
 
 
-@pytest.mark.xdist_group("staged-start-lift")
-@pytest.mark.parametrize("family", ["lab6", "fap"])
+@pytest.mark.parametrize("family", _lift_params(["lab6", "fap"]))
 def test_the_lift_lands_where_the_declared_start_does(family):
     """The two protocols that declare a nonzero S/L (0.025 on LaB6, 0.02 on
     fluorapatite) reach the same answer from it as from zero and the lift."""

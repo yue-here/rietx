@@ -5839,7 +5839,8 @@ ROWS: tuple[Row, ...] = (
                   "0.005 is a column 1e-10 of the largest that no reference resolves"),
         grounds=("A numerical setting scanned on the apertures the suite carries and tested at "
                  "0.001 to 0.005 and under the xi cap (WP-1955 task 6); tier 3, the same stance "
-                 "as FD_STEP's row."),
+                 "as FD_STEP's row.  Untested where |S/L - H/L| itself passes tan 2theta: jax "
+                 "returns NaN there, so no exact reference exists (WP-1955 task 11)."),
         approved="2026-11-17"),
     Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
         evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "

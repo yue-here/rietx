@@ -2227,8 +2227,8 @@ def test_an_aperture_just_under_the_other_is_differenced_on_its_own_side(gap):
 def _synchrotron_axial_state(sl: float, hl: float, two_theta=(5.0, 30.0)):
     """LaB6 at 11-BM's wavelength and resolution with both FCJ apertures free
     (WP-1955 task 6).  LaB6 (100) sits at 5.706° 2θ, where |tan 2θ| is 0.0999,
-    so a range from 4° puts that reflection under the ξ cap once S/L + H/L
-    passes 0.0999."""
+    so a range holding it (the default from 5°, or 4°) puts that reflection
+    under the ξ cap once S/L + H/L passes 0.0999."""
     structure = make_lab6()
     structure.phases[0].scale.value = 2e-4
     ins = Instrument.debye_scherrer(wavelength=0.41368)
@@ -2256,7 +2256,8 @@ def _synchrotron_axial_state(sl: float, hl: float, two_theta=(5.0, 30.0)):
 #: S/L = H/L kink: the node difference's own truncation reads 1.4e-8 to 2.4e-6
 #: at synchrotron-scale apertures and under 4e-9 under the ξ cap, the
 #: first-order rule WP-1955 replaced read 0.23 and a stencil straddling the
-#: kink 2.2e-3
+#: kink 2.2e-3 *(Chosen: WP-1955, 2026-12-14 — 1e-4, between the truncation's
+#: 2.4e-6 and the straddling stencil's 2.2e-3)*
 APERTURE_JAX_REL_MAX = 1e-4
 
 _KINK_PAST_THE_CAP = (
