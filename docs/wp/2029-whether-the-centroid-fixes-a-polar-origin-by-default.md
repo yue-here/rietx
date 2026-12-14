@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — task 3 landed bar one question for the maintainer (a centroid origin nothing can restrain); task 5 next
+Milestone: unscheduled · Status: 🔄 2026-12-14 — task 5's program survey landed (PR #2220); the default on #727 and the centroid question wait on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
@@ -119,7 +119,10 @@ and SHELXL restrains the centroid by default. Of the seven rietx-bench
 programs, only GSAS-II was checked (1912, 2026-10-06). It computes polar axes
 (`GSASIIspc.SGpolar`) but uses them in no refinement, and its solver drops a
 parameter when the normal matrix goes singular. TOPAS and FullProf were not
-confirmed, and the other four were not looked at. So the default rests on tier
+confirmed, and the other four were not looked at. *(Superseded in part
+2026-12-14 by task 5: all seven, Jana2020 and SHELXL are now surveyed in
+[practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
+Among the Rietveld programs only Jana2020 says it fixes the origin unasked.)* So the default rests on tier
 3's judgement ground. Fixing a flat direction looks unanimous. The dissent to
 look for is about the convention: a caller who quotes a structure against a
 published origin with one atom held is served by `"hold"`, and a caller's own
@@ -181,9 +184,10 @@ documentation only). BGMN is GPL, so concepts only.
       centroid phase tied to another, waits on the maintainer (handover log).
 - [x] The rigid-body site path has no test. `site_curvatures` moves a body's
       origin as one site; test it on a polar phase with a rigid body.
-- [ ] The program check the tier needs: what each of the seven rietx-bench
+- [x] The program check the tier needs: what each of the seven rietx-bench
       programs does by default with a floating origin, from papers and user
-      documentation.
+      documentation. 2026-12-14 (#2220):
+      [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
 - [ ] Decide the default with the maintainer on #727: `"centroid"`, `"hold"`
       or off. 1912's conditions for a flip are: (a) the joint fit takes it
       (task 1); (b) its cost is paid analytically (task 2); (c) a read-time pin
@@ -247,6 +251,38 @@ bit-identically. The fast suite is green, with each moved number named.
   `tests/test_floating_origin.py`.
 
 ## Handover log
+
+- **2026-12-14** — task 5, the program survey, by a ghostshift runner (PR #2220; the day's second entry).
+  We now know what the established programs do when every coordinate along a polar axis is
+  refined. Among the Rietveld programs, only Jana2020 says it fixes the origin unasked, and how
+  it does so was not found. GSAS-II detects the axis, warns on screen and in the listing, and
+  its help tells the user to hold one atom. RIETAN-FP's manual says the run aborts and tells the
+  user to fix one coordinate. TOPAS, FullProf, BGMN, MAUD and EasyDiffraction say nothing.
+  SHELXL restrains the origin automatically and tells users not to fix a coordinate. No program
+  found does anything special for a phase tied to another phase. The survey decides nothing:
+  it is evidence for the default on #727 and for the centroid question below.
+
+  *Done.* [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis),
+  a row per program with source lines, manual sections or paper pages, and a "Practice adds up
+  to". The Context's tier paragraph carries a dated superseded note pointing there.
+
+  *Not checked.* GSAS-I and CRYSTALS. Jana2020's mechanism (its manual was not reached; only
+  the change log for build 1.3.24 says "automatic fixing of the origin"). Which weights SHELXL
+  uses (the part of its manual read says only that it generates the restraints). Whether
+  RIETAN-FP's default Marquardt solver really aborts, as § 17.3.14 says, since § 4.1.2 says the
+  damping can make the matrix positive definite.
+
+  *Gotcha.* A FullProf run was tried on PbSO₄ rewritten in P n 2₁ a with every y free. It
+  diverged at cycle 4, and so did the control with one y held. The Pnma pseudo-symmetry makes
+  that fit singular by itself, so the run says nothing about the polar direction and is
+  recorded as not run. A clean FullProf test needs a structure that is genuinely polar, such as
+  the round-robin zincite, written as a `.pcr`.
+
+  *Measured.* Docs only. `tests/test_docs_consistency.py` and the WP index check are quoted in
+  the PR.
+
+  Next: the maintainer's answer to task 3's centroid question (the 2026-12-14 entry below), then
+  the default on #727 (task 6), with this survey as the tier-2 evidence.
 
 - **2026-12-14** — task 3's seven review findings, worked by a ghostshift runner (PR #2218).
   Five were live defects and are fixed. One was a gap in testing and is now tested. One is left
