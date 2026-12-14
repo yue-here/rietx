@@ -169,7 +169,7 @@ And `untie` refuses a formula tie, because a pattern's table cannot take a formu
 
 `JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
-The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed.
+The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
 A result keeps each pattern's weight but not its limits, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until `two_theta_limits` is passed.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 

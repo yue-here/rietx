@@ -2234,6 +2234,12 @@ class JointRefinement:
         pattern the result fitted on fewer channels than this one has raises
         until ``two_theta_limits`` is passed.
 
+        The stage solves as the fit's closing stage did: at its ``ftol``
+        (``StageResult.ftol``) and at the restraint weight c_w the result
+        reports (``RestraintReport.weight_scale``), as a plan's closing stage
+        copies its last stage's.  At c_w = 1 or the default tolerance a
+        restart of a fit that ended elsewhere would move it.
+
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
         so this is the way to rerun after editing one.  A held row tied onto
@@ -2260,7 +2266,12 @@ class JointRefinement:
             kw.setdefault("two_theta_limits", self._fit_limits)
         free = [p.path for p in start.parameters if p.vary]
         last = start.stages[-1] if start.stages else None
-        plan = _RestartPlan(stages=[Stage("restart", free)],
+        # the closing stage's tolerance and c_w, which it took from the
+        # plan's last stage (``RefinementPlan.closing_stage``)
+        c_w = 1.0 if start.restraints is None else start.restraints.weight_scale
+        stage = Stage("restart", free, ftol=None if last is None else last.ftol,
+                      restraint_weight_scale=c_w)
+        plan = _RestartPlan(stages=[stage],
                             window_tol=None if last is None else last.window_area_tol)
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])

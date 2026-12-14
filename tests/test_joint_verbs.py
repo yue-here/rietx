@@ -9,13 +9,18 @@ LaB6 pair of ``test_multi_pattern`` (about 0.1-0.3 s a fit, macOS arm64).
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 import rietx as rx
 from rietx import JointRefinement, RefinementResult
 from rietx.schemas.parametric import CoordinateTable, ParametricEquation
+from rietx.schemas.structure import BondRestraint
 from rietx.strategy.staged import RefinementPlan, Stage
+from tests.test_coordinates import synthesize_rutile
 from tests.test_multi_histogram import _cheap_joint_plan, perturbed_inputs, synthesize
+from tests.test_restraints import _joint_rutile
 
 
 @pytest.fixture(scope="module")
@@ -655,7 +660,7 @@ def test_the_pattern_spelling_of_the_same_verb_runs():
     assert _ref().hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]
 
 
-# --- #1643's follow-ups: a stale esd after an edit --
+# --- #1643's follow-ups: a stale esd, the restart's stage --
 
 @pytest.mark.parametrize("edit", [
     lambda ref: ref.set_values({"phases.0.cell.a": 4.16}),
@@ -691,3 +696,43 @@ def test_a_verb_that_changes_nothing_keeps_the_fit(pair):
     assert ref.unhold("phases.*") == []
     assert ref.untie("phases.*") == []
     assert ref.result_ is first
+
+
+def test_refit_solves_at_the_closing_stages_tolerance(pair):
+    """The restart stage takes the ``ftol`` the fit's closing stage ran at,
+    as the closing stage takes its last stage's, in process and from a
+    saved result (#1643 / #1492's carried item)."""
+    stages = list(_cheap_joint_plan().stages)
+    stages[-1] = dataclasses.replace(stages[-1], ftol=1e-7)
+    ref = _ref()
+    first = ref.fit(pair, plan=RefinementPlan(stages=stages), telemetry=False)
+    assert first.stages[-1].ftol == 1e-7
+    assert ref.refit(pair, telemetry=False).stages[0].ftol == 1e-7
+    saved = RefinementResult.model_validate_json(first.model_dump_json())
+    assert _ref().refit(pair, result=saved, telemetry=False).stages[0].ftol == 1e-7
+
+
+def test_refit_restarts_at_the_fits_restraint_weight():
+    """A fit whose last stage weights its restraints at c_w = 0.25 restarted
+    at c_w = 1, the ``Stage`` default, and moved.  The restart stage takes the
+    c_w the result reports (#1643 / #1492's carried item), in process and from
+    a saved result."""
+    pattern = synthesize_rutile()
+    data = [pattern, pattern]
+    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("structure", ["phases.*.atoms.*.dof.*"], restraint_weight_scale=0.25)])
+    s, instruments = _joint_rutile([bond])
+    ref = JointRefinement(s, instruments)
+    first = ref.fit(data, plan=plan, telemetry=False)
+    assert first.restraints.weight_scale == 0.25
+    again = ref.refit(data, telemetry=False)
+    assert again.restraints.weight_scale == 0.25
+    assert _max_move(first, again) < 0.01
+    saved = RefinementResult.model_validate_json(first.model_dump_json())
+    s, instruments = _joint_rutile([bond])
+    restarted = JointRefinement(s, instruments).refit(data, result=saved,
+                                                      telemetry=False)
+    assert restarted.restraints.weight_scale == 0.25
+    assert _max_move(first, restarted) < 0.01
