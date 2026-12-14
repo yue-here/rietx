@@ -59,6 +59,8 @@ CARRIED: dict[str, str] = {
                              "splits into",
     "microstrain": "σ²(M) is a quartic form in h, restated by substituting "
                    "h = h′·P⁻¹ (exact rational coefficients)",
+    "formula_units": "a cell count: the child cell holds |det P| parent cells, "
+                     "so its Z is the parent's times |det P|",
     "propagation_vector": "a parent k whose child indices k·P are "
                           "integers names reflections of the child lattice "
                           "itself, so the child states it through its cell",
@@ -357,6 +359,13 @@ def carry_blocks(parent: Phase, basis, *, verb: str,
             phase[field] = _restated(source)
     if parent.particle_radius_um is not None:
         phase["particle_radius_um"] = parent.particle_radius_um
+    if parent.formula_units is not None:
+        z = parent.formula_units * n
+        if z.denominator != 1:
+            raise _refusal(verb, "formula_units",
+                           f"Z·|det P| = {parent.formula_units}·{n} = {z} is not a "
+                           f"whole number of formula units")
+        phase["formula_units"] = int(z)
     if parent.preferred_orientation is not None:
         po = parent.preferred_orientation
         phase["preferred_orientation"] = PreferredOrientation(
