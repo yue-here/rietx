@@ -238,7 +238,8 @@ For a picture in another program's style, `Structure.to_cif` writes each phase w
 `path="figure.pov"` writes a POV-Ray 3.7 scene and `path="figure.glb"` a glTF 2.0 binary, in place of the PNG.
 Both carry the figure's atoms, sticks, rings, polyhedra, cell, letters, camera and key light, so the file opens framed as the picture is.
 The returned figure is the same `StructureFigure`, and its `path` names the file written.
-`outline=` and `depth_cue=` belong to the PNG and SVG drawings and are refused with either scene suffix.
+`outline=`, `depth_cue=`, `supersample=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
+A scene with nothing in it, every species hidden and `cell=False`, is refused too: as a `.glb` it would not be valid glTF.
 
 <!-- api-doc: no-exec — it takes the reader's own structure and writes two scene files into the working directory -->
 

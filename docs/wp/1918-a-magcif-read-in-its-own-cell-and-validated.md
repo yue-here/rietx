@@ -1,9 +1,9 @@
 # WP-1918 — a magCIF the reader refuses today is read in its own cell, and one validator checks it on the way in and out
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; I-a onwards open, I-d waiting on PR #1108
+Milestone: unscheduled · Status: 🔄 2026-12-13 — I-a: the supercell refusal names its case, #1833 folded in, as PR #2101 (`71b4688d4`); I-b: the parent record on `MagneticSymmetry`, every k kept, as PR #2102 (`42599302e`); FullProf's `_parent_space_group.name_H-M` spelling read, from outside as PR #1193 (`cd1c39ff`); an empty second block skipped and the draft magnetic tags refused, as PR #1257 (`1c55eda6`, #1063 items 1 and 3); its review follow-ups (text fields skipped by every raw-text scan, the draft k tag reaching the supercell refusal) as PR #1284 (`fd5c0bf5`), and #1284's four follow-ups (the k readers) as PR #1378 (`917b7417`); the six decisions recorded; V-a, I-c onwards open, I-d free to start (PR #1108 merged 2026-11-10, I-b 2026-12-13)
 Track: Coming from another code
 Depends on: 1419 soft (I-d reads through its `Phase.parent_cell`, PR #1108)
-Priority: P2 2026-10-08 — a refusal that fires on readable files: 615 of the 900 supercell refusals name a double count the file does not have
+Priority: P2 2026-12-12 — a refusal that fires on readable files; since I-a (PR #2101) it names its case, and the reads that would lift it (I-c, I-d) remain
 
 ## Goal
 
@@ -439,8 +439,10 @@ transcriptions were deliberately not copied. TOPAS is a black box.
       stays unscheduled. The milestone's scope names its seven WPs, and its
       acceptance rows were written at its opening. Adding a WP now would
       change a milestone's acceptance after the fact.
-- [ ] I-a: the supercell refusal names its case; reads unchanged
-- [ ] I-b: the parent record, read from `_parent_*`; `SCHEMA_VERSION` bump
+- [x] I-a: the supercell refusal names its case; reads unchanged (2026-12-08;
+      no "one moment per orbit" / "several" split, ruled by Mike 2026-12-08)
+- [x] I-b: the parent record, read from `_parent_*`; `SCHEMA_VERSION` bump (2026-12-08;
+      schema 0.63, unreleased; every stated k kept as a tuple, ruled by Mike 2026-12-08)
 - [ ] V-a: `validate_magnetic_phase` with `MAGNETIC_P1_MISMATCH`, at read and
       before `write_magnetic_block` and `write_topas_inp`
 - [ ] I-c: a rational k ≠ 0 file read under tiers 2/3,
@@ -512,6 +514,65 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   the CIF writer.
 
 ## Handover log
+
+- **2026-12-13** — Mike's PR #2102 merged on 2026-12-13 as `42599302e`. I-b is on `main`: a magnetic phase read from a magCIF keeps the parent the file names, its space group, the child transform and every propagation vector as written. The 2026-12-08 (I-b) entry below records what landed and is left as written. The writer does not put the record back yet (WP-1911's C-f, after I-c). I-d waited on I-b alone, so it can start; its task still asks for V-a's P 1 check on every new read before it is ticked. The Status line says so; the Priority line still holds. Post-merge bookkeeping by a ghostshift runner, PR #2209. Nothing was run here. Mike's open PR #2103 (V-a) edits this file too and was conflicting with `main` before this entry; this branch leaves its hunks alone. Next: V-a (PR #2103), then I-c and I-d.
+
+- **2026-12-12** — Mike's PR #2101 merged on 2026-12-12 as `71b4688d4`, and issue #1833 closed with it. I-a is on `main`: a magCIF refused for its cell now says which of six cases it is. The 2026-12-08 entry below records what landed and is left as written. One premise in this file was stale. PR #1108 merged on 2026-11-10, so `Phase.parent_cell` is on `main` and I-d now waits only on I-b. The Status line says so. The Priority line keeps its tier with a new reason, since its old one described the wording I-a replaced. Post-merge bookkeeping by a ghostshift runner, PR #2193. Next: I-b (the parent record, its own PR), then V-a; I-c and I-d once I-b is on `main`.
+
+- **2026-12-08** (I-b) — A magnetic phase read from a magCIF now remembers the parent the
+  file names: its space group, the child transform and every propagation vector, each as
+  written. Before, k was read only to decide the supercell refusal and then forgotten, so a
+  caller wanting k re-read the text (#757, the comment of 2026-11-18). The writer does not put
+  the record back yet; that is WP-1911's C-f, which lands after I-c (below).
+  *Done:* `schemas.structure.MagneticParent` (`space_group`, `child_transform_Pp_abc`,
+  `propagation_vectors`) as `MagneticSymmetry.parent`, read by `magcif.read_parent`; no k is
+  reduced, so an integer k in a centred parent stays a zone-boundary vector (the acceptance
+  row), and cif_mag.dic's three-k example keeps all three. `propagation_vector_parent` is
+  gone with no alias; a `mode="before"` validator folds an old document's k in, an explicit
+  new value winning. `magnetic_supercell` records symbol, transform and k. The TOPAS
+  writer's parent-k refusal fires on a non-Γ k only, so a k = 0 MAGNDATA phase still exports.
+  `docs/contracts/schema.md` "Also in 0.63" (0.63 is unreleased, so no second bump).
+  *Departs from this WP:* the decision of 2026-11-01 named one k (`propagation_vector`).
+  **Ruled by Mike, 2026-12-08:** keep every k the file states, as a tuple, so a read and a
+  write keep them all. It is a record of the file, not a multi-k model.
+  *Gotcha:* round-trip tests in `tests/test_magcif.py` compare less `parent`
+  (`_without_parent`, `_stored`), and
+  `test_the_parent_record_is_read_as_stated_and_not_yet_written` pins the loss; C-f removes
+  both. C-f cannot land before I-c: a written child transform and k ≠ 0 would hit
+  `refuse_a_magnetic_supercell` on read, turning today's own-cell round trip of a
+  `magnetic_supercell` phase into a refusal.
+  *Measured:* `test_magcif`, `test_magnetic_supercell`, `test_magnetic_supercell_carrier`,
+  the touched `test_projects_topas` rows, `test_help`, `test_audit_table` pass (Mac arm64,
+  Python 3.12, `.venv-test`); the fast suite on the workstation is in the PR body.
+  Next: C-f on this record once it merges (draft until I-c); I-c once V-a is on main.
+
+- **2026-12-08** (I-a) — A magCIF the reader refuses for its cell now says which case it is,
+  and no longer calls a decimal k incommensurate when the file states a supercell. A reader
+  who meets the refusal can tell a commensurate supercell from a k = 0 nuclear superstructure
+  and from a k written as decimals in the parent cell, and knows what each would need. No file
+  reads differently; the reads themselves are I-c's.
+  *Done:* `magcif.refuse_a_magnetic_supercell` raises one of six wordings: a commensurate
+  k ≠ 0 supercell (`[0.5 0.5 0.5]` in `2a,2b,2c` is quoted, never called incommensurate:
+  #1833 item 1); a k = 0 nuclear superstructure; a child cell smaller than the parent's,
+  whatever its k (review of #2101, item 2); a decimal k in the parent cell,
+  with its own lead-in and "what would be needed" (a modulated-moment model, #678: #1833
+  item 2); a rational k with no child transform; a child transform that does not parse.
+  Manual (`reference/structure-files.md`) and a release fragment.
+  **Ruled by Mike, 2026-12-10 (D140), on the review of #2101, item 1:** whether k repeats
+  in the stated supercell is computed exactly, k in the child basis Pᵀk with no tolerance.
+  Integral: "commensurate with that cell". Not integral with k written as rationals: the
+  refusal names the contradiction (k, transform, Pᵀk) and points at no reading in the
+  file's own cell. Not integral with k written as decimals: "the file states this k with a
+  supercell of N parent cells, so it is treated as commensurate with that cell", since a
+  decimal may round a k that repeats (`0.3333` in `3c`).
+  *Departs from this WP:* the task said the refusal names "one moment per orbit" or
+  "several". **Ruled by Mike, 2026-12-08:** drop that split. No tolerance-free test tells
+  the two apart (the 2026-10-06 count used spglib at 0.01 Å), the read in the file's own cell
+  (I-c) takes both, and the double count only the parent route risks is detected exactly
+  there (`_orbit_mismatch`). So no new constant.
+  *Measured:* `tests/test_magcif.py` passes (Mac arm64, Python 3.12, `.venv-test`); the fast
+  suite on the workstation is in the PR body.
+  Next: I-b (the parent record, its own PR); then I-c once V-a and I-b are on main.
 
 - **2026-11-28** (`/pr-review`, post-merge bookkeeping; PR #1889) — PR #1378 merged from outside
   as `917b74174`. It closes the four follow-ups the 2026-11-03 entry listed for the two k readers.

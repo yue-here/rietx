@@ -77,6 +77,7 @@ a separate vocabulary with no rows here, so a code met outside
 | `STAGE_NOT_FINITE` | (warning) Read the stage it names as having refined anything: its values are its start. `where` lists every path the stage had free, never the one that broke. The column the message names is often not the one that ran (Measured: nudged P 1 Le Bail under `trf`, column `cell.alpha` while the zero shift stood at −8584° and the Lorentzian Y at −2.1). Under `solver="trf"` no floor holds the peak widths |
 | `HOLD_BLOCKED_PLAN` | (info) Read it as a fault, or the paths it names as measurements. They carry no esd and belong in a report as a constraint (§`PHASE_UNCONSTRAINED`'s rule for a held phase). `StageResult.blocked_by_hold` names them per stage. Read it closely when you did not declare the hold: a reopened `.rex` restores the register |
 | `PARENT_STRAIN_HELD` | (info) A stage freed a `Phase.parent_cell` phase's cell edges and a Γ strain stayed held (the cell glob never frees one). `where` names the held strains; the child's cell is the parent's carried through the transform with no shear. To test for one, seed it off zero with `set_values`, then free `phases.*.parent_cell.strain.*` in a stage's `turn_on` |
+| `DISTORTION_LATTICE_SHIFTED` | (info) Quote the parameters' block norms, not the totals: the amplitudes carry atoms a lattice translation off the structure the totals read. Run the suggestion's `set_values` before reseeding |
 | `STAGE_PATH_UNKNOWN`, `STAGE_PATH_NOT_FREE` | Read the stage it names as having refined what you asked for. `StageResult.unknown_paths` lists the UNKNOWN ones. Warnings, never raised. Fix the plan and refit |
 | `PARAMETRIC_OUT_OF_RANGE`, `PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN`, `PARAMETRIC_GLOB_SKIPPED` | (joint fits) Quote what `where` names: the target there (out of range or unseen by its pattern) or coefficients (an equation the data refuses). Narrow the subset or the order. Out of range fires under `trf` or an `"expression"` equation; the row keeps the equation's value while the model holds the bound |
 | `VARIABLE_NOT_FREED` | No stage freed the `vars.` rows in `where`, so they and every parameter they set kept their starts. Quote none of them. In a single fit, `ref.hold` the variable to say its start is meant, and it is not named. A stage naming the equation's target frees its coefficients; a formula variable at `vary=False`, and any single-fit variable, needs a stage naming its `vars.` path, which no preset plan does (Measured: WP-2101, a slope held at 0 took Rwp 0.041 to 0.568) |
@@ -137,9 +138,9 @@ report.action("increase_background_flexibility")  # capped at 0.6 — see below
 ```
 
 `increase_background_flexibility` is capped however strong its evidence,
-because an amorphous hump and an un-modelled broad crystalline phase produce
-the same between-peak signature as a too-stiff background, and bending the
-background over either of the last two **hides** it while improving every
-statistic. `add_impurity_phase` rides in its `alternatives` for that reason,
-and each names the other. If you add the flexibility anyway, read any QPA
-afterwards as fractions of the crystalline content you did model.
+because an amorphous hump, an unmodelled broad crystalline phase and line
+tails broader than the drawn profile give the same between-peak signature as
+a too-stiff background, and bending the background over any of the three
+**hides** it while improving every statistic. `add_impurity_phase` rides in
+its `alternatives` for that reason, and each names the other. If you add the
+flexibility anyway, read any QPA as fractions of the crystalline content you did model.
