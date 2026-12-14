@@ -1019,10 +1019,12 @@ def test_a_check_that_could_not_run_leaves_the_forward_rows_as_they_were(forward
     """#1411 item 8, ruled 2026-11-12: a check that could not run must not
     leave the reader worse off than not asking for it.  Against a backward
     chain that gave no verdict, every forward row keeps its level and its
-    advice; the bracket only gains that it was not cross-checked, and the
-    reason is one ``info`` row of its own.  Amended 2026-11-18: a quotable
-    bracket's advice was to run ``direction='both'``, which had just run, so
-    that one advice points at the ``…_UNCHECKED`` row instead."""
+    advice, and the reason is one ``info`` row of its own.  Amended
+    2026-11-18: a quotable bracket's advice was to run ``direction='both'``,
+    which had just run, so that one advice points at the ``…_UNCHECKED`` row
+    instead.  The bracket's message is left as it was: it used to add that
+    the backward chain gave no verdict, which the ``…_UNCHECKED`` row and the
+    amended advice already say (#1410 review, follow-up 2)."""
     series = forward()
     alone = _onset_rows(_moment_diagnostics(series))
     rows = _fold(series, _quiet(None))
@@ -1037,9 +1039,7 @@ def test_a_check_that_could_not_run_leaves_the_forward_rows_as_they_were(forward
         else:
             assert rows[code].suggestion == row.suggestion, code
     if _BRACKET in alone:
-        assert rows[_BRACKET].message == (
-            f"{alone[_BRACKET].message} The backward chain gave no verdict, so "
-            f"this bracket was not cross-checked against it.")
+        assert rows[_BRACKET].message == alone[_BRACKET].message
     if _UNRESOLVED in alone:
         assert rows[_UNRESOLVED].message == alone[_UNRESOLVED].message
     assert "backward chain gave no verdict on any pattern" in (

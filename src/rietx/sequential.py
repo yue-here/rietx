@@ -3466,9 +3466,6 @@ _SEE_UNCHECKED = ("Read the SEQUENTIAL_MOMENT_ONSET_UNCHECKED row on this "
 _SEE_FORWARD_ROWS = ("Read the forward series' onset rows on this site, "
                      "which compare this bracket with the forward chain's.")
 
-_NOT_CROSS_CHECKED = ("The backward chain gave no verdict, so this bracket "
-                      "was not cross-checked against it.")
-
 _COMPARE_CHAINS = (
     "Compare the two chains' magnetic rows pattern by pattern "
     "(series.magnetic_trajectory() against "
@@ -3553,15 +3550,15 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
         if _no_verdict(other):
             # A check that could not run leaves the reader no worse off than
             # not asking for it (#1411 item 8): the forward rows keep their
-            # own level, the bracket gains that it went unchecked, and the
-            # reason is an ``info`` row of its own.  Advice never asks for
-            # the run that just ran (amended 2026-11-18), so a quotable
-            # bracket's "run direction='both'" points at that row instead.
+            # own level and message, and the reason is an ``info`` row of its
+            # own.  Advice never asks for the run that just ran (amended
+            # 2026-11-18), so a quotable bracket's "run direction='both'"
+            # points at that row instead, which carries the fact; the message
+            # no longer repeats it (#1410 review, follow-up 2).
             if bracket is not None:
-                update = {"message": f"{bracket.message} {_NOT_CROSS_CHECKED}"}
-                if bracket.suggestion == _RUN_BOTH:
-                    update["suggestion"] = _SEE_UNCHECKED
-                out_site.append(bracket.model_copy(update=update))
+                out_site.append(bracket if bracket.suggestion != _RUN_BOTH else
+                                bracket.model_copy(
+                                    update={"suggestion": _SEE_UNCHECKED}))
             if unresolved is not None:
                 out_site.append(unresolved)
             name = by_site[site].atom or site
