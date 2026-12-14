@@ -506,6 +506,20 @@ def test_an_internal_that_moves_only_dummies_is_refused():
     _refusal(s, [f"{B0}.zmatrix.7.*"])
 
 
+def test_a_direction_dummys_length_is_refused_though_its_reach_is_not_empty():
+    """#1665 round 3: dummy line 8 sits off C0, and line 9 (H9) is placed from
+    C0 with the dummy as its angle and dihedral reference only.  The dummy's
+    ``r`` slides it along the ray from C0, so H9's direction never changes and
+    the column is zero, though the reach pattern says it reaches H9.  The
+    dummy's angle turns that ray, so it moves H9 and stays free."""
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* line 8 \(dummy\)'s r .* "
+                       r"moves nothing: the atoms it reaches \(H9\) take the dummy"):
+        _refusal(s, [f"{B0}.zmatrix.8.r"])
+    _refusal(s, [f"{B0}.zmatrix.8.angle", f"{B0}.zmatrix.8.dihedral", f"{B0}.zmatrix.9.*"])
+
+
 def test_a_site_body_may_not_move_an_atom_on_its_site():
     """M14 (1807's torsion rule): PbSO₄'s SO₄ on the Pnma mirror, rooted at S2.
     O3 is on the mirror; O5 is general and its image is the space group's."""
