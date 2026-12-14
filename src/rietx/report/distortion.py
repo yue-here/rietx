@@ -288,10 +288,15 @@ def _lattice_shifted(ip, phase, values, paths, reading) -> Diagnostic:
     """``DISTORTION_LATTICE_SHIFTED``: the amplitudes describe their structure a lattice translation away."""
     labels = [a.label for a in phase.atoms]
     named = []
+    glossed = False  # the pairing's phrase is glossed once, where it first appears
     for j, n in reading.shifted.items():
         text = f"{labels[j]} {n}"
         if j in reading.repaired:
             text += ", paired with another image of its species"
+            if not glossed:
+                text += (", that is, the pairing matched one of its images to a reference site "
+                         "of its species other than its own")
+                glossed = True
         named.append(text)
     blocks = distortion_blocks(phase)
     own = [float(np.linalg.norm([values[paths[i]] for i in m])) for m in blocks.values()]
@@ -302,7 +307,8 @@ def _lattice_shifted(ip, phase, values, paths, reading) -> Diagnostic:
         level="info", code="DISTORTION_LATTICE_SHIFTED",
         message=(f"phase {ip}'s mode amplitudes carry {len(named)} listed atom"
                  f"{'' if len(named) == 1 else 's'} a lattice translation from the structure "
-                 f"they describe (child fractions: {'; '.join(named)}), so its distortion "
+                 "they describe (lattice vectors in child fractions, units of the child "
+                 f"cell's edges: {'; '.join(named)}), so its distortion "
                  "totals read that structure's decomposed amplitudes, A_tau "
                  + ", ".join(f"{n} {r:.4f}" for n, r in zip(names, read))
                  + " A, where the parameters' own block norms are "
