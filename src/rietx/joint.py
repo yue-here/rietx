@@ -2242,12 +2242,14 @@ class JointRefinement:
 
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
-        so this is the way to rerun after editing one.  A held row tied onto
-        a refined ``vars.<name>`` still moves with the variable, which the
-        restart frees literally (``hold``'s rule: naming a variable frees it).
-        An edit since the fit (:meth:`set_values`, :meth:`hold`, :meth:`tie`)
-        clears ``result_``, and the restart still starts from that fit.
-        ``mode`` is the
+        so this is the way to rerun after editing one: a row you held since
+        is left out of the stage, so it stays put and no ``HOLD_BLOCKED_PLAN``
+        names the stage ``"restart"``, which you did not write.  A held row
+        tied onto a refined ``vars.<name>`` still moves with the variable,
+        which the restart frees literally (``hold``'s rule: naming a variable
+        frees it).  An edit since the fit (:meth:`set_values`, :meth:`hold`,
+        :meth:`tie`) clears ``result_``, and the restart still starts from
+        that fit.  ``mode`` is the
         result's; ``plan`` is refused, being what this replaces.  Every other
         keyword is :meth:`fit`'s.
         """
@@ -2264,7 +2266,10 @@ class JointRefinement:
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
-        free = [p.path for p in start.parameters if p.vary]
+        # a row the caller holds stays out of the stage the caller did not
+        # write, rather than being freed there and reported as blocked
+        free = [p.path for p in start.parameters
+                if p.vary and self.mtable.held_by(p.path) != "caller"]
         last = start.stages[-1] if start.stages else None
         # the closing stage's tolerance and c_w, which it took from the
         # plan's last stage (``RefinementPlan.closing_stage``)

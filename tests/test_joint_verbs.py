@@ -660,7 +660,7 @@ def test_the_pattern_spelling_of_the_same_verb_runs():
     assert _ref().hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]
 
 
-# --- #1643's follow-ups: a stale esd, the restart's stage --
+# --- #1643's follow-ups: a stale esd, the restart's held rows and its stage --
 
 @pytest.mark.parametrize("edit", [
     lambda ref: ref.set_values({"phases.0.cell.a": 4.16}),
@@ -696,6 +696,22 @@ def test_a_verb_that_changes_nothing_keeps_the_fit(pair):
     assert ref.unhold("phases.*") == []
     assert ref.untie("phases.*") == []
     assert ref.result_ is first
+
+
+def test_a_restart_after_a_hold_leaves_the_held_row_out_of_its_stage(pair):
+    """#1643's review, rounds 3 to 5: a hold since the fit made the restart
+    report ``HOLD_BLOCKED_PLAN`` about the stage ``restart``, which the caller
+    did not write.  The held row is left out of that stage and stays put."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    zero = first.parameter("pattern.0.instrument.zero_shift").value
+    ref.hold("pattern.0.instrument.zero_shift")
+    again = ref.refit(pair, telemetry=False)
+    (stage,) = again.stages
+    assert stage.blocked_by_hold == []
+    assert not [d for d in again.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
+    assert ref.fitted_instruments[0].zero_shift.value == zero
+    assert again.parameter("pattern.1.instrument.zero_shift").vary
 
 
 def test_refit_solves_at_the_closing_stages_tolerance(pair):
