@@ -117,7 +117,7 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     structure_factors_squared,
 )
-from ..crystallography.symmetry import generate_reflections
+from ..crystallography.symmetry import generate_reflections, resolve_group
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -1461,9 +1461,15 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
-        refl = generate_reflections(phase.space_group, cell, lam_gen,
-                                    two_theta_max=180.0,
-                                    two_theta_min=tt_gen_min)
+        # The phase's own operation list when it carries one, through the one
+        # place the choice is made (``resolve_group``): a child cell whose
+        # bracketed label no symbol generates has its absences and
+        # multiplicities in the list, as ``compile_model`` and the site orbits
+        # (``compile_phase_sites``) already read them.  ``None`` is the label's
+        # group, the same object as before.
+        refl = generate_reflections(
+            resolve_group(phase.space_group, phase.symmetry_operations), cell,
+            lam_gen, two_theta_max=180.0, two_theta_min=tt_gen_min)
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in
