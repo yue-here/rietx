@@ -2224,6 +2224,91 @@ def test_an_aperture_just_under_the_other_is_differenced_on_its_own_side(gap):
                     what=f"numpy at a gap of {gap:g}: ")
 
 
+def _synchrotron_axial_state(sl: float, hl: float, two_theta=(5.0, 30.0)):
+    """LaB6 at 11-BM's wavelength and resolution with both FCJ apertures free
+    (WP-1955 task 6).  LaB6 (100) sits at 5.706° 2θ, where |tan 2θ| is 0.0999,
+    so a range from 4° puts that reflection under the ξ cap once S/L + H/L
+    passes 0.0999."""
+    structure = make_lab6()
+    structure.phases[0].scale.value = 2e-4
+    ins = Instrument.debye_scherrer(wavelength=0.41368)
+    ins.source.dispersion = None
+    profile = ins.profile
+    profile.u.value, profile.v.value, profile.w.value = 1e-5, 1e-5, 2e-6
+    profile.x.value, profile.y.value = 2e-3, 1e-3
+    ins.geometry.axial_sl.value, ins.geometry.axial_hl.value = sl, hl
+    tt = np.arange(*two_theta, 0.001)
+    rng = np.random.default_rng(3)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.scale", "phases.0.cell.a", "phases.0.atoms.0.biso",
+                 "instrument.zero_shift", "instrument.profile.w", *KINK_PATHS):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table
+
+
+#: numpy's aperture columns against jax's away from a zero aperture and the
+#: S/L = H/L kink: the node difference's own truncation reads 1.4e-8 to 2.4e-6
+#: at synchrotron-scale apertures and under 4e-9 under the ξ cap, the
+#: first-order rule WP-1955 replaced read 0.23 and a stencil straddling the
+#: kink 2.2e-3
+APERTURE_JAX_REL_MAX = 1e-4
+
+_KINK_PAST_THE_CAP = (
+    "jax returns NaN in every column once |S/L - H/L| passes tan 2θ at a "
+    "reflection: the second quadrature segment then has zero length at "
+    "ξ = tan 2θ, where cos 2φ = 1, and the derivative of those nodes' 2φ is "
+    "NaN (arccos's infinite slope times a node that does not move).  numpy's "
+    "columns are finite and meet "
+    "the one-sided difference at a step of 1e-6 to 6e-4 (WP-1955 task 11, "
+    "2026-12-14)")
+
+
+@pytest.mark.parametrize(("sl", "hl", "two_theta"), [
+    (0.001, 0.005, (5.0, 30.0)),
+    (0.002, 0.004, (5.0, 30.0)),
+    (0.003, 0.002, (5.0, 30.0)),
+    (0.08, 0.04, (4.0, 12.0)),
+    (0.06, 0.05, (4.0, 12.0)),
+    pytest.param(0.12, 0.001, (4.0, 12.0), marks=pytest.mark.xfail(
+        strict=True, reason=_KINK_PAST_THE_CAP)),
+])
+def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
+        sl, hl, two_theta):
+    """WP-1955 task 6: numpy's aperture columns where the lift is weakest.
+
+    A synchrotron's apertures are 0.001 to 0.005, a tenth of the lift's
+    0.02, so the node step of 3e-6 is a larger fraction of them than at any
+    lab state the matrix holds.  The first three rows are at that scale on
+    11-BM LaB6, measured worst 2.4e-6 rel-L2 on the larger aperture (S/L, H/L
+    0.001/0.002, not a row).  The next two put LaB6 (100) under the ξ cap,
+    S/L + H/L above its |tan 2θ| of 0.0999, the kink the 2026-11-02 handover
+    named as not handled: under 4e-9.  The last sets the trapezoid's own kink
+    past the cap.
+
+    Not a row: one aperture on zero beside a partner of 0.001 to 0.005.  That
+    column is 1e-10 of the largest, jax and numpy disagree on it by 0.2 to
+    300 rel-L2, and a whole-model difference changes by more than its size
+    between steps of 1e-6 and 1e-5, so nothing here resolves which is right.
+    Beside a partner of 0.02 all three agree to 4e-3, and the lift starts a
+    freed aperture there.
+    """
+    pytest.importorskip("jax")
+    model, table = _synchrotron_axial_state(sl, hl, two_theta)
+    theta = table.x0()
+    cols = [list(table.free_paths).index(p) for p in sorted(KINK_PATHS)]
+    exact = _jacobian_for(model, table, "jax")(theta)[:, cols]
+    assert np.all(np.isfinite(exact)), "jax's aperture columns are not finite"
+    col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
+    _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,
+                    cos_min=COSINE_MIN, what=f"numpy at S/L {sl}, H/L {hl}: ")
+
+
 @pytest.mark.parametrize("name", ["numpy", "jax", "torch"])
 def test_a_width_on_its_floor_takes_the_feasible_side(name):
     """WP-1955: at U = V = 0 with W on the Γ_G² floor, every width column is

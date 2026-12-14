@@ -206,7 +206,7 @@ when U and V are both zero beside W on its floor. It is the only other
       those measurements. Revised 2026-11-05 under the review of #1372: the
       start is two constants of its own, `AXIAL_SL_START` 0.02 and
       `AXIAL_HL_START` 0.01, apart from `AXIAL_SIZING_FLOOR`.
-- [ ] The start value's evidence (added 2026-11-03 from the generality
+- [x] The start value's evidence (added 2026-11-03 from the generality
       judge's "weak"): a start-invariance test for the lift, 0.02 against
       0.002 and 0.005 and against TRF from zero, on three unrelated families,
       one of them synchrotron (`tests/test_seed_invariance.py` is the
@@ -217,6 +217,10 @@ when U and V are both zero beside W on its floor. It is the only other
       both starts and for `AXIAL_NODE_STEP` (tier 3) carry Yue's
       `approved="2026-11-17"` since ec7cbd49b; the `AXIAL_SIZING_FLOOR` row is
       left alone.
+      Done 2026-12-14 (PR #2219): four families (SRM 660c LaB6, FAP, cpd-1a,
+      APS 11-BM Si 640c), no row moved by more than 6e-4 plain esd; the
+      columns meet jax to 2.4e-6 at 0.001-0.005 and 4e-9 under the cap. No
+      constant changed. The 2026-12-14 (second) entry has the numbers.
 - [ ] The Gaussian-width floor (Context, from WP-1467): the FD width column
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
@@ -263,6 +267,21 @@ when U and V are both zero beside W on its floor. It is the only other
       returning `None`. Settled by Claude, blind-checked; the 2026-12-14
       entry has the grounds and the brucite numbers (bit-identical: the
       rescue never fires there).
+
+- [ ] The traced columns when the trapezoid's kink lies past the ξ cap
+      (found by task 6, 2026-12-14). Once |S/L − H/L| exceeds |tan 2θ| at a
+      reflection, `fcj_offsets_weights` caps the kink at ξ_max, so the second
+      quadrature segment has zero length and sits at ξ = tan 2θ, where
+      cos 2φ = 1. Measured: jax's derivative of those nodes' 2φ with respect
+      to S/L is NaN, and of their weights finite; arccos's infinite slope
+      times a node that does not move is the likely product. jax then returns
+      NaN in every column (11-BM LaB6, S/L 0.12 or 0.101 beside H/L 0 to 0.001,
+      LaB6 (100) at 5.706°); numpy's columns are finite and meet the
+      one-sided difference at a step of 1e-6 to 6e-4. torch shares the traced
+      twin and was not measured. Reached only on the optional backends, and
+      only where |S/L − H/L| passes tan 2θ: below 1.2° 2θ for the lift's
+      0.02 beside a zero H/L. Test: the strict xfail row of
+      `tests/test_cross_backend.py::test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`.
 
 ## Acceptance
 
