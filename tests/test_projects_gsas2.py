@@ -1536,3 +1536,35 @@ def test_a_stated_title_is_kept_and_a_blank_one_is_the_label(tmp_path, stated,
         h["title"] = stated
     pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [h]))
     assert pat.metadata["title"] == expected
+
+
+@pytest.mark.parametrize("calc", [["n/a"] * 12, [{}] * 12],
+                         ids=["text", "object"])
+def test_an_unreadable_calc_refuses_neither_the_pattern_nor_the_count(tmp_path,
+                                                                      calc):
+    """``calc`` is GSAS-II's last answer, not the measurement, so one that
+    cannot become float costs only itself (review of #1482, follow-up 3)."""
+    from rietx.io.projects.gsas2 import histogram_arrays, powder_items
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=1.0 / y, calc=calc)])
+    arrays = histogram_arrays(powder_items(path)[0][1])
+    assert arrays is not None and arrays.calc is None
+    assert len(rx.read_pattern(path).two_theta) == 12
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+
+
+def test_a_y_of_another_size_refuses_the_pattern_but_not_the_count(tmp_path):
+    """The pattern read needs x, y and w of one size; the project model's
+    point count is the stored abscissa's, as it was before WP-1943 (review of
+    #1482, follow-up 3)."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(11) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=np.ones(12))])
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+    with pytest.raises(ValueError, match="three equal-length arrays"):
+        rx.read_pattern(path)
