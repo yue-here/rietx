@@ -284,6 +284,7 @@ reading defaults.
   failures at either reach. 25 CIF blocks (375 sites) and 8 project files (175 sites) under
   `tests/data`, `~/rietx-local-data` and the bench cases: 0 multiplicity changes between
   1e-4 and 2e-4.
+  Fast selection on the reverted tree (`9f07393b9`, `origin/main` at `7438fbe6f` merged in; `.venv [dev]`, darwin/arm64, one run): 18 249 passed, 552 skipped, 31 xfailed, 0 failed, 550 s. `tests.reader_output` exits 0 against `7438fbe6f`; `tests.audit_delta` finds no row changed.
   *For Mike* (WP-1418 and WP-1918's Inherited): the two notes on the wider reach are marked
   moot. One observation stands, since it predates the widening: `isotropy._silent` is not
   invariant to an overall moment scale for a site 1.05e-4 to 4e-4 off the `P m -3 m` origin.
