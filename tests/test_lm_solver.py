@@ -1131,9 +1131,8 @@ def test_a_run_that_never_crawls_never_measures_a_curvature(monkeypatch):
 
 
 def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
-    """½∂²S/∂θ² of a residual linear in θ is ‖J‖² exactly, the measurement
-    reads it to the difference's rounding, and a point whose second difference
-    would leave the box is not measured."""
+    """½∂²S/∂θ² of a residual linear in θ is ‖J‖² exactly, and the
+    measurement reads it to the difference's rounding."""
     t = np.linspace(0.0, 1.0, 50)
     col = np.exp(-t)
 
@@ -1145,10 +1144,226 @@ def test_the_measured_curvature_is_the_gauss_newton_one_on_a_linear_column():
     inf = np.full(1, np.inf)
     c = lm._measured_curvature(residual, x, s, 0, -inf, inf)
     assert c == pytest.approx(float(col @ col), rel=1e-6)
-    assert lm._measured_curvature(residual, x, s, 0, np.array([2.0]), inf) is None
-    # nor one whose second difference would cross an inequality row (θ ≤ 2)
-    row = lm.LinearInequality(T=np.array([[-1.0]]), c=np.array([2.0 + 1e-6]))
-    assert lm._measured_curvature(residual, x, s, 0, -inf, inf, [row]) is None
+
+
+def test_a_coordinate_on_a_rows_face_is_measured_one_sided_into_the_feasible_side():
+    """WP-1955 task 10: a row of ``inequalities`` is a bound on a combination,
+    so at its face the measurement turns one-sided as at a box bound, on the
+    side whose two points cross no row.  Before, a central difference that
+    crossed a row returned nothing.  Rows pinning both sides leave the
+    coordinate unmeasured, and a point the central difference measures reads
+    as before."""
+    interior = False
+    t = np.linspace(0.0, 1.0, 50)
+    col = np.exp(-t)
+
+    def residual(th):
+        return 3.0 - th[0] * col
+
+    x = np.array([2.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    h = lm._CURVATURE_STEP * 2.0
+
+    def row(sign, at):            # sign·θ ≥ sign·at
+        return lm.LinearInequality(T=np.array([[float(sign)]]),
+                                   c=np.array([-sign * at]), interior=interior)
+
+    for rows in ([row(1, 2.0)],                    # θ ≥ 2, on its face
+                 [row(-1, 2.0)],                   # θ ≤ 2
+                 [row(-1, 2.0 + 1e-6)],            # θ ≤ 2 + 1e-6, within h
+                 [row(1, 2.0 - 0.5 * h)]):         # θ ≥ 2 − h/2, within h
+        c = lm._measured_curvature(residual, x, s, 0, -inf, inf, rows)
+        assert c == pytest.approx(float(col @ col), rel=1e-6), rows
+    # rows on both sides closer than two steps: no stencil fits
+    assert lm._measured_curvature(residual, x, s, 0, -inf, inf,
+                                  [row(1, 2.0), row(-1, 2.0 + 1.5 * h)]) is None
+    # a row and a box bound on opposite sides: the same
+    assert lm._measured_curvature(residual, x, s, 0, x, inf,
+                                  [row(-1, 2.0 + 1.5 * h)]) is None
+    # a row far from the point changes nothing: the central difference, bit
+    # for bit
+    far = lm._measured_curvature(residual, x, s, 0, -inf, inf, [row(1, -5.0)])
+    assert far == lm._measured_curvature(residual, x, s, 0, -inf, inf)
+
+
+def test_an_interior_rows_face_is_not_measured():
+    """WP-1955 task 10: an ``interior`` row's face is a √ kink (the Stephens
+    cone, Λ = √σ²), where the curvature goes as distance^(−3/2).  On
+    (0.3 − √φ)·e^(−t) at φ = 0 the one-sided reading is 1.3e6, against 10.3
+    for ‖e^(−t)‖², and held for the stage it would over-damp φ wherever the
+    fit takes it.  So a central stencil an interior row refuses returns
+    nothing, as before task 10; the same row without the flag is read."""
+    t = np.linspace(0.0, 3.0, 60)
+    e = np.exp(-t)
+
+    def residual(th):
+        return (0.3 - np.sqrt(max(th[0], 0.0))) * e
+
+    x = np.array([0.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    T, c = np.array([[1.0]]), np.zeros(1)
+    cone = lm.LinearInequality(T=T, c=c, interior=True)
+    assert lm._measured_curvature(residual, x, s, 0, -inf, inf, [cone]) is None
+    smooth = lm.LinearInequality(T=T, c=c)
+    read = lm._measured_curvature(residual, x, s, 0, -inf, inf, [smooth])
+    assert read > 1e4 * float(e @ e)
+
+
+def test_a_coordinate_on_its_bound_is_measured_one_sided_into_the_box():
+    """WP-1955, #1991: where the central difference would leave the box, the
+    curvature is read from the two points inside it, forward from a lower
+    bound and backward from an upper one.  S is quadratic in θ here, so the
+    one-sided difference is exact too, and reads ‖J‖² to its rounding.  A
+    box narrower than the two steps, or a row the far point crosses, leaves
+    the coordinate unmeasured."""
+    t = np.linspace(0.0, 1.0, 50)
+    col = np.exp(-t)
+
+    def residual(th):
+        return 3.0 - th[0] * col
+
+    x = np.array([2.0])
+    s = float(residual(x) @ residual(x))
+    inf = np.full(1, np.inf)
+    h = lm._CURVATURE_STEP * 2.0
+    for lo, hi in ((x, inf),                       # on the floor
+                   (x - 0.5 * h, inf),             # within h of it
+                   (-inf, x),                      # on the ceiling
+                   (-inf, x + 0.5 * h)):           # within h of it
+        c = lm._measured_curvature(residual, x, s, 0, lo, hi)
+        assert c == pytest.approx(float(col @ col), rel=1e-6), (lo, hi)
+    # a box too narrow for either side's two steps
+    assert lm._measured_curvature(residual, x, s, 0, x - 0.5 * h, x + 1.5 * h) is None
+    # θ ≤ 2 + 1.5h: the forward difference's near point is feasible, its far
+    # point is not
+    row = lm.LinearInequality(T=np.array([[-1.0]]), c=np.array([2.0 + 1.5 * h]))
+    assert lm._measured_curvature(residual, x, s, 0, x, inf, [row]) is None
+
+
+def test_a_held_curvature_on_its_bound_is_rechecked_one_sided_at_a_stop():
+    """WP-1955: the would-be stop's re-check shares the measurement, so a
+    held curvature whose coordinate now sits on its bound is read one-sided,
+    and dropped where it has turned negative.  S = (2 − θ²)² has ½S'' = −4
+    near θ = 0; before #1991 the re-check returned nothing on the bound and
+    the held curvature stood."""
+    def residual(th):
+        return np.array([2.0 - th[0] ** 2])
+
+    x = np.array([0.0])
+    s = float(residual(x) @ residual(x))
+    lo, hi = np.zeros(1), np.full(1, np.inf)
+    assert lm._measured_curvature(residual, x, s, 0, lo, hi) < 0.0
+    assert lm._turned_curvatures(np.array([5.0]), residual, x, s, lo, hi, []) == [0]
+
+
+def _vanishing_column_on_a_bound(sign, flip=0):
+    """``_vanishing_column`` with φ ≥ 0 (``sign`` +1) or φ ≤ 0 (−1) and φ
+    started on that bound.  The column at φ = 0 is rounding, as FCJ's at a
+    zero aperture is, so its sign is noise: the Jacobian gives it 1e-9·bump
+    pointing into the box after ``flip`` calls, and into the bound before.
+    Pointing out, the Gauss-Newton step along φ is about 0.4/1e-9."""
+    residual, jacobian = _vanishing_column()
+    calls = [0]
+
+    def noisy(th):
+        calls[0] += 1
+        J = jacobian(th)
+        d = -1e-9 if calls[0] > flip else 1e-9
+        J[:, 2] += sign * d * np.exp(-0.5 * ((np.linspace(0.0, 3.0, 60) - 1.5) / 0.2) ** 2)
+        return J
+
+    lo = np.array([-np.inf, -np.inf, 0.0 if sign > 0 else -np.inf])
+    hi = np.array([np.inf, np.inf, np.inf if sign > 0 else 0.0])
+    return residual, noisy, lo, hi
+
+
+def _central_only(real):
+    """The measurement before #1991: unmeasured wherever the central
+    difference would leave the box."""
+    def measured(residual, x, s, i, lo, hi, inequalities=None):
+        h = lm._CURVATURE_STEP * max(abs(float(x[i])), 1.0)
+        if x[i] - h < lo[i] or x[i] + h > hi[i]:
+            return None
+        return real(residual, x, s, i, lo, hi, inequalities)
+    return measured
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("flip", [0, 1])
+def test_a_crawl_on_a_bounded_vanishing_column_is_measured(monkeypatch, sign, flip):
+    """WP-1955, #1991: an FCJ aperture an earlier stage left on 0 has a column
+    of rounding there.  When rounding points it out of the box the trial
+    along it is enormous and rejected, λ climbs, and the gate's measurement
+    is the only rescue, but a central difference leaves the box there.  So
+    the stage stopped ``exhausted_fp64`` with λ at 1e12: at its start cost
+    (χ² 9.571) when the sign points out from the first iteration, as in the
+    issue's first-trial stalls, and after one accepted step (χ² 1.663) when it
+    turns after one, as in the issue's mid-stage ones.  Measured one-sided,
+    each run reaches the minimum, χ² 0.744854, the value the free problem
+    reaches, with φ on its bound to the 1e-9 the noise puts it at."""
+    residual, jacobian, lo, hi = _vanishing_column_on_a_bound(sign, flip)
+    x0 = np.array([1.0, 0.2, 0.0])
+    out = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    assert 2.0 * out.cost == pytest.approx(0.7448542326231441, rel=1e-8)
+    assert out.lambda_final < 1.0 and abs(out.x[2]) < 2e-9
+
+    monkeypatch.setattr(lm, "_measured_curvature", _central_only(lm._measured_curvature))
+    residual, jacobian, lo, hi = _vanishing_column_on_a_bound(sign, flip)
+    blind = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    assert blind.lambda_final > 1e10
+    assert 2.0 * blind.cost > 2.0 * out.cost + 0.5
+    if not flip:
+        np.testing.assert_array_equal(blind.x, x0)
+
+
+def _central_at_rows(real):
+    """The measurement before WP-1955 task 10: unmeasured wherever the central
+    difference fits the box but crosses a row."""
+    def measured(residual, x, s, i, lo, hi, inequalities=None):
+        h = lm._CURVATURE_STEP * max(abs(float(x[i])), 1.0)
+        if x[i] - h >= lo[i] and x[i] + h <= hi[i]:
+            for d in (h, -h):
+                e = np.zeros_like(x)
+                e[i] = d
+                if any(iq.crossed(x, e) for iq in inequalities or ()):
+                    return None
+        return real(residual, x, s, i, lo, hi, inequalities)
+    return measured
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("flip", [0, 1])
+def test_a_crawl_on_a_rows_face_is_measured(monkeypatch, sign, flip):
+    """WP-1955 task 10: the bounded vanishing column of the test above, with
+    φ ≥ 0 (or φ ≤ 0) held by a row, as ``tied_bound_inequalities`` holds a
+    tied parameter's bound, instead of by the box.  The box is open, so the central
+    difference fits it, and then crossed the row and returned nothing: the
+    run stopped ``exhausted_fp64`` with λ at 1e12, at its start cost (χ²
+    9.571) or after one accepted step (χ² 1.663), as at a box bound before
+    #1991.  Measured one-sided, each run reaches the minimum χ² 0.744854.
+
+    With ``flip`` 1 the first step, a Gauss-Newton step of about 4e8 solved
+    over the row, lands φ some 4e-7 past the face, a rounding of its length;
+    the bar on φ is that rounding's, and is not this test's subject."""
+    residual, jacobian, _, _ = _vanishing_column_on_a_bound(sign, flip)
+    inf = np.full(3, np.inf)
+    row = lm.LinearInequality(T=np.array([[0.0, 0.0, float(sign)]]),
+                              c=np.zeros(1), label="φ")
+    x0 = np.array([1.0, 0.2, 0.0])
+    out = lm.minimize(residual, jacobian, x0, lo=-inf, hi=inf, inequalities=[row])
+    assert 2.0 * out.cost == pytest.approx(0.7448542326231441, rel=1e-8)
+    assert out.lambda_final < 1.0 and abs(out.x[2]) < 1e-8
+
+    monkeypatch.setattr(lm, "_measured_curvature",
+                        _central_at_rows(lm._measured_curvature))
+    residual, jacobian, _, _ = _vanishing_column_on_a_bound(sign, flip)
+    blind = lm.minimize(residual, jacobian, x0, lo=-inf, hi=inf, inequalities=[row])
+    assert blind.lambda_final > 1e10
+    assert 2.0 * blind.cost > 2.0 * out.cost + 0.5
+    if not flip:
+        np.testing.assert_array_equal(blind.x, x0)
 
 
 def test_a_budget_under_one_evaluation_is_refused_as_trf_refuses_it():

@@ -1567,7 +1567,7 @@
     background: color-mix(in srgb, var(--hover) 60%, transparent);
   }
 
-  /* the hint: muted and small, by the tick labels. A y axis's sits in its
+  /* the hint: muted, by the tick labels. A y axis's sits in its
      tick-label column over the top labelled tick, in room the chart keeps
      above the plot (`MARK_ROOM`), so it never lands on a label and costs no
      column of its own (the maintainer's look, 2026-11-21, item 1); the x
@@ -1576,7 +1576,6 @@
     display: inline-block;
     padding: 0 2px;
     color: var(--muted);
-    font-size: var(--text-sm);
     line-height: 18px;
     white-space: nowrap;
   }
@@ -1612,7 +1611,6 @@
     border-radius: 6px;
     background: var(--panel);
     box-shadow: 0 4px 14px color-mix(in srgb, var(--fg) 14%, transparent);
-    font-size: var(--text-sm);
     pointer-events: none;
   }
 
@@ -1691,7 +1689,6 @@
     background: none;
     color: var(--fg);
     font: inherit;
-    font-size: var(--text-sm);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -1732,7 +1729,6 @@
     align-items: stretch;
     gap: 4px;
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .key .vg .segmented {
@@ -1767,7 +1763,6 @@
     border-radius: 8px;
     background: var(--panel);
     box-shadow: 0 4px 14px color-mix(in srgb, var(--fg) 14%, transparent);
-    font-size: var(--text-sm);
     white-space: nowrap;
   }
 
@@ -1837,7 +1832,6 @@
     background: var(--bg);
     color: var(--fg);
     font-family: var(--mono-family);
-    font-size: var(--text-sm);
   }
 
   .selbar .num {

@@ -177,6 +177,57 @@ describe("the Report tab", () => {
   });
 });
 
+describe("what reading the project repaired (WP-1522)", () => {
+  // as the server sends them: `full` and `warning_under` from the filter the
+  // result's rows go through (`diagnostic_view`), so they fold as a fit's do
+  const READ = [
+    { level: "error", code: "SOME_READ_ERROR", where: [], message: "could not read",
+      suggestion: null, full: true, warning_under: [] },
+    { level: "warning", code: "DECLARED_RANGE_RESTORED", where: ["phases.0.scale"],
+      message: "phases.0.scale had no declared range in n0000; restored", suggestion: null,
+      full: false, warning_under: ["qpa", "structure"] },
+    { level: "info", code: "PATTERN_SIGMA_CONSTANT", where: [], message: "every esd is one number",
+      full: false, warning_under: [] },
+  ];
+  const rows = () => [...document.querySelectorAll<HTMLDetailsElement>(".readdiag")];
+
+  it("leads the tab, folded as the server says, with its level, code, paths and message", async () => {
+    open({ read: READ });
+    await settle();
+    const heads = [...document.querySelectorAll(".report h3")].map((h) => h.textContent);
+    expect(heads.slice(0, 2)).toEqual(["Diagnostics on open", "Fit diagnostics"]);
+    // the server's `full` opens the error alone, as on the fit's rows
+    expect(rows().map((r) => r.open)).toEqual([true, false, false]);
+    const warn = text(rows()[1]);
+    expect(warn).toContain("warning");
+    expect(warn).toContain("DECLARED_RANGE_RESTORED");
+    expect(warn).toContain("phases.0.scale");
+    expect(warn).toContain("restored");
+    // a folded warning names the purposes it bears on in its summary, the
+    // server's list joined and never re-derived; the info row names none
+    expect(text(rows()[1].querySelector("summary"))).toContain("warning under qpa, structure");
+    expect(text(rows()[2])).not.toContain("warning under");
+  });
+
+  it("shows before any fit, above the empty report's sentence", async () => {
+    const { ApiError } = await import("../api");
+    report.mockImplementationOnce(async () => {
+      throw Object.defineProperty(new (ApiError as any)("none"), "empty", { value: true });
+    });
+    open({ read: READ });
+    await settle();
+    expect(rows()).toHaveLength(3);
+    expect(text(document.querySelector(".report"))).toContain("No fit to report on");
+  });
+
+  it("draws nothing for a project that needed no repair", async () => {
+    open({ read: [] });
+    await settle();
+    expect(rows()).toHaveLength(0);
+    expect(text(document.querySelector(".report"))).not.toContain("Diagnostics on open");
+  });
+});
+
 describe("the applied toast follows the head (followApplied)", () => {
   const A: Applied = { kind: "refine_zero_shift", chi2_before: 120, predicted: 16.19,
                        undo: "n0004", after: null, ran: false };

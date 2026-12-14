@@ -487,7 +487,7 @@
 
 {#snippet noteList(list: any[])}
   {#each list as d, i (i)}
-    <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b>
+    <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span>
       {d.message}{#if d.where?.length}{" "}<span class="muted">({d.where.join("; ")})</span>{/if}</p>
   {/each}
 {/snippet}
@@ -968,9 +968,18 @@
     margin: 6px 0 0 14px;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as the Pick peaks step
+     draws one (WP-2252) */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   table.lines {
@@ -987,7 +996,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1194,6 +1203,12 @@
     min-height: 34px;
   }
 
+  /* the candidate's number heads what follows it, so it takes a heading's
+     weight, never the browser's heavier bold (WP-2253) */
+  .nav b {
+    font-weight: 600;
+  }
+
   .grow {
     flex: 1 1 auto;
   }
@@ -1207,7 +1222,6 @@
     margin: 2px 0 0;
     min-height: 1.4em;
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .caveats {
@@ -1245,7 +1259,6 @@
   .mark {
     margin-left: 8px;
     color: var(--accent-ink);
-    font-size: var(--text-sm);
   }
 
   .sgs {
