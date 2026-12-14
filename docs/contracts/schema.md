@@ -962,6 +962,12 @@ to ``None``, the 0.25 → 0.26 rule, and left ``None`` by a time-of-flight
 bank's fit (its cuts are in microseconds, the record in 2θ degrees); an older
 build refuses a result carrying the key.
 
+Also in 0.63 (WP-2080):
+``SeriesEntry.warm_gof_over_seed``, the first warm
+attempt's GoF over its seed pattern's, a record that triggers nothing.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an older build
+refuses an entry carrying the key.
+
 Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
 default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
 document that omits the key (or the whole geometry) reads at the old
@@ -1083,6 +1089,19 @@ test.  A result written before reads its ``driving`` key as ``primary``
 ``driving`` raises naming ``primary``.  An older build refuses a result carrying
 the new key.  ``DistortionCandidate.driving``, the irrep a candidate was built
 from, keeps its name.
+
+Also in 0.63 (WP-2324, the monochromator box): ``ProfileTCHZ.box_a`` and
+``ProfileTCHZ.box_b``, the constant and tan θ terms of the full width
+|box_a + box_b·tan θ| (deg 2θ) of a centred box every constant-wavelength
+line is convolved with.  Opt-in ``Parameter | None`` fields, absent by
+default, so an instrument written before reads as it always fitted and its
+parameter table, residual and Jacobian are unchanged bit for bit; a declared
+coefficient takes 0.0, the unit ``deg`` and the bounds [−180, 180] where it
+leaves them unset.  A stage that frees ``box_a`` stores the pair with ``box_a`` not negative (``(a, b)`` and
+``(-a, -b)`` draw one width). ``save_instrument_profile``
+writes them and ``load_instrument_profile`` holds them.  A profile that
+declares neither stores ``null`` for both (``Phase.extinction``'s precedent,
+0.61), which an older build refuses, as it refuses 0.63's other new keys.
 
 Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
 condition on the coordinate columns, stored as written and re-evaluated at
