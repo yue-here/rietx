@@ -1073,6 +1073,15 @@ def test_a_parent_k_component_that_is_not_a_number_is_refused_unwritten(tmp_path
                        match=r"propagation_vectors\[1\].*'0 0' is not a number"):
         rx.Structure(phases=[bad]).to_cif(str(out))
     assert not out.exists()
+    # a fraction over zero is no number either, though it looks like one
+    zero = bad.model_copy(update={
+        "magnetic_symmetry": bad.magnetic_symmetry.model_copy(update={
+            "parent": MagneticParent(propagation_vectors=(("1/0", "0", "0"),))})})
+    with pytest.raises(magcif.MagCifError, match="'1/0' is not a number"):
+        rx.Structure(phases=[zero]).to_cif(str(out))
+    assert not out.exists()
+    assert all(magcif._K_NUMERAL.match(c) for c in
+               ("0", "-1", "+1/2", "1/02", "0.0", "-1.00", "0.", ".5", "5e-1"))
 
 
 def test_a_document_with_propagation_vector_parent_opens(tmp_path):
@@ -1192,7 +1201,12 @@ def test_a_magnetic_supercell_phase_reads_back_with_its_parent_and_k(tmp_path):
     phase = _supercell_phase()
     path = tmp_path / "supercell.mcif"
     structure_to_cif(rx.Structure(phases=[phase]), str(path))
-    back = structure_from_cif(str(path)).phases[0]
+    try:
+        back = structure_from_cif(str(path)).phases[0]
+    except magcif.MagCifError as refused:
+        # only the supercell refusal I-c lifts keeps this an expected failure
+        assert "not the parent cell" in str(refused)
+        raise
 
     assert back.space_group == phase.space_group
     assert [(a.label, a.x.value, a.y.value, a.z.value) for a in back.atoms] == [

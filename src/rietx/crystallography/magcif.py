@@ -2173,10 +2173,12 @@ def write_magnetic_block(block, phase, *,
         loop.add_row(row)
 
 
-#: A k component the writer states: an integer, a fraction or a decimal,
-#: signed or not.  ``cif_mag.dic`` types ``kxkykz`` as three reals; a fraction
-#: is how MAGNDATA and the dictionary's own example state an exact k.
-_K_NUMERAL = re.compile(r"^[+-]?(?:\d+/\d+|\d+\.?\d*|\.\d+)$")
+#: A k component the writer states: an integer, a fraction with a non-zero
+#: denominator, or a decimal with an optional exponent, signed or not.
+#: ``cif_mag.dic`` types ``kxkykz`` as three reals; a fraction is how MAGNDATA
+#: and the dictionary's own example state an exact k.
+_K_NUMERAL = re.compile(
+    r"^[+-]?(?:\d+/0*[1-9]\d*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)$")
 
 
 def _parent_items(parent, phase_name: str
@@ -2196,7 +2198,9 @@ def _parent_items(parent, phase_name: str
     component that is not a number (:data:`_K_NUMERAL`) is refused before
     anything is written: the dictionary types the item as three reals, and a
     component holding whitespace or a bracket would change how the row
-    splits.
+    splits.  The record is not checked against itself: a k ≠ 0 with no child
+    transform enlarging the cell is written as stated, and the reader's
+    :func:`refuse_a_magnetic_supercell` names the case when the file is read.
     """
     from ..io.cif.numbers import text
 
@@ -2205,7 +2209,7 @@ def _parent_items(parent, phase_name: str
     pairs = [(tag, text(tag, value)) for tag, value in (
         ("_parent_space_group.name_H-M_alt", parent.space_group),
         ("_parent_space_group.child_transform_Pp_abc",
-         parent.child_transform_Pp_abc)) if value is not None]
+         parent.child_transform_Pp_abc)) if value]
     rows: list[list[str]] = []
     for i, k in enumerate(parent.propagation_vectors or (), start=1):
         bad = [c for c in k if not _K_NUMERAL.match(c)]

@@ -4800,9 +4800,10 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"propagation vector k = ({', '.join(parent_k)}"
             f"), and a TOPAS `str` has no keyword for the parent k, so the file "
             f"would read back as a k = 0 structure in this cell. A magCIF "
-            f"(Structure.to_cif) keeps it, in its _parent_propagation_vector "
-            f"loop beside the child transform, as magCIF states a supercell; "
-            f"so does the Structure's own JSON (Structure.model_dump_json)")
+            f"(Structure.to_cif) states it, in its _parent_propagation_vector "
+            f"loop, for a program that reads magCIF; the Structure's own JSON "
+            f"(Structure.model_dump_json) is the export rietx reads back with "
+            f"it")
     group = mag.group()
     found = identification(group)
     if not found.named:

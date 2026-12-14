@@ -347,6 +347,7 @@ A `magnetic_supercell` phase has none: the parent-to-child transform it knows is
 `MagneticSymmetry.parent` goes out as magCIF states a parent: `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, each as the record holds it, and every k in a `_parent_propagation_vector` loop keyed `k1`, `k2` … in the record's order, a loop even for one k.
 Each k is written `[kx ky kz]`, the list form `cif_mag.dic` defines, with its components as stated, so no k is reduced and `1/2` stays a fraction.
 A field the record leaves `None` is left out, and a component that is not a number is refused before anything is written.
+The record is not checked against itself: a k ≠ 0 with no child transform enlarging the cell is written as stated, and reading the file back names that case.
 So a supercell phase goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.
 
 ## Magnetic phases in a TOPAS input file
@@ -413,7 +414,7 @@ Whatever the `str` cannot state is refused by name:
 - a moment ion that differs from the site's species, since TOPAS takes both from the one `occ`;
 - a propagation vector, either the parent k of a supercell or a phase's own.
 
-A magCIF keeps the parent k, in its `_parent_propagation_vector` loop beside the child transform, and so does the `Structure`'s own JSON.
+A magCIF states the parent k, in its `_parent_propagation_vector` loop, for a program that reads magCIF, and the `Structure`'s own JSON is the export rietx reads back with it.
 The ion refusal applies to the plain form.
 With `instrument=`, `pattern=`, `free=` or `scale=`, a moment-bearing site is written with its ion unless the instrument is X-ray, and on that X-ray route a differing ion is still refused.
 

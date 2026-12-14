@@ -4342,7 +4342,7 @@ def test_the_parent_k_refusal_names_an_export_that_keeps_it(tmp_path):
     with pytest.raises(ValueError) as err:
         from_structure(st)
     msg = str(err.value)
-    assert "A magCIF (Structure.to_cif) keeps it" in msg
+    assert "A magCIF (Structure.to_cif) states it" in msg
     assert "Structure.model_dump_json" in msg
     assert "drops the parent k" not in msg
     # the magCIF route: the file states k
