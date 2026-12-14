@@ -599,11 +599,10 @@ def write_structure_block(block, phase, *, kind: str = "structure",
             tloop.add_row(row)
     write_sites(block, columns, rows, aniso, u_columns)
     # The magnetic half, when the phase carries one: the operator and centring
-    # loops, the BNS/OG metadata and the moments with their esds
-    # (``crystallography.magcif``).  Not the parent record yet: a supercell
-    # phase is written as a k = 0 structure in its own cell, and
-    # ``MagneticSymmetry.parent`` does not survive the file
-    # (``test_a_magnetic_supercell_phase_round_trips_in_its_own_cell``).
+    # loops, the BNS/OG metadata, the parent record (its symbol, the child
+    # transform and every k, WP-1911 C-f) and the moments with their esds
+    # (``crystallography.magcif``).  The nuclear group's own symbol and
+    # operation loop above stay beside the parent's.
     magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds)
 
 

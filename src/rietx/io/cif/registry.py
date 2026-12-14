@@ -299,6 +299,16 @@ _TAGS: tuple[Tag, ...] = (
         ("_space_group_magn.number_OG", "_space_group_magn.number_OG", "Encode", "Word"),
         ("_space_group_magn.transform_BNS_Pp_abc",
          "_space_group_magn.transform_BNS_Pp_abc", "Encode", "Text"),
+        # the parent record (WP-1911 C-f): k a loop keyed by id, each value
+        # the dictionary's three-real list
+        ("_parent_space_group.name_H-M_alt",
+         "_parent_space_group.name_H-M_alt", "Describe", "Text"),
+        ("_parent_space_group.child_transform_Pp_abc",
+         "_parent_space_group.child_transform_Pp_abc", "Encode", "Text"),
+        ("_parent_propagation_vector.id", "_parent_propagation_vector.id",
+         "Key", "Word"),
+        ("_parent_propagation_vector.kxkykz",
+         "_parent_propagation_vector.kxkykz", "Describe", "Real"),
         ("_atom_site_moment.label", "_atom_site_moment.label", "Link", "Word"),
         ("_atom_site_moment.crystalaxis_x", "_atom_site_moment.crystalaxis_x",
          "Measurand", "Real"),

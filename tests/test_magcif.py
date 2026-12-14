@@ -260,26 +260,8 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
-def _without_parent(structure):
-    """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
-
-    The parent record (WP-1918 I-b) is read from a magCIF and not yet written
-    back: WP-1911's C-f writes it.  Until then it is the one field a round
-    trip loses, pinned by
-    ``test_the_parent_record_is_read_as_stated_and_not_yet_written``.
-    """
-    return structure.model_copy(update={"phases": [
-        phase.model_copy(update={"magnetic_symmetry": (
-            None if phase.magnetic_symmetry is None
-            else phase.magnetic_symmetry.model_copy(update={"parent": None}))})
-        for phase in structure.phases]})
-
-
 def _stored(phase) -> str:
     """The magnetic half of a phase, as a canonical JSON blob to hash.
-
-    Less ``MagneticSymmetry.parent``, which a round trip does not carry yet
-    (:func:`_without_parent`).
 
     "Every stored field", spelled out rather than left to a model dump of the
     whole phase: the claim this file makes about a round trip is about the
@@ -287,11 +269,20 @@ def _stored(phase) -> str:
     when a field is added.
     """
     return json.dumps({
-        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(
-            mode="json", exclude={"parent"}),
+        "magnetic_symmetry": phase.magnetic_symmetry.model_dump(mode="json"),
         "moments": {a.label: a.moment.model_dump(mode="json")
                     for a in phase.atoms if a.moment is not None},
     }, sort_keys=True)
+
+
+def _built(phase) -> str:
+    """:func:`_stored` less ``MagneticSymmetry.parent``: what two files build,
+    where they state one structure against different parent statements (a k
+    spelled two ways, a permuted child setting, three k against one) and the
+    claim is that the statement changes nothing built."""
+    blob = json.loads(_stored(phase))
+    del blob["magnetic_symmetry"]["parent"]
+    return json.dumps(blob, sort_keys=True)
 
 
 # ===========================================================================
@@ -471,7 +462,8 @@ def test_the_ion_and_the_g_round_trip_through_the_two_private_items(tmp_path):
     structure_to_cif(structure, str(out))
     text = out.read_text(encoding="utf-8")
     written = {t for t in re.findall(r"(?m)^\s*(_[A-Za-z0-9_.\-]+)", text)
-               if "magn" in t or "moment" in t or "propagation" in t}
+               if "magn" in t or "moment" in t or "propagation" in t
+               or t.startswith("_parent_")}
     assert written <= set(magcif.WRITTEN_TAGS) | set(magcif.PRIVATE_TAGS)
     assert written & set(magcif.PRIVATE_TAGS) == set(magcif.PRIVATE_TAGS)
     back = structure_from_cif(str(out)).phases[0].atoms[1].moment
@@ -962,12 +954,12 @@ def test_a_magnetic_supercell_is_refused_naming_what_would_be_needed(tmp_path):
 
 
 
-def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
+def test_the_parent_record_is_read_as_stated_and_written_back(tmp_path):
     """WP-1918 I-b: ``_parent_space_group`` and ``_parent_propagation_vector``
     are read into one ``MagneticSymmetry.parent`` record, each as stated, and
-    no k is reduced: a decimal Γ keeps its spelling.  The writer does not
-    write the record back yet; WP-1911's C-f does, and inverts the last
-    assertion."""
+    no k is reduced: a decimal Γ keeps its spelling.  WP-1911 C-f: the writer
+    states the record back, so it survives a round trip, the decimal Γ's
+    spelling included."""
     from rietx.schemas.structure import MagneticParent
 
     structure = _read(tmp_path, "LaMnO3")
@@ -979,7 +971,12 @@ def test_the_parent_record_is_read_as_stated_and_not_yet_written(tmp_path):
         ("0.0", "1", "-1.00"),)
     path = tmp_path / "out.mcif"
     structure.to_cif(str(path))
-    assert structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent is None
+    assert (structure_from_cif(str(path)).phases[0].magnetic_symmetry.parent
+            == structure.phases[0].magnetic_symmetry.parent)
+    again = tmp_path / "again.mcif"
+    rx.Structure(phases=[stated]).to_cif(str(again))
+    assert structure_from_cif(str(again)).phases[0].magnetic_symmetry.parent == (
+        stated.magnetic_symmetry.parent)
 
 
 def test_an_integer_k_in_a_centred_parent_is_kept_not_read_as_gamma(tmp_path):
@@ -1006,7 +1003,7 @@ def test_every_parent_k_is_kept_in_file_order(tmp_path):
     assert parent.space_group == "F m -3 m"
     assert parent.propagation_vectors == (
         ("0", "0", "1"), ("0", "1", "0"), ("1", "0", "0"))
-    assert _stored(structure.phases[0]) == _stored(
+    assert _built(structure.phases[0]) == _built(
         _read(tmp_path, "LaMnO3", parent="F m -3 m", k="1 0 0").phases[0])
     twice = _read(tmp_path, "LaMnO3", k="0 0 0",
                   extra="\n_magnetic_propagation_vector_kxkykz '0 0 0'\n")
@@ -1016,6 +1013,66 @@ def test_every_parent_k_is_kept_in_file_order(tmp_path):
     rows = _read(tmp_path, "LaMnO3", k="1 0 0]\nk2 [1 0 0")
     assert rows.phases[0].magnetic_symmetry.parent.propagation_vectors == (
         ("1", "0", "0"), ("1", "0", "0"))
+
+
+def test_every_parent_k_is_written_back_as_one_keyed_loop(tmp_path):
+    """WP-1911 C-f: the record's k go out in one ``_parent_propagation_vector``
+    loop keyed ``k1`` … in its order, so the star of X in an F-centred parent
+    (cif_mag.dic's own example) reads back with all three, and the second
+    write is byte for byte the first."""
+    structure = _read(tmp_path, "LaMnO3", parent="F m -3 m",
+                      k="0 0 1]\nk2 [0 1 0]\nk3 [1 0 0")
+    one, two = tmp_path / "one.mcif", tmp_path / "two.mcif"
+    structure.to_cif(str(one))
+    assert ("loop_\n_parent_propagation_vector.id\n"
+            "_parent_propagation_vector.kxkykz\n"
+            "k1 [0 0 1]\nk2 [0 1 0]\nk3 [1 0 0]\n") in one.read_text(encoding="utf-8")
+    back = structure_from_cif(str(one))
+    assert back.phases[0].magnetic_symmetry.parent == (
+        structure.phases[0].magnetic_symmetry.parent)
+    back.to_cif(str(two))
+    assert one.read_bytes() == two.read_bytes()
+
+
+def test_a_parent_record_writes_only_what_it_states(tmp_path):
+    """A field the record leaves ``None`` is left out of the file, and a phase
+    with no parent record writes no ``_parent_*`` item at all."""
+    from rietx.schemas.structure import MagneticParent
+
+    phase = _read(tmp_path, "LaMnO3").phases[0]
+    for parent, present in (
+            (MagneticParent(space_group="P n m a"),
+             {"_parent_space_group.name_H-M_alt"}),
+            (MagneticParent(propagation_vectors=(("0", "0", "0"),)),
+             {"_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz"}),
+            (None, set())):
+        out = tmp_path / "only.mcif"
+        rx.Structure(phases=[phase.model_copy(update={
+            "magnetic_symmetry": phase.magnetic_symmetry.model_copy(
+                update={"parent": parent})})]).to_cif(str(out))
+        written = {line.split()[0] for line in
+                   out.read_text(encoding="utf-8").splitlines()
+                   if line.startswith("_parent_")}
+        assert written == present, parent
+        assert structure_from_cif(str(out)).phases[0].magnetic_symmetry.parent == parent
+
+
+def test_a_parent_k_component_that_is_not_a_number_is_refused_unwritten(tmp_path):
+    """``kxkykz`` is three reals, and a component with whitespace or a bracket
+    in it would change how the row splits, so the writer refuses it by the
+    record's field and index before any file is written."""
+    from rietx.schemas.structure import MagneticParent
+
+    phase = _read(tmp_path, "LaMnO3").phases[0]
+    bad = phase.model_copy(update={
+        "magnetic_symmetry": phase.magnetic_symmetry.model_copy(update={
+            "parent": MagneticParent(propagation_vectors=(
+                ("0", "0", "0"), ("1/2", "0 0", "0")))})})
+    out = tmp_path / "bad.mcif"
+    with pytest.raises(magcif.MagCifError,
+                       match=r"propagation_vectors\[1\].*'0 0' is not a number"):
+        rx.Structure(phases=[bad]).to_cif(str(out))
+    assert not out.exists()
 
 
 def test_a_document_with_propagation_vector_parent_opens(tmp_path):
@@ -1071,17 +1128,10 @@ def test_the_manual_describes_the_transform_tag_the_writer_writes():
     assert "(P,p) transform" in text or "(P,p) from the current" in text, chapter
     assert "left out" in text, chapter
 
-def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
-    """A phase ``magnetic_supercell`` built (#477) is already stated in the
-    magnetic cell, one nuclear orbit split into its magnetic sites, so the
-    writer states it there with no child transform and no k, and the fence
-    above does not fire: it reads back as a k = 0 structure in that cell.
-
-    Operators, moments, positions and the predicted pattern survive.  What does
-    not is ``MagneticSymmetry.parent``, the record of which parent and k the
-    cell came from: writing it as magCIF does, beside a child transform, is
-    exactly what the fence refuses.
-    """
+def _supercell_phase():
+    """A phase ``magnetic_supercell`` built (#477): P 4/m m m doubled along c,
+    k = (0, 0, 1/2), stated in the magnetic cell, one nuclear orbit split into
+    its magnetic sites."""
     from rietx.crystallography.magnetic.isotropy import candidates
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
     from rietx.schemas.structure import Atom, Cell, Phase
@@ -1098,8 +1148,48 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
                Atom(label="O1", species="O", x=p(0.5), y=p(0.5), z=p(0.5),
                     biso=p(0.6))])
     truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, "1/2"))[0]
-    phase = magnetic_supercell(parent, truth, magnetic_species=["Mn1"],
-                               ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    return magnetic_supercell(parent, truth, magnetic_species=["Mn1"],
+                              ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+
+
+def test_a_magnetic_supercell_phase_states_its_parent_in_its_own_cell(tmp_path):
+    """WP-1911 C-f: a supercell phase is written as magCIF states one, in its
+    own cell with its own operator loops, beside the parent's symbol, the
+    child transform and k, and the nuclear group's own symbol and operation
+    loop.  The parent record the reader keeps from that file is the one the
+    phase holds."""
+    import gemmi
+
+    phase = _supercell_phase()
+    stated = phase.magnetic_symmetry.parent
+    assert stated.space_group == "P 4/m m m"
+    assert stated.child_transform_Pp_abc is not None
+    assert stated.propagation_vectors is not None
+    path = tmp_path / "supercell.mcif"
+    structure_to_cif(rx.Structure(phases=[phase]), str(path))
+    text = path.read_text(encoding="utf-8")
+    block = gemmi.cif.read(str(path)).sole_block()
+
+    assert magcif.read_parent(block, text, str(path)) == stated
+    assert "loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n" \
+        f"k1 [{' '.join(stated.propagation_vectors[0])}]\n" in text
+    assert list(block.find_values("_space_group_symop_magn_operation.xyz")) == (
+        phase.magnetic_symmetry.operations)
+    assert block.find_value("_space_group_name_H-M_alt") is not None
+    assert len(block.find_values("_space_group_symop_operation_xyz")) > 0
+
+
+@pytest.mark.xfail(strict=True, raises=magcif.MagCifError,
+                   reason="WP-1918 I-c reads a k != 0 supercell magCIF in its "
+                          "own cell; until it lands the reader refuses the "
+                          "file C-f writes")
+def test_a_magnetic_supercell_phase_reads_back_with_its_parent_and_k(tmp_path):
+    """WP-1911 C-f's acceptance, with WP-1918 I-c: a written k != 0 phase
+    reads back in its own cell with its parent and k.  Operators, moments,
+    positions and the predicted pattern survive, and so does
+    ``MagneticSymmetry.parent``.  Strict: it fails once I-c lifts the
+    refusal, so the marker is removed with it."""
+    phase = _supercell_phase()
     path = tmp_path / "supercell.mcif"
     structure_to_cif(rx.Structure(phases=[phase]), str(path))
     back = structure_from_cif(str(path)).phases[0]
@@ -1107,15 +1197,13 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
     assert back.space_group == phase.space_group
     assert [(a.label, a.x.value, a.y.value, a.z.value) for a in back.atoms] == [
         (a.label, a.x.value, a.y.value, a.z.value) for a in phase.atoms]
-    for field in ("operations", "centerings", "bns_number", "setting"):
+    for field in ("operations", "centerings", "bns_number", "setting", "parent"):
         assert (getattr(back.magnetic_symmetry, field)
                 == getattr(phase.magnetic_symmetry, field)), field
     assert {a.label: (a.moment.values(), a.moment.ion) for a in back.atoms
             if a.moment is not None} == {
         a.label: (a.moment.values(), a.moment.ion) for a in phase.atoms
         if a.moment is not None}
-    assert phase.magnetic_symmetry.parent.propagation_vectors is not None
-    assert back.magnetic_symmetry.parent is None
 
     # the phase scale is a fit quantity a magCIF does not carry, and the
     # statement's is the parent's over |det P|², so the read-back takes it
@@ -1126,7 +1214,6 @@ def test_a_magnetic_supercell_phase_round_trips_in_its_own_cell(tmp_path):
               for ph in (phase, back.model_copy(update={
                   "name": phase.name, "scale": phase.scale.model_copy()})))
     assert np.max(np.abs(y1 - y0)) <= 1e-9 * np.max(y0)
-
 
 
 def _written_transform(tmp_path, phase) -> list[str]:
@@ -1240,9 +1327,9 @@ def test_a_decimal_k_that_is_exactly_an_integer_is_gamma(tmp_path):
     rational, so this is an incommensurate structure".  A decimal whose
     fraction is all zeros is an integer and reads as Γ; nothing else a decimal
     can say is taken — ``0.5`` and ``0.128`` still refuse."""
-    baseline = _stored(_read(tmp_path, "LaMnO3").phases[0])
+    baseline = _built(_read(tmp_path, "LaMnO3").phases[0])
     for k in ("0.0 0.0 0.0", "1.0 0 -1.00", "0. 0 0"):
-        assert _stored(_read(tmp_path, "LaMnO3", k=k).phases[0]) == baseline
+        assert _built(_read(tmp_path, "LaMnO3", k=k).phases[0]) == baseline
     assert magcif.is_commensurate_zero(("0.0", "1.0", "-2.000"))
     assert not magcif.is_commensurate_zero(("0.0", "0.0", "0.5"))
     with pytest.raises(magcif.MagCifError, match="not judged commensurate or incommensurate"):
@@ -1652,7 +1739,7 @@ def test_a_child_setting_permutation_is_read_not_refused(tmp_path):
     identity-transform baseline."""
     structure = _read(tmp_path, "LaMnO3", child="c,a,b;0,0,0")
     baseline = _read(tmp_path, "LaMnO3")
-    assert _stored(structure.phases[0]) == _stored(baseline.phases[0])
+    assert _built(structure.phases[0]) == _built(baseline.phases[0])
 
 
 @pytest.mark.parametrize("transform,expected", [
@@ -1770,7 +1857,7 @@ def test_a_setting_no_tabulated_symbol_names_is_read_as_its_operation_list(
     out = tmp_path / "shifted_p1bar_out.cif"
     structure.to_cif(str(out))
     again = structure_from_cif(str(out))
-    assert again.model_dump() == _without_parent(structure).model_dump()
+    assert again.model_dump() == structure.model_dump()
 
 
 def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
@@ -1816,8 +1903,7 @@ def test_a_tier_3_phase_predicts_as_its_origin_shifted_standard_setting(
     (back,) = structure_from_cif(str(out)).phases
     assert back.space_group == phase.space_group
     assert back.symmetry_operations == phase.symmetry_operations
-    assert back.magnetic_symmetry == phase.magnetic_symmetry.model_copy(
-        update={"parent": None})
+    assert back.magnetic_symmetry == phase.magnetic_symmetry
     assert back.atoms[0].moment == ref.fitted_structure.phases[0].atoms[0].moment
 
 
@@ -3484,12 +3570,14 @@ def test_every_written_magnetic_tag_is_one_the_reader_takes_back(tmp_path):
     structure_to_cif(structure, str(out))
     written = {t for t in re.findall(r"(?m)^\s*(_[A-Za-z0-9_.\-]+)",
                                      out.read_text(encoding="utf-8"))
-               if "magn" in t or "moment" in t or "propagation" in t}
+               if "magn" in t or "moment" in t or "propagation" in t
+               or t.startswith("_parent_")}
     assert written, "the writer emitted no magnetic tag at all"
     readable = set(magcif.READ_TAGS) | set(magcif.PRIVATE_TAGS) | {
         # the loop `id` columns, which are keys and carry no model state
         "_space_group_symop_magn_operation.id",
         "_space_group_symop_magn_centering.id",
+        "_parent_propagation_vector.id",
     }
     assert written <= readable, sorted(written - readable)
     assert set(magcif.WRITTEN_TAGS) >= written - set(magcif.PRIVATE_TAGS)

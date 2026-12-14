@@ -232,7 +232,7 @@ The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
 The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
 A file stating several k keeps them all, in its order.
-The record is not written back yet.
+A magCIF rietx writes states the record back, so a read and a write keep it.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 
@@ -342,8 +342,12 @@ A refinement CIF fills it with the esd of the moment's modulus, where a moment's
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
 A group built from its number is in the BNS standard setting, so its `setting` is `'a,b,c;0,0,0'`.
-A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
-The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
+A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it goes out as the child transform below.
+
+`MagneticSymmetry.parent` goes out as magCIF states a parent: `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, each as the record holds it, and every k in a `_parent_propagation_vector` loop keyed `k1`, `k2` … in the record's order, a loop even for one k.
+Each k is written `[kx ky kz]`, the list form `cif_mag.dic` defines, with its components as stated, so no k is reduced and `1/2` stays a fraction.
+A field the record leaves `None` is left out, and a component that is not a number is refused before anything is written.
+So a supercell phase goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.
 
 ## Magnetic phases in a TOPAS input file
 
@@ -409,7 +413,7 @@ Whatever the `str` cannot state is refused by name:
 - a moment ion that differs from the site's species, since TOPAS takes both from the one `occ`;
 - a propagation vector, either the parent k of a supercell or a phase's own.
 
-A magCIF drops the parent k as well, since a supercell is written as k = 0 in its own cell, so the `Structure`'s own JSON is the export that keeps it.
+A magCIF keeps the parent k, in its `_parent_propagation_vector` loop beside the child transform, and so does the `Structure`'s own JSON.
 The ion refusal applies to the plain form.
 With `instrument=`, `pattern=`, `free=` or `scale=`, a moment-bearing site is written with its ion unless the instrument is X-ray, and on that X-ray route a differing ion is still refused.
 
