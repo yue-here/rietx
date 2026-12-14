@@ -5053,7 +5053,8 @@ class Refinement:
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
-        as an ``edit_model`` node.  That takes back the phase's whole fix, so
+        as an ``edit_model`` node, the one node of the call where it releases a
+        caller's hold too.  That takes back the phase's whole fix, so
         unholding one of P 1's three held DOFs releases all three, and all three
         are returned.  Only the table's own hold does that.  A caller's hold on
         a DOF the fix would otherwise take is the caller's alone: this lifts it,
@@ -5093,23 +5094,33 @@ class Refinement:
             return []
         if hits:
             # the register first, then the same table: ``set_held`` re-runs the
-            # origin fix, so a DOF it takes over shows as held in the node
+            # origin fix, so a DOF it takes over shows as held in the node.
+            # One call records one node (WP-2029): where it also takes back a
+            # declaration, the edit below records both in its snapshot.
             self._user_holds.difference_update(hits)
             table.set_held(hits, False)
-            self._commit_hold_edit(table, held=[], unheld=hits)
+            self._commit_hold_edit(table, held=[], unheld=hits,
+                                   record=not origin_hits)
         if origin_hits:
             # released fixed, as a user hold is: ``edit`` takes each origin
             # hold it ends out of the free set (``_release_origin_fixed``)
             structure = self.structure.model_copy(deep=True)
             for ip in released:
                 structure.phases[ip].floating_origin = None
-            self.edit(structure=structure, label="unhold: floating origin")
+            label = "unhold: floating origin"
+            if hits:
+                label += f", and the hold on {', '.join(hits)}"
+            self.edit(structure=structure, label=label)
         _warn_each(empty)
         return sorted(set(hits) | set(origin_hits))
 
     def _commit_hold_edit(self, table: ParameterTable, *,
-                          held: list[str], unheld: list[str]) -> None:
+                          held: list[str], unheld: list[str],
+                          record: bool = True) -> None:
         """Land a hold edit: the free set follows, a node is added.
+
+        ``record=False`` leaves the node to a verb that records the same call
+        as one node of its own (:meth:`unhold` taking back a declaration too).
 
         No ``_write_back`` and no ``refresh_ties``, unlike
         :meth:`_commit_tie_edit`: a hold moves no value, so there is nothing
@@ -5121,7 +5132,7 @@ class Refinement:
         self._free_paths = list(table.free_paths)
         self._free_set_declared = True
         self._invalidate_fit()
-        if self.history is None:
+        if self.history is None or not record:
             return
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],

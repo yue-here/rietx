@@ -346,6 +346,35 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
     assert rows[o].vary   # what the caller freed stays free
 
 
+def test_one_unhold_over_a_callers_hold_and_the_origin_hold_is_one_node(
+        zincite_data):
+    """Review of 2026-10-13 (WP-2029 task 3): one ``unhold`` matching both
+    recorded a ``set_hold`` node and an ``edit_model`` node.  It records one,
+    whose snapshot carries both releases, and checking it out restores both."""
+    ins = _zincite_instrument()
+    ins.background = rx.auto_background(zincite_data).background
+    ref = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "hold")]), ins)
+    ref.fit(zincite_data, plan=rx.RefinementPlan(stages=[rx.Stage(
+        "scale", ["phases.*.scale", "instrument.background.c*"])]),
+        telemetry=False)
+    ref.hold("phases.0.cell.a")
+    before = len(ref.history)
+    assert ref.unhold("phases.0.*") == ["phases.0.atoms.0.dof.0", "phases.0.cell.a"]
+    assert len(ref.history) == before + 1
+    node = ref.history[ref.history.head]
+    assert node.action.kind == "edit_model"
+    assert "phases.0.cell.a" in node.action.name
+    again = rx.Refinement.from_node(ref.history, ref.history.head)
+    assert again.structure.phases[0].floating_origin is None
+    assert not any(r.held for r in again.parameters())
+    # either release alone is still one node of its own kind
+    ref.hold("phases.0.cell.a")
+    assert ref.history[ref.history.head].action.kind == "set_hold"
+    before = len(ref.history)
+    ref.unhold("phases.0.cell.a")
+    assert len(ref.history) == before + 1
+
+
 def test_a_literal_set_vary_on_the_origin_hold_is_refused():
     """Review of #929, item 1: refused as a caller's hold is, never a silent []."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
