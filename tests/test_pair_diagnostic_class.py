@@ -7,6 +7,9 @@ pair found for a rival is indistinguishable from the winner's.
 
 from __future__ import annotations
 
+import math
+import re
+
 import pytest
 
 import rietx as rx
@@ -49,9 +52,9 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
     the size of each combination unchanged.  The swapped point is a second
     minimum, χ² higher by only 0.66 (2556.51 against 2555.85, macOS arm64).  The flat start lands on it
     under both drivers since the floor seed went (WP-1938 D4), so the sweep
-    reports two minima, and either assignment may win until the tie row lands
-    (#1424): the test asserts the sum and the difference, which are the same
-    for both.
+    reports two minima, and either assignment may win: the test asserts the
+    sum and the difference, which are the same for both, and the tie row
+    that reports the two as a set (#1424).
     Under LM the released starts reach it only because the moduli climb before
     the angles turn (D12): freed together, they stopped at χ² 454 660.
 
@@ -131,6 +134,22 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
         assert len(entry.start_chi2) == len(entry.starts)
     assert any("class 0:" in c and "stopped at 2 places" in c
                for c in solution.caveats), solution.caveats
+    # ...and the two are a tie (#1424, ruled 2026-11-12): one warning names
+    # both assignments and what the pattern measures, and picks neither
+    (tie,) = [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
+              and d.message.startswith("class 0:")]
+    assert tie.level == "warning"
+    assert tie.where == ["phases.0.atoms.0.moment.dof0",
+                         "phases.0.atoms.1.moment.dof0"]
+    assert 0.0 <= tie.value <= solution.tie_width
+    assert tie.message.count(" μ_B (from ") == 2, tie.message
+    for start in ("flat", "Mn1 only, then released", "Mn2 only, then released"):
+        if any(entry.starts[0] == start for entry in winner.minima):
+            assert repr(start) in tie.message
+    plus, minus = (float(x) for x in re.search(
+        r"\|m\(Mn1\) \+ m\(Mn2\)\| = ([0-9.]+) and "
+        r"\|m\(Mn1\) − m\(Mn2\)\| = ([0-9.]+)", tie.message).groups())
+    assert (plus, minus) == pytest.approx((4.20, 2.80), abs=0.02)
     # esds and rho matched by size, not by site
     assert sorted(r.esd for r in winner.moments) == pytest.approx(
         [0.00111, 0.00150], rel=0.05)
@@ -285,3 +304,122 @@ def test_distinct_minima_are_counted_by_moduli_in_esds_not_by_rwp(
     # a later start joins the minimum whose best start it matches, not the
     # minimum it happens to follow
     assert count(truth, swap, {"Mn1": 3.49, "Mn2": 0.70}) == [("s0", "s2"), ("s1",)]
+
+
+@pytest.mark.slow
+def test_two_sites_apart_in_biso_are_no_tie():
+    """The tie row's must-not-fire set (#1424, ruled 2026-11-12): the two-site
+    set with B(Mn2) = 1.2 against Mn1's 0.4, so swapping the moduli no longer
+    leaves the magnetic intensity unchanged and the truth leads by thousands of
+    χ² (3530-3870 on 8 of 8 draws when the call was prepared)."""
+    from tests import test_magnetic_solve as T
+
+    instrument = T.neutron()
+    truth = T.candidate_named("P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS)
+    ops, cent = truth.group.xyz_strings()
+    data = T.simulate(T.two_site(
+        m1=Moment.from_values((3.5, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((0.7, 0.0, 0.0), "Mn3+"),
+        magnetic=MagneticSymmetry(operations=list(ops), centerings=list(cent)),
+        b_mn2=1.2), instrument)
+    ref = T.nuclear_fit(T.two_site(b_mn2=1.2), data, instrument)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+")
+
+    winner = next(t for t in solution.trials if t.class_index == 0)
+    assert solution.best is not None and solution.best.class_index == 0
+    assert not [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
+                and d.message.startswith("class 0:")], solution.diagnostics
+    # the truth's assignment won, and any other place the starts stopped is
+    # outside the tie width
+    moduli = {row.label: row.magnitude for row in winner.moments}
+    assert moduli == pytest.approx({"Mn1": 3.5, "Mn2": 0.7}, abs=0.05)
+
+
+def _minimum(starts, chi2, moduli, esd=0.01):
+    from rietx.strategy.magnetic import MomentMinimum
+
+    return MomentMinimum(starts=tuple(starts), chi2=chi2,
+                         moduli=tuple(moduli.items()),
+                         esds=tuple((label, esd) for label in moduli),
+                         start_chi2=(chi2,) * len(starts))
+
+
+def _row(label, a):
+    from rietx.strategy.magnetic import MomentRow
+
+    return MomentRow(label=label, ion="Mn3+", magnitude=abs(a), esd=0.01,
+                     crystalaxis=(a, 0.0, 0.0), supported=True)
+
+
+_CELL = (5.74, 7.70, 5.54, 90.0, 90.0, 90.0)
+_PATHS = {"Mn1": "phases.0.atoms.0.moment.dof0",
+          "Mn2": "phases.0.atoms.1.moment.dof0",
+          "Mn3": "phases.0.atoms.2.moment.dof0"}
+
+
+def test_minima_within_the_tie_width_are_reported_as_a_set():
+    """``MOMENT_MINIMA_TIED`` (#1424, ruled 2026-11-12): two places a class's
+    starts stopped, within the tie width of each other in ΔBIC at N/f², are
+    a tie named as a set, with |m_a ± m_b| from the trial's signed
+    components; outside the width, or with one place, nothing.  The width is
+    the caller's, and ΔBIC counts N_eff = 250 here, not the 1000 points."""
+    from rietx.strategy.magnetic import _minima_tie
+
+    def tie(gap, *, rows=(("Mn1", 3.5), ("Mn2", 0.7)), width=6.0, extra=()):
+        chi2 = 1000.0
+        minima = (_minimum(["flat"], chi2, {"Mn1": 3.5, "Mn2": 0.7}),
+                  _minimum(["Mn1 only, then released"],
+                           chi2 * math.exp(gap / 250.0),
+                           {"Mn1": 0.7, "Mn2": 3.5}), *extra)
+        return _minima_tie(minima, tuple(_row(*r) for r in rows), _PATHS,
+                           _CELL, 1000, 250.0, width)
+
+    found = tie(0.5)
+    assert found.code == "MOMENT_MINIMA_TIED" and found.level == "warning"
+    assert found.value == pytest.approx(0.5)
+    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"]]
+    assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat')" in found.message
+    assert ("Mn1 0.70, Mn2 3.50 μ_B (from 'Mn1 only, then released', "
+            "ΔBIC 0.50 above the first)") in found.message
+    assert ("|m(Mn1) + m(Mn2)| = 4.20 and |m(Mn1) − m(Mn2)| = 2.80"
+            in found.message)
+    # the sum and difference are signed: a flipped relative sign swaps them
+    flipped = tie(0.5, rows=(("Mn1", 3.5), ("Mn2", -0.7)))
+    assert ("|m(Mn1) + m(Mn2)| = 2.80 and |m(Mn1) − m(Mn2)| = 4.20"
+            in flipped.message)
+    # the width is inclusive, the caller's, and read in ΔBIC at N_eff: a raw
+    # χ² gap of 6 is ΔBIC 1.5 here
+    assert tie(6.0) is not None and tie(6.01) is None
+    assert tie(6.01, width=10.0) is not None
+    assert tie(0.5, width=0.4) is None
+    # a difference on one site is no tie of assignments: two stops of one
+    # assignment (measured on the B(Mn2) = 1.2 set: Mn2 0.701 against 0.714,
+    # ΔBIC 0.02, with esds of 0.001) or one moment the class leaves open
+    stops = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.70}, esd=0.001),
+             _minimum(["swap"], 1000.1, {"Mn1": 3.5, "Mn2": 0.71}, esd=0.001))
+    assert _minima_tie(stops, (_row("Mn1", 3.5), _row("Mn2", 0.7)), _PATHS,
+                       _CELL, 1000, 250.0, 6.0) is None
+    # one place is no tie
+    assert _minima_tie((_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),),
+                       (), _PATHS, _CELL, 1000, 250.0, 6.0) is None
+
+
+def test_a_tie_names_only_the_sites_that_differ():
+    """A site whose |m| agrees across the tied places is not named; with more
+    than two sites differing no sum or difference is quoted, only that the
+    pattern does not say which site carries which."""
+    from rietx.strategy.magnetic import _minima_tie
+
+    minima = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7, "Mn3": 2.0}),
+              _minimum(["swap"], 1000.1, {"Mn1": 0.7, "Mn2": 3.5, "Mn3": 2.0}))
+    rows = (_row("Mn1", 3.5), _row("Mn2", 0.7), _row("Mn3", 2.0))
+    found = _minima_tie(minima, rows, _PATHS, _CELL, 1000, 250.0, 6.0)
+    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"]]
+    assert "Mn3" not in found.message
+
+    three = (_minimum(["flat"], 1000.0, {"Mn1": 3.5, "Mn2": 0.7, "Mn3": 2.0}),
+             _minimum(["swap"], 1000.1, {"Mn1": 0.7, "Mn2": 2.0, "Mn3": 3.5}))
+    found = _minima_tie(three, rows, _PATHS, _CELL, 1000, 250.0, 6.0)
+    assert found.where == [_PATHS["Mn1"], _PATHS["Mn2"], _PATHS["Mn3"]]
+    assert "|m(" not in found.message
+    assert "does not say which of Mn1, Mn2, Mn3 carries which" in found.message

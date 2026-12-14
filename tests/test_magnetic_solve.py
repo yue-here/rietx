@@ -592,12 +592,15 @@ def test_an_empty_region_reports_none_rather_than_a_zero():
 
 # ============================== the multi-site sweep, and dead free-list entries
 
-def two_site(m1=None, m2=None, magnetic=None) -> Phase:
-    """The same parent with a moment on **two** sites, which is where the sweep bites."""
+def two_site(m1=None, m2=None, magnetic=None, b_mn2=0.4) -> Phase:
+    """The same parent with a moment on **two** sites, which is where the sweep bites.
+
+    Mn1 and Mn2 are related by c/2, so at equal Biso swapping their moduli
+    leaves the magnetic intensity unchanged; ``b_mn2`` sets them apart (#1424)."""
     return Phase(
         name="two-site", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
         atoms=[_atom("Mn1", "Mn", (0.0, 0.0, 0.5), moment=m1),
-               _atom("Mn2", "Mn", (0.0, 0.0, 0.0), moment=m2),
+               _atom("Mn2", "Mn", (0.0, 0.0, 0.0), biso=b_mn2, moment=m2),
                _atom("O1", "O", (0.48, 0.25, 0.07)),
                _atom("O2", "O", (0.31, 0.04, 0.72))],
         magnetic_symmetry=magnetic)
