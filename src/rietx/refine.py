@@ -4933,7 +4933,10 @@ class Refinement:
         a weighted centroid of the sites along the axis, which keeps an esd on
         every atom (Flack & Schwarzenbach, 1988, Acta Cryst. A44, 499):
         ``Phase.floating_origin = "centroid"``, set on the phase rather than
-        through this verb, which leaves a phase already declaring either alone.
+        through this verb, which leaves a phase already declaring either alone
+        and says so: a ``"centroid"`` phase gets an
+        ``ORIGIN_FIXED_ON_POLAR_AXIS`` naming its declaration, so a ``[]``
+        never stands for a phase the verb declined to change (WP-2029).
 
         A phase where the table would hold nothing is left undeclared: its
         origin is fixed already by the caller's own ties or holds, or no DOF
@@ -4944,8 +4947,10 @@ class Refinement:
         Returns what the table holds: one ``ORIGIN_FIXED_ON_POLAR_AXIS``
         (info) per phase that needed a hold, naming the held parameters in
         ``where``, and an ``ORIGIN_NOT_FIXED`` (warning) where a direction has
-        no untied DOF to hold, so the flat direction is still there.  A
-        structure with no polar phase returns ``[]`` and records nothing.
+        no untied DOF to hold, so the flat direction is still there.  A phase
+        already declaring ``"centroid"`` gets the same info code, saying it was
+        left as declared.  A structure with no polar phase returns ``[]`` and
+        records nothing.
         """
         from .crystallography.symmetry import resolve_group
         from .crystallography.wyckoff import floating_origin_basis
@@ -10013,7 +10018,8 @@ def _origin_diagnostics(table: ParameterTable,
     stage's ``turn_on`` also matched it (``StageResult.blocked_by_hold``), an
     unfixed direction wherever such a stage ran.  Without stage results
     (:meth:`Refinement.hold_floating_origin`) every declaring phase that holds
-    or cannot hold is reported, that being the question the verb asks.
+    or cannot hold is reported, that being the question the verb asks, and
+    so is a ``"centroid"`` phase's declaration, which the verb leaves alone.
 
     ``canonical`` is a joint fit's (``joint._joint_origin_findings``): the
     name a held row carries in the joint fit, for ``where`` and the message.
@@ -10050,6 +10056,14 @@ def _origin_diagnostics(table: ParameterTable,
             out.append(_centroid_finding(rec, *restrained[ip], name))
         held = [p for f in rec.directions for p, (jp, g) in holds.items()
                 if jp == ip and g == f]
+        if stage_results is None and rec.mode == "centroid":
+            # the verb's question, asked of a phase it leaves as declared
+            # (WP-2029): the directions no hold and no flat walk took
+            taken = {g for jp, g in holds.values() if jp == ip}
+            left = [f for f in rec.directions
+                    if f not in taken and f not in unfixed.get(ip, [])]
+            if left:
+                out.append(_centroid_declared_finding(ip, rec, left, name))
         rows = set(rec.coords) | set(rec.labels)
         moving = [sr for sr in stage_results or []
                   if any(rows.intersection(reach.get(p, [p])) for p in sr.freed)]
@@ -10083,6 +10097,30 @@ def _origin_diagnostics(table: ParameterTable,
                             "(a variable, say), or tie one of them to a "
                             "constant.")))
     return out
+
+
+def _centroid_declared_finding(ip: int, rec, axes, name) -> Diagnostic:
+    """``ORIGIN_FIXED_ON_POLAR_AXIS`` for a phase declaring ``"centroid"``,
+    asked before any fit (:meth:`Refinement.hold_floating_origin`, WP-2029).
+
+    The verb leaves a declared phase alone, and a ``[]`` would read as "no
+    polar phase here".  So it says what the declaration does instead: each
+    stage whose free set slides the phase along ``axes`` restrains the
+    weighted centroid of its sites (Flack & Schwarzenbach 1988).  No weights
+    are quoted, since they are measured per stage from the data.
+    """
+    where = list(dict.fromkeys(name(p) for f in axes for p in rec.candidates[f]))
+    shown = ", ".join(str(list(f)) for f in axes)
+    return Diagnostic(
+        level="info", code="ORIGIN_FIXED_ON_POLAR_AXIS",
+        message=(f"Phase {ip} ({rec.space_group}) declares "
+                 f"floating_origin='centroid', and hold_floating_origin() "
+                 f"left it so. Each stage that frees its coordinates along "
+                 f"{shown} restrains the weighted centroid of its sites "
+                 f"(Flack & Schwarzenbach 1988)."),
+        where=where,
+        suggestion=("Set Phase.floating_origin to 'hold' to quote the "
+                    "coordinates against one atom."))
 
 
 #: how many sites ``ORIGIN_FIXED_ON_POLAR_AXIS`` names with their weights

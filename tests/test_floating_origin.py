@@ -538,6 +538,36 @@ def test_hold_floating_origin_declines_where_nothing_is_holdable(zincite_data):
     assert held.structure.phases[0].floating_origin is None
 
 
+def test_hold_floating_origin_says_it_left_a_centroid_phase_as_declared():
+    """Review of 2026-10-13 (WP-2029 task 3): the verb leaves a declared phase
+    alone, and on a ``"centroid"`` one it returned ``[]``, the answer for a
+    structure with no polar phase.  It now says what the declaration does,
+    changes nothing and records nothing (Rule 4: a call that changes nothing
+    says so)."""
+    ref = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "centroid")]),
+                        _zincite_instrument(), history=False)
+    edits = []
+    ref.edit = lambda **kw: edits.append(kw)  # noqa: E731 (nothing is recorded)
+    found = ref.hold_floating_origin()
+    assert [(d.code, d.level) for d in found] == [
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "info")]
+    assert found[0].where == ["phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"]
+    for part in ("Phase 0", "P 63 m c", "floating_origin='centroid'",
+                 "[0, 0, 1]", "weighted centroid"):
+        assert part in found[0].message
+    assert "'hold'" in found[0].suggestion
+    assert ref.structure.phases[0].floating_origin == "centroid" and not edits
+    # a polar phase beside it that declares nothing is held, and both said
+    other = _zno()
+    other.name = "zno2"
+    both = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "centroid"), other]),
+                         _zincite_instrument(), history=False)
+    assert [(d.code, d.where[0]) for d in both.hold_floating_origin()] == [
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "phases.0.atoms.0.dof.0"),
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "phases.1.atoms.0.dof.0")]
+    assert [p.floating_origin for p in both.structure.phases] == ["centroid", "hold"]
+
+
 def test_a_joint_fit_says_once_which_atom_holds_the_origin(zincite_data):
     """Review of #929, item 8: two patterns, one structure, one hold, one
     ``ORIGIN_FIXED_ON_POLAR_AXIS`` at top level and none per pattern."""
