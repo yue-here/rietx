@@ -45,7 +45,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.hold`, `unhold`, `tie`, `tie_equal`, `untie`, `add_variable`, `set_values`, `refit` | the steering verbs ([Steering a joint fit](#steering-a-joint-fit)) |
 | `JointRefinement.parametric` | the parametric declarations as resolved at construction ([Reference and scale](parametric.md#reference-and-scale)) |
 | `JointRefinement.fitted_structures`, `JointRefinement.fitted_instruments` | after a fit, each pattern's refined models; the shared parameters are identical across the structures |
-| `JointRefinement.result_` | after a fit, the result |
+| `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
 

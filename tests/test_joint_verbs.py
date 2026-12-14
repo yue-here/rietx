@@ -653,3 +653,41 @@ def test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern(call):
 def test_the_pattern_spelling_of_the_same_verb_runs():
     """Positive arm: the refusal is the old scope's, not the verb's."""
     assert _ref().hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]
+
+
+# --- #1643's follow-ups: a stale esd after an edit --
+
+@pytest.mark.parametrize("edit", [
+    lambda ref: ref.set_values({"phases.0.cell.a": 4.16}),
+    lambda ref: ref.hold("pattern.0.instrument.zero_shift"),
+    lambda ref: ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]),
+    lambda ref: ref.add_variable("z", 0.0),
+])
+def test_an_edit_since_the_fit_clears_its_esds_and_refit_still_restarts(pair, edit):
+    """#1643's review, round 1 point 4: ``set_values`` left the old fit's
+    esd beside the value it wrote (cell.a moved by 0.01 Å next to an esd of
+    2.4e-6).  Every verb that edits the table clears ``result_``, as the
+    single fit's ``_invalidate_fit`` does, and ``refit()`` restarts from the
+    fit all the same."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert _rows(ref)["phases.0.cell.a"].esd == first.parameter("phases.0.cell.a").stderr
+    edit(ref)
+    assert ref.result_ is None
+    assert all(r.esd is None for r in ref.parameters())
+    with pytest.raises(RuntimeError, match="fit\\(\\) first"):
+        ref.report(0)
+    again = ref.refit(pair, telemetry=False)
+    assert ref.result_ is again
+    assert [s.name for s in again.stages] == ["restart"]
+    assert _rows(ref)["phases.0.cell.a"].esd == again.parameter("phases.0.cell.a").stderr
+
+
+def test_a_verb_that_changes_nothing_keeps_the_fit(pair):
+    """The positive arm: a sweep matching no held row edits nothing, so the
+    fit still describes the table."""
+    ref = _ref()
+    first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
+    assert ref.unhold("phases.*") == []
+    assert ref.untie("phases.*") == []
+    assert ref.result_ is first
