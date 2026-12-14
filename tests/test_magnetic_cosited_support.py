@@ -624,7 +624,8 @@ def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
     d0 = np.array([values[f"phases.0.atoms.0.moment.dof{k}"] for k in range(3)])
     d1 = np.array([values[f"phases.0.atoms.1.moment.dof{k}"] for k in range(3)])
     total = 0.5 * _coefficients(d0) + 0.5 * _coefficients(d1)
-    base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total)
+    free = {r.path for r in ref.result_.parameters if r.vary}
+    base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total, free)
     trial = base._trial(record=False)
     trial.set_vary(["vars.rxPosM"], False)
     trial.set_values(starts[0])
@@ -649,3 +650,65 @@ def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr)
         assert iv.lower == 0.0 and iv.lower_stop == "bound"
         assert iv.upper > iv.value and iv.upper_stop == "threshold"
         assert "profile interval on |sum occ*m|" in report[p].note
+
+
+def test_an_occupancy_tied_to_a_variable_leaves_the_position_untested():
+    """Round 5, finding 1 of #1725: occ0 = x, occ1 = 1 - x with ``vars.x``
+    free is the usual mixed-site constraint.  The tied occupancies are rows of
+    the result with ``vary=False``, so a test on the freed rows alone let the
+    group through, and the refit then traded occupancy for moment (Σ occ·c
+    0.88 μ_B at the refit's end, not 0).  The group reads "not tested", with
+    the occupancy named.  Red on a ``vary``-only test of the occupancy."""
+    ref = rx.Refinement(rx.Structure(phases=[mixed(2.0, 1.0)]), neutron())
+    ref.add_variable("x", 0.5, vary=True)
+    ref.tie("phases.0.atoms.0.occ", "vars.x")
+    ref.tie("phases.0.atoms.1.occ", expression="1 - x")
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("moment", ["phases.*.atoms.*.moment.dof0", "vars.x"])])
+    ref.fit(simulate(mixed(1.2, 0.8)), plan=plan)
+    (null,) = ref._position_nulls[1].values()
+    assert null.chi2_zero is None and null.delta is None
+    assert "occ moves in the fit" in null.reason
+    assert not [d for d in ref.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
+
+
+def test_a_modulus_tied_to_the_other_is_said_tied_not_unrefined(weak_fe_cr):
+    """Round 5, finding 1, second half: a second modulus tied to the first is
+    a row with ``vary=False``; the reason says it is tied, not "was not
+    refined", which is untrue."""
+    from rietx.strategy.cosited_support import _groups, _not_pinnable
+
+    (g,) = _groups(weak_fe_cr._model)
+    paths = [f"phases.0.atoms.{k}.moment.dof0" for k in range(2)]
+    values = {"phases.0.atoms.0.occ": 0.5, "phases.0.atoms.1.occ": 0.5, **{p: 1.0 for p in paths}}
+    assert "tied" in _not_pinnable(g, {paths[0]}, set(paths), values)
+    assert "was not refined" in _not_pinnable(g, {paths[0]}, {paths[0]}, values)
+
+
+def test_the_profile_holds_the_directions_the_fit_held(weak_fe_cr, axis_fe_cr):
+    """Round 5, finding 2 of #1725: the |M| profile's model is the fitted one.
+    A fit that freed only the moduli (``PLAN``) leaves the direction angles
+    and the first atom's angle DOFs held in the profile; a fit that freed the
+    angles frees them there.  Red on a profile that frees every DOF."""
+    from rietx.strategy.cosited_support import _P, _T, _U, _groups, _profile_base
+
+    def refinable(ref):
+        (g,) = _groups(ref._model)
+        values = ref._answer["values"]
+        d0 = np.array([values[f"phases.0.atoms.0.moment.dof{k}"] for k in range(g.n)])
+        d1 = np.array([values[f"phases.0.atoms.1.moment.dof{k}"] for k in range(g.n)])
+        total = 0.5 * _coefficients(d0) + 0.5 * _coefficients(d1)
+        free = {r.path for r in ref.result_.parameters if r.vary}
+        base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total, free)
+        vary = {r.path: r.vary for r in base.parameters()}
+        return g, vary, starts
+
+    g, vary, starts = refinable(weak_fe_cr)
+    for name in (_T, _P, f"{_U}1", f"{_U}2"):
+        assert vary[f"vars.{name}"] is False, name
+    assert vary[f"vars.{_U}0"] is True
+    assert all(start[f"vars.{_P}"] == starts[0][f"vars.{_P}"] for start in starts)
+    g, vary, _ = refinable(axis_fe_cr)
+    for name in (_T, _P, f"{_U}0", f"{_U}1", f"{_U}2"):
+        assert vary[f"vars.{name}"] is True, name

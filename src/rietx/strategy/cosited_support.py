@@ -113,17 +113,27 @@ def _cut_quantile() -> float:
     return interval_quantile(PARAMETER_INTERVAL_LEVEL, False)
 
 
-def _not_pinnable(g: _Group, free: set[str], values) -> str | None:
-    """Why the zero-moment refit cannot pin this group, or ``None``."""
+def _not_pinnable(g: _Group, free: set[str], moving: set[str], values) -> str | None:
+    """Why the zero-moment refit cannot pin this group, or ``None``.
+
+    ``free`` is the rows the fit freed, ``moving`` every row of the result: a
+    row appears iff the fit could move it (``RefinedParameter``), so an
+    occupancy that is tied to a free variable is in ``moving`` and not in
+    ``free``, and the refit, which fixes it at the fitted value, would let it
+    trade against the moment.
+    """
     if len(g.atoms) != 2:
         return (f"{len(g.atoms)} atoms share the position; the zero-moment refit "
                 f"pins two")
     for k in range(2):
         site = _site(g, k)
-        if f"{site}.occ" in free:
-            return (f"{site}.occ was refined, and the refit pins the moment at "
-                    f"the fitted occupancies only")
+        if f"{site}.occ" in moving:
+            return (f"{site}.occ moves in the fit (refined or tied), and the "
+                    f"refit pins the moment at the fitted occupancies only")
         if f"{site}.moment.dof0" not in free:
+            if f"{site}.moment.dof0" in moving:
+                return (f"{site}.moment.dof0 is tied, not refined on its own; "
+                        f"the refit pins free moduli only")
             return f"{site}.moment.dof0 was not refined"
         if not float(values[f"{site}.occ"]) > 0.0:
             return f"{site}.occ is not positive"
@@ -222,13 +232,14 @@ def attach_position_support(refinement, data, *, cancel=None) -> None:
         return
     values = refinement._answer["values"]
     free = {p.path for p in result.parameters if p.vary}
+    moving = {p.path for p in result.parameters}
     frozen = tuple(result.stages[-1].held) if result.stages else ()
     chi2_fit, scale, cut = data_chi2(result.statistics), _scale(result), _cut_quantile()
     from ..report.magnetic import PositionNull
 
     nulls: dict = {}
     for g in groups:
-        why = _not_pinnable(g, free, values)
+        why = _not_pinnable(g, free, moving, values)
         if why is not None:
             nulls[g.dof0] = PositionNull(paths=g.dof0, chi2_fit=chi2_fit,
                                          scale=scale, cut=cut, reason=why)
@@ -351,7 +362,8 @@ def _position_profile(refinement, data, c, *, cancel=None):
         return None
     frozen = tuple(result.stages[-1].held) if result.stages else ()
     try:
-        base, starts = _profile_base(refinement, g, o0, o1, d0, total)
+        free = {p.path for p in result.parameters if p.vary} - set(frozen)
+        base, starts = _profile_base(refinement, g, o0, o1, d0, total, free)
     except (ValueError, KeyError):
         return None
     null = c.null
@@ -434,13 +446,16 @@ def _position_profile(refinement, data, c, *, cancel=None):
         points=points, n_refits=sum(p.runs for p in points[1:]))
 
 
-def _profile_base(refinement, g: _Group, o0, o1, d0, total):
+def _profile_base(refinement, g: _Group, o0, o1, d0, total, free):
     """A private copy of the fit with |M| a variable, and the probe starts.
 
     The variables: |M|, its direction (one or two angles), and the first
     atom's moment DOFs, which the first atom's DOFs follow.  The second atom's
     DOFs are formulas of them, so that Σ occ·c = |M|·û exactly.  One DOF
     (a signed modulus on a fixed axis) needs no formula: M is linear in it.
+    A direction the fit held (``free`` lacks that DOF on both atoms) stays a
+    held variable at its fitted value, so the interval belongs to the model
+    that was fitted and not to a larger one.
     """
     from ..crystallography.magnetic.moments import _dofs_from_coefficients
 
@@ -457,10 +472,12 @@ def _profile_base(refinement, g: _Group, o0, o1, d0, total):
     angles = _dofs_from_coefficients(total)
     base.add_variable(_V, v0, vary=True)
     names = [_P] if g.n == 2 else [_T, _P]
-    for name, value in zip(names, angles[1:], strict=True):
-        base.add_variable(name, float(value), vary=True)
+    moves = [True] + [any(f"{_site(g, j)}.moment.dof{k}" in free for j in range(2))
+                      for k in range(1, g.n)]
+    for k, (name, value) in enumerate(zip(names, angles[1:], strict=True), 1):
+        base.add_variable(name, float(value), vary=moves[k])
     for k in range(g.n):
-        base.add_variable(f"{_U}{k}", float(d0[k]), vary=True)
+        base.add_variable(f"{_U}{k}", float(d0[k]), vary=moves[k])
         base.tie(f"{a0}.moment.dof{k}", f"vars.{_U}{k}")
     r0, r1 = repr(float(o0)), repr(float(o1))
     if g.n == 2:
@@ -488,8 +505,9 @@ def _profile_base(refinement, g: _Group, o0, o1, d0, total):
     near = _dofs_from_coefficients(axis)
     starts = []
     for direction in (angles, near):
-        start = {f"vars.{name}": float(value)
-                 for name, value in zip(names, direction[1:], strict=True)}
+        start = {f"vars.{name}": float(value if moves[k] else angles[k])
+                 for k, (name, value) in enumerate(
+                     zip(names, direction[1:], strict=True), 1)}
         start.update({f"vars.{_U}{k}": float(d0[k]) for k in range(g.n)})
         starts.append(start)
     return base, starts
