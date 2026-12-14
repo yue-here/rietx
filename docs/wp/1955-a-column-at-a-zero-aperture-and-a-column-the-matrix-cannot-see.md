@@ -1,9 +1,9 @@
 # WP-1955 — a column at a zero aperture, and a column the agreement matrix cannot see
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — tasks 1-5, 8 and 9 landed (PRs #1321, #1372, #1821, #1924, #2206); tasks 6, 7 and 10 open
+Milestone: unscheduled · Status: 🔄 2026-12-14 — tasks 1-5 and 8-10 landed (PRs #1321, #1372, #1821, #1924, #2206, #2216); tasks 6 and 7 open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-13 — was P2 for #1991, which PR #2206 fixes; left are the start value's evidence, the Gaussian-width floor and the same stall at an inequality row (not reproduced)
+Priority: P3 2026-12-14 — was P2 for #1991, which PR #2206 fixes; left are the start value's evidence and the Gaussian-width floor
 
 ## Goal
 
@@ -250,13 +250,19 @@ when U and V are both zero beside W on its floor. It is the only other
       The checker picked the same on both, the first a clear call and the
       second a lean.
 
-- [ ] The same stall at an inequality row (found by the review of PR #2206):
+- [x] The same stall at an inequality row (found by the review of PR #2206):
       a coordinate pinned on a row's face, such as a Stephens coefficient on
       the strain cone, still returns no curvature, since a central stencil
       that crosses a row returns `None` without trying the side inside. The
       remedy is task 9's, one-sided into the feasible side. It moves fits on
       a cone face where the gate fires, so measure the Stephens protocols
       (brucite) before and after, and find a stall to test first.
+      Landed 2026-12-14 (PR #2216), narrowed: one-sided at a smooth row's
+      face (a tied parameter's bound), never at an `interior` row's, whose
+      face is a √ kink. So the Stephens cone, the example named above, keeps
+      returning `None`. Settled by Claude, blind-checked; the 2026-12-14
+      entry has the grounds and the brucite numbers (bit-identical: the
+      rescue never fires there).
 
 ## Acceptance
 
@@ -277,6 +283,88 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+- **2026-12-14** — Task 10 done (PR #2216), narrowed. The driver's rescue for a crawling
+  parameter, which task 9 taught to measure a parameter on its box bound from the side
+  inside, now does the same at the face of a linear inequality whose model is smooth
+  there, such as the bound of a tied parameter. Before, it skipped such a parameter, and
+  on a synthetic problem built that way the stage stopped at its start cost. The Stephens
+  strain cone, the case the task named, is deliberately left out: its face is a
+  square-root kink, where a second difference reads a number 1e5 times too large and the
+  driver would hold it for the rest of the stage. The CPD brucite and corundum Stephens
+  fits never reach the rescue at all, so their numbers are bit-identical. This entry is a
+  ghostshift runner's.
+
+  *Done.* `lm._measured_curvature` tries its three stencils in a fixed order (central,
+  forward, backward) and takes the first whose two outer points lie in the box and cross
+  no inequality row. A central stencil refused by an `interior` row returns `None`, as
+  before. The order reproduces task 9's choice at a box bound exactly, and a point the
+  central stencil measured reads as before, so the only new behaviour is at a smooth row
+  the central stencil crossed. Both call sites (the gate and the stop's re-check) take it
+  unchanged. Tests in `tests/test_lm_solver.py`: the unit reading at a smooth row's face
+  (four placements, two pinning cases, a far row bit-identical), the √-face refusal, and
+  the driver stall at a row (both signs, both stall points). Manual
+  `theory/estimation.md` gained two sentences; the `_CURVATURE_STEP` audit row's evidence
+  one clause; release note `docs/releases/unreleased/2216.numbers-that-move.md`.
+
+  *Measured* (macOS arm64, Python 3.12, venv `[dev,jax]`).
+  - The stall: `test_lm_solver`'s vanishing column with φ ≥ 0 (or ≤ 0) held by an
+    inequality row instead of the box, box open. Under the old rule the run stops
+    `exhausted_fp64` with λ (the damping) at 1e12, at χ² 9.571 (column pointing out from
+    the first iteration) or 1.663 (after one accepted step). One-sided, each reaches the
+    free minimum 0.744854 in 10-13 evaluations. A row coupling φ with another coordinate
+    did not stall under the old rule; it crawled 160-195 evaluations to the same minimum,
+    against 13.
+  - The √ face: on (0.3 − √φ)·e^(−t) at φ = 0 the one-sided reading is 1.3e6, against
+    10.3 for ‖e^(−t)‖². A synthetic peak whose width is 0.3 + 0.2·√φ (four truths, 0 to
+    0.2) never reached the rescue under either rule, so no stall at a √ face has been
+    seen either.
+  - Brucite, Stephens protocol (`tests/test_acceptance_stephens.py`'s plan), LM with the
+    cone: Rwp 0.18122963305507706 before and after, with identical stages, esds and
+    codes. The isotropic LM fit (0.18640065906005993) and the corundum block fit
+    (0.14559959219871882) are identical too. The rescue was called 0 times in each. The
+    strain-seed sweep the module docstring tabulates (400, 1600, 3000; 800 is the
+    protocol's own) gives Rwp 0.18123 at every seed under both rules, with 0 calls. So no
+    pinned number moved, and none moved away from its reference. Measured on the
+    every-row version; the final version differs from it only at an interior row, which
+    these fits never reach.
+  - Fast suite (`-m "not slow"`, through `serial.py`) on this branch merged with `main` a8193e957: 18 501 passed, 324 skipped, 31 xfailed, none failed; six test items added in `tests/test_lm_solver.py`, 0.03 s in all. `tests.reader_output`: unchanged, exit 0. CI's vale steps: 0 errors. Full suite not run. The fast suite's count of fits reaching the new branch was not measured.
+
+  *Settled by Claude* (blind-checked by the decision-check agent, which picked the same
+  and routed it to settle): at a row's face the measurement reads one-sided at every row
+  but an `interior` one (option B), against every row (A) and against reverting to no
+  measurement at any row (C). Grounds: the `interior` flag is the package's own statement
+  that the residual is not differentiable on that face (WP-2317), the one-sided stencil
+  assumes smoothness on the feasible side as scipy's does, and the √-face reading above.
+  The checker called the interior half a clear call and keeping the smooth rows (against
+  C) a lean, carried by the sibling rule: a tied bound is #1991's box bound held as a row.
+
+  *Generality* (generality-review, unedited verdict lines, judged on the every-row
+  version): `_CURVATURE_STEP` evidence: **holds**, with a weak case against at a √ face
+  and the pre-existing gaps that its only tests use a residual linear in θ and that no
+  field records a measurement. The stencil order: **holds**, kind 1, with the same √-face
+  caveat. Would change either: a √-face residual where the row-face reading fires and the
+  stage ends worse. Author's answer: option B removes the interior row from the change,
+  and `test_an_interior_rows_face_is_not_measured` pins it.
+
+  *Review* (`/code-review high`, run without `--fix` while a suite ran): four findings.
+  The √ kink at the cone's face (important): fixed by option B. Two nits (the row test's
+  50 % floor at an interior row, and the release note's band for it) are moot under B,
+  since a non-interior row's floor is its face. The fourth asked for the brucite numbers
+  in the record: above.
+
+  *Not generalised.* Rows that are not flagged `interior` but have a non-smooth face are
+  read one-sided: the TOF σ²(d) row (a width going as √σ²) and the Lorentzian Γ_L ≥ 0 row
+  may be such. The flag is the one declaration the driver has, and the step rule trusts
+  it the same way. A coordinate on its box bound and on an interior face at once is still
+  read one-sided by task 9's rule. Neither has been seen to reach the rescue.
+
+  *Gotchas.* In the synthetic flip case the first accepted step, a Gauss-Newton step of
+  about 4e8 solved over the row, lands φ some 4e-7 past the row's face: a rounding of the
+  step's length, older than this task, seen under both rules. Box bounds land exactly
+  (`_landed`); rows have no such snap. Recorded in the test's docstring.
+
+  Next: task 6 (the lift's start-value evidence), then task 7 (the Gaussian-width floor).
 
 - **2026-12-13** — Task 9 done (#1991, PR #2206). A stage could stop at its
   start cost, reporting converged, when an earlier stage had left an FCJ
