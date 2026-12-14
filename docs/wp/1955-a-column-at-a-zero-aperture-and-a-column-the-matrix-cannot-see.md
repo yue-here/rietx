@@ -268,7 +268,7 @@ when U and V are both zero beside W on its floor. It is the only other
       entry has the grounds and the brucite numbers (bit-identical: the
       rescue never fires there).
 
-- [ ] The traced columns when the trapezoid's kink lies past the ξ cap
+- [x] The traced columns when the trapezoid's kink lies past the ξ cap
       (found by task 6, 2026-12-14). Once |S/L − H/L| exceeds |tan 2θ| at a
       reflection, `fcj_offsets_weights` caps the kink at ξ_max, so the second
       quadrature segment has zero length and sits at ξ = tan 2θ, where
@@ -282,6 +282,13 @@ when U and V are both zero beside W on its floor. It is the only other
       only where |S/L − H/L| passes tan 2θ: below 1.2° 2θ for the lift's
       0.02 beside a zero H/L. Test: the strict xfail row of
       `tests/test_cross_backend.py::test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap`.
+      Landed 2026-12-14 (PR #2221). The cause was as stated: a node on the
+      cap reads arccos at ±1. Those nodes now take 2φ as a constant (0° below
+      90° 2θ, 180° above) and arccos reads a safe 0, the package's
+      double-`where`; numpy's values are unchanged. The row passes at 2.3e-9
+      rel-L2. torch was finite before and after. One sibling was fixed: a
+      time-of-flight bank at σ² = 0 gave jax NaN in every column
+      (`forward_tof.py`, a clamp before a √).
 
 ## Acceptance
 

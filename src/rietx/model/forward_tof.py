@@ -738,7 +738,12 @@ class CompiledTOFModel:
                 ip, values)
             gamma = gamma + tof_sample_gamma(d, difc, size_l, strain_l)
             var = var + tof_sample_sigma_sq(d, difc, size_var, strain_var)
-        sigma = xp.sqrt(xp.maximum(var, 0.0))
+        # √ has an infinite slope at 0, the schema's default σ², and the
+        # profile floors σ downstream, so a clamp-then-√ gave jax 0·∞ = NaN
+        # in every column.  √ reads a safe 1 off the positive side
+        # (WP-1955 task 11's class); the value is unchanged.
+        positive = var > 0.0
+        sigma = xp.where(positive, xp.sqrt(xp.where(positive, var, 1.0)), 0.0)
         return alpha, beta, sigma, gamma
 
     def lorentz(self, d):

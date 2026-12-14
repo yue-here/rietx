@@ -2260,15 +2260,6 @@ def _synchrotron_axial_state(sl: float, hl: float, two_theta=(5.0, 30.0)):
 #: 2.4e-6 and the straddling stencil's 2.2e-3)*
 APERTURE_JAX_REL_MAX = 1e-4
 
-_KINK_PAST_THE_CAP = (
-    "jax returns NaN in every column once |S/L - H/L| passes tan 2θ at a "
-    "reflection: the second quadrature segment then has zero length at "
-    "ξ = tan 2θ, where cos 2φ = 1, and the derivative of those nodes' 2φ is "
-    "NaN (arccos's infinite slope times a node that does not move).  numpy's "
-    "columns are finite and meet "
-    "the one-sided difference at a step of 1e-6 to 6e-4 (WP-1955 task 11, "
-    "2026-12-14)")
-
 
 @pytest.mark.parametrize(("sl", "hl", "two_theta"), [
     (0.001, 0.005, (5.0, 30.0)),
@@ -2276,8 +2267,7 @@ _KINK_PAST_THE_CAP = (
     (0.003, 0.002, (5.0, 30.0)),
     (0.08, 0.04, (4.0, 12.0)),
     (0.06, 0.05, (4.0, 12.0)),
-    pytest.param(0.12, 0.001, (4.0, 12.0), marks=pytest.mark.xfail(
-        strict=True, reason=_KINK_PAST_THE_CAP)),
+    (0.12, 0.001, (4.0, 12.0)),
 ])
 def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
         sl, hl, two_theta):
@@ -2290,7 +2280,8 @@ def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
     0.001/0.002, not a row).  The next two put LaB6 (100) under the ξ cap,
     S/L + H/L above its |tan 2θ| of 0.0999, the kink the 2026-11-02 handover
     named as not handled: under 4e-9.  The last sets the trapezoid's own kink
-    past the cap.
+    past the cap, where jax returned NaN in every column until WP-1955 task 11
+    (the node routine's test below).
 
     Not a row: one aperture on zero beside a partner of 0.001 to 0.005.  That
     column is 1e-10 of the largest, jax and numpy disagree on it by 0.2 to
@@ -2308,6 +2299,50 @@ def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
     col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
     _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,
                     cos_min=COSINE_MIN, what=f"numpy at S/L {sl}, H/L {hl}: ")
+
+
+@pytest.mark.parametrize("name", ["jax", "torch"])
+@pytest.mark.parametrize("two_theta", [5.706, 178.0])
+def test_the_fcj_nodes_past_the_cap_have_a_finite_derivative(name, two_theta):
+    """WP-1955 task 11: the quadrature's nodes once |S/L − H/L| passes |tan 2θ|.
+
+    The second segment then has zero length at ξ = |tan 2θ|, where
+    cos 2φ = ±1 and arccos's slope is infinite.  Those nodes do not move, so
+    their images' derivative is 0·∞, and jax returned NaN there and in every
+    aperture column after it.  Both sides of 90° are rows, since the image
+    there is 0° on one and 180° on the other.  The traced values must still
+    be numpy's.
+    """
+    from rietx.backend.api import resolve_backend
+    from rietx.backend.traced import active
+    from rietx.model.profiles.fcj import fcj_offsets_weights
+
+    mod = pytest.importorskip(name)
+    xp = resolve_backend(name)
+    sl, hl, n = 0.12, 0.001, 16
+    assert abs(sl - hl) > abs(np.tan(np.radians(two_theta)))
+    phi_np, w_np = fcj_offsets_weights(two_theta, sl, hl, n)
+    m = n // 2
+    assert np.all(phi_np[m:] == (0.0 if two_theta < 90.0 else 180.0))
+
+    def nodes(p):
+        with active(xp):
+            phi, w = fcj_offsets_weights(two_theta, p[0], p[1], n)
+            return xp.concatenate([phi, w])
+
+    if name == "jax":
+        with active(xp):           # fp64 is scoped on jax: lift θ inside it
+            p0 = mod.numpy.asarray([sl, hl], dtype=np.float64)
+            vals = np.asarray(nodes(p0))
+            jac = np.asarray(mod.jacfwd(nodes)(p0))
+    else:
+        p0 = mod.tensor([sl, hl], dtype=mod.float64)
+        vals = nodes(p0).detach().numpy()
+        jac = mod.autograd.functional.jacobian(nodes, p0).numpy()
+    np.testing.assert_allclose(vals, np.concatenate([phi_np, w_np]),
+                               rtol=0.0, atol=1e-12)
+    assert np.all(np.isfinite(jac)), f"{name}: a node's derivative is not finite"
+    assert np.all(jac[m:n] == 0.0), "the nodes on the cap moved"
 
 
 @pytest.mark.parametrize("name", ["numpy", "jax", "torch"])
