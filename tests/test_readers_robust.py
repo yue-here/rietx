@@ -49,6 +49,7 @@ REAL_FIXTURES = [
     ("bruker_absorber.brml", "brml"),           # a zip of XML, 4.5 MB unread
     ("bruker_raw4_scrambled.raw", "bruker_raw"),  # binary TLV, one range, 7134 pts
     ("qarr/corundum.rd", "philips_rd"),    # Philips V3, 250-byte header, packed
+    ("gsas2_pbso4.gpx", "gsas2_gpx"),      # GSAS-II pickle stream, two histograms
     ("fullprof_ins0/MAB_1p6K.dat", "fullprof_ins0"),  # NULs in a header line, no zero count
 ]
 
@@ -89,7 +90,8 @@ REAL_FIXTURES = [
 #: file known, and PSI's terms allow non-commercial use only
 #: (``tests/data/README.md`` § PSI HRPT pattern files).
 SYNTHETIC_FIXTURES = ["uxd", "rasx", "brml", "raw4", "raw3", "raw2", "gsas_esd",
-                      "udf", "philips_v5", "zip", "fullprof_ins8"]
+                      "udf", "philips_v5", "hdf5", "hdf5_bare", "zip",
+                      "fullprof_ins8"]
 
 
 def _synthesize(kind: str, path: Path) -> Path:
@@ -109,6 +111,18 @@ def _synthesize(kind: str, path: Path) -> Path:
         write_raw4,
     )
 
+    if kind in ("hdf5", "hdf5_bare"):
+        # no archive file may ship (WP-1316), so both tiers are synthesized:
+        # a cut lands in the superblock, the object headers and the block
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import reel, write_bare_hdf5, write_nexus
+
+        tt, block = reel(n_scans=6, n_points=400)
+        if kind == "hdf5":
+            return write_nexus(path, tt, block,
+                               series=("temperature",
+                                       [300.0 + 10 * i for i in range(6)], "K"))
+        return write_bare_hdf5(path, tt, block)
     if kind == "zip":
         import zipfile
 
@@ -182,7 +196,7 @@ CUTS = (0.0, 0.0005, 0.001, 0.002, 0.004, 0.008, 0.015, 0.03, 0.05, 0.08,
 
 #: The fixtures holding several scans, which a read must name one of (WP-2006,
 #: § Rulings 23).  Scan 0 is the one these tests have always exercised.
-_MULTISCAN = {"panalytical_mesh.xrdml"}
+_MULTISCAN = {"panalytical_mesh.xrdml", "gsas2_pbso4.gpx"}
 
 
 def _read_fixture(fixture, **kw):
@@ -797,8 +811,8 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys", "zip_collection": "xys",
-               "fullprof_ins0": "y", "fullprof_ins8": "ys"}
+               "brml": "xy", "pdcif": "xys", "hdf5": "xys", "gsas2_gpx": "xy",
+               "zip_collection": "xys", "fullprof_ins0": "y", "fullprof_ins8": "ys"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -821,13 +835,18 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         write_xrdml,
         write_xy,
     )
-    from tests.writers_xrd import write_raw3, write_raw4
+    from tests.writers_xrd import write_gpx, write_raw3, write_raw4
 
     def put(seq, col):
         return [bad if (i == _NF_AT and col == column) else v
                 for i, v in enumerate(seq)]
 
     tt, y, s = put(_NF_TT, "x"), put(_NF_Y, "y"), put(_NF_S, "s")
+    if kind == "hdf5":
+        pytest.importorskip("h5py")
+        from tests.writers_hdf5 import write_nexus
+
+        return write_nexus(d / "a.nxs", tt, y, errors=s)
     if kind == "xy":
         return write_xy(d / "a.xye", tt, y, s)
     if kind == "chi":
@@ -857,6 +876,10 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         return _write_pdcif(d / "a.cif", {"_pd_meas_2theta_scan": tt,
                                           "_pd_meas_counts_total": y,
                                           "_pd_meas_counts_total_su": s})
+    if kind == "gsas2_gpx":
+        # the weight column is w = 1/σ²; a non-finite *weight* is its own test
+        # (test_projects_gsas2.py), since σ is derived from it, not stored
+        return write_gpx(d / "a.gpx", [dict(x=tt, y=y, w=[1.0 / v ** 2 for v in _NF_S])])
     if kind == "zip_collection":
         # one member, so the archive adds nothing to the reader's one report
         from tests.test_reader_zip import write_zip_collection
