@@ -360,8 +360,11 @@ def test_an_internal_and_its_own_geometry_carry_one_esd():
                     abs(value - want_v) < 1e-12, (k, name, value, want_v)
                 assert sigma == pytest.approx(want_s, rel=1e-9), (k, name)
                 seen[name].add(k)
-    # every line's bond and angle is a bonded row; dihedrals where the chain is
-    assert (len(seen["r"]), len(seen["angle"])) == (7, 6) and len(seen["dihedral"]) >= 2, seen
+    # every line's bond and angle is a bonded row; dihedrals where the chain is:
+    # lines 3 and 5 take as d an atom placed from their b, not their c, so no
+    # bonded chain runs A–b–c–d
+    assert seen == {"r": set(range(1, 8)), "angle": set(range(2, 8)),
+                    "dihedral": {4, 6, 7}}, seen
 
 
 def test_the_composed_block_matches_central_differences_and_its_reach():
