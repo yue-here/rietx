@@ -271,6 +271,7 @@
   "tests/test_solve_chemistry.py": 2.5,
   "tests/test_solve_cost.py": 15.4,
   "tests/test_solve_engine.py": 43.9,
+  "tests/test_solve_entry.py": 405.1,
   "tests/test_solve_kernels.py": 0.0,
   "tests/test_solve_tie_to_parent.py": 8.4,
   "tests/test_solver_seam.py": 7.2,
@@ -590,6 +591,7 @@
   "tests/test_solve_chemistry.py": 2.5,
   "tests/test_solve_cost.py": 15.4,
   "tests/test_solve_engine.py": 43.9,
+  "tests/test_solve_entry.py": 405.1,
   "tests/test_solve_kernels.py": 0.0,
   "tests/test_solve_tie_to_parent.py": 8.4,
   "tests/test_solver_seam.py": 7.2,
@@ -637,5 +639,5 @@
   "tests/test_writers_refuse_magnetic.py": 0.2,
   "tests/test_wyckoff.py": 4.6
  },
- "source": "main run 41407136163 (f8559dee6), the first record measured on three shards"
+ "source": "main run 41407136163 (f8559dee6), the first record measured on three shards; tests/test_solve_entry.py from main run 49216457661 (bb88db734), after rietx-kernels 1.4.0"
 }
