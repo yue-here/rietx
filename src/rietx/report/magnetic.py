@@ -1377,11 +1377,13 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         shape = _cot_through(low)
         if shape is not None:
             cot = 1.0 / math.tan(math.radians(anchor[1]))
+            # an esd is a magnitude: cot 2theta turns negative above 90 deg,
+            # which flips the predicted value (rightly) but not its esd
             message += (
                 f" A cot 2theta shape through the magnetic-only line"
                 f"{'' if one else 's'} (shift = A cot 2theta, A = "
                 f"{1e3 * shape[0]:+.1f}({1e3 * shape[1]:.1f}) mdeg) predicts "
-                f"{1e3 * shape[0] * cot:+.1f}({1e3 * shape[1] * cot:.1f}) mdeg "
+                f"{1e3 * shape[0] * cot:+.1f}({1e3 * abs(shape[1] * cot):.1f}) mdeg "
                 f"there.")
     paths = ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl")
     refined = [p in set(moving) for p in paths]

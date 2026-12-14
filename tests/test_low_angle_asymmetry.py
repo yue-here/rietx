@@ -380,3 +380,40 @@ def test_an_anti_centring_absence_is_tested_on_every_member_of_the_orbit():
     members, seg, _ = orbit_layout(reflection_orbits("P m -3 m", hkl))
     assert anti_centring_absences(group, hkl).tolist() == [False, False]
     assert anti_centring_absences(group, hkl, members, seg).tolist() == [True, False]
+
+
+def _stub_findings(monkeypatch, rows):
+    """The finding on a stand-in model whose seen lines are ``rows``, given as
+    ``(position, magnetic fraction, shift, esd)`` in degrees, all of phase 0.
+    Only the wording is under test, so the line reading is replaced."""
+    from types import SimpleNamespace
+
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    phase = SimpleNamespace(magnetic=SimpleNamespace(n_dofs=lambda j: 3),
+                            sites=SimpleNamespace(n_asym=1))
+    tt = np.linspace(5.0, 150.0, 11)
+    model = SimpleNamespace(phases=[phase], tt=tt, sigma=np.ones_like(tt),
+                            y_obs=np.zeros_like(tt))
+    lines = [(0, pos, 0.2, frac, shift, esd, [(0, 0, k + 1)])
+             for k, (pos, frac, shift, esd) in enumerate(rows)]
+    monkeypatch.setattr(M, "_line_shifts", lambda *a, **k: lines)
+    values = {"instrument.geometry.axial_sl": 0.0,
+              "instrument.geometry.axial_hl": 0.0}
+    return low_angle_asymmetry_findings(model, values, y_calc=np.zeros_like(tt))
+
+
+def test_the_predicted_esd_is_positive_when_the_first_nuclear_line_is_above_90_deg(
+        monkeypatch):
+    """Yue's review of #1493, follow-up 4: cot 2theta is negative above 90 deg,
+    so the prediction's value flips sign (rightly) and its esd must not.
+    Fails on the unwrapped ``shape[1] * cot``, which printed "(-...)"."""
+    import re
+
+    (d,) = _stub_findings(monkeypatch, [(60.0, 1.0, -0.004, 0.001),
+                                        (100.0, 0.0, 0.001, 0.001)])
+    value, esd = re.search(r"predicts ([+-]\d+\.\d)\((-?\d+\.\d)\) mdeg",
+                           d.message).groups()
+    assert float(esd) > 0.0, d.message
+    # A = -0.004 cot 60 / cot^2 60 = -6.93 mdeg; times cot 100 deg = +1.22 mdeg
+    assert float(value) == pytest.approx(1.2, abs=0.05), d.message
