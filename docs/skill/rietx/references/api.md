@@ -157,7 +157,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 
 ## Series, history, projects
 
-`refine_sequential` chains N patterns by warm start (§9b); `refine_joint` stacks them into one joint residual, and `fit_trajectory` fits an equation to one trajectory afterwards. The history verbs work the DAG every fit commits to (§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels cooperatively, between residual evaluations.
+`refine_sequential` chains N patterns by warm start (§9b); `refine_joint` stacks them into one joint residual, and `fit_trajectory` fits an equation to a trajectory. The history verbs work the DAG every fit commits to (§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels cooperatively, between residual evaluations.
 
 - `rx.refine_sequential(patterns: Sequence[PatternData], structure: Structure, instrument: Instrument, *, carry: Sequence[str] = ('*'), carry_hkl_intensities: bool = True, backend: str = 'numpy', solver: str = 'lm', history: bool | str | Path = False, **kw) -> SeriesResult` — One-shot functional API for a warm-started series.
 - `rx.SequentialRefinement(structure: Structure, instrument: Instrument, *, backend: str = 'numpy', solver: str = 'lm', carry: Sequence[str] = ('*'), carry_hkl_intensities: bool = True, history: bool | str | Path = False)` — Refine an ordered series of patterns, each warm-started from the last.

@@ -168,7 +168,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Series, history, projects",
         "`refine_sequential` chains N patterns by warm start (§9b); "
         "`refine_joint` stacks them into one joint residual, and `fit_trajectory` "
-        "fits an equation to one trajectory afterwards. The history verbs "
+        "fits an equation to a trajectory. The history verbs "
         "work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
         "cooperatively, between residual evaluations.",
