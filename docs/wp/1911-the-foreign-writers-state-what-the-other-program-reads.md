@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — C-f (the magCIF parent record) built, a draft until WP-1918's I-c; PR #1930 tied the TOPAS and `.pcr` writers' stored flags (#1853); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-14 — C-f (the magCIF parent record) is PR #2224, a draft until WP-1918's I-c; PR #1930 tied the TOPAS and `.pcr` writers' stored flags (#1853); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -295,7 +295,7 @@ a `tests/data/README.md` row.
   field names. The structure block it extends drops the deprecated
   `_symmetry_space_group_name_H-M` (1319's decision 3), which the GSAS-II phase
   CIF's profile keeps until 1933's C-g declares it.
-  *Built 2026-12-14 (handover log), a draft until WP-1918's I-c lands.*
+  *Built 2026-12-14, PR #2224, a draft until WP-1918's I-c lands.*
 
 - **2026-10-08, from the issue triage (issue #732): a whole TOPAS input, the
   Chebyshev domain, and the GSAS-I `ZERO` unit.** The issue lists the eleven
@@ -588,7 +588,7 @@ land alone before the transform exists.
 
 ## Handover log
 
-- **2026-12-14** (C-f, WP-1918's track; draft until I-c) — A magCIF rietx
+- **2026-12-14** (C-f, PR #2224; a draft until WP-1918's I-c) — A magCIF rietx
   writes now states the parent a magnetic phase holds: its space group, the
   child transform and every k. Before, `MagneticSymmetry.parent` was read
   (WP-1918 I-b) and dropped on the way out, so a supercell phase went out as
