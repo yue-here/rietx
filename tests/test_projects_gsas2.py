@@ -1509,3 +1509,30 @@ def test_a_tof_histogram_lists_no_two_theta_span():
     scans = list_scans(SETTING)
     assert all(s.two_theta_range == (0.0, 0.0) for s in scans)
     assert all("time-of-flight" in s.label for s in scans)
+
+
+@pytest.mark.parametrize("index,label", [
+    (0, "PWDR PBSO4.CWN Bank 1"), (1, "PWDR PBSO4.XRA Bank 1")])
+def test_an_empty_histogram_title_falls_back_to_the_tree_label(index, label):
+    """GSAS-II writes ``histTitle: ''`` by default, as both PbSO₄ histograms
+    do, so the fallback has to fire on ``''`` and not only on an absent title
+    (review of #1482, follow-up 2)."""
+    data0, _arrays, _hist = _stored(PBSO4, index)
+    assert data0["histTitle"] == ""
+    assert rx.read_pattern(PBSO4, scan=index).metadata["title"] == label
+
+
+@pytest.mark.parametrize("stated,expected", [
+    (None, "PWDR synth0.xye Bank 1"), ("", "PWDR synth0.xye Bank 1"),
+    ("   ", "PWDR synth0.xye Bank 1"), (" run 7 ", "run 7")])
+def test_a_stated_title_is_kept_and_a_blank_one_is_the_label(tmp_path, stated,
+                                                             expected):
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    h = dict(x=x, y=y, w=1.0 / y)
+    if stated is not None:
+        h["title"] = stated
+    pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [h]))
+    assert pat.metadata["title"] == expected
