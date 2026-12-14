@@ -239,6 +239,12 @@ def position_supported(magnitude: float, null: PositionNull | None) -> bool | No
     fit stopped in a flat valley (a synthetic study and its review, 2026-12-09).  Both
     numbers travel on the row (``MomentEvidence.cosited_magnitude_esd`` and
     ``cosited_delta_chi2_zero``).
+
+    The likelihood-ratio statistic is Hamilton (1965, Acta Cryst. 18, 502);
+    at |M| = 0 its null is a boundary case, a chi-bar-squared mixture (Self &
+    Liang, 1987, J. Am. Statist. Assoc. 82, 605), which is why the cut is
+    :data:`~rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2`'s own row and
+    not a quantile.
     """
     if magnitude <= MOMENT_FLOOR_MU_B:
         return False

@@ -343,7 +343,13 @@ def attach_position_intervals(refinement, data, *, cancel=None) -> dict:
 
 
 def _position_profile(refinement, data, c, *, cancel=None):
-    """The 95 % profile interval of one position's |M|, or ``None``."""
+    """The 95 % profile interval of one position's |M|, or ``None``.
+
+    The profile-likelihood interval of Venzon & Moolgavkar (1988, Appl.
+    Statist. 37, 87), whose lower end is the bound |M| = 0 where the zero-moment
+    refit sits under the cut (Hamilton, 1965, Acta Cryst. 18, 502; Self &
+    Liang, 1987, J. Am. Statist. Assoc. 82, 605).
+    """
     result = refinement.result_
     model = refinement._model
     g = next(x for x in _groups(model) if x.dof0 == c.paths)

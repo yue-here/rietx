@@ -2083,7 +2083,7 @@ ROWS: tuple[Row, ...] = (
                  "and are untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
-    Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
+    Row("MOMENT_UNSUPPORTED", "code", tier=2, ambiguity=2, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
                   "unsupported, and quote Refinement.profile_interval's upper end as a limit"),
         evidence=("physics: the magnetic intensity goes as m^2, so the modulus column vanishes "
@@ -2101,7 +2101,7 @@ ROWS: tuple[Row, ...] = (
                   "past COSITED_SUPPORT_DELTA_CHI2 (its own row). That reading is kind 2, "
                   "not 1: the covariance school (ITC C 8.4, p. 703) would keep the esd "
                   "ratio, and Self & Liang's section 4 a chi-squared cut on the position's "
-                  "DOFs (the review of #1725, ruled 2026-12-10)")),
+                  "DOFs. Ruled by Mike on PR #1725, 2026-12-10")),
     Row("NEUTRON_RESONANT_ABSORBER", "code"),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
@@ -7819,8 +7819,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("Ours: the cut issue #1692's co-sited support verdict is read at "
                  "(report.magnetic.position_supported). Dissent named: Self & Liang's "
                  "section 4 reads a mixed null by its largest component, chi-squared with "
-                 "the position's DOFs. Ruled 2026-12-10 (card 3 of the review of #1725), "
-                 "on the measurements above."),
+                 "the position's DOFs. Ruled by Mike on PR #1725, 2026-12-10 (card 3 of "
+                 "the review), on the measurements above."),
         approved="2026-12-10", approved_by="maintainer"),
     Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
