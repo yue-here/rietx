@@ -5149,8 +5149,9 @@ def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
 
-    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
-    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per solve
+    (``JointRefinement._attach_joint_origin``), a stage that re-solved after
+    a release listing both.  A centroid phase's rows ride on
     one pattern, the one that carried them, so that pattern's table words
     the finding, with the weights read off every pattern's data.
     """

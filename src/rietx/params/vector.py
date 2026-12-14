@@ -4041,8 +4041,9 @@ class ParameterTable:
         another phase it is tied to (``phase=`` in :meth:`_origin_floats`,
         WP-2029).  That joint shift is flat too, so a ``"hold"`` phase is held
         for it, and the partner, whose tie now reaches a held DOF, gets no
-        second hold.  A ``"centroid"`` phase is not asked: its restraint is one
-        phase's centroid, which cannot fix a shift of two, and what should fix
+        second hold.  A ``"centroid"`` phase is not asked along a direction
+        two or more of its sites move along (one site's is held as above): its
+        restraint is one phase's centroid, which cannot fix a shift of two, and what should fix
         that shift instead is open on WP-2029.
         """
         for path in self._origin_held:

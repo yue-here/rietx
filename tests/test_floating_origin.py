@@ -322,7 +322,9 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
     ``vary=False``, after ``edit(floating_origin=None)`` ``vary=True``, where
     a glob had freed it before the declaration.  Where the model's own flag
     said ``vary=True``, both verbs freed it.  Taking the declaration back by
-    either verb, or switching it to ``"centroid"``, now leaves it fixed."""
+    either verb now leaves it fixed.  Switching it to ``"centroid"`` moves
+    the fix to the stage's restraint, so Zn gets back what was asked for it,
+    which the restraint needs to slide the phase."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
     structure = rx.Structure(phases=[_zno()])
     if freed_by == "model":
@@ -342,7 +344,7 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
         edited.phases[0].floating_origin = None if verb == "edit_none" else "centroid"
         ref.edit(structure=edited)
     rows = {r.path: r for r in ref.parameters()}
-    assert not rows[zn].held and not rows[zn].vary
+    assert not rows[zn].held and rows[zn].vary == (verb == "edit_centroid")
     assert rows[o].vary   # what the caller freed stays free
 
 

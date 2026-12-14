@@ -3840,13 +3840,15 @@ class Refinement:
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the
-        phases whose declaration ``candidate`` withdraws or changes, in the
-        numbering ``moves`` leads to: what an :meth:`edit` takes back.
+        phases whose declaration ``candidate`` withdraws (sets to ``None``),
+        in the numbering ``moves`` leads to: what an :meth:`edit` takes back.
 
-        A phase keeping its declaration is left out: an edit there can only
-        move the hold to another atom, and the table's own rule for a moved
-        hold gives the old atom back the ``vary`` its caller asked for
-        (``ParameterTable._fix_origin``).  A phase is matched by index and
+        A phase keeping a declaration is left out.  An edit there can only
+        move the fix, to another atom or, switching ``"hold"`` to
+        ``"centroid"``, to the stage's restraint, and the table's own rule for
+        a moved fix gives the old atom back the ``vary`` its caller asked for
+        (``ParameterTable._fix_origin``).  Released fixed, the old atom would
+        keep the phase from sliding, so no centroid row would be built.  A phase is matched by index and
         name, so one an edit renumbered releases nothing.  Empty without such
         a phase, so no other edit pays a table build, and where the current
         state has no table, which an edit may be repairing (the check is on
@@ -3855,12 +3857,16 @@ class Refinement:
         old, new = self.structure.phases, candidate.phases
         changed = {ip for ip, ph in enumerate(old)
                    if ph.floating_origin is not None and ip < len(new)
-                   and new[ip].name == ph.name
-                   and new[ip].floating_origin != ph.floating_origin}
+                   and new[ip].name == ph.name and new[ip].floating_origin is None}
         if not changed:
             return []
         try:
-            table = self._working_table()
+            # the current state's table, asked a question only: what its
+            # build warns about (a vanished hold, a dropped tie) the edit's
+            # own build of the new table says once
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                table = self._working_table()
         except ValueError:
             return []
         held = [p for p, (ip, _f) in table.origin_holds.items()
@@ -3875,7 +3881,7 @@ class Refinement:
 
         :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
         taking back a declaration is not a decision to move the parameter.
-        ``before`` holds only the phases whose declaration the edit changed
+        ``before`` holds only the phases whose declaration the edit withdrew
         (:meth:`_origin_held_now`).
         Without this, a DOF a glob had freed before the declaration came back
         free after ``edit(floating_origin=None)`` and fixed after ``unhold``,
@@ -6051,7 +6057,10 @@ class Refinement:
                      if d not in moving_now],
                     hold.cell_runaway_unresolved),
                 lebail_run=first_hold.lebail_run + hold.lebail_run,
-                lebail_settled=all(settled) if settled else None)
+                lebail_settled=all(settled) if settled else None,
+                # every solve's origin rows, the refit's after the first's
+                # (``_StageHold.origins``, WP-2029)
+                origins=[*first_hold.origins, *hold.origins])
         if events is not None:
             # additive on the existing kind (history/events.py's rule)
             events.emit("stage_end", stage=stage.name, status=outcome.status,
@@ -10127,9 +10136,13 @@ def _origin_diagnostics(table: ParameterTable,
         if stage_results is None and rec.mode == "centroid":
             # the verb's question, asked of a phase it leaves as declared
             # (WP-2029): the directions no hold and no flat walk took
+            # and only where the columns a stage could free slide the phase
+            # alone: a caller's tie or hold that fixes it builds no restraint
             taken = {g for jp, g in holds.values() if jp == ip}
+            origin_rows = table._origin_rows()
             left = [f for f in rec.directions
-                    if f not in taken and f not in unfixed.get(ip, [])]
+                    if f not in taken and f not in unfixed.get(ip, [])
+                    and table._origin_floats(rec, f, origin_rows)]
             if left:
                 out.append(_centroid_declared_finding(ip, rec, left, name))
         rows = set(rec.coords) | set(rec.labels)
