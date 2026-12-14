@@ -2912,7 +2912,9 @@ ROWS: tuple[Row, ...] = (
     Row("SEQUENTIAL_MOMENT_ONSET_UNRESOLVED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no onset temperature and no ordered moment at the bracket for the "
-                  "site `where` names; the message says which of the three reasons holds"),
+                  "site `where` names; the message says which of the three reasons holds, "
+                  "and the switches' envelope it gives for interleaved verdicts is the range "
+                  "one onset would lie in, not an onset"),
         evidence=("arithmetic on the verdicts the bracket is read from, with no threshold of "
                   "its own: (1) a supported side of the bracket whose fit did not converge "
                   "(MagneticOnset.bracket_verdicts_final, a solver status), (2) verdicts that "
