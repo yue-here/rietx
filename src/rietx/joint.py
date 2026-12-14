@@ -1652,6 +1652,30 @@ def _restraint_rows_held(model, values: dict, shared: list[bool], *, once: bool)
                                 keep=[flag == once for flag in shared])
 
 
+def _held_restraint_values(model, values: dict, values0: dict,
+                           shared: list[bool]) -> dict:
+    """``values`` with each path a restraint held once reads set to pattern 0's.
+
+    The joint residual holds a shared restraint's row once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    row, at pattern 0's values, is the one every pattern's report lists.  The
+    two differ only where a shared column decodes differently per pattern: a
+    shared size coefficient is pattern 0's column times (λ_h/λ_0)^p in
+    pattern h (WP-1131, ``params.multi.size_value_scales``), so a
+    ``ValueRestraint`` on it read at pattern h's value would report a
+    deviation from a target in pattern 0's units that nothing held (#1492
+    review).  A restraint each pattern holds of its own keeps its pattern's
+    values.
+    """
+    if not shared or values is values0:
+        return values
+    held = {path: values0[path]
+            for (_, paths), once in zip(model.restraints.item_rows(), shared,
+                                        strict=True)
+            if once for path in paths}
+    return {**values, **held} if held else values
+
+
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -3436,11 +3460,15 @@ class JointRefinement:
                                                 ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
-            # this pattern's copy of the structure against every restraint,
-            # as its values give it (WP-1995); a restraint each pattern holds
-            # of its own is told here, a shared one once for the fit below
-            restraints = summarise_restraints(model.restraints, values,
-                                              model.restraint_weight_scale)
+            # this pattern's copy of the structure against every restraint
+            # (WP-1995): one it holds of its own at its values, a shared one
+            # at pattern 0's, where the solve held it (``_held_restraint_values``);
+            # a per-pattern restraint's tension is told here, a shared one's
+            # once for the fit below
+            restraints = summarise_restraints(
+                model.restraints,
+                _held_restraint_values(model, values, per_values[0], shared),
+                model.restraint_weight_scale)
             restraint_reports.append(restraints)
             if restraints is not None:
                 diags.extend(_restraint_tension_diagnostics(

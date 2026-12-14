@@ -15,7 +15,7 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from rietx import Instrument, PatternData, Refinement, Stage
+from rietx import Instrument, PatternData, Refinement, RefinementPlan, Stage
 from rietx.crystallography.structure_factor import compile_phase_sites
 from rietx.joint import JointRefinement
 from rietx.model.forward import compile_model
@@ -898,6 +898,68 @@ def test_a_joint_residual_holds_a_shared_restraint_once():
         single = _make_residual(models[0], mtable.tables[0])(mtable.split(x)[0])
         assert r[-1] == single[-1], "the restraint row carries a pattern weight"
         assert jacobian(x).shape == (n_data + 1, len(mtable.free_paths))
+
+
+def _rutile_at(lam: float, lor_size: float, zero_shift: float, seed: int):
+    """Rutile synthesised at wavelength ``lam`` with a Lorentzian size width
+    and a zero shift, for a joint fit across two wavelengths."""
+    s = make_rutile()
+    s.phases[0].scale.value = 8.0e-3
+    s.phases[0].lor_size.value = lor_size
+    ins = Instrument.debye_scherrer(wavelength=lam)
+    ins.profile.w.value = 8e-3
+    ins.zero_shift.value = zero_shift
+    model = compile_model(s, ins, _blank(10.0, 70.0, 0.03), mode="rietveld")
+    table = ParameterTable(s, ins)
+    y = model.evaluate(table.decode(table.x0())) + 30.0
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+
+
+def test_every_pattern_lists_a_shared_size_restraint_as_the_solve_held_it():
+    """A shared size coefficient is pattern 0's column times λ_h/λ_0 in
+    pattern h (WP-1131), and the joint residual holds a shared restraint once,
+    at pattern 0's value.  So each pattern's ``restraints`` lists the shared
+    ``ValueRestraint`` on ``lor_size`` at that held value, not at its own
+    λ-scaled copy, whose deviation from a target in pattern 0's units no row
+    held (#1492 review).  A restraint each pattern holds of its own (the
+    zero shift) keeps that pattern's value."""
+    lams, zeros = (1.5406, 0.7107), (0.01, -0.02)
+    ratio = lams[1] / lams[0]
+    patterns = [_rutile_at(lam, 0.05 * (lam / lams[0]), z, seed)
+                for lam, z, seed in zip(lams, zeros, (1, 2), strict=True)]
+    s = make_rutile()
+    s.phases[0].scale.value = 7e-3
+    s.phases[0].lor_size.value = 0.045
+    s.phases[0].restraints = [
+        ValueRestraint(path="phases.0.lor_size", target=0.04, sigma=0.005),
+        ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.05)]
+    instruments = []
+    for lam, z in zip(lams, zeros, strict=True):
+        ins = Instrument.debye_scherrer(wavelength=lam)
+        ins.profile.w.value = 8e-3
+        ins.zero_shift.value = z
+        instruments.append(ins)
+    result = JointRefinement(s, instruments).fit(
+        patterns, plan=RefinementPlan(stages=[
+            Stage("size", ["phases.*.scale", "phases.0.lor_size"])]),
+        telemetry=False)
+    assert result.status == "converged"
+    held = next(p.value for p in result.parameters
+                if p.path == "phases.0.lor_size")
+    assert ratio < 0.5, "the two wavelengths must scale the size apart"
+    for h, pattern in enumerate(result.patterns):
+        size, zero = pattern.restraints.rows
+        assert size.path == "phases.0.lor_size"
+        assert size.computed == held, f"pattern {h} lists a row nothing held"
+        assert size.deviation_over_sigma == pytest.approx((held - 0.04) / 0.005,
+                                                          rel=1e-12)
+        assert zero.path == "instrument.zero_shift"
+        assert zero.computed == pytest.approx(zeros[h], abs=1e-15)
+    assert (result.patterns[1].restraints.restraint_chi2
+            != result.patterns[0].restraints.restraint_chi2), (
+        "the zero-shift rows differ, so the two reports must too")
+    assert result.restraints == result.patterns[0].restraints
 
 
 def _joint_rutile(restraints, n: int = 2):
