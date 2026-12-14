@@ -1274,9 +1274,10 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
 
 
 class MagneticParent(Base):
-    """The parent a magnetic phase is stated against: magCIF's
-    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
-    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+    """The parent a magnetic phase is stated against, as magCIF records it.
+
+    magCIF's ``_parent_space_group`` and ``_parent_propagation_vector``
+    categories (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
 
     Every field is **as stated** and a record of provenance: nothing here
     builds a group, a cell or a reflection.  ``space_group`` is
