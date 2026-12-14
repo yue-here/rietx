@@ -1310,9 +1310,13 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     ``y_calc`` is the drawn
     pattern where the caller already holds it.
 
-    ``moving`` is every path the fit could move (``ParameterTable.moving_paths``:
-    the free ones *and* their ties, so both halves of a tied S/L = H/L read
-    as refined): the closing sentence and the
+    ``moving`` is every path the answer stage could move (that stage's
+    ``ParameterTable.moving_paths``: the free ones *and* their ties, so both
+    halves of a tied S/L = H/L read as refined).  It is the answer stage's
+    alone, so a plan that freed the apertures in an earlier stage and held
+    them in the last would print "held at"; under cumulative staging no
+    shipped preset does this (#1493 review, round 2).  The closing sentence
+    and the
     suggestion branch three ways on the axial apertures — held at 0 (nothing
     was set), **refined in this fit** (then on these lines, since nothing
     below them is nuclear-only; "refined to 0" where one ended on its bound),
