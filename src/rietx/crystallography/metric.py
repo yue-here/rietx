@@ -269,6 +269,10 @@ def strain_amplitudes(parent_cell, p_matrix, g_child, basis, fixed_angles=None
     only in that frame.  The residual is the largest entry of the part of E
     the basis does not span, dimensionless; a child metric its group allows
     leaves rounding only, so the caller judges it against its own tolerance.
+    The amplitudes are the Γ-point strain order parameters, polar symmetrised
+    second-rank tensors (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl.
+    Cryst.* 39, 607, § 4.5, p. 611); the split of the metric they rest on is
+    the module docstring's.
 
     The likeliest misuse is to read the amplitudes and not the residual: a
     child metric the basis cannot reach (a strain the child's group forbids, a
