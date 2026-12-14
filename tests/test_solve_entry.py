@@ -632,6 +632,30 @@ def test_rietx_watch_renders_a_recorded_runs_ladder(acr_run):
     assert {"solve_start", "stage_start", "solve_step", "stage_end", "solve_end"} <= kinds
 
 
+def test_rietx_events_names_a_solves_units(acr_run):
+    """#1262 round 2, follow-up: ``rietx events`` on a solve log counts the solve,
+    its units and its heartbeats from the log, and its line no longer reads
+    ``fits 0 (0 ended)``; the table names each unit."""
+    from rietx.history.aggregate import summarize_events
+
+    res, events, root = acr_run
+    (run,) = runs.discover(root)
+    summary = summarize_events(run.path)
+    (one,) = summary.runs
+    units = [r.unit for r in res.records] + [f"consensus:{GROUP}"]
+    assert (one.n_solves, one.n_solves_ended, one.solve_statuses) == (1, 1, {"done": 1})
+    assert one.n_solve_steps == sum(e["kind"] == "solve_step" for e in events)
+    assert one.n_fits == 0 and one.n_stage_ends == one.n_stage_starts == len(units)
+    assert [s.stage for s in one.stages] == units
+    text = str(summary)
+    assert "fits 0" not in text
+    assert (f"solves 1 (1 ended: done 1)   units {len(units)} ended ({len(units)} started)"
+            f"   heartbeats {one.n_solve_steps}") in text
+    assert "  unit " in text and "  stage " not in text
+    # no column or line that a solve's units cannot fill
+    assert "evals" not in text and "termination" not in text
+
+
 def test_a_stop_from_watch_returns_what_the_run_has(acr, tmp_path):
     """The run directory's stop request reaches the solve through the token
     ``runs.attach_cancel`` hands it: the run returns its best-so-far."""
