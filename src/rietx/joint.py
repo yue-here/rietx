@@ -372,6 +372,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "coordinate told once"),
     "_centroid_finding": (
         (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_centroid_declared_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above; it fires only "
+                     "without stage results, which a joint fit always passes, "
+                     "so it answers hold_floating_origin alone (WP-2029)"),
     "_joint_origin_findings": (
         (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
                      "pattern's table"),
@@ -1828,8 +1832,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
-        #: (stage name, each pattern's ``model.origin``) per stage of the last
-        #: run, the centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words
+        #: (stage name, each pattern's ``model.origin``) per solve of the last
+        #: run, a stage that re-solved after a release listing both, the
+        #: centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words (WP-2029)
         self._origin_stages: list[tuple[str, list]] = []
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
@@ -2792,7 +2797,7 @@ class JointRefinement:
                 # a "centroid" phase's origin rows, once per structure (WP-2029):
                 # built here, where the holds above have decided the free set,
                 # as the single runner builds them (``_run_stage``)
-                stage_origin = self._attach_joint_origin(models, weights)
+                stage_origins = [self._attach_joint_origin(models, weights)]
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2908,7 +2913,9 @@ class JointRefinement:
                                            unreached=unreached)
                     # the origin rows follow the free set the release or the
                     # collapse has just changed (the single runner's rule)
-                    stage_origin = self._attach_joint_origin(models, weights)
+                    # and the first solve's rows stay on the record: the new
+                    # free set may no longer slide a phase it restrained
+                    stage_origins.append(self._attach_joint_origin(models, weights))
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -3019,7 +3026,7 @@ class JointRefinement:
                 # record's and the ``stage_end`` event's one number (WP-1334)
                 rwp, rows, answer_curves = self._stage_end_rows(
                     models, outcome.theta, braggs=braggs)
-                self._origin_stages.append((stage.name, stage_origin))
+                self._origin_stages.extend((stage.name, o) for o in stage_origins)
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
@@ -5167,8 +5174,9 @@ def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
 
-    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
-    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per solve
+    (``JointRefinement._attach_joint_origin``), a stage that re-solved after
+    a release listing both.  A centroid phase's rows ride on
     one pattern, the one that carried them, so that pattern's table words
     the finding, with the weights read off every pattern's data.
     """
