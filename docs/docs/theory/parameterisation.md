@@ -127,9 +127,7 @@ has none. Where a caller's tie or hold already leaves
 {eq}`par-origin-floats` without a solution, the table holds nothing more,
 because a second hold would remove a real degree of freedom.
 
-With `Phase.floating_origin = "centroid"` nothing is held, unless the phase
-slides only together with a phase it is tied to. One phase's centroid cannot
-fix that joint shift, so the table holds it as `"hold"` would. Otherwise each stage whose
+With `Phase.floating_origin = "centroid"` nothing is held. Each stage whose
 *free* columns solve {eq}`par-origin-floats` instead gains one
 pseudo-observation per floating direction, restraining a weighted centroid
 of the phase's sites to where the stage found it {cite}`flack1988` (equation 9):

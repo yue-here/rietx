@@ -346,6 +346,24 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
     assert rows[o].vary   # what the caller freed stays free
 
 
+def test_an_edit_that_moves_the_origin_hold_gives_the_old_atom_back():
+    """The generality review of the release above: an edit that keeps the
+    declaration but puts a new atom ahead of Zn moves the hold onto it.  Zn
+    is not released fixed then; it gets back the vary the caller's glob asked
+    for, the table's own rule for a moved hold."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(rx.Structure(phases=[_zno()]), ins, history=False)
+    ref.set_vary("phases.*.atoms.*.dof.*")
+    ref.hold_floating_origin()
+    edited = ref.structure.model_copy(deep=True)
+    edited.phases[0].atoms.insert(0, _atom("O2", "O", 1 / 3, 2 / 3, 0.6))
+    ref.edit(structure=edited)
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.atoms.0.dof.0"].held          # the new first atom
+    zn = rows["phases.0.atoms.1.dof.0"]                 # Zn, renumbered
+    assert not zn.held and zn.vary
+
+
 def test_one_unhold_over_a_callers_hold_and_the_origin_hold_is_one_node(
         zincite_data):
     """Review of 2026-10-13 (WP-2029 task 3): one ``unhold`` matching both
@@ -435,16 +453,32 @@ def _tied_pair(origin_a, origin_b="same"):
     return rx.Structure(phases=[a, b])
 
 
+#: (declarations, tie) → the one DOF that holds the joint shift: the first
+#: untied candidate of the first ``"hold"`` phase
+_JOINT_HOLD = {
+    (("hold", "same"), "b_follows_a"): "phases.0.atoms.0.dof.0",
+    (("hold", "same"), "a_follows_b"): "phases.0.atoms.1.dof.0",
+    (("hold", "same"), "one_variable"): "phases.0.atoms.1.dof.0",
+    (("hold", None), "b_follows_a"): "phases.0.atoms.0.dof.0",
+    (("hold", None), "a_follows_b"): "phases.0.atoms.1.dof.0",
+    (("hold", None), "one_variable"): "phases.0.atoms.1.dof.0",
+    # a "centroid" phase is not held for a joint shift (open on WP-2029), so
+    # its "hold" partner takes it whichever phase comes first
+    (("centroid", "hold"), "b_follows_a"): "phases.1.atoms.1.dof.0",
+    (("centroid", "hold"), "a_follows_b"): "phases.1.atoms.0.dof.0",
+    (("centroid", "hold"), "one_variable"): "phases.1.atoms.1.dof.0",
+}
+
+
 @pytest.mark.parametrize("origin_a, origin_b", [
-    ("hold", "same"), ("centroid", "same"), ("hold", None), ("centroid", None)])
+    ("hold", "same"), ("hold", None), ("centroid", "hold")])
 @pytest.mark.parametrize("tie", ["b_follows_a", "a_follows_b", "one_variable"])
 def test_a_cross_phase_tie_fixes_the_joint_shift_once(origin_a, origin_b, tie):
     """Review of #929 (WP-2029 task 3): Zn of one phase tied to Zn of another
     left each phase unable to slide alone, so ``_origin_floats`` read both as
     fixed while the two slide together, every intensity unchanged.  The joint
     shift is now found, and one DOF holds it, whichever way the tie runs and
-    whether or not the partner declares.  A centroid phase is held too: one
-    phase's centroid cannot fix a shift of two."""
+    whether or not the partner declares."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
     ref = rx.Refinement(_tied_pair(origin_a, origin_b), ins, history=False)
     zn_a, zn_b = "phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0"
@@ -457,19 +491,34 @@ def test_a_cross_phase_tie_fixes_the_joint_shift_once(origin_a, origin_b, tie):
         ref.tie(zn_a, "vars.u")
         ref.tie(zn_b, "vars.u")
     table = ref._working_table()
-    assert len(table.origin_holds) == 1 and table.origin_unfixed == {}
-    held = next(iter(table.origin_holds))
-    expected = ("phases.0.atoms.1.dof.0" if tie != "b_follows_a"
-                else zn_a)   # Zn of phase 0 is tied in the other two
-    assert held == expected
+    assert list(table.origin_holds) == [_JOINT_HOLD[(origin_a, origin_b), tie]]
+    assert table.origin_unfixed == {}
     table.set_vary(["phases.*.atoms.*.dof.*", "vars.*"], True)
     assert table.origin_slides() == {}
 
 
+def test_a_chain_of_ties_through_three_phases_is_one_joint_shift():
+    """The generality review's gap: Zn of phase 0 tied to Zn of phase 1, and
+    O of phase 1 to O of phase 2.  Phase 1's shift reaches phase 2 only
+    through a second tie, so the partners grow until no new phase is reached,
+    and one DOF holds the three together."""
+    a, b = _tied_pair("hold").phases
+    c = _zno()
+    c.name, c.floating_origin = "zno_c", "hold"
+    ref = rx.Refinement(rx.Structure(phases=[a, b, c]),
+                        rx.Instrument.bragg_brentano(radiation="CuKa"),
+                        history=False)
+    ref.tie("phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0")
+    ref.tie("phases.2.atoms.1.dof.0", "phases.1.atoms.1.dof.0")
+    table = ref._working_table()
+    assert list(table.origin_holds) == ["phases.0.atoms.1.dof.0"]
+    assert table.origin_unfixed == {}
+
+
 def test_a_fit_of_two_tied_phases_has_no_flat_direction_when_declared():
     """The fit the table test stands for: undeclared, the pair walks along c
-    together (``FLAT_DIRECTION``); declared, one Zn holds it, every z stays in
-    the cell, the other z keep an esd, and the fix is said once."""
+    together (``FLAT_DIRECTION``); declared ``"hold"``, one Zn holds it, every
+    z stays in the cell, the other z keep an esd, and the fix is said once."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
     grid = np.arange(20.0, 120.0, 0.02)
     truth = rx.Refinement(_tied_pair(None), ins, history=False)
@@ -481,7 +530,7 @@ def test_a_fit_of_two_tied_phases_has_no_flat_direction_when_declared():
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("xyz", ["phases.*.scale", "instrument.background.c*",
                          "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
-    for origin in (None, "hold", "centroid"):
+    for origin in (None, "hold"):
         start = _tied_pair(origin)
         start.phases[0].atoms[1].z.value += 0.01
         fit_ins = ins.model_copy(deep=True)

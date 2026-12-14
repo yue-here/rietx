@@ -4040,11 +4040,10 @@ class ParameterTable:
         A cross-phase tie can make the phase slide only **together with**
         another phase it is tied to (``phase=`` in :meth:`_origin_floats`,
         WP-2029).  That joint shift is flat too, so a ``"hold"`` phase is held
-        for it.  A ``"centroid"`` phase is held for it as well: its restraint
-        is one phase's centroid, which cannot fix a shift of two, and one row
-        per phase would restrain their relative position, a structural
-        degree of freedom.  The partner then cannot slide either, as its tie
-        now reaches a held DOF, so it gets no second hold.
+        for it, and the partner, whose tie now reaches a held DOF, gets no
+        second hold.  A ``"centroid"`` phase is not asked: its restraint is one
+        phase's centroid, which cannot fix a shift of two, and what should fix
+        that shift instead is open on WP-2029.
         """
         for path in self._origin_held:
             i = self._paths.get(path)
@@ -4061,11 +4060,10 @@ class ParameterTable:
         rows = self._origin_rows()
         for ip, rec in self._origin.items():
             for f in rec.directions:
+                if rec.mode == "centroid" and len(_candidate_sites(rec, f)) > 1:
+                    continue  # the stage's restraint, never a hold
                 if not self._origin_floats(rec, f, rows, phase=ip):
                     continue
-                if (rec.mode == "centroid" and len(_candidate_sites(rec, f)) > 1
-                        and self._origin_floats(rec, f, rows)):
-                    continue  # the stage's restraint, never a hold
                 path = next((p for p in rec.candidates[f]
                              if self._holdable(p)), None)
                 if path is None:
@@ -4112,7 +4110,8 @@ class ParameterTable:
         origin (:meth:`_phase_floats`), since that shift changes none of its
         intensities either.  Asked only where the phase cannot slide alone
         and a tied row of another phase shares its equations, so a table
-        without cross-phase ties solves once, as it always did.
+        without cross-phase ties solves once, as it always did.  The partners
+        grow along a chain of ties until the solve reaches no new phase.
 
         Exact linear algebra on the affine block, never a reading of names
         (WP-1342's rule): find Δθ over the columns that could be freed with
@@ -4138,14 +4137,22 @@ class ParameterTable:
         ok, coupled = self._shift_solves(cols, targets, tied, {})
         if ok or phase is None:
             return ok
-        partners = {}
-        for q in sorted(coupled - {phase}):
-            directions, coords = self._phase_floats(q)
-            if directions:
-                partners[q] = (directions, coords)
-        if not partners:
-            return False
-        return self._shift_solves(cols, targets, tied, partners)[0]
+        partners: dict[int, tuple[tuple, tuple[str, ...]]] = {}
+        asked = {phase}
+        # a partner's own shift can reach a third phase through another tie,
+        # so the set grows until the solve reaches no phase not yet asked
+        while new := coupled - asked:
+            asked |= new
+            for q in sorted(new):
+                directions, coords = self._phase_floats(q)
+                if directions:
+                    partners[q] = (directions, coords)
+            if not partners:
+                return False
+            ok, coupled = self._shift_solves(cols, targets, tied, partners)
+            if ok:
+                return True
+        return False
 
     def _shift_solves(self, cols: list[int], targets: dict[str, float],
                       tied: list[tuple[str, list[tuple[int, float]]]],
