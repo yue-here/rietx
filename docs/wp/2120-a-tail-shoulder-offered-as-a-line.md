@@ -1,6 +1,6 @@
 # WP-2120 — a tail shoulder on its position bound is offered as a line
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — class 1 is a report-only flag (the maintainer's ruling of 2026-11-16, applied in #1579); class 2 stays usable (no edge bar); both rulings recorded, ready for the maintainer to close
+Milestone: unscheduled · Status: 🔄 2026-12-13 — class 1 is a report-only flag (the maintainer's ruling of 2026-11-16, applied in #1579, merged 2026-12-13); class 2 stays usable (no edge bar); both rulings recorded, ready for the maintainer to close
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-06 — false lines reach the engines at full weight, but no case yet moves a cell or costs an indexing row
@@ -232,6 +232,13 @@ WP records why such a component stays usable.
 - WP-2055 (the census and the direction test); issue #1166.
 
 ## Handover log
+
+- **2026-12-13** — recorded by a bookkeeping PR (#2217). PR #1579 merged on 2026-12-13
+  (`5fddbbeac`), so the report-only tail-shoulder flag is on `main`. The last commit before
+  the merge was a shift's bookkeeping sync, `a493829e1`, which merged `main` into the branch
+  and carried no work of its own. Nothing else changed. The WP stays open and ready
+  for the maintainer to close: whether to close it is his call. Next: that close; no task
+  is open.
 
 - **2026-12-07 (review round 1 of PR #1579)** — the maintainer's ruling of 2026-11-16 is applied. `tail_shoulder` is a report: it is out of `PEAK_UNUSABLE_FLAGS`, so `usable()` is `main`'s again and no usable list, indexing answer or acceptance row moves. The census, the second instrument family and the two synthetic arms stay as the record of where the flag fires, and the tests now assert that every flagged line is usable (the helpers are renamed for what they measure). The comments, the `_axial_tail` and `fit_peaks` docstrings, the `PEAK_AXIAL_TAIL` message, four help texts, the peaks reference page, the skill row and the 1.13 contract note say so; the release note moved from `numbers-that-move` to `new`. Rulings recorded above: class 1 (his words, 2026-11-16) and class 2 (settled by Claude: no edge-distance bar, 6 of 46 re-seeds on an otherwise unheld lattice line). *Left:* the peak editor's fresh refit returns 9 of the 10 development shoulders with `axial_tail` alone; under the ruling that changes a report and never the usable set, so no test is added.
 
