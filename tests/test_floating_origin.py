@@ -384,6 +384,46 @@ def test_a_literal_set_vary_on_the_origin_hold_is_refused():
         ref.set_vary("phases.0.atoms.0.dof.0")
 
 
+def test_the_parameters_panel_routes_treat_the_origin_hold_as_the_verbs_do(
+        zincite_data, tmp_path):
+    """Review of #929, item 1's GUI half (WP-2029 task 3), through
+    ``PATCH /api/params`` (``GuiSession.params_patch``).  The panel draws a
+    held row's padlock, never a checkbox, so the routes are three: a literal
+    ``vary`` is refused with the verb's sentence and lands nothing; a bulk
+    free's glob frees the rest and leaves the held DOF; the padlock's
+    ``hold: False`` takes the declaration back, the DOF coming back fixed."""
+    from rietx.gui import GuiSession
+    from rietx.gui.session import GuiError
+
+    xy = tmp_path / "zincite.xy"
+    xy.write_text("\n".join(f"{t:.4f} {y:.3f}" for t, y in zip(
+        zincite_data.two_theta, zincite_data.intensity, strict=True)),
+        encoding="utf-8")
+    project = rx.Project.create(
+        tmp_path / "zincite.rex", pattern=xy,
+        structure=rx.Structure(phases=[_zincite(Z_O, "hold")]),
+        instrument=_zincite_instrument())
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    zn, o = "phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"
+
+    def rows(out):
+        return {r["path"]: r for r in out["parameters"]}
+
+    head = project.refinement._head_id
+    with pytest.raises(GuiError, match="floating origin") as refused:
+        session.params_patch({"vary": {zn: True}})
+    assert refused.value.status == 400 and refused.value.where == [zn]
+    assert project.refinement._head_id == head
+    out = session.params_patch({"vary": {"phases.*.atoms.*.dof.*": True}})
+    assert out["changed"]["vary"] == {"phases.*.atoms.*.dof.*": [o]}
+    assert rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
+    out = session.params_patch({"hold": {zn: False}})
+    assert out["changed"]["hold"] == {zn: [zn]}
+    assert project.refinement.structure.phases[0].floating_origin is None
+    assert not rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
+    assert rows(out)[o]["vary"]
+
+
 def _tied_pair(origin_a, origin_b="same"):
     """Two ZnO phases, the second a little larger, as a two-phase sample."""
     a, b = _zno(), _zno()
