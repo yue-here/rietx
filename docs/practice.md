@@ -2879,6 +2879,35 @@ The resolution is fitted second and fixed after. GSAS-II fits positions, then U,
 
 Line-position and line-profile standards are one family in NIST's own words: SRM 660c is "used primarily for calibrating powder diffractometers with respect to line position and line shape". Si and LaB6 are both used for λ and for the profile. 11-BM splits the jobs: Si/Al2O3 for λ, LaB6 and NAC for the profile.
 
+## How close a site must be to count as on a special position
+
+Surveyed 2026-12-13 for WP-2006 § Rulings 18 (reversed by Yue the same day), one agent with source and manual reads. The question: how far from a special position a site may sit and still be read as on it, in what units the distance is measured, and whether the program moves the site or reads its occupancy. Source was read for GSAS-II 5.8.4 (`GSASIIspc.py`, `GSASIIlattice.py`, `GSASIIphsGUI.py`, `G2phase_CIF.py`), gemmi 0.7.5 (`small.hpp`, `unitcell.hpp`), cctbx (`sgtbx/site_symmetry.cpp`, `crystal/__init__.py`) and pymatgen-core (`io/cif.py`). The SHELXL and CRYSTALS online manuals, the TOPAS Technical Reference v9 § 20.8, the FullProf manual and the VESTA manual ch. 6 were read. Olex2, JANA and Mercury were not checked.
+
+| Program | Reach | Units | What happens to the site | Mark |
+|---|---|---|---|---|
+| rietx | `symmetry.SITE_TOL` = 1e-4: an operation fixes the site when it moves every coordinate by at most 1e-4 (inclusive, relative slack 1e-9). On a mirror the site may sit 5e-5 off | fractional, per coordinate | snapped to the mean of the images the operations admit, and `SITE_SNAPPED_TO_SPECIAL_POSITION` reports it. A CIF row with a stated multiplicity snaps up to 1e-3 (`CIF_STATED_MULTIPLICITY_SNAP_TOL`) | checked (source) |
+| GSAS-II 5.8.4 | `GenAtom` compares images with `np.allclose(..., atol=2e-4)` (`GSASIIspc.py:2236, 2239`). `fixtrighex` snaps 1/3 and 2/3 in trigonal and hexagonal Laue classes at 2e-4 (`:2196-2199`). The same 2e-4 recurs in `GSASIIlattice.GetUnique:1234`, the phase GUI's fill-cell (`GSASIIphsGUI.py:1376-1378`) and the drawing's duplicate test (`:7645`) | fractional, per coordinate (`allclose`'s default rtol 1e-5 also applies) | not moved, except `fixtrighex`. The CIF importer warns only when a stated multiplicity differs (`G2phase_CIF.py:571-578`). Occupancy is not read | checked (source) |
+| pymatgen-core | `site_tolerance` 1e-4, strict `<` (`io/cif.py`, `_pbc_match_matrix`, l. 1605-1613); `frac_tolerance` 1e-4 rounds 0.3333 to 1/3 (l. 616) | fractional, per coordinate | duplicate images dropped greedily (l. 646-660), no snap. Occupancy is checked afterwards only for a sum above 1 (l. 1239) | checked (source) |
+| TOPAS v9 | unique positions compared "with a tolerance in fractional coordinates of 10^-15"; 1/3 is entered as an equation | fractional | exact equality only. `occ_merge` is an opt-in occupancy rewrite over spheres in Å | checked (manual), § 20.8 |
+| FullProf | no detection in refinement. The user supplies Occ = chemical occupancy × m/M | none | the user's | checked (manual) |
+| gemmi 0.7.5 | `UnitCell.is_special_position` default `max_dist` 0.8 Å; `get_all_unit_cell_sites` merges images under 0.4 Å; `change_occupancies_to_crystallographic(max_dist=0.4)` divides occupancy by mates + 1 | Cartesian, image to site | merged or occupancy divided. rietx calls none of these | checked (source) |
+| cctbx | `min_distance_sym_equiv` 0.5 Å (`crystal/__init__.py:365, 608`) | Cartesian, image to site | snapped to `special_op * site`; `assert_min_distance_sym_equiv` raises when the result is inconsistent | checked (source) |
+| SHELXL | `SPEC del` default 0.2 Å: an atom within `del` is "adjusted so that it lies exactly on the special position", and its constraints are generated. A negative `PART` suppresses them for a disordered molecule | Cartesian | snapped, unless the user declares disorder | checked (manual) |
+| CRYSTALS | `\SPECIAL TOLERANCE` default 0.6 Å; LIST 23 constrains by default and updates the parameters "to make them exact". The primer says to inhibit checking or reduce the tolerance for disordered structures | Cartesian | snapped, unless the user turns it off | checked (manual), 7.9 and primer 8.1 |
+| PLATON ADDSYM | 0.25 Å | Cartesian | a report | checked (paper), secondary: AFLOW-SYM, arXiv 1802.07977 |
+| spglib | `symprec`; pymatgen's `SpacegroupAnalyzer` default 0.01 Å | Cartesian | a symmetry finder, not a site test | recall |
+| VESTA | duplicate threshold a user input in Å, default not stated | Cartesian | merged | checked (manual), ch. 6 |
+
+### Practice adds up to
+
+Two families measure the distance differently. Structure-model libraries and GSAS-II compare fractional coordinates per axis, at 1e-4 (pymatgen) or 2e-4 (GSAS-II). Single-crystal programs and symmetry tools compare a Cartesian distance, at 0.2 to 0.8 Å, with snapping on. TOPAS compares to 1e-15 and leaves special values to the user's equations.
+
+1e-4 per coordinate covers a coordinate printed to four decimals, since rounding moves it by at most 5e-5. Two coordinates rounded independently can move a relation such as x + y by up to 1e-4.
+
+No program checked decides between a special site and a split pair by occupancy. SHELXL (negative `PART`) and CRYSTALS (inhibited checking) leave disorder across a special position to the user's declaration.
+
+Rietx's own evidence on the reach, measured 2026-12-13 on the PR #2205 branch: of 550 sites in 25 CIF blocks and 8 project files on disk, none falls between 1e-4 and 2e-4 of a special position. The one case that sat there was a synthetic hematite-shaped fixture, 2e-4 off x + y = 3/2. Its file states multiplicity 6, so the stated-multiplicity snap reads it correctly at 1e-4. On that evidence Yue kept `SITE_TOL` at 1e-4 (WP-2006 § Rulings 18).
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
