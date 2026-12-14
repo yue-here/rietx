@@ -5803,8 +5803,8 @@ ROWS: tuple[Row, ...] = (
                   "cpd-1a, the review's table); start invariance (WP-1955 task 6, "
                   "tests/test_staged_start_invariance.py): S/L lifted from zero to 0.002 or 0.005 "
                   "instead moved no non-background row by more than 6e-4 plain esd on SRM 660c "
-                  "LaB6, FAP, cpd-1a and APS 11-BM Si 640c (answer 0.00242, a tenth of the "
-                  "start), and TRF with no lift lands within 0.10 plain esd of the lifted answer on "
+                  "LaB6, FAP, cpd-1a and APS 11-BM Si 640c (S/L and H/L tied equal, answer 0.00242, a "
+                  "tenth of the start; all four are development data), and TRF with no lift lands within 0.10 plain esd of the lifted answer on "
                   "the three it leaves zero on; on 11-BM the 0.02 start costs iterations, 130 "
                   "against 69 and 71, never the answer"),
         grounds=("A starting value for a degenerate-at-zero column, tier 3: the answer's "
@@ -5825,7 +5825,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
                  "data its number is reached only as S/L's start beside a declared H/L of "
                  "0.02 (FAP, invariant to the start under WP-1955 task 6); no shipped "
-                 "protocol lifts H/L, so a lifted H/L has synthetic evidence only."),
+                 "protocol lifts H/L.  The profile is symmetric in the pair, so H/L lifted alone "
+                 "mirrors FAP's measured arm; both lifted together has synthetic evidence only."),
         approved="2026-11-17"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
@@ -5833,12 +5834,14 @@ ROWS: tuple[Row, ...] = (
                   "below it rounding grows as 1/h, above it the h^2 term; at one zero aperture "
                   "1e-7 sat 8.9e-3 rel-L2 off and 3e-6 sits 5.3e-4, and at interior apertures "
                   "every step from 3e-7 to 1e-5 is under 2e-7; it moves fits (the goldens "
-                  "re-captured); WP-1955 task 6: at apertures 0.001 to 0.005 on 11-BM LaB6 the "
+                  "re-captured); WP-1955 task 6: at apertures 0.001 to 0.005, both nonzero, on a "
+                  "synthetic LaB6 state at 11-BM's wavelength the "
                   "columns meet jax's to 2.4e-6, and under the xi cap (S/L + H/L above tan 2theta "
                   "at LaB6 (100)) to 4e-9; one aperture on zero beside a partner of 0.001 to "
                   "0.005 is a column 1e-10 of the largest that no reference resolves"),
         grounds=("A numerical setting scanned on the apertures the suite carries and tested at "
-                 "0.001 to 0.005 and under the xi cap (WP-1955 task 6); tier 3, the same stance "
+                 "0.001 to 0.005 with both apertures nonzero and under the xi cap (WP-1955 task 6); "
+                 "tier 3, the same stance "
                  "as FD_STEP's row.  Untested where |S/L - H/L| itself passes tan 2theta: jax "
                  "returns NaN there, so no exact reference exists (WP-1955 task 11)."),
         approved="2026-11-17"),
