@@ -3431,6 +3431,19 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
+    Row("TOPAS_TOF_LAW_RANGE", "code", tier=1, ambiguity=1,
+        evidence=("a record of where a read was judged: fires exactly when a law the file "
+                  "states as an equation (pk_xo, pv_fwhm/pv_lor, exp_conv_const; "
+                  "TopasTOFBank.evaluated) was read by agreeing with rietx's over "
+                  "_D_SAMPLE_RANGE and the bank's own d range, from start_X/finish_X and "
+                  "the calibration, leaves it; it closes the silent-read side the "
+                  "_D_SAMPLE_RANGE row names (#1548 review round 3, follow-up 2); a "
+                  "macro's law is a sum of powers of d, read the same over any range, and "
+                  "does not fire it; info, gates nothing "
+                  "(tests/test_projects_topas_tof.py::test_a_bank_outside_the_range_an_equation_was_judged_over_is_named)"),
+        response="info",
+        responds=("evaluate an equation holding an Exp or Ln of D_spacing at the d the "
+                  "message names and compare with the built bank's law")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -10278,6 +10291,11 @@ ROWS: tuple[Row, ...] = (
                   "refines against the file: a larger space where the coefficients "
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
+    Row("TOPAS_TOF_LAW_RANGE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("read io/projects/topas_tof.py to_tof_refinement: names the check a "
+                  "reader can run (the file's equation against the built law at the two d "
+                  "the message names) and the case where it is moot (a sum of powers of "
+                  "D_spacing); moves nothing")),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "
