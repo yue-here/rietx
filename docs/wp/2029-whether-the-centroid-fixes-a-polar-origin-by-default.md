@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — claimed by @yue-here (ghostshift runner, task 5: the program survey)
+Milestone: unscheduled · Status: 🔄 2026-12-14 — task 5's program survey landed (PR #2220); the default on #727 and the centroid question wait on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
@@ -119,7 +119,10 @@ and SHELXL restrains the centroid by default. Of the seven rietx-bench
 programs, only GSAS-II was checked (1912, 2026-10-06). It computes polar axes
 (`GSASIIspc.SGpolar`) but uses them in no refinement, and its solver drops a
 parameter when the normal matrix goes singular. TOPAS and FullProf were not
-confirmed, and the other four were not looked at. So the default rests on tier
+confirmed, and the other four were not looked at. *(Superseded in part
+2026-12-14 by task 5: all seven, Jana2020 and SHELXL are now surveyed in
+[practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
+Among the Rietveld programs only Jana2020 says it fixes the origin unasked.)* So the default rests on tier
 3's judgement ground. Fixing a flat direction looks unanimous. The dissent to
 look for is about the convention: a caller who quotes a structure against a
 published origin with one atom held is served by `"hold"`, and a caller's own
@@ -181,9 +184,10 @@ documentation only). BGMN is GPL, so concepts only.
       centroid phase tied to another, waits on the maintainer (handover log).
 - [x] The rigid-body site path has no test. `site_curvatures` moves a body's
       origin as one site; test it on a polar phase with a rigid body.
-- [ ] The program check the tier needs: what each of the seven rietx-bench
+- [x] The program check the tier needs: what each of the seven rietx-bench
       programs does by default with a floating origin, from papers and user
-      documentation.
+      documentation. 2026-12-14 (#2220):
+      [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
 - [ ] Decide the default with the maintainer on #727: `"centroid"`, `"hold"`
       or off. 1912's conditions for a flip are: (a) the joint fit takes it
       (task 1); (b) its cost is paid analytically (task 2); (c) a read-time pin
