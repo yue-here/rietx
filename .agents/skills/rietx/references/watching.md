@@ -187,7 +187,7 @@ result, 0.0411 and 0.0613.)*
 `EventStream(callback=cb, preview=True)`, passed as `events=`, hands `cb` each
 accepted `eval` with a `preview` key beside `data`: `two_theta`, `y_calc` and
 `values` (each moving path's value). Magnetic moment components
-refresh only at a stage's commit (#1626). A joint fit
+are not in `values` (#1626). A joint fit
 raises; in Le Bail mode the curve steps at a stage's end.
 
 *(Measured: WP-1949, it costs 0.02 ms an accepted `eval`; `predict()`
