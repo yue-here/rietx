@@ -1262,9 +1262,14 @@ def _cot_through(lines):
 
     Weighted least squares on the lines' own esds, with no intercept: the
     question is how a shift that is largest at the lowest line carries to
-    the next one, and cot 2θ is the shape issue #1090 measured on Ba₂FeSbSe₅
-    (about −50 mdeg at 9.35°, falling to a few mdeg by 21-22°).  It is a
-    reporting shape, not a model of the instrument.
+    the next one.  cot 2θ is the small-aperture shape of the axial-divergence
+    model rietx draws (Finger, Cox & Jephcoat, 1994, *J. Appl. Cryst.* **27**,
+    892): a ray at ξ = u/L lands at 2φ with cos 2φ = cos 2θ·√(1 + ξ²)
+    (:mod:`rietx.model.profiles.fcj`), which is ½ξ²·cot 2θ below 2θ to first
+    order, so every point of the smear, and any shift it makes, scales as
+    cot 2θ while the smear is small.  It is also the shape issue #1090
+    measured on Ba₂FeSbSe₅ (about −50 mdeg at 9.35°, falling to a few mdeg
+    by 21-22°).  It is a reporting shape, not a model of the instrument.
     """
     c = np.array([1.0 / math.tan(math.radians(ln[1])) for ln in lines])
     s = np.array([ln[4] for ln in lines])
@@ -1280,7 +1285,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     """``LOW_ANGLE_ASYMMETRY_UNCALIBRATED`` — the lowest lines are magnetic.
 
     On a constant-wavelength pattern the axial-divergence asymmetry is
-    largest at low angle, and the lines there are the ones that say how much
+    largest at low angle (Finger, Cox & Jephcoat, 1994, *J. Appl. Cryst.*
+    **27**, 892; the cot 2θ shape of :func:`_cot_through`), and the lines
+    there are the ones that say how much
     of it the instrument has.  When every line the data sees below some angle
     is **magnetic-only**, nothing in this sample checks that number: a
     magnetic line's shape carries the moment's form factor and any magnetic
