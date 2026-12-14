@@ -327,12 +327,13 @@ which Yue decided on 2026-11-29.
       and `fit:labels` `invariant`, their arms in `test_answer_invariant_defaults.py`
       (`labels` compared blind to the names). Built in 2026-11-18 as ruled on #1411 (items 1, 8,
       10): `SEQUENTIAL_MOMENT_HOLD` tier 1 on unsupported patterns only,
-      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: the tiers
-      of `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2), C10 q1's hand
-      rows, and the rows waiting on X14.
-      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
-      fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
-      four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+      `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` at `info`, four labels a list. Owed: C10 q1's
+      hand rows, and the rows waiting on X14.
+      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. C10 q1 is
+      the next task. The rows waiting on X14 are the four
+      `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows. The tiers of
+      `SeriesEntry.rungs_tried`/`.rungs_raised` and `fit:refit` (C2) are settled: the
+      next item, landed 2026-11-29 (#1410 round 3, follow-up 2).
 - [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
       § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
       `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
@@ -404,6 +405,51 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-14 — #1410's follow-ups: the onset bracket's wording, review follow-ups 1, 2 and 4
+
+Mike's follow-up PR to #1410, as promised on #1410 (2026-11-19) and on #1075 (2026-11-25).
+Off `main` `bb88db734`; one commit per item.
+
+- **The bracket bounds the transition and never locates it** (#1075 question 3, ruled
+  2026-11-25). `SEQUENTIAL_MOMENT_ONSET`'s message said "so the onset is x ± x_esd", the
+  agreeing fold "the onset is the data's", and the advice "Quote the bracket". The message
+  now calls it a support bracket and names the last supported pattern as the bound; the fold
+  says both chains place the loss of support in the same place; the advice, the row's
+  `responds`, the suggestion row and the help entry say to quote it as where the moment
+  loses support, not as the ordering temperature. Test:
+  `test_the_bracket_row_bounds_the_transition_and_never_locates_it` (both senses).
+- **Follow-up 2:** a bracket the backward chain could not check keeps its message; the
+  `…_UNCHECKED` row and the amended advice carry the fact. The row's dated grep now reads
+  `gui/series.py:74` (round 3, follow-up 3).
+- **Follow-up 4:** `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED`'s `responds` says the switches'
+  envelope is a range, not an onset.
+- **Follow-up 1:** `fit:x`'s invariant row reaches the magnetic onset: a six-pattern magnetic
+  ramp with and without `x` (`test_a_magnetic_series_on_an_axis_is_the_series_on_its_index`).
+- **Follow-up 3** is a note only, and nothing is built for it: an unquotable forward bracket
+  that also disagrees keeps "raise max_iter" as its only advice, as on main.
+- **Round 3, follow-up 2:** the task entry's owed list drops the rung tiers and `fit:refit`,
+  settled 2026-11-21/22 and landed 2026-11-29. The 2026-12-12 entry below still lists them.
+- `docs/milestones/series.md`: the 2026-11-22 open decision records the 2026-11-25 ruling, and
+  the acceptance row names the three codes left on `MOMENT_SUPPORT_SIGMA`.
+
+**Rule 5's departure** (DESIGN-RULES § Convention). Series findings are fields since C5;
+`SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` stays a `warning` code because a field would let one wrong
+number through quietly. A moment carried past the transition by a warm start, or left supported
+by a fit that hit its cap, gets no row anywhere else: `direction_gaps` cannot size it, because
+the held chain's modulus has an esd of order 10⁴ μ_B, and `STAGE_MAX_ITER` also fires on
+healthy patterns above the transition. The bracket row itself is expected to become a field
+and one summary line when #1411 item 9 is ruled; the stored format is the maintainer's.
+
+**Checks** (macOS arm64, Python 3.12, the worktree's `[dev]` venv, serial): `test_magnetic_series`,
+`test_answer_invariant_defaults`, `test_audit_table`, `test_help`, `test_docs_consistency`,
+`test_manual` and `test_manual_api` give 313 passed, 1 skipped. `ruff check src tests examples` is
+clean, `tests.release_notes --check` passes, `tests.audit_delta` gives 0 added, 5 changed (text
+only), 0 new at `unaudited`, and `tests.reader_output` is unchanged (its corpus has no magnetic
+series). The two behaviour tests fail on `main`'s `sequential.py` and pass here. No fast suite: no
+fitted number moves.
+
+*Next*: steps 2 to 4 of the 2026-11-30 entry, in its order, as the 2026-12-12 entry says.
 
 ### 2026-12-12 — PR #1410 merged as `5be8fbe31`
 
