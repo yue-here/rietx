@@ -74,19 +74,9 @@ The satellites become reflections the extraction can put intensity on, and wheth
 
 ### Searching a grid of k
 
-`rietx.indexing.ksearch.search_kvector` scores every rational k on a 1/64 grid against the unexplained peaks you pass, and ranks them.
-Each row's score is −log₁₀ of its matches' chance probability, and its adjusted p is that probability times the number of k scored (Boole's bound: the chance that any k on the grid reaches an adjusted p is at most that p).
-A row clears when its adjusted p is at most `alpha`, 0.01 by default, a convention: over 100 patterns with randomly placed peaks, about one would show a clearing k at most; peaks left by a profile misfit are not placed at random, and the bound does not cover them.
-Peaks within one nuclear FWHM of a nuclear line are set aside, so a k whose satellites all fall that close cannot be found this way.
-k = 0 is not on the grid (its intensity falls on the lines set aside): test it under a k = 0 magnetic space group ([Satellite evidence](#satellite-evidence)).
-`K_SEARCH_CROWDED` warns when the kept peaks still crowd the nuclear lines, as an imperfect nuclear profile leaves them (`crowding.p_value` < `alpha`).
-
-`KSearchResult.best_or_none()` returns `None` on every search: positions rank the k and refinement confirms one; test the leading k as [Satellite evidence](#satellite-evidence) describes.
-One warning says why: `K_SEARCH_UNCONFIRMED` when a row clears, `K_SEARCH_AT_CHANCE` when none does, `K_SEARCH_NO_PEAKS_KEPT` when the windows leave no peak (no rows).
-
-`K_SEARCH_FEW_PEAKS` says so when the top row matches every peak and still does not clear.
-More peaks settle it, and so does `strata=` named before the search; a stratum picked from this ranking is a cut, and the bound counts only the vectors scored.
-The peaks a k needs to clear were measured on synthetic patterns only: see the docstring of `search_kvector`.
+`rietx.indexing.ksearch.search_kvector` ranks every rational k on a 1/64 grid against the unexplained peaks you pass; a row clears when its adjusted p (Boole's bound over the k scored) is at most `alpha`.
+Peaks within one nuclear FWHM of a nuclear line are set aside, and k = 0 is not on the grid: test it under a k = 0 magnetic space group ([Satellite evidence](#satellite-evidence)).
+`best_or_none()` returns `None` on every search; a warning says why.
 
 ### Forbidden lattice points
 
