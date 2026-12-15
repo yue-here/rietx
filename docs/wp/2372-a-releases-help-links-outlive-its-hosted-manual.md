@@ -46,9 +46,10 @@ hosting that release's minor. Today it returns GitHub Pages' 404.
 
 ## Tasks
 
-- [ ] Choose among the options above, with what GitHub Pages documents, and build it in
-      `docs/docs_versions.py`.
-- [ ] Tests in `tests/test_docs_versions.py`: an address under a pruned minor reaches the
+- [x] Choose among the options above, with what GitHub Pages documents, and build it in
+      `docs/docs_versions.py`. Chose (a), a stub tree at each retired minor's address
+      (`retired_minors`, `assemble(..., retired)`); grounds in the handover entry.
+- [x] Tests in `tests/test_docs_versions.py`: an address under a pruned minor reaches the
       same page under `stable/`, fragment kept; a page stable lacks goes where `RENAMED` says,
       or to stable's root.
 - [ ] Skill: none expected, since an agent reads the manual through the address the package
