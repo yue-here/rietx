@@ -59,6 +59,16 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-14, from WP-1955 task 11 (PR #2221): a traced γ column at γ = 0
+  is the Gaussian's.** On a bank with γ freed at 0, jax's γ column is 0 and
+  numpy's difference is not (rel-L2 1.0, `tests/test_tof_refine.py`'s
+  synthetic Si bank at σ² = 0; other σ not measured). The traced path
+  selects the Gaussian shape where γ = 0, so its derivative there is the
+  Gaussian's, and `back_to_back_pseudovoigt_derivs` refuses a γ derivative
+  at 0 for the same reason. Whether a freed γ starting on 0 needs a seed, as
+  σ's floor does, is this WP's call. The same PR fixed jax's NaN at σ² = 0
+  (`forward_tof.py`, a clamp before a √), with no value changed.
+
 - **2026-12-11, from the issue triage: #2173, the hkl-grid refusal names only input errors,
   and on a bank it prints a wavelength nobody set.** `generate_reflections`
   (`crystallography/symmetry.py`) refuses before allocating when the hkl grid would pass
@@ -352,6 +362,12 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
+  2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
+  joint fit over time-of-flight banks: the four `BANK_*` codes and the constants in
+  `report/tof_banks.py`) take Yue's dated approval or Mike's. So the dated `approved` on a
+  time-of-flight row of `rietx._audit` is Mike's, as on a distortion-mode row, even on a row his
+  own PR adds. `docs/rulings.md` carries it beside the 2026-12-09 ruling.
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
   close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
   crystallite size carried from a scan to a bank was read about 88 times too wide; now a

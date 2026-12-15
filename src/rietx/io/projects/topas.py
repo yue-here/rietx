@@ -4087,11 +4087,11 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
       reading is the TOPAS Technical Reference's own formula, and it is
       **measured** against TOPAS's own calculated intensities, so the
       diagnostic says both.
-    * ``TOPAS_MOMENT_ION_UNCHARGED`` — the magnetic form factor is keyed by
-      oxidation state and the site's own species is what supplies it. TOPAS
-      files usually write ``occ Cr+3``, which normalises to ``Cr3+`` and
-      resolves; a site written ``occ Cr`` gets the *neutral* atom's ⟨j₀⟩, which
-      is a different curve, so the substitution is reported.
+
+    A site written ``occ Cr`` (no charge) keeps that species as its moment's
+    ion; the form-factor table reads a bare label as the element's most common
+    ICSD oxidation state, and the fit reports that as ``MAGNETIC_ION_ASSUMED``
+    (the #1806 ruling), so the reader adds no code of its own.
     """
     out: list[Diagnostic] = []
     path = model.path or "<model>"
@@ -4150,18 +4150,6 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
                          + ". It is read as held at that value."),
                 suggestion="Set Atom.moment.g on the built structure to try "
                            "another value."))
-        bare =[s for s in moment_sites if re.fullmatch(r"[A-Za-z]{1,2}",
-                                                        s.species)]
-        if bare:
-            out.append(Diagnostic(
-                level="info", code="TOPAS_MOMENT_ION_UNCHARGED",
-                where=[f"phases.{ip}.atoms.{j}.moment.ion"
-                       for j, s in enumerate(ph.sites) if s in bare],
-                message=(f"{path}: phase {ph.name!r}: "
-                         f"{', '.join(repr(s.label) for s in bare)} state a "
-                         f"moment and an uncharged species."),
-                suggestion="Write the site's occ with its charge (occ Cr+3) "
-                           "so the ion resolves."))
     return out
 
 
@@ -4759,11 +4747,16 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
       no group back for it (:func:`_magnetic_specs`), so the write would lose
       it — and a group with no moment constrains nothing;
     * a **propagation vector** in either of its two forms: the parent k a
-      supercell records (``MagneticSymmetry.propagation_vector_parent``) and
+      supercell records (``MagneticSymmetry.parent.propagation_vectors``,
+      any that is not Γ) and
       a phase's own k hypothesis (``Phase.propagation_vector``).  A ``str``
       states neither, and the file would read back as k = 0 in its cell.
     """
-    from ...crystallography.magcif import MagCifError, resolve_nuclear_symmetry
+    from ...crystallography.magcif import (
+        MagCifError,
+        is_commensurate_zero,
+        resolve_nuclear_symmetry,
+    )
     from ...crystallography.magnetic.operators import identification
     from ...crystallography.symmetry import resolve_group
     from ...schemas.structure import MagneticSymmetry
@@ -4787,10 +4780,12 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"state no mlx/mly/mlz, so the group would be lost on the way "
             f"back. A group with no moment constrains nothing; drop "
             f"magnetic_symmetry, or give the magnetic sites their moments")
-    if mag.propagation_vector_parent is not None:
+    stated_k = mag.parent.propagation_vectors if mag.parent is not None else None
+    parent_k = next((k for k in stated_k or () if not is_commensurate_zero(k)), None)
+    if parent_k is not None:
         raise _GroupIdentityRefusal(
             f"{where}: it is a magnetic supercell built from the parent "
-            f"propagation vector k = ({', '.join(mag.propagation_vector_parent)}"
+            f"propagation vector k = ({', '.join(parent_k)}"
             f"), and a TOPAS `str` has no keyword for the parent k, so the file "
             f"would read back as a k = 0 structure in this cell. A magCIF "
             f"(Structure.to_cif) states it the same way, as k = 0 in this "

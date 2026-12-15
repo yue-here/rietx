@@ -36,6 +36,7 @@
   import Exports from "./Exports.svelte";
   import { seriesCompact } from "../lib/resize";
   import { curveColors, toggleCurve } from "../lib/plot";
+  import { warned } from "../lib/py";
   import {
     asRequest,
     axisTitle,
@@ -209,7 +210,10 @@
   async function put(extra: Record<string, unknown> = {}) {
     failure = "";
     try {
-      absorb(await api.putSeries({ patterns: asRequest(patterns), ...extra }));
+      const next = await api.putSeries({ patterns: asRequest(patterns), ...extra });
+      // a carry pattern that matches no parameter, in the run's words (WP-2303)
+      for (const line of warned(next)) say(line);
+      absorb(next);
     } catch (error) {
       failure = (error as Error).message;
     }
@@ -449,8 +453,9 @@
   function readColors() {
     const style = getComputedStyle(document.documentElement);
     const read = (name: string) => style.getPropertyValue(name);
+    // `--fg` is a token every theme sets (tokens.css), so it has no fallback
     return { ...curveColors(read), warn: read("--warn").trim() || "#7d5f00",
-             fg: read("--fg").trim() || "#222222" };
+             fg: read("--fg").trim() };
   }
   let colors = readColors();
 

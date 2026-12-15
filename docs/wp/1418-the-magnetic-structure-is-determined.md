@@ -125,6 +125,19 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-13, from WP-2006 (§ Rulings 18, PR #2205): `isotropy._silent` is not invariant
+  to an overall moment scale, for Mike.** Ruling 18 (widening `symmetry.SITE_TOL` to 2e-4)
+  was reversed by Yue the same day, so `SITE_TOL` stays 1e-4. The note's first part, on the
+  magnetic defaults following the wider tolerance, is moot. This part predates the widening
+  and stands. `test_the_certificate_labels_do_not_move_with_an_overall_moment_scale` asserts
+  that the silent set does not move when every moment is scaled. For a site 1.05e-4 to 4e-4
+  off the `P m -3 m` origin, one family's |F|max lies within two decades of
+  `INTENSITY_RTOL` (1e-11 to 8e-8). Scaling every moment by 10⁻² or 10² then moves it across
+  the absolute floor, and the silent set changes. The fixture sits at 1e-4, where that
+  family stays under the floor at every scale. Sites at those offsets are general sites
+  under 1e-4, so the same families are built there (reasoned, not run). Measured by a scan
+  of 14 offsets from 5e-5 to 5e-4 on the 2e-4 branch (darwin/arm64).
+
 - **2026-12-11, from the issue triage: #2171, a single site's moment support read on a
   zero-moment refit, as PR #1725 reads a co-sited position's.** A follow-up to #1692's
   ruling (the 2026-11-19 entry below) and its PR #1725, open and not merged. On #1725's head
@@ -1078,6 +1091,16 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-11 — #1725's stored-field call given to Mike (a ruling recorded, docs only)
+
+PR #1725 now reads a co-sited position's moment support on a zero-moment refit. On that
+position's modulus row it puts the profile interval on |M| into the existing
+`RefinedParameter.interval` field rather than a new one, noted in `docs/contracts/schema.md`.
+A stored field's meaning is Yue's under the 2026-11-04 split. Asked, **Yue gave the call to
+Mike, 2026-12-11: "give call to mike"**. It covers this field on this PR. It does not move
+stored formats in general to Mike. Mike's four rulings asked on #1725 on 2026-12-10 (reach,
+pointer, this field, single sites) are his.
 
 ### 2026-12-07 — `kgrid_bound` is pinned on a search cut inside a stratum (PR #1918)
 
