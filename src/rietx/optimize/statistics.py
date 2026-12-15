@@ -1078,6 +1078,75 @@ def block_projection_r2(jac: np.ndarray, block: list[int],
     return out
 
 
+def _column_products(col: np.ndarray, q: np.ndarray | None, r: np.ndarray,
+                     noise2: float) -> tuple[float, float] | None:
+    """``(j̃ᵀr̃, j̃ᵀj̃)`` for one column with span(F) projected out.
+
+    The single-column half of :func:`one_parameter_gains`, shared with
+    :func:`one_parameter_shifts` so the gain and the shift cannot disagree
+    about the projection.  ``r`` arrives already projected.  ``None`` for a
+    column with no gradient; ``(0.0, 0.0)`` for one span(F) absorbs to within
+    projection rounding (that function's docstring has the floor).
+    """
+    # scale-free, and a column of 1e-170 squares to zero
+    j = _column_in_range(col)
+    raw = float(j @ j)
+    if raw <= 0.0:
+        return None
+    jt = _off_span(q, j) if q is not None else j
+    denom = float(jt @ jt)
+    if denom <= noise2 * raw:
+        return 0.0, 0.0
+    return float(jt @ r), denom
+
+
+def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
+                         targets: list[tuple[int, str]],
+                         ) -> dict[str, float | None]:
+    """Each held target's shift over its esd, were it freed alone, keyed.
+
+    One Gauss-Newton step from the current point on ``[F | j]`` moves the
+    target by δ = −j̃ᵀr̃ / j̃ᵀj̃ (``r`` = w(y_obs − y_calc), ``J`` = ∂r/∂θ),
+    and [(JᵀJ)⁻¹]_jj = 1/j̃ᵀj̃ by the Frisch-Waugh-Lovell theorem, so
+
+        δ/σ = −j̃ᵀr̃ / √(χ̄² · j̃ᵀj̃),   χ̄² = min(χ²_red, 1),
+
+    the signed square root of :func:`one_parameter_gains`' Rao score
+    statistic (Rao, 1948, Proc. Camb. Phil. Soc. 44, 50) over χ̄².  Units
+    cancel.
+
+    σ is the esd the package's own shift test reads
+    (``lm._max_shift_over_esd``, McCusker et al., 1999, J. Appl. Cryst. 32,
+    36, §7): χ²_red over every row with the target counted free, read at no
+    more than 1, and no Bérar-Lelann factor.  So this is the shift/esd the
+    first cycle of a fit freeing the target would read, on the scale of
+    ``Statistics.max_shift_over_esd``.  The cap matters where the held value
+    is wrong: its misfit raises χ²_red, which would widen σ and shrink the
+    number just where it grows.
+
+    ``None`` where it cannot be measured: a column with no gradient, or one
+    span(F) absorbs, since a freed fit would have no esd for either.
+    """
+    from .lm import _SHIFT_CHI2_CAP
+
+    jac = np.asarray(jac)
+    r = np.asarray(resid, dtype=np.float64)
+    chi2 = min(float(r @ r) / max(len(r) - len(block) - 1, 1), _SHIFT_CHI2_CAP)
+    q = _span_basis(jac, block) if block else None
+    if q is not None:
+        r = _off_span(q, r)
+    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    out: dict[str, float | None] = {}
+    for col, key in targets:
+        pair = _column_products(jac[:, col], q, r, noise2)
+        if pair is None or pair[1] <= 0.0 or chi2 <= 0.0:
+            out[key] = None
+            continue
+        num, denom = pair
+        out[key] = -num / float(np.sqrt(chi2 * denom))
+    return out
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]],
                         ) -> dict[str, float]:
@@ -1130,18 +1199,11 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
     out: dict[str, float] = {}
     for cols, key in targets:
         if isinstance(cols, (int, np.integer)):
-            # the gain is scale-free, and a column of 1e-170 squares to zero
-            j = _column_in_range(jac[:, cols])
-            raw = float(j @ j)
-            if raw <= 0.0:
+            pair = _column_products(jac[:, cols], q, r, noise2)
+            if pair is None:
                 continue
-            jt = _off_span(q, j) if q is not None else j
-            denom = float(jt @ jt)
-            if denom <= noise2 * raw:
-                out[key] = 0.0
-                continue
-            num = float(jt @ r)
-            out[key] = num * num / denom
+            num, denom = pair
+            out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
             jg = jac[:, list(cols)]
             # scale-free too: a tiny member squares to zero and would be
@@ -1314,6 +1376,22 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
         return True
     q = durbin_watson_q(n, n_free)
     return q >= 4.0 or d >= q
+
+
+def count_free_parameters(model, table) -> int:
+    """P for one pattern's fit: the table's free columns plus the Pawley
+    intensity block ``run_least_squares`` appends after them (WP-2354).
+
+    The one count every single-pattern reader of P takes: the stage's history
+    node, the result's statistics, the live view's snapshot, the GUI's
+    preview and background band, and the Durbin-Watson hold test.  The block
+    is not a table path, so a reader counting ``table.free_paths`` alone
+    reports a Pawley fit's GoF and χ² against a few parameters where the solve
+    had hundreds.  A joint fit lays
+    its blocks out per pattern (``least_squares._joint_aux_counts``).
+    """
+    pawley = getattr(model, "pawley", None)
+    return len(table.free_paths) + (0 if pawley is None else int(pawley.n))
 
 
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
@@ -1530,7 +1608,9 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
 
-    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``,
+    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
+    half a monochromator box's width each way where one is live (the paper's
+    FWHM is the line's, and a box flattens the line that wide; WP-2324),
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1565,25 +1645,32 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for line in lines:
+        # WP-2324: each line's monochromator box widths, None while off; a
+        # flight-time bank has no box (``compile_tof_model`` refuses one)
+        boxes = ((model.box_widths(values, lines) if getattr(model, "box", False)
+                  else None) or [None] * len(lines))
+        for line, box in zip(lines, boxes, strict=True):
             pos = np.asarray(line[0], dtype=np.float64)
             widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm))
+                           np.asarray(line[-1], dtype=np.float64), fwhm,
+                           None if box is None else np.asarray(box, dtype=np.float64)))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, ws, i, f in cooked:
+            for p, ws, i, f, bx in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
-                              float(i[k])))
-                edges.append((float(p[k]) - alpha * float(f[k]),
-                              float(p[k]) + alpha * float(f[k])))
+                              float(i[k]), None if bx is None else float(bx[k])))
+                # a box widens the line's flanks by half its width each way,
+                # so the interval does too (WP-2324); 0 while the box is off
+                half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
+                edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
@@ -1693,9 +1780,12 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, widths, intensity in peaks:
+    for pos, widths, intensity, box in peaks:
+        # the box keyword only where a box is drawn: a flight-time bank's
+        # ``profile_at`` has none (WP-2324)
+        kw = {} if box is None else {"box": box}
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, *widths), dtype=np.float64)
+            model.profile_at(x - pos, *widths, **kw), dtype=np.float64)
     return out
 
 

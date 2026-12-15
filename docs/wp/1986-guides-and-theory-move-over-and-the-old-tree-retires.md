@@ -1,9 +1,8 @@
 # WP-1986 — Guides and Theory move over, and the old tree retires
 
-Milestone: unscheduled · Status: 🔄 2026-11-13 — the old tree retired (one manual; its 47 URLs redirect, each known old anchor to the page holding it, PR #1564); guide 24 and the README and landing links on `/docs/stable/` landed (PR #1347); open for guide 18, which waits on WP-1910 and WP-2030
+Milestone: unscheduled · Status: ✅ 2026-12-15 — all 25 guides written, Theory moved, the old tree retired with every old address redirecting; the help-link gap after a minor leaves the site is WP-2372
 Track: The repo's own process
 Depends on: 1978 (the new tree); 1985 (the report text the guides show); 1979 (redirect stubs)
-Priority: P2 2026-10-16 — unblocked: WP-1979 built the redirect stubs (PR #1023)
 
 ## Goal
 
@@ -297,21 +296,6 @@ the tree that day.
 - `start/gui-quickstart.md` § Where to go next links the Guides index where the old page
   linked the Python quickstart. Repoint it when the tutorials render under Start.
 
-### Inherited
-
-- **2026-10-23, from [1510](1510-what-the-chemist-knows-reaches-the-search.md) (closed): guide
-  18's wait on WP-1510 is now a wait on [2030](2030-a-formulas-volume-window-fits-inorganic-cells.md).**
-  The findings guide 18 would document on the shipped fluorapatite pattern are 2030's: the
-  windowed `FAP.XRA` search abstains, and the true cell implies Z = 1.14. Context's two
-  mentions of WP-1510 as the thing guide 18 waits on (around lines 131 and 226) read WP-2030.
-- **2026-10-23, from [1912](1912-a-polar-axis-has-no-origin.md) (closed): the floating-origin behaviour is settled for now, so the polar-origin guide can be written against it.** The maintainer decided on 2026-10-23 that both modes stay opt-in and off by default. `Refinement.hold_floating_origin()` (or `Phase.floating_origin = "hold"`) holds one atom per floating direction. `"centroid"` restrains a weighted centroid of every site (Flack & Schwarzenbach 1988), so every coordinate keeps an esd. `None` is the default. The reference text now lives in `docs/docs/reference/data.md` § Floating origin and `theory/parameterisation.md` (`par-origin-*`), since the old `using/concepts.md` retired. The round-robin zincite numbers are in WP-2029's Context. A guide written now shows the opt-in calls and promises no default. Whether the centroid becomes the default is [WP-2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md). If it flips, its manual task updates the guide, or tells this WP if no guide has been written yet.
-- From WP-2021: the Guides menu names each guide without its "How to". So guides 18 and 24
-  each enter `guides/index.md`'s toctree as `Label <doc>`, the label being the H1 less
-  "How to", capitalised; the H1 keeps it.
-  `tests/test_manual.py::test_a_tabs_menu_names_each_page_without_the_prefix_its_tab_says`
-  fails on a bare entry. A new numbered equation re-runs `check_equations.py`, now measured
-  in the manual's own face.
-
 ## Non-goals
 
 - The tutorials themselves (WP-1545 owns them).
@@ -322,9 +306,10 @@ the tree that day.
       ported. (2026-10-17. The old tree keeps a one-line include at each old path, so Part
       1's 79 references into Part 2 still resolve; those 14 pages take their `RETIRED` rows
       when the old tree goes.)
-- [ ] Guides: one page per task, mined chapter by chapter. The old chapter stays up until
+- [x] Guides: one page per task, mined chapter by chapter. The old chapter stays up until
       the whole old tree retires (task 4); see Context, 2026-10-17. Twenty-four of 25 written
-      (2026-10-17, map under Notes by task; 24 on 2026-11-02). Guide 18 is left.
+      (2026-10-17, map under Notes by task; 24 on 2026-11-02). Guide 18, `indexing.md`, on
+      2026-12-10.
 - [x] GUI chapters moved with `test_gui_manual.py`. (2026-10-19; the old copies stay up,
       unguarded, until the tree retires. Notes under GUI chapters.)
 - [x] Each chapter's reference and explanation re-homed (survey and retirement map under
@@ -348,6 +333,129 @@ the tree that day.
 ```
 
 ## Handover log
+
+### 2026-12-15 (16th session) — closed; the help-link gap goes to WP-2372
+
+The WP is closed, in a bookkeeping PR (#2255) written by a ghostshift runner that changes no
+code. Every task was already done: the guides, Theory and the GUI chapters live in the new
+manual, and every address of the old one redirects. It stayed open only for three review
+findings the 9th session declined and for the 240 old headings, all labelled "for the
+maintainer" by Claude. A Claude-written label is evidence, not a ruling, and no trigger in
+`docs/rulings.md` holds for any of them, so they were settled here and checked blind on
+2026-12-15; the checker agreed with each pick.
+
+*Settled by Claude under DESIGN-RULES Rule 5 *Direction*, checked blind:*
+
+- **(i) A release's help links 404 once its minor leaves the site** (`KEEP_MINORS = 6`, so
+  v1.10's links break when v1.16 ships). A real defect with a fix shape already in the tree,
+  the redirect stubs `docs_versions.py` writes. Filed as WP-2372, since no open WP owns
+  `docs/docs_versions.py`. Not fixed here. Alternatives weighed: decline, or fix in this close.
+- **(ii) A `.postN` or `+local` build links the `dev` manual**, as the old regex did. Declined
+  as harmless: no release is cut with either suffix, and the `dev` manual exists.
+- **(iii) `kept_releases` parses tags itself beside `docs_version`.** Declined as harmless:
+  the two disagree only on a tag such as `v1.010.0`, which no release carries. Neither (ii)
+  nor (iii) changes what a reader sees.
+- **The 240 old headings get no redirect rows.** Nothing is known to link them, and each row
+  would be a hand judgement of where a rewritten section went. Alternative weighed: write
+  the rows.
+
+*Inherited*, deleted at close. Guide 18's wait on WP-2030 and the Guides menu's labels were
+consumed by the 14th session and guide 24. The floating-origin note asked for no task: the
+polar-origin guide was a candidate outside the 25 and was not written. WP-2029's manual task
+said to tell this WP if the default changes, so a note in WP-2029's `### Inherited` now says
+this WP is closed and the guide is unwritten.
+
+*Next:* none here. WP-2372 owns the help-link gap.
+
+### 2026-12-10 (15th session) — the indexing guide pins no engine list (PR #2172)
+
+The guide script failed once on CI (run 48507445801, fast py3.14 1/4, #2170's branch with main
+merged) at `first.found_by == ["dichotomy", "svd", "trial_error"]`, after passing on #2169's own
+CI and on main's push run. Which engines find a cell changes with machine load and the BLAS
+library. So the script no longer prints or asserts `found_by`: it prints each candidate's
+refuting caveats from `IndexingResult.evidence()`, which leaves out the capping
+`engines_disagree`, and pins row 1 by its system and cell (a and c within 0.0005 Å of
+9.375 and 6.890) and by `found_by` being non-empty. The `len(found_by) < 3` assert on the
+panel leaders went too, with the page's "that fewer engines found". `not_validated` is now
+asserted on both leaders, since the page still says it. `search_complete` stays asserted: it
+fails only when a 600 s engine budget runs out, which is a runaway guard. Gates (`[dev]` venv,
+darwin/arm64, Python 3.12): the guide case 3 of 3 serial, once under `RIETX_COMPILED=0`, and
+under `-n auto` beside the indexing test files (171 passed, 1 skipped; 214 passed, 1 skipped);
+`test_manual.py` with `test_manual_api.py` 84 passed; `test_docs_consistency.py` 64 passed,
+1 skipped; ruff and Vale as CI runs them clean.
+
+### 2026-12-10 (14th session) — guide 18, how to index an unknown cell (PR #2169)
+
+The Guides tab now has its 25th page, the indexing procedure end to end, so every task in the
+guide map has a page. It treats the shipped fluorapatite pattern as an unknown and walks the
+whole loop on real data: pick the peaks, search hexagonal and trigonal cells under a formula's
+volume ceiling, read why the search names no cell, test the leading cell with a Pawley fit, and
+screen its extinction symbol. Every number the page shows is printed and asserted by
+`examples/guides/indexing.py`, so a change to the indexer or the screen that moves one fails
+`test_examples.py` on the push that made it. The wait on WP-1910 and WP-2030 was dropped:
+WP-2030 is closed, and WP-1910's open screen would change the output, which the guide's test
+then catches (settled by Claude under the guide test's design, Notes by task, 2026-10-17).
+
+*Done.* `docs/docs/guides/indexing.md`, `examples/guides/indexing.py`, a new "An unknown
+phase" section and toctree row in `guides/index.md`. The page has five steps, each a
+literalinclude with its quoted output: 183 peaks, 130 usable; a search returning the true cell
+first (trigonal and hexagonal rows of one lattice, then the same cell with c 0.2 % long), every
+row `low` with `fom_panel_disagrees`, `best_or_none()` None; the figure-of-merit panel split
+over four lattices (two members prefer the true cell; the others prefer a cell 0.1 % off that
+one engine found, the c-long cell, and the c-doubled cell whose extra lines are refuted; the
+validation fits side with the true cell, Rwp 0.183 against 0.323);
+a Pawley fit at Rwp 0.090 with 12 unmatched observed peaks, 10 on a drawn flank and 2 at
+129.1-129.2°; the screen with `P 63 - -` leading `P - - -` by ΔBIC 17.3, short of 19.3, and
+five classes refuted. No page retired, so no `RETIRED` row: the old tree went on 2026-10-22.
+
+*Measured* (`[dev]` venv, darwin/arm64, Python 3.12, on `9b4230466`). The script prints the
+same output with `RIETX_COMPILED=0`. It ran in 79-83 s wall on a busy machine, of which the
+search is about 20 s. The search runs at `preset="full"` and `budget_seconds=600`: the review reproduced a run under parallel load
+adding `search_incomplete` to the quoted caveats at the defaults, and `src/rietx/indexing/CLAUDE.md`
+asks a test asserting a complete search to declare `full`. The slowest guide was 104 s on Linux
+(`test_examples.py`'s docstring).
+Searching every crystal system on the same 130 lines hit the `quick` preset's 120 s ceiling with
+orthorhombic cut short, and still ranked the same cell first; an orthorhombic P cell of half the
+volume (4.687 × 6.888 × 8.120 Å) ranked fourth. `z=(1, 4)` raised the ceiling to 2307 Å³ and
+left both systems incomplete. So the page narrows
+to `z=2` and the two systems and says those come from knowing the answer.
+Gates, all `[dev]` venv on darwin/arm64: the manual builds clean under `-W`; `test_manual.py`,
+`test_manual_api.py`, `test_gui_manual.py`, `test_landing.py` and the new guide case 134 passed;
+`test_docs_consistency.py` 64 passed, 1 skipped; the fast selection 17595 passed, 497 skipped,
+31 xfailed (one added test, the `[indexing]` case of the guide test, 106 s in that run, beside the
+other guide scripts that run on CI's newest leg); `tests.reader_output` exit 0, unchanged; ruff
+and Vale as CI runs them clean on the new page. The full selection did not run: the change moves
+no measured number.
+
+*Findings filed.* WP-2113 § Inherited: on `FAP.XRA` the validation fit of the true cell reports
+35 `unmatched_observed`, 18 of them a run over 15.0-18.8° at the scan's start, a real-data case
+of that WP's background band. WP-1910 § Inherited: the guide pins the fluorapatite screen at the
+defaults, and the 2026-10-18 finding there (`P 63 - -` refuted on (0 0 7)) no longer holds.
+
+*Review.* `/code-review high --fix` found five and fixed four in the tree: the panel paragraph
+compared only rows 1 and 3, where the members' first choices fall on four lattices (now printed
+for all twelve rows and pinned by asserts); the validation sentence claimed it catches an
+oversized cell, which the reference says its Rwp cannot; the two Pawley Rwp values were put down
+to the held cell alone, where plan and background differ too; a literal class symbol in a print.
+The fifth, the search's output moving under parallel load, was left to the author and is fixed
+here by `preset="full"` and `budget_seconds=600` (above).
+
+*CI fix, same day.* The `[indexing]` case failed on CI's Linux py3.14 leg: rows 1-2, the
+Pawley fit and the screen matched, but from row 3 on the list held other near-copies of the
+cell in another order (row 3 a 16.239 × 3.962 Å cell). The tail moves with the BLAS library,
+not with Python: the page's output came back byte for byte on darwin/arm64 under 3.12 and 3.14
+with Accelerate, and an OpenBLAS numpy/scipy build on the same Mac (the `macosx_12_0` wheels)
+reproduced CI's m20 leader (39.948) and lost the c-long trigonal row. So the page now prints
+rows 1-2, row 1's engines, each panel member's row-1 value with whether it leads, and the m20
+and `indexed_fraction` leaders by volume ratio, engines and caveats; the asserts pin what holds
+under both libraries (each trailing member led by a cell within 0.2 % that fewer engines found,
+or the c-doubled cell; every other validated lattice above Rwp 0.183). Both builds print the
+same output.
+
+Next: (1) the three findings the 9th session declined stay open for the maintainer (Notes by
+task, Retirement). (2) Whether the 240 unlinked old headings deserve rows is open, as the 13th
+session's entry says. Nothing else is left in this WP's checklist, so it can close once the
+maintainer rules on both.
 
 ### 2026-11-13 (13th session) — a retired page's stub sends each known old anchor to the page that has it (PR #1564)
 

@@ -104,7 +104,10 @@ $\mathbf{f}$ and move nothing else:
 Here $C$ is the block of {eq}`par-affine` over every column that is not held,
 locked or tied. The vector $\mathbf{v}_{\mathbf{f}}$ moves each coordinate row
 of the phase by its component of $\mathbf{f}$ and every other row the forward
-model reads by zero. Where {eq}`par-origin-floats` has a solution, the table
+model reads by zero. One exception applies when a tie couples the phase to
+another phase. That phase's coordinate rows may then move by any shift along
+its own floating directions, which changes none of its intensities either.
+Where {eq}`par-origin-floats` has a solution, the table
 holds the first displacement DOF that the shift moves. Atom $j$ states the
 shift in its own basis as $B_j^\top \mathbf{a}_j = \mathbf{f}$, and the held
 DOF is the first one, in atom order, with a nonzero coefficient:
@@ -154,8 +157,9 @@ a_m \sum_{n \neq m} a_n = b_m,
 {source}`rietx.model.origin.centroid_coefficients`
 
 with $b_m$ the curvature of the data rows when site $m$ moves alone along the
-floating directions, measured once per stage by central difference
-(`rietx.model.origin.site_curvatures`), and the system solved by the
+floating directions, built once per stage from the analytic coordinate
+columns (`rietx.model.origin.site_curvatures`; by central difference where a
+moment rides on the site), and the system solved by the
 paper's (A6) iteration. These weights make the restrained normal matrix as
 nearly diagonal as it can be along the floating directions (the paper's
 equation 20). Each coordinate then keeps an esd that can be quoted without its
@@ -163,7 +167,9 @@ covariances, and on average the weights are proportional to $Z_n^2$. Two sites g
 $b_1 = b_2$ identically, so the equation fixes only the product and
 $a_1 = a_2 = \sqrt{b}$. The restrained matrix is then diagonal, and each
 site's esd is that of their difference over $\sqrt{2}$. A direction only one
-site can move along is held as `"hold"` holds it. Where (A5) has no solution,
+site can move along is held as `"hold"` holds it. A phase that one of your
+ties lets slide only together with another phase is refused, since one
+phase's centroid cannot fix a shift of two. Where (A5) has no solution,
 because one site's curvature exceeds the others' combined, that curvature is
 clipped a little below the bound, close to a hold on that site, and the
 diagnostic says so. The rows form a block of their own, so a stage's
@@ -443,6 +449,18 @@ that the two free directions do not carry, so the re-chart after the solve
 misses the fresh solve by about 2.6 % of an esd. None, one, or all three
 directions are exact, and a turn tied to one axis counts as one.
 
+`RIGID_BODY_SHARED_TURN` refuses the same failure across bodies. A rotation DOF
+may be tied to another body's rotation DOF. Each body composes its own turn at
+the commit. After it, the tie relates turns about the two new orientations.
+Two shapes keep the same family of poses. In the first, every body turns about
+one axis, where composing is addition. In the second, every body takes one
+turn, each rotation DOF tied at scale 1. A stage refuses every other tie.
+After a 10° turn the re-charted esds missed a fresh solve by 1.5 % at a scale
+of 2, and by up to 13 % for an improper map. A tie mapping one turn onto the
+other by a proper rotation keeps the family too, and is refused with the rest:
+telling a rotation from a near-rotation would need a rounding bound on the
+tie's coefficients.
+
 A named-bond torsion turns a declared set of the body's atoms by an angle
 $\varphi$ about the line through two other body atoms, before the pose, in
 the right-handed sense from the first axis atom to the second (TOPAS's
@@ -521,6 +539,67 @@ body = body_from_atoms(phase, labels, "acridine", origin=w @ frac / w.sum())
 
 For neutrons `w` is `b_coh(a.species) ** 2`, from
 `rietx.crystallography.neutron`.
+
+### Z-matrix bodies
+
+A body declared by a Z-matrix (`add_body(zmatrix=...)` or
+`zmatrix_body_from_atoms`) builds its template from internal coordinates
+$\boldsymbol{\zeta}$, as TOPAS does {cite}`coelho2018topas`. Each line places
+its atom $A$ from three earlier lines $B$, $C$ and $D$. Its bond length is
+$r = |A - B|$, its bond angle is $\vartheta = \angle ABC$, and its dihedral
+$\varphi$ is the torsion $A$–$B$–$C$–$D$:
+
+```{math}
+:label: par-zmatrix-place
+
+\mathbf{Z}_A \;=\; \mathbf{Z}_B + r\left(-\cos\vartheta\,\hat{\mathbf{u}}
++ \sin\vartheta\left(\cos\varphi\,\hat{\mathbf{p}}
++ \sin\varphi\,\hat{\mathbf{u}}\times\hat{\mathbf{p}}\right)\right),
+```
+
+{source}`rietx.crystallography.fragments.zmatrix_points`
+
+with $\hat{\mathbf{u}}$ the unit vector from $C$ to $B$ and $\hat{\mathbf{p}}$
+the unit part of $\mathbf{Z}_D - \mathbf{Z}_C$ perpendicular to it. The first
+line sits at the origin, the second on $+z$ and the third in the $x$–$z$ plane.
+The template is the placed Z-matrix less a constant point, and it enters the
+pose of {eq}`par-body` in place of $\mathbf{T}_i$:
+
+```{math}
+:label: par-zmatrix
+
+\mathbf{x}_i \;=\; \mathbf{o} \;+\; M^{-1}(a, b, c, \alpha, \beta, \gamma)\,
+\operatorname{Exp}(E\,\boldsymbol{\theta})\, R_0\,
+\bigl(\mathbf{Z}_i(\boldsymbol{\zeta}) - \mathbf{c}_0\bigr).
+```
+
+{source}`rietx.params.bodies.ZMatrixMap`
+
+The point $\mathbf{c}_0$ is frozen when the body is declared
+(`RigidBody.zmatrix_origin`). A centroid recomputed as $\boldsymbol{\zeta}$
+changes would turn the stretch of one bond into a shift of every atom. Named
+torsions turn the placed template before the pose, as they turn any template.
+
+Each line's $r$, $\vartheta$ and $\varphi$ refine as absolute parameters, the
+line's `r`, `angle` and `dihedral` under the body's `zmatrix`. Their columns
+are exact. The six partials of {eq}`par-zmatrix-place` are in closed form, and
+the tangent $\partial\mathbf{Z}/\partial\boldsymbol{\zeta}$ is carried forward
+line by line, each line taking its own column plus the chain through its three
+reference lines. The bond, angle and dihedral of a line's own atom are its
+internals, so each carries that internal's esd.
+
+A ring needs a tree. A Z-matrix places each atom from one parent, so the bonds
+of a ring that the tree leaves out are not internals, and a free internal in
+the ring moves them. Lengthening a tree bond moves its child atom and every
+line placed from it, so the closure bond changes too.
+`zmatrix_body_from_atoms` takes the tree as an argument and never perceives
+it, because the choice decides which bond each refined length describes.
+A stage refuses at its start a free internal the construction cannot carry,
+and names the body and the line. Among the refused cases are a dihedral on a
+line whose angle is exactly 0° or 180°, where the dihedral moves nothing, and
+an angle over a collinear $B$, $C$, $D$. So are an internal of a riding
+hydrogen, an internal that moves only dummy points, and a dihedral beside a
+free named torsion about the same bond, whatever atoms each moves.
 
 ## Distortion-mode amplitudes
 

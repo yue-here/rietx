@@ -35,9 +35,38 @@ SCOPES = {joint.PATTERN, joint.SPECIMEN, joint.FIT, joint.ABSENT}
 
 
 def _helpers(module) -> set[str]:
-    return {name for name, obj in vars(module).items()
-            if name.startswith("_") and name.endswith("_diagnostics")
-            and inspect.isfunction(obj) and obj.__module__ == module.__name__}
+    """Every module-level function that hands back a ``Diagnostic``.
+
+    Keyed on what a function does, never only on its name (WP-2332, #1988):
+    ``_rigid_body_unsupported`` built ``RIGID_BODY_UNSUPPORTED`` under no
+    ``_diagnostics`` suffix, and the joint path never called it while this
+    census, keyed on the suffix, could not see it.  A function counts when
+    its return annotation names ``Diagnostic`` (one, an optional one, a list
+    of them, or a tuple carrying a list) or its body builds one, and the
+    suffix still counts on its own.
+    """
+    tree = ast.parse(Path(inspect.getsourcefile(module)).read_text(encoding="utf-8"))
+    out = set()
+    for fn in tree.body:
+        if not isinstance(fn, ast.FunctionDef) or not fn.name.startswith("_"):
+            continue
+        returns = ast.unparse(fn.returns) if fn.returns is not None else ""
+        builds = any(isinstance(n, ast.Call)
+                     and getattr(n.func, "id", None) == "Diagnostic"
+                     for n in ast.walk(fn))
+        if (fn.name.endswith("_diagnostics") or builds
+                or re.search(r"\bDiagnostic\b", returns)):
+            out.add(fn.name)
+    return out
+
+
+def test_the_census_sees_a_helper_by_what_it_returns():
+    """The positive arm of the key: ``_rigid_body_unsupported`` and a joint
+    helper with no suffix are found, and a function that returns no
+    diagnostic is not."""
+    assert "_rigid_body_unsupported" in _helpers(refine_mod)
+    assert "_rigid_body_once" in _helpers(joint)
+    assert "_name_paths" not in _helpers(refine_mod)
 
 
 # ------------------------------------------------------------ the census ---

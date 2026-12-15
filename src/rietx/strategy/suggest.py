@@ -5,8 +5,8 @@ The score is the Rao / Gauss-Newton one-parameter gain
 through :func:`~rietx.optimize.statistics.block_projection_r2` — absorption
 of a candidate by the currently-free block directly, candidate-vs-candidate
 ties on the free-block-projected columns.  This module sees only matrices,
-paths and constants: enumerating candidates, seeding floored roughness and
-Stephens rows and compiling the probe model are
+paths and constants: enumerating candidates, seeding floored roughness,
+Stephens and FCJ aperture rows and compiling the probe model are
 :meth:`rietx.refine.Refinement.suggest`'s job, and the Layer-2
 cross-reference arrives as already-built *objects*,
 because ``strategy`` builds no ``report`` object and imports none at module
@@ -54,6 +54,24 @@ from .staged import ROUGHNESS_SEED, STRAIN_SEED_PPM
 #: value, not a derivative).  Suortti roughness at b = 0 is the *identity*,
 #: and 0.3 is ``_ROUGHNESS_STAGE``'s measured start.
 #:
+#: **An FCJ axial ratio on zero is scored at the stage's lift** (WP-1955):
+#: :func:`~rietx.model.forward.axial_lift_start`, S/L first, so the pair is
+#: never probed on the S/L = H/L line, and no seed constant of this module's
+#: own.  The FCJ profile is quadratic in an aperture at zero, so its exact
+#: column there is nearly zero, and scored from it the pair came second to
+#: the {zero, displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised
+#: (synthetic rutile at lab counts, truths 0.03/0.02, 0.05/0.01 and
+#: 0.035/0.025, four noise seeds each, both ratios free or S/L alone).  From
+#: the lift it led at 0.75 to 0.98 of the refit, never above it; on data with
+#: both ratios at zero it stayed under the noise floor (gains 0.00 to 1.02
+#: against 9.4 to 9.8; ``tests/test_lab_instrument.py``).  On the GSAS-II
+#: tutorial fluorapatite (``examples/guides/next.py``) the exact column was
+#: further off: after the cell stage it scored S/L 14, under a floor of 693,
+#: where freeing it realised Δχ² 157 929 (seeded: 97 210); after the widths it
+#: read the pair as non-separable (absorption 0.956), where S/L freed alone
+#: realised 932 at t = 33.  Seeded, the pair leads there at 1385 and 1141, so a
+#: seeded gain can overstate one refit by up to 1.5× on real data.
+#:
 #: **A width on its floor is scored where it is, from its physical column.**
 #: Until WP-1938 a width at 0 was probed from 1e-3, because its softplus
 #: column there came out of the FD chain as rounding noise.  Kept after the
@@ -82,9 +100,9 @@ class Candidate:
     """One held-but-refinable parameter as the caller enumerated it.
 
     ``index`` is the parameter's column in the probe Jacobian, in the
-    parameter's own units (WP-1938).  A roughness or Stephens candidate on
-    its floor is scored at its seed and arrives here with ``seeded=True`` and
-    its ``seed_value``.  Every other candidate, a width on 0 included, is
+    parameter's own units (WP-1938).  A roughness, Stephens or FCJ aperture
+    candidate on its floor is scored at its seed and arrives here with
+    ``seeded=True`` and its ``seed_value``.  Every other candidate, a width on 0 included, is
     scored at its stored value.
     """
 
@@ -150,6 +168,14 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
     absorption = block_projection_r2(jac, free, targets) if free else {}
     skipped = [c.path for c in candidates if c.path not in gains]
 
+    # the restricted model's own weighted SSR and row count: what each ΔBIC
+    # below compares the predicted freed model against (the residual carries
+    # every block — penalty and restraint rows included — because the gain does)
+    chi2_state = float(resid @ resid)
+    n_rows = len(resid)
+    n_eff = (None if esd_inflation is None
+             else effective_sample_size(n_rows, esd_inflation))
+
     scored: list[tuple[Candidate, ParameterCandidate]] = []
     for c in candidates:
         if c.path not in gains:
@@ -157,7 +183,10 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         gradient = 2.0 * float(jac[:, c.index] @ resid)
         scored.append((c, ParameterCandidate(
             path=c.path, gain=gains[c.path], gradient=gradient,
-            absorption=absorption.get(c.path, 0.0), seeded=c.seeded,
+            absorption=absorption.get(c.path, 0.0),
+            delta_bic=_predicted_delta_bic(gains[c.path], 1, chi2_state,
+                                           n_rows, n_eff),
+            seeded=c.seeded,
             seed_value=c.seed_value,
             action_kind=_matched_action_kind(c.path, actions))))
 
@@ -180,14 +209,6 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
         rho2 = block_projection_r2(proj, [ca.index], others)
         links += [(a, int(key)) for key, r2 in rho2.items()
                   if r2 > SUGGEST_GROUP_R2]
-
-    # the restricted model's own weighted SSR and row count: what ΔBIC below
-    # compares the predicted freed model against (the residual carries every
-    # block — penalty and restraint rows included — because the gain does)
-    chi2_state = float(resid @ resid)
-    n_rows = len(resid)
-    n_eff = (None if esd_inflation is None
-             else effective_sample_size(n_rows, esd_inflation))
 
     groups: list[CandidateGroup] = []
     for comp in _union_find_groups(len(survivors), links):

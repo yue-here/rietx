@@ -91,12 +91,13 @@ from .representation.irreps import (
     star,
 )
 from .symmetry import (
+    D_RANGE_SLACK,
     MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
+    _laue_rotations,
     _order_by_d,
     get_spacegroup,
-    rotation_matrices,
 )
 
 __all__ = [
@@ -231,15 +232,16 @@ def reciprocal_lattice_mask(space_group, hkl: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------
 
 def _laue_images(sg: gemmi.SpaceGroup) -> np.ndarray:
-    """(2M, 3, 3) integer Rᵀ and −Rᵀ — the Laue action on a reciprocal index.
+    """(k, 3, 3) integer Rᵀ and −Rᵀ — the Laue action on a reciprocal index.
 
     A real-space x' = Rx + t sends h to Rᵀh (root ``CLAUDE.md``), and a powder
     merges Friedel mates because d(Q) = d(−Q); {Rᵀ} is a group but is not the
     same *set* as {R} outside orthogonal settings, so the transpose is
-    load-bearing and not cosmetic.
+    load-bearing and not cosmetic.  Each distinct member once, as the nuclear
+    list takes them (``symmetry._laue_rotations``, WP-2349): every reader here
+    takes the set of images, so a repeated rotation bought only work.
     """
-    rot = np.rint(np.transpose(rotation_matrices(sg), (0, 2, 1))).astype(np.int64)
-    return np.concatenate([rot, -rot], axis=0)
+    return _laue_rotations(sg)
 
 
 def satellite_orbit(space_group, hkl, m: int, k) -> np.ndarray:
@@ -312,11 +314,11 @@ def lattice_two_theta(space_group,
     hkl = hkl[~np.all(hkl == 0, axis=1)]
     hkl = hkl[reciprocal_lattice_mask(sg, hkl)]
     d = d_spacings(hkl, *cell)
-    keep = d >= d_min * 0.999
+    keep = d >= d_min * (1.0 - D_RANGE_SLACK)
     if two_theta_min > 0.0:
         d_max = wavelength / (2.0 * np.sin(
             np.radians(max(two_theta_min, 1e-3) / 2.0)))
-        keep &= d <= d_max * 1.001
+        keep &= d <= d_max * (1.0 + D_RANGE_SLACK)
     d = d[keep]
     if len(d) == 0:
         return np.zeros(0)
@@ -401,10 +403,10 @@ def _satellite_orbits(sg, cell, parents: np.ndarray, kk: KVector,
     # (check_propagation_vector) — so no row needs dropping the way the
     # nuclear enumeration drops the origin.
     d = d_spacings(q_rows.astype(np.float64) / q, *cell)
-    in_range = d >= d_min * 0.999
+    in_range = d >= d_min * (1.0 - D_RANGE_SLACK)
     if two_theta_min > 0.0:
         d_max = wavelength / (2.0 * np.sin(np.radians(max(two_theta_min, 1e-3) / 2.0)))
-        in_range &= d <= d_max * 1.001
+        in_range &= d <= d_max * (1.0 + D_RANGE_SLACK)
     q_rows, d = q_rows[in_range], d[in_range]
     if len(q_rows) == 0:
         return None

@@ -284,6 +284,19 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + "; ".join(f"{n} not measured ({unmeasured_reason(qpa, n)}, so "
                         "no weight_fraction)" for n in qpa.unmeasured_phases)
             + ".")
+    if qpa.esd_basis is not None:
+        lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
+    resting = [q for q in qpa.phases if q.conditional_on]
+    if resting:
+        # WP-2073: what the fraction rests on, from the record (never a
+        # threshold: the number is stated and the reader judges it)
+        lines.append(
+            "Fractions conditional on paths held at a handed-in value or on a "
+            "bound at the answer, so not measured there: "
+            + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
+                        + ("" if q.support_sigma is None else
+                           f"; scale at most {q.support_sigma:.2g} sigma from zero")
+                        + ")" for q in resting) + ".")
     if qpa.microabsorption is not None:
         m = qpa.microabsorption
         lines.append(
@@ -449,7 +462,10 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
 def _peak_equation_text(eq) -> str:
     """``target = expression`` with each coefficient's value (WP-2107)."""
     coefs = ", ".join(f"{name}={_value(p)}" for name, p in eq.coefficients.items())
-    return f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+    tables = eq.table_names()
+    return (f"{eq.target} = {eq.expression}" + (f", with {coefs}" if coefs else "")
+            + (f", reading the table{'s' if len(tables) > 1 else ''} "
+               + ", ".join(tables) + " interpolated linearly" if tables else ""))
 
 
 def _background_description(instrument: Instrument) -> str:
@@ -631,8 +647,10 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_computing_structure_refinement",
          text("_computing_structure_refinement", f"{DIST_NAME} {_VERSION}")),
         ("_pd_calc_method", text("_pd_calc_method", _CALC_METHOD[result.mode])),
+        # an unstated geometry (WP-2015) is CIF's unknown value, never a guess
         ("_pd_instr_geometry",
-         text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
+         "?" if instrument.geometry.kind not in _INSTR_GEOMETRY
+         else text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
         ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
          else "x-ray"),
     ]
