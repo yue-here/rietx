@@ -100,6 +100,10 @@ sentences back:
   - *The practice survey.* What the vendors, the papers and ten large projects do with a
     file every session loads is `docs/practice.md` § An instruction file every agent
     session loads, with the rietx measurements under it.
-  - *Next.* Nothing in this WP. Whether area rules leave the root `CLAUDE.md` is with the
-    maintainer, in the session that wrote this entry. A yes files its own WP, which
-    starts from the record above.
+  - *Next.* Nothing in this WP. Whether rules leave the root `CLAUDE.md` is with the
+    maintainer, who was given three options on 2026-12-15 and had not chosen. Leave it.
+    Or move the rules for changing the numerical core to one `src/rietx/CLAUDE.md`,
+    which loads on the first read of any source file, so the root keeps commands,
+    process and the rules any change can break (about 27 kB by the drafter's unchecked
+    estimate). Or split them by folder. The drafter leaned to the second. A yes files
+    its own WP, which starts from the record above and from the practice section.

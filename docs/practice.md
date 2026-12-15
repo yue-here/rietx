@@ -2987,7 +2987,8 @@ Measured on rietx at `8627f7915`:
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
-  40 000 the memory page gives for an on-demand file on a 200K window.
+  40 000 the memory page gives for an on-demand file on a 200K window. Both reached a
+  Haiku 5.5 subagent whole, last line included, with no note of a cut (ran, once).
 
 ## Sources
 
