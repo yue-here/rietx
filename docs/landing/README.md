@@ -73,7 +73,9 @@ quickstart reads (below).
   from that commit (WP-1966), and a link matches its row by file name only.
 - `rietx._about.DOCS_URL` stays `https://rietx.org`, the site root. `help.py`'s
   anchors are `page.html#id` under `_about.docs_base`, the installed version's
-  tree, so they do not pass through this page or the stubs.
+  tree, so they do not pass through this page or the old tree's stubs. Once
+  the site stops hosting a minor, its address holds a stub for each page,
+  into the same page under `stable/` (WP-2372).
 
 ## House style
 
