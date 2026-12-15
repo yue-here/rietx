@@ -12431,13 +12431,15 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     support_sigma = _reported_support_sigma(phase_support_sigma)
     # one cause, one finding (WP-2018 Q3): the phase's own FLOOR_HIT and
     # CELL_RUNAWAY are folded in, read above from the records first
+    absorbed: list[Diagnostic] = []
     diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
         significance, model.phase_line_counts(),
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
         read_at_data=_scales_read_at_the_data([model], [table], decided),
-        reach=table.column_reach(), absorb=diagnostics))
+        reach=table.column_reach(), absorb=diagnostics, absorbed=absorbed),
+        absorbed)
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -14610,6 +14612,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                read_at_data: Collection[int] = (),
                                reach: dict[str, list[str]] | None = None,
                                absorb: Sequence[Diagnostic] = (),
+                               absorbed: list[Diagnostic] | None = None,
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -14691,11 +14694,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``absorb`` is the result's diagnostics so far.  A ``FLOOR_HIT`` or
     ``CELL_RUNAWAY`` every path of which is this phase's is the same cause
     told twice (the scale on its floor, the cell that ran away, of a phase
-    the data cannot see), so this finding takes its message as a clause and
-    its paths into ``where``, and :func:`_absorb_second_codes` drops it from
-    the result (WP-2018 Q3, ruled by the maintainer 2026-11-17).  The guard
-    and stage records keep it: ``at_bound``, the floors, the withheld esds
-    and a replay read those, never this list.
+    the data cannot see), so this finding takes its message as a clause,
+    appends it to ``absorbed``, and :func:`_absorb_second_codes` drops it
+    from the result (WP-2018 Q3, ruled by the maintainer 2026-11-17).  Its
+    paths stay out of ``where``, which names held and unmeasured structural
+    paths: a series summary lists them as held, and a scale on its floor is
+    neither.  The guard and stage records keep the absorbed finding:
+    ``at_bound``, the floors, the withheld esds and a replay read those,
+    never this list.
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -14836,15 +14842,15 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 f"{', '.join(instrument_stages)}: {', '.join(instrument_held)}.")
         second = [d for d in absorb if _second_code_of(d, ip)]
         clauses.extend(d.message for d in second)
+        if absorbed is not None:
+            absorbed.extend(second)
         message = " ".join([cause, *clauses])
         out.append(Diagnostic(
             level="warning", code="PHASE_UNCONSTRAINED",
             # the held paths as well as the still-free ones: a held value is
             # the one the caller handed in rather than a measurement, and
-            # reading it as a result is the same mistake either way; and the
-            # paths of a second code it absorbed (WP-2018 Q3)
-            where=sorted(set(unconstrained) | set(held)
-                         | {p for d in second for p in d.where}),
+            # reading it as a result is the same mistake either way
+            where=sorted(set(unconstrained) | set(held)),
             value=support,
             message=message,
             suggestion=(
@@ -14881,19 +14887,14 @@ def _second_code_of(d: Diagnostic, ip: int) -> bool:
 
 
 def _absorb_second_codes(diagnostics: list[Diagnostic],
-                         found: list[Diagnostic]) -> list[Diagnostic]:
-    """``diagnostics`` without the codes ``found``'s ``PHASE_UNCONSTRAINED``
-    findings absorbed, then ``found`` (WP-2018 Q3).  A code is absorbed when
-    it is one :data:`_ABSORBED_CODES` names and its paths all sit in one
-    finding's ``where``, which is where :func:`_phase_support_diagnostics`
-    put them."""
-    wheres = [set(f.where) for f in found if f.code == "PHASE_UNCONSTRAINED"]
-
-    def absorbed(d: Diagnostic) -> bool:
-        return (d.code in _ABSORBED_CODES and bool(d.where)
-                and any(set(d.where) <= w for w in wheres))
-
-    return [d for d in diagnostics if not absorbed(d)] + found
+                         found: list[Diagnostic],
+                         absorbed: Sequence[Diagnostic]) -> list[Diagnostic]:
+    """``diagnostics`` without the findings ``found``'s
+    ``PHASE_UNCONSTRAINED`` absorbed (``absorbed``, filled by
+    :func:`_phase_support_diagnostics`), then ``found`` (WP-2018 Q3).
+    Compared by identity: an equal finding about another phase stays."""
+    gone = {id(d) for d in absorbed}
+    return [d for d in diagnostics if id(d) not in gone] + found
 
 
 def _scale_b_columns(sr: StageResult) -> dict[int, list[str]]:

@@ -697,8 +697,8 @@ def test_a_scale_on_its_floor_is_at_its_bound_and_is_not_told_to_widen_it(
 
     The residual cosine is +0.030 there and pushes the scale outward, so the
     limit carried load.  The phase is one the data cannot see, so
-    ``PHASE_UNCONSTRAINED`` says it, with the floor's own sentence and the
-    scale in ``where``, and no separate ``FLOOR_HIT`` repeats the cause
+    ``PHASE_UNCONSTRAINED`` says it, with the floor's own sentence, and no
+    separate ``FLOOR_HIT`` repeats the cause
     (WP-2018 Q3, ruled by the maintainer 2026-11-17).  Nothing tells it to
     widen a bound.  The phase that is there sits far from its floor, and
     stays a tested ``False``.  The scale-only plan above is the case where
@@ -709,9 +709,9 @@ def test_a_scale_on_its_floor_is_at_its_bound_and_is_not_told_to_widen_it(
     assert _row(result, "phases.0.scale").at_bound is False
     assert not [d for d in result.diagnostics
                 if d.code in ("BOUND_HIT", "FLOOR_HIT") and "phases.1.scale" in d.where]
-    (told,) = [d for d in result.diagnostics
-               if d.code == "PHASE_UNCONSTRAINED" and "phases.1.scale" in d.where]
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert "phases.1.scale refined to its floor (ρ=+" in told.message
+    assert "phases.1.scale" not in told.where
     assert "widen" not in told.suggestion
 
 
@@ -725,6 +725,8 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
     bound test's projection, WP-1076), the floors the microstructure block
     reads, and a replay, which has no guard and reads the node's record.
     So the replay of the answer's node gives the same single finding.
+    ``where`` keeps naming the held and unmeasured structural paths only,
+    which a series summary lists as held: a scale on its floor is neither.
     """
     from rietx.refine import replay
 
@@ -735,7 +737,7 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
 
     assert not [d for d in result.diagnostics if d.code == "FLOOR_HIT"]
     (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
-    assert {"phases.1.cell.a", "phases.1.scale"} <= set(told.where)
+    assert told.where == ["phases.1.cell.a"]
     assert "phases.1.scale refined to its floor" in told.message
     assert _row(result, "phases.1.scale").at_bound is True
 
@@ -747,7 +749,7 @@ def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
     assert not [d for d in again.diagnostics if d.code == "FLOOR_HIT"]
     (told_again,) = [d for d in again.diagnostics
                      if d.code == "PHASE_UNCONSTRAINED"]
-    assert "phases.1.scale" in told_again.where
+    assert told_again.where == ["phases.1.cell.a"]
     assert "phases.1.scale refined to its floor" in told_again.message
 
 
@@ -777,9 +779,10 @@ def test_only_a_second_code_wholly_about_the_unseen_phase_is_absorbed():
     assert not _second_code_of(other, 1)
 
     told = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
-                      where=["phases.1.cell.a", "phases.1.cell.c",
-                             "pattern.0.phases.1.scale"], message="m")
-    kept = _absorb_second_codes([ran, scoped, driven, other, seen], [told])
+                      where=["phases.1.cell.b"], message="m")
+    found = [d for d in (ran, scoped, driven, other, seen) if _second_code_of(d, 1)]
+    assert found == [ran, scoped]
+    kept = _absorb_second_codes([ran, scoped, driven, other, seen], [told], found)
     assert [d.code for d in kept] == ["CELL_RUNAWAY", "BOUND_HIT", "FLOOR_HIT",
                                       "PHASE_UNCONSTRAINED"]
     assert kept[0] is driven and kept[2] is seen
@@ -887,8 +890,9 @@ def test_a_joint_fit_tests_a_scale_on_its_floor_like_the_single_fit():
     """The joint runner's bound test has no floor exemption either (WP-1938).
 
     Pattern 0's absent scale stops on 0.0 and reads ``at_bound=True`` with
-    its marginal esd, and ``FLOOR_HIT`` names it by its joint row path
-    (WP-1929).
+    its marginal esd.  The phase is one no pattern sees, so
+    ``PHASE_UNCONSTRAINED`` tells the floor by its joint row path, and no
+    separate ``FLOOR_HIT`` repeats it (WP-2018 Q3, as the single fit).
     Pattern 1's noise holds its own copy 0.1σ off the floor, so only the
     fractions are asserted there.
 
@@ -910,9 +914,11 @@ def test_a_joint_fit_tests_a_scale_on_its_floor_like_the_single_fit():
     row = _row(result, "pattern.0.phases.1.scale")
     assert row.value == 0.0 and row.at_bound is True
     assert row.stderr is not None and row.stderr > 0.0
-    hits = [d for d in result.diagnostics
-            if d.code == "FLOOR_HIT" and "pattern.0.phases.1.scale" in d.where]
-    assert [d.suggestion for d in hits] == [_ZERO_FLOOR_SUGGESTION]
+    assert not [d for d in result.diagnostics
+                if d.code == "FLOOR_HIT" and "pattern.0.phases.1.scale" in d.where]
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert "pattern.0.phases.1.scale refined to its floor (ρ=+" in told.message
+    assert _ZERO_FLOOR_SUGGESTION not in told.suggestion
     for hist in result.patterns:
         assert all(q.weight_fraction_stderr is not None for q in hist.qpa.phases)
 

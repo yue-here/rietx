@@ -3610,6 +3610,7 @@ class JointRefinement:
                 "held": [p for p in sr.held if p not in gone]})
                 for sr in stage_results]
         # one cause, one finding (WP-2018 Q3), as the single fit does
+        absorbed: list[Diagnostic] = []
         diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
@@ -3624,7 +3625,7 @@ class JointRefinement:
                 models, self.mtable.tables, decided),
             reach={_unscoped(c): [_unscoped(q) for q in moved]
                    for c, moved in _joint_column_reach(mt).items()},
-            absorb=diagnostics))
+            absorb=diagnostics, absorbed=absorbed), absorbed)
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage

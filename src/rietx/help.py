@@ -2590,7 +2590,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "of a parametric equation's target. The optimum therefore sits on "
             "or near the edge of the allowed region. The values are admissible but not "
             "measured. When the final values sit on the constraint, the message names "
-            "the parameters it holds there, and their rows read at_bound. A tied "
+            "the parameters it holds there, and the result marks them as on a bound. "
+            "A tied "
             "parameter held on its own limit also gets a BOUND_HIT or "
             "FLOOR_HIT warning that names it. Start from a different seed and quote the "
             "values only if they survive."
@@ -4738,7 +4739,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "every one. A low d says the residual has structure, so they stay free: "
             "either the model missed the peaks or the background cannot follow the data. "
             "A scale on its floor or a cell that ran away on the same phase is the same "
-            "cause, so this warning says so itself and names the path."
+            "cause, so this warning says so itself."
         ),
     ),
     "PLAN_FREES_NO_MOMENT": HelpEntry(
