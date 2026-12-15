@@ -219,8 +219,9 @@ try:  # pragma: no cover - present in every spglib this package supports
 except ImportError:  # pragma: no cover - a spglib without the error module
     pass
 
-#: Relative tolerance on |M⊥|² below which a reflection counts as absent, and
-#: on a singular value below which an amplitude counts as undeterminable.
+#: Relative tolerance on |M⊥|² below which a reflection counts as absent.
+#: :func:`determinable_amplitudes` does not read it: its floor on a singular
+#: value is its own 1e-7 of the largest.
 INTENSITY_RTOL = 1e-9
 
 #: Draws per direction on a pair no certificate settles, when the caller

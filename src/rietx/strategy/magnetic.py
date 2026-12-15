@@ -144,7 +144,12 @@ from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import MagneticSymmetry, Moment, Structure
+from ..schemas.structure import (
+    MOMENT_FLOOR_MU_B,
+    MagneticSymmetry,
+    Moment,
+    Structure,
+)
 from .staged import RefinementPlan, Stage
 
 #: ΔBIC below which two classes are **tied** and the workflow abstains rather
@@ -463,7 +468,12 @@ class MagneticTrial:
     gof: float | None = None
     delta_bic: float | None = None
     r_magnetic: float | None = None
-    #: ``None`` on a refused trial (no fit ran), like the three fields below
+    #: the moment parameters the ΔBIC charges: the class's dimension, the sum
+    #: over its magnetic sites of the amplitudes a powder can determine there
+    #: (:func:`_class_dimension`), less any row the caller's plan never frees.
+    #: Fixed before any fit, so a row a stage held is still counted, and so it
+    #: can exceed the moment rows left free (ruled on #1576, Q14).  ``None`` on
+    #: a refused trial (no fit ran), like the three fields below
     n_moment_parameters: int | None = None
     n_free_parameters: int | None = None
     moments: tuple[MomentRow, ...] = ()
@@ -583,7 +593,8 @@ class SubgroupAudit:
 
     bns_number: str
     label: str
-    #: ``None`` on a refused row: no fit ran, so no moment was counted
+    #: the subgroup's class dimension, counted as
+    #: :attr:`MagneticTrial.n_moment_parameters` is; ``None`` on a refused row
     n_moment_parameters: int | None
     delta_bic_over_winner: float | None
     status: str
@@ -1277,8 +1288,8 @@ def _maximal_subgroups(winner_candidate: MagneticCandidate, classes):
 
 def _descend(parent, winner_trial: "MagneticTrial",
             winner_candidate: MagneticCandidate, classes, magnetic, g_map,
-            plan, instrument, data, limits, tie_width: float, zero: bool
-            ) -> tuple[tuple["SubgroupAudit", ...], str, tuple[Diagnostic, ...]]:
+            plan, instrument, data, limits, tie_width: float, zero: bool,
+            sets) -> tuple[tuple["SubgroupAudit", ...], str, tuple[Diagnostic, ...]]:
     """Issue #390's descent audit: one step down the winner's own group-subgroup
     lattice, refit from its solution, reported against it by ΔBIC.
 
@@ -1328,7 +1339,9 @@ def _descend(parent, winner_trial: "MagneticTrial",
                 n_moment_parameters=None, delta_bic_over_winner=None,
                 status="refused", refusal=f"{type(exc).__name__}: {exc}"))
             continue
-        _moments, n_moment, _pair = _moment_rows(ref, result, ref.fitted_structure)
+        # the subgroup's class dimension, the count the winner's ΔBIC charged
+        n_moment, _fixed, _dimension = _charged_moment_count(
+            sets, candidate, ref, plan)
         chi2_sub = _chi2_absolute(result.statistics)
         margin = delta_bic(chi2_winner, chi2_sub, n_points,
                            n_moment - winner_trial.n_moment_parameters,
@@ -2152,7 +2165,8 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
     abstention: the budget, not the data, would otherwise have decided.
     """
     def parsimony(t: MagneticTrial) -> int:
-        """The count parsimony is about: free moment DOFs of the whole model.
+        """The count parsimony is about: the whole model's moment dimension,
+        the count its ΔBIC charges (:attr:`MagneticTrial.n_moment_parameters`).
 
         **Not** ``free_amplitudes``, which is the *representative site's*
         family size.  On a parent with several magnetic sites the two differ —
@@ -2689,8 +2703,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 (start, ref, result), n_starts, minima = _best_start(
                     _starts(child_structure, instrument, data, trial_plan, zero,
                             owners, limits, extra))
-                moments, n_moment, pair_diag = _moment_rows(
+                moments, n_moment_free, pair_diag = _moment_rows(
                     ref, result, ref.fitted_structure)
+                n_moment, caller_fixed, dimension = _charged_moment_count(
+                    sets, candidate, ref, trial_plan)
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
                 dead = _dead_globs(trial_plan, result)
@@ -2730,13 +2746,20 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     status="refused", refusal=f"{type(exc).__name__}: {exc}"))
                 continue
             n_free = int(result.statistics.n_free_parameters)
-            if n_free - p_ref != n_moment:
+            if n_free - p_ref != n_moment_free:
                 caveats.append(
                     f"class {index}: the trial freed {n_free - p_ref} parameters "
-                    f"more than its nuclear reference but only {n_moment} of them "
-                    f"are moment DOFs, so ΔBIC's n_added is the moment count and "
-                    f"the rest are unaccounted; the cell constraints of the two "
-                    f"models differ")
+                    f"more than its nuclear reference but only {n_moment_free} of "
+                    f"them are moment DOFs, so ΔBIC's n_added is the moment count "
+                    f"and the rest are unaccounted; the cell constraints of the "
+                    f"two models differ")
+            if caller_fixed:
+                caveats.append(
+                    f"class {index}: the plan never frees "
+                    f"{', '.join(caller_fixed)}; they are constraints of the "
+                    f"model as stated, so ΔBIC charges {n_moment} moment "
+                    f"parameters, the class's dimension {dimension} less these "
+                    f"{len(caller_fixed)}")
             trials.append(MagneticTrial(
                 class_index=index, representative=candidate.label,
                 members=tuple(members), site=site_label,
@@ -2764,6 +2787,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 reference_status=reference_of[(kk, index)][5],
                 _structure=ref.fitted_structure, _result=result,
                 _refinement=ref, _plan=trial_plan))
+            if moments and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B
+                               for m in moments):
+                # ruled on #1576 (Q14): at a modulus on its floor the model is
+                # singular and a fixed-k BIC is not regular there, which is
+                # true of every fixed count; such a class is never eligible
+                caveats.append(
+                    f"class {index}: every moment modulus sits at its floor "
+                    f"({MOMENT_FLOOR_MU_B:g} μ_B), where the model is singular "
+                    f"and BIC's regular asymptotics do not hold, so its ΔBIC "
+                    f"({trials[-1].delta_bic:.1f}) places this never-eligible "
+                    f"class among the rejected ones and measures no more than "
+                    f"that")
             if result.status != "converged":
                 caveats.append(
                     f"class {index}: the trial fit stopped at "
@@ -2837,9 +2872,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     descent_diagnostics: tuple[Diagnostic, ...] = ()
     if verdict == "solved" and ordered:
         winner_trial = ordered[0]
-        winner_classes = next(
-            (classes_i for k_try, _sets_i, classes_i in enumerated
-             if k_try == kk), None)
+        winner_classes, winner_sets = next(
+            ((classes_i, sets_i) for k_try, sets_i, classes_i in enumerated
+             if k_try == kk), (None, ()))
         if (winner_classes is not None
                 and 0 <= winner_trial.class_index < len(winner_classes)):
             winner_candidate = winner_classes[winner_trial.class_index][1]
@@ -2847,7 +2882,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             subgroup_audit, subgroup_note, descent_diagnostics = _descend(
                 parent, winner_trial, winner_candidate, winner_classes,
                 magnetic, g_map, plan, instrument, data, limits, tie_width,
-                zero)
+                zero, winner_sets)
     if package_plan and verdict == "solved" and ordered:
         try:
             closed = _close(ordered[0], data, limits, mask)
@@ -2920,7 +2955,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
 _CRITERION = (
     "ΔBIC against a nuclear reference refined under the same stages minus the "
-    "moment paths (n_added = the moment DOFs left free), charged at the "
+    "moment paths (n_added = the class's moment dimension: the amplitudes the "
+    "powder can determine on each magnetic site, held rows included, less the "
+    "rows the caller's plan never frees), charged at the "
     "reference's N/f² observations; a supported moment (WP-1327's null test) "
     "is a precondition, and classes inside the tie width are an abstention, "
     "never a winner, listed fewest moment parameters first. The "
@@ -2936,6 +2973,71 @@ def _determinable(sets, site_label, candidate) -> int:
             if other is candidate:
                 return int(cs.determinable[i]) if cs.determinable else 0
     return 0
+
+
+def _class_dimension(sets, candidate) -> int:
+    """The class's moment dimension: what its ΔBIC charges (ruled on #1576).
+
+    The sum, over the named magnetic sites, of the amplitudes a powder can
+    determine on that site under ``candidate``'s magnetic group
+    (:func:`~rietx.crystallography.magnetic.isotropy.determinable_amplitudes`,
+    computed by ``analyse`` before any fit).  A site's family is found by the
+    group's operator list, the identity :func:`_merge_classes` merges sites by,
+    so one group read from two sites' representations is counted once per
+    site.  It equals the rank of the sites' symmetry-allowed moment basis
+    unless a family carries an exact powder invariance, whose amplitudes it
+    leaves out; anti-centring ties are already folded into the
+    basis.  Nothing a stage does changes it: a direction a hold froze, a
+    modulus at its floor, an angle at a pole and a released site are charged.
+    A site the group puts no moment on has no family in that site's set and
+    adds nothing.
+    """
+    ops, cent = candidate.group.xyz_strings()
+    key = (frozenset(ops), frozenset(cent))
+    total = 0
+    for _label, cs in sets:
+        for i, other in enumerate(cs):
+            o_ops, o_cent = other.group.xyz_strings()
+            if (frozenset(o_ops), frozenset(o_cent)) == key:
+                total += int(cs.determinable[i]) if cs.determinable else 0
+                break
+    return total
+
+
+def _never_freed_moment_rows(ref, plan) -> tuple[str, ...]:
+    """The independent moment rows no stage of ``plan`` leaves free.
+
+    The constraints of the model as the caller stated it, which ΔBIC does not
+    charge (ruled on #1576): a row the plan never frees is part of the model,
+    not a dimension the data was asked about.  Tied and locked rows are not
+    rows of the model at all and are never listed.  Read through the stage
+    runner's own matcher (``ParameterTable.would_free``) and its fix order
+    (``refine._left_free``), as the moment-plan check reads it, so a row a
+    stage frees and fixes again counts as never freed.  Empty under the
+    package's own plan, which frees every moment row.
+    """
+    from ..params.vector import ParameterTable
+    from ..refine import _left_free
+
+    table = ParameterTable(ref.structure, ref.instrument)
+    freed = {p for stage in plan.run_stages()
+             for p in _left_free(table.would_free(stage.turn_on), stage)}
+    return tuple(e.path for e in table.entries
+                 if _MOMENT_GLOB in e.path and e.tie is None
+                 and not e.locked and e.path not in freed)
+
+
+def _charged_moment_count(sets, candidate, ref, plan
+                          ) -> tuple[int, tuple[str, ...], int]:
+    """``(k, caller_fixed, dimension)``: what a class's ΔBIC charges.
+
+    ``dimension`` is :func:`_class_dimension`; ``caller_fixed`` the rows the
+    caller's plan never frees (:func:`_never_freed_moment_rows`), taken off
+    it one each.  ``k`` is never below zero.
+    """
+    dimension = _class_dimension(sets, candidate)
+    caller_fixed = _never_freed_moment_rows(ref, plan)
+    return max(dimension - len(caller_fixed), 0), caller_fixed, dimension
 
 
 def _merge_classes(sets):

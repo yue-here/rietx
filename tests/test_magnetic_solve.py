@@ -43,7 +43,7 @@ import pytest
 import rietx as rx
 import rietx.strategy.magnetic as _magnetic_module
 from rietx.crystallography.magnetic.form_factor import assumed_lande_g
-from rietx.crystallography.magnetic.isotropy import candidates
+from rietx.crystallography.magnetic.isotropy import analyse, candidates
 from rietx.crystallography.magnetic.moments import SEED_TILT, tilted_seed, warm_seed
 from rietx.crystallography.symmetry import (
     resolve_group,
@@ -735,6 +735,68 @@ def test_widening_the_tie_hands_the_decision_to_the_next_key_and_says_so(a_type,
         assert f"class {index}" in widened.reason
     counts = [t.n_moment_parameters for t in widened.trials[:len(widened.tied)]]
     assert counts == sorted(counts), counts
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-solve-a-type")
+def test_a_direction_a_stage_held_is_still_charged_by_the_dbic(a_type, monkeypatch):
+    """ΔBIC charges the class's moment dimension, fixed before any fit, and a
+    direction the flat-moment hold froze is charged (ruled on #1576, Q14).
+
+    Positive arm: on this fixture class 62.441's polar angle reaches 0 and the
+    hold freezes its azimuth, so the class has two free moment rows and three
+    amplitudes.  Charging the free rows moved its ΔBIC by ln N_eff at
+    unchanged χ².  Every class here has one site with nothing the powder
+    cannot see, so each is charged its ``determinable_amplitudes``, held row
+    or not, and ``n_moment_parameters`` is that charge.
+    """
+    import rietx.report.layer2 as layer2
+
+    ref, data, _truth = a_type
+    calls = []
+    real = layer2.delta_bic
+
+    def dbic(chi2_r, chi2_f, n_points, n_added, *, n_effective=None):
+        out = real(chi2_r, chi2_f, n_points, n_added, n_effective=n_effective)
+        calls.append((out, n_added))
+        return out
+
+    monkeypatch.setattr(layer2, "delta_bic", dbic)
+    solved = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+")
+    charged = dict(calls)
+    refined = [t for t in solved.trials if t.status == "refined"]
+    held = [t for t in refined if any(".moment." in p for p in t.held)]
+    assert held, "the positive arm no longer holds a moment row: no class tests it"
+    for t in refined:
+        assert t.determinable_amplitudes == t.free_amplitudes
+        assert t.n_moment_parameters == t.determinable_amplitudes
+        assert charged[t.delta_bic] == t.n_moment_parameters
+    for t in held:
+        free = sum(1 for p in t._result.parameters
+                   if ".moment.dof" in p.path and p.vary)
+        assert free < t.n_moment_parameters, (t.bns_number, free)
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-solve-a-type")
+def test_a_class_whose_every_modulus_is_at_its_floor_says_its_dbic_is_not_regular(
+        a_type_solution):
+    """Where a class's moduli sit at the floor the model is singular, BIC's
+    regular asymptotics do not hold, and the ranking of such a class carries
+    that caveat (ruled on #1576, Q14).  Positive arm: class 62.446 ends inside
+    the floor on this fixture; the other three are far from it."""
+    from rietx.schemas.structure import MOMENT_FLOOR_MU_B
+
+    solved = a_type_solution
+    floored = {t.class_index for t in solved.trials if t.status == "refined"
+               and t.moments
+               and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B for m in t.moments)}
+    assert floored, "no class ends at the floor: the positive arm is gone"
+    said = {i for i in {t.class_index for t in solved.trials} for c in solved.caveats
+            if c.startswith(f"class {i}: every moment modulus sits at its floor")}
+    assert said == floored, (said, floored, solved.caveats)
+    assert not any(t.class_index in floored for t in solved.trials
+                   if t in _magnetic_module._eligible_trials(solved.trials))
 
 
 @pytest.mark.slow
@@ -1524,9 +1586,12 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
         _structure=winner_ref.fitted_structure, _result=winner_result)
     classes = [((sub_candidate.label,), sub_candidate, "Mn1")]
 
+    sets = [("Mn1", analyse(cs.verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))]
+
     audits, note, diagnostics = _descend(
         cubic(), winner_trial, winner_candidate, classes, magnetic, {},
-        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True)
+        plan, instrument, data, None, SOLVE_TIE_DELTA_BIC, True, sets)
 
     assert len(audits) == 1, audits
     assert audits[0].bns_number == "12.62"
@@ -1541,7 +1606,7 @@ def test_descend_reports_a_subgroup_and_does_not_let_it_win_on_noise():
 def test_descend_is_not_attempted_off_k_equals_zero():
     audits, note, diagnostics = _descend(
         None, None, None, [], [], {}, None, None, None, None,
-        SOLVE_TIE_DELTA_BIC, False)
+        SOLVE_TIE_DELTA_BIC, False, ())
     assert audits == ()
     assert "only a k = 0 statement is warm-started" in note
     assert diagnostics == ()
