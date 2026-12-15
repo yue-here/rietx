@@ -7394,7 +7394,7 @@ class Refinement:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
-                                                       outcome, guard.active_rows))
+                                                       outcome, _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
                                                         outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -8077,7 +8077,7 @@ class Refinement:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(stage.name, outcome,
-                                                       guard.active_rows))
+                                                       _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(stage.name, outcome.n_degenerate_cell_probes)]))
@@ -9660,6 +9660,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                        "separate stages.",
         ))
     for finding in guard.at_bounds:
+        if finding.code == "CONSTRAINT_ACTIVE":
+            # an inequality block's rows on the answer (WP-2018 Q4), told by
+            # ``_constraint_diagnostics``, which names what they hold
+            continue
         path = str(finding)
         # the finding carries its code (``GuardFinding.at_bound``): a lower
         # limit of 0, or W's clamp, is a scale or width that cannot go
@@ -10155,12 +10159,18 @@ def _dedup_high_correlations(
     return out
 
 
+def _rows_held(guard) -> list[GuardFinding]:
+    """The guard's inequality-row findings (``staged.row_findings``), which
+    ``CONSTRAINT_ACTIVE`` names."""
+    return [f for f in guard.at_bounds if f.code == "CONSTRAINT_ACTIVE"]
+
+
 def _constraint_diagnostics(stage_name: str, outcome,
                             rows: Sequence[GuardFinding] = ()) -> list[Diagnostic]:
     """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
 
-    ``rows`` is the stage's ``GuardReport.active_rows``: the free columns the
-    rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
+    ``rows`` is the stage's inequality-row findings (:func:`_rows_held`): the
+    free columns the rows that hold the answer reach (``staged.row_findings``).  ``at_bound``
     reads True on them, and the message names them in the free vector's
     order (WP-2018 Q4: on a touching-truth LaB₆, and on the SRM 660c
     standard fit, the Γ_G² rows held U, V and W at the answer while nothing
@@ -12157,12 +12167,10 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
     # (WP-1938), and reads True under either code (WP-1929).  A tied row the
     # LM step held on its own limit is a finding too (WP-1325,
     # ``staged.tied_bound_findings``), so it reads True rather than None.
-    # The rows an LM inequality block holds at the answer read True as a box
-    # does (WP-2018 Q4): the guard's ``active_rows`` findings, which
-    # ``CONSTRAINT_ACTIVE``'s message names, so the flag is still a
-    # projection of the guard's findings.
-    on_bound = ({p for f in [*guard.at_bounds, *guard.active_rows] for p in f.paths}
-                if guard is not None else set())
+    # The rows an LM inequality block holds at the answer are bound findings
+    # too (WP-2018 Q4, ``staged.row_findings``), which ``CONSTRAINT_ACTIVE``
+    # names, so they read True as a box does.
+    on_bound = {p for f in guard.at_bounds for p in f.paths} if guard is not None else set()
     tested = set(table.free_paths) | on_bound if guard is not None else set()
     # A CELL_RUNAWAY finding's own message says the named cell's value is
     # "not a measurement", so its esd is withheld while the row stays (it is

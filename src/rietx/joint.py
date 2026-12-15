@@ -430,6 +430,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_frozen_compile_diagnostics": (
         (FIT,), "one finding per fit naming the pattern whose own χ² moved "
                 "most: a pooled χ² would hide one pattern (WP-1421)"),
+    "_absorb_second_codes": (
+        (FIT,), "with _phase_support_diagnostics, whose joint statement absorbs "
+                "the phase's own FLOOR_HIT and CELL_RUNAWAY (WP-2018 Q3)"),
     "_phase_support_diagnostics": (
         (FIT,), "a phase is unseen only when every pattern misses it, so the "
                 "statement is joint; a phase held in some patterns only is "

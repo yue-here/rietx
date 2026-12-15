@@ -1458,9 +1458,10 @@ class GuardFinding:
                           ) -> "GuardFinding":
         """The free columns an inequality block's rows hold at the answer
         (:func:`row_findings`, WP-2018 Q4).  ``label`` is the block's
-        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  The code is
-        ``CONSTRAINT_ACTIVE``, the diagnostic that reports the block, whose
-        message names these paths."""
+        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  It sits in
+        ``GuardReport.at_bounds`` beside the box's findings, so ``at_bound``
+        reads it, and its code is ``CONSTRAINT_ACTIVE``, the diagnostic that
+        reports the block and whose message names these paths."""
         return cls("CONSTRAINT_ACTIVE", tuple(paths), None, label)
 
     @classmethod
@@ -1648,10 +1649,6 @@ class GuardReport:
 
     high_correlations: list[GuardFinding] = field(default_factory=list)
     at_bounds: list[GuardFinding] = field(default_factory=list)
-    # the free columns an LM inequality block's rows hold at the answer
-    # (``row_findings``, WP-2018 Q4); ``at_bound`` projects them with
-    # ``at_bounds``, and ``CONSTRAINT_ACTIVE``'s message names them
-    active_rows: list[GuardFinding] = field(default_factory=list)
     # structural parameters the background block could largely reproduce —
     # the background-eats-the-structure failure mode, measured as a multiple
     # correlation R² rather than a pairwise ρ (see check_guards)
@@ -3072,7 +3069,10 @@ def check_guards(table, outcome, threshold: float,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
         active=_exact_active_bounds(outcome))
-    report.active_rows = row_findings(outcome, free)
+    # the rows an LM inequality block holds at the answer, taken as the box
+    # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
+    # them, and ``refine._guard_diagnostics`` leaves them to that finding
+    report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
     pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))
