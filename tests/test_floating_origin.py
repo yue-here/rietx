@@ -464,8 +464,9 @@ _JOINT_HOLD = {
     (("hold", None), "b_follows_a"): "phases.0.atoms.0.dof.0",
     (("hold", None), "a_follows_b"): "phases.0.atoms.1.dof.0",
     (("hold", None), "one_variable"): "phases.0.atoms.1.dof.0",
-    # a "centroid" phase is not held for a joint shift (open on WP-2029), so
-    # its "hold" partner takes it whichever phase comes first
+    # a "centroid" phase is not held for a joint shift (refused alone, the
+    # ruling on WP-2029 of 2026-12-15), so its "hold" partner takes it
+    # whichever phase comes first
     (("centroid", "hold"), "b_follows_a"): "phases.1.atoms.1.dof.0",
     (("centroid", "hold"), "a_follows_b"): "phases.1.atoms.0.dof.0",
     (("centroid", "hold"), "one_variable"): "phases.1.atoms.1.dof.0",
@@ -625,6 +626,26 @@ def test_a_tied_centroid_phase_is_accepted_where_something_fixes_the_pair():
         ref.edit(structure=edited)
     assert ref.structure.phases[0].floating_origin is None
     assert list(ref._ties) == [zn_b]
+
+
+def test_an_unhold_ending_a_partners_fix_is_refused_whole():
+    """An unhold that takes back a ``"hold"`` partner's origin fix, and a
+    caller's hold in the same call, is refused before either lands: the
+    caller's hold stays and nothing is recorded (WP-2029)."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(_tied_pair("centroid", "hold"), ins)
+    ref.tie("phases.1.atoms.0.dof.0", "phases.0.atoms.0.dof.0")
+    fix = "phases.1.atoms.1.dof.0"
+    assert fix in ref._working_table().origin_holds
+    ref.hold("phases.0.atoms.0.biso")
+    head = ref._head_id
+    with pytest.raises(ValueError) as err:
+        ref.unhold(["phases.0.atoms.0.biso", fix])
+    _refused_fix(str(err.value), 0)
+    assert "the edit is refused" not in str(err.value)
+    assert ref._user_holds == {"phases.0.atoms.0.biso"}
+    assert ref._head_id == head
+    assert ref.structure.phases[1].floating_origin == "hold"
 
 
 def test_a_joint_fit_refuses_a_tied_centroid_phase_before_it_solves():

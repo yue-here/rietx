@@ -470,8 +470,8 @@ def check_joint_origin_sharing(tables, canonical) -> None:
                         f"floating_origin='centroid', and the patterns share "
                         f"its coordinates only in part ({name!r} is one "
                         f"column for every pattern while others are each "
-                        f"pattern's own). rietx builds no "
-                        f"single origin restraint across patterns for it. "
+                        f"pattern's own). No single origin restraint is built "
+                        f"across patterns for it. "
                         f"Share every coordinate of the phase, declare every "
                         f"one per pattern (Declaration(per_pattern=[...])), "
                         f"or use floating_origin='hold'")
@@ -505,7 +505,7 @@ def check_origin_ties(table) -> None:
             f"floating_origin='centroid', and a tie lets it slide along "
             f"{list(f)} only together with {noun} {others}, every intensity "
             f"unchanged. Its centroid restraint covers its own sites, and "
-            f"rietx builds no single origin restraint across phases. "
+            f"no single origin restraint is built across phases. "
             f"Set Phase.floating_origin='hold' on phase {ip} or {noun} "
             f"{others}, {how}, or untie the phases")
 
