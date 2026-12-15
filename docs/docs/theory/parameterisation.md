@@ -167,8 +167,8 @@ covariances, and on average the weights are proportional to $Z_n^2$. Two sites g
 $b_1 = b_2$ identically, so the equation fixes only the product and
 $a_1 = a_2 = \sqrt{b}$. The restrained matrix is then diagonal, and each
 site's esd is that of their difference over $\sqrt{2}$. A direction only one
-site can move along is held as `"hold"` holds it. A phase that a caller's
-tie lets slide only together with another phase is refused, since one
+site can move along is held as `"hold"` holds it. A phase that one of your
+ties lets slide only together with another phase is refused, since one
 phase's centroid cannot fix a shift of two. Where (A5) has no solution,
 because one site's curvature exceeds the others' combined, that curvature is
 clipped a little below the bound, close to a hold on that site, and the
