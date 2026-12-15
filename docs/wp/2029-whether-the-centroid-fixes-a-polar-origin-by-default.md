@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-09 — tasks 1, 2 and 4 landed; task 3 next
+Milestone: unscheduled · Status: 🔄 2026-12-14 — task 5's program survey landed (PR #2220); the default on #727 and the centroid question wait on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
@@ -119,7 +119,10 @@ and SHELXL restrains the centroid by default. Of the seven rietx-bench
 programs, only GSAS-II was checked (1912, 2026-10-06). It computes polar axes
 (`GSASIIspc.SGpolar`) but uses them in no refinement, and its solver drops a
 parameter when the normal matrix goes singular. TOPAS and FullProf were not
-confirmed, and the other four were not looked at. So the default rests on tier
+confirmed, and the other four were not looked at. *(Superseded in part
+2026-12-14 by task 5: all seven, Jana2020 and SHELXL are now surveyed in
+[practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
+Among the Rietveld programs only Jana2020 says it fixes the origin unasked.)* So the default rests on tier
 3's judgement ground. Fixing a flat direction looks unanimous. The dissent to
 look for is about the convention: a caller who quotes a structure against a
 published origin with one atom held is served by `"hold"`, and a caller's own
@@ -132,6 +135,15 @@ heuristic has a row). `/wp-handover` then sends the change to the
 
 Licensing: SHELXL, TOPAS and FullProf are closed (papers and user
 documentation only). BGMN is GPL, so concepts only.
+
+### Inherited
+
+- **2026-12-15, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md)
+  (closed): no polar-origin guide exists, and WP-1986 can no longer be told.** The manual
+  task's "tell WP-1986" has no reader now. The polar-origin guide was a candidate outside
+  WP-1986's 25 guides and was never written. If the default changes, the manual task updates
+  `reference/data.md` § Floating origin and `theory/parameterisation.md` as written; a new
+  guide would be a new WP.
 
 ## Non-goals
 
@@ -177,11 +189,14 @@ documentation only). BGMN is GPL, so concepts only.
         item 4 changed what `unhold` lifts);
       - #929 item 1's GUI path: a literal `set_vary` on the origin-held DOF
         is refused, but the parameter checkbox route was not re-tested.
+      2026-12-14 (#2218): all but the third fixed or tested; the third, with a
+      centroid phase tied to another, waits on the maintainer (handover log).
 - [x] The rigid-body site path has no test. `site_curvatures` moves a body's
       origin as one site; test it on a polar phase with a rigid body.
-- [ ] The program check the tier needs: what each of the seven rietx-bench
+- [x] The program check the tier needs: what each of the seven rietx-bench
       programs does by default with a floating origin, from papers and user
-      documentation.
+      documentation. 2026-12-14 (#2220):
+      [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis).
 - [ ] Decide the default with the maintainer on #727: `"centroid"`, `"hold"`
       or off. 1912's conditions for a flip are: (a) the joint fit takes it
       (task 1); (b) its cost is paid analytically (task 2); (c) a read-time pin
@@ -245,6 +260,139 @@ bit-identically. The fast suite is green, with each moved number named.
   `tests/test_floating_origin.py`.
 
 ## Handover log
+
+- **2026-12-14** — task 5, the program survey, by a ghostshift runner (PR #2220; the day's second entry).
+  We now know what the established programs do when every coordinate along a polar axis is
+  refined. Among the Rietveld programs, only Jana2020 says it fixes the origin unasked, and how
+  it does so was not found. GSAS-II detects the axis, warns on screen and in the listing, and
+  its help tells the user to hold one atom. RIETAN-FP's manual says the run aborts and tells the
+  user to fix one coordinate. TOPAS, FullProf, BGMN, MAUD and EasyDiffraction say nothing.
+  SHELXL restrains the origin automatically and tells users not to fix a coordinate. No program
+  found does anything special for a phase tied to another phase. The survey decides nothing:
+  it is evidence for the default on #727 and for the centroid question below.
+
+  *Done.* [practice.md § A floating origin along a polar axis](../practice.md#a-floating-origin-along-a-polar-axis),
+  a row per program with source lines, manual sections or paper pages, and a "Practice adds up
+  to". The Context's tier paragraph carries a dated superseded note pointing there.
+
+  *Not checked.* GSAS-I and CRYSTALS. Jana2020's mechanism (its manual was not reached; only
+  the change log for build 1.3.24 says "automatic fixing of the origin"). Which weights SHELXL
+  uses (the part of its manual read says only that it generates the restraints). Whether
+  RIETAN-FP's default Marquardt solver really aborts, as § 17.3.14 says, since § 4.1.2 says the
+  damping can make the matrix positive definite.
+
+  *Gotcha.* A FullProf run was tried on PbSO₄ rewritten in P n 2₁ a with every y free. It
+  diverged at cycle 4, and so did the control with one y held. The Pnma pseudo-symmetry makes
+  that fit singular by itself, so the run says nothing about the polar direction and is
+  recorded as not run. A clean FullProf test needs a structure that is genuinely polar, such as
+  the round-robin zincite, written as a `.pcr`.
+
+  *Measured.* Docs only. `tests/test_docs_consistency.py` and the WP index check are quoted in
+  the PR.
+
+  Next: the maintainer's answer to task 3's centroid question (the 2026-12-14 entry below), then
+  the default on #727 (task 6), with this survey as the tier-2 evidence.
+
+- **2026-12-14** — task 3's seven review findings, worked by a ghostshift runner (PR #2218).
+  Five were live defects and are fixed. One was a gap in testing and is now tested. One is left
+  as a question for the maintainer, with a second case of the same kind that the generality
+  review turned up. A declared floating-origin fix now survives four things that used to undo
+  or hide it: a stage's second solve, a tie between two phases, an edit that takes the
+  declaration back, and an unhold that also lifts a caller's hold. No default changed, and
+  `tests.reader_output` reports no change.
+
+  *Done*, one commit per finding. Each test fails on the tree before its fix (run against a
+  `git archive` snapshot of `src/` through `PYTHONPATH`), except finding 7's, which is a test
+  only.
+  1. *First solve unreported.* `_StageHold.origins` and the joint runner's `stage_origins` keep
+     every solve's restraint, a window refit included, and `_origin_diagnostics` names a stage
+     once. Tests `test_a_first_solve_s_restraint_is_reported_when_the_second_cannot_slide` and
+     its `joint_` twin force the collapse by monkeypatching.
+  2. *`hold_floating_origin()` on a centroid phase returned `[]`.* It now returns an
+     `ORIGIN_FIXED_ON_POLAR_AXIS` (info) finding that names the declaration, for the directions
+     a stage would restrain, and changes and records nothing (`_centroid_declared_finding`).
+     Settled under Rule 4, as the runner's brief directed. The `_audit` row for the code's
+     suggestions counts the third site (2 → 3).
+  3. *Centroid phase whose sites scatter nothing.* Not fixed; see the question below.
+  4. *Cross-phase tie.* `_origin_floats(..., phase=)` lets each phase a tie couples to this one
+     move by its own floating shift (`_shift_solves`, `_phase_floats`). The partners grow
+     along a chain of ties. A declared `"hold"` pair now gets one hold. On a synthetic tied ZnO
+     pair, before the fix both z walked to 74.5 cells with `FLAT_DIRECTION`; after it every z
+     stays in the cell. A `"centroid"` phase is not held for a joint shift (the question below).
+  5. *`unhold` and `edit(floating_origin=None)` disagreed.* Reproduced only where a glob freed
+     the DOF before the declaration. A sibling: where the model's own flag said `vary=True`,
+     both verbs freed it. `edit` now releases fixed every origin hold of a phase whose
+     declaration it sets to `None` (`_release_origin_fixed`), and `unhold` goes through it. A
+     fix an edit only moves, to another atom or from `"hold"` to `"centroid"`, gives the old
+     atom back what its caller's glob asked for, the table's rule for a moved fix. Released
+     fixed under `"centroid"`, the atom would keep the phase from sliding, and no centroid row
+     would be built.
+  6. *One unhold, two nodes.* The caller's release now rides in the edit's node, whose label
+     names it.
+  7. *GUI route.* `GuiSession.params_patch` refuses a literal `vary` on the held DOF with the
+     verb's sentence, a bulk glob skips it, and the padlock's `hold: False` takes the
+     declaration back. The panel draws no checkbox on a held row, so these are its routes.
+  The manual's reference and Theory pages say what a cross-phase tie and the verb now do.
+
+  *Question for the maintainer* (finding 3, and the centroid half of finding 4). A phase
+  declaring `"centroid"` gets a restraint row only where a stage can slide it and a site's
+  coordinate along the axis changes the pattern. Two cases fall outside, and both are silent.
+  (a) No reflection in range depends on the coordinate along the axis. Measured: zincite at
+  2θ 20-33.5°, only hk0 reflections; every z keeps its start and has no esd, as an undeclared
+  phase's would. (b) The phase slides only together with a phase it is tied to, which one
+  phase's centroid cannot fix. Two tied centroid ZnO phases behave as the undeclared pair does.
+  Options: warn with `ORIGIN_NOT_FIXED` worded for each case; hold as `"hold"` would and name
+  the override (the generality judge called this weak, since it replaces a declared
+  convention); refuse a centroid cross-phase tie before any work, as a centroid shared in part
+  is refused; build one centroid row over both phases (case b only); or leave both silent,
+  since in (a) every z already reads unmeasured. Each but the last changes what a reader
+  receives, which the runner's brief sends to the maintainer.
+
+  *Settled* (a blind `decision-check` agreed with each):
+  - One `unhold` over both kinds of hold records one `edit_model` node, not a `set_hold` node.
+    Grounds: every verb that changes the model records `edit_model`, and WP-2341's ruled design
+    stops writing `set_hold`. Its script line is a comment, not a runnable `ref.unhold(...)`.
+  - An edit releases fixed only a declaration set to `None`; `"hold"` → `"centroid"` counts as
+    a moved fix. Grounds: `unhold`'s rule for a withdrawal, the table's rule for a moved fix.
+    Alternative: release every hold the new table drops, which fixed a real coordinate in the
+    moved case. When WP-2341's A7 lands and `unhold` retires, the `freed_by="model"` arm of
+    `test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed` pins what its clause 9
+    reverses; A7 re-decides it.
+  - Any polar partner counts in the joint solve, declared or not. Grounds: a shift along a
+    phase's floating basis changes none of its intensities whatever was declared. Alternative:
+    declared partners only, which reads "fixed" on a flat direction.
+
+  *Generality* (the `generality-review` judge; each verdict's opening paragraph pasted unedited,
+  then what the branch did):
+  1. Partner widening in `_origin_floats`. "**holds.** The case for acting is stronger. A shift
+     of two tied polar phases, each along its own floating direction, changes no intensity. The
+     solve finds that shift exactly. When it errs, it errs toward "fixed" and never holds a real
+     degree of freedom. One gap is left open (row 6)." Row 6 was a chain of three phases. The
+     partner set now grows until no new phase is reached, with a test that fails without it.
+  2. Holding a `"centroid"` phase for a joint shift. "**weak.** The case for fixing the flat
+     direction is sound. The case against fixing it with a hold is stronger than the grounds
+     admit. The precedent cited does not carry, and in a mixed declaration the hold can land in
+     the wrong phase. The finding also never says that it overrode the caller's `"centroid"`."
+     Reverted. A `"hold"` partner now takes the hold (tested both phase orders), and two
+     centroid phases are the question below.
+  3. `edit` releasing origin holds fixed. "**weak.** For a withdrawn declaration the case for
+     acting is stronger: `unhold`'s rule and the review finding both ask for it. But the
+     condition also catches holds that an edit merely moves to another atom." Narrowed to a
+     declaration set to `None`; a moved hold gives the old atom back its glob's `vary`, tested.
+  The judge also caught the audit row for `ORIGIN_FIXED_ON_POLAR_AXIS`'s suggestions still
+  counting two sites; it now counts three.
+
+  *Measured* (`[dev]` venv, darwin/arm64): fast selection 18278 passed, 552 skipped, 31 xfailed, 1 failed (a scope table missing the new helper's row); after that one-row fix `tests/test_multi_diagnostics.py` 179 passed. `tests/test_floating_origin.py` 106 passed. Ruff clean; vale 0 errors, the edited pages' 14 warnings equal to main's; `test_docs_consistency.py` 64 passed, 1 skipped.
+
+  *Review.* `/code-review high --fix` found nine; five applied (a window refit dropping the
+  first solve's rows, the centroid finding promising a row a caller's tie had made
+  unnecessary, a probe table repeating warnings, two docstrings). The `"hold"` →
+  `"centroid"` finding is settled above. Left: a joint finding quotes the first pattern's
+  weights where a release moved the rows to another pattern, and two consecutive stages that
+  share a name are named once. Both need the solve's index carried through `origins`.
+
+  Next: the maintainer's answer to the question above, then task 5 (the program check), then
+  the default on #727 (task 6).
 
 - **2026-12-10** — the decision funnel checked the four calls PR #2128 settled without a blind
   check (a ghostshift runner, no code). A blind `decision-check` agreed with each.

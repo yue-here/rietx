@@ -41,7 +41,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The fit report](report.md) gives the fields of a `FitReport`: the misfit regions and unmatched peaks, the attribution and its gates, the trends, texture and strain readings, the suggested actions and the report at each stage.
 - [Report evidence](report-evidence.md) gives the report's background, esd and Le Bail gap sections.
 - [Model comparison](comparison.md) gives `Refinement.suggest`, `compare_freed`, the cumulative Δχ² and split localisation of two fits, and the rigid-body check.
-- [Diagnostic codes](diagnostics.md) lists every code with its name, and links the page that explains it.
+- [Diagnostic codes](diagnostics.md) lists every code, each linked to the section that explains it.
 - [Project and run directories](project.md) shows the files in a `.rex` project and gives the fields of `project.json`, what opening one checks, and the run directories a fit writes.
 - [Exports and derived tables](exports.md) gives the three export writers, the calculated pattern and its tick positions, the reflection list, the items a refinement CIF holds, and the value(esd) notation.
 - [Figures and structure pictures](figures.md) gives the fit figure's options and `render_structure`, which draws a phase to a PNG and reports what the picture hides.

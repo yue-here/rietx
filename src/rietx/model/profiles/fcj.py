@@ -230,7 +230,16 @@ def fcj_offsets_weights(two_theta_deg: float, sl: float, hl: float,
     glw2 = xp.concatenate([glw, glw])
 
     cphi = xp.clip(xp.cos(tt) * xp.sqrt(1.0 + xi * xi), -1.0, 1.0)
-    phi = xp.degrees(xp.arccos(cphi))
+    # a node on the tangent cap sits at cos 2φ = ±1, where arccos's slope is
+    # infinite.  Past the cap (|s − h| > |tan 2θ|) the whole second segment
+    # sits there, holding still at zero weight, and a traced backend's
+    # derivative is 0·∞ = NaN in every column.  So those nodes take their
+    # image as a constant (2φ = 0° or 180°, arccos's own value at ±1), and
+    # arccos reads a safe 0 there, since its unselected branch still enters
+    # the derivative (WP-1955 task 11).  Bit-identical on numpy.
+    edge = xp.abs(cphi) >= 1.0
+    phi = xp.where(edge, xp.where(cphi > 0.0, 0.0, 180.0),
+                   xp.degrees(xp.arccos(xp.where(edge, 0.0, cphi))))
     # one aperture at zero: W/(2·min) per node, which is 1 on segment A and
     # 1 − τ on segment B for every min > 0.  Segment B has zero length there,
     # so its values are the uniform limit's, and a traced backend's derivative

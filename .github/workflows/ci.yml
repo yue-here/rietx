@@ -126,6 +126,12 @@ concurrency:
 
 env:
   MPLBACKEND: Agg
+  # With gui.yml's switch on, the GUI dist is main's and a branch need not
+  # rebuild it, so tests/test_gui_dist.py skips its freshness tests on a stale
+  # dist rather than failing (gui.yml's header; WP-1313).  A merge commit on
+  # main is stale until gui.yml's `publish` commits the build, so this run
+  # skips them too, and the nightly is where a stale main fails.
+  RIETX_STALE_DIST: ${{ vars.GUI_DIST_PUBLISH == 'on' && 'skip' || 'fail' }}
 
 jobs:
   lint:
