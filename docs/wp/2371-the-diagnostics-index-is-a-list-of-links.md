@@ -90,6 +90,8 @@ with one link per code and nothing else per row. It stays under the page contrac
     564 skipped, 31 xfailed; two tests added, and no base run to diff against.
     `tests/test_manual.py` + `tests/test_reference_pages.py`: 101 passed before the review
     fixes. Sphinx `-W` build clean. Vale: no alert on a touched page.
+    On main merged in at `759ed937c`: the same two files plus `tests/test_docs_consistency.py`,
+    166 passed, 1 skipped, and the page is still 27 620 characters at 318 codes.
     `tests.reader_output`: exit 0, unchanged. Added-test cost, local junit: 6.67 s for
     `test_the_index_is_one_link_per_code_in_order` (two walks of the source tree for the code
     index), 0.00 s for the other.
