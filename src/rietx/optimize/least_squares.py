@@ -3510,12 +3510,38 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
       from the isotropic limit S = ε²·[M²], which is strictly inside the cone,
       so this is the pathological case and not the normal one; when it does
       happen the existing ``STEPHENS_STRAIN_NOT_POSITIVE`` guard still fires on
-      the result, which is the honest outcome.
+      the result, which is the honest outcome.  The runner moves a caller's
+      start that lies outside onto the isotropic ray before an LM stage
+      solves (:func:`strain_cone_outside`), so a block reaches this skip only
+      when the move could not be made.
     """
+    return [block for block in _strain_cone_blocks(model, table)
+            if not block.violated(x0).any()]
+
+
+def strain_cone_outside(model: CompiledModel, table: ParameterTable,
+                        x0: np.ndarray) -> list[str]:
+    """The Stephens blocks, as ``phases.i.microstrain``, whose rows
+    :func:`strain_cone_inequalities` would drop at ``x0``: a block the table
+    frees, starting outside its cone on the stage's reflections.
+
+    The drop's own test (:meth:`~.lm.LinearInequality.violated`), so a block
+    named here is exactly one the LM driver would fit with no cone, and a
+    block on the cone's face is not named (WP-2018 C12).
+    """
+    return [block.label for block in _strain_cone_blocks(model, table)
+            if block.violated(x0).any()]
+
+
+def _strain_cone_blocks(model: CompiledModel, table: ParameterTable
+                        ) -> list["lm_mod.LinearInequality"]:
+    """Every phase's σ²(M) ≥ 0 rows that something free reaches, built
+    whatever the start (:func:`strain_cone_inequalities`)."""
     from . import lm as lm_mod
 
     free = table.free_paths
-    if not free:
+    # no phase with a Stephens block: nothing to build, and C stays sparse
+    if not free or all(cp.strain_monomials is None for cp in model.phases):
         return []
     C, d = table.constraint_block()
     C = C.toarray()
@@ -3534,11 +3560,8 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
             continue
         # Λ(hkl) = √σ²(M): the residual is not differentiable on the
         # cone's face, so a step stops short of it (WP-2317)
-        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
-                                        interior=True)
-        if block.violated(x0).any():
-            continue
-        out.append(block)
+        out.append(lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
+                                           interior=True))
     return out
 
 

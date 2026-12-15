@@ -2115,14 +2115,8 @@ class MultiParameterTable:
         def base(p: str) -> str:
             return p.rpartition(".microstrain.dof.")[0]
 
-        def per_histogram(b: str) -> bool:
-            # every DOF of the block, freed or not, is each pattern's own
-            n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
-            return n > 0 and not any(
-                self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
-
         bases = {base(p) for w in wants for p in w}
-        own = {b for b in bases if per_histogram(b)}
+        own = {b for b in bases if self._stephens_per_pattern(b)}
         shared = bases - own
         declined = {b for b in shared for h, table in enumerate(self.tables)
                     if b not in table._stephens_seedable(
@@ -2139,6 +2133,41 @@ class MultiParameterTable:
         if seeded:
             self._rebuild_columns()
         return seeded
+
+    def _stephens_per_pattern(self, b: str) -> bool:
+        """Whether every DOF of phase base ``b``'s Stephens block, freed or
+        not, is each pattern's own (:meth:`seed_stephens`)."""
+        n = max(len(t._strain_unit.get(b, ())) for t in self.tables)
+        return n > 0 and not any(
+            self.sharing.is_shared(f"{b}.microstrain.dof.{k}") for k in range(n))
+
+    def move_stephens_onto_ray(self, outside: dict[int, list[str]],
+                               microstrain: float) -> dict[str, float]:
+        """Put each Stephens block that starts outside a pattern's cone on
+        the isotropic ray; see the single-pattern
+        :meth:`ParameterTable.move_stephens_onto_ray` (WP-2018 C12).
+
+        ``outside`` maps a pattern to the ``phases.i`` bases whose cone its
+        start violates.  :meth:`seed_stephens`' sharing rule holds: a block
+        with any DOF shared moves in every pattern, on pattern 0's ray, since
+        its shared column holds one value and that ray is inside every
+        pattern's cone; a block each pattern has whole moves in the pattern
+        whose cone it left, from that pattern's own cell.  Returns each joint
+        column written, at its value before the move.
+        """
+        shared = sorted({b for bases in outside.values() for b in bases
+                         if not self._stephens_per_pattern(b)})
+        moved: dict[str, float] = {}
+        for h, table in enumerate(self.tables):
+            mine = [b for b in outside.get(h, ()) if self._stephens_per_pattern(b)]
+            before = {**table.move_stephens_onto_ray(shared, microstrain,
+                                                     ray_from=self.tables[0]),
+                      **table.move_stephens_onto_ray(mine, microstrain)}
+            for p, v in before.items():
+                moved.setdefault(self._canonical(h, p), v)
+        if moved:
+            self._rebuild_columns()
+        return moved
 
     # -- combined column layout ----------------------------------------
     def _rebuild_columns(self) -> None:
