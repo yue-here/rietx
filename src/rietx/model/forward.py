@@ -6354,7 +6354,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         return np.where(finite & np.isfinite(m), m, 0.0)
 
     def _tail_abs_est(pos: np.ndarray) -> np.ndarray:
-        """|m| at drawn positions ``pos`` (:func:`_tail_est`)."""
+        """|m| at drawn positions ``pos``: the signed estimate above, made absolute."""
         return np.abs(_tail_est(pos))
 
     def _shift_est(theta: np.ndarray, tt_bragg: np.ndarray) -> np.ndarray | float:
