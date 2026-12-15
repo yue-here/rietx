@@ -919,9 +919,9 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     :func:`distortion_basis`'s modes.  A_τ is the norm of each projection
     over the child's primitive cell (eqs. 5–7), so Σ A_τ² equals the field's
     own squared norm and no A_τ depends on the basis inside its irrep.  A
-    field the child's own modes do not reach is refused, as
-    :func:`displacive_statement` refuses it: the pairing broke the child's
-    stated group.  How near the pairing came to another choice is
+    field the child's own modes do not reach is refused
+    (``CHILD_FIELD_UNREACHED``), as :func:`displacive_statement` refuses it:
+    the pairing broke the child's stated group.  How near the pairing came to another choice is
     :attr:`ModeDecomposition.pairing_margin`.
 
     The reference is the parent's stated cell by default, AMPLIMODES's
@@ -1283,7 +1283,8 @@ def _refuse_unreached(residual: float) -> None:
     """Refuse a paired field the child's own modes do not reach (above round-off)."""
     if residual > _POSITION_TOL:
         raise ValueError(
-            "the child's displacement field is not reached by its own modes (residual "
+            "CHILD_FIELD_UNREACHED: the child's displacement field is not reached by its own "
+            "modes (residual "
             f"{residual:.3g} A): its atoms do not have the symmetry its group states")
 
 
@@ -1759,7 +1760,8 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
     A mixed-occupancy parent site is refused (two parent atoms on one site,
     ``_reference``), as are atoms that do not pair one to one
-    (``CHILD_ATOMS_UNPAIRED``).
+    (``CHILD_ATOMS_UNPAIRED``) and a paired field the child's own modes do not
+    reach (``CHILD_FIELD_UNREACHED``).
     """
     from ...schemas.common import Parameter
     from ...schemas.structure import DistortionMode, DistortionModes

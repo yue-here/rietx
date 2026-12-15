@@ -34,7 +34,8 @@ from rietx.crystallography.representation import distortion as D
 
 P_ = rx.Parameter
 A = 4.0
-UNREACHED = "not reached by its own modes"
+#: The refusal carries its code beside ``CHILD_ATOMS_UNPAIRED``'s (#1998 review, follow-up 2).
+UNREACHED = r"^CHILD_FIELD_UNREACHED: .*not reached by its own modes"
 
 
 def _atom(label, species, x, y, z):
