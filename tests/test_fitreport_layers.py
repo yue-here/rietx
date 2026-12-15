@@ -661,6 +661,9 @@ def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
                                                     displacement])])
     [named] = apply_strategy_veto([zero()], both, geometry="bragg_brentano")
     assert named.vetoed_by.startswith("already refined by the staged plan")
+    # the likeliest misuse, a misspelt kind, would leave the glob unread
+    with pytest.raises(ValueError, match="did you mean 'bragg_brentano'"):
+        apply_strategy_veto([zero()], default, geometry="bragg-brentano")
 
 
 def test_veto_reads_a_plan_that_fixes_by_its_last_glob():

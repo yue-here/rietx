@@ -32,11 +32,14 @@ this module made either.
 from __future__ import annotations
 
 import math
+from typing import get_args
 
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
+from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
 from .schemas import (
     BACKGROUND_ABSORPTION_NOTABLE,
@@ -1246,9 +1249,15 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     ruling of 2026-11-16).  ``geometry`` is the declared ``Geometry.kind``;
     a plan's glob counts only on ``bragg_brentano``, the one geometry whose
     table can free the displacement, while ``free_paths`` is the table's
-    own answer and needs no geometry.
+    own answer and needs no geometry.  A ``geometry`` that is no
+    ``Geometry.kind`` is refused before any work, since a misspelt one would
+    leave the plan's glob unread in silence.
     """
     import fnmatch
+
+    if geometry is not None:
+        check_choice("geometry", geometry,
+                     get_args(Geometry.model_fields["kind"].annotation))
 
     stages = list(getattr(plan, "stages", []))
     free = set(free_paths or [])
