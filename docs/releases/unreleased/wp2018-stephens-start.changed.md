@@ -5,4 +5,6 @@
   values written. Before, the driver fitted such a block with no cone for the
   whole plan, and nothing but `STEPHENS_STRAIN_NOT_POSITIVE` showed it: on
   round-robin brucite 19 of 43 reflections ended outside. A joint fit moves a
-  shared block on pattern 0's ray. `solver="trf"` moves nothing.
+  shared block on pattern 0's ray. `solver="trf"` moves nothing. The
+  `STEPHENS_STRAIN_NOT_POSITIVE` suggestion no longer says to restart the
+  block by hand under LM.
