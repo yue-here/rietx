@@ -7774,7 +7774,8 @@ ROWS: tuple[Row, ...] = (
                  "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278): "
                  "the |u x s| floor is a named constant with an _audit row; its value is "
                  "ours. Rare feature: measured on rhombohedral moments only, untested "
-                 "beyond them.")),
+                 "beyond them. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("rietx.refine.FLAT_ROTATION_SPAN_TOL", "constant", tier=3, value=1e-09,
         evidence=("overlap is 0-or-1 geometry: every wrong verdict 1 - overlap <= 1.4e-13 (#599 "
                   "and simulated NiO on R-3m:R), every right one overlap "
@@ -7784,7 +7785,10 @@ ROWS: tuple[Row, ...] = (
                  "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278), "
                  "amended (c): 'lies in the span' is built as overlap = 1 to roundoff; "
                  "the tolerance's value is ours. Rare feature: rhombohedral moments only, "
-                 "untested beyond them.")),
+                 "untested beyond them. Measured on simulation only: the held real data "
+                 "never decides the cut (there overlap 1 coincides with both angles free, "
+                 "where it cannot fail). Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
     Row("rietx.refine.HARMONIC_ABSENT_FRAC", "constant", value=0.001),
     Row("rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC", "constant", value=0.15),
