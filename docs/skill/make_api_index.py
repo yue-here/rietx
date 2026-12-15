@@ -151,6 +151,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "`rx.geometry_table` is `result.geometry`'s table for any "
         "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
+         "rx.CorrelationMatrix",
          "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
          "rx.SeriesResult",
          "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
