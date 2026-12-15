@@ -190,6 +190,14 @@ the displacement or the transparency shift). The third has none short of the tai
 - [ ] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
       Jacobian against finite differences; obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: a reference row for the term, or "none" and why.
+- [ ] Generality review 2026-12-15, three choices with no evidence yet (judge's verdicts in
+      the 2026-12-15 entry): (i) Pawley overlap grouping takes Γ + |m| as the box takes
+      Γ + b, but a tailed line's FWHM grows by about 0.1·|m|, so at m = −0.6° pairs 0.35°
+      apart are grouped — measure against the convolved line's FWHM and pick the width the
+      grouping should read; (ii) the observation census widens Altomare's interval by the
+      full |m| (rietx's own extension, tier 3 by provenance, not tier 1) — the same
+      measurement decides it; (iii) the width census declines silently under a tail —
+      record that it declined (a field or a note).
 
 ## Acceptance
 
