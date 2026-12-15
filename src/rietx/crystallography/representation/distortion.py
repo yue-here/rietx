@@ -1225,8 +1225,9 @@ def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
     (2a, 7a + b, c) child of a 4 Å cube, an atom 1.2 Å from its site reads 8.089 Å).  The 27
     cells round the minimal image give each displacement a bound, and R, the largest, bounds
     them all.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i (aᵢ* the
-    reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so a second pass over those cells, keeping a running
-    minimum, finds every nearest image.  A tie keeps the image found first, the minimal one.
+    reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the integer |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, and a second
+    pass over those cells, keeping a running minimum, finds every nearest image.  On a reduced
+    cell the bound is usually 1, the 27 cells already run.  A tie keeps the image found first, the minimal one.
     """
     base = delta - np.rint(delta)
     best = base.copy()
@@ -1249,7 +1250,7 @@ def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
                 best[closer] = trial[closer]
                 dist = np.where(closer, d, dist)
         radius = float(dist.max())
-        reach = tuple(int(math.ceil(radius * x + f)) for x, f in zip(inv_len, frac))
+        reach = tuple(int(math.floor(radius * x + f)) for x, f in zip(inv_len, frac))
     return best, dist
 
 
@@ -1260,9 +1261,9 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
     c, at its nearest image (``_nearest_image``), and ``(r_idx, c_idx)`` the pairing.  The 27
     cells round it give a bound R, which is exact on a reduced cell only: on a skewed one the
     nearest image can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child
-    axis i (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs those cells,
-    with |δᵢ| at its largest over the atoms, keeping a running minimum so memory stays rows ×
-    columns.  R is the largest bound over the atoms, which is safe for each of them.
+    axis i (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs the cells with
+    |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, |δᵢ| at its largest over the atoms, keeping a running minimum so
+    memory stays rows × columns.  R is the largest bound over the atoms, which is safe for each of them.
     """
     inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
     frac = np.abs(delta).reshape(-1, 3).max(axis=0)
@@ -1279,7 +1280,7 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
                 d[r_idx, c_idx] = math.inf
             nearest = np.minimum(nearest, d.min(axis=0))
         radius = float(nearest.max())
-        reach = tuple(int(math.ceil(radius * x + f)) for x, f in zip(inv_len, frac))
+        reach = tuple(int(math.floor(radius * x + f)) for x, f in zip(inv_len, frac))
     return nearest
 
 
