@@ -1,9 +1,8 @@
 # WP-2370 — The design rules say a thing once
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — the cut is drafted and reviewed; the maintainer has not read the diff
+Milestone: unscheduled · Status: ✅ 2026-12-15 — three passages said twice left the design rules, 338 bytes (#2249)
 Track: The repo's own process
 Depends on: —
-Priority: P4 2026-12-15 — 338 bytes of a file every session loads; nothing reads wrong while it waits
 
 ## Goal
 
@@ -55,7 +54,7 @@ sentences back:
 - [x] The three cuts, and one sentence pointing Rule 2 at `tests/validation_matrix.py`.
 - [x] A fresh agent reviews the diff blind, twice (ruling of 2026-11-27).
 - [x] The budget re-pinned at the landed bytes, with its diary entry.
-- [ ] The maintainer reads the diff.
+- [x] The maintainer reads the diff (2026-12-15: "land the cut").
 
 ## Acceptance
 
@@ -66,23 +65,41 @@ sentences back:
 
 ## Handover log
 
-- **2026-12-15** — Drafted, reviewed, not yet read by the maintainer. Branch
-  `rietx-agentic-usage-rule-472779`, no PR yet.
-  - *Done.* `docs/DESIGN-RULES.md` 13 666 -> 13 328 B (338 B, 51 words). The budget row is
-    `(13_328, 15_328)`. `tests/test_docs_consistency.py`: 64 passed, 1 skipped, `[dev]`
-    venv, darwin/arm64.
-  - *The review.* A fresh Opus agent got the diff and the maintainer's words. First pass:
-    restore the Rule 4 sentence, and the added sentence was wrong for `prediction`, which
-    the code settles per row. Second pass: a row can both verify and validate (the row
-    with tiers `certificate`, `identity` and `ceiling`), so the sentence now reads
-    "whether each verifies, validates, both or neither".
-  - *Smaller than estimated.* The estimate given to the maintainer was about 1 100 B.
-    Two of the four pairs each carried something of their own.
-  - *The root `CLAUDE.md`, measured only.* 77 572 B. Sections: Commands 3 783, Data flow
-    11 507, Invariants 23 655, Conventions 28 719, Roadmap 8 759. Of the last 400 merged
-    pull requests (since 2026-11-23), 183 touched the numerical core, 131 touched only
-    docs and process files, 44 only tests or examples, 40 only readers, indexing, viewers
-    or the GUI server. WP-2009's content pass stopped at 77 188 B "where the next cut
-    would have been a rule", so the lever left is where a rule loads. The maintainer has
-    the options; nothing is decided.
-  - *Next.* The maintainer's read of the diff, then `/wp-handover`.
+- **2026-12-15** — The design rules are 338 bytes shorter and mean what they meant. Three
+  passages that repeated another sentence of the same file, or repeated what the
+  validation table's own code computes, are gone. The first estimate was about 1 100
+  bytes. Two of the four suspected pairs turned out to carry something of their own, and
+  they stay. The maintainer read the diff and said "land the cut". PR #2249.
+  - *Done.* `docs/DESIGN-RULES.md` 13 666 -> 13 328 B (51 words). The budget row is
+    `(13_328, 15_328)`, with a caps-diary entry.
+  - *The review.* A fresh Opus agent got the diff and the maintainer's words, never the
+    drafter's reasons (ruling of 2026-11-27). First pass: restore Rule 4's "not yet
+    validated" sentence, and the added sentence was wrong for `prediction`, which the
+    code settles per row. Second pass: one row both verifies and validates (tiers
+    `certificate`, `identity`, `ceiling`), so the sentence reads "whether each verifies,
+    validates, both or neither".
+  - *Step 6.* `/code-review` did not run. The only `.py` change is two integers in the
+    budget row, and `python -m tests.rulebook_limits` and the ceiling test read them.
+  - *Step 7.* The one added rulebook sentence is a pointer to a file, with no incident
+    or count in it. No audit row, no heuristic, no declared name, no test added.
+  - *Measured.* `tests/test_docs_consistency.py`: 64 passed, 1 skipped. Fast selection:
+    18 242 passed, 576 skipped, 31 xfailed. Both `[dev]` venv, darwin/arm64, with two research subagents and no other
+    suite running. The full selection did not run: nothing here can move a measured number.
+  - *Also ruled this session, recorded here only.* On 2026-12-14 the maintainer weighed a
+    design rule for ease of agent use and dropped it ("let's drop it for now"). Three of
+    its four drafted sentences restated Rules 1, 4 and 5. WP-2119's settlement, no
+    separate agents test, stands.
+  - *The root `CLAUDE.md`, a record.* 77 572 B and 914 lines at `8627f7915`. Sections:
+    Commands 3 783, Data flow 11 507, Invariants 23 655, Conventions 28 719, Roadmap
+    8 759. Of the last 400 merged pull requests (since 2026-11-23), 183 touched the
+    numerical core, 131 only docs and process files, 44 only tests or examples, 40 only
+    readers, indexing, viewers or the GUI server. Reading a file two folders below a
+    nested `CLAUDE.md` loaded it (`src/rietx/gui/static/` loaded `src/rietx/gui/`'s).
+    The readers' and the GUI's rulebooks are 48 932 and 44 900 characters, above the
+    40 000 that Claude Code's memory page gives for an on-demand file on a 200K window.
+  - *The practice survey.* What the vendors, the papers and ten large projects do with a
+    file every session loads is `docs/practice.md` § An instruction file every agent
+    session loads, with the rietx measurements under it.
+  - *Next.* Nothing in this WP. Whether area rules leave the root `CLAUDE.md` is with the
+    maintainer, in the session that wrote this entry. A yes files its own WP, which
+    starts from the record above.
