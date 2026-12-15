@@ -295,20 +295,30 @@ def test_every_link_into_a_diagnostic_page_names_the_page_that_files_the_code():
 
 def test_the_index_is_one_link_per_code_in_order():
     """The index page is a bare list (ruled 2026-12-15, WP-2371): each line one
-    code linked to the section of the page that files it, and nothing else, so
-    the page stays under the page contract's cap as codes are added."""
+    code linked to its own section, and nothing else, so the page stays under
+    the page contract's cap as codes are added.  Which page files a code is
+    `test_every_link_into_a_diagnostic_page_names_the_page_that_files_the_code`'s."""
     index = reference_pages.diagnostic_index()
+    stems = {stem for stem, _title, _areas in reference_pages.DIAGNOSTIC_GROUPS}
     item = re.compile(r"- \[`([A-Z0-9_]+)`\]\((diagnostics-[a-z]+)\.md#([a-z0-9_]+)\)")
     rows = [line for line in reference_pages.diagnostic_page().splitlines()
             if line.startswith("- ")]
     matches = [item.fullmatch(row) for row in rows]
     assert all(matches), [row for row, m in zip(rows, matches) if not m][:3]
     assert [m.group(1) for m in matches] == sorted(index)
-    misfiled = [m.group(0) for m in matches
-                if m.group(2) != reference_pages.diagnostic_group(index[m.group(1)]["files"],
-                                                                  m.group(1))
-                or m.group(3) != m.group(1).lower()]
-    assert not misfiled, misfiled[:3]
+    wrong = [m.group(0) for m in matches
+             if m.group(2) not in stems or m.group(3) != m.group(1).lower()]
+    assert not wrong, wrong[:3]
+
+
+def test_the_index_names_each_area_page_by_its_title():
+    """The table that carried each area's title is gone, so the committed page's
+    hand-written list of areas is where a title shows; it follows the source."""
+    page = (REFERENCE_DIR / "diagnostics.md").read_text(encoding="utf-8")
+    listed = re.findall(r"^- \[([^\]]+)\]\((diagnostics-[a-z]+)\.md\):", page, re.M)
+    assert sorted(listed, key=lambda pair: pair[1]) == sorted(
+        ((title, stem) for stem, title, _areas in reference_pages.DIAGNOSTIC_GROUPS),
+        key=lambda pair: pair[1])
 
 
 # ----------------------------------------------------------------------
