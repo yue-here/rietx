@@ -143,7 +143,6 @@ For a format that reports only at build, that tuple is always empty and says not
 | `ProjectFormat.read` | the format's reader, which returns its model |
 | `ProjectFormat.to_structure` | the format's conversion to a `Structure` |
 | `ProjectFormat.write` | the format's writer, or `None` where this build has none |
-| `ProjectFormat.refuses` | why a format is recognised in order to be declined, or `None`. No format in this build sets it |
 
 `ProjectFormatCapability.writes` is the writer's name rather than a flag, so a program learns what to call.
 It is `None` for a `.gpx`, which this build reads and does not write.
