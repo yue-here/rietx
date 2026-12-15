@@ -55,7 +55,7 @@ with one link per code and nothing else per row. It stays under the page contrac
 
 ## Tasks
 
-- [ ] `diagnostic_page()` writes the bare list; the committed page's answer sentence says what the list is
+- [x] `diagnostic_page()` writes the bare list; the committed page's answer sentence says what the list is
 - [ ] Tests: the index holds one link per code, in order, into the page that files it; the page contract passes
 - [ ] Skill: none. The skill does not read the index page, and no name an agent calls changes.
 
