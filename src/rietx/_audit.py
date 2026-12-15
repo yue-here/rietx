@@ -2121,7 +2121,10 @@ ROWS: tuple[Row, ...] = (
                  "(B12, ruled 2026-10-19). Ruled by Mike on #1424 under #1075 (2026-11-12): "
                  "a tie of site assignments is reported as a set with what the pattern "
                  "measures, tier 3 on SOLVE_TIE_DELTA_BIC; synthetic P n m a sets only, "
-                 "untested beyond them.")),
+                 "untested beyond them. The tie is minima that differ on two or more "
+                 "sites, as built (fires on 24 of 24 equal-Biso draws, on 0 of 8 with "
+                 "B(Mn2) = 1.2). Ruled by Mike on PR #2231."),
+        approved="2026-12-15"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
