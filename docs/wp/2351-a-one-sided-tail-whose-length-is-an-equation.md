@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-11 — the fence lifted for the exponential tail (2026-12-11 entry); the build waits on PR #2025, then the spelling question
+Milestone: unscheduled · Status: 🔄 2026-12-13 — the fence lifted for the exponential tail (2026-12-11 entry); PR #2025 merged 2026-12-13, so the build waits only on the spelling question
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -135,6 +135,13 @@ the displacement or the transparency shift). The third has none short of the tai
 
 ### Inherited
 
+- **2026-12-13, from WP-2324: PR #2025 merged** (merge commit `a38968482`). The box seam
+  this WP's kernel builds on is on main: `model/profiles/box.py`, the `pp.d_box` plane in the
+  peak chain, and its slot in the batched column builder (`_batched_chain_columns`, added by
+  `2fd0f219b` after PR #2202). A new per-peak scalar such as a tail length needs a slot there
+  too: the box's was missing until then, and its cell column was off with no error raised; `test_monochromator_box.py`'s
+  `test_the_batched_cell_and_width_columns_carry_the_box` is the pattern for its test. The
+  build now waits only on the spelling question.
 - **2026-12-09, from WP-2155** (PR #2147, not yet merged). A peak equation calls a table
   by name, `F(two_theta)`, from `Instrument.tables` or `Phase.tables` (`rx.Table1D`,
   grammar 3). An extent written as a peak equation can read one the same way, and the
@@ -201,6 +208,16 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+- **2026-12-13** — recorded by a bookkeeping PR (#2217). PR #2025, the box seam the build
+  waited on, merged on 2026-12-13 (`a38968482`); `model/profiles/box.py` is on `main`, and
+  WP-2324's `### Inherited` note above says what a new per-peak scalar needs beside it. Also
+  merged since the last entry: WP-2155's table call (PR #2147, 2026-12-11), so its
+  `### Inherited` note's "not yet merged" is stale; its names still wait on the maintainer.
+  Checked at `a38968482`: `INSTRUMENT_TARGETS` is still `{"shift"}`, and the box is spelled
+  as the fields `box_a` and `box_b`. Next: the spelling question in Tasks, for the
+  maintainer, since it names a term on the instrument's public surface and fixes its
+  stored form. Then the exponential kernel.
 
 - **2026-12-11** — **Ruled (a) by the maintainer: "(a) Lift for the tail".** The FPA
   fence opens for the opt-in exponential tail alone; the rest of the FPA stack and the
