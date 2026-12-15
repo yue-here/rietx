@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — task 5's program survey landed (PR #2220); the default on #727 and the centroid question wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by a ghostshift runner (task 3's ruled centroid question); the default on #727 waits on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
