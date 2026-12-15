@@ -96,7 +96,12 @@ from .model.forward import (
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import CompiledOrigin, OriginPhaseRows, compile_origin
+from .model.origin import (
+    CompiledOrigin,
+    OriginPhaseRows,
+    check_origin_ties,
+    compile_origin,
+)
 from .model.peak_equations import WIDTH_TARGETS
 from .model.profiles.caglioti import (
     SCHERRER_K,
@@ -3794,6 +3799,11 @@ class Refinement:
                           stacklevel=2)
         moves = numbering_moves(self.structure, candidate)
         origin_before = self._origin_held_now(moves, candidate)
+        # the registers the reconciliation below rewrites, put back if the
+        # proposed model is refused once the constraints are on its table
+        registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
+                     ("_user_holds", "_ties", "_free_paths", "_held")
+                     if k in self.__dict__}
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
@@ -3815,6 +3825,14 @@ class Refinement:
         # number: kept, it would hold that atom, so the carry above drops it
         # with its own warning (#1264).
         self._apply_holds(table)
+        try:
+            # a "centroid" declaration over phases a caller's tie couples
+            # (WP-2029); only on the constrained table, so asked here
+            check_origin_ties(table)
+        except ValueError as exc:
+            self.__dict__.update(registers)
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
         self._release_origin_fixed(table, origin_before)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
@@ -4877,6 +4895,7 @@ class Refinement:
             _warn_each(empty)
             return []
         derived = table.derived_paths()
+        previous = dict(self._ties)
         for path in hits:
             del self._ties[path]
             if path in self._applied_ties and path not in derived:
@@ -4887,7 +4906,11 @@ class Refinement:
                 # value the block last gave it, and the next build, without
                 # the register entry, holds it there (WP-2118)
                 table.set_tie(path, None)
-        self._commit_tie_edit(table, ties={}, untied=hits)
+        try:
+            self._commit_tie_edit(table, ties={}, untied=hits)
+        except BaseException:
+            self._ties = previous   # a refused untie releases nothing
+            raise
         _warn_each(empty)
         return hits
 
@@ -5119,6 +5142,13 @@ class Refinement:
             # declaration, the edit below records both in its snapshot.
             self._user_holds.difference_update(hits)
             table.set_held(hits, False)
+            try:
+                # a caller's hold can be what fixes a "centroid" phase's shift
+                # with a tied phase (WP-2029)
+                check_origin_ties(table)
+            except ValueError:
+                self._user_holds.update(hits)
+                raise
             self._commit_hold_edit(table, held=[], unheld=hits,
                                    record=not origin_hits)
         if origin_hits:
@@ -5253,6 +5283,10 @@ class Refinement:
     def _commit_tie_edit(self, table: ParameterTable, *,
                          ties: dict[str, TieSpec], untied: list[str]) -> None:
         """Land a tie edit: values follow, models are written, a node is added."""
+        # a tie that lets a "centroid" phase slide only with another phase is
+        # refused before anything is written (WP-2029); the callers put the
+        # register back on the raise
+        check_origin_ties(table)
         table.refresh_ties()  # a new dependent takes its source's value at once
         self._write_back(table)
         self._free_paths = list(table.free_paths)

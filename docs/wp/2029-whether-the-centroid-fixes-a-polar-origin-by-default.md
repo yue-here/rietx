@@ -1,6 +1,6 @@
 # WP-2029 — Whether the centroid fixes a polar origin by default
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by a ghostshift runner (task 3's ruled centroid question); the default on #727 waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-15 — task 3's centroid question ruled and built; the default on #727 waits on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1912 soft, closed 2026-10-23: it built both modes and measured the default)
 Priority: P3 2026-10-23 — a workaround covers it: an unfixed origin is flagged by `FLAT_DIRECTION` on the result, and both fixes exist opt-in (`Refinement.hold_floating_origin()`, `Phase.floating_origin = "centroid"`)
@@ -136,6 +136,24 @@ heuristic has a row). `/wp-handover` then sends the change to the
 Licensing: SHELXL, TOPAS and FullProf are closed (papers and user
 documentation only). BGMN is GPL, so concepts only.
 
+**The maintainer's rulings of 2026-12-15 on task 3's centroid question**
+(given in a session on the brief of the 2026-12-14 entry below; he accepted
+Claude's picks for both cases).
+- (a) *No reflection in range depends on the coordinate along the axis.* Do
+  nothing. z never enters the fit, and its esd is already `None`, which says
+  it was not measured. Evidence: zincite at 2θ 20-33.5° (only hk0 reflections)
+  gives the same fit undeclared and under `"centroid"`, every z at its start
+  with no esd, and no restraint row
+  (`test_a_centroid_phase_no_reflection_can_place_along_the_axis_needs_nothing`).
+- (b) *A `"centroid"` phase that a tie lets slide only with another phase.*
+  Refuse it before any work, naming the fix: `"hold"` on one of the phases, a
+  hold on one coordinate along the axis, or no tie. Without it no row is
+  built and the pair walks: a research run on two tied ZnO phases ended with
+  z at −12.1(3.6) under LM and 146.8(3) under TRF. The refusal mirrors the
+  joint fit's refusal of a centroid shared in part across patterns
+  (`check_joint_origin_sharing`). One centroid row built across the tied
+  phases is deferred until a user needs it.
+
 ## Non-goals
 
 - What either mode computes: 1912 shipped both. This WP finishes them and
@@ -161,7 +179,7 @@ documentation only). BGMN is GPL, so concepts only.
       on the fit's Jacobian, as `test_three_sites_solve_eq_21_and_diagonalise_the_z_block`
       asserts now). Quote the compile time before and after on a 60-site P 1.
       `ORIGIN_FD_STEP`'s `_audit` row goes with the difference.
-- [ ] The other review findings left open on 2026-10-13, each with a test:
+- [x] The other review findings left open on 2026-10-13, each with a test:
       - a stage whose second solve cannot slide the phase records only that
         solve, so the first solve's restraint goes unreported;
       - `hold_floating_origin()` on a phase declaring `"centroid"` returns
@@ -182,6 +200,9 @@ documentation only). BGMN is GPL, so concepts only.
         is refused, but the parameter checkbox route was not re-tested.
       2026-12-14 (#2218): all but the third fixed or tested; the third, with a
       centroid phase tied to another, waits on the maintainer (handover log).
+      2026-12-15: ruled (Context, the rulings of 2026-12-15). Case (a) needs
+      nothing and is pinned by a test; case (b) is refused
+      (`model.origin.check_origin_ties`).
 - [x] The rigid-body site path has no test. `site_curvatures` moves a body's
       origin as one site; test it on a polar phase with a rigid body.
 - [x] The program check the tier needs: what each of the seven rietx-bench
