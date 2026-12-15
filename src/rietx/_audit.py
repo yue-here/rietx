@@ -5483,6 +5483,11 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-24"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier="invariant", value=3,
+        evidence=("answer-invariant: how many runs or lines a reader report names in its "
+                  "message and its where; the level, the value (the point or row count) and "
+                  "the read pattern are the same at any cap (WP-2373). tests/"
+                  "test_readers_robust.py::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "

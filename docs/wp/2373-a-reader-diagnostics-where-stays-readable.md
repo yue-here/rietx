@@ -122,10 +122,13 @@ the call to the maintainer. Both picks agree, so the call is settled.
 
 - [x] Settle A, B or C, under the 2026-11-22 ruling, with the blind check on the evidence.
       B, § Decision.
-- [ ] Build it in the four builders (or `Diagnostic.__str__` for C), with the help entries of
+- [x] Build it in the four builders (or `Diagnostic.__str__` for C), with the help entries of
       the four codes saying how to recover a position the list no longer carries.
-- [ ] Tests: a background-subtracted fixture of a few hundred points pins the `where` length
+      `_point_runs` returns the named entries; xy's two lists slice to `NAMED_RUNS`; audit row
+      `NAMED_RUNS` at `invariant`.
+- [x] Tests: a background-subtracted fixture of a few hundred points pins the `where` length
       (or the printed line's) for each code; `python -m tests.reader_output` diff in the PR.
+      `test_readers_robust.py::test_a_long_where_names_what_the_message_names`, five builders.
 - [ ] Skill: none expected. The diagnostics and `help.py` are the package's own output
       (WP-1338).
 

@@ -481,22 +481,34 @@ def finite_rows(x: np.ndarray, y: np.ndarray, sig: np.ndarray | None, *,
     return x[keep], y[keep], None if sig is None else sig[keep]
 
 
+#: How many runs (or lines) a reader report names, in its message and in its
+#: ``where`` alike; the rest are counted in the message.  Every position is
+#: recoverable without the list (``help.py`` says how for each code), and a
+#: background-subtracted export put 12 814 spans, 191 000 printed characters,
+#: into one ``where`` that every fit on the file carried (WP-2373, issue #2241).
+NAMED_RUNS = 3
+
+
 def _point_runs(x: np.ndarray, idx: np.ndarray,
-               unit: str) -> tuple[list[tuple[float, float]], str]:
-    """The runs of consecutive indices in ``idx`` as ``(lo, hi)`` spans of
-    ``x``, and the words naming the first three and counting the rest.
+               unit: str) -> tuple[list[str], str]:
+    """The first :data:`NAMED_RUNS` runs of consecutive indices in ``idx``, as
+    ``where`` entries (``"lo-hi"`` in ``x``), and the words naming them and
+    counting the rest.
 
     One builder for every reader report that says where its points sit
-    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``).  ``x`` may still
-    run backwards, so each span is ordered by value."""
+    (``PATTERN_ROWS_DROPPED``, ``PATTERN_SIGMA_NONPOSITIVE``,
+    ``PATTERN_INTENSITY_NOT_COUNTS``), so the message and ``where`` name the
+    same runs.  ``x`` may still run backwards, so each span is ordered by
+    value."""
     runs = (np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
             if idx.size else [])
     spans = [(float(min(x[r[0]], x[r[-1]])), float(max(x[r[0]], x[r[-1]])))
-             for r in runs]
+             for r in runs[:NAMED_RUNS]]
     shown = ", ".join(f"{lo:g}-{hi:g}{unit}" if lo != hi else f"{lo:g}{unit}"
-                      for lo, hi in spans[:3])
-    more = f", and {len(spans) - 3} more range(s)" if len(spans) > 3 else ""
-    return spans, shown + more
+                      for lo, hi in spans)
+    more = (f", and {len(runs) - NAMED_RUNS} more range(s)"
+            if len(runs) > NAMED_RUNS else "")
+    return [f"{lo:.3f}-{hi:.3f}" for lo, hi in spans], shown + more
 
 
 def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
@@ -514,11 +526,11 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
     nan, inf = bool(np.isnan(values).any()), bool(np.isinf(values).any())
     what = ("a NaN or infinite" if nan and inf else
             ("a NaN" if nan else "an infinite"))
-    spans, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
+    named, shown = _point_runs(x, np.flatnonzero(bad & ~bad_x), unit)
     # a row with no finite abscissa has no position, so it is only counted
     unplaced = int(bad_x.sum())
-    where_text = (f", at {label} {shown}" if spans else "") + (
-        f", and {unplaced} with no finite {label}" if spans and unplaced else "")
+    where_text = (f", at {label} {shown}" if named else "") + (
+        f", and {unplaced} with no finite {label}" if named and unplaced else "")
     n = int(bad.sum())
     has, was = ("has", "was") if n == 1 else ("have", "were")
     return Diagnostic(
@@ -526,7 +538,7 @@ def _rows_dropped(name: str, x: np.ndarray, y: np.ndarray,
         message=(f"{name}: {n} of {x.size} points {has} {what} "
                  f"{' or '.join(columns)} and {was} not read as data"
                  f"{where_text}."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans] or [axis],
+        where=named or [axis],
         suggestion=("If these points were measured, check the software that "
                     "wrote the file. A reduction that divides by a zero monitor "
                     "or detector efficiency writes NaN or infinity."),
