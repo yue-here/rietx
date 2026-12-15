@@ -163,7 +163,7 @@ states the shape or refuses it by name.
 
 ## Handover log
 
-- **2026-12-15** — bookkeeping in PR #PRNUM, written by a ghostshift runner; it changes no
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; it changes no
   code. The 2026-12-10 entry asked the maintainer what "in use" means in his 2026-10-08
   condition for the Voigt kernel. That question no longer needs him: the WP stays open with
   the kernel task deferred on his own words, "until the compare readings show the shape in
