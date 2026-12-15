@@ -336,7 +336,7 @@ the tree that day.
 
 ### 2026-12-15 (16th session) — closed; the help-link gap goes to WP-2372
 
-The WP is closed, in a bookkeeping PR (#PRNUM) written by a ghostshift runner that changes no
+The WP is closed, in a bookkeeping PR (#2255) written by a ghostshift runner that changes no
 code. Every task was already done: the guides, Theory and the GUI chapters live in the new
 manual, and every address of the old one redirects. It stayed open only for three review
 findings the 9th session declined and for the 240 old headings, all labelled "for the

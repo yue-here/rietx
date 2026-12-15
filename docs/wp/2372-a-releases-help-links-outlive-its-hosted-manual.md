@@ -63,5 +63,5 @@ hosting that release's minor. Today it returns GitHub Pages' 404.
 ## Handover log
 
 - **2026-12-15** — created by the WP-1986 close-out (a ghostshift runner's bookkeeping PR,
-  #PRNUM). No open WP owns `docs/docs_versions.py`: WP-2024 touches it only for a renamed URL,
+  #2255). No open WP owns `docs/docs_versions.py`: WP-2024 touches it only for a renamed URL,
   and WP-2062 only names `RENAMED`. Next: the first task.
