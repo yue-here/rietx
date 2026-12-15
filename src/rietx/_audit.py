@@ -4862,7 +4862,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.distortion._RESIDUAL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical round-off bound in A: a paired displacement field the child's own "
                   "modes reach leaves a residual of 4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the "
-                  "hand chains) and up to 4e-14 A on the skewed child cells, against 6.6 to 7.5 A "
+                  "hand chains) and up to 5e-14 A on the skewed child cells, against 6.6 to 7.5 A "
                   "where the pairing broke the stated group; above it mode_amplitudes and displacive_statement "
                   "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). Split from "
                   "_POSITION_TOL, a fraction, so a retune of one does not move the other")),

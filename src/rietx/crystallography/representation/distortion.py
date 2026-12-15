@@ -1216,6 +1216,46 @@ def _pair(positions, species, basis: ModeBasis, tolerance: float
     return disp, partner, margin
 
 
+def _short_basis(metric) -> np.ndarray:
+    """An integer unimodular M whose rows are a pairwise-reduced basis of the same lattice.
+
+    Gauss's step bᵢ ← bᵢ − q·bⱼ, q = rint(Gᵢⱼ/Gⱼⱼ), is taken while some |Gᵢⱼ| > Gⱼⱼ/2 and it
+    shortens bᵢ; each step shortens a lattice vector, so it stops.  The image searches below
+    are exact in any basis, and this one only keeps their window small: on a cell 0.03 Å high
+    along one axis the child basis needed thousands of cells.  M is the identity on a cell
+    that is already pairwise reduced, so the search there is the child basis's own.
+    """
+    metric = np.asarray(metric, dtype=np.float64)
+    m = np.eye(3, dtype=np.int64)
+    g = metric.copy()
+    changed = True
+    while changed:
+        changed = False
+        for i, j in itertools.permutations(range(3), 2):
+            if abs(g[i, j]) <= 0.5 * g[j, j]:
+                continue
+            trial = m.copy()
+            trial[i] -= int(np.rint(g[i, j] / g[j, j])) * m[j]
+            g_trial = trial @ metric @ trial.T
+            if g_trial[i, i] < g[i, i]:
+                m, g, changed = trial, g_trial, True
+    return m
+
+
+def _in_short_basis(delta, chol):
+    """``delta`` and ``chol`` restated on :func:`_short_basis`'s basis, and M (None if unchanged).
+
+    With the rows L′ = M·L, the image δ·L is δ′·L′ for δ′ = δ·M⁻¹, and an image δ′ + n′ found
+    there is δ + n′·M in the child basis, n′·M an integer vector.
+    """
+    metric = chol @ chol.T
+    m = _short_basis(metric)
+    if np.array_equal(m, np.eye(3, dtype=np.int64)):
+        return delta, chol, None
+    m_inv = np.rint(np.linalg.inv(m))
+    return delta @ m_inv, np.linalg.cholesky(m @ metric @ m.T), m.astype(np.float64)
+
+
 def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
     """Each displacement's image nearest in the reference metric: (δ + n, its length in Å).
 
@@ -1226,14 +1266,17 @@ def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
     cells round the minimal image give each displacement a bound, and R, the largest, bounds
     them all.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child axis i (aᵢ* the
     reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the integer |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, and a second
-    pass over those cells, keeping a running minimum, finds every nearest image.  On a reduced
-    cell the bound is usually 1, the 27 cells already run.  A tie keeps the image found first, the minimal one.
+    pass over those cells, keeping a running minimum, finds every nearest image.  The search
+    runs on :func:`_short_basis`'s basis, where the bound is small; on a reduced cell that is the
+    child basis and the bound usually 1, the 27 cells already run.  A tie keeps the image found
+    first, the minimal one.
     """
+    delta, chol, m = _in_short_basis(np.asarray(delta, dtype=np.float64), chol)
     base = delta - np.rint(delta)
     best = base.copy()
     dist = np.linalg.norm(base @ chol, axis=-1)
     if dist.size == 0:
-        return best, dist
+        return (best if m is None else best @ m), dist
     inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
     frac = np.abs(base).reshape(-1, 3).max(axis=0)
     reach = (1,) * 3
@@ -1251,7 +1294,7 @@ def _nearest_image(delta, chol) -> tuple[np.ndarray, np.ndarray]:
                 dist = np.where(closer, d, dist)
         radius = float(dist.max())
         reach = tuple(int(math.floor(radius * x + f)) for x, f in zip(inv_len, frac))
-    return best, dist
+    return (best if m is None else best @ m), dist
 
 
 def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
@@ -1263,8 +1306,11 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
     nearest image can lie further out.  Every image within R has |nᵢ + δᵢ| ≤ R·|aᵢ*| along child
     axis i (aᵢ* the reciprocal vector, |aᵢ*|² = (G⁻¹)ᵢᵢ), so the second pass runs the cells with
     |nᵢ| ≤ ⌊R·|aᵢ*| + |δᵢ|⌋, |δᵢ| at its largest over the atoms, keeping a running minimum so
-    memory stays rows × columns.  R is the largest bound over the atoms, which is safe for each of them.
+    memory stays rows × columns.  R is the largest bound over the atoms, which is safe for each
+    of them.  The search runs on :func:`_short_basis`'s basis, which moves no image: the
+    partner's is still the zero shift.
     """
+    delta, chol, _ = _in_short_basis(delta, chol)
     inv_len = np.sqrt(np.diag(np.linalg.inv(chol @ chol.T)))
     frac = np.abs(delta).reshape(-1, 3).max(axis=0)
     reach = (1,) * 3
