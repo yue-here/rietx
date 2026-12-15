@@ -617,3 +617,23 @@ def test_a_flight_time_bank_refuses_a_tail():
     ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.1)]
     with pytest.raises(ValueError, match="declares a tail_extent"):
         compile_tof_model(silicon(), ins, blank_pattern())
+
+
+def test_the_numpy_e1_is_the_mask_form_bit_for_bit():
+    """``profiles.tof.scaled_exp1`` on numpy runs each element through its
+    own branch and drops it from the continued fraction once converged
+    (WP-2351, a 3-5× cheaper tail); every value is the mask form's, the
+    traced backends' path, ``array_equal`` across both branches, their
+    boundary and the far field, in any array shape."""
+    from rietx.model.profiles import tof
+
+    rng = np.random.default_rng(2351)
+    z = (rng.uniform(-300.0, 300.0, 19998)
+         + 1j * 10.0 ** rng.uniform(-4.0, 2.0, 19998))
+    edge = np.array([1e-3 + 1e-9j, 4.0 + 1e-12j, 60.0 + 1.0j, -7.9 + 0.1j,
+                     -30.0 + 1e-3j, 2.0 - 2.0j])
+    z = np.concatenate([z, edge]).reshape(-1, 2, 3)
+    got = tof._scaled_exp1_numpy(z)
+    assert got.shape == z.shape
+    assert np.array_equal(got, tof._scaled_exp1_mask(z))
+    assert np.array_equal(tof.scaled_exp1(z), got)

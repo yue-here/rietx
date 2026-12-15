@@ -304,7 +304,23 @@ def scaled_exp1(z):
     a discarded branch can never overflow into the result or its gradient.
     Each element stops updating once its own fraction has converged, so a
     value never depends on the other elements it was batched with.
+
+    On numpy the same arithmetic runs on each element's own branch only, and
+    an element leaves the continued fraction once it has converged
+    (:func:`_scaled_exp1_numpy`): the values are this form's bit for bit,
+    at a fraction of the work (WP-2351, whose tail calls it on every point of
+    a constant-wavelength window).
     """
+    xp = get_backend()
+    if getattr(xp, "name", "numpy") == "numpy":
+        return _scaled_exp1_numpy(z)
+    return _scaled_exp1_mask(z)
+
+
+def _scaled_exp1_mask(z):
+    """:func:`scaled_exp1` with both branches everywhere, selected by
+    ``where``: the traced backends' form, and the oracle the numpy form is
+    held ``array_equal`` to."""
     xp = get_backend()
     z = xp.asarray(z, dtype=np.complex128)
     absz = xp.abs(z)
@@ -344,6 +360,56 @@ def scaled_exp1(z):
         if numpy_backend and bool(np.all(done)):
             break
     return xp.where(use_series, series, f)
+
+
+def _scaled_exp1_numpy(z):
+    """:func:`scaled_exp1` on numpy, element by element through its own
+    branch: the series on the wedge's elements, the continued fraction on the
+    rest, each element dropped from the fraction at the step its own Δ
+    converges.  Every element sees the operations, operands and stopping step
+    the mask form gives it, so the two agree bit for bit
+    (``tests/test_exponential_tail.py``)."""
+    z = np.asarray(z, dtype=np.complex128)
+    shape = z.shape
+    z = z.reshape(-1)
+    out = np.empty(z.shape, dtype=np.complex128)
+    absz = np.abs(z)
+    use_series = (absz + z.real <= _SERIES_WEDGE) & (absz <= _SERIES_RADIUS)
+
+    zs = z[use_series]
+    if zs.size:
+        term = zs
+        acc = zs
+        for n in range(2, _SERIES_TERMS + 1):
+            term = -term * zs / n
+            acc = acc + term / n
+        out[use_series] = np.exp(zs) * (-_EULER_GAMMA - np.log(zs) + acc)
+
+    where = np.flatnonzero(~use_series)
+    zc = z[where]
+    if zc.size:
+        dd = 1.0 / (zc + 1.0)
+        f = dd
+        c = None
+        for n in range(2, _LENTZ_STEPS + 1):
+            a = -float((n - 1) * (n - 1))
+            b = zc + float(2 * n - 1)
+            dd = b + a * dd
+            dd = np.where(dd == 0.0, _LENTZ_TINY + 0.0j, dd)
+            c = b if c is None else b + a / c
+            c = np.where(c == 0.0, _LENTZ_TINY + 0.0j, c)
+            dd = 1.0 / dd
+            delta = c * dd
+            f = f * delta
+            conv = np.abs(delta - 1.0) < _LENTZ_TOL
+            if conv.any():
+                out[where[conv]] = f[conv]
+                keep = ~conv
+                where, zc, dd, c, f = where[keep], zc[keep], dd[keep], c[keep], f[keep]
+                if not where.size:
+                    break
+        out[where] = f
+    return out.reshape(shape)
 
 
 # ---------------------------------------------------------------------------

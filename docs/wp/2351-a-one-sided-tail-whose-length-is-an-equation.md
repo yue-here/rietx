@@ -172,9 +172,10 @@ the displacement or the transparency shift). The third has none short of the tai
       `box_a`/`box_b`. Record it.
       *Decided 2026-12-15 (maintainer): the equation form, "Go with the equation form" —
       the extent is an instrument peak-equation target, not a field beside `box_a`/`box_b`.*
-- [ ] The exponential kernel after PR #2025 merges: value and partials, unit area, the
+- [x] The exponential kernel after PR #2025 merges: value and partials, unit area, the
       cumulants against `m`'s analytic ones, continuity through 0, window growth, every
-      emission line, and combined with FCJ.
+      emission line, and combined with FCJ. *(2026-12-15: `model/profiles/tail.py`; the
+      instrument target `tail_extent` through the forward model.)*
 - [ ] Forward model and Jacobian: an analytic column for each coefficient in the extent, a
       `tests/test_cross_backend.py` config, and the refusals the box carries (Voigt shape,
       TOF bank, writers).
