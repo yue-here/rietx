@@ -827,3 +827,50 @@ def test_a_hold_keeps_the_tail_coefficients_fixed():
     rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
     assert set(rows) == set(TAIL_PATHS)
     assert all(not r.vary and r.held_because for r in rows.values())
+
+
+#: the planted tail: m = m0 + m1·tanθ, low-angle, about 0.11° at 20° and
+#: 0.24° at 55° (a transparency-like growth with angle)
+PLANTED = {"m0": -0.05, "m1": -0.4}
+
+
+def _planted_tail_pattern(seed):
+    """The lab state cut at 60°, drawn with :data:`PLANTED`, peaks near
+    2·10⁴ counts over a flat 200, Poisson noise."""
+    structure, ins, pattern = _tailed("m0 + m1*tan(theta)", hi=60.0, **PLANTED)
+    model, table = _model(ins, structure, pattern)
+    y = np.asarray(model.evaluate(table.decode(table.x0())))
+    y = y / np.max(y) * 2.0e4 + 200.0
+    obs = np.random.default_rng(seed).poisson(y).astype(float)
+    return rx.PatternData(two_theta=model.tt.tolist(), intensity=obs.tolist(),
+                          sigma=np.sqrt(np.maximum(obs, 1.0)).tolist())
+
+
+def test_a_planted_tail_is_recovered():
+    """From a tail a quarter of the planted one, a two-stage fit (scale and
+    background, then the tail with the zero and scale) recovers both
+    coefficients within 3 esd; obs/calc/diff to ``tests/output/``.  The
+    zero is free beside the tail because a tail moves the centroid
+    (0.14·m), so the two share a direction; the shape separates them."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+    pattern = _planted_tail_pattern(seed=7)
+    structure, ins, _ = _tailed("m0 + m1*tan(theta)", hi=60.0,
+                                m0=PLANTED["m0"] / 4, m1=PLANTED["m1"] / 4)
+    tail = ["instrument.peak_equations.0.*"]
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("tail", ["phases.*.scale", "instrument.background.*",
+                          "instrument.zero_shift", *tail])])
+    result = rx.Refinement(structure, ins, history=False).fit(
+        pattern, plan=plan, telemetry=False)
+    assert result.status == "converged"
+    for name, truth in PLANTED.items():
+        row = result.parameter(f"instrument.peak_equations.0.{name}")
+        assert abs(row.value - truth) < 3 * row.stderr, (name, row.value, row.stderr)
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(result, path=str(out / "exponential_tail_planted.png"))
+    plot_result(result, path=str(out / "exponential_tail_planted_zoom.png"),
+                two_theta_limits=(28.0, 32.0))
