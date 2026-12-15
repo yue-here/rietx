@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the fence lifted for the exponential tail (2026-12-11 entry); PR #2025 merged 2026-12-13, so the build waits only on the spelling question
+Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by @yue-here; spelling ruled (the equation form), building the exponential kernel
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -167,9 +167,11 @@ the displacement or the transparency shift). The third has none short of the tai
 - [x] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
       `docs/practice.md`; save it there. (2026-12-09: TOPAS and GSAS-II; FullProf's
       manual not read, left as "not checked" in the table.)
-- [ ] Decide the spelling with the maintainer: an instrument peak-equation target for the
+- [x] Decide the spelling with the maintainer: an instrument peak-equation target for the
       extent (`INSTRUMENT_TARGETS` takes `shift` only today), or a field beside the box's
       `box_a`/`box_b`. Record it.
+      *Decided 2026-12-15 (maintainer): the equation form, "Go with the equation form" —
+      the extent is an instrument peak-equation target, not a field beside `box_a`/`box_b`.*
 - [ ] The exponential kernel after PR #2025 merges: value and partials, unit area, the
       cumulants against `m`'s analytic ones, continuity through 0, window growth, every
       emission line, and combined with FCJ.
