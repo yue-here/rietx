@@ -486,6 +486,8 @@ def finite_rows(x: np.ndarray, y: np.ndarray, sig: np.ndarray | None, *,
 #: recoverable without the list (``help.py`` says how for each code), and a
 #: background-subtracted export put 12 814 spans, 191 000 printed characters,
 #: into one ``where`` that every fit on the file carried (WP-2373, issue #2241).
+#: *(Chosen: WP-2373, 2026-12-15 — the three the messages already named, over
+#: a complete where or a cap on the printed line alone)*
 NAMED_RUNS = 3
 
 

@@ -1039,9 +1039,10 @@ def test_a_long_where_names_what_the_message_names(tmp_path):
         if d.where[0].startswith("line "):
             assert all(f"{w}:" in d.message for w in d.where), d.message
         else:
-            for w in d.where:
-                lo, hi = (float(v) for v in w.split("-"))
-                assert f"{lo:g}" in d.message and f"{hi:g}" in d.message, w
+            spans = [tuple(float(v) for v in w.split("-")) for w in d.where]
+            shown = ", ".join(f"{lo:g}-{hi:g}°" if lo != hi else f"{lo:g}°"
+                              for lo, hi in spans)
+            assert f"at 2θ {shown}, and" in d.message, (d.where, d.message)
         # what prints is the same size whatever the file's length
         assert len(str(d)) < 900, (path.name, len(str(d)))
 
