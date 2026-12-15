@@ -15303,7 +15303,13 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     box (the line is a pseudo-Voigt convolved with a box of its own width,
     which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
     an instrument tail (the same, with a one-sided exponential; WP-2351),
-    or a width law that is not finite and positive on the grid.
+    a time-of-flight pattern (the census reads a width in deg 2θ), a width
+    law that is not finite and positive on the grid, or a pattern with no
+    census (too few points, or no line clears detection:
+    :func:`~rietx.indexing.peaks.width_census`).  Each decline is silent here
+    and listed in the code's help entry, since a screen that does not run on
+    the model the caller declared tells no fit from another (WP-2351, a
+    blind-checked call).
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.

@@ -209,6 +209,12 @@ the displacement or the transparency shift). The third has none short of the tai
       tailed FWHM holds about the area Altomare's interval holds of an untailed line,
       where the full-|m| widening holds more (0.96 against 0.84 at η = 1). So (i) and (ii)
       read the convolved line's FWHM; what remains is building it.*
+      *(iii) settled 2026-12-15 (blind-checked; the checker's pick, adopted for a fact the
+      author missed: the skill listed one decline of six): the `PEAK_WIDTH_LAW_MISMATCH` help
+      entry names every case where the check does not run on a refinement, the skill's
+      partial list is cut, and the docstring is brought up to the code. No code, no field:
+      the declines are fixed by the declared model and tell no fit from another (ruling
+      2026-10-23).*
 
 ## Acceptance
 
