@@ -1090,6 +1090,27 @@ ROWS: tuple[Row, ...] = (
                   "the value sits on the restored limit; its level is computed, so it keeps "
                   "no response until split")),
     Row("DISPERSION_NEGLECTED", "code"),
+    Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
+        evidence=("fires exactly when the fitted structure of a child on mode amplitudes, "
+                  "paired with the record's reference images as mode_amplitudes pairs a "
+                  "child (same element, minimal image, least total distance in the frozen "
+                  "reference metric), puts some image with another image of its species or "
+                  "a nonzero lattice vector away from the parameters' own displacement; "
+                  "both tests are discrete (a permutation, and components rounded to the "
+                  "integers they equal to round-off), so no tolerance of ours enters; the "
+                  "totals then read the decomposed amplitudes, the esd and T2 through their "
+                  "linear map (distortion.py fitted_reading; report/distortion.py "
+                  "distortion_totals; tests/test_distortion_wrapped_readout.py)"),
+        grounds=("Arithmetic: a lattice translation moves no atom of the crystal, so the "
+                 "pattern and chi2 are the same and the block norms of the parameter vector "
+                 "describe no displacement the crystal has; no competent refiner would quote "
+                 "a 49 A block of a crystal whose atoms moved under 0.5 A. Dissenter: none "
+                 "named. The parameters keep the fit's values: rewriting them is the "
+                 "caller's set_values."),
+        response='info',
+        responds=("quote the reported totals; to seed a next fit or a series step on the "
+                  "decomposed amplitudes, run the suggestion's set_values; nothing else to "
+                  "do")),
     Row("EXTINCTION_CONDITIONS_PARTIAL", "code"),
     Row("EXTINCTION_FORBIDDEN_INTENSITY", "code"),
     Row("EXTINCTION_GROUPS_NOT_SEPARABLE", "code"),
@@ -5779,11 +5800,17 @@ ROWS: tuple[Row, ...] = (
                   "0.035/0.025, four seeds each) and in 0 of 8 from 0.02/0.01 "
                   "(tests/test_lab_instrument.py::test_two_lifted_apertures_do_not_stop_on_the_"
                   "equal_line); real data: no number moved by more than 0.02 esd (LaB6, FAP, "
-                  "cpd-1a, the review's table)"),
-        grounds=("A starting value for a degenerate-at-zero column, tier 3: invariance of the "
-                 "answer to the start is measured on one pattern and the equal-line failure on "
-                 "synthetic rutile only, so no real family and no synchrotron one behind it "
-                 "(WP-1955 task 6 owes both).  A literal of its own, not AXIAL_SIZING_FLOOR's "
+                  "cpd-1a, the review's table); start invariance (WP-1955 task 6, "
+                  "tests/test_staged_start_invariance.py): S/L lifted from zero to 0.002 or 0.005 "
+                  "instead moved no non-background row by more than 6e-4 plain esd on SRM 660c "
+                  "LaB6, FAP, cpd-1a and APS 11-BM Si 640c (S/L and H/L tied equal, answer 0.00242, a "
+                  "tenth of the start; all four are development data), and TRF with no lift lands within 0.10 plain esd of the lifted answer on "
+                  "the three it leaves zero on; on 11-BM the 0.02 start costs iterations, 130 "
+                  "against 69 and 71, never the answer"),
+        grounds=("A starting value for a degenerate-at-zero column, tier 3: the answer's "
+                 "invariance to the start is measured on four real families from three "
+                 "laboratories and a synchrotron (WP-1955 task 6), and the equal-line failure "
+                 "on synthetic rutile.  A literal of its own, not AXIAL_SIZING_FLOOR's "
                  "row, following the 2026-11-03 ruling on NOMINAL_AXIAL_APERTURE: a retune of "
                  "the floor by WP-2017 cannot move a start."),
         approved="2026-11-17"),
@@ -5795,8 +5822,11 @@ ROWS: tuple[Row, ...] = (
                   "synthetic rutile at lab counts, against 4 of 8 from 0.02/0.02 (the review of "
                   "#1372; tests/test_lab_instrument.py); a start that would equal the partner's "
                   "value takes the other ratio's number (forward.axial_lift_start)"),
-        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START: synthetic "
-                 "evidence only, task 6 owes a real family and a synchrotron one."),
+        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
+                 "data its number is reached only as S/L's start beside a declared H/L of "
+                 "0.02 (FAP, invariant to the start under WP-1955 task 6); no shipped "
+                 "protocol lifts H/L.  The profile is symmetric in the pair, so H/L lifted alone "
+                 "mirrors FAP's measured arm; both lifted together has synthetic evidence only."),
         approved="2026-11-17"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
@@ -5804,10 +5834,16 @@ ROWS: tuple[Row, ...] = (
                   "below it rounding grows as 1/h, above it the h^2 term; at one zero aperture "
                   "1e-7 sat 8.9e-3 rel-L2 off and 3e-6 sits 5.3e-4, and at interior apertures "
                   "every step from 3e-7 to 1e-5 is under 2e-7; it moves fits (the goldens "
-                  "re-captured)"),
-        grounds=("A numerical setting scanned on the apertures the suite carries; tier 3 until "
-                 "task 6 has tested apertures 0.001 to 0.005 and the xi cap, as the review of "
-                 "#1372 asks (the same stance as FD_STEP's row)."),
+                  "re-captured); WP-1955 task 6: at apertures 0.001 to 0.005, both nonzero, on a "
+                  "synthetic LaB6 state at 11-BM's wavelength the "
+                  "columns meet jax's to 2.4e-6, and under the xi cap (S/L + H/L above tan 2theta "
+                  "at LaB6 (100)) to 4e-9; one aperture on zero beside a partner of 0.001 to "
+                  "0.005 is a column 1e-10 of the largest that no reference resolves"),
+        grounds=("A numerical setting scanned on the apertures the suite carries and tested at "
+                 "0.001 to 0.005 with both apertures nonzero and under the xi cap (WP-1955 task 6); "
+                 "tier 3, the same stance "
+                 "as FD_STEP's row.  Untested where |S/L - H/L| itself passes tan 2theta: jax "
+                 "returns NaN there, so no exact reference exists (WP-1955 task 11)."),
         approved="2026-11-17"),
     Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
         evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "
@@ -7101,7 +7137,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring); at a bound the one-sided stencil "
-                  "is the same central difference centred h into the box (WP-1955)")),
+                  "is the same central difference centred h into the box, or from a smooth "
+                  "inequality row's face into the side the row allows, never an interior "
+                  "row's, whose face is a sqrt kink (WP-1955)")),
     Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=16,
         evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
                   "pass is certified by an exact read of the eliminated block's optimality "
@@ -9688,6 +9726,11 @@ ROWS: tuple[Row, ...] = (
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
     Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
+    Row("DISTORTION_LATTICE_SHIFTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: gives the one call that writes the decomposed amplitudes "
+                  "back, each at full precision, so the structure and pattern stay the "
+                  "fit's; offered as a seed, not run (report/distortion.py "
+                  "_lattice_shifted)")),
     Row("EXTINCTION_CONDITIONS_PARTIAL.suggestion", "suggestion", value=1),
     Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", value=1),
     Row("EXTINCTION_GROUPS_NOT_SEPARABLE.suggestion", "suggestion", value=1),
@@ -9879,9 +9922,10 @@ ROWS: tuple[Row, ...] = (
     Row("OCCUPANCY_ABOVE_ONE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: names the one reading under which the value is right (site "
                   "scattering on a mixed site) and the model terms to check otherwise")),
-    Row("ORIGIN_FIXED_ON_POLAR_AXIS.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+    Row("ORIGIN_FIXED_ON_POLAR_AXIS.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
         evidence=("arithmetic: names the two other ways to fix the origin, and that letting "
-                  "it slide is a flat direction")),
+                  "it slide is a flat direction; on a phase hold_floating_origin() left "
+                  "declaring 'centroid', names the other declaration (WP-2029)")),
     Row("ORIGIN_NOT_FIXED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names two ways to fix the origin; picks neither"),
     Row("PARAMETRIC_FORM_REJECTED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,

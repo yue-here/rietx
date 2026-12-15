@@ -582,12 +582,15 @@ class _StageHold:
     #: outside this file's own fixture.
     cell_runaway_unresolved: list[tuple[str, list[str]]] = dataclasses.field(
         default_factory=list)
-    #: the origin restraint the stage's last solve ran with (WP-1912,
-    #: ``model.origin``), for ``ORIGIN_FIXED_ON_POLAR_AXIS``: built from the
-    #: free set and the values at the solve's start, neither of which the
-    #: table can give back afterwards.  ``None`` where no ``"centroid"``
-    #: phase could slide, which is every stage of every other fit.
-    origin: CompiledOrigin | None = None
+    #: the origin restraint each of the stage's solves ran with, in order
+    #: (WP-1912, ``model.origin``), for ``ORIGIN_FIXED_ON_POLAR_AXIS``: built
+    #: from the free set and the values at the solve's start, neither of which
+    #: the table can give back afterwards.  Every solve's, never only the last:
+    #: a release or a collapse re-solves on a new free set, which may no
+    #: longer slide a phase the first solve restrained (WP-2029).  ``None``
+    #: for a solve where no ``"centroid"`` phase could slide, which is every
+    #: solve of every other fit.
+    origins: list[CompiledOrigin | None] = dataclasses.field(default_factory=list)
     #: ``StageResult.moment_flat_axes`` and ``.moment_turned`` (#599), decided
     #: inside the stage by :func:`_hold_flat_moments` and the post-solve hold
     moment_flat_axes: dict[str, list[float]] = dataclasses.field(
@@ -3789,12 +3792,14 @@ class Refinement:
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
+        moves = numbering_moves(self.structure, candidate)
+        origin_before = self._origin_held_now(moves, candidate)
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
         # applying is said once — at the edit that ended it — instead of on
         # every listing afterwards (WP-1070).
-        self._carry_twin_moves(numbering_moves(self.structure, candidate), merged)
+        self._carry_twin_moves(moves, merged)
         self._declare_variables(table)
         applied = self._apply_ties(table)
         self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -3810,6 +3815,7 @@ class Refinement:
         # number: kept, it would hold that atom, so the carry above drops it
         # with its own warning (#1264).
         self._apply_holds(table)
+        self._release_origin_fixed(table, origin_before)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
             self._twin_findings.extend(merged)
@@ -3831,6 +3837,68 @@ class Refinement:
             state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
+
+    def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
+        """The paths the working table holds to fix a floating origin, on the
+        phases whose declaration ``candidate`` withdraws (sets to ``None``),
+        in the numbering ``moves`` leads to: what an :meth:`edit` takes back.
+
+        A phase keeping a declaration is left out.  An edit there can only
+        move the fix, to another atom or, switching ``"hold"`` to
+        ``"centroid"``, to the stage's restraint, and the table's own rule for
+        a moved fix gives the old atom back the ``vary`` its caller asked for
+        (``ParameterTable._fix_origin``).  Released fixed, the old atom would
+        keep the phase from sliding, so no centroid row would be built.  A phase is matched by index and
+        name, so one an edit renumbered releases nothing.  Empty without such
+        a phase, so no other edit pays a table build, and where the current
+        state has no table, which an edit may be repairing (the check is on
+        the proposed pair).
+        """
+        old, new = self.structure.phases, candidate.phases
+        changed = {ip for ip, ph in enumerate(old)
+                   if ph.floating_origin is not None and ip < len(new)
+                   and new[ip].name == ph.name and new[ip].floating_origin is None}
+        if not changed:
+            return []
+        try:
+            # the current state's table, asked a question only: what its
+            # build warns about (a vanished hold, a dropped tie) the edit's
+            # own build of the new table says once
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                table = self._working_table()
+        except ValueError:
+            return []
+        held = [p for p, (ip, _f) in table.origin_holds.items()
+                if ip in changed and table.held_by(p) == "origin"]
+        if isinstance(moves, NumberingMoves) and moves.atoms:
+            held = [n for p in held if (n := moves.renumber(p))]
+        return held
+
+    def _release_origin_fixed(self, table: ParameterTable,
+                              before: list[str]) -> None:
+        """An origin hold the new ``table`` no longer makes comes back fixed.
+
+        :meth:`unhold`'s rule, here where every model edit passes (WP-2029):
+        taking back a declaration is not a decision to move the parameter.
+        ``before`` holds only the phases whose declaration the edit withdrew
+        (:meth:`_origin_held_now`).
+        Without this, a DOF a glob had freed before the declaration came back
+        free after ``edit(floating_origin=None)`` and fixed after ``unhold``,
+        and one whose model flag said ``vary=True`` came back free after
+        both.  The free set is the one record either reads, so the released
+        paths leave it, and where none was declared yet it is declared here,
+        as :meth:`_commit_hold_edit` declares one.
+        """
+        released = {p for p in before
+                    if p in table._paths and table.held_by(p) is None}
+        if not released:
+            return
+        if self._free_paths or self._free_set_declared:
+            self._free_paths = [p for p in self._free_paths if p not in released]
+        else:
+            self._free_paths = [p for p in table.free_paths if p not in released]
+            self._free_set_declared = True
 
     def fix_special_positions(self) -> list[str]:
         """Set ``vary=False`` on every coordinate of a fully fixed special position.
@@ -4930,7 +4998,10 @@ class Refinement:
         a weighted centroid of the sites along the axis, which keeps an esd on
         every atom (Flack & Schwarzenbach, 1988, Acta Cryst. A44, 499):
         ``Phase.floating_origin = "centroid"``, set on the phase rather than
-        through this verb, which leaves a phase already declaring either alone.
+        through this verb, which leaves a phase already declaring either alone
+        and says so: a ``"centroid"`` phase gets an
+        ``ORIGIN_FIXED_ON_POLAR_AXIS`` naming its declaration, so a ``[]``
+        never stands for a phase the verb declined to change (WP-2029).
 
         A phase where the table would hold nothing is left undeclared: its
         origin is fixed already by the caller's own ties or holds, or no DOF
@@ -4941,8 +5012,10 @@ class Refinement:
         Returns what the table holds: one ``ORIGIN_FIXED_ON_POLAR_AXIS``
         (info) per phase that needed a hold, naming the held parameters in
         ``where``, and an ``ORIGIN_NOT_FIXED`` (warning) where a direction has
-        no untied DOF to hold, so the flat direction is still there.  A
-        structure with no polar phase returns ``[]`` and records nothing.
+        no untied DOF to hold, so the flat direction is still there.  A phase
+        already declaring ``"centroid"`` gets the same info code, saying it was
+        left as declared.  A structure with no polar phase returns ``[]`` and
+        records nothing.
         """
         from .crystallography.symmetry import resolve_group
         from .crystallography.wyckoff import floating_origin_basis
@@ -5000,7 +5073,8 @@ class Refinement:
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
-        as an ``edit_model`` node.  That takes back the phase's whole fix, so
+        as an ``edit_model`` node, the one node of the call where it releases a
+        caller's hold too.  That takes back the phase's whole fix, so
         unholding one of P 1's three held DOFs releases all three, and all three
         are returned.  Only the table's own hold does that.  A caller's hold on
         a DOF the fix would otherwise take is the caller's alone: this lifts it,
@@ -5040,25 +5114,33 @@ class Refinement:
             return []
         if hits:
             # the register first, then the same table: ``set_held`` re-runs the
-            # origin fix, so a DOF it takes over shows as held in the node
+            # origin fix, so a DOF it takes over shows as held in the node.
+            # One call records one node (WP-2029): where it also takes back a
+            # declaration, the edit below records both in its snapshot.
             self._user_holds.difference_update(hits)
             table.set_held(hits, False)
-            self._commit_hold_edit(table, held=[], unheld=hits)
+            self._commit_hold_edit(table, held=[], unheld=hits,
+                                   record=not origin_hits)
         if origin_hits:
-            # released fixed, as a user hold is: a DOF free before the field was
-            # set must not come back free when the next table restores the set
-            self._free_paths = [p for p in self._free_paths
-                                if p not in origin_hits]
+            # released fixed, as a user hold is: ``edit`` takes each origin
+            # hold it ends out of the free set (``_release_origin_fixed``)
             structure = self.structure.model_copy(deep=True)
             for ip in released:
                 structure.phases[ip].floating_origin = None
-            self.edit(structure=structure, label="unhold: floating origin")
+            label = "unhold: floating origin"
+            if hits:
+                label += f", and the hold on {', '.join(hits)}"
+            self.edit(structure=structure, label=label)
         _warn_each(empty)
         return sorted(set(hits) | set(origin_hits))
 
     def _commit_hold_edit(self, table: ParameterTable, *,
-                          held: list[str], unheld: list[str]) -> None:
+                          held: list[str], unheld: list[str],
+                          record: bool = True) -> None:
         """Land a hold edit: the free set follows, a node is added.
+
+        ``record=False`` leaves the node to a verb that records the same call
+        as one node of its own (:meth:`unhold` taking back a declaration too).
 
         No ``_write_back`` and no ``refresh_ties``, unlike
         :meth:`_commit_tie_edit`: a hold moves no value, so there is nothing
@@ -5070,7 +5152,7 @@ class Refinement:
         self._free_paths = list(table.free_paths)
         self._free_set_declared = True
         self._invalidate_fit()
-        if self.history is None:
+        if self.history is None or not record:
             return
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],
@@ -5975,7 +6057,10 @@ class Refinement:
                      if d not in moving_now],
                     hold.cell_runaway_unresolved),
                 lebail_run=first_hold.lebail_run + hold.lebail_run,
-                lebail_settled=all(settled) if settled else None)
+                lebail_settled=all(settled) if settled else None,
+                # every solve's origin rows, the refit's after the first's
+                # (``_StageHold.origins``, WP-2029)
+                origins=[*first_hold.origins, *hold.origins])
         if events is not None:
             # additive on the existing kind (history/events.py's rule)
             events.emit("stage_end", stage=stage.name, status=outcome.status,
@@ -6308,6 +6393,7 @@ class Refinement:
         # at the compile: its rows exist only where the *free* set can slide
         # the phase, and the holds above have just decided that set
         model.origin = compile_origin(model, table)
+        solve_origins = [model.origin]
         outcome = run_least_squares(model, table, max_iter=stage.max_iter,
                                     events=events, stage=stage.name,
                                     backend=self._backend, solver=self._solver,
@@ -6555,6 +6641,7 @@ class Refinement:
             # the collapse has just changed: asked again, at the values this
             # solve starts from, and frozen for it (WP-1912)
             model.origin = compile_origin(model, table)
+            solve_origins.append(model.origin)
             # Once — never a third solve, whichever way the measurement moved,
             # so the cost of a wrong hold is bounded at one solve's budget
             # (``_run_stage``'s window re-solve can pay it once more).
@@ -6705,7 +6792,7 @@ class Refinement:
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
             cell_runaway_unresolved=[(d, list(e)) for d, e in cell_runaway_unresolved],
-            origin=model.origin,
+            origins=solve_origins,
             # Le Bail and Pawley read the screen alone, which the result
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
@@ -7421,8 +7508,9 @@ class Refinement:
         carries every stage's.  ``answer_significance`` is that stage's
         :func:`_answer_significance` too (WP-1523), the vector its hold was
         decided on, which ``PHASE_UNCONSTRAINED`` quotes.  ``origins`` is
-        ``(stage name, _StageHold.origin)`` per stage, the origin restraint
-        each ran with (WP-1912), which ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
+        ``(stage name, origin)`` per solve (``_StageHold.origins``), the
+        origin restraint each ran with (WP-1912), which
+        ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
         ``answer_curves`` is that stage's ``_StageHold.curves``, its frozen
         model at the answer, which :meth:`_final_compile` reads rather than
         evaluates again (WP-2354, C2).
@@ -7585,7 +7673,7 @@ class Refinement:
             answer_runaway = [] if runaway_diag is None else [runaway_diag]
             answer_significance = hold.significance
             answer_curves = hold.curves
-            origins.append((stage.name, hold.origin))
+            origins.extend((stage.name, o) for o in hold.origins)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
                 stage_diagnostics = stage_diagnostics + [runaway_diag]
@@ -8041,7 +8129,8 @@ class Refinement:
                 [stage_result], table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics([stage_result]))
             diagnostics.extend(_origin_diagnostics(
-                table, [stage_result], origins=[(stage.name, hold.origin)]))
+                table, [stage_result],
+                origins=[(stage.name, o) for o in hold.origins]))
             diagnostics.extend(_unknown_path_diagnostics(
                 [stage_result], [e.path for e in table.entries], self.instrument,
                 fixes=_fix_only_globs([stage])))
@@ -8341,6 +8430,113 @@ class Refinement:
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
+
+    def qpa(self, data: PatternData, *, scale_cov=None) -> QuantitativePhaseAnalysis:
+        """Weight fractions at the parameter values this object holds, with no fit.
+
+        The route for "QPA at my values" (WP-2073, named by the maintainer
+        2026-11-17): after :meth:`set_values`, or on a structure typed in, the
+        fractions are ``S·ZMV`` normalised over the phases with a reflection in
+        ``data``'s range, the same builder a fit calls
+        (:func:`~rietx.optimize.qpa.compute_qpa`).  A phase fitted by Pawley
+        beside Rietveld ones, or holding extracted intensities with no cell
+        mass, has no Z·M·V: its fraction is ``None`` and it leaves the sum, as
+        in a fit's own QPA (WP-2321).  Nothing is refined and
+        ``result_`` and the history are untouched.  Rietveld scales only: a
+        Le Bail or Pawley model has none.
+
+        **Esds are absent unless the caller supplies them.**  ``scale_cov`` is
+        the physical covariance of the scales of the phases that have a line in
+        range and a Z·M·V, in phase order (``len(measured)`` square), and the esds are
+        propagated through the whole of it, correlations included (WP-1072).  A
+        fit's own ``result.qpa`` takes that block from the full covariance,
+        which marginalises the background and every other parameter; a block
+        from a solve that held them drops the scales' correlations with them,
+        and an esd moves by ×0.71 to ×1.15 in both directions.  The record
+        says so in :attr:`~rietx.schemas.results.QuantitativePhaseAnalysis.esd_basis`
+        whenever ``scale_cov`` was given.  Without it every esd is ``None``:
+        no covariance was supplied, so none was measured.
+
+        ``support_sigma`` and ``conditional_on`` stay ``None`` on every row:
+        they are measurements of a fit's answer stage and nothing here made one.
+
+        Raises ``ValueError`` where there is no fraction to form, naming which
+        case holds (Design Rule 4: a verb raises on failure, where a fit's
+        ``result.qpa`` reports the same cases as ``QPA_UNAVAILABLE`` or
+        ``unmeasured_phases``, being one field of a result): the model has no
+        phase, no phase has a reflection in ``data``'s range, or the scales give
+        a non-positive Σ S·ZMV (the scales named that sit at or below zero).
+        """
+        require_two_theta(data, "Refinement.qpa()", instrument=self.instrument)
+        if self._mode != "rietveld":
+            raise RuntimeError(
+                f"qpa() forms weight fractions from Rietveld scales, and this "
+                f"object's mode is {self._mode!r}.")
+        if not self.structure.phases:
+            raise ValueError("qpa() has no fraction to form: the model has no phase.")
+        table = ParameterTable(self.structure, self.instrument)
+        model = compile_model(self.structure, self.instrument, data,
+                              mode="rietveld", moving_paths=set(table.moving_paths))
+        values = table.decode(table.x0())
+        unmeasured = sorted(_lineless_phases(model))
+        # a phase fitted by Pawley beside Rietveld ones, or holding extracted
+        # intensities with no cell mass, has no Z·M·V and so no fraction,
+        # exactly as in a fit's own QPA (WP-2321)
+        free = _pawley_phase_indices(model, self.structure)
+        measured = [ip for ip in range(len(self.structure.phases))
+                    if ip not in unmeasured and ip not in free]
+        n_measured = len(measured)
+        if n_measured == 0:
+            if free - set(unmeasured):
+                raise ValueError(
+                    "qpa() has no fraction to form: every phase with a "
+                    "reflection in the data's range takes its intensities from "
+                    "a fit (Pawley or extracted), not from a scale, so none has "
+                    "a Z·M·V: "
+                    + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
+                                for ip in sorted(free - set(unmeasured)))
+                    + ".")
+            raise ValueError(
+                "qpa() has no fraction to form: no reflection of "
+                + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
+                            for ip in unmeasured)
+                + f" lies in the data's range {model.tt_min:.4g}-"
+                f"{model.tt_max:.4g}°. Pass data whose range covers a "
+                f"reflection of at least one phase.")
+        cov = None
+        if scale_cov is not None:
+            cov = np.asarray(scale_cov, dtype=np.float64)
+            if cov.shape != (n_measured, n_measured):
+                raise ValueError(
+                    f"scale_cov must be the {n_measured} x {n_measured} "
+                    f"covariance of the scales of the phases with a reflection "
+                    f"in range, in phase order"
+                    + (f" (phases {sorted({*unmeasured, *free})} have none)"
+                       if unmeasured or free else "")
+                    + f", and has shape {cov.shape}.")
+        multiplicities = [[len(op[0]) for op in cp.sites.ops] for cp in model.phases]
+        wavelength = model.line_wavelengths[0] if model.line_wavelengths else None
+        qpa = compute_qpa(self.structure, values, cov, multiplicities,
+                          wavelength=wavelength, source_kind=model.source_kind,
+                          unmeasured=unmeasured, structure_free=sorted(free))
+        if qpa is None:
+            # compute_qpa's one remaining None here: more than one phase in
+            # range and Σ S·ZMV ≤ 0, the fit path's QPA_UNAVAILABLE
+            dead = [f"phases.{ip}.scale" for ip in range(len(self.structure.phases))
+                    if ip not in unmeasured
+                    and values.get(f"phases.{ip}.scale", 0.0) <= 0.0]
+            raise ValueError(
+                "qpa() cannot form weight fractions: the phase scales give a "
+                "non-positive Σ S·ZMV"
+                + (f" ({', '.join(dead)} at or below zero)" if dead else "")
+                + ". Set a positive scale on a phase in range with set_values.")
+        if cov is not None:
+            qpa.esd_basis = (
+                "propagated through the scale covariance the caller supplied. A "
+                "block taken with the background and every other parameter held "
+                "drops the scales' correlations with them, which moves an esd by "
+                "x0.71 to x1.15 in both directions (WP-1072).")
+        return qpa
 
     def report(self, *, plan: RefinementPlan | PlanSpec | str | None = None, **kw):
         """The full :class:`~rietx.report.FitReport` for the last fit.
@@ -10006,18 +10202,22 @@ def _origin_diagnostics(table: ParameterTable,
     stage's ``turn_on`` also matched it (``StageResult.blocked_by_hold``), an
     unfixed direction wherever such a stage ran.  Without stage results
     (:meth:`Refinement.hold_floating_origin`) every declaring phase that holds
-    or cannot hold is reported, that being the question the verb asks.
+    or cannot hold is reported, that being the question the verb asks, and
+    so is a ``"centroid"`` phase's declaration, which the verb leaves alone.
 
     ``canonical`` is a joint fit's (``joint._joint_origin_findings``): the
     name a held row carries in the joint fit, for ``where`` and the message.
 
-    ``origins`` is ``(stage name, model.origin)`` per stage, the restraint a
-    ``"centroid"`` phase's stages ran with (Flack & Schwarzenbach 1988).  A
+    ``origins`` is ``(stage name, model.origin)`` per solve, the restraint a
+    ``"centroid"`` phase's stages ran with (Flack & Schwarzenbach 1988); a
+    stage that re-solved after a release lists both solves under its name.  A
     phase one of them restrained gets one ``ORIGIN_FIXED_ON_POLAR_AXIS``,
-    worded from the **last** such stage: its weights are the ones the answer's
-    covariance was read with.  A stage that could not slide the phase built
-    no row, so it says nothing, which is the hold's "only where it mattered"
-    read off the restraint itself.
+    worded from the **last** solve that restrained it: its weights are the
+    ones the answer's covariance was read with.  A solve that could not slide
+    the phase built no row, so it says nothing, which is the hold's "only
+    where it mattered" read off the restraint itself, and a stage whose
+    second solve could not slide the phase is still named for its first
+    (WP-2029).
     """
     name = canonical or (lambda p: p)
     phases = table.origin_phases
@@ -10031,13 +10231,27 @@ def _origin_diagnostics(table: ParameterTable,
     for stage_name, block in origins or ():
         for rows_of in (block.phases if block is not None else ()):
             stages = restrained.get(rows_of.phase, ([], None))[0]
-            restrained[rows_of.phase] = ([*stages, stage_name], rows_of)
+            if stage_name not in stages[-1:]:
+                stages = [*stages, stage_name]  # one stage's two solves, once
+            restrained[rows_of.phase] = (stages, rows_of)
     out: list[Diagnostic] = []
     for ip, rec in sorted(phases.items()):
         if ip in restrained:
             out.append(_centroid_finding(rec, *restrained[ip], name))
         held = [p for f in rec.directions for p, (jp, g) in holds.items()
                 if jp == ip and g == f]
+        if stage_results is None and rec.mode == "centroid":
+            # the verb's question, asked of a phase it leaves as declared
+            # (WP-2029): the directions no hold and no flat walk took
+            # and only where the columns a stage could free slide the phase
+            # alone: a caller's tie or hold that fixes it builds no restraint
+            taken = {g for jp, g in holds.values() if jp == ip}
+            origin_rows = table._origin_rows()
+            left = [f for f in rec.directions
+                    if f not in taken and f not in unfixed.get(ip, [])
+                    and table._origin_floats(rec, f, origin_rows)]
+            if left:
+                out.append(_centroid_declared_finding(ip, rec, left, name))
         rows = set(rec.coords) | set(rec.labels)
         moving = [sr for sr in stage_results or []
                   if any(rows.intersection(reach.get(p, [p])) for p in sr.freed)]
@@ -10071,6 +10285,30 @@ def _origin_diagnostics(table: ParameterTable,
                             "(a variable, say), or tie one of them to a "
                             "constant.")))
     return out
+
+
+def _centroid_declared_finding(ip: int, rec, axes, name) -> Diagnostic:
+    """``ORIGIN_FIXED_ON_POLAR_AXIS`` for a phase declaring ``"centroid"``,
+    asked before any fit (:meth:`Refinement.hold_floating_origin`, WP-2029).
+
+    The verb leaves a declared phase alone, and a ``[]`` would read as "no
+    polar phase here".  So it says what the declaration does instead: each
+    stage whose free set slides the phase along ``axes`` restrains the
+    weighted centroid of its sites (Flack & Schwarzenbach 1988).  No weights
+    are quoted, since they are measured per stage from the data.
+    """
+    where = list(dict.fromkeys(name(p) for f in axes for p in rec.candidates[f]))
+    shown = ", ".join(str(list(f)) for f in axes)
+    return Diagnostic(
+        level="info", code="ORIGIN_FIXED_ON_POLAR_AXIS",
+        message=(f"Phase {ip} ({rec.space_group}) declares "
+                 f"floating_origin='centroid', and hold_floating_origin() "
+                 f"left it so. Each stage that frees its coordinates along "
+                 f"{shown} restrains the weighted centroid of its sites "
+                 f"(Flack & Schwarzenbach 1988)."),
+        where=where,
+        suggestion=("Set Phase.floating_origin to 'hold' to quote the "
+                    "coordinates against one atom."))
 
 
 #: how many sites ``ORIGIN_FIXED_ON_POLAR_AXIS`` names with their weights
@@ -11853,13 +12091,36 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # reuses the same Cov_free as stderr_physical → consistent conditioning).
     qpa = None
     unmeasured_now: set[int] | None = None
+    # The significance each phase's hold was decided on (WP-1523), read here
+    # because the QPA rows quote it (``PhaseQuantity.support_sigma``) and
+    # ``PHASE_UNCONSTRAINED`` below reads the same vector: a Rietveld fit hands
+    # in the answer stage's own, any other caller gets the screen at these
+    # values.
+    decided = significance is not None
+    if significance is None:
+        significance = model.phase_support(values)
     if mode == "rietveld":
         held_now = (_held_scale_phases(stage_results[-1]) if stage_results
                     else set(held_scales or ()))
         unmeasured_now = _unmeasured_phases(model, stage_results, held=held_now)
+        # what each fraction rests on, off the records the diagnostics read: the
+        # BOUND_HIT paths of the one bound test (the recorded findings where no
+        # guard ran, as ``floors`` falls back), and the answer stage's holds.  A
+        # FLOOR_HIT is not one: a width on its zero floor is the correction off,
+        # which no fraction is conditional on.  No guard and no stage record is
+        # no measurement, so ``None``.
+        conditions = (_phase_conditions(
+            stage_results,
+            {p for f in guard.at_bounds if f.code == "BOUND_HIT" for p in f.paths}
+            if guard is not None else
+            {p for d in diagnostics if d.code == "BOUND_HIT" for p in d.where},
+            len(structure.phases))
+            if guard is not None or stage_results else None)
         qpa, qpa_diagnostics = _quantify_phases(
             table, theta, stderr_internal, correlation, structure, values, model,
             unmeasured=unmeasured_now, held=held_now,
+            support_sigma=[float(z) for z in significance],
+            conditional_on=conditions,
             structure_free=_pawley_phase_indices(model, structure))
         diagnostics = diagnostics + qpa_diagnostics
 
@@ -11893,10 +12154,15 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # Each irrep block of a child on mode amplitudes (WP-1419): A_τ, its esd and
     # T² off the same final covariance, for geometry's reason.  Quantities only.
+    # A landing whose amplitudes carry a lattice translation is read as the
+    # structure it describes, with one info naming the translation.
+    lattice_shifted: list[Diagnostic] = []
     distortion_totals = _distortion_totals(table, theta, structure, values,
                                            stderr_internal=stderr_internal,
                                            correlation=correlation,
-                                           discarded=discarded)
+                                           discarded=discarded,
+                                           diagnostics=lattice_shifted)
+    diagnostics = diagnostics + lattice_shifted
 
     # The widths read as a coherent domain size and a Δd/d (WP-1131), built
     # here for geometry's reason — the esds come off the same final Jacobian —
@@ -11998,9 +12264,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # screen at these values, an upper bound on the scale's significance.
     # Read against the plan's threshold, the hold's own, or the default
     # where the plan switched the hold off (``_reported_support_sigma``).
-    decided = significance is not None
-    if significance is None:
-        significance = model.phase_support(values)
     support_sigma = _reported_support_sigma(phase_support_sigma)
     diagnostics = diagnostics + _phase_support_diagnostics(
         significance, model.phase_line_counts(),
@@ -12017,11 +12280,15 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # A strain broader than solved refinements normally use — a flag to check,
     # not a bound (the bound is params.vector.strain_cap, one tier up).
-    diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure)
+    # Both say "held at" for a path the answer did not move (WP-2073):
+    # the answer's ``moving_paths``, the set the parameter rows were read off.
+    diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure,
+                                                         set(table.moving_paths))
 
     # A crystallite smaller than solved refinements normally report — the size
     # twin of the flag above (bound: params.vector.size_cap, one tier up).
-    diagnostics = diagnostics + _size_flag_diagnostics(model, values, structure)
+    diagnostics = diagnostics + _size_flag_diagnostics(model, values, structure,
+                                                       set(table.moving_paths))
 
     # A refined occupancy past a full site (WP-2002): Atom.occ has no ceiling,
     # so this is what meets one.
@@ -13692,6 +13959,7 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
                      where_of: Callable[[str], str] | None = None,
                      unmeasured: set[int] | None = None,
                      held: set[int] | None = None,
+                     support_sigma=None, conditional_on=None,
                      structure_free: set[int] = frozenset(),
                      ) -> tuple[QuantitativePhaseAnalysis | None, list[Diagnostic]]:
     """Weight fractions from the refined scales, and the findings they carry.
@@ -13729,7 +13997,9 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
     caller's answer to which (:func:`_unmeasured_phases`, read off what the
     last stage held); ``None`` recounts the lines at this model.  ``held`` is
     the part of it a stage held, which the record names apart from the phases
-    with no line at the answer (``unmeasured_held``).
+    with no line at the answer (``unmeasured_held``).  ``support_sigma`` and
+    ``conditional_on`` are what each row rests on (WP-2073), measured by the
+    caller from the answer's own records (:func:`_phase_conditions`).
     """
     lineless = _lineless_phases(model)
     unmeasured = sorted(lineless if unmeasured is None else unmeasured)
@@ -13757,6 +14027,7 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
     qpa = compute_qpa(structure, values, scale_cov, multiplicities,
                       wavelength=wavelength, source_kind=model.source_kind,
                       unmeasured=unmeasured, held=held_only,
+                      support_sigma=support_sigma, conditional_on=conditional_on,
                       structure_free=sorted(structure_free))
     if qpa is None:
         return None, _qpa_unavailable_diagnostics(structure, values)
@@ -14051,6 +14322,59 @@ def _held_by_phase(stage_results: list[StageResult], n_phases: int
                     paths[ip].add(path)
                     stages[ip][sr.name] = None
     return paths, [list(s) for s in stages]
+
+
+def _phase_conditions(stage_results: list[StageResult] | None,
+                      bound: Iterable[str], n_phases: int, *,
+                      hist: int | None = None,
+                      where_of: Callable[[str], str] | None = None,
+                      ) -> list[list[str]]:
+    """Per phase, the paths its fraction is conditional on at the answer
+    (``PhaseQuantity.conditional_on``, WP-2073).
+
+    Two facts, both already on the records: the columns the **answer stage**
+    held (``StageResult.held``, read like :func:`_held_by_phase` through
+    ``held_reach``, so a ``vars.X`` driving a phase's cell lands on that
+    phase), and the paths at a bound (``bound``: the one bound test's ``BOUND_HIT``
+    paths; a ``FLOOR_HIT`` is a width on its zero floor, the correction off,
+    and no fraction rests on that).  A phase's own ``scale`` is left
+    out: a held scale leaves no fraction.  Only the last stage's hold: an
+    earlier stage's held path was refined by the stages after it, and
+    :func:`_held_by_phase`'s run-wide account is ``PHASE_UNCONSTRAINED``'s.
+
+    ``hist`` is the histogram a joint fit's record is read for (a scoped
+    ``pattern.h.…`` path counts for ``h`` only, a bare one for every histogram),
+    and ``where_of`` the row spelling a client holds, as in
+    :func:`_quantify_phases`.
+    """
+    out: list[set[str]] = [set() for _ in range(n_phases)]
+
+    def add(column: str, names: Iterable[str]) -> None:
+        for name in names:
+            if name.startswith("pattern."):
+                h, _, name = name[len("pattern."):].partition(".")
+                if hist is None or not h.isdigit() or int(h) != hist:
+                    continue
+            if _SCALE_PATH.match(name):
+                continue
+            parts = name.split(".")
+            try:
+                ip = int(parts[parts.index("phases") + 1])
+            except (IndexError, ValueError):
+                continue
+            if 0 <= ip < n_phases:
+                bare = column
+                if bare.startswith("pattern."):
+                    bare = bare[len("pattern."):].partition(".")[2]
+                out[ip].add(where_of(bare) if where_of else bare)
+
+    if stage_results:
+        sr = stage_results[-1]
+        for path in sr.held:
+            add(path, (path, *sr.held_reach.get(path, ())))
+    for path in bound:
+        add(path, (path,))
+    return [sorted(s) for s in out]
 
 
 def _instrument_held(stage_results: list[StageResult]
@@ -14507,7 +14831,8 @@ STRAIN_FLAG_WIDTH = 1.5
 
 
 def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
-                             structure: Structure) -> list[Diagnostic]:
+                             structure: Structure,
+                             moving: set[str] | None = None) -> list[Diagnostic]:
     """``STRAIN_UNUSUALLY_LARGE`` — a strain past what solved refinements use.
 
     **The upper of two tiers, and the two do different jobs.**  One tier down,
@@ -14536,6 +14861,14 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
     (``CompiledModel.lor_strain_term``, WP-1467) — so its stored value is no
     width and is not tested; the block's own Λ(hkl) is not an entry with a
     width.
+
+    ``moving`` is the answer's ``ParameterTable.moving_paths``.  A path outside
+    it was not refined — a stage hold (``StageResult.held``: an absent phase,
+    WP-1301), a user hold, or never freed — so the message says the value was
+    *held at* what the stage was handed, never "refined to" it (WP-2073, the
+    rule of WP-1076 that a message naming its discriminator makes the claim).
+    ``None`` makes no claim about which paths moved and keeps the refined
+    wording, which is what a caller with no table has always read.
     """
     # **Runs on both arms**, and the threshold is one number for
     # both because the quantity is: ``lor_strain`` is a tanθ coefficient in
@@ -14555,18 +14888,33 @@ def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
             if width is None or not width > STRAIN_FLAG_WIDTH:
                 continue
             path = f"phases.{ip}.{term}"
+            held = moving is not None and path not in moving
             out.append(Diagnostic(
                 level="warning", code="STRAIN_UNUSUALLY_LARGE",
                 where=[path], value=float(width),
-                message=(f"Phase {ip} ({name}) refined {term} to a strain "
-                         f"broadening of {width:.4g} deg (FWHM coefficient of "
-                         f"tanθ), {width / STRAIN_FLAG_WIDTH:.0f}× the "
-                         f"flag threshold of {STRAIN_FLAG_WIDTH}."),
-                suggestion="Check whether BOUND_HIT fired on the same path. "
-                           "If the specimen really is this defective, the "
-                           "value stands; this flag changes nothing in the fit.",
+                message=(f"Phase {ip} ({name}) "
+                         + (f"held {term} at" if held else f"refined {term} to")
+                         + f" a strain broadening of {width:.4g} deg (FWHM "
+                         f"coefficient of tanθ), {width / STRAIN_FLAG_WIDTH:.0f}× "
+                         f"the flag threshold of {STRAIN_FLAG_WIDTH}."),
+                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                            "Check whether BOUND_HIT fired on the same path. "
+                            "If the specimen really is this defective, the "
+                            "value stands; this flag changes nothing in the fit."),
             ))
     return out
+
+
+#: The suggestion the two width flags carry when the flagged path did not move
+#: in the answer (WP-2073).  The message says "held at" once and no more (the
+#: maintainer cut a second sentence that repeated it, 2026-11-17); the
+#: suggestion covers the three ways a path is still: a stage hold
+#: (``StageResult.held``), a user hold (``StageResult.blocked_by_hold``), or no
+#: stage freed it.
+_HELD_FLAG_SUGGESTION = ("If StageResult.held names the path, PHASE_UNCONSTRAINED "
+                         "says why the stage held it; otherwise your hold or the "
+                         "plan kept it, and the value is yours. This flag changes "
+                         "nothing in the fit.")
 
 
 def _sqrt_or_none(variance: float | None) -> float | None:
@@ -14751,7 +15099,8 @@ def _unsupported_body_advice(table: ParameterTable, bbase: str,
 
 
 def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
-                           structure: Structure) -> list[Diagnostic]:
+                           structure: Structure,
+                           moving: set[str] | None = None) -> list[Diagnostic]:
     """``SIZE_UNUSUALLY_SMALL`` — a crystallite past what solved refinements use.
 
     The size twin of :func:`_strain_flag_diagnostics`, and the two do the same
@@ -14785,6 +15134,9 @@ def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
     wavelengths.  A source stating none returns no diagnostic, which is where
     this tier's empty state differs from the bound's; that function's docstring
     is where the difference is argued.
+
+    ``moving`` reads as :func:`_strain_flag_diagnostics`' does: a path outside
+    it is reported *held at* its size, never "refined to" it (WP-2073).
     """
     # **Runs on both arms** since T-3c.  On a bank the stored coefficient is
     # already the d-space one, K/L in Å⁻¹, so the size reads with no λ at all
@@ -14813,19 +15165,22 @@ def _size_flag_diagnostics(model: CompiledModel, values: dict[str, float],
             size_nm = size_a / 10.0
             read_at = "d-space coefficient" if tof else f"λ={lam:.4g} Å"
             path = f"phases.{ip}.{term}"
+            held = moving is not None and path not in moving
             out.append(Diagnostic(
                 level="warning", code="SIZE_UNUSUALLY_SMALL",
                 where=[path], value=float(size_nm),
-                message=(f"Phase {ip} ({name}) refined {term} to an apparent "
-                         f"crystallite size of {size_nm:.3g} nm "
+                message=(f"Phase {ip} ({name}) "
+                         + (f"held {term} at" if held else f"refined {term} to")
+                         + f" an apparent crystallite size of {size_nm:.3g} nm "
                          f"(Scherrer K={SCHERRER_K}, {read_at}), below the "
                          f"flag threshold of {floor_nm:.0f} nm. Below about "
                          f"2 nm a crystallite is a few unit cells, and "
                          f"broadened Bragg peaks may not describe its pattern "
                          f"(the Debye scattering equation does)."),
-                suggestion="Check whether BOUND_HIT fired on the same path. "
-                           "If the specimen really is this small, the value "
-                           "stands; this flag changes nothing in the fit.",
+                suggestion=(_HELD_FLAG_SUGGESTION if held else
+                            "Check whether BOUND_HIT fired on the same path. "
+                            "If the specimen really is this small, the value "
+                            "stands; this flag changes nothing in the fit."),
             ))
     return out
 
