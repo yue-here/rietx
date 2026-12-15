@@ -8882,7 +8882,7 @@ ROWS: tuple[Row, ...] = (
                  "pick when the runner-up's trial was dropped. "
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19)."),
-        approved="2026-10-19"),
+        approved="2026-11-18"),
     Row("rietx.strategy.magnetic.SOLVE_MAX_CONTINUATIONS", "constant", tier=3, value=10,
         evidence=("review of #592: Cr2WO6 150 K (HB-2A) needed 5 continuations for the reference "
                   "and 3 and 7 for the classes under TRF's 400-evaluation stops; 1.4x margin, one "
@@ -8979,7 +8979,7 @@ ROWS: tuple[Row, ...] = (
                  "reach closes on a named synthetic case (generality.md, ruled 2026-11-05; "
                  "Q17, ruled by Michael 2026-11-18): it cuts the reported list and not the "
                  "pick."),
-        approved="2026-10-19"),
+        approved="2026-11-18"),
     Row("rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD", "constant", value=0.25),
     Row("rietx.strategy.staged.BOUND_HIT_COS_MIN", "constant", tier=3, value=0.0001,
         evidence=("WP-1434: |cos| 1.5e-2 to 2.1e-1 over the 32 binding cases against 5.0e-10 at a "
