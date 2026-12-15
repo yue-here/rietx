@@ -1,6 +1,6 @@
 # WP-2373 — A reader diagnostic's `where` is as long as a reader can use
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: — (2337 soft: it rewrites the messages of two of the same builders)
 Priority: P3 2026-12-15 — no fitted number moves; on a background-subtracted export one finding carries about 200 kB into every serialized result and a 191 000-character `at:` line into every printed view
