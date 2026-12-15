@@ -44,6 +44,14 @@ exists to catch.
 #: ``pip install 'NAME[extra]'`` hints, and the manual's ``release``.
 DIST_NAME = "rietx"
 
+#: The optional-dependency extra that lets ``read_pattern`` open NeXus/HDF5
+#: files (WP-1316): ``pip install 'NAME[hdf5]'`` pulls h5py.  It names the
+#: dependency rather than the application definition, because the reader also
+#: takes attribute-less HDF5 that no NeXus definition describes (issue #135,
+#: the reporter's answer of 2026-10-12).  An extra can only add: the base
+#: install stays without h5py, and recognises such a file in order to say so.
+HDF5_EXTRA = "hdf5"
+
 #: Conventional suffix of a project *directory* (``project.py``).  Not
 #: enforced there; the GUI wizard is what actually offers it.
 PROJECT_SUFFIX = ".rex"
@@ -75,12 +83,22 @@ STATE_DIR_ENV = "RIETX_STATE_DIR"
 #: the same directory.** ``$HOME/.rietx`` is the GUI's per-user state, and
 #: :data:`STATE_DIR_ENV` moves that one and only that one. The *working
 #: directory's* ``.rietx/`` is this: telemetry belonging to the tree a fit ran
-#: in, the way ``.git`` is one name whose meaning is its location. No env var
-#: moves it, because a caller who wants it somewhere else passes
-#: ``telemetry=<path>`` and a caller who wants none of it sets
-#: :data:`TELEMETRY_ENV`. No test can catch the two being confused — they are
+#: in, the way ``.git`` is one name whose meaning is its location.
+#: :data:`STATE_DIR_ENV` does not move it; :data:`RUNS_DIR_ENV` replaces it
+#: (WP-1950). No test can catch the two ``.rietx`` being confused — they are
 #: the same literal — so the note is the whole defence.
 RUNS_DIR_NAME = "runs"
+
+#: Names the directory every fit in this process records its run into, in
+#: place of ``<working directory>/.rietx/runs`` (WP-1950, issue #893). The
+#: directory holds run directories itself, as a ``telemetry=<path>`` does,
+#: and is treated as the root rietx chose: created, pruned, and given a
+#: ``.gitignore`` if it starts out empty. ``runs.set_root`` is the in-process
+#: twin and outranks it. It moves the root and turns nothing on:
+#: :data:`TELEMETRY_ENV` still outranks it, and a call's ``telemetry=`` and a
+#: project's ``live/`` still win over it. For an application whose working
+#: directory is the user's home or its own bundle.
+RUNS_DIR_ENV = "RIETX_RUNS_DIR"
 
 #: Where the GUI offers to put a *new* project, under ``$HOME``.  Not hidden and
 #: not inside :data:`STATE_DIR_NAME`: these are the person's documents, not the

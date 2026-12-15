@@ -378,9 +378,8 @@ def propagation_vectors(text: str) -> tuple[tuple[str, str, str], ...]:
 
     Returned as three exact rational **strings** per vector, because k is
     exact and a float would put a tolerance where none belongs.  The reader
-    uses them for one decision only — :func:`refuse_a_magnetic_supercell`
-    refuses any k that is not Γ — so a file that reads states k = 0 or none,
-    and nothing about k is stored.  A component that is not a rational (``0.128``, the signature of
+    uses them twice: :func:`refuse_a_magnetic_supercell` refuses any k that is
+    not Γ, and :func:`read_parent` keeps every k as stated.  A component that is not a rational (``0.128``, the signature of
     an incommensurate k) is returned verbatim, so the caller refuses it by name
     rather than rounding it into a commensurate one.  A loop is read by its
     header, whatever the order of its columns, and nothing in a comment or a
@@ -770,8 +769,8 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
     stored as the file wrote them, which is what makes a write/read round trip
     bit-identical rather than merely equivalent — with the BNS/OG numbers and
     names and the ``transform_BNS_Pp_abc`` string carried as the metadata they
-    are.  The parent k is not stored: a file that reaches here states k = 0 or
-    none (:func:`refuse_a_magnetic_supercell` refuses every other k first).
+    are.  The ``_parent_*`` items are kept as stated in ``parent``
+    (:func:`read_parent`).
     A stated BNS or OG number the operators do not generate is refused, never
     stored or replaced (:func:`_check_stated_numbers`).
 
@@ -831,7 +830,46 @@ def read_magnetic_symmetry(block, text: str, path: str, *,
         symbol=symbol,
         setting=_value(block, "_space_group_magn.transform_BNS_Pp_abc"),
         uni_number=None if found is None else found.uni_number,
+        parent=read_parent(block, text, path),
     )
+
+
+def read_parent(block, text: str, path: str):
+    """The parent record a magCIF states, or ``None`` where it names none.
+
+    A :class:`~rietx.schemas.structure.MagneticParent` holding
+    ``_parent_space_group.name_H-M_alt`` (or FullProf's undefined spelling,
+    :data:`PARENT_HM_UNDEFINED`), ``_parent_space_group.child_transform_Pp_abc``
+    and every parent k, each **as stated** (WP-1918 I-b).  k is read by
+    :func:`propagation_vectors`, in file order; a k under the draft's tag is
+    added only where the 2016 tag does not already state it, since a file
+    writing both is stating one k twice.  No k is reduced modulo
+    the lattice: an integer k in a centred parent is a zone-boundary vector,
+    kept as written, even where :func:`is_commensurate_zero` lets the file
+    read in the parent cell.  Several k are all kept (cif_mag.dic's own
+    example, the star of X in an F-centred parent), so a read and a write
+    keep every one (ruled by Mike, 2026-12-08).
+
+    No diagnostic is appended for the parent symbol's spelling here:
+    :func:`parent_space_group` says so where the reader uses the symbol.  A
+    file naming two different parent symbols keeps neither here, and is
+    refused where the symbol is used.
+    """
+    from ..schemas.structure import MagneticParent
+
+    try:
+        symbol = parent_space_group(block, path)
+    except MagCifError:
+        symbol = None
+    child = _value(block, "_parent_space_group.child_transform_Pp_abc")
+    tagged = _tagged_propagation_vectors(text)
+    stated = tuple(k for tag, k in tagged if tag == PARENT_KVEC_TAG)
+    stated += tuple(dict.fromkeys(k for tag, k in tagged
+                                  if tag != PARENT_KVEC_TAG and k not in stated))
+    if symbol is None and child is None and not stated:
+        return None
+    return MagneticParent(space_group=symbol, child_transform_Pp_abc=child,
+                          propagation_vectors=stated or None)
 
 
 def _check_stated_numbers(found, bns: str | None, og: str | None,
@@ -2237,20 +2275,14 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
 
     Each a fact a caller would otherwise have to reconstruct from the file:
 
-    * ``CIF_MAGNETIC_ION_UNCHARGED`` — the form-factor ion was taken from
-      ``_atom_site_type_symbol`` and that symbol states no oxidation state.
-      MAGNDATA writes a bare ``Mn`` for a site that is chemically Mn³⁺, and
-      ⟨j₀⟩ for the two differs, so the substitution is *reported* rather than
-      guessed at in silence — the same rule ``CIF_SPECIES_NORMALISED`` follows
-      one column over.
-    * ``MAGNETIC_ION_ASSUMED`` — the site's bare element has **no** neutral-atom
-      row at all (every lanthanide/actinide this table carries: only ionic
-      ⟨jₙ⟩ curves exist for them), so the fallback went one step further, to
-      the element's majority oxidation state that is *magnetic*
-      (:func:`~.magnetic.form_factor.resolve_assumed_ion`, WP-1327 D1). Fires
-      instead of ``CIF_MAGNETIC_ION_UNCHARGED`` for these labels, since this is
-      a stronger substitution than the neutral-atom one — ``label`` is in
-      ``assumed_ions`` exactly when :func:`.cif.structure_from_cif` used it.
+    * ``MAGNETIC_ION_ASSUMED`` (a warning) — the form-factor ion was taken
+      from ``_atom_site_type_symbol`` and that symbol states no oxidation
+      state (MAGNDATA writes a bare ``Mn`` for a site that is chemically
+      Mn³⁺), so it was read as the element's most common ICSD oxidation state
+      (:func:`~.magnetic.form_factor.read_bare_label`, the #1806 ruling). The
+      moment depends on the pick, and the message names the alternatives —
+      ``label`` is in ``assumed_ions`` exactly when
+      :func:`.cif.structure_from_cif` made it.
     * ``LANDE_G_ASSUMED`` — the site's ion was itself just assumed
       (``MAGNETIC_ION_ASSUMED`` fired on the same label) and that ion needs an
       explicit Landé g (:func:`~.magnetic.form_factor.needs_explicit_g`), which
@@ -2289,14 +2321,14 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
             assumed_ion, reason = assumed_ions[label]
             element = re.match(r"[A-Za-z]{1,2}", assumed_ion).group(0)
             out.append(Diagnostic(
-                level="info", code="MAGNETIC_ION_ASSUMED",
+                level="warning", code="MAGNETIC_ION_ASSUMED",
                 where=[f"phases.0.atoms.{index}.moment.ion"],
                 message=(f"{path} states no oxidation state for the magnetic "
-                         f"site {label!r}, and this table has no neutral-atom "
-                         f"⟨j0⟩ for {element!r}. Its form factor defaulted to "
-                         f"{assumed_ion!r} ({reason})."),
-                suggestion=(f"Pass moment_ions={{{label!r}: '<ion>'}} to "
-                            f"Structure.from_cif to state the ion.")))
+                         f"site {label!r} ({element!r}), so its form factor "
+                         f"is {reason}. The moment depends on that pick."),
+                suggestion=(f"State the ion before quoting the moment: pass "
+                            f"moment_ions={{{label!r}: '<ion>'}} to "
+                            f"Structure.from_cif.")))
             if label in assumed_g:
                 g_value = assumed_g[label]
                 out.append(Diagnostic(
@@ -2309,22 +2341,6 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
                              f"g_J = {g_value:g} was used."),
                     suggestion=(f"Pass moment_g={{{label!r}: {g_value:g}}} to "
                                 f"Structure.from_cif to state g.")))
-        elif re.fullmatch(r"[A-Za-z]{1,2}", moment.ion):
-            from .magnetic.form_factor import magnetic_ions
-
-            near = [i for i in magnetic_ions()
-                    if i.startswith(moment.ion) and i != moment.ion]
-            out.append(Diagnostic(
-                level="info", code="CIF_MAGNETIC_ION_UNCHARGED",
-                where=[f"phases.0.atoms.{index}.moment.ion"],
-                message=(f"{path} states no oxidation state for the magnetic "
-                         f"site {label!r}, so its form factor is the neutral "
-                         f"atom {moment.ion!r}."),
-                suggestion=(f"Pass moment_ions={{{label!r}: '<ion>'}} to "
-                            f"state the ion. This table carries "
-                            f"{', '.join(near)} for {moment.ion}."
-                            if near else
-                            "Pass moment_ions= to state the ion.")))
         if row.get("magnitude_su") is not None:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED",

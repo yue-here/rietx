@@ -62,7 +62,7 @@ DIARY = "docs/milestones/process.md"
 LIMITS: dict[str, tuple[int, int]] = {
     "AGENTS.md": (2_009, 4_009),
     "CLAUDE.md": (77_573, 78_409),
-    "docs/DESIGN-RULES.md": (13_680, 15_680),
+    "docs/DESIGN-RULES.md": (13_328, 15_328),
     "docs/ROADMAP.md": (52_042, 55_314),
     "gui/CLAUDE.md": (44_972, 46_358),
     "src/rietx/gui/CLAUDE.md": (155, 2_155),
