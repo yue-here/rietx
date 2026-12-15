@@ -269,7 +269,6 @@ A reader keyword means the same in every format that takes it, so `Capabilities.
 | `ProjectFormatCapability.carries` | what the file holds beyond a structure, in words |
 | `ProjectFormatCapability.reports_at` | where the reader reports its repairs: `"build"` or `"both"` |
 | `ProjectFormatCapability.writes` | the function that writes this format, or `None` where this build writes none |
-| `ProjectFormatCapability.refuses` | why the format is declined, or `None` for a format that is read |
 
 ### Indexing
 
