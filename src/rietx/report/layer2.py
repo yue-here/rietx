@@ -114,6 +114,14 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
     },
 }
 
+#: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
+#: veto`).  One direction only: the ruling holds the zero where the
+#: displacement is freed; whether a plan that frees the zero gains the
+#: displacement is #1409 item 8, unruled.
+_NOT_FREED_BESIDE: dict[str, str] = {
+    "instrument.zero_shift": "instrument.geometry.sample_displacement",
+}
+
 #: the map a caller with no geometry in hand gets — the Bragg-Brentano one,
 #: which is what every caller got before the keying existed
 _POSITION_ACTIONS = _POSITION_ACTIONS_BY_GEOMETRY["bragg_brentano"]
@@ -1219,7 +1227,8 @@ def suggest_actions(attributions: list[RegionAttribution],
 
 
 def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
-                        free_paths: list[str] | None = None
+                        free_paths: list[str] | None = None,
+                        geometry: str | None = None
                         ) -> list[SuggestedAction]:
     """Mark actions the staged plan already covers.  **The engine wins.**
 
@@ -1229,6 +1238,15 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     *why* the engine thinks the misfit is explained.  A path the plan frees
     and a ``turn_off`` then fixes (WP-2208) is not refined by it: the last
     stage glob to match decides, the order ``staged.fixed_at_end`` reads.
+
+    A third veto keeps a suggestion from freeing what the plan's own choice
+    rules out (#1405's review): the zero shift is not freed beside a specimen
+    displacement this refinement frees, since a Bragg-Brentano plan frees
+    the displacement *in place of* the zero and never both (WP-2015, the
+    ruling of 2026-11-16).  ``geometry`` is the declared ``Geometry.kind``;
+    a plan's glob counts only on ``bragg_brentano``, the one geometry whose
+    table can free the displacement, while ``free_paths`` is the table's
+    own answer and needs no geometry.
     """
     import fnmatch
 
@@ -1248,6 +1266,9 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 last = False
         return last
 
+    def frees(path: str) -> bool:
+        return path in free or (geometry == "bragg_brentano" and planned(path))
+
     for action in actions:
         for path in action.parameter_paths:
             if planned(path):
@@ -1255,6 +1276,13 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                 break
             if any(fnmatch.fnmatchcase(f, path) for f in free):
                 action.vetoed_by = f"already free in this refinement ({path})"
+                break
+            partner = _NOT_FREED_BESIDE.get(path)
+            if partner is not None and frees(partner):
+                action.vetoed_by = (
+                    f"not freed beside {partner}, which this refinement "
+                    "frees: a Bragg-Brentano plan frees the specimen "
+                    "displacement in place of the zero shift, never both")
                 break
     return actions
 
