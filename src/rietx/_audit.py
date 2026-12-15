@@ -10074,7 +10074,8 @@ ROWS: tuple[Row, ...] = (
                  "2026-11-18 on #1576, WP-2018 Q6, posted "
                  "https://github.com/yue-here/rietx/pull/1576#issuecomment-6992767278; "
                  "amended action: intervals kept, labelled conditional). Rare feature: one family, "
-                 "simulated R-3m:R, untested beyond it.")),
+                 "simulated R-3m:R, untested beyond it. Ruled by Mike on PR #2271."),
+        approved="2026-12-15"),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
                   "direction, Delta chi2 0.56 against the interval's 3.84; #1075 (two-site "
