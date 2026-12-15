@@ -53,7 +53,7 @@ sets the field back to `None`. `ORIGIN_NOT_FIXED` (warning) says every DOF the
 shift moves was tied or held, so the flat direction is still there. Nothing is held
 unless you ask. `"centroid"` instead restrains a data-weighted centroid
 (Flack & Schwarzenbach 1988): every z keeps an esd quotable alone, and the
-diagnostic lists each site's weight; a joint fit refuses it. (Measured:
+diagnostic lists each site's weight; one tied to another phase is refused. (Measured:
 synthetic zincite under `mccusker_structural`, O at 0.38231(57) held, each z
 ±0.00039 under the centroid, against ±0.00029 on each z unheld; WP-1912.)
 
