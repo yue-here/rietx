@@ -708,7 +708,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("A pooled chi2 hides which bank carries a systematic misfit; the code "
                  "locates it and acts on nothing. Dissenter: a refiner who judges a bank "
                  "by its weight on the answer rather than its per-point misfit would not "
-                 "chase a 400-point bank (POLARIS bank 1)."),
+                 "chase a 400-point bank (POLARIS bank 1). Ruled by Mike on PR #2018."),
+        approved="2026-12-15",
         response="warning",
         responds=("quote no shared cell, adp or scale before reading the named pattern's "
                   "difference curve: crop, free its profile or background, or drop it")),
@@ -8036,7 +8037,9 @@ ROWS: tuple[Row, ...] = (
                   "(2026-12-10). A test sets the cap to 1 iteration and reads max_iter, "
                   "4 evaluations, no value (tests/test_tof_multibank.py)"),
         grounds=("A refit that reaches the cap reports max_iter and its row carries no "
-                 "value, so the cap bounds the wait and decides no finding.")),
+                 "value, so the cap bounds the wait and decides no finding."
+                 " Ruled by Mike on PR #2018."),
+        approved="2026-12-15"),
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
                   "PEAK_MASK_SIGMA; no source for 3 here"),
@@ -8065,7 +8068,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("Keeps the ordinary spread of reduced chi2 across banks (Toby 2006 p. 69) "
                  "out of a warning. Dissenter: a refiner who knows the backscattering bank "
                  "is the sharpest reads a high chi2_red there as resolution, not misfit "
-                 "(Toby 2006 p. 69).")),
+                 "(Toby 2006 p. 69). Ruled by Mike on PR #2018."),
+        approved="2026-12-15"),
     Row("rietx.report.tof_banks.SIGMA_LAGS", "constant", tier=3, value=(2, 3),
         evidence=("the shortest lags of a 1-20 scan on peak-free stretches after removing a "
                   "smoothed baseline; here the difference is of y - y_calc, and on the HRPD "
