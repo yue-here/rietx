@@ -6762,7 +6762,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "that equals one of these is listed too. A refined value is measured and "
             "never listed. Empty when no held value equals a default; `None` for a "
             "result stored before the field. A joint fit lists every pattern's, a "
-            "pattern's own keyed `pattern.<h>.` as in `parameters`."
+            "pattern's own keyed `pattern.<h>.` and a shared one bare, as in "
+            "`parameters`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

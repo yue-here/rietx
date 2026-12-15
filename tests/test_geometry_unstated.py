@@ -267,13 +267,15 @@ def test_a_refined_fact_is_measured_and_never_listed():
 
 def _joint_pair(kinds: tuple[str, str]):
     """A structure and two noiseless patterns on its own model, one per
-    instrument: ``"capillary"`` (K = 0.99) or ``"unstated"`` (K = 0.5)."""
+    instrument: ``"capillary"`` (K = 0.99), ``"unstated"`` (K = 0.5) or
+    ``"doublet"`` (a Bragg-Brentano Kα1/Kα2 source, ratio 0.5)."""
     structure, ins, data = _truth(lo=20.0, hi=60.0, step=0.04, axial=0.0)
     grid = np.asarray(data.two_theta)
     instruments, patterns = [], []
     for kind in kinds:
-        made = (Instrument.debye_scherrer(1.5405929) if kind == "capillary"
-                else _hand_built())
+        made = {"capillary": lambda: Instrument.debye_scherrer(1.5405929),
+                "doublet": Instrument.bragg_brentano,
+                "unstated": _hand_built}[kind]()
         made.profile = ins.profile.model_copy(deep=True)
         made.background = ins.background.model_copy(deep=True)
         y = np.asarray(rx.Refinement(structure, made).predict(grid))
@@ -316,6 +318,7 @@ def test_a_shared_held_default_is_listed_once_and_bare():
     it is listed once under its bare path, as ``parameters`` names a shared
     row; each pattern's geometry stays its own."""
     from rietx.joint import JointRefinement
+    from rietx.viz.plots import plot_result
 
     structure, instruments, patterns = _joint_pair(("unstated", "unstated"))
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
@@ -323,6 +326,10 @@ def test_a_shared_held_default_is_listed_once_and_bare():
         structure, instruments,
         declare=rx.Declaration(shared=["instrument.polarization"]),
     ).fit(patterns, plan=plan)
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_joint_shared_h{h}.png"))
     assert result.instrument_at_defaults == {
         "pattern.0.instrument.geometry.kind": "unstated",
         "instrument.polarization": 0.5,
@@ -330,6 +337,29 @@ def test_a_shared_held_default_is_listed_once_and_bare():
     assert result.for_pattern(1).instrument_at_defaults == {
         "instrument.polarization": 0.5,
         "instrument.geometry.kind": "unstated"}
+
+
+def test_a_shared_held_default_pattern_0_lacks_is_still_listed():
+    """A Kα2 weight declared shared, where pattern 0 has one line, lives in
+    pattern 1's table alone; it is listed once and bare all the same."""
+    from rietx.joint import JointRefinement
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, patterns = _joint_pair(("unstated", "doublet"))
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    result = JointRefinement(
+        structure, instruments,
+        declare=rx.Declaration(shared=["instrument.source.lines.1.weight"]),
+    ).fit(patterns, plan=plan)
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_joint_ka2_h{h}.png"))
+    assert result.instrument_at_defaults["instrument.source.lines.1.weight"] == 0.5
+    assert "pattern.1.instrument.source.lines.1.weight" not in (
+        result.instrument_at_defaults)
+    assert result.for_pattern(1).instrument_at_defaults[
+        "instrument.source.lines.1.weight"] == 0.5
 
 
 def test_the_cif_writes_an_unstated_geometry_as_unknown(lab, tmp_path):

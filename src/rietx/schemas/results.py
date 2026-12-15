@@ -3148,7 +3148,8 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters`` and in the background screen alike.  A shared row
+        in ``parameters``, ``instrument_at_defaults`` and the background
+        screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.

@@ -4159,7 +4159,9 @@ def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
     :func:`~rietx.refine._instrument_at_defaults` asked of each pattern's own
     model and table, since each pattern has its own instrument (WP-2369,
     #1409 item 6).  A per-pattern row is ``pattern.h.``-scoped and a shared
-    one bare, read off pattern 0 as :meth:`_parameters` reads a shared row.
+    one bare, listed once, by the first pattern whose table holds it: a held
+    shared row need not be in pattern 0's table (a Kα2 weight declared shared
+    where pattern 0 has one line), and reading pattern 0 alone dropped it.
     The geometry is no table entry, so no declaration can share it, and its
     key is always scoped.  :meth:`RefinementResult.for_pattern` hands
     pattern ``h`` its own keys, unscoped.
@@ -4170,8 +4172,7 @@ def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
         for path, value in _instrument_at_defaults(model, table).items():
             entry = entries.get(path)
             if entry is not None and _row_shared(mtable, entry):
-                if h == 0:
-                    out[path] = value
+                out.setdefault(path, value)
             else:
                 out[f"pattern.{h}.{path}"] = value
     return out
