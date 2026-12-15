@@ -14,10 +14,15 @@ and no converged-point quantity can see past the one the fit reached (issue
 Profiling the scale directly is the textbook object, and #203's own design
 proposed it, but a refit at a pinned scale reaches the hump basin only by
 broadening the phase until it is no longer significant by
-``PHASE_SUPPORT_SIGMA``, which is exactly when WP-1301's collapse rule restores
-and holds the phase's structure: measured on the fixture under the
-pre-WP-1523 strongest-point test, the width was held at 4× and 8× the fitted
-scale and χ² ran away.  At a pinned width the rest of
+``PHASE_SUPPORT_SIGMA``, which is when WP-1301's collapse rule restores and
+holds the phase's structure.  WP-1320 measured that under the pre-WP-1523
+strongest-point test (the width held at 4× and 8× the fitted scale, and χ² ran
+away); WP-2018 (C1) did not reproduce it under WP-1523's significance test.
+Along the width profile of the two-basin fixture the hold keeps the cell
+through the solve at 2 of the 12 grid refits, both in the barrier and outside
+the cut, and moves W by at most 0.013 pp and χ² by at most 0.06; the profile's
+range, excess and admissible flags are identical with ``phase_support_sigma``
+set to ``None``.  At a pinned width the rest of
 the problem is close to linear in the scale, the refit has one answer, and
 the ridge is traversed rather than jumped.  So every free isotropic width term
 of the phase is an axis, each pinned in turn on its own branch.
