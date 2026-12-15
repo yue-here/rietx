@@ -3163,6 +3163,15 @@ class Refinement:
         #: trial whose caller reads nothing else sets it, through
         #: :meth:`_trial`; ``fit`` ignores it.
         self._statistics_only = False
+        #: whether a stage leaves the support hold out: no hold at its start
+        #: (:func:`_hold_unsupported_phases`) and no collapse at its answer
+        #: (WP-2018 Q8).  Only the profile interval's refits set it, through
+        #: :meth:`_trial`.  A profile likelihood is over one model, the fit's,
+        #: so its refits hold only what the fit held, which
+        #: ``parameter_interval._walk`` fixes by name; a hold re-decided at a
+        #: pinned value froze a cell the fit refined and put an end on a step
+        #: the hold made.  ``fit`` ignores it.
+        self._fit_holds_only = False
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -3632,7 +3641,8 @@ class Refinement:
         return ref
 
     def _trial(self, *, record: bool = True,
-               statistics_only: bool = False) -> "Refinement":
+               statistics_only: bool = False,
+               fit_holds_only: bool = False) -> "Refinement":
         """A private working tree for a fit the *package* runs, never the caller's.
 
         :meth:`branch` where there is a history to branch, and otherwise a
@@ -3648,7 +3658,9 @@ class Refinement:
         WP-2002): the package discards its result, and the interval's own
         refits are trials.  ``statistics_only=True`` is a profile's: its
         ``run_stage`` returns a :class:`_ProfileRefit`, the statistics, stage
-        record and node alone (WP-2354, C1a).
+        record and node alone (WP-2354, C1a).  ``fit_holds_only=True`` is a
+        profile's too: its stages take no support hold of their own
+        (``_fit_holds_only``, WP-2018 Q8).
         """
         if self.history is not None and record:
             ref = self.branch()
@@ -3660,6 +3672,7 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         ref._statistics_only = statistics_only
+        ref._fit_holds_only = fit_holds_only
         return ref
 
     def _carry_into(self, ref: "Refinement") -> None:
@@ -6383,9 +6396,15 @@ class Refinement:
         # values the stage starts from, and all go into ``StageResult.held``
         # so the report can say which and why.  The phase hold also reads the
         # previous answer's significance where a plan hands one in (WP-1523).
-        held, held_reach, unseen = _hold_unsupported_phases(
-            model, table, prior_significance, seeded_phases,
-            sigma=phase_support_sigma, tried=tried)
+        # A profile's refit takes no phase hold of its own (WP-2018 Q8): the
+        # fit's is fixed by name in its free set, and re-decided at a pinned
+        # value it froze a cell the fit refined (``_fit_holds_only``).  Every
+        # phase then counts as seen, as the fit read the ones it left free.
+        held, held_reach, unseen = (
+            ([], {}, set()) if self._fit_holds_only
+            else _hold_unsupported_phases(
+                model, table, prior_significance, seeded_phases,
+                sigma=phase_support_sigma, tried=tried))
         # kept apart, because the release below judges each hold by its own
         # question: a moment DOF the *phase* hold took (every free structural
         # path of an invisible phase, ``moment.dof0`` included) stays with the
@@ -6570,9 +6589,11 @@ class Refinement:
         # start would join the record as though the stage had found it
         flat_now, collapse_axes = (([], {}) if stopped
                                    else _flat_moment_scan(model, table))
-        collapsed_phase = _unsupported_phase_paths(model, table, support,
-                                                   sigma=phase_support_sigma,
-                                                   at_answer=True)
+        # and no collapse at a profile refit's answer, for the hold's reason
+        collapsed_phase = ([] if self._fit_holds_only
+                           else _unsupported_phase_paths(
+                               model, table, support,
+                               sigma=phase_support_sigma, at_answer=True))
         collapsed = collapsed_phase + flat_now
         # the support hold's columns once the release and the collapse have
         # acted: taken now, because a late scale-B hold below re-holds some of
@@ -6658,7 +6679,8 @@ class Refinement:
             # the twin question asked again of the second solve's free set
             # (code review of WP-2002's 9th session): a phase that collapsed
             # pins nothing now, so a pair it pinned at stage start is flat
-            if phase_support_sigma is not None and support is not None:
+            if (phase_support_sigma is not None and support is not None
+                    and not self._fit_holds_only):
                 late_twin, late_twin_reach, late_twins = _hold_width_twins(
                     table, {ip for ip, z in enumerate(support)
                             if z < phase_support_sigma})
