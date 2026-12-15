@@ -205,17 +205,19 @@ def _matches_fullprof_pcr(path: Path) -> bool:
     be refused by name, as ``topas`` claims ``STR(``: "no format claims this"
     would be the worse message.  The comments are cut by the reader's own
     :func:`~.fullprof._strip`, so the sniff and the parser agree on which line
-    is the second.
+    is the second; the keyword is read on the title as written, as the parser
+    reads it.
     """
-    lines = [t for t in (fullprof._strip(line) for line in
-                         head(path, HEAD_BYTES).text.splitlines()) if t]
+    lines = [(line, cut) for line, cut in
+             ((line, fullprof._strip(line))
+              for line in head(path, HEAD_BYTES).text.splitlines()) if cut]
     if not lines:
         return False
-    if fullprof._title_keyword(lines[0]) == "COMM":
+    if fullprof._title_keyword(lines[0][0]) == "COMM":
         return True
     if len(lines) < 2:
         return False
-    second = lines[1].split()
+    second = lines[1][1].split()
     if second and second[0].upper() == "NPATT":
         return True
     return (len(second) == len(fullprof._CONTROL_FIELDS)

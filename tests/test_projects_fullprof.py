@@ -1018,6 +1018,25 @@ def test_a_reserved_word_is_a_whole_word(tmp_path, title, read):
     assert identify_project_format(path).name == "fullprof_pcr"
 
 
+@pytest.mark.parametrize("title, read", [
+    ("NiO #2, 2 K", "NiO #2, 2 K"),
+    ("COMM NiO #2, 2 K", "NiO #2, 2 K"),
+    ("COMM run 4 ! after regrinding", "run 4 ! after regrinding"),
+    ("Sample 7 <-- cooled", "Sample 7 <-- cooled"),
+])
+def test_the_title_is_read_before_the_comment_cut(tmp_path, title, read):
+    """A title is "any 80 characters" (manual p. 66), so the ``!`` and ``#``
+    that ``_strip`` cuts a data line at are part of it (#2189 review,
+    follow-up 3): ``NiO #2, 2 K`` came back as ``NiO``.  Which line is the
+    title is unchanged, the first left after the cut."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "marked.pcr"
+    path.write_text("\n".join([title, *lines[1:]]) + "\n", encoding="utf-8")
+    assert read_fullprof_pcr(path).title == read
+    assert identify_project_format(path).name == "fullprof_pcr"
+
+
 def test_comm_as_letters_no_longer_claims_a_file_that_is_not_a_pcr(tmp_path):
     """The sniff reads line 1 with the reader's own keyword test, so a file
     whose first word only starts with ``Comm`` is claimed only by what follows

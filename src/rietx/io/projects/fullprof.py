@@ -1564,20 +1564,25 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     # single pattern refinement" (p. 66). ``TITL`` is the other reserved word,
     # the "command mode" the manual says is "not available yet".
     first = cur.take("the title line")
-    keyword = _title_keyword(first.text)
+    # Which line is the title is the walk's answer (the first line left after
+    # the cut), but its *text* is read as written: "any 80 characters" may hold
+    # the `!` and `#` that `_strip` cuts at, and `NiO #2, 2 K` came back as
+    # `NiO` (#2189's review, follow-up 3).
+    title_line = first.raw.strip()
+    keyword = _title_keyword(title_line)
     if keyword == "TITL":
         raise FullProfPcrError(
-            f"{path}: line {first.number} is {first.text!r}, and a title line "
+            f"{path}: line {first.number} is {title_line!r}, and a title line "
             f"opening with the word TITL is FullProf's reserved \"command mode\", which "
             f"its manual says is not available (LINE 1, p. 66). Only the "
             f"positional layout is read; put COMM, or no keyword, before the "
             f"title.")
     commented = keyword == "COMM"
-    words = first.text.split(maxsplit=1)
+    words = title_line.split(maxsplit=1)
     if commented:
         model.title = words[1] if len(words) > 1 else None
     else:
-        model.title = first.text or None
+        model.title = title_line or None
 
     # The multi-pattern layout announces itself on the line after COMM, and it
     # is a different grammar from here down: per-pattern control lines that shed
@@ -1604,7 +1609,7 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
         # not a .pcr at all reaches here rather than failing on its first
         # line; the refusal says which reading failed, not only the count.
         raise FullProfPcrError(
-            f"{path}: line {first.number}, {first.text!r}, was read as the "
+            f"{path}: line {first.number}, {title_line!r}, was read as the "
             f"title (a .pcr's first line, with or without COMM), and the line "
             f"after it is not the {len(_CONTROL_FIELDS)}-field control line: "
             f"this is not a FullProf control file, or its header was edited "
