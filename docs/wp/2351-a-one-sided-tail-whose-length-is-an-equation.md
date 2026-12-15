@@ -167,8 +167,9 @@ the displacement or the transparency shift). The third has none short of the tai
 - [ ] Forward model and Jacobian: an analytic column for each coefficient in the extent, a
       `tests/test_cross_backend.py` config, and the refusals the box carries (Voigt shape,
       TOF bank, writers).
-- [ ] Save and hold: `save_instrument_profile` keeps the term, and `Refinement.hold` fixes
-      its coefficients.
+- [x] Save and hold: `save_instrument_profile` keeps the term, and `Refinement.hold` fixes
+      its coefficients. *(2026-12-15: both already held — the profile dumps every peak
+      equation and the loader freezes each coefficient; pinned by two tests.)*
 - [ ] Circles: run the reporter's fit test (C2) with FCJ in the axial role and the
       exponential tail beside it. Build circles only if FCJ misses; record the numbers.
 - [ ] Theory-tab equation, `help.py`, `_audit` rows, a `features.py` flag, and

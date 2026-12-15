@@ -201,6 +201,40 @@ def _state_families_box():
     return model, table, {}
 
 
+def _state_families_tail():
+    """The analytic families with an instrument tail live and free (WP-2351).
+
+    The tail extent m = m0 + m1·tanθ, read at each line's drawn 2θ, is a
+    fifth per-reflection scalar in the box's slot: its two coefficients take
+    the exact column (``least_squares._tail_equation_column``), and every
+    column that moves a drawn position moves m too, through the chain.  The
+    coefficients put m's sign change at tanθ = 0.3 (2θ ≈ 33°), inside the
+    pattern, so reflections on either side take the low- and high-angle
+    tails and those near it the small-extent rule, under the FCJ quadrature
+    the lab state carries.  The pattern stops at 60°: the closed form's
+    complex E₁ costs about a second a residual over the whole of it.
+    """
+    from rietx.schemas.peak_equation import PeakEquation
+
+    structure, ins, pattern = _lab_state()
+    ins.peak_equations = [PeakEquation(
+        target="tail_extent", expression="m0 + m1*tan(theta)",
+        coefficients={"m0": Parameter(value=0.12), "m1": Parameter(value=-0.4)})]
+    keep = np.asarray(pattern.two_theta) < 60.0
+    pattern = PatternData(two_theta=np.asarray(pattern.two_theta)[keep].tolist(),
+                          intensity=np.asarray(pattern.intensity)[keep].tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.peak_equations.0.m0",
+                 "instrument.peak_equations.0.m1"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.inst_tail is not None and model.phases[0].fcj_n.any()
+    return model, table, {}
+
+
 def _state_axial_one_zero():
     """H/L on its bound of zero beside a positive S/L (WP-1953): a live
     aberration whose axial columns take the node-FD path, and where a traced
@@ -1752,6 +1786,7 @@ CONFIGS = {"families": _state_families,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
            "families_box": _state_families_box,
+           "families_tail": _state_families_tail,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
            "families_tied": _state_families_tied,
@@ -1795,6 +1830,7 @@ CONFIG_PARAMS = [
     _config("families"),
     _config("families_voigt"),
     _config("families_box"),
+    _config("families_tail"),
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),

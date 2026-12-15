@@ -1651,6 +1651,16 @@ def box_in_use(profile) -> bool:
                          getattr(profile, "box_b", None)))
 
 
+def tail_in_use(instrument) -> bool:
+    """Whether an instrument draws the one-sided exponential tail (WP-2351):
+    a ``tail_extent`` peak equation declared, whatever it evaluates to,
+    since a declared tail is drawn (an extent of 0 is the line itself, but
+    a free coefficient moves it).  What a writer that has no statement for
+    the term asks before writing an instrument without it."""
+    return any(eq.target == "tail_extent"
+               for eq in getattr(instrument, "peak_equations", None) or ())
+
+
 def _declared_box(name: str) -> Parameter:
     """The range and unit a declared box coefficient takes (WP-2324)."""
     lo, hi = BOX_BOUNDS[name]

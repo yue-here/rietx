@@ -679,3 +679,151 @@ def test_the_magnetic_line_report_draws_with_a_tail_live():
     r = np.asarray(model.y_obs) - np.asarray(model.evaluate(values))
     lines = _line_shifts(model, values, r, np.asarray(model.sigma))
     assert lines and all(np.isfinite(row[1]) for row in lines)
+
+
+def _tail_columns(model, table):
+    """Each tail coefficient's exact column and the chain's, unweighted."""
+    from rietx.optimize.least_squares import (
+        _instrument_equation_column,
+        _peak_chain_column,
+    )
+    theta = table.x0()
+    values = table.decode(theta)
+    bases = model.derivative_bases(values)
+    out = {}
+    for c, path in enumerate(table.free_paths):
+        if not path.startswith("instrument.peak_equations."):
+            continue
+        exact = _instrument_equation_column(model, bases, values, path)
+        chain = _peak_chain_column(model, table, bases, theta, values, c, path)
+        out[path] = (exact, chain)
+    return out
+
+
+@pytest.mark.parametrize("expression", ["m0 + m1*cos(theta)",
+                                        "m0*F(two_theta) + m1*tan(theta)"])
+def test_a_tail_coefficient_takes_the_exact_column(expression, monkeypatch):
+    """∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m: the exact branch answers for each tail
+    coefficient, agrees with the chain's difference of the extent to the
+    chain's own step error, and is what the Jacobian uses — with the chain
+    poisoned for those paths, every column still matches FD.  The second
+    expression reads a table, whose segment slope the gradient carries;
+    the first puts m's sign change inside the pattern."""
+    from rietx.optimize import least_squares as ls
+    nodes = np.arange(10.0, 60.0, 2.5)
+    structure, ins, pattern = _tailed(hi=FD_HI)
+    # the tables first: an equation naming a table the instrument lacks is
+    # refused on assignment
+    ins.tables = {"F": rx.Table1D(
+        nodes=nodes.tolist(),
+        values=(1.0 + 0.4 * np.sin(np.radians(nodes))).tolist())}
+    ins.peak_equations = [_equation("tail_extent", expression, m0=-0.3, m1=0.32)]
+    model, table = _model(ins, structure, pattern, [*TAIL_PATHS, "phases.0.cell.a"])
+    cols = _tail_columns(model, table)
+    assert set(cols) == set(TAIL_PATHS)
+    for path, (exact, chain) in cols.items():
+        assert exact is not None, path
+        scale = np.linalg.norm(exact)
+        assert scale > 0, f"{path}: the exact column is zero"
+        assert np.linalg.norm(exact - chain) / scale < 1e-6, path
+
+    real = ls._peak_chain_column
+
+    def poisoned(model, table, bases, theta, values, c, path, *a, **k):
+        assert path not in TAIL_PATHS, f"{path} took the chain"
+        return real(model, table, bases, theta, values, c, path, *a, **k)
+
+    monkeypatch.setattr(ls, "_peak_chain_column", poisoned)
+    _assert_columns_match_fd(model, table)
+
+
+def test_the_exact_tail_column_declines_beside_a_magnetic_family():
+    """A phase drawing its magnetic component on its own family has a second
+    set of positions the nuclear planes do not hold, so the exact column
+    declines (``None``) and the chain takes it."""
+    from rietx.optimize.least_squares import _instrument_equation_column
+    from tests.test_magnetic_width import _mnf2
+
+    structure = rx.Structure(phases=[_mnf2(size=0.20, strain=0.08)])
+    ins = rx.Instrument.constant_wavelength_neutron(2.4)
+    ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.05)]
+    grid = np.arange(8.0, 60.0, 0.05)
+    pattern = rx.PatternData(two_theta=grid.tolist(),
+                             intensity=np.ones_like(grid).tolist())
+    model, table = _model(ins, structure, pattern,
+                          ["instrument.peak_equations.0.m0",
+                           "phases.0.magnetic_lor_size"])
+    assert model.mag_split(0)
+    values = table.decode(table.x0())
+    assert _instrument_equation_column(
+        model, model.derivative_bases(values), values,
+        "instrument.peak_equations.0.m0") is None
+
+
+def _neutron_tailed(tail: bool):
+    structure = make_lab6()
+    ins = rx.Instrument.constant_wavelength_neutron(1.5)
+    if tail:
+        ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.2)]
+    return structure, ins
+
+
+def test_foreign_profile_writers_refuse_a_tail(tmp_path):
+    """TOPAS and FullProf would state symmetric lines where rietx draws
+    tailed ones, so both refuse, as they refuse the box; without the
+    equation both write as before."""
+    from rietx.io.projects.fullprof import write_fullprof_pcr
+    from rietx.io.projects.topas_input import from_structure_refined
+    structure, ins = _neutron_tailed(True)
+    with pytest.raises(ValueError, match="tail_extent"):
+        write_fullprof_pcr(structure, tmp_path / "x.pcr", instrument=ins)
+    with pytest.raises(ValueError, match="tail_extent"):
+        from_structure_refined(structure, instrument=ins)
+    structure, ins = _neutron_tailed(False)
+    write_fullprof_pcr(structure, tmp_path / "y.pcr", instrument=ins)
+    from_structure_refined(structure, instrument=ins)
+
+
+@pytest.mark.parametrize("which", ["prm", "instprm"])
+def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
+    """The GSAS writers keep the widths and say what they left out; the tail
+    is named there, and only when one is declared."""
+    from rietx.io.instrument_profile import from_instrument, from_instrument_gsas2
+    write, code = ((from_instrument, "GSAS_PRM_FIELD_NOT_WRITTEN") if which == "prm"
+                   else (from_instrument_gsas2, "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"))
+    for tail in (True, False):
+        ins = rx.Instrument.bragg_brentano()
+        if tail:
+            ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.2)]
+        diagnostics = []
+        write(ins, diagnostics=diagnostics)
+        (row,) = [d for d in diagnostics if d.code == code]
+        assert ("tail_extent" in row.message) is tail
+
+
+def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
+    """The tail is the goniometer's, so ``save_instrument_profile`` keeps the
+    equation, and the loaded profile holds its coefficients (``vary=False``)
+    at their saved values, as every calibrated term comes back."""
+    from rietx.io.instrument_profile import load_instrument_profile, save_instrument_profile
+    _, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
+    for c in ins.peak_equations[0].coefficients.values():
+        c.vary = True
+    save_instrument_profile(ins, tmp_path / "p.json")
+    back = load_instrument_profile(tmp_path / "p.json")
+    (eq,) = back.peak_equations
+    assert eq.target == "tail_extent" and eq.expression == "m0 + m1*tan(theta)"
+    assert {k: (c.value, c.vary) for k, c in eq.coefficients.items()} == {
+        "m0": (-0.05, False), "m1": (-0.2, False)}
+
+
+def test_a_hold_keeps_the_tail_coefficients_fixed():
+    """``Refinement.hold`` reaches a tail coefficient by its dot-path, and a
+    later glob that would free it is refused by the hold, as for any entry."""
+    structure, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
+    ref = rx.Refinement(structure, ins, history=False)
+    assert ref.hold("instrument.peak_equations.0.*") == list(TAIL_PATHS)
+    ref.set_vary(["instrument.peak_equations.*"], True)
+    rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
+    assert set(rows) == set(TAIL_PATHS)
+    assert all(not r.vary and r.held_because for r in rows.values())
