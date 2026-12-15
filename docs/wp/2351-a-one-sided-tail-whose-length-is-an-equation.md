@@ -254,6 +254,102 @@ WP-2155 lands.
 
 ## Handover log
 
+### 2026-12-15 (2nd session) — the tail refines on every backend and is counted at its own width
+
+The tail can now be refined and trusted. Each coefficient of its length equation takes an
+exact derivative, the jax and torch backends agree with it, a saved instrument profile keeps
+it frozen and a hold keeps it fixed, and a staged fit recovers a planted tail to within
+3 esd. The Pawley overlap grouping and the observation count no longer treat a tailed line
+as Γ + |m| wide, which overstated its width up to five times and merged resolved pairs; they
+read the convolved line's own FWHM. What is still unknown is whether any of this cures the
+reporter's three circles (C1-C3): the harness and its data sit on the maintainer's machine,
+so the WP stays open on that, plus two small follow-ups the review found.
+
+*Done.*
+- Exact column for a tail coefficient (`least_squares._tail_equation_column`): intensity ×
+  ∂m/∂c × ∂Ω/∂m off the `d_tail` plane and the expression's own gradient (tables included),
+  declining beside a magnetic family. Mutation-checked.
+- Writers: `.prm`/`.instprm` say the tail was not written; the TOPAS and FullProf writers
+  refuse it. Save and hold verified by test.
+- jax: the scaled E₁'s 130-term series and 200-step Lentz fraction unrolled under jit into
+  8 s / 1.1 GB per call site and OOM-killed the `families_tail` row. A `fori_loop` backend op
+  (jax: `jax.lax`; numpy and torch: the python loop, numpy bit-identical, its early exit kept)
+  cut it to 0.2 s / 0.33 GB. `families_tail` is cut at 40° with one reflection on each kernel
+  branch; jax 30 s / 1.6 GB there, 60 s / 2.7 GB at 60° (each call site compiles its own).
+- Theory: the tail is its own page, `theory/tail.md` (four H2s, all claimed by the
+  `exponential_tail` feature). In `profiles.md` it put the built twin over the 50 000-char
+  page cap. Its window sentence was wrong (said the tail's side; the code widens |m| each way)
+  and now matches the code. `VALIDATION.md`: not yet validated.
+- Generality (i)/(ii): `profiles.tail.tailed_fwhm` (maximum as the slope's root, crossings by
+  Illinois regula falsi; 1e-9 asserted, 1.6e-13 measured) feeds the compile's grouping,
+  `pawley_layout_at` (a third site restating Γ + |m|) and `_reflection_peaks`' ±2·FWHM
+  interval, centred on the position as the measurement script measured it. The untailed path
+  never calls it (the no-tail test poisons it).
+- Generality (iii), *settled for you* (blind decision-check; options: an info code on every
+  declining fit, a result field, a help sentence, nothing; the checker added "remove the
+  box/tail declines" and the refinement adopted). Adopted the checker's pick, which rested on a
+  fact the author missed (the skill listed one decline of six): the `PEAK_WIDTH_LAW_MISMATCH`
+  help entry names all six declines, the skill's partial sentence is cut, the docstring matches.
+- Planted-tail test: two stages from a quarter of the planted coefficients, both within 3 esd,
+  GoF 1.03, PNGs in `tests/output/`.
+
+*Review (`/code-review high --fix`).* Fixed: the schema contract's 0.63 note for the new
+target; one accuracy figure quoted two ways. Declined: windows under a free tail grow only by
+the uniform slack, so an extent that grows a lot mid-stage is clipped until recompile — the
+earlier judge held this ("uniform slack under a free tail"), and the closing stage recompiles
+at the answer (WP-2002). Filed as tasks: a `rietx compare` variant; Pawley's off-data ridge on
+a line generated because its tail reaches in.
+
+*Measured* ([dev,jax,torch] venv, Linux x86-64):
+- The local fast suite did not finish: stopped at its 30-minute limit at 12 % (about 2,400
+  tests, one skip, no failure) on this 4-CPU container, so the fast count is CI's, from
+  `gh pr ready`. Added tests, `--collect-only` against `origin/main`: `test_exponential_tail`
+  102 → 139, `test_cross_backend` 442 → 450, `test_backend_conformance` 66 → 70, so +49, none
+  `slow`; the fast selection's passed+skipped should move by exactly 49.
+- Touched-area runs, all green: the manual, validation, tail, audit, Pawley, support and box
+  files 1784 passed; the tof, tail and conformance files 212 passed, 22 skipped (torch-mps);
+  `test_cross_backend -k tail` 8 passed (jax 30 s, torch 16 s); skill and help 239 passed;
+  sphinx `-W` clean; ruff clean; reader output unchanged against the merge-base. The full
+  suite did not run: the tail is opt-in and the numpy E₁ is bit-identical, so no measured
+  number can move, and at this machine's rate it would not finish.
+- Lanes: `jax-e1-loop` est 30, 54 requests, +$2.76 saved; `generality-width` est 25, 72
+  requests, 1 main edit after (the page split), +$1.04. Actual/estimated 2.34; trial row
+  appended to `process.md` (+$3.80, +13 % of the session).
+- Selective-policy replay row: 300K-450K, 2 sessions, change −19 %. The tool read 0 kept
+  items; two were kept (`jacobian-column ~20`, `width-census-decline ~8`, the second on a line
+  shared with a lane decision), so the trial row says 2.
+
+*Generality.*
+  The generality judge's sections, unedited (dispatched on the branch diff at `32b768db9`):
+
+  > **`rietx.model.profiles.tail._FWHM_BRACKET_TOL` (constant, tier 1, 1e-12) — holds.** The case for is stronger: a numerical setting with an asserted bar about seven orders finer than either consumer can resolve, whose one gap is a range of tail lengths the test does not reach. (1) Decides how precisely a tailed line's FWHM is computed; decides no outcome. (2) Kind 1, arithmetic. (3) None found. (4) Confirmed: the consumers compare widths that differ by 5-12 % (`grouping_width.py` table), and the asserted bar is 1e-9 relative. (5) `test_tailed_fwhm_is_the_lines_half_width` covers η ∈ {0, ½, 1} × m/Γ ∈ {±0.1, ±2, ±10} at 1e-9; **gap:** tier 1 asks for the bar over every input it claims to handle, the docstring sets no upper limit on |m|/Γ, and the Pawley test runs a 9° tail (|m|/Γ ≫ 10) asserting only self-consistency. The search is bracketed, so convergence holds by construction; the risk is low. (6)-(7) n/a. Would change the verdict: a brute-force comparison failing 1e-9 at |m|/Γ ≈ 100.
+  >
+  > **`rietx.model.profiles.tail._FWHM_MAX_STEPS` (constant, tier invariant, 200) — weak.** The case that it never fires is stronger, but the invariant class's own requirement is missing: no test asserts the margin, the 35/15 step counts are not reproducible from the tree, and a firing would be silent. (1) A runaway guard on `_illinois` and the crossing search's doublings. (3) A firing would return an unconverged FWHM with no word, feeding the Pawley grouping and the Altomare interval; low stakes. (4) Margin 200/35 ≈ 5.7×; the doubling half is invariant by construction, the Illinois half's margin is a measurement. (5) `generality.md` § Answer-invariant efficiency asks for an invariance test that also asserts the margin; none exists. (7) None. Would change the verdict: a test that counts steps over the stated grid and asserts the margin, or a committed script reproducing 35/15; a warning or count on reaching the cap would close (7).
+  >
+  > **Pawley overlap grouping reads `tailed_fwhm(Γ, η, m)` instead of Γ + |m| — holds.** It carries the grouping rule's own stated criterion over to a tailed line, measured; the rule it replaces grouped resolved pairs (pinned by a test); since WP-2062 the grouping moves no fitted value, only which groups `PAWLEY_OVERLAP_UNRESOLVED` names. (2) Kind 1 for the width; no new free factor; the 0.5 keeps its own tier. (3) No program groups by width (`docs/practice.md`: GSAS-II ties only symmetry-equivalent or |Δd|/d < 1e-4 pairs, TOPAS not determined, BGMN none), so no dissent on which width exists to cite. One limit: 2·Δ* differs from the tailed FWHM by up to 11 % (η = 1, |m| = 10Γ), widening with |m| at η = 1 and unmeasured beyond, in the direction of grouping more; the code comment said "within 5 %" and dropped the 11 %. (4) Strong: at |m| = 10Γ, 2Δ*/Γ is 2.04-2.19 against 11 for Γ + |m|. Would change the verdict: a tailed pattern where the new width leaves unnamed a pair whose split the covariance discards. Fix in passing: the comment should carry the 11 %.
+  >
+  > **Altomare interval under a tail: pos ± 2·(tailed FWHM) — holds.** It reads the paper's FWHM as the line's own, and the area check shows the new interval holds about the share the paper's interval holds of an untailed line. (1) Sets the span a reflection counts over in `effective_observations`, which gates nothing. (2) Kind 1, a cited formula (Altomare 1995 §2(b)); α still unaudited. (3) The tail beyond the interval is intensity the reflection owns (7 % at η = 0, |m| = 10Γ); two reflections whose tails reach each other read as less overlapped, raising the count, the less conservative direction; no pattern-level measurement given. (4) Strong: 0.93-0.90 at η = 0-0.5 against 1.00/0.92 untailed, 0.895 against 0.844 at η = 1; the old rule held 0.96-1.00. (5) Tier 2 by citation. Would change the verdict: a tailed pattern where the new interval moves the count across an `OBS_PER_PARAMETER_*` band the old one did not.
+  >
+  > **Width census declines, listed in the `PEAK_WIDTH_LAW_MISMATCH` help entry — weak.** The case for recording the decline in the result is stronger than help prose alone: the help text is complete and matches the code, but is read only by someone who saw the code fire, and a declined check leaves no field, so the code's absence still reads as "widths fine". (3) "No code" holds: a diagnostic on every tailed fit is the noise *Attention is a cost* forbids. (4) Rule 4 / WP-1076: an empty state that reads as an answer is the failure; the clause-1 shape for a statistic is a record field. The cut skill line was the one place an agent was told about any decline. And `peak_fwhm(..., tail=)`, built in this branch, gives the modelled side the tailed line's FWHM, so the tail decline looks liftable now (not confirmed that `width_census` reads an asymmetric line's half-height width). (7) None. Would change the verdict: a result field saying whether the check ran or why not, with the help keyed to it; or lifting the tail decline.
+
+  *Author's answers.* `_FWHM_BRACKET_TOL`: the brute-force check now runs at |m|/Γ = ±100 too (`26fbaeaa6`). `_FWHM_MAX_STEPS`: `test_tailed_fwhm_never_meets_its_step_cap` cuts the cap to a fifth (40) and asserts every width bit-identical over η ∈ {0, ½, 1} × |m|/Γ ∈ ±[1e-3, 100]; at 30 they differ, so it bites. Grouping: the comment carries the 11 %. Width census: the field was one of the blind check's options and lost on the 2026-10-23 ruling, so this stays the maintainer's to read; lifting the tail decline is filed as a task.
+
+*Gotchas.*
+- cheary1992 and golub1969 DOIs in `references.bib` were written from memory; doi.org is off
+  this environment's allow-list, so they are unverified.
+- `faddeeva_w` (Weideman, ~30 unrolled Horner steps) has the same shape the E₁ had; jax was
+  within budget without converting it. Converting it would let `families_tail` go back to 60°.
+- `tailed_fwhm` costs about 0.3 s a stage for 5000 reflections, paid only where a tail is
+  declared.
+- The session-start hook flagged WP-1918, 1947, 1950, 2006 and 2073 for repair; not repaired
+  here (WP-1918 had commits today, so likely a live session). A v1.13.0 release-owed note was
+  showing too.
+
+*Next.* (1) Run the reporter's harness locally (C1-C3) on the maintainer's machine, with FCJ in
+the axial role for C2; that ticks Circles and the harness item and decides whether the WP
+closes. (2) The Pawley ridge task: decide whether `on_data` reads the line's support, since it
+moves which reflections get the ridge. (3) The `rietx compare` variant.
+
 - **2026-12-15** — The tail is now drawn. An instrument can declare a `tail_extent` peak
   equation, and every line is convolved with a one-sided exponential truncated at 0.001,
   whose signed length is that equation read at the line's own angle. That is the spelling
