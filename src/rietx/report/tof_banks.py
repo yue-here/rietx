@@ -12,7 +12,7 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
 * ``BANK_WEIGHT_SHARES`` (info): per pattern, the shares of points, χ²,
   Bragg weight Σ((y_calc − y_bkg)/σ)² and, per shared column, Fisher
   information diag(J_hᵀJ_h)/diag(JᵀJ).
-* ``BANK_DOMINATES_MISFIT`` (warning): a bank whose reduced χ² stands well
+* ``BANK_MISFIT_ABOVE_OTHERS`` (warning): a bank whose reduced χ² stands well
   above the other banks' median, with its shares of the banks' excess χ² and
   of the Bragg weight.
 * ``BANK_SIGMA_SUSPECT`` (warning): a bank's esd column is not its own
@@ -32,7 +32,7 @@ from ..model import rows as row_layout
 from ..optimize.least_squares import NFEV_PER_ITERATION
 from ..schemas.common import Diagnostic
 
-#: ``BANK_DOMINATES_MISFIT`` fires on a bank whose reduced χ² is more than this
+#: ``BANK_MISFIT_ABOVE_OTHERS`` fires on a bank whose reduced χ² is more than this
 #: factor above the other banks' median; the bank's share of the excess χ² and
 #: of the Bragg weight are reported, and gate nothing (#2018, D160).
 #: A sharper or better-counted bank legitimately shows a larger χ²_red (Toby
@@ -210,8 +210,8 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
         suggestion=None)]
 
 
-def dominates_misfit(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagnostic]:
-    """``BANK_DOMINATES_MISFIT``: a bank whose per-point misfit stands out.
+def misfit_above_others(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagnostic]:
+    """``BANK_MISFIT_ABOVE_OTHERS``: a bank whose per-point misfit stands out.
 
     Fires on a time-of-flight bank with excess χ² whose reduced χ² is above
     :data:`MISFIT_CHI2_RATIO` times the other banks' median.  Its share of the
@@ -245,7 +245,7 @@ def dominates_misfit(models, per_ycalc, per_ybkg, n_free, weights) -> list[Diagn
         med = float(np.median([red[k] for k in banks if k != h]))
         if excess[h] > 0.0 and red[h] > MISFIT_CHI2_RATIO * med:
             out.append(Diagnostic(
-                level="warning", code="BANK_DOMINATES_MISFIT", where=[f"pattern.{h}"],
+                level="warning", code="BANK_MISFIT_ABOVE_OTHERS", where=[f"pattern.{h}"],
                 value=excess[h] / positive,
                 message=(f"Pattern {h}'s χ²_red is {red[h]:.3g}, above "
                          f"{MISFIT_CHI2_RATIO:g} × the other banks' median {med:.3g}. "

@@ -2221,8 +2221,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "measured blank."
         ),
     ),
-    "BANK_DOMINATES_MISFIT": HelpEntry(
-        title="One pattern dominates",
+    "BANK_LEAVE_ONE_OUT": HelpEntry(
+        title="Leave-one-out shift",
+        description=(
+            "You asked for `leave_one_out=True`: each pattern was dropped in turn "
+            "and the rest refitted from the joint answer. The message gives each "
+            "shared parameter's shift in units of its joint esd. A shift of "
+            "several esds names the pattern the joint answer compromises with. "
+            "Each refit is capped, and one that stops short of converging reads "
+            "no shift (no value). `cancel` stops it."
+        ),
+    ),
+    "BANK_MISFIT_ABOVE_OTHERS": HelpEntry(
+        title="One bank's misfit stands above the others",
         description=(
             "One pattern's reduced χ² is well above the other banks' median: its "
             "misfit is systematic. It pulls the shared scale, ADPs and occupancies "
@@ -2236,17 +2247,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "weight still biases the answer. Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
             "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
             "bank with no known truth. Untested beyond these."
-        ),
-    ),
-    "BANK_LEAVE_ONE_OUT": HelpEntry(
-        title="Leave-one-out shift",
-        description=(
-            "You asked for `leave_one_out=True`: each pattern was dropped in turn "
-            "and the rest refitted from the joint answer. The message gives each "
-            "shared parameter's shift in units of its joint esd. A shift of "
-            "several esds names the pattern the joint answer compromises with. "
-            "Each refit is capped, and one that stops short of converging reads "
-            "no shift (no value). `cancel` stops it."
         ),
     ),
     "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(

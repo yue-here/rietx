@@ -681,7 +681,7 @@ def test_an_offset_bank_with_both_difcs_held_raises_the_misfit_warning(offset_pa
     result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
-    assert "BANK_DOMINATES_MISFIT" in _codes(result)
+    assert "BANK_MISFIT_ABOVE_OTHERS" in _codes(result)
 
 
 def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
@@ -1120,7 +1120,7 @@ def test_the_sigma_message_prints_each_lag_and_reads_growth_as_misfit():
 
 
 def _misfit_stub(red: float, *, axis: str, n: int = 1000):
-    """A compiled pattern as ``dominates_misfit`` reads it, its residual set so
+    """A compiled pattern as ``misfit_above_others`` reads it, its residual set so
     that χ²/N is ``red`` exactly against a y_calc of 10 on a zero background."""
     from types import SimpleNamespace
 
@@ -1128,13 +1128,13 @@ def _misfit_stub(red: float, *, axis: str, n: int = 1000):
                            sigma=np.ones(n))
 
 
-def _dominates(reds_axes):
-    """``dominates_misfit`` on stubs given as (χ²_red, axis) or (χ²_red, axis, N)."""
-    from rietx.report.tof_banks import dominates_misfit
+def _misfit_above(reds_axes):
+    """``misfit_above_others`` on stubs given as (χ²_red, axis) or (χ²_red, axis, N)."""
+    from rietx.report.tof_banks import misfit_above_others
 
     models = [_misfit_stub(spec[0], axis=spec[1], n=spec[2] if len(spec) > 2 else 1000)
               for spec in reds_axes]
-    return dominates_misfit(models, [np.full(m.n_points, 10.0) for m in models],
+    return misfit_above_others(models, [np.full(m.n_points, 10.0) for m in models],
                             [np.zeros(m.n_points) for m in models],
                             [0] * len(models), [1.0] * len(models))
 
@@ -1149,18 +1149,18 @@ def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
     excess, silent under the share, 2.1x the first's, so it fires."""
     from rietx.report import tof_banks
 
-    six = _dominates([(r, "tof") for r in (1.0, 1.0, 1.0, 4.0, 4.0, 4.0)])
+    six = _misfit_above([(r, "tof") for r in (1.0, 1.0, 1.0, 4.0, 4.0, 4.0)])
     assert [d.where for d in six] == [["pattern.3"], ["pattern.4"], ["pattern.5"]]
     for d in six:
         assert d.value == pytest.approx(1 / 3)
         assert "holds 33 % of the banks' excess χ²" in d.message
         assert "and 17 % of the Bragg weight" in d.message
         assert "BANK_WEIGHT_SHARES" in d.message
-    (two,) = _dominates([(1.5, "tof", 5000), (3.2, "tof", 1000)])
+    (two,) = _misfit_above([(1.5, "tof", 5000), (3.2, "tof", 1000)])
     assert two.where == ["pattern.1"]
     assert two.value == pytest.approx(2200 / 4700)
     # the ratio still gates: a bank under 2x the others' median stays silent
-    assert _dominates([(1.0, "tof"), (1.0, "tof"), (1.9, "tof")]) == []
+    assert _misfit_above([(1.0, "tof"), (1.0, "tof"), (1.9, "tof")]) == []
     assert not hasattr(tof_banks, "MISFIT_SHARE")
 
 
@@ -1176,8 +1176,8 @@ def test_the_misfit_warning_names_the_families_it_was_measured_on():
         assert "SuperHRPD" in text and "no known truth" in text
         assert "ntested beyond these" in text
 
-    names_the_families(explain("BANK_DOMINATES_MISFIT").description)
-    (d,) = _dominates([(1.0, "tof"), (1.0, "tof"), (4.0, "tof")])
+    names_the_families(explain("BANK_MISFIT_ABOVE_OTHERS").description)
+    (d,) = _misfit_above([(1.0, "tof"), (1.0, "tof"), (4.0, "tof")])
     names_the_families(d.message)
 
 
@@ -1189,10 +1189,10 @@ def test_two_banks_misfitting_together_both_fire_and_the_fix_names_a_missing_pha
     background, and the help says "most" of the excess nowhere."""
     from rietx.help import explain
 
-    text = explain("BANK_DOMINATES_MISFIT").description
+    text = explain("BANK_MISFIT_ABOVE_OTHERS").description
     assert "missing phase or term" in text and "magnetic phase" in text
     assert "Most of" not in text and "Bragg weight" in text
-    pair = _dominates([(r, "tof") for r in (1.0, 1.0, 3.5, 3.5)])
+    pair = _misfit_above([(r, "tof") for r in (1.0, 1.0, 3.5, 3.5)])
     assert [d.where for d in pair] == [["pattern.2"], ["pattern.3"]]
     for d in pair:
         assert d.value == pytest.approx(0.5)
@@ -1206,8 +1206,8 @@ def test_a_scan_holding_the_excess_beside_clean_banks_is_not_ranked():
     the code ranks banks against banks, so it stays silent.  Counting the scan
     as a bank fires on it, so the stub can tell the two designs apart."""
     banks = [(1.1, "tof"), (1.0, "tof")]
-    assert _dominates(banks + [(50.0, "two_theta")]) == []
-    (wrong,) = _dominates(banks + [(50.0, "tof")])
+    assert _misfit_above(banks + [(50.0, "two_theta")]) == []
+    (wrong,) = _misfit_above(banks + [(50.0, "tof")])
     assert wrong.where == ["pattern.2"]
 
 
@@ -1215,7 +1215,7 @@ def test_a_faulted_bank_beside_a_scan_still_fires():
     """Positive arm: a bank at χ²_red 9 beside a clean bank and a worse-fitting
     scan.  The scan is left out, the bank holds the banks' excess, and the
     code names it by its place in the list."""
-    (d,) = _dominates([(1.0, "tof"), (20.0, "two_theta"), (9.0, "tof")])
+    (d,) = _misfit_above([(1.0, "tof"), (20.0, "two_theta"), (9.0, "tof")])
     assert d.where == ["pattern.2"]
     assert d.value == pytest.approx(1.0)
     assert "other banks' median 1" in d.message
@@ -1224,8 +1224,8 @@ def test_a_faulted_bank_beside_a_scan_still_fires():
 def test_one_bank_beside_a_scan_is_below_the_minimum_bank_count():
     """The two-pattern minimum applies to banks: one bank and one scan rank
     nothing, whichever holds the excess."""
-    assert _dominates([(9.0, "tof"), (1.0, "two_theta")]) == []
-    assert _dominates([(1.0, "tof"), (9.0, "two_theta")]) == []
+    assert _misfit_above([(9.0, "tof"), (1.0, "two_theta")]) == []
+    assert _misfit_above([(1.0, "tof"), (9.0, "two_theta")]) == []
 
 
 def test_a_bank_warning_is_a_warning_to_a_reader_quoting_shared_numbers():
@@ -1244,7 +1244,7 @@ def test_a_bank_warning_is_a_warning_to_a_reader_quoting_shared_numbers():
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.results import level_under
 
-    (misfit,) = _dominates([(1.0, "tof"), (1.0, "tof"), (9.0, "tof")])
+    (misfit,) = _misfit_above([(1.0, "tof"), (1.0, "tof"), (9.0, "tof")])
     rng = np.random.default_rng(3)
     n = 4000
     model = SimpleNamespace(n_points=n, flat_windows=[],

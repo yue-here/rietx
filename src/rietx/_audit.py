@@ -668,7 +668,16 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the baseline's smoothing strength is the grid's end and not "
                   "the scan's choice, before holding that baseline fixed"),
         scope=("all",)),
-    Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
+    Row("BANK_LEAVE_ONE_OUT", "code", tier="caller", ambiguity=1,
+        evidence=("opt-in: fit(leave_one_out=False) by default; refits the answer's free set "
+                  "without each pattern from the joint answer, each capped at 40 "
+                  "evaluations, its events stamped and cancel honoured, reports the "
+                  "shared shifts in joint esds, applies no threshold (Fujioka et al. "
+                  "2014, 'compromises')"),
+        response="info",
+        responds=("read which pattern the shared answer moves most without"),
+        scope=("all",)),
+    Row("BANK_MISFIT_ABOVE_OTHERS", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
                   "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
                   "banks' median, and reports its share of the banks' positive excess and its "
@@ -688,15 +697,6 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no shared cell, adp or scale before reading the named pattern's "
                   "difference curve: crop, free its profile or background, or drop it")),
-    Row("BANK_LEAVE_ONE_OUT", "code", tier="caller", ambiguity=1,
-        evidence=("opt-in: fit(leave_one_out=False) by default; refits the answer's free set "
-                  "without each pattern from the joint answer, each capped at 40 "
-                  "evaluations, its events stamped and cancel honoured, reports the "
-                  "shared shifts in joint esds, applies no threshold (Fujioka et al. "
-                  "2014, 'compromises')"),
-        response="info",
-        responds=("read which pattern the shared answer moves most without"),
-        scope=("all",)),
     Row("BANK_REFERENCE_NOT_HIGHEST_ANGLE", "code", tier=2, ambiguity=1,
         evidence=("McCusker et al. 1999, J. Appl. Cryst. 32, 36, p. 45: free all "
                   "diffractometer constants except the highest-angle detectors'; the WISH "
@@ -9863,7 +9863,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the argument that overrides the fallback and the "
                   "package's other background forms, and ranks none of them, so no dissenter is "
                   "left (a held SNIP under a broad hump is one, references/abstention.md)")),
-    Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+    Row("BANK_MISFIT_ABOVE_OTHERS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background, a phase or term missing from the model "
                   "(impurity, sample-environment line, magnetic phase) or drop, and says a "
                   "smaller weight still biases; ranks none, moves nothing")),

@@ -1627,11 +1627,11 @@ class _BankStub:
 def _misfit(red0: float, red1: float) -> list:
     import numpy as np
 
-    from rietx.report.tof_banks import dominates_misfit
+    from rietx.report.tof_banks import misfit_above_others
 
     n = 1000
     models = [_BankStub(np.full(n, np.sqrt(red)), np.ones(n)) for red in (red0, red1)]
-    return dominates_misfit(models, [np.zeros(n), np.zeros(n)], [np.zeros(n), np.zeros(n)],
+    return misfit_above_others(models, [np.zeros(n), np.zeros(n)], [np.zeros(n), np.zeros(n)],
                             [5, 5], [1.0, 1.0])
 
 
@@ -1756,10 +1756,10 @@ def _hump_silent() -> list:
 
 
 SILENCE: dict[str, Pair] = {
-    "BANK_DOMINATES_MISFIT": Pair(
+    "BANK_MISFIT_ABOVE_OTHERS": Pair(
         lambda: _misfit(9.0, 1.0),
         lambda: _misfit(1.0, 1.1) + _misfit(9.0, 8.0),
-        "report/tof_banks.dominates_misfit on stub banks"),
+        "report/tof_banks.misfit_above_others on stub banks"),
     "BANK_REFERENCE_NOT_HIGHEST_ANGLE": Pair(
         lambda: _reference(1), lambda: _reference(0),
         "report/tof_banks.reference_not_highest on stub banks"),
