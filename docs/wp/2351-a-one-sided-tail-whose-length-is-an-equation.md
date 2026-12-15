@@ -193,6 +193,13 @@ the displacement or the transparency shift). The third has none short of the tai
       full |m| (rietx's own extension, tier 3 by provenance, not tier 1) — the same
       measurement decides it; (iii) the width census declines silently under a tail —
       record that it declined (a field or a note).
+      *Measured 2026-12-15 (`docs/wp/2351-measure/grouping_width.py`, output in its
+      docstring): the separation at which two tailed lines' columns overlap as much as two
+      pseudo-Voigts' do at the rule's 0.5·FWHM is half the tailed line's own FWHM, to 5 %
+      (11 % at η = 1, |m| = 10Γ); Γ + |m| overstates it 1.5-5 times. And ±2 times the
+      tailed FWHM holds about the area Altomare's interval holds of an untailed line,
+      where the full-|m| widening holds more (0.96 against 0.84 at η = 1). So (i) and (ii)
+      read the convolved line's FWHM; what remains is building it.*
 
 ## Acceptance
 
