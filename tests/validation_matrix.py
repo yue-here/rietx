@@ -1619,6 +1619,25 @@ CLAIMS: tuple[Claim, ...] = (
         diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
         features=("stephens_strain",),
     ),
+    Claim(
+        "test_acceptance_stephens",
+        "test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone",
+        "qarr", ("characterisation",),
+        "under solver='lm' a caller's start outside the cone is moved onto "
+        "the isotropic ray in the stage that frees the block, recorded, and "
+        "the fit ends inside the cone (WP-2018 C12, Q7b)",
+        reference="the physics constraint itself, as in the rows above: "
+                  "sigma^2(M) > 0 on all 43 reflections.  The start is the "
+                  "800 ppm ray with s004 negated, 12 of 43 outside; before the "
+                  "move the LM driver dropped the cone rows at such a start "
+                  "and the fit ended with 19 of 43 outside, the guard "
+                  "diagnostic its only sign",
+        measured="0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; "
+                 "the four strain dof recorded as moved, in sample_broadening "
+                 "only",
+        diagnostics=("!STEPHENS_STRAIN_NOT_POSITIVE",),
+        features=("stephens_strain",),
+    ),
     # ---- WP-1026: indexing, the first externally graded feature ----------
     # Four rows verify the transcription itself.  Two hundred numbers were typed
     # from a printed table, and each of these checks a statement the paper makes

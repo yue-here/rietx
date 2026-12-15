@@ -1410,6 +1410,18 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE`
 
+#### `test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone`
+
+`characterisation` · dataset `qarr`
+
+**Claims:** under solver='lm' a caller's start outside the cone is moved onto the isotropic ray in the stage that frees the block, recorded, and the fit ends inside the cone (WP-2018 C12, Q7b)
+
+**Referenced to:** the physics constraint itself, as in the rows above: sigma^2(M) > 0 on all 43 reflections.  The start is the 800 ppm ray with s004 negated, 12 of 43 outside; before the move the LM driver dropped the cone rows at such a start and the fit ended with 19 of 43 outside, the guard diagnostic its only sign
+
+**Measured:** 0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; the four strain dof recorded as moved, in sample_broadening only
+
+**Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE` asserted *absent*
+
 ### `tests/test_acceptance_indexing.py`
 
 The only externally *graded* feature in the package. Bergmann et al. (2004) published both the data and every program's score, so the bar here is what ITO13, DICVOL91, TREOR90 and McMaille actually achieved rather than a tolerance chosen in this repo. The fixture is checked against three statements that paper makes in prose and never tabulates before anything is graded against it. One qualifier belongs on every summary drawn from these rows (WP-1043): the real-data corpus sits at <= 2 free metric parameters in nine of ten datasets (0 orthorhombic, 1 monoclinic, 0 triclinic), so any 'never wrong' claim is a claim about **high-symmetry lattices** until the corpus moves — which is post-v1 by the user's scope call.
