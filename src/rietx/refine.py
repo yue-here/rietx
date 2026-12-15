@@ -96,7 +96,12 @@ from .model.forward import (
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import CompiledOrigin, OriginPhaseRows, compile_origin
+from .model.origin import (
+    CompiledOrigin,
+    OriginPhaseRows,
+    check_origin_ties,
+    compile_origin,
+)
 from .model.peak_equations import WIDTH_TARGETS
 from .model.profiles.caglioti import (
     SCHERRER_K,
@@ -3789,32 +3794,51 @@ class Refinement:
             raise ValueError(
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
-        if restraints_dropped:
-            warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
-                          stacklevel=2)
         moves = numbering_moves(self.structure, candidate)
         origin_before = self._origin_held_now(moves, candidate)
+        # the registers the reconciliation below rewrites, put back if the
+        # proposed model is refused once the constraints are on its table
+        registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
+                     ("_user_holds", "_ties", "_free_paths", "_held")
+                     if k in self.__dict__}
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
         # applying is said once — at the edit that ended it — instead of on
-        # every listing afterwards (WP-1070).
-        self._carry_twin_moves(moves, merged)
-        self._declare_variables(table)
-        applied = self._apply_ties(table)
-        self._ties = {p: s for p, s in self._ties.items() if p in applied}
-        # The holds are reconciled here too, and the outcome is the opposite
-        # one: a tie that stopped applying is *dropped*, because the model it
-        # described is gone and a stale affine relation would silently
-        # reimpose itself.  A hold that stopped applying is **kept**.  It
-        # forbids rather than describes, so there is nothing in it to go
-        # stale, and dropping it at an edit would be the one way a
-        # declaration could lapse without anybody saying so.  The warning
-        # ``_apply_holds`` gives is the saying-so.  A hold on an atom the edit
-        # removed is the one exception, and only where another atom took its
-        # number: kept, it would hold that atom, so the carry above drops it
-        # with its own warning (#1264).
-        self._apply_holds(table)
+        # every listing afterwards (WP-1070).  What the reconciliation says it
+        # dropped is said only once the edit is accepted, since a refused edit
+        # drops nothing (WP-2029's refusal below).
+        with warnings.catch_warnings(record=True) as said:
+            self._carry_twin_moves(moves, merged)
+            self._declare_variables(table)
+            applied = self._apply_ties(table)
+            self._ties = {p: s for p, s in self._ties.items() if p in applied}
+            # The holds are reconciled here too, and the outcome is the
+            # opposite one: a tie that stopped applying is *dropped*, because
+            # the model it described is gone and a stale affine relation would
+            # silently reimpose itself.  A hold that stopped applying is
+            # **kept**.  It forbids rather than describes, so there is nothing
+            # in it to go stale, and dropping it at an edit would be the one
+            # way a declaration could lapse without anybody saying so.  The
+            # warning ``_apply_holds`` gives is the saying-so.  A hold on an
+            # atom the edit removed is the one exception, and only where
+            # another atom took its number: kept, it would hold that atom, so
+            # the carry above drops it with its own warning (#1264).
+            self._apply_holds(table)
+        try:
+            # a "centroid" declaration over phases a caller's tie couples
+            # (WP-2029); only on the constrained table, so asked here
+            check_origin_ties(table)
+        except ValueError as exc:
+            self.__dict__.update(registers)
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
+        if restraints_dropped:
+            warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
+                          stacklevel=2)
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
+                                   source=w.source)
         self._release_origin_fixed(table, origin_before)
         if structure is not None:
             self.structure = candidate.model_copy(deep=True)
@@ -4877,6 +4901,7 @@ class Refinement:
             _warn_each(empty)
             return []
         derived = table.derived_paths()
+        previous = dict(self._ties)
         for path in hits:
             del self._ties[path]
             if path in self._applied_ties and path not in derived:
@@ -4887,7 +4912,11 @@ class Refinement:
                 # value the block last gave it, and the next build, without
                 # the register entry, holds it there (WP-2118)
                 table.set_tie(path, None)
-        self._commit_tie_edit(table, ties={}, untied=hits)
+        try:
+            self._commit_tie_edit(table, ties={}, untied=hits)
+        except BaseException:
+            self._ties = previous   # a refused untie releases nothing
+            raise
         _warn_each(empty)
         return hits
 
@@ -5112,6 +5141,21 @@ class Refinement:
         if not hits and not origin_hits:
             _warn_each(empty)
             return []
+        structure = None
+        if origin_hits:
+            structure = self.structure.model_copy(deep=True)
+            for ip in released:
+                structure.phases[ip].floating_origin = None
+            # the state the whole call leads to, asked before the hold edit
+            # below lands: a declaration whose hold fixed a "centroid"
+            # phase's shift with a tied phase is refused here, in this verb's
+            # voice, and the caller's holds stay as they were (WP-2029)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                probe = self._table_for(structure)
+            if hits:
+                probe.set_held(hits, False)
+            check_origin_ties(probe)
         if hits:
             # the register first, then the same table: ``set_held`` re-runs the
             # origin fix, so a DOF it takes over shows as held in the node.
@@ -5119,14 +5163,18 @@ class Refinement:
             # declaration, the edit below records both in its snapshot.
             self._user_holds.difference_update(hits)
             table.set_held(hits, False)
+            try:
+                # a caller's hold can be what fixes a "centroid" phase's shift
+                # with a tied phase (WP-2029)
+                check_origin_ties(table)
+            except ValueError:
+                self._user_holds.update(hits)
+                raise
             self._commit_hold_edit(table, held=[], unheld=hits,
                                    record=not origin_hits)
         if origin_hits:
             # released fixed, as a user hold is: ``edit`` takes each origin
             # hold it ends out of the free set (``_release_origin_fixed``)
-            structure = self.structure.model_copy(deep=True)
-            for ip in released:
-                structure.phases[ip].floating_origin = None
             label = "unhold: floating origin"
             if hits:
                 label += f", and the hold on {', '.join(hits)}"
@@ -5253,6 +5301,10 @@ class Refinement:
     def _commit_tie_edit(self, table: ParameterTable, *,
                          ties: dict[str, TieSpec], untied: list[str]) -> None:
         """Land a tie edit: values follow, models are written, a node is added."""
+        # a tie that lets a "centroid" phase slide only with another phase is
+        # refused before anything is written (WP-2029); the callers put the
+        # register back on the raise
+        check_origin_ties(table)
         table.refresh_ties()  # a new dependent takes its source's value at once
         self._write_back(table)
         self._free_paths = list(table.free_paths)
@@ -7314,6 +7366,10 @@ class Refinement:
             # `fit(plan="profile_only")` refines no biso — and the GUI's plan panel
             # now names the difference, since nothing a user could read said it.
             table = self._prepare_table(restore=False)
+            # a "centroid" phase a tie couples to another (WP-2029), refused
+            # before any stage writes a seed: a state restored from history
+            # can carry one the verbs would have refused
+            check_origin_ties(table)
             # the phases before any stage moves an atom, whose contacts inside
             # r₀ RESTRAINT_PAIRS_STALE needs to tell a drifted pair from one
             # the caller left out of the list on purpose
@@ -8031,6 +8087,7 @@ class Refinement:
         try:
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
+            check_origin_ties(table)   # before the stage writes (WP-2029)
             stale_since = _anti_bump_start_phases(self.structure, mode)
             # the constructed (or last-edited) λ, not the value the previous stage
             # left behind: a second λ-freeing stage reports cumulatively, matching
