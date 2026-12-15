@@ -638,20 +638,18 @@ def _levels(entry: dict[str, set]) -> str:
 
 
 def diagnostic_page() -> str:
-    """The body of `reference/diagnostics.md`: every code, its name and its page."""
-    from rietx.help import explain
+    """The body of `reference/diagnostics.md`: every code, linked to its section.
 
+    One link a line and nothing else, so the page stays under the page
+    contract's 50 000-character cap as codes are added.  The table it replaced
+    carried each code's title and page too, and reached 48 346 characters at
+    318 codes (ruled 2026-12-15, WP-2371).
+    """
     index = diagnostic_index()
-    titles = {stem: title for stem, title, _areas in DIAGNOSTIC_GROUPS}
     out = [_BANNER.format(source="the source tree under src/rietx/"), "",
-           f"The package raises {len(index)} codes.", "",
-           "| Code | Name | Page |", "| --- | --- | --- |"]
-    for code in sorted(index):
-        stem = diagnostic_group(index[code]["files"], code)
-        entry = explain(code)
-        name = "" if entry is None else entry.title
-        out.append(f"| [`{code}`]({stem}.md#{code.lower()}) "
-                   f"| {name} | {titles[stem]} |")
+           f"The package raises {len(index)} codes.", ""]
+    out += [f"- [`{code}`]({diagnostic_group(index[code]['files'], code)}.md#{code.lower()})"
+            for code in sorted(index)]
     return "\n".join(out + [""])
 
 
