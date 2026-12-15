@@ -2168,9 +2168,11 @@ class FittedReading:
     (M × M), the map an esd goes through.  Where the structure is the one the
     parameters read directly (``shifted`` empty) both are the parameters
     themselves and the identity, as given.  ``shifted`` names, per listed
-    atom (its index in ``Phase.atoms``) that some image of moved further than
-    half a cell or onto another image of its species, the lattice
-    translation in its own amplitude displacement (child fractions, rounded);
+    atom (its index in ``Phase.atoms``) that some image of moved past its
+    nearest image in the reference metric (past half a cell, on a reduced
+    cell) or onto another image of its species, the lattice translation
+    between its own amplitude displacement and that displacement's nearest
+    image (child fractions);
     ``repaired`` those of them whose images pair with another image of their
     species.  ``largest_pair_distance`` is the longest paired move, Å in the
     reference metric.
@@ -2189,8 +2191,8 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     The atoms at ``base + Σ A·vectors`` are carried through the phase's own
     group to the whole child cell and paired one to one with the record's
     reference images as :func:`mode_amplitudes` pairs a child with its parent
-    (same element, minimal image, the least total distance in the reference
-    metric), and the paired field is projected on the mode fields by least
+    (same element, nearest image in the reference metric, the least total
+    distance), and the paired field is projected on the mode fields by least
     squares in the record's frozen ``reference_cell`` (Perez-Mato, Orobengoa
     & Aroyo 2010, *Acta Cryst.* A**66**, 558, eqs. 3–7).  A landing whose
     amplitudes move some atom by a lattice translation, or onto another image
@@ -2222,9 +2224,8 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
     worst = 0.0
     for element in sorted(set(cell.species)):
         rows = [i for i, s in enumerate(cell.species) if s == element]
-        delta = fitted[rows][None, :, :] - cell.positions[rows][:, None, :]
-        delta -= np.rint(delta)
-        cost = np.linalg.norm(delta @ chol, axis=2)
+        delta, cost = _nearest_image(
+            fitted[rows][None, :, :] - cell.positions[rows][:, None, :], chol)
         r_idx, c_idx = linear_sum_assignment(cost)
         worst = max(worst, float(cost[r_idx, c_idx].max()))
         for r, c in zip(r_idx, c_idx):
@@ -2244,9 +2245,10 @@ def fitted_reading(phase, amplitudes) -> FittedReading:
                                              cell.fields[:, partner, :]))
     listed = sorted({int(j) for j in cell.owner[off]})
     disp = moved - np.asarray(record.base, dtype=np.float64)
+    nearest, _ = _nearest_image(disp, chol)
     return FittedReading(
         amplitudes=amps, linear_map=linear,
-        shifted={j: tuple(int(v) for v in np.rint(disp[j])) for j in listed},
+        shifted={j: tuple(int(v) for v in np.rint(disp[j] - nearest[j])) for j in listed},
         repaired=tuple(sorted({int(j) for j in cell.owner[elsewhere]})),
         largest_pair_distance=worst)
 

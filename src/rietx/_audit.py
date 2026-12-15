@@ -1079,7 +1079,7 @@ ROWS: tuple[Row, ...] = (
     Row("DISTORTION_LATTICE_SHIFTED", "code", tier=1, ambiguity=1,
         evidence=("fires exactly when the fitted structure of a child on mode amplitudes, "
                   "paired with the record's reference images as mode_amplitudes pairs a "
-                  "child (same element, minimal image, least total distance in the frozen "
+                  "child (same element, nearest image and least total distance in the frozen "
                   "reference metric), puts some image with another image of its species or "
                   "a nonzero lattice vector away from the parameters' own displacement; "
                   "both tests are discrete (a permutation, and components rounded to the "

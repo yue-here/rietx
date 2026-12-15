@@ -193,3 +193,20 @@ def test_an_atom_near_its_site_pairs_with_it_on_a_child_cell_far_from_reduced(co
     assert dec.residual < 1e-10
     assert dec.total == pytest.approx(offset / np.sqrt(2.0), abs=1e-9)
     assert dec.pairing_margin == pytest.approx(A - 2.0 * offset, abs=1e-9)
+
+
+@pytest.mark.parametrize("columns", [
+    [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[2, 7, 0], [0, 1, 0], [0, 0, 1]]],
+    ids=["reduced", "b+7a"])
+def test_a_fitted_reading_on_a_child_cell_far_from_reduced_reads_the_parameters(columns):
+    """``fitted_reading`` pairs as ``mode_amplitudes`` does, so it takes the nearest image too.
+    Stated at 0.3 Å and read at four times the amplitudes (Fe2 1.2 Å from its site), the b+7a
+    cell's minimal images read a 5.66 Å vector with both atoms lattice-shifted, a larger
+    vector than the parameters for the same crystal; the reduced cell reads the parameters."""
+    stated = D.displacive_statement(*_skewed(columns), tolerance=3.0)
+    amps = 4.0 * np.array([m.amplitude.value for m in stated.phase.distortion_modes.modes])
+    reading = D.fitted_reading(stated.phase, amps)
+    assert reading.shifted == {} and reading.repaired == ()
+    np.testing.assert_allclose(reading.amplitudes, amps, atol=1e-12)
+    assert reading.largest_pair_distance == pytest.approx(0.6, abs=1e-9)
