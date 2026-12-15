@@ -98,6 +98,7 @@ from .refine import (
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
     CellReset,
+    _absorb_second_codes,
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
@@ -247,6 +248,8 @@ from .strategy.staged import (
     outcome_discarded_directions,
     pressed_tied_paths,
     resolve_plan,
+    row_findings,
+    solved_bounds,
     tied_bound_findings,
 )
 
@@ -3216,7 +3219,7 @@ class JointRefinement:
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
         # declared-peak diagnostics (WP-2141)
         at_bounds = bound_findings(
-            mt.bounds(), mt.free_paths, outcome.theta,
+            solved_bounds(outcome, mt.bounds()), mt.free_paths, outcome.theta,
             cos=outcome.residual_cosine, esd=outcome.stderr_internal,
             active=_exact_active_bounds(outcome))
         # a tied value the LM step held on its own limit, per pattern, a
@@ -3486,8 +3489,12 @@ class JointRefinement:
         # is exactly 1.0.  With a correlation matrix this is a dense n x n, so
         # a second build here would double the cost for the same dict.
         esd_hist0 = per_esds[0] if per_esds else {}
-        parameters = self._parameters(at_bounds, per_esds, answer_runaway,
-                                      outcome.esd_inflation)
+        # the rows an LM block holds at the answer read ``at_bound`` True as
+        # a box does, and ``CONSTRAINT_ACTIVE`` names them (WP-2018 Q4); kept
+        # out of ``at_bounds``, which the parametric form test holds on
+        active_rows = row_findings(outcome, mt.free_paths)
+        parameters = self._parameters([*at_bounds, *active_rows], per_esds,
+                                      answer_runaway, outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, top_bg, at_bounds, models)
         # what a parametric declaration did to each pattern's dependent that
@@ -3522,7 +3529,7 @@ class JointRefinement:
             mt, coefficients, stage_results)
         if stage_results:
             diagnostics = diagnostics + _constraint_diagnostics(
-                stage_results[-1].name, outcome)
+                stage_results[-1].name, outcome, active_rows)
             # the answer-producing stage only: its covariance is the one every
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
@@ -3602,7 +3609,8 @@ class JointRefinement:
             support_stages = [sr.model_copy(update={
                 "held": [p for p in sr.held if p not in gone]})
                 for sr in stage_results]
-        diagnostics = diagnostics + _phase_support_diagnostics(
+        # one cause, one finding (WP-2018 Q3), as the single fit does
+        diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
@@ -3613,7 +3621,10 @@ class JointRefinement:
             decided=decided, sigma=support_sigma,
             quantified=models[0].mode == "rietveld",
             read_at_data=_scales_read_at_the_data(
-                models, self.mtable.tables, decided))
+                models, self.mtable.tables, decided),
+            reach={_unscoped(c): [_unscoped(q) for q in moved]
+                   for c, moved in _joint_column_reach(mt).items()},
+            absorb=diagnostics))
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage
