@@ -296,6 +296,7 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.texture` | `SphericalHarmonicTexture` or `None` | `None` | spherical-harmonics texture, {eq}`corr-sh` |
 | `Phase.microstrain` | `StephensStrain` or `None` | `None` | anisotropic strain, a width per hkl, {eq}`ms-sigma` |
 | `Phase.particle_radius_um` | `float` or `None` | `None` | particle radius in µm for Brindley's microabsorption correction, {eq}`corr-brindley`; never refined |
+| `Phase.formula_units` | `int` (≥ 1) or `None` | `None` | formula units per cell, declared for a solid solution whose occupancies do not reduce; read only by the mole fraction per formula unit ([Phase fractions](qpa.md)); never refined |
 | `Phase.propagation_vector` | three rational strings, or None | `None` | a commensurate k on the conventional reciprocal cell, adding satellites at Q = H ± k, {eq}`sat-position` |
 | `Phase.magnetic_symmetry` | `MagneticSymmetry` or `None` | `None` | the magnetic space group, as its magCIF operator and centring loops, {eq}`int-Fmag` |
 | `Phase.restraints` | `list` | `[]` | soft restraints on bonds, angles and values, {eq}`par-restraint` |
@@ -378,8 +379,8 @@ Such a phase has no Wyckoff letters and never raises `SPACE_GROUP_SETTING_ASSUME
 In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structure can shift along the polar axis without changing any intensity.
 `floating_origin` says what fixes the origin along each such direction.
 
-- `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
-- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data.
+- `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. A tie to another phase can make the two phases slide together, and one hold then fixes both. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
+- `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data. `Refinement.hold_floating_origin` leaves a `"centroid"` phase as declared and returns an `ORIGIN_FIXED_ON_POLAR_AXIS` finding that says so.
 - `None` is off, and builds the table every earlier version built.
 
 ## Cell

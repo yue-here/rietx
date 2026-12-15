@@ -1,6 +1,6 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — C1a landed (a profile refit builds its statistics alone); C1b is Mike's to decide, on #1075; C3, C4 and the live view's Pawley count open (handover entry)
+Milestone: unscheduled · Status: 🔄 2026-12-13 — the live view's Pawley count landed (PR #2210); C1b is Mike's to decide, on #1075; C3 and C4 open
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
@@ -179,14 +179,17 @@ The (C) items, each with what a user would lose if it went off by default.
       fitted ones could imitate. Off by default, that evidence would come only
       from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
       otherwise; it is the cheapest (C) item.
-- [ ] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
+- [x] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
       by C2's code review, older than it). `viz.snapshot` counts free
       parameters as `len(table.free_paths)`. The stage's record and its node
       add the Pawley intensity block (`refine._pawley_n`). So on a Pawley fit
       `rietx watch` shows a GoF and χ² that disagree with `StageResult` and the
       history node. Rwp agrees. The fix passes the count in without `viz`
       importing `refine`. It changes what the live view shows, so it is a
-      change of its own.
+      change of its own. *Landed 2026-12-13* as one count,
+      `optimize.statistics.count_free_parameters`, which every single-pattern
+      reader of P now takes, with the GUI's preview and the Durbin-Watson hold
+      test (handover entry).
 - [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
       change no output.
 
@@ -209,6 +212,89 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-13 — the live view counts a Pawley fit's intensities
+
+On a Pawley fit, `rietx watch` showed a GoF and χ² computed as if the fit had
+only its table parameters, leaving out the hundreds of reflection intensities
+it also refined. The history record and the result had them right. The live
+view now quotes the same numbers as the record, because every reader of the
+parameter count takes it from one function. The GUI's background band and the
+automatic instrument hold read that count too now. Rietveld and Le Bail fits
+are unchanged to the last bit.
+
+*Done.* PR #2210. `optimize.statistics.count_free_parameters(model, table)` is
+P for one pattern: the table's free paths plus the Pawley block. It replaces
+`refine._pawley_n` at its three sites (the stage's Rwp, the node, the result's
+statistics) and the table-only count at four more: `viz.snapshot` (the live
+view and `status.json`), `gui.preview` (sends Rwp alone, so nothing visible
+moves), `optimize.background_band.CurveEsd.n_free` with the GUI band's header
+(the tooltip's "M other parameters free"), and `refine._residual_is_noise`
+(Hill & Flack's Q in the instrument hold). The viz module imports
+`optimize.statistics`, never `refine`, so the WP's constraint holds without
+changing the sink's signature. Tests: a Pawley fit whose every stage's
+snapshot equals its node's GoF, χ² and P (`tests/test_snapshot.py`); a source
+scan failing any call taking P whose argument reads `free_paths`, bar the
+joint fit's `_joint_aux_counts` layout; the band's counts on a Pawley model
+(`tests/test_gui_background.py`); the P the hold hands Q
+(`tests/test_instrument_hold_noise.py`). Each broken on purpose once: the
+snapshot test failed on P 3 against 20, the scan named `viz/snapshot.py`, the
+hold test on 10 against 27.
+
+*Measured* (macOS arm64, `.venv` `[dev]`, numpy backend). The live view's last
+stage, before and after, on three Pawley fits; after equals the node:
+synthetic LaB₆ (`tests/test_pawley.py`, N 3167, P 10 → 27) GoF 1.0360 →
+1.0388; NAC 11-BM (`examples/nac_11bm.py`'s Pawley step, N 22 003, P 13 → 65)
+GoF 5.1104 → 5.1164; fluorapatite (`tests/test_acceptance_fap.py`, N 5750, P
+14 → 220) GoF 1.4022 → 1.4281, reduced χ² 1.97 → 2.04. The gap grows with
+the block's share of the points: 0.3 %, 0.1 % and 4 % in χ².
+
+*Settled by Claude* (blind `decision-check`: the same pick on all five, each a
+clear call, no trigger). (1) The count lives in `optimize.statistics` and the
+snapshot calls it, under CLAUDE.md's "optimize.statistics is the one
+authority" for counts and Rule 5, *Convention*. The alternatives were the
+WP's own suggestion, passing the count into `write_snapshot` (a duck-typed
+sink protocol a caller's own object implements), and a method on both model
+classes. (2) The Durbin-Watson hold takes the same P, under Hill & Flack's
+definition of P as the refined parameters and its docstring's promise that d
+sits beside the record's N and P. It declines the hold more often, only where
+a Pawley block exists and every phase reads unseen; no fixture reaches that.
+The alternative was the table count. (3) The band tooltip counts the block,
+since the band's covariance and χ²_red already did. The alternatives were
+words saying M is table parameters only, or nothing. (4) What a reader
+receives changes on Pawley fits only, as corrections to existing values,
+under the 2026-11-22 delegation (`docs/rulings.md`). (5) Not generalised, see
+below.
+
+*Not generalised.* The `stage_start` event's `n_free` stays
+`len(free_paths)`: the event declares it aligned with its `free_paths` list
+and the `eval` values, Pawley tail excluded, and nothing divides by it. The
+GUI plan panel's per-stage "N free" stays a table count: it is read before
+any compile, when the block's size is unknown, and says what a glob frees.
+The joint fit's per-pattern count spells the block out beside its own table
+layout (`joint.py`), already right.
+
+*Code review* (`/code-review high --fix`): seven nits, no bug. Acted on: the
+band tooltip (a missed sibling, now counted), the snapshot test pairs stages
+by order, the count's docstring lists its real readers, the joint comment
+says it mirrors the count, the scan says its reach (it sees a call's own
+arguments, not a P counted into a variable first). Declined: `stage_start`'s
+count (above), and a Pawley test of the hold's decision, replaced by the
+pinned count after the decision check asked for one.
+
+*Gates.* The fast selection on `33f25bf25` (same venv and platform, under the
+serial lock, load average 10-15): 17912 passed, 548 skipped, 31 xfailed, 0
+failed, in 9.3 min. Main moved since the last quoted count, so the +3 tests
+are not checked against a base run. The three added cost 3.2 s together, 2.8 s
+of it the source scan. The hold test landed after that run and passed alone
+with its file (25 passed). Lint as CI runs it: ruff clean, tutorials format
+clean, Vale 0 errors and 307 warnings, none on a file this branch touches.
+`tests.reader_output`: exit 0. No full suite: no measured number moves. No
+generality review: the audit table is untouched and nothing here adds a
+heuristic.
+
+*Next.* C1b on Mike's answer on #1075. Then C3 and C4 as the inventory left
+them.
 
 ### 2026-12-12 — C1a landed: a profile refit builds its statistics alone
 

@@ -380,7 +380,11 @@ def _modulus_line(path: str, row, withheld) -> str | None:
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
-    covariance left out at a direction the symmetry fixes (WP-1929).
+    covariance left out at a direction the pattern is even about (WP-1929):
+    one the site symmetry fixes, or one the powder average cannot tell from
+    its mirror image (Shirane 1959).  The test sees only the vanishing column,
+    so the message names both and claims neither: on a site whose symmetry is
+    1 or -1, which fixes no direction, the second is the only one there is.
 
     Built from ``stage.moment_angle_tests``, the solve's own record, and never
     re-derived: the test needs the residual closure and the solve's stop, and
@@ -418,7 +422,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     message = (
         f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
-        f"direction the site symmetry fixes. Moving {'it' if k == 1 else 'them'} "
+        f"direction the pattern is even about: one the site symmetry fixes, "
+        f"or one the powder average cannot tell from its mirror image (a "
+        f"moment at 90 deg to a uniaxial structure's axis, Shirane 1959). "
+        f"The test finds the direction, not which of the two it is. "
+        f"Moving {'it' if k == 1 else 'them'} "
         f"onto that direction, the other parameters refitted, changes the data "
         f"chi2 by {passed.statistic:.3g} x chi2_red x f^2, within the cut of "
         f"{passed.cut:.3g} for {k} one-sided "
@@ -497,7 +505,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         value=passed.statistic, message=message,
         suggestion=("Quote each of these angles by its profile interval "
                     "(RefinedParameter.interval), not by an esd. Where the "
-                    "interval includes the symmetry direction, the data cannot "
+                    "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
