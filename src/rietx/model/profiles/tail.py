@@ -417,7 +417,7 @@ def tailed_fwhm(gamma, eta, m):
     Γ/4000, its maximum and crossings then refined by scipy) it agrees to
     1e-9 relative over η ∈ {0, ½, 1} and |m|/Γ up to 10, across the
     small-extent switch and both signs (``tests/test_exponential_tail.py``;
-    measured 1e-12).
+    measured 1.6e-13).
 
     Compile-time and numpy only: it runs once a stage over the reflection
     list (about thirty evaluations of the kernel, most on a shrinking subset
