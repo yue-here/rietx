@@ -1311,6 +1311,38 @@ def test_a_held_strains_suggestion_names_the_hold_that_kept_it(hold, free_strain
     assert "phases.0.lor_strain" not in result.stages[-1].held
 
 
+@pytest.mark.parametrize("hold,free_strain,opening", [
+    (True, True, "Your hold kept the path"),
+    (False, False, "No stage of the plan left the path free"),
+], ids=["caller", "plan"])
+def test_a_joint_fits_held_strain_names_the_hold_per_pattern(hold, free_strain,
+                                                             opening):
+    """The joint fit reads each pattern's table for the caller's hold and the
+    answer stage's record, cut to that pattern's names, for the rest: every
+    pattern's flag on the shared strain names the same case."""
+    from rietx import JointRefinement, RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 3.0
+    ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+    if hold:
+        ref.hold("phases.0.lor_strain")
+    plan = _i1213_plan()
+    if not free_strain:
+        plan = RefinementPlan(stages=[
+            Stage(st.name, [g for g in st.turn_on if g != "phases.*.lor_strain"]
+                  + (["phases.1.lor_strain"] if "phases.*.lor_strain" in st.turn_on
+                     else []))
+            for st in plan.stages])
+    result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
+    for h in range(2):
+        (flag,) = [d for d in result.for_pattern(h).diagnostics
+                   if d.code == "STRAIN_UNUSUALLY_LARGE"
+                   and d.where == ["phases.0.lor_strain"]]
+        assert "held lor_strain at" in flag.message
+        assert flag.suggestion.startswith(opening)
+
+
 @pytest.mark.xdist_group("qpa-issue-1213")
 def test_the_absorbed_case_is_seen_and_its_widths_refined_to_a_bound():
     """The case the single fit has no rule for (WP-2073 § Context): the absent
