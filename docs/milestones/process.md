@@ -2106,6 +2106,7 @@ lanes, the ten trial sessions first:
 | 2026-11-13 | 3f3ab8ac | 1 | 4 | 0K | 5 | 6K | 1.00 | 1 / 0 | +0.28 | +5% |
 | 2026-11-21 | 58fcb0cd | 4 | 0 | 0K | 4 | 7K | 0.75 | 0 / 0 | +2.33 | +14% |
 | 2026-12-15 | e62fee0f | 1 | 0 | 0K | 6 | 19K | 2.31 | 0 / 0 | +3.41 | +19% |
+| 2026-12-15 | ec4c08dc | 2 | 2 | 0K | 9 | 15K | 2.34 | 1 / 0 | +3.80 | +13% |
 
 Session 38257a74 (WP-1523) resumed its one lane by `SendMessage` with a
 revised design after the first report. The tool counts that as no redo, and the

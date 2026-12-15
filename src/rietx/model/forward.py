@@ -191,7 +191,7 @@ from .profiles.pseudovoigt import (
     tch_gamma_eta,
     tch_gamma_eta_partials,
 )
-from .profiles.tail import pv_tail, pv_tail_basis, pv_tail_derivs
+from .profiles.tail import pv_tail, pv_tail_basis, pv_tail_derivs, tailed_fwhm
 from .profiles.voigt import (
     GAUSS_FWHM_TO_SIGMA,
     fwhm_to_voigt_params,
@@ -2825,7 +2825,7 @@ class CompiledModel:
             return fwhm_to_voigt_params(gam_g, gam_l)
         return tch_gamma_eta(gam_g, gam_l)
 
-    def peak_fwhm(self, w1: np.ndarray, w2: np.ndarray) -> np.ndarray:
+    def peak_fwhm(self, w1: np.ndarray, w2: np.ndarray, tail=None) -> np.ndarray:
         """Combined FWHM (° 2θ) from a :meth:`phase_peaks` width pair.
 
         The shape-agnostic reader of the shape-specific pair — a consumer that
@@ -2840,9 +2840,17 @@ class CompiledModel:
         :meth:`peak_gamma_eta` returns, because window sizing and FCJ node
         counts read it under either shape and are frozen per stage.
 
+        ``tail``, the line's signed extents from :meth:`tail_extents`, asks
+        for the tailed line's own FWHM instead
+        (:func:`~rietx.model.profiles.tail.tailed_fwhm`; WP-2351): the tail is
+        refused beside the exact Voigt, so the pair is then (Γ, η).
+
         Evaluate-only, and never in the hot loop — nothing in the residual
         needs a combined width.
         """
+        if tail is not None:
+            gamma, eta = self.peak_gamma_eta(w1, w2)
+            return tailed_fwhm(gamma, eta, np.asarray(tail, dtype=np.float64))
         if self.shape == "voigt":
             return voigt_fwhm(np.asarray(w1, dtype=np.float64) * GAUSS_FWHM_TO_SIGMA,
                               2.0 * np.asarray(w2, dtype=np.float64))
@@ -6626,11 +6634,16 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                             fwhm_primary = fwhm_primary + _box_width_np(
                                 pos, box_a0, box_b0)
                         if inst_tail is not None:
-                            # a tailed line spreads |m| to one side, and two
-                            # whose tails reach each other compete for one
-                            # intensity; Γ + |m| as the box takes Γ + b
-                            # (WP-2351)
-                            fwhm_primary = fwhm_primary + _tail_abs_est(pos)
+                            # a tailed line reads its own FWHM, the
+                            # convolution's: the rule's criterion (two
+                            # columns' overlap at half a mean FWHM) carried
+                            # to a tailed pair lands within 5 % of it (11 % at
+                            # η = 1, |m| = 10Γ), where
+                            # Γ + |m| overstates it 1.5-5 times and groups
+                            # resolved pairs (WP-2351,
+                            # docs/wp/2351-measure/grouping_width.py)
+                            fwhm_primary = tailed_fwhm(gamma_est, eta_est,
+                                                       _tail_est(pos))
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
@@ -7249,14 +7262,13 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
             continue
         peaks = model.phase_peaks(ip, values)
         pos0, w1, w2, _ = peaks[0]
-        gamma, _ = model.peak_gamma_eta(w1, w2)
+        gamma, eta = model.peak_gamma_eta(w1, w2)
         boxes = model.box_widths(values, peaks)
         if boxes is not None:  # the compile's Γ + b (WP-2324)
             gamma = np.asarray(gamma, dtype=np.float64) + np.asarray(boxes[0], dtype=np.float64)
         tails = model.tail_extents(values, peaks)
-        if tails is not None:  # the compile's Γ + |m| (WP-2351)
-            gamma = (np.asarray(gamma, dtype=np.float64)
-                     + np.abs(np.asarray(tails[0], dtype=np.float64)))
+        if tails is not None:  # the compile's tailed FWHM (WP-2351)
+            gamma = tailed_fwhm(gamma, eta, np.asarray(tails[0], dtype=np.float64))
         on = np.zeros(r1 - r0, dtype=bool)
         for pos, *_ in peaks:
             pos = np.asarray(pos, dtype=np.float64)

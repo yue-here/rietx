@@ -2342,7 +2342,13 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
     carries it onto the pattern, as :func:`_peak_equation_column` carries
     a phase's own shift.  ``None`` where the partials decline, and the
     caller then takes the scalar chain.
+
+    A coefficient of the instrument's ``tail_extent`` equation takes
+    :func:`_tail_equation_column` instead (WP-2351).
     """
+    if model.inst_tail is not None and any(
+            p == path for _n, p in model.inst_tail.paths):
+        return _tail_equation_column(model, bases, values, path)
     partials = model.instrument_equation_partials(values, path)
     if partials is None:
         return None
@@ -2359,6 +2365,54 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
         if np.any(coef != 0.0):
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
+        parts.append((lay, terms))
+    return _accumulate(len(model.tt), parts)
+
+
+def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
+                          values: dict[str, float],
+                          path: str) -> np.ndarray | None:
+    """∂y/∂c for one coefficient c of the instrument's ``tail_extent``
+    equation, exact (WP-2351).
+
+    The extent m is the equation read at each line's drawn 2θ
+    (:meth:`~rietx.model.forward.CompiledModel.tail_extents`), and nothing
+    else reads a tail coefficient: the drawn position, the widths and the
+    intensity do not move with it.  So ∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m, with
+    ∂m/∂c the expression's exact gradient
+    (:meth:`~rietx.params.expression.Expression.gradient`, a table's segment
+    slope included) at the rows' positions, and ∂Ω/∂m the ``d_tail`` plane.
+    A row whose position or extent is not finite draws extent 0 and gets a
+    zero coefficient, as
+    :meth:`~rietx.model.forward.CompiledModel.tail_extents` gives it.  ``None`` where a
+    phase draws its magnetic component on its own family (a second set of
+    positions), and the caller then takes the scalar chain.
+    """
+    eq = model.inst_tail
+    names = [name for name, _ in eq.paths]
+    k = next(i for i, (_, p) in enumerate(eq.paths) if p == path)
+    if any(model.mag_split(ip) for ip in range(len(model.phases))):
+        return None
+    coefficients = eq.coefficient_values(values)
+    parts = []
+    for pp in bases.planes:
+        lay = pp.layout
+        if not len(lay.i0):
+            continue
+        finite = pp.finite & np.isfinite(pp.pos)
+        safe = np.where(finite, pp.pos, 0.0)
+        m, grads = eq.expression.gradient(
+            {"theta": np.radians(0.5 * safe), "two_theta": safe, **coefficients},
+            names)
+        m = np.broadcast_to(m, safe.shape)
+        g = np.broadcast_to(grads[k], safe.shape)
+        with np.errstate(invalid="ignore"):
+            coef = np.where(finite & np.isfinite(m) & np.isfinite(g),
+                            pp.inten * g, 0.0)
+        terms = []
+        if np.any(coef != 0.0):
+            _require_basis(pp.d_tail, path, "tail extent")
+            terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
     return _accumulate(len(model.tt), parts)
 

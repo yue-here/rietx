@@ -1610,8 +1610,13 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
 
     The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
     half a monochromator box's width each way where one is live (the paper's
-    FWHM is the line's, and a box flattens the line that wide; WP-2324), and
-    a tail's |m| on its own side where the instrument's tail is live (WP-2351),
+    FWHM is the line's, and a box flattens the line that wide; WP-2324).
+    Where the instrument's tail is live the FWHM is the tailed line's own
+    (``CompiledModel.peak_fwhm(..., tail=)``, WP-2351): ±α of it holds about
+    the share of a tailed line's area that the paper's interval holds of an
+    untailed one, where widening by the whole |m| on the tail's side held
+    more (0.96 against 0.84 at η = 1,
+    ``docs/wp/2351-measure/grouping_width.py``).  The interval is
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1660,8 +1665,12 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
+            # the interval reads a tailed line's own FWHM (WP-2351); the
+            # measured mask keeps count_unique_reflections' width
+            span = (fwhm if tail is None
+                    else model.peak_fwhm(*widths, tail=np.asarray(tail, dtype=np.float64)))
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm,
+                           np.asarray(line[-1], dtype=np.float64), span,
                            None if box is None else np.asarray(box, dtype=np.float64),
                            None if tail is None else np.asarray(tail, dtype=np.float64)))
         if seen is None:
@@ -1678,12 +1687,9 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
                               float(i[k]), kernel))
                 # a box widens the line's flanks by half its width each way,
                 # so the interval does too (WP-2324); 0 while the box is off.
-                # A tail of extent m widens it by |m| on its own side, below
-                # the line for m < 0 (WP-2351)
+                # A tail is already in ``f``, the tailed line's FWHM (WP-2351)
                 half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
-                m = 0.0 if tl is None else float(tl[k])
-                edges.append((float(p[k]) - half + min(m, 0.0),
-                              float(p[k]) + half + max(m, 0.0)))
+                edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),

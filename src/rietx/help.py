@@ -4696,7 +4696,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can be told apart. On a refinement the census is compared with the fitted "
             "widths, size and strain included, so it fires only when no phase's widths "
             "came within the factor. A phase the data cannot see is left out of that "
-            "comparison."
+            "comparison. On a refinement the check does not run, and its absence says "
+            "nothing about the widths, where a phase's width is set per reflection (a "
+            "Stephens microstrain block or a width peak equation), where a "
+            "monochromator box or an instrument tail is convolved with each line, on a "
+            "time-of-flight pattern, where the instrument's width law is not finite and "
+            "positive, or where the pattern has no line to measure."
         ),
         anchor="theory/profiles.html#the-instrument-sample-width-split",
     ),

@@ -327,7 +327,8 @@ AXIAL = ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl")
 def test_no_tail_equation_runs_no_tail_code(tier, monkeypatch):
     """The off state is the earlier arithmetic: with no ``tail_extent``
     declared, no profile site reaches ``profiles.tail`` (each entry point is
-    poisoned), ``tail_extents`` answers ``None``, and the residual and the
+    poisoned, the compile's and the census's ``tailed_fwhm`` among them),
+    ``tail_extents`` answers ``None``, and the residual and the
     analytic Jacobian are array_equal to the same state compiled with the
     poison lifted, on either tier.  An instrument ``shift`` equation alone
     compiles no tail either."""
@@ -342,13 +343,15 @@ def test_no_tail_equation_runs_no_tail_code(tier, monkeypatch):
         def poison(*_a, **_k):
             raise AssertionError("profiles.tail reached with no tail declared")
 
-        for name in ("pv_tail", "pv_tail_basis", "pv_tail_derivs"):
+        for name in ("pv_tail", "pv_tail_basis", "pv_tail_derivs", "tailed_fwhm"):
             monkeypatch.setattr(forward_module, name, poison)
         structure2, ins2, pattern2 = _lab_state()
         model, table = _model(ins2, structure2, pattern2, ANALYTIC_FAMILIES)
         assert model.inst_tail is None
         v = table.decode(theta)
         assert model.tail_extents(v, model.phase_peaks(0, v)) is None
+        # the census's interval reads no tailed width either (WP-2351)
+        assert effective_observations(model, v) is not None
         assert np.array_equal(_make_residual(model, table)(theta), r_ref)
         assert np.array_equal(_make_jacobian(model, table)(theta), j_ref)
         ins2.peak_equations = [_equation("shift", "z0", z0=0.01)]
@@ -679,3 +682,331 @@ def test_the_magnetic_line_report_draws_with_a_tail_live():
     r = np.asarray(model.y_obs) - np.asarray(model.evaluate(values))
     lines = _line_shifts(model, values, r, np.asarray(model.sigma))
     assert lines and all(np.isfinite(row[1]) for row in lines)
+
+
+def _tail_columns(model, table):
+    """Each tail coefficient's exact column and the chain's, unweighted."""
+    from rietx.optimize.least_squares import (
+        _instrument_equation_column,
+        _peak_chain_column,
+    )
+    theta = table.x0()
+    values = table.decode(theta)
+    bases = model.derivative_bases(values)
+    out = {}
+    for c, path in enumerate(table.free_paths):
+        if not path.startswith("instrument.peak_equations."):
+            continue
+        exact = _instrument_equation_column(model, bases, values, path)
+        chain = _peak_chain_column(model, table, bases, theta, values, c, path)
+        out[path] = (exact, chain)
+    return out
+
+
+@pytest.mark.parametrize("expression", ["m0 + m1*cos(theta)",
+                                        "m0*F(two_theta) + m1*tan(theta)"])
+def test_a_tail_coefficient_takes_the_exact_column(expression, monkeypatch):
+    """∂y/∂c = Σ I·(∂m/∂c)·∂Ω/∂m: the exact branch answers for each tail
+    coefficient, agrees with the chain's difference of the extent to the
+    chain's own step error, and is what the Jacobian uses — with the chain
+    poisoned for those paths, every column still matches FD.  The second
+    expression reads a table, whose segment slope the gradient carries;
+    the first puts m's sign change inside the pattern."""
+    from rietx.optimize import least_squares as ls
+    nodes = np.arange(10.0, 60.0, 2.5)
+    structure, ins, pattern = _tailed(hi=FD_HI)
+    # the tables first: an equation naming a table the instrument lacks is
+    # refused on assignment
+    ins.tables = {"F": rx.Table1D(
+        nodes=nodes.tolist(),
+        values=(1.0 + 0.4 * np.sin(np.radians(nodes))).tolist())}
+    ins.peak_equations = [_equation("tail_extent", expression, m0=-0.3, m1=0.32)]
+    model, table = _model(ins, structure, pattern, [*TAIL_PATHS, "phases.0.cell.a"])
+    cols = _tail_columns(model, table)
+    assert set(cols) == set(TAIL_PATHS)
+    for path, (exact, chain) in cols.items():
+        assert exact is not None, path
+        scale = np.linalg.norm(exact)
+        assert scale > 0, f"{path}: the exact column is zero"
+        assert np.linalg.norm(exact - chain) / scale < 1e-6, path
+
+    real = ls._peak_chain_column
+
+    def poisoned(model, table, bases, theta, values, c, path, *a, **k):
+        assert path not in TAIL_PATHS, f"{path} took the chain"
+        return real(model, table, bases, theta, values, c, path, *a, **k)
+
+    monkeypatch.setattr(ls, "_peak_chain_column", poisoned)
+    _assert_columns_match_fd(model, table)
+
+
+def test_the_exact_tail_column_declines_beside_a_magnetic_family():
+    """A phase drawing its magnetic component on its own family has a second
+    set of positions the nuclear planes do not hold, so the exact column
+    declines (``None``) and the chain takes it."""
+    from rietx.optimize.least_squares import _instrument_equation_column
+    from tests.test_magnetic_width import _mnf2
+
+    structure = rx.Structure(phases=[_mnf2(size=0.20, strain=0.08)])
+    ins = rx.Instrument.constant_wavelength_neutron(2.4)
+    ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.05)]
+    grid = np.arange(8.0, 60.0, 0.05)
+    pattern = rx.PatternData(two_theta=grid.tolist(),
+                             intensity=np.ones_like(grid).tolist())
+    model, table = _model(ins, structure, pattern,
+                          ["instrument.peak_equations.0.m0",
+                           "phases.0.magnetic_lor_size"])
+    assert model.mag_split(0)
+    values = table.decode(table.x0())
+    assert _instrument_equation_column(
+        model, model.derivative_bases(values), values,
+        "instrument.peak_equations.0.m0") is None
+
+
+def _neutron_tailed(tail: bool):
+    structure = make_lab6()
+    ins = rx.Instrument.constant_wavelength_neutron(1.5)
+    if tail:
+        ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.2)]
+    return structure, ins
+
+
+def test_foreign_profile_writers_refuse_a_tail(tmp_path):
+    """TOPAS and FullProf would state symmetric lines where rietx draws
+    tailed ones, so both refuse, as they refuse the box; without the
+    equation both write as before."""
+    from rietx.io.projects.fullprof import write_fullprof_pcr
+    from rietx.io.projects.topas_input import from_structure_refined
+    structure, ins = _neutron_tailed(True)
+    with pytest.raises(ValueError, match="tail_extent"):
+        write_fullprof_pcr(structure, tmp_path / "x.pcr", instrument=ins)
+    with pytest.raises(ValueError, match="tail_extent"):
+        from_structure_refined(structure, instrument=ins)
+    structure, ins = _neutron_tailed(False)
+    write_fullprof_pcr(structure, tmp_path / "y.pcr", instrument=ins)
+    from_structure_refined(structure, instrument=ins)
+
+
+@pytest.mark.parametrize("which", ["prm", "instprm"])
+def test_gsas_instrument_writers_say_the_tail_was_not_written(which):
+    """The GSAS writers keep the widths and say what they left out; the tail
+    is named there, and only when one is declared."""
+    from rietx.io.instrument_profile import from_instrument, from_instrument_gsas2
+    write, code = ((from_instrument, "GSAS_PRM_FIELD_NOT_WRITTEN") if which == "prm"
+                   else (from_instrument_gsas2, "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"))
+    for tail in (True, False):
+        ins = rx.Instrument.bragg_brentano()
+        if tail:
+            ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.2)]
+        diagnostics = []
+        write(ins, diagnostics=diagnostics)
+        (row,) = [d for d in diagnostics if d.code == code]
+        assert ("tail_extent" in row.message) is tail
+
+
+def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
+    """The tail is the goniometer's, so ``save_instrument_profile`` keeps the
+    equation, and the loaded profile holds its coefficients (``vary=False``)
+    at their saved values, as every calibrated term comes back."""
+    from rietx.io.instrument_profile import load_instrument_profile, save_instrument_profile
+    _, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
+    for c in ins.peak_equations[0].coefficients.values():
+        c.vary = True
+    save_instrument_profile(ins, tmp_path / "p.json")
+    back = load_instrument_profile(tmp_path / "p.json")
+    (eq,) = back.peak_equations
+    assert eq.target == "tail_extent" and eq.expression == "m0 + m1*tan(theta)"
+    assert {k: (c.value, c.vary) for k, c in eq.coefficients.items()} == {
+        "m0": (-0.05, False), "m1": (-0.2, False)}
+
+
+def test_a_hold_keeps_the_tail_coefficients_fixed():
+    """``Refinement.hold`` reaches a tail coefficient by its dot-path, and a
+    later glob that would free it is refused by the hold, as for any entry."""
+    structure, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
+    ref = rx.Refinement(structure, ins, history=False)
+    assert ref.hold("instrument.peak_equations.0.*") == list(TAIL_PATHS)
+    ref.set_vary(["instrument.peak_equations.*"], True)
+    rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
+    assert set(rows) == set(TAIL_PATHS)
+    assert all(not r.vary and r.held_because for r in rows.values())
+
+
+#: the planted tail: m = m0 + m1·tanθ, low-angle, about 0.11° at 20° and
+#: 0.24° at 55° (a transparency-like growth with angle)
+PLANTED = {"m0": -0.05, "m1": -0.4}
+
+
+def _planted_tail_pattern(seed):
+    """The lab state cut at 60°, drawn with :data:`PLANTED`, peaks near
+    2·10⁴ counts over a flat 200, Poisson noise."""
+    structure, ins, pattern = _tailed("m0 + m1*tan(theta)", hi=60.0, **PLANTED)
+    model, table = _model(ins, structure, pattern)
+    y = np.asarray(model.evaluate(table.decode(table.x0())))
+    y = y / np.max(y) * 2.0e4 + 200.0
+    obs = np.random.default_rng(seed).poisson(y).astype(float)
+    return rx.PatternData(two_theta=model.tt.tolist(), intensity=obs.tolist(),
+                          sigma=np.sqrt(np.maximum(obs, 1.0)).tolist())
+
+
+def test_a_planted_tail_is_recovered():
+    """From a tail a quarter of the planted one, a two-stage fit (scale and
+    background, then the tail with the zero and scale) recovers both
+    coefficients within 3 esd; obs/calc/diff to ``tests/output/``.  The
+    zero is free beside the tail because a tail moves the centroid
+    (0.14·m), so the two share a direction; the shape separates them."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+    pattern = _planted_tail_pattern(seed=7)
+    structure, ins, _ = _tailed("m0 + m1*tan(theta)", hi=60.0,
+                                m0=PLANTED["m0"] / 4, m1=PLANTED["m1"] / 4)
+    tail = ["instrument.peak_equations.0.*"]
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("tail", ["phases.*.scale", "instrument.background.*",
+                          "instrument.zero_shift", *tail])])
+    result = rx.Refinement(structure, ins, history=False).fit(
+        pattern, plan=plan, telemetry=False)
+    assert result.status == "converged"
+    for name, truth in PLANTED.items():
+        row = result.parameter(f"instrument.peak_equations.0.{name}")
+        assert abs(row.value - truth) < 3 * row.stderr, (name, row.value, row.stderr)
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(result, path=str(out / "exponential_tail_planted.png"))
+    plot_result(result, path=str(out / "exponential_tail_planted_zoom.png"),
+                two_theta_limits=(28.0, 32.0))
+
+
+# ----------------------------------------------------------------------
+# the tailed line's FWHM, and the two readers that take it (WP-2351)
+# ----------------------------------------------------------------------
+def _fwhm_by_grid(gamma: float, eta: float, m: float) -> float:
+    """The FWHM of ``pv_tail`` the brute way: a grid of Γ/4000 locates the
+    maximum and both crossings, then scipy refines each to the last bit."""
+    from scipy.optimize import brentq, minimize_scalar
+
+    def line(t):
+        return float(pv_tail(np.array([t]), gamma, eta, m)[0])
+
+    reach = 40.0 * gamma + 1.2 * abs(m)
+    x = np.arange(-reach, reach, gamma / 4000.0)
+    y = pv_tail(x, gamma, eta, m)
+    i = int(np.argmax(y))
+    top = -minimize_scalar(lambda t: -line(t), bracket=(x[i - 1], x[i], x[i + 1]),
+                           tol=1e-12).fun
+    above = np.flatnonzero(y >= 0.5 * top)
+    lo = brentq(lambda t: line(t) - 0.5 * top, x[above[0] - 1], x[above[0]],
+                xtol=1e-15, rtol=1e-15)
+    hi = brentq(lambda t: line(t) - 0.5 * top, x[above[-1]], x[above[-1] + 1],
+                xtol=1e-15, rtol=1e-15)
+    return hi - lo
+
+
+@pytest.mark.parametrize("eta", ETAS)
+@pytest.mark.parametrize("ratio", [-100.0, -10.0, -2.0, -0.1, 0.1, 2.0, 10.0, 100.0])
+def test_tailed_fwhm_is_the_lines_half_width(eta, ratio):
+    """``tailed_fwhm`` against a brute-force FWHM of the drawn line, to the
+    1e-9 relative its docstring states; and far under Γ + |m|."""
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    m = ratio * GAMMA
+    got = float(tailed_fwhm(GAMMA, eta, m))
+    assert abs(got / _fwhm_by_grid(GAMMA, eta, m) - 1.0) < 1e-9
+    assert GAMMA < got < GAMMA + abs(m)
+
+
+def test_tailed_fwhm_never_meets_its_step_cap(monkeypatch):
+    """``_FWHM_MAX_STEPS`` is a runaway guard with a margin of five: cut to a
+    fifth, every root find and doubling over η ∈ {0, ½, 1} and |m|/Γ from
+    1e-3 to 100, both signs, still stops on its bracket, so the widths come
+    back bit for bit (the generality review's invariance test, WP-2351)."""
+    from rietx.model.profiles import tail
+
+    etas = np.array(ETAS)[:, None]
+    ms = np.concatenate([-np.logspace(-3, 2, 41), np.logspace(-3, 2, 41)])[None, :] * GAMMA
+    full = tail.tailed_fwhm(GAMMA, etas, ms)
+    monkeypatch.setattr(tail, "_FWHM_MAX_STEPS", tail._FWHM_MAX_STEPS // 5)
+    assert np.array_equal(tail.tailed_fwhm(GAMMA, etas, ms), full)
+
+
+def test_tailed_fwhm_is_gamma_at_zero_and_continuous_through_the_switch():
+    """m = 0 gives Γ to the bit (the pseudo-Voigt's two components share Γ);
+    the width is one function across the small-extent switch, through zero
+    and under the mirror; vectorised calls agree with scalar ones, and a
+    non-finite input returns Γ as given."""
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    etas = np.array(ETAS)
+    assert np.array_equal(tailed_fwhm(GAMMA, etas, 0.0), np.full(3, GAMMA))
+    edge = TAIL_SERIES_RATIO * GAMMA
+    for eta in ETAS:
+        below = float(tailed_fwhm(GAMMA, eta, edge * (1 - 1e-9)))
+        above = float(tailed_fwhm(GAMMA, eta, edge * (1 + 1e-9)))
+        assert abs(above / below - 1.0) < 1e-9
+        assert float(tailed_fwhm(GAMMA, eta, -edge)) == pytest.approx(
+            float(tailed_fwhm(GAMMA, eta, edge)), rel=1e-11)
+        tiny = float(tailed_fwhm(GAMMA, eta, 1e-7 * GAMMA))
+        assert abs(tiny / GAMMA - 1.0) < 1e-9
+    ms = np.array([-3.0, -0.05, 0.0, 0.2, 5.0]) * GAMMA
+    grid = tailed_fwhm(GAMMA, etas[:, None], ms[None, :])
+    each = [[float(tailed_fwhm(GAMMA, e, m)) for m in ms] for e in etas]
+    assert np.allclose(grid, each, rtol=1e-11, atol=0.0)
+    out = tailed_fwhm(np.array([np.nan, GAMMA]), 0.5, np.array([0.5, np.inf]))
+    assert np.isnan(out[0]) and out[1] == GAMMA
+
+
+def test_pawley_overlap_groups_read_the_tailed_fwhm():
+    """A tail 9° long on LaB₆ lines 4° apart: Γ + |m| would group the pairs,
+    and the tailed line's own FWHM, about a degree, leaves them resolved.
+    The width the compile freezes is ``tailed_fwhm`` of its (Γ, η, m), and
+    ``pawley_layout_at`` reads the same width at the answer."""
+    from rietx.model.forward import _overlap_groups, pawley_layout_at
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    structure, ins, pattern = _tailed(hi=80.0, m0=-9.0)
+    model, table = _model(ins, structure, pattern, mode="pawley")
+    v = table.decode(table.x0())
+    cp = model.phases[0]
+    pos0, w1, w2, _ = model.phase_peaks(0, v)[0]
+    m = np.asarray(model.tail_extents(v, model.phase_peaks(0, v))[0])
+    gamma, eta = model.peak_gamma_eta(w1, w2)
+    fwhm = np.asarray(cp.fwhm_primary)
+    finite = np.isfinite(fwhm)
+    assert finite.sum() >= 10
+    assert np.allclose(fwhm[finite], tailed_fwhm(gamma, eta, m)[finite], rtol=1e-6)
+    tt = np.asarray(cp.tt_primary)
+    old = [g for g in _overlap_groups(tt, gamma + np.abs(m))
+           if len({round(float(tt[k]), 6) for k in g}) > 1]
+    assert old, "the pair this test is about is not grouped by Γ + |m|"
+    assert model.pawley.groups == []
+    groups, _off = pawley_layout_at(model, v)
+    assert groups == []
+
+
+def test_the_observation_interval_is_two_tailed_fwhm():
+    """Altomare's interval around a tailed reflection is ±α times the tailed
+    line's FWHM about each line's position, the doublet's lines spanned, and
+    no longer widened by |m| on the tail's side."""
+    from rietx.model.profiles.tail import tailed_fwhm
+    from rietx.optimize.statistics import EFFECTIVE_OBS_ALPHA, _reflection_peaks
+
+    structure, ins, pattern = _tailed(hi=FD_HI, m0=-0.6)
+    model, table = _model(ins, structure, pattern)
+    v = table.decode(table.x0())
+    lines = model.phase_peaks(0, v)
+    tails = model.tail_extents(v, lines)
+    entries = _reflection_peaks(model, v)
+    assert len(entries) >= 4
+    pos0 = np.asarray(lines[0][0])
+    for lo, hi, peaks in entries:
+        k = int(np.argmin(np.abs(pos0 - peaks[0][0])))
+        edges = []
+        for (pos, w1, w2, _i), m in zip(lines, tails, strict=True):
+            f = float(tailed_fwhm(w1[k], w2[k], m[k]))
+            assert f < float(w1[k]) + abs(float(m[k]))
+            edges.append((pos[k] - EFFECTIVE_OBS_ALPHA * f,
+                          pos[k] + EFFECTIVE_OBS_ALPHA * f))
+        assert lo == pytest.approx(min(e[0] for e in edges), abs=1e-12)
+        assert hi == pytest.approx(max(e[1] for e in edges), abs=1e-12)

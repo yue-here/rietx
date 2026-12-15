@@ -59,6 +59,7 @@ from ..schemas.instrument import (
     ProfileTCHZ,
     Source,
     box_in_use,
+    tail_in_use,
 )
 
 # The GSAS record grammar, not the .EXP reader's: an instrument-parameter file
@@ -1263,6 +1264,10 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The monochromator box (instrument.profile.box_a, box_b) has "
                 "no PRCF type 3 term, so it was not written.")
+        if tail_in_use(instrument):
+            clauses.append(
+                "The tail (an instrument tail_extent peak equation) has no "
+                "PRCF type 3 term, so it was not written.")
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
@@ -1895,6 +1900,10 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if box_in_use(profile):
         clauses.append(
             "The monochromator box (instrument.profile.box_a, box_b) has no "
+            ".instprm item, so it was not written.")
+    if tail_in_use(instrument):
+        clauses.append(
+            "The tail (an instrument tail_extent peak equation) has no "
             ".instprm item, so it was not written.")
     if instrument.extra_components:
         clauses.append(
