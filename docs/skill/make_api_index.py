@@ -172,14 +172,11 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "Series, history, projects",
         "`refine_sequential` chains N patterns by warm start (§9b); "
-        "`refine_joint` stacks them into one joint residual, and `fit_trajectory` "
-        "fits an equation to a trajectory. The history verbs "
+        "`refine_joint` stacks them into one joint residual. The history verbs "
         "work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
         "cooperatively, between residual evaluations.",
         ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
-         "rx.fit_trajectory", "rx.TrajectoryFit", "rx.TrajectoryVariable",
-         "rx.TrajectorySkip",
          "rx.JointRefinement", "rx.JointRefinement.report",
          "rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
@@ -232,6 +229,23 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "batch shares (`references/batch.md`, 9c.18).",
                 ("rx.diagnostics_summary", "rx.DiagnosticsSummary",
                  "rietx.report.batch.CodeTally", "rietx.report.batch.ParetoRow"),
+            ),
+        ),
+    ),
+    "series": (
+        "The series index",
+        "Load it when a series is fitted and you want an equation fitted to "
+        "one parameter's trajectory across it (`references/series.md`).",
+        (
+            (
+                "An equation fitted to a trajectory",
+                "`rx.fit_trajectory(series, path, expression, variables)` fits "
+                "`expression` to the values of `path` along a `SeriesResult`, "
+                "weighted by their esds. The answer is a `TrajectoryFit`: each "
+                "variable with its esd, and the points it left out, with the "
+                "reason, in `skipped`.",
+                ("rx.fit_trajectory", "rx.TrajectoryFit",
+                 "rx.TrajectoryVariable", "rx.TrajectorySkip"),
             ),
         ),
     ),
