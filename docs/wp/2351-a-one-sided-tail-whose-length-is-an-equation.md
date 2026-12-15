@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the fence lifted for the exponential tail (2026-12-11 entry); PR #2025 merged 2026-12-13, so the build waits only on the spelling question
+Milestone: unscheduled · Status: 🔄 2026-12-15 — the kernel and the forward model are built (branch `claude/vigilant-rubin-djxgua`, no PR yet); the exact Jacobian column, save/hold, the Theory tab and the harness remain
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -167,12 +167,15 @@ the displacement or the transparency shift). The third has none short of the tai
 - [x] Survey practice for one-sided kernels in GSAS-II, FullProf and the others in
       `docs/practice.md`; save it there. (2026-12-09: TOPAS and GSAS-II; FullProf's
       manual not read, left as "not checked" in the table.)
-- [ ] Decide the spelling with the maintainer: an instrument peak-equation target for the
+- [x] Decide the spelling with the maintainer: an instrument peak-equation target for the
       extent (`INSTRUMENT_TARGETS` takes `shift` only today), or a field beside the box's
       `box_a`/`box_b`. Record it.
-- [ ] The exponential kernel after PR #2025 merges: value and partials, unit area, the
+      *Decided 2026-12-15 (maintainer): the equation form, "Go with the equation form" —
+      the extent is an instrument peak-equation target, not a field beside `box_a`/`box_b`.*
+- [x] The exponential kernel after PR #2025 merges: value and partials, unit area, the
       cumulants against `m`'s analytic ones, continuity through 0, window growth, every
-      emission line, and combined with FCJ.
+      emission line, and combined with FCJ. *(2026-12-15: `model/profiles/tail.py`; the
+      instrument target `tail_extent` through the forward model.)*
 - [ ] Forward model and Jacobian: an analytic column for each coefficient in the extent, a
       `tests/test_cross_backend.py` config, and the refusals the box carries (Voigt shape,
       TOF bank, writers).
@@ -187,6 +190,14 @@ the displacement or the transparency shift). The third has none short of the tai
 - [ ] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
       Jacobian against finite differences; obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: a reference row for the term, or "none" and why.
+- [ ] Generality review 2026-12-15, three choices with no evidence yet (judge's verdicts in
+      the 2026-12-15 entry): (i) Pawley overlap grouping takes Γ + |m| as the box takes
+      Γ + b, but a tailed line's FWHM grows by about 0.1·|m|, so at m = −0.6° pairs 0.35°
+      apart are grouped — measure against the convolved line's FWHM and pick the width the
+      grouping should read; (ii) the observation census widens Altomare's interval by the
+      full |m| (rietx's own extension, tier 3 by provenance, not tier 1) — the same
+      measurement decides it; (iii) the width census declines silently under a tail —
+      record that it declined (a field or a note).
 
 ## Acceptance
 
@@ -208,6 +219,88 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+- **2026-12-15** — The tail is now drawn. An instrument can declare a `tail_extent` peak
+  equation, and every line is convolved with a one-sided exponential truncated at 0.001,
+  whose signed length is that equation read at the line's own angle. That is the spelling
+  the maintainer ruled on 2026-12-15 ("Go with the equation form"). The kernel agrees with a
+  40-digit numerical convolution to 1e-14 in value and 4e-11 in its extent derivative, and
+  it passes through zero continuously. At zero its column is a shift's (−0.144 × the
+  position column), so a tail first moves a line and only then changes its shape. The cost
+  is speed: a residual with a tail is 0.6-0.9 s on the lab test pattern against 3 ms
+  without, because its Lorentzian half needs a complex exponential integral at every point.
+  A fit with a tail is workable but slow until a compiled kernel exists. Nothing is measured
+  against data yet: no fit with the term has been run, and the reporter's harness was not run.
+
+  *Done.* The spelling task (ruled) and the kernel task, ticked.
+  (1) `model/profiles/tail.py`: closed form from the one-sided halves of `profiles/tof.py`'s
+  back-to-back pair (erfcx, scaled E₁, on the backend op set, so every backend draws it); a
+  six-point Gauss rule of the kernel's own weight below 0.15 FWHM, exact at m = 0, signed,
+  needing no mirror; one spelling for forward and basis. (2) A lane put the target through
+  the forward model: schema (`INSTRUMENT_TARGETS`, `INSTRUMENT_ONLY_TARGETS`), the compile's
+  dispatch on each instrument equation's target (it kept only the last one before),
+  `tail_extents` per emission line at the drawn 2θ, FCJ ∘ tail as FCJ ∘ box, windows +|m|,
+  Pawley grouping Γ + |m|, the censuses, Le Bail, the peak chain's fifth slot (scalar and
+  batched), and refusals (box beside a tail, Voigt shape, a phase-level tail, a flight-time
+  bank). (3) `scaled_exp1` on numpy now takes each element's branch only and leaves the
+  continued fraction at its own convergence step, `array_equal` to the mask form, so the
+  TOF profile is unchanged and the tail is 3-5× cheaper. (4) Review fixes: the magnetic
+  report's line profile now passes `box=`/`tail=` (both crashed it), and `generation_window`
+  widens by the extent, so a line beyond the range whose tail reaches in is generated.
+  (5) `instrument_equation_partials` now declines its exact (∂pos-only) column under a live
+  box as well as a tail: with `box_b ≠ 0` the box width moves with the drawn angle, so that
+  column was short with no error raised (a WP-2324 gap, noted in its `### Inherited`).
+  (6) `/wp-start` step 4b gained one line: in a cloud session that step is the user's
+  explicit request for the draft PR (ruled 2026-12-15 by the maintainer). Draft PR #2278.
+
+  *Measured.* `[dev]` venv, linux, 4 cores. Kernel vs 40-digit convolution, and the branch
+  crossing behind `TAIL_SERIES_RATIO`: `docs/wp/2351-measure/kernel_switch.py`, output in
+  its docstring (∂Ω/∂m: closed form 8.7e-12 at 0.1Γ and 4.3e-11 at 0.15Γ; rule 2.2e-14,
+  2.8e-12 and 6.5e-11 at 0.1, 0.15, 0.2Γ). Speed: `pv_tail_derivs` on 40k points 0.27 s →
+  0.05-0.09 s after (3); lab-pattern residual and Jacobian 0.60/0.63 s (m = −0.3°) and
+  0.87/1.09 s (m = −0.6°) against 0.003/0.016 s without a tail, compiled tier on.
+  Fast suite: 18514 passed, 577 skipped, 31 xfailed, 0 failed, 56 min, no other suite
+  running. The branch adds 105 fast tests (102 in `tests/test_exponential_tail.py`, 3 in
+  `tests/test_peak_equations.py`); main's count is CI's, so the exact delta is checked there,
+  not here. Added cost (local junit): 15.8 s over 32 added test functions, the largest
+  `test_unit_area` 3.0 s over 12 cases; none joins the slow tail. *Not run:* the full suite
+  (over two hours on this 4-core machine; the off state runs no tail code, pinned by
+  `test_no_tail_equation_runs_no_tail_code`, and the E₁ change is bit-identical; the box +
+  instrument-shift decline is the one path that can move a fit, and no golden carries it).
+  Lanes: `session_usage.py lanes` — one lane, forward-model, estimated 45, ran 104 requests
+  (2.31×), saved +$3.41 (+19 % of the session); trial row appended to
+  `docs/milestones/process.md` § Lanes within a WP; selective-policy baseline: 1 session in
+  0-300K, change +0 %.
+
+  *Review.* `/code-review high --fix`: four findings, two fixed with a test each that fails
+  before the fix (the magnetic report, the generation window), one docstring fixed, one
+  declined as this WP's open item (the Theory-tab equation).
+
+  *Generality* (judge's verdicts, condensed; the full report is in the session). All eight
+  `_audit` rows **hold**: `TAIL_TRUNCATION` tier 2 is strong (TOPAS's TOF stack in
+  `tests/data/tof/topas_stack/` shows the 1e-3 truncation, and the sign convention matches);
+  `TAIL_SERIES_RATIO` held with a provenance gap, the 40-digit measurement not in the tree —
+  answered by committing `kernel_switch.py`. Second-trigger items: window growth by |m|,
+  uniform slack under a free tail, live-when-declared, the four refusals (weak dissent on the
+  phase level: a phase-specific one-sided broadening; refusal kept, liftable without moving a
+  number) and the generation window **hold**. The census widening by the full |m| and the
+  silent width-census decline are **weak**; the judge also flagged, unasked, that Pawley
+  grouping by Γ + |m| overstates a tailed line's FWHM (≈0.1·|m| is its growth). Author's
+  answer: all three filed as one task above, to be measured, not argued.
+
+  *Gotchas.* A tail equation evaluating to 0 still runs the tail code (and the basis
+  spelling of pV, 1-2 ulp from the forward one); "off" means no `tail_extent` declared.
+  `tests/test_exponential_tail.py`'s model checks cut the pattern at 50° (`FD_HI`) for speed.
+  `report/magnetic.py` had never been driven with a live box; it is now, with a tail.
+
+  Next, in order: (1) the exact Jacobian column for a tail coefficient (∂m/∂c from the
+  expression's gradient times `d_tail`) and its `tests/test_cross_backend.py` config — the
+  scalar chain's FD-of-extent column already matches FD, so this is speed and the jax/torch
+  rows; (2) the Theory-tab equation (`docs/docs/theory/profiles.md`, beside the box), owed
+  before the PR merges; (3) the generality task's measurement (Pawley grouping and census
+  width against a tailed line's FWHM); (4) save/hold and the writers' refusal; (5) the
+  reporter's harness C1-C3, then circles only if C2 fails with FCJ. A compiled kernel for the
+  tail is the speed fix, and it is a wheel release of its own (root CLAUDE.md, compiled tier).
 
 - **2026-12-13** — recorded by a bookkeeping PR (#2217). PR #2025, the box seam the build
   waited on, merged on 2026-12-13 (`a38968482`); `model/profiles/box.py` is on `main`, and

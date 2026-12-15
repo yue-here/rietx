@@ -855,9 +855,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "instrument.peak_equations.*.*": HelpEntry(
         title="Instrument peak equation coefficient",
         description=(
-            "A coefficient of the instrument's position equation, which adds a shift "
-            "in degrees 2θ to every phase's peaks as a function of the angle alone, "
-            "such as a calibration curve in `two_theta`. The equation may call a "
+            "A coefficient of one of the instrument's peak equations, which act on "
+            "every phase's peaks as a function of the angle alone. A `shift` adds "
+            "degrees 2θ to the position, such as a calibration curve in `two_theta`. "
+            "A `tail_extent` is the signed length m, in degrees 2θ, of a one-sided "
+            "exponential truncated at 0.001 that every line is convolved with, read "
+            "at the line's drawn 2θ; m < 0 puts the tail below the line, where "
+            "transparency and a beam footprint put it, and it moves the line's "
+            "centroid by about 0.14·m. A tail cannot sit beside a monochromator box "
+            "or under `shape='voigt'`. The equation may call a "
             "table from `Instrument.tables` by name, as in `z*G(two_theta)`. Its unit "
             "is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "

@@ -2508,10 +2508,11 @@ class Instrument(_InheritsDeclaredDefaults):
     #: by retightening seven presets.
     extra_components: list[ExtraComponent] = Field(default_factory=list)
     #: Peak equations at the pattern level (WP-2107): a ``shift`` in θ and 2θ
-    #: that moves every phase's peaks, as a 2θ calibration curve does.  The
-    #: list holds at most one equation per target, and the instrument's takes
-    #: ``shift`` alone and reads no reflection (:func:`~rietx.schemas.
-    #: peak_equation.check_level`).  Coefficients are entries at
+    #: that moves every phase's peaks, as a 2θ calibration curve does, and a
+    #: ``tail_extent``, the signed length of a one-sided exponential every
+    #: line is convolved with (WP-2351).  The list holds at most one equation
+    #: per target, and the instrument's takes those two alone and reads no
+    #: reflection (:func:`~rietx.schemas.peak_equation.check_level`).  Coefficients are entries at
     #: ``instrument.peak_equations.<j>.<name>``, a path no preset's glob
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.

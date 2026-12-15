@@ -1821,6 +1821,15 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 if pp.box is not None:
                     box1 = model._gather_box(lay, values_p, peaks_p)
                     c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                # WP-2351: the tail extent, the same fifth slot under the
+                # instrument's tail (never both: ``compile_model``).  It moves
+                # with the tail equation's coefficients and, through the
+                # drawn 2θ the equation reads, with everything that moves a
+                # peak, so every chained column carries it
+                c_t = None
+                if pp.tail is not None:
+                    tail1 = model._gather_tail(lay, values_p, peaks_p)
+                    c_t = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
             if tangent is not None and component == 0:
                 # the nuclear family's widths are the ones Λ(hkl) moves; a
                 # magnetic family is indexed by its own reflections
@@ -1832,7 +1841,8 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
                                       (c_e, pp.d_eta, "mixing"),
-                                      (c_b, pp.d_box, "box width")):
+                                      (c_b, pp.d_box, "box width"),
+                                      (c_t, pp.d_tail, "tail extent")):
                 if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
@@ -2904,6 +2914,14 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                         box1 = _gather_columns(
                             lay, [(b,) for b in boxes], 0, len(ks))
                         c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                    # WP-2351: the tail extent in the same slot, read off the
+                    # same positions (``tail_extents`` evaluates the equation
+                    # elementwise, so it broadcasts over the column axis too)
+                    if pp.tail is not None:
+                        tails = model.tail_extents(batch_values, peaks_p)
+                        tail1 = _gather_columns(
+                            lay, [(t,) for t in tails], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((tail1 - pp.tail) / h), 0.0)
                 for j, k in enumerate(ks):
                     blocks[ip, component, k] = (
                         pp, d_i[j], c_p[j], c_g[j], c_e[j],
@@ -2920,10 +2938,13 @@ def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
                 terms = []
                 if np.any(d_i != 0.0):
                     terms.append((d_i, pp.omega))
+                # the fifth slot is the box's or the tail's, never both
+                fifth = ((pp.d_box, "box width") if pp.box is not None
+                         else (pp.d_tail, "tail extent"))
                 for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                           (c_g, pp.d_gamma, "width"),
                                           (c_e, pp.d_eta, "mixing"),
-                                          (c_b, pp.d_box, "box width")):
+                                          (c_b, *fifth)):
                     if coef is not None and np.any(coef != 0.0):
                         _require_basis(plane, path, what)
                         terms.append((coef, plane))
