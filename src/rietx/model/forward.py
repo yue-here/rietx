@@ -76,6 +76,7 @@ from ..crystallography.magnetic.scattering import (
     NON_MAGNETIC_SOURCE_KINDS,
     MagneticSites,
     anti_centring_absences,
+    check_form_factor_range,
     compile_magnetic_sites,
     d_magnetic_f2_d_dofs,
     magnetic_f2,
@@ -102,8 +103,10 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     d_f2_d_sites,
     structure_factors_squared,
+    structure_factors_squared_columns,
 )
 from ..crystallography.symmetry import (
+    D_RANGE_SLACK,
     ReflectionSet,
     generate_reflections,
     lattice_coincidences,
@@ -171,6 +174,7 @@ from .preferred_orientation import (
     texture_index,
     texture_term_weights,
 )
+from .profiles.box import box_width, pv_box, pv_box_basis, pv_box_derivs
 from .profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm, lorentzian_fwhm
 from .profiles.fcj import (
     fcj_extent_deg,
@@ -274,7 +278,10 @@ WINDOW_MOVE_FWHM = 3.0
 
 #: The 2θ shape of each position family's shift, as a function of θ in
 #: radians (``corrections``' formulas, the scale dropped): what
-#: :data:`WINDOW_MOVE_FWHM` is spread over.
+#: :data:`WINDOW_MOVE_FWHM` is spread over.  The monochromator box's two
+#: coefficients (WP-2324) are families too: a box widening by Δb moves each
+#: edge of its line Δb/2, by 1 for box_a and tan θ for box_b, so a stage
+#: freeing one is sized as one more family by the same rule and cap.
 _MOVE_SHAPES = {
     "zero": lambda th: np.ones_like(th),
     "displacement": np.cos,
@@ -282,6 +289,8 @@ _MOVE_SHAPES = {
     "capillary_along": lambda th: np.sin(2.0 * th),
     "capillary_across": lambda th: np.cos(2.0 * th),
     "strain": np.tan,
+    "box_a": lambda th: np.ones_like(th),
+    "box_b": np.tan,
 }
 
 
@@ -315,6 +324,9 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
     cell = f"phases.{ip}.cell."
     if any(p.startswith(cell) or _is_wavelength(p) for p in moving_paths):
         out.append("strain")
+    for name in ("box_a", "box_b"):
+        if f"instrument.profile.{name}" in moving_paths:
+            out.append(name)
     return tuple(out)
 
 
@@ -605,6 +617,66 @@ class _MemoSlot:
     def __init__(self) -> None:
         self.pin: tuple | None = None
         self.recent: list[tuple] = []
+
+
+class _BatchedRead(Exception):
+    """A memo key read an entry a :class:`ColumnBatch` varies (WP-1945)."""
+
+
+class ColumnBatch(dict):
+    """Decoded values for K Jacobian columns at once (WP-1945).
+
+    A plain value dict in every entry no column of the batch moves, and a
+    (K, 1) array in each entry one does, row k the value column k's
+    forward difference decodes to.  :meth:`CompiledModel.phase_peaks` takes
+    it as ``values``, so one call builds the per-reflection scalars of all
+    K columns: the builders broadcast the column axis down, and a block
+    comes back (K, n) where an entry it reads varies and (n,) where none
+    does.  Row k of each output is the bits the one-column call at row k's
+    values builds, since every operation on it is the same elementwise
+    arithmetic.
+
+    The memo never stores a batched block, and its keys stay plain floats
+    (``_memo``'s docstring, the leak it names).  While a key is built,
+    :attr:`keying` is set and reading a varied entry raises
+    :class:`_BatchedRead`, so ``_memo`` builds that block outside the memo
+    and looks up every other block as the one-column call would.
+
+    ``.get`` and ``[]`` are the reads a key may make.  A key built from
+    ``.items()`` or ``.values()`` would bypass the test, and none is.
+    """
+
+    __slots__ = ("varied", "keying")
+
+    def __init__(self, base: dict, varied: dict[str, np.ndarray]) -> None:
+        super().__init__(base)
+        self.update(varied)
+        self.varied = frozenset(varied)
+        self.keying = False
+
+    def __getitem__(self, key):
+        if self.keying and key in self.varied:
+            raise _BatchedRead(key)
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        if self.keying and key in self.varied:
+            raise _BatchedRead(key)
+        return dict.get(self, key, default)
+
+
+def _column_cells(cell: tuple) -> list[tuple]:
+    """A batched cell's six entries, (K, 1) arrays or floats, as K tuples of
+    floats: each column's own cell (WP-1945)."""
+    n = max(len(c) for c in cell if type(c) is np.ndarray)
+    return [tuple(float(c[k, 0]) if type(c) is np.ndarray else c for c in cell)
+            for k in range(n)]
+
+
+#: the :class:`ColumnBatch` a :meth:`CompiledModel.phase_peaks` call is
+#: building, read by :meth:`CompiledModel._memo` (WP-1945)
+_COLUMN_BATCH: ContextVar["ColumnBatch | None"] = ContextVar(
+    "_COLUMN_BATCH", default=None)
 
 
 def _freeze(value) -> None:
@@ -1523,6 +1595,14 @@ class CompiledModel:
     # compile-time structural constant, never a θ entry — the width parameters
     # (U,V,W,X,Y and phase size/strain) are identical for both shapes.
     shape: str = "tchz_pv"
+    # The monochromator box (WP-2324) frozen for the stage: True when the
+    # instrument declares box_a/box_b and either is nonzero or can move this
+    # stage (``compile_model``).  Off, every profile site runs the code it ran
+    # before the term existed, so the off state is the pre-WP-2324 arithmetic
+    # rather than a box of width zero.  On, each line's box width
+    # b = |box_a + box_b·tanθ| is read off its drawn position
+    # (:meth:`box_widths`) and every Ω is ``profiles.box.pv_box``.
+    box: bool = False
     # Surface-roughness model frozen for the stage: "suortti", "pitschke" or
     # None when the instrument carries no block.  Compile-time structural, like
     # ``shape`` and ``geometry_kind`` — never a θ entry, so the branch on it
@@ -2112,6 +2192,11 @@ class CompiledModel:
         if hit is None:
             return None
         target, k = hit
+        if self.box and target == "shift":
+            # a shift moves the box with the line (b reads tanθ at the drawn
+            # position), a fifth scalar this exact form does not carry; the
+            # caller's scalar chain differences it (WP-2324)
+            return None
         eq = peq.equations[target]
         cell = self._phase_cell(ip, values)
         d, tt_lines = self._cell_block(cp, cell, self.line_lambdas(values))
@@ -2263,7 +2348,15 @@ class CompiledModel:
         per-line angles are where λ enters the model at all, which is why a free
         λ moves every peak of its pattern and nothing else does.
         """
-        d = d_spacings(cp.reflections.index, *cell)
+        if _COLUMN_BATCH.get() is not None and any(
+                type(c) is np.ndarray for c in cell):
+            # a batch of cell columns (WP-1945): each column's d is its own
+            # call, so a degenerate cell raises as it would alone, and every
+            # later block broadcasts the (K, n) result
+            d = np.stack([d_spacings(cp.reflections.index, *one)
+                          for one in _column_cells(cell)])
+        else:
+            d = d_spacings(cp.reflections.index, *cell)
         return d, [two_theta_deg(d, lam) for lam in lams]
 
     def _memo(self, cp: "CompiledPhase", slot: str, key_fn, build):
@@ -2343,7 +2436,22 @@ class CompiledModel:
         cache = cp.scalar_cache
         if cache is None or get_backend().name != "numpy":
             return build()
-        key = key_fn()
+        batch = _COLUMN_BATCH.get()
+        if batch is None:
+            key = key_fn()
+        else:
+            # WP-1945: a block an entry of the batch moves is built for all
+            # K columns at once.  The memo keeps the one-column calls' blocks
+            # only: a batch looks up and never stores.
+            batch.keying = True
+            try:
+                key = key_fn()
+            except _BatchedRead:
+                key = None
+            finally:
+                batch.keying = False
+            if key is None:
+                return build()
         held = cache.get(slot)
         if held is None:
             held = cache[slot] = _MemoSlot()
@@ -2361,6 +2469,11 @@ class CompiledModel:
                     recent.insert(0, entry)
                 return entry[1]
         value = build()
+        if batch is not None:
+            # a batch reads the memo and never writes it, so a builder that
+            # reads an entry its key leaves out cannot store a (K, n) block
+            # under the expansion point's key
+            return value
         _freeze(value)
         if pinning:
             held.pin = (key, value)
@@ -2473,9 +2586,22 @@ class CompiledModel:
             # an hkl phase's held table (PONKCS): a constant of the stage,
             # lifted onto the backend like any frozen factor
             return get_backend().asarray(cp.f2_table, dtype=np.float64)
-        f2 = structure_factors_squared(
-            cp.reflections.hkl, d, cp.sites,
-            *self._site_values(ip, values, cell))
+        if type(d) is np.ndarray and d.ndim == 2:
+            # a batch of cell columns (WP-1945): the orbit sums once, each
+            # column's amplitudes at its own d
+            if cp.sites.any_aniso:
+                f2 = np.stack([structure_factors_squared(
+                    cp.reflections.hkl, dk, cp.sites,
+                    *self._site_values(ip, values, one))
+                    for dk, one in zip(d, _column_cells(cell), strict=True)])
+            else:
+                f2 = structure_factors_squared_columns(
+                    cp.reflections.hkl, d, cp.sites,
+                    *self._site_values(ip, values, cell)[:3])
+        else:
+            f2 = structure_factors_squared(
+                cp.reflections.hkl, d, cp.sites,
+                *self._site_values(ip, values, cell))
         nuc = self._nuclear_mask(ip)
         return f2 if nuc is None else f2 * nuc
 
@@ -2718,14 +2844,58 @@ class CompiledModel:
                     np.asarray(eta, dtype=np.float64))
         return np.asarray(w1, dtype=np.float64), np.asarray(w2, dtype=np.float64)
 
-    def _profile(self, x: np.ndarray, w1: np.ndarray, w2: np.ndarray) -> np.ndarray:
-        """Unit-area profile of the active shape at offsets ``x``."""
+    def _profile(self, x: np.ndarray, w1: np.ndarray, w2: np.ndarray,
+                 box=None) -> np.ndarray:
+        """Unit-area profile of the active shape at offsets ``x``; ``box`` is
+        the box width where the monochromator term is live (WP-2324)."""
+        if box is not None:
+            return pv_box(x, w1, w2, box)
         if self.shape == "voigt":
             return voigt(x, w1, w2)
         return pseudo_voigt(x, w1, w2)
 
-    def profile_at(self, x: np.ndarray, w1: np.ndarray, w2: np.ndarray
-                   ) -> np.ndarray:
+    def box_widths(self, values: dict[str, float], peaks: list[tuple]
+                   ) -> list | None:
+        """Per emission line, each reflection's box width b = |box_a +
+        box_b·tanθ| (degrees 2θ), θ half the position ``peaks`` draws it at,
+        or ``None`` where the term is off this stage (WP-2324).
+
+        ``peaks`` is :meth:`phase_peaks`' result at the same ``values``, so a
+        box follows its line wherever a shift puts it, and the Jacobian's
+        peak chain carries the box's coupling to the zero, the cell and λ by
+        differencing this beside the other per-peak scalars.  A non-finite
+        position gets width 0 (its intensity is zero, :meth:`phase_peaks`).
+        """
+        if not self.box:
+            return None
+        xp = get_backend()
+        a = values.get("instrument.profile.box_a", 0.0)
+        b = values.get("instrument.profile.box_b", 0.0)
+        out = []
+        for pos, *_ in peaks:
+            finite = xp.isfinite(pos)
+            out.append(xp.where(finite,
+                                box_width(xp.where(finite, pos, 0.0), a, b), 0.0))
+        return out
+
+    def _gather_box(self, lay: "BatchLayout", values: dict[str, float],
+                    peaks: list[tuple]) -> np.ndarray | None:
+        """:meth:`box_widths` gathered onto a layout's rows, or ``None``."""
+        boxes = self.box_widths(values, peaks)
+        if boxes is None:
+            return None
+        return lay.gather([(b,) for b in boxes], 0)
+
+    def _need_box(self, box, where: str) -> None:
+        """Refuse a live box term reached without its widths: the profile
+        drawn would silently be the round one (WP-2324)."""
+        if self.box and box is None:
+            raise AssertionError(
+                f"{where}: the monochromator box term is live in this model, "
+                f"and no box width was passed; pass box_widths(values, peaks)")
+
+    def profile_at(self, x: np.ndarray, w1: np.ndarray, w2: np.ndarray,
+                   box=None) -> np.ndarray:
         """Unit-area profile at offsets ``x`` — the public reader of the
         shape dispatch, for a consumer outside this module that has a
         :meth:`phase_peaks` width pair and wants the curve it describes.
@@ -2735,23 +2905,34 @@ class CompiledModel:
         integrating one reflection's area is reading the same shape function a
         full-pattern decomposition program reports, which is what
         :func:`~rietx.optimize.statistics.effective_observations` needs.
-        """
-        return self._profile(x, w1, w2)
 
-    def _profile_derivs(self, x: np.ndarray, w1: float, w2: float
-                        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """(Ω, ∂Ω/∂x, ∂Ω/∂w₁, ∂Ω/∂w₂) of the active shape."""
+        ``box`` is the line's monochromator box width, from
+        :meth:`box_widths`, and is required while that term is live (WP-2324).
+        """
+        self._need_box(box, "profile_at")
+        return self._profile(x, w1, w2, box)
+
+    def _profile_derivs(self, x: np.ndarray, w1: float, w2: float, box=None
+                        ) -> tuple[np.ndarray, ...]:
+        """(Ω, ∂Ω/∂x, ∂Ω/∂w₁, ∂Ω/∂w₂) of the active shape, and ∂Ω/∂b fifth
+        where ``box`` is passed (WP-2324)."""
+        if box is not None:
+            return pv_box_derivs(x, w1, w2, box)
         if self.shape == "voigt":
             return voigt_derivs(x, w1, w2)
         return pseudo_voigt_derivs(x, w1, w2)
 
-    def _profile_basis(self, x: np.ndarray, w1: float, w2: float) -> np.ndarray:
+    def _profile_basis(self, x: np.ndarray, w1: float, w2: float,
+                       box=None) -> np.ndarray:
         """Ω of the active shape, bit-for-bit as :meth:`_profile_derivs` builds
         it — which is *not* bit-for-bit :meth:`_profile` (see
         ``pseudovoigt.pseudo_voigt_basis``).  For ``derivative_bases`` under
         ``profile_derivs=False``, where the bases must not shift under a
-        caller's decision about which partials it needs.
+        caller's decision about which partials it needs.  The box term has one
+        spelling (``profiles.box``), so under it this is :meth:`_profile`.
         """
+        if box is not None:
+            return pv_box_basis(x, w1, w2, box)
         if self.shape == "voigt":
             return voigt_basis(x, w1, w2)
         return pseudo_voigt_basis(x, w1, w2)
@@ -2840,7 +3021,21 @@ class CompiledModel:
         handed back read-only, because the blocks that build them are memoised
         on the scalars they read (``CompiledPhase.scalar_cache``).  Copy before
         writing; ``intensity`` is built fresh every call and is not frozen.
+
+        **``values`` may carry a column axis** (WP-1945): a
+        :class:`ColumnBatch` holds K Jacobian columns' forward differences, and
+        then each returned array is (K, n) where an entry the batch varies
+        reaches it and (n,) where none does.  Row k is bit for bit the
+        one-column call at row k's values.  A plain dict is the K = 1 call,
+        and the only form a traced backend sees.
         """
+        if type(values) is ColumnBatch and _COLUMN_BATCH.get() is not values:
+            token = _COLUMN_BATCH.set(values)
+            try:
+                return self.phase_peaks(ip, values, hkl_intensity,
+                                        component=component)
+            finally:
+                _COLUMN_BATCH.reset(token)
         xp = get_backend()
         cp = self.phases[ip]
         if component and cp.batch_mag is None:
@@ -2871,6 +3066,11 @@ class CompiledModel:
         # constant-extended tuple, so the hit/miss pattern and every value are
         # bit-identical to before.
         def cell_key():
+            if type(values) is ColumnBatch and any(
+                    type(c) is np.ndarray for c in cell):
+                # the cell was read before the key: a batched one says so
+                # here, as a varied read inside the key would (WP-1945)
+                raise _BatchedRead("cell")
             return (tuple(float(c) for c in cell)
                     + tuple(float(x) for x in lams))
 
@@ -2962,7 +3162,9 @@ class CompiledModel:
             # state stays bit-identical anyway (purity (b)).
             # V moves with the cell, hence recomputed here rather than cached.
             ext = values.get(f"phases.{ip}.extinction", 0.0)
-            vol = cell_volume(*cell)
+            # read by extinction alone, so built only where it is evaluated:
+            # a column batch's cell (WP-1945) reaches this with arrays
+            vol = None if cp.skip_extinction else cell_volume(*cell)
 
         # anisotropic strain is line-independent (it depends on hkl and the
         # cell, not on λ), so Λ is computed once and reused across the lines
@@ -3081,8 +3283,11 @@ class CompiledModel:
                             pos_k: float, gamma_k: float, eta_k: float,
                             sl: float, hl: float,
                             grid: np.ndarray | None = None, *,
-                            component: int = 0) -> np.ndarray | None:
+                            component: int = 0, box=None) -> np.ndarray | None:
         """Unit-area profile of one (line, reflection) on its frozen window.
+
+        ``box`` is the reflection's monochromator box width
+        (:meth:`box_widths`), required while that term is live (WP-2324).
 
         Returns ``None`` only for the frozen empty window (``i1 <= i0``, a
         compile-time structural branch).  A non-finite *position* is
@@ -3107,23 +3312,27 @@ class CompiledModel:
         i0, i1 = win[il, k]
         if i1 <= i0:
             return None
+        self._need_box(box, "_reflection_profile")
         xp = get_backend()
         finite = xp.isfinite(pos_k)
         pos_safe = xp.where(finite, pos_k, 0.0)
         x = (self.tt if grid is None else grid)[i0:i1]
         n_fcj = int(fcj[il, k])
         if n_fcj == 0:  # frozen node count — structural
-            return xp.where(finite, self._profile(x - pos_safe, gamma_k, eta_k), 0.0)
+            return xp.where(finite, self._profile(x - pos_safe, gamma_k, eta_k,
+                                                  box), 0.0)
         # FCJ images computed at the apparent position: the ≤0.1° detector
         # shifts change the aberration geometry negligibly (≪ node spacing)
         phi, omega = _cached_fcj_nodes(cp, il, k, component, pos_safe, sl, hl,
                                        n_fcj)
-        prof = omega @ self._profile(x[None, :] - phi[:, None], gamma_k, eta_k)
+        prof = omega @ self._profile(x[None, :] - phi[:, None], gamma_k, eta_k,
+                                     box)
         return xp.where(finite, prof, 0.0)
 
     def _omega_batch(self, lay: "BatchLayout", pos: np.ndarray,
                      w1: np.ndarray, w2: np.ndarray, finite: np.ndarray,
-                     sl: float, hl: float, spell: int) -> np.ndarray:
+                     sl: float, hl: float, spell: int,
+                     box: np.ndarray | None = None) -> np.ndarray:
         """(R, w_max) Ω planes for one phase's frozen rows — the batched twin
         of :meth:`_reflection_profile`, with the profile spelling left to the
         caller.
@@ -3145,18 +3354,29 @@ class CompiledModel:
 
         Returned pad- and NaN-row-zeroed, which is what makes it safe to
         scatter whole planes through ``lay.idx`` (:func:`accumulate_planes`).
+
+        ``box`` is the rows' monochromator box widths (``lay.gather`` of
+        :meth:`box_widths`), required while that term is live (WP-2324).
         """
+        self._need_box(box, "_omega_batch")
         omega = np.zeros((len(lay.i0), lay.w_max))
-        basis = (self._profile if spell == compiled.SPELL_FORWARD
-                 else self._profile_basis)
-        # the compiled kernels are pseudo-Voigt only; a Voigt model keeps the
-        # numpy expression, which is the shape dispatch one rank down
-        fast = self.shape != "voigt" and compiled.enabled()
+        shape_of = (self._profile if spell == compiled.SPELL_FORWARD
+                    else self._profile_basis)
+
+        def basis(xs, a, b, rows, extra):
+            if box is None:
+                return shape_of(xs, a, b)
+            return shape_of(xs, a, b, box[(rows,) + (None,) * extra])
+
+        # the compiled kernels are pseudo-Voigt only; a Voigt model, or one
+        # drawing the box, keeps the numpy expression, which is the shape
+        # dispatch one rank down
+        fast = self.shape != "voigt" and not self.box and compiled.enabled()
         srows = lay.buckets.get(0, np.zeros(0, dtype=np.int64))
         if len(srows) and not (fast and compiled.omega_symmetric(
                 omega, lay.x, srows, pos, w1, w2, lay.width, spell)):
             omega[srows] = basis(lay.x[srows] - pos[srows, None],
-                                 w1[srows, None], w2[srows, None])
+                                 w1[srows, None], w2[srows, None], srows, 1)
         for n, rows_b in lay.buckets.items():
             if n == 0:
                 continue
@@ -3170,7 +3390,7 @@ class CompiledModel:
                 phi, om = phi_all[s], om_all[s]
                 x3 = lay.x[rs][:, None, :] - phi[:, :, None]
                 omega[rs] = _node_mix(
-                    om, basis(x3, w1[rs, None, None], w2[rs, None, None]))
+                    om, basis(x3, w1[rs, None, None], w2[rs, None, None], rs, 2))
         np.multiply(omega, lay.mask, out=omega)
         if not finite.all():
             omega[~finite] = 0.0
@@ -3218,7 +3438,8 @@ class CompiledModel:
             pos = lay.gather(peaks, 0)
             omega = self._omega_batch(
                 lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
-                np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD)
+                np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD,
+                self._gather_box(lay, values, peaks))
             parts.append((lay, [(lay.gather(peaks, 3), omega)]))
         return accumulate_planes(len(self.tt), parts)
 
@@ -3241,11 +3462,13 @@ class CompiledModel:
             win = cp.win if component == 0 else cp.win_mag
             peaks = self.phase_peaks(ip, values, hkl_intensity,
                                      component=component)
+            boxes = self.box_widths(values, peaks)
             for il, (pos, gamma, eta, intensity) in enumerate(peaks):
                 for k in range(len(pos)):
-                    prof = self._reflection_profile(cp, il, k, pos[k], gamma[k],
-                                                    eta[k], sl, hl, grid,
-                                                    component=component)
+                    prof = self._reflection_profile(
+                        cp, il, k, pos[k], gamma[k], eta[k], sl, hl, grid,
+                        component=component,
+                        box=None if boxes is None else boxes[il][k])
                     if prof is None:
                         continue
                     i0, i1 = int(win[il, k, 0]), int(win[il, k, 1])
@@ -3392,7 +3615,8 @@ class CompiledModel:
             omega = self._omega_batch(
                 lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
                 np.isfinite(pos), values["instrument.geometry.axial_sl"],
-                values["instrument.geometry.axial_hl"], compiled.SPELL_FORWARD)
+                values["instrument.geometry.axial_hl"], compiled.SPELL_FORWARD,
+                self._gather_box(lay, values, peaks))
             # the planes are pad-zeroed (``_omega_batch``), so a pad slot adds
             # nothing to the sum of squares
             height = lay.gather(peaks, 3)[:, None] * omega / sigma[lay.idx]
@@ -3403,10 +3627,12 @@ class CompiledModel:
             return out
         sl = values["instrument.geometry.axial_sl"]
         hl = values["instrument.geometry.axial_hl"]
+        boxes = self.box_widths(values, peaks)
         for il, (pos, gamma, eta, intensity) in enumerate(peaks):
             for k in range(len(pos)):
-                prof = self._reflection_profile(cp, il, k, pos[k], gamma[k],
-                                                eta[k], sl, hl)
+                prof = self._reflection_profile(
+                    cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
+                    box=None if boxes is None else boxes[il][k])
                 if prof is None:
                     continue
                 i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
@@ -3432,6 +3658,7 @@ class CompiledModel:
         hl = values["instrument.geometry.axial_hl"]
         comps = [(c, cp.win if c == 0 else cp.win_mag,
                   self.phase_peaks(ip, values, component=c)) for c in (0, 1)]
+        comp_boxes = [self.box_widths(values, peaks) for _c, _w, peaks in comps]
         out = [np.zeros(len(np.asarray(p[0]))) for p in comps[0][2]]
         for il in range(len(out)):
             for k in range(len(out[il])):
@@ -3443,10 +3670,12 @@ class CompiledModel:
                 lo = min(s[0] for s in live)
                 hi = max(s[1] for s in live)
                 y = np.zeros(hi - lo, dtype=np.float64)
-                for (c, _win, peaks), (i0, i1) in zip(comps, spans, strict=True):
+                for (c, _win, peaks), (i0, i1), boxes in zip(
+                        comps, spans, comp_boxes, strict=True):
                     pos, gamma, eta, intensity = peaks[il]
-                    prof = self._reflection_profile(cp, il, k, pos[k], gamma[k],
-                                                    eta[k], sl, hl, component=c)
+                    prof = self._reflection_profile(
+                        cp, il, k, pos[k], gamma[k], eta[k], sl, hl, component=c,
+                        box=None if boxes is None else boxes[il][k])
                     if prof is None:
                         continue
                     y[i0 - lo:i1 - lo] += np.asarray(intensity[k] * prof,
@@ -3936,7 +4165,8 @@ class CompiledModel:
 
     def scalar_chain_supported(self, path: str) -> bool:
         """Paths whose effect on y flows *only* through the per-peak scalars
-        (position, Γ, η, intensity) — the analytic-column chain rule applies.
+        (position, Γ, η, intensity, and the box width where the monochromator
+        box is live) — the analytic-column chain rule applies.
 
         Excluded: background coefficients (their own exact columns), the FCJ
         axial ratios (they move the quadrature nodes — see
@@ -4005,6 +4235,11 @@ class CompiledModel:
         # column, i.e. a slow test rather than a failing one.
         if path.startswith("instrument.geometry.surface_roughness."):
             return True
+        # u..y move Γ and η; the monochromator box's two coefficients
+        # (WP-2324) move a fifth per-peak scalar, the box width, which the
+        # chain differences against ``PhasePlanes.d_box``.  A box path on a
+        # model compiled without the box raises in ``_peak_chain_at`` rather
+        # than coming back as an all-zero column.
         if path.startswith("instrument.profile."):
             return True
         # Both source-line rows: the ``weight`` scales an already-placed peak,
@@ -4039,7 +4274,11 @@ class CompiledModel:
 
         For each peak on its frozen window this computes Ω and the exact
         partials ∂Ω/∂pos, ∂Ω/∂Γ, ∂Ω/∂η (``pseudo_voigt_derivs``), and — for
-        FCJ-smeared peaks — ∂Ω/∂(S/L), ∂Ω/∂(H/L).  A parameter column is then
+        FCJ-smeared peaks — ∂Ω/∂(S/L), ∂Ω/∂(H/L).  Where the monochromator
+        box is live (``CompiledModel.box``, WP-2324) Ω is the box-convolved
+        line (``profiles.box.pv_box_derivs``) and a fifth plane, ∂Ω/∂b, joins
+        them, with each peak's box width b beside it (``PhasePlanes.box``,
+        ``.d_box``); the column sum gains ∂b_k/∂p·∂Ω/∂b.  A parameter column is then
 
             ∂y/∂p = Σ_k [ ∂I_k/∂p·Ω_k + I_k·(∂pos_k/∂p·∂Ω/∂pos
                           + ∂Γ_k/∂p·∂Ω/∂Γ + ∂η_k/∂p·∂Ω/∂η) ]
@@ -4140,6 +4379,8 @@ class CompiledModel:
             w1 = lay.gather(peaks, 1)
             w2 = lay.gather(peaks, 2)
             inten = lay.gather(peaks, 3)
+            # WP-2324: the rows' box widths, ``None`` while the term is off
+            box = self._gather_box(lay, values, peaks)
             finite = np.isfinite(pos)
             has_fcj = bool(np.any((lay.fcj > 0) & finite))
             if has_fcj and not fcj_live(sl, hl):
@@ -4149,32 +4390,38 @@ class CompiledModel:
                 # Ω alone, through the shared batched builder — in the bases'
                 # own spelling, which the forward's is deliberately not
                 omega = self._omega_batch(lay, pos, w1, w2, finite, sl, hl,
-                                          compiled.SPELL_BASIS)
+                                          compiled.SPELL_BASIS, box)
                 _store(PhasePlanes(
                     layout=lay, finite=finite, pos=pos, w1=w1, w2=w2,
                     inten=inten, omega=omega, d_pos=None, d_gamma=None,
-                    d_eta=None, d_sl=None, d_hl=None))
+                    d_eta=None, d_sl=None, d_hl=None, box=box, d_box=None))
                 continue
             omega = np.zeros((n_rows, w_max))
             d_pos = np.zeros((n_rows, w_max))
             d_gamma = np.zeros((n_rows, w_max))
             d_eta = np.zeros((n_rows, w_max))
+            d_box = None if box is None else np.zeros((n_rows, w_max))
             if build_axial and has_fcj:
                 d_sl = np.zeros((n_rows, w_max))
                 d_hl = np.zeros((n_rows, w_max))
-            # pseudo-Voigt only: a Voigt model keeps the numpy expressions
-            fast = self.shape != "voigt" and compiled.enabled()
+            # pseudo-Voigt only: a Voigt model, or one drawing the box, keeps
+            # the numpy expressions
+            fast = self.shape != "voigt" and box is None and compiled.enabled()
             srows = lay.buckets.get(0, np.zeros(0, dtype=np.int64))
             if len(srows) and not (fast and compiled.bases_symmetric(
                     omega, d_pos, d_gamma, d_eta, lay.x, srows, pos, w1, w2,
                     lay.width)):
-                pv, ddx, ddg, dde = self._profile_derivs(
+                got = self._profile_derivs(
                     lay.x[srows] - pos[srows, None],
-                    w1[srows, None], w2[srows, None])
+                    w1[srows, None], w2[srows, None],
+                    None if box is None else box[srows, None])
+                pv, ddx, ddg, dde = got[:4]
                 omega[srows] = pv
                 d_pos[srows] = -ddx
                 d_gamma[srows] = ddg
                 d_eta[srows] = dde
+                if d_box is not None:
+                    d_box[srows] = got[4]
             for n, rows_b in lay.buckets.items():
                 if n == 0:
                     continue
@@ -4199,11 +4446,15 @@ class CompiledModel:
                     s = slice(a, a + _BASES_CHUNK_ROWS)
                     phi, om = nodes[0][s], nodes[1][s]
                     x3 = lay.x[rs][:, None, :] - phi[:, :, None]
-                    pv, ddx, ddg, dde = self._profile_derivs(
-                        x3, w1[rs, None, None], w2[rs, None, None])
+                    got = self._profile_derivs(
+                        x3, w1[rs, None, None], w2[rs, None, None],
+                        None if box is None else box[rs, None, None])
+                    pv, ddx, ddg, dde = got[:4]
                     omega[rs] = _node_mix(om, pv)
                     d_gamma[rs] = _node_mix(om, ddg)
                     d_eta[rs] = _node_mix(om, dde)
+                    if d_box is not None:
+                        d_box[rs] = _node_mix(om, got[4])
                     # node-FD ∂Ω/∂pos: a frozen count keeps both node sets the
                     # same shape, so the scalar loop's length-mismatch fallback
                     # has no batched counterpart
@@ -4223,7 +4474,7 @@ class CompiledModel:
             # a whole-plane term would otherwise multiply into NaN.  In-window
             # finite values are multiplied by 1.0, which preserves their bits,
             # so the ragged view is unchanged.
-            for pl in (omega, d_pos, d_gamma, d_eta, d_sl, d_hl):
+            for pl in (omega, d_pos, d_gamma, d_eta, d_sl, d_hl, d_box):
                 if pl is None:
                     continue
                 np.multiply(pl, lay.mask, out=pl)
@@ -4232,7 +4483,7 @@ class CompiledModel:
             _store(PhasePlanes(
                 layout=lay, finite=finite, pos=pos, w1=w1, w2=w2, inten=inten,
                 omega=omega, d_pos=d_pos, d_gamma=d_gamma, d_eta=d_eta,
-                d_sl=d_sl, d_hl=d_hl))
+                d_sl=d_sl, d_hl=d_hl, box=box, d_box=d_box))
         return DerivativeBases(planes=planes_all, peaks=peaks_all,
                                axial_ok=axial_ok, planes_mag=planes_mag,
                                peaks_mag=peaks_mag)
@@ -4412,8 +4663,8 @@ class CompiledModel:
             # a unit intensity through the chain leaves what multiplies it: the
             # line weight, zero at a reflection with no finite position
             peaks = self.phase_peaks(ip, values, np.ones(len(cp.reflections)))
-            profiles = (self._partition_profiles(cp, peaks, sl, hl) if batched
-                        else self._partition_profiles_scalar(cp, peaks, sl, hl))
+            profiles = (self._partition_profiles(cp, peaks, sl, hl, values) if batched
+                        else self._partition_profiles_scalar(cp, peaks, sl, hl, values))
             lines: list[_PartitionLine] = []
             for il, (first, width, mass, omega, channel) in enumerate(profiles):
                 if not first.size:
@@ -4430,7 +4681,8 @@ class CompiledModel:
         return terms
 
     def _partition_profiles(self, cp: CompiledPhase, peaks: list[tuple],
-                            sl: float, hl: float) -> list[tuple[np.ndarray, ...]]:
+                            sl: float, hl: float, values: dict[str, float]
+                            ) -> list[tuple[np.ndarray, ...]]:
         """Per emission line, the reflections with a profile, batched.
 
         One ``(first, width, mass, omega, channel)`` per line: the reflections
@@ -4442,7 +4694,8 @@ class CompiledModel:
         pos = lay.gather(peaks, 0)
         omega = self._omega_batch(
             lay, pos, lay.gather(peaks, 1), lay.gather(peaks, 2),
-            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD)
+            np.isfinite(pos), sl, hl, compiled.SPELL_FORWARD,
+            self._gather_box(lay, values, peaks))
         # each window summed alone, as the loop sums it: a sum over the padded
         # row regroups the additions and moved the Le Bail goldens by an ulp
         mass = np.array([row[:w].sum() for row, w in
@@ -4460,15 +4713,19 @@ class CompiledModel:
         return out
 
     def _partition_profiles_scalar(self, cp: CompiledPhase, peaks: list[tuple],
-                                   sl: float, hl: float
+                                   sl: float, hl: float, values: dict[str, float]
                                    ) -> list[tuple[np.ndarray, ...]]:
         """:meth:`_partition_profiles` through :meth:`_reflection_profile`,
-        one (line, reflection) at a time."""
+        one (line, reflection) at a time; the box widths (WP-2324) are read
+        from ``values`` where that term is live."""
+        boxes = self.box_widths(values, peaks)
         out = []
         for il, (pos, gamma, eta, _weight) in enumerate(peaks):
             first, omegas, channels = [], [], []
             for k in range(len(cp.reflections)):
-                om = self._reflection_profile(cp, il, k, pos[k], gamma[k], eta[k], sl, hl)
+                om = self._reflection_profile(
+                    cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
+                    box=None if boxes is None else boxes[il][k])
                 if om is None or om.sum() <= 0:
                     continue
                 first.append(k)
@@ -4569,13 +4826,15 @@ class CompiledModel:
                     continue
                 win = cp.win if component == 0 else cp.win_mag
                 peaks = self.phase_peaks(ip, values, component=component)
+                boxes = self.box_widths(values, peaks)
                 profs: list[list[np.ndarray | None]] = []
                 for il, (pos, gamma, eta, intensity) in enumerate(peaks):
                     row: list[np.ndarray | None] = []
                     for k in range(len(cp.reflections)):
-                        om = self._reflection_profile(cp, il, k, pos[k], gamma[k],
-                                                      eta[k], sl, hl,
-                                                      component=component)
+                        om = self._reflection_profile(
+                            cp, il, k, pos[k], gamma[k], eta[k], sl, hl,
+                            component=component,
+                            box=None if boxes is None else boxes[il][k])
                         row.append(om)
                         if om is not None:
                             i0, i1 = int(win[il, k, 0]), int(win[il, k, 1])
@@ -5027,6 +5286,12 @@ class PhasePlanes:
     d_eta: np.ndarray | None
     d_sl: np.ndarray | None
     d_hl: np.ndarray | None
+    #: WP-2324: the rows' monochromator box widths at the expansion point and
+    #: ∂Ω/∂b, both ``None`` while the term is off (every fit that declares
+    #: none).  ``d_box`` is ``None`` under ``profile_derivs=False`` too, which
+    #: the peak chain checks as it checks the other partials.
+    box: np.ndarray | None = None
+    d_box: np.ndarray | None = None
 
 
 @dataclass
@@ -5626,6 +5891,31 @@ def _omit_reflections(refl):
                    multiplicity=refl.multiplicity[keep], d=refl.d[keep])
 
 
+def _form_factor_range_fix(s_max: float, *, lam: float, tt_max: float,
+                           hi_eff: float) -> str:
+    """The data-side remedy for a magnetic form factor refused past the end
+    of its table (``form_factor.past_table_end``): the 2θ at which this
+    stage's reflection list would stay inside ``s_max``, at the shortest λ.
+
+    The list runs past the data end by ``hi_eff - tt_max`` (the margin
+    :func:`generation_window` adds), and :func:`generate_reflections` keeps d
+    down to (1 − :data:`D_RANGE_SLACK`)·d_min, so its top s is
+    sin(θ_edge)/((1 − slack)·λ).  The quoted end is that arithmetic solved
+    for s = ``s_max`` less the margin, rounded down, so following it compiles
+    (#1806 review, item 1)."""
+    margin = hi_eff - tt_max
+    tt_lim = 2.0 * math.degrees(math.asin(min(lam * s_max, 1.0)))
+    edge = 2.0 * math.degrees(math.asin(
+        min((1.0 - D_RANGE_SLACK) * lam * s_max, 1.0)))
+    end = math.floor((edge - margin) * 100.0) / 100.0
+    return (f"At λ = {lam:g} Å the table ends at 2θ = {tt_lim:.2f}°, and this "
+            f"stage's reflection list runs to 2θ = {hi_eff:.2f}°: the data end "
+            f"at {tt_max:.2f}° and reflections are kept {margin:.2f}° beyond "
+            f"so their tails are modelled, and {D_RANGE_SLACK:.1%} further in "
+            f"d. End the fitted data at 2θ ≤ {end:.2f}° "
+            f"(fit(two_theta_limits=...) or an excluded region).")
+
+
 def size_unit_refusal(phase: Phase, ip: int, *, bank: bool,
                       wavelength: float | None = None,
                       caller: str) -> str | None:
@@ -5878,6 +6168,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         sl_eff = max(sl_eff, AXIAL_SIZING_FLOOR)
         hl_eff = max(hl_eff, AXIAL_SIZING_FLOOR)
     fcj_on = fcj_live(sl_eff, hl_eff)
+    box_on, box_a0, box_b0 = _box_switch(instrument.profile, gate_off_states,
+                                         moving_paths)
 
     # WP-2107: the instrument's shift equation, evaluated at the values the
     # stage compiles from wherever the compile places a peak
@@ -6148,6 +6440,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 if primary:
                     if il == 0:  # primary line drives Pawley overlap grouping
                         tt_primary, fwhm_primary = pos.copy(), gamma_est.copy()
+                        if box_on:
+                            # a flat-topped line is as wide as Γ + b at most,
+                            # and two whose boxes overlap compete for one
+                            # intensity (WP-2324)
+                            fwhm_primary = fwhm_primary + _box_width_np(
+                                pos, box_a0, box_b0)
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
@@ -6161,6 +6459,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     slack_shape[il] = shape
                     slack = movement_slack_deg(shape, gamma_est, grid_half_step(tt, pos))
                 half = window_fwhm_mult(eta_est, window_area_tol) * gamma_est + slack
+                if box_on:
+                    # the box's half-width, at the values the stage starts
+                    # from; its growth during the stage is the movement slack
+                    # above (the box_a/box_b families, ``_MOVE_SHAPES``)
+                    half = half + 0.5 * _box_width_np(pos, box_a0, box_b0)
                 if fcj_on:
                     half = half + fcj_extent_deg(pos, sl_eff, hl_eff)
                 valid = np.isfinite(pos)
@@ -6215,6 +6518,13 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         if magnetic_mask is not None:
             cp.nuclear_mask = magnetic_mask
             cp.magnetic = compile_magnetic_sites(phase, sites.ops)
+            if cp.magnetic is not None and len(refl.index):
+                stol_hi = 0.5 / float(np.min(d_spacings(refl.index, *cell)))
+                cp.magnetic.past_range = check_form_factor_range(
+                    cp.magnetic, phase, stol_hi,
+                    functools.partial(_form_factor_range_fix, lam=lam_gen,
+                                      tt_max=tt_max, hi_eff=hi_eff))
+                cp.magnetic.name_at_reach(stol_hi)
             # the Laue orbit of every reflection, frozen here: |F_⊥|² varies
             # over it, so the magnetic intensity is the orbit *average*.  The
             # same layout the March-Dollase correction uses, built from the
@@ -6370,6 +6680,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         component_paths=component_paths,
         peak_components=peak_components,
         shape=instrument.profile.shape,
+        box=box_on,
         # Rietveld-only, for the reason preferred orientation is: Le Bail and
         # Pawley intensities are extracted from the data and would absorb any
         # smooth θ-dependent factor, leaving the parameters unidentifiable.
@@ -6383,6 +6694,61 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                else window_slack_deg),
         inst_shift=inst_shift,
     )
+
+
+def _box_width_np(pos: np.ndarray, a: float, b: float) -> np.ndarray:
+    """:func:`~.profiles.box.box_width` in plain numpy, for window sizing
+    (compile-time code speaks no ``xp``), 0 at a non-finite position."""
+    pos = np.asarray(pos, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        w = np.abs(a + b * np.tan(0.5 * np.radians(pos)))
+    return np.where(np.isfinite(w), w, 0.0)
+
+
+def _box_switch(profile, gate_off_states: bool, moving_paths: set[str] | None
+                ) -> tuple[bool, float, float]:
+    """(live, box_a, box_b) of the monochromator box term for one compile
+    (WP-2324).
+
+    Live when a coefficient is declared and either is nonzero or either can
+    move this stage.  What can move is ``moving_paths`` where the compile
+    makes that claim and the declaration's own ``vary`` flags where it does
+    not (``None``: a report's twin, the GUI's preview), so a box declared at
+    0 and held is off under both, and a voigt model holding one compiles.
+    Off, the forward runs
+    the code it ran before the term existed.  Two declarations are refused
+    here, before any work.  ``shape="voigt"`` with the term live: the box
+    convolution is written from the pseudo-Voigt's cumulative function, and
+    the Voigt's has no closed form.  And a stage freeing the box from
+    box_a = box_b = 0: Ω_b is even in the width, so every box column is
+    exactly zero there and no step can leave it (the ``_collect_microstrain``
+    refusal's precedent).
+    """
+    paths = [f"instrument.profile.{n}" for n in ("box_a", "box_b")]
+    pars = [profile.box_a, profile.box_b]
+    if all(p is None for p in pars):
+        return False, 0.0, 0.0
+    a = 0.0 if pars[0] is None else float(pars[0].value)
+    b = 0.0 if pars[1] is None else float(pars[1].value)
+    moving = [q for q, p in zip(paths, pars, strict=True)
+              if p is not None and (q in moving_paths if gate_off_states
+                                    else p.vary)]
+    live = a != 0.0 or b != 0.0 or bool(moving)
+    if live and profile.shape == "voigt":
+        raise ValueError(
+            "instrument.profile.shape is 'voigt' and instrument.profile "
+            "declares the monochromator box (box_a, box_b): the box "
+            "convolution is written from the pseudo-Voigt's cumulative "
+            "function, which the exact Voigt lacks in closed form. Set "
+            "shape='tchz_pv', or set box_a and box_b to None")
+    if moving and a == 0.0 and b == 0.0:
+        raise ValueError(
+            f"{', '.join(moving)} free with box_a = box_b = 0: a centred box "
+            f"is even in its width, so every box column is exactly zero there "
+            f"and no solver step can leave it. Start one of them off zero, "
+            f"e.g. instrument.profile.box_a = Parameter(value=0.1, vary=True) "
+            f"for a box a tenth of a degree wide")
+    return live, a, b
 
 
 def _refuse_extracted(phase, ip: int) -> None:
@@ -6465,7 +6831,8 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
     ``0`` the nuclear one every phase has, ``1`` the magnetic one (WP-1343),
     whose entry is ``None`` for a phase that has no such family.
 
-    ``compile_model``'s rule: a half-width of k(η)·Γ plus the slack, plus the
+    ``compile_model``'s rule: a half-width of k(η)·Γ plus the slack, plus
+    half the box width where the monochromator box is live (WP-2324), plus the
     FCJ extent while the aberration acts.  It reads the peaks the forward
     model draws at ``values`` (``phase_peaks``) where the compile reads its
     own width estimate, so the two agree to that estimate's 0.43 % and not to
@@ -6505,6 +6872,10 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
                                              np.asarray(gamma, dtype=np.float64),
                                              grid_half_step(tt, pos)))
             half = window_fwhm_mult_interp(eta, tol) * gamma + slack
+            if model.box:
+                half = half + 0.5 * _box_width_np(
+                    pos, float(values.get("instrument.profile.box_a", 0.0)),
+                    float(values.get("instrument.profile.box_b", 0.0)))
             if fcj_on:
                 half = half + fcj_extent_deg(pos, sl, hl)
             valid = np.isfinite(pos) & np.isfinite(half)
@@ -6649,6 +7020,9 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
         peaks = model.phase_peaks(ip, values)
         pos0, w1, w2, _ = peaks[0]
         gamma, _ = model.peak_gamma_eta(w1, w2)
+        boxes = model.box_widths(values, peaks)
+        if boxes is not None:  # the compile's Γ + b (WP-2324)
+            gamma = np.asarray(gamma, dtype=np.float64) + np.asarray(boxes[0], dtype=np.float64)
         on = np.zeros(r1 - r0, dtype=bool)
         for pos, *_ in peaks:
             pos = np.asarray(pos, dtype=np.float64)
