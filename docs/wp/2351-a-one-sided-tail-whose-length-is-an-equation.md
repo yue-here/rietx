@@ -172,8 +172,10 @@ the displacement or the transparency shift). The third has none short of the tai
       equation and the loader freezes each coefficient; pinned by two tests.)*
 - [ ] Circles: run the reporter's fit test (C2) with FCJ in the axial role and the
       exponential tail beside it. Build circles only if FCJ misses; record the numbers.
-- [ ] Theory-tab equation, `help.py`, `_audit` rows, a `features.py` flag, and
-      VALIDATION.md's *not yet validated*.
+- [x] Theory-tab equation, `help.py`, `_audit` rows, a `features.py` flag, and
+      VALIDATION.md's *not yet validated*. *(2026-12-15: `theory/profiles.md` § One-sided
+      tail, five labelled equations; `features.exponential_tail`; help and audit rows were
+      already in from the kernel's session.)*
 - [ ] Run the reporter's harness locally (C1-C3), its data left where it is, and record
       the numbers in the handover.
 - [ ] Tests: off-state bit-identity, the kernel against numerical convolution, analytic

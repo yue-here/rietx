@@ -210,6 +210,14 @@ Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b
 
 **State:** not yet validated.
 
+### `exponential_tail`
+
+One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation.
+
+**Verified by:** unit tests `tests/test_exponential_tail.py::test_the_kernel_is_the_convolution`, `tests/test_exponential_tail.py::test_tail_columns_alone_are_live_and_match_fd`
+
+**State:** not yet validated.
+
 ### `bragg_intensities`
 
 Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode.
