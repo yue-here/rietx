@@ -2383,7 +2383,8 @@ def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
     (:meth:`~rietx.params.expression.Expression.gradient`, a table's segment
     slope included) at the rows' positions, and ∂Ω/∂m the ``d_tail`` plane.
     A row whose position or extent is not finite draws extent 0 and gets a
-    zero coefficient, as :meth:`tail_extents` gives it.  ``None`` where a
+    zero coefficient, as
+    :meth:`~rietx.model.forward.CompiledModel.tail_extents` gives it.  ``None`` where a
     phase draws its magnetic component on its own family (a second set of
     positions), and the caller then takes the scalar chain.
     """
