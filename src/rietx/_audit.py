@@ -189,6 +189,7 @@ WALKED: dict[str, int] = {
 #: ``project.py`` and nine files under ``io`` and ``gui``).
 NOT_WALKED: dict[str, str] = {
     "__init__.py": "re-exports and the lazy-import table",
+    "__pyinstaller": "the PyInstaller hook, run only inside a freeze; it lists files and holds no number",
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
@@ -5800,11 +5801,17 @@ ROWS: tuple[Row, ...] = (
                   "0.035/0.025, four seeds each) and in 0 of 8 from 0.02/0.01 "
                   "(tests/test_lab_instrument.py::test_two_lifted_apertures_do_not_stop_on_the_"
                   "equal_line); real data: no number moved by more than 0.02 esd (LaB6, FAP, "
-                  "cpd-1a, the review's table)"),
-        grounds=("A starting value for a degenerate-at-zero column, tier 3: invariance of the "
-                 "answer to the start is measured on one pattern and the equal-line failure on "
-                 "synthetic rutile only, so no real family and no synchrotron one behind it "
-                 "(WP-1955 task 6 owes both).  A literal of its own, not AXIAL_SIZING_FLOOR's "
+                  "cpd-1a, the review's table); start invariance (WP-1955 task 6, "
+                  "tests/test_staged_start_invariance.py): S/L lifted from zero to 0.002 or 0.005 "
+                  "instead moved no non-background row by more than 6e-4 plain esd on SRM 660c "
+                  "LaB6, FAP, cpd-1a and APS 11-BM Si 640c (S/L and H/L tied equal, answer 0.00242, a "
+                  "tenth of the start; all four are development data), and TRF with no lift lands within 0.10 plain esd of the lifted answer on "
+                  "the three it leaves zero on; on 11-BM the 0.02 start costs iterations, 130 "
+                  "against 69 and 71, never the answer"),
+        grounds=("A starting value for a degenerate-at-zero column, tier 3: the answer's "
+                 "invariance to the start is measured on four real families from three "
+                 "laboratories and a synchrotron (WP-1955 task 6), and the equal-line failure "
+                 "on synthetic rutile.  A literal of its own, not AXIAL_SIZING_FLOOR's "
                  "row, following the 2026-11-03 ruling on NOMINAL_AXIAL_APERTURE: a retune of "
                  "the floor by WP-2017 cannot move a start."),
         approved="2026-11-17"),
@@ -5816,8 +5823,11 @@ ROWS: tuple[Row, ...] = (
                   "synthetic rutile at lab counts, against 4 of 8 from 0.02/0.02 (the review of "
                   "#1372; tests/test_lab_instrument.py); a start that would equal the partner's "
                   "value takes the other ratio's number (forward.axial_lift_start)"),
-        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START: synthetic "
-                 "evidence only, task 6 owes a real family and a synchrotron one."),
+        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
+                 "data its number is reached only as S/L's start beside a declared H/L of "
+                 "0.02 (FAP, invariant to the start under WP-1955 task 6); no shipped "
+                 "protocol lifts H/L.  The profile is symmetric in the pair, so H/L lifted alone "
+                 "mirrors FAP's measured arm; both lifted together has synthetic evidence only."),
         approved="2026-11-17"),
     Row("rietx.model.forward.AXIAL_NODE_STEP", "constant", tier=3, value=3e-06,
         evidence=("the step of the second-order forward difference giving a node's derivative "
@@ -5825,10 +5835,16 @@ ROWS: tuple[Row, ...] = (
                   "below it rounding grows as 1/h, above it the h^2 term; at one zero aperture "
                   "1e-7 sat 8.9e-3 rel-L2 off and 3e-6 sits 5.3e-4, and at interior apertures "
                   "every step from 3e-7 to 1e-5 is under 2e-7; it moves fits (the goldens "
-                  "re-captured)"),
-        grounds=("A numerical setting scanned on the apertures the suite carries; tier 3 until "
-                 "task 6 has tested apertures 0.001 to 0.005 and the xi cap, as the review of "
-                 "#1372 asks (the same stance as FD_STEP's row)."),
+                  "re-captured); WP-1955 task 6: at apertures 0.001 to 0.005, both nonzero, on a "
+                  "synthetic LaB6 state at 11-BM's wavelength the "
+                  "columns meet jax's to 2.4e-6, and under the xi cap (S/L + H/L above tan 2theta "
+                  "at LaB6 (100)) to 4e-9; one aperture on zero beside a partner of 0.001 to "
+                  "0.005 is a column 1e-10 of the largest that no reference resolves"),
+        grounds=("A numerical setting scanned on the apertures the suite carries and tested at "
+                 "0.001 to 0.005 with both apertures nonzero and under the xi cap (WP-1955 task 6); "
+                 "tier 3, the same stance "
+                 "as FD_STEP's row.  Untested where |S/L - H/L| itself passes tan 2theta: jax "
+                 "returns NaN there, so no exact reference exists (WP-1955 task 11)."),
         approved="2026-11-17"),
     Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
         evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "
@@ -7122,7 +7138,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring); at a bound the one-sided stencil "
-                  "is the same central difference centred h into the box (WP-1955)")),
+                  "is the same central difference centred h into the box, or from a smooth "
+                  "inequality row's face into the side the row allows, never an interior "
+                  "row's, whose face is a sqrt kink (WP-1955)")),
     Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=16,
         evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
                   "pass is certified by an exact read of the eliminated block's optimality "
@@ -9905,9 +9923,10 @@ ROWS: tuple[Row, ...] = (
     Row("OCCUPANCY_ABOVE_ONE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: names the one reading under which the value is right (site "
                   "scattering on a mixed site) and the model terms to check otherwise")),
-    Row("ORIGIN_FIXED_ON_POLAR_AXIS.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+    Row("ORIGIN_FIXED_ON_POLAR_AXIS.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
         evidence=("arithmetic: names the two other ways to fix the origin, and that letting "
-                  "it slide is a flat direction")),
+                  "it slide is a flat direction; on a phase hold_floating_origin() left "
+                  "declaring 'centroid', names the other declaration (WP-2029)")),
     Row("ORIGIN_NOT_FIXED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names two ways to fix the origin; picks neither"),
     Row("PARAMETRIC_FORM_REJECTED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,

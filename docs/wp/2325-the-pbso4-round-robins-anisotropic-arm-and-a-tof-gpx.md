@@ -46,14 +46,11 @@ JSON and `gsas2_gpx` are not (they are #1482's); both tests call `_read_tree`.
 
 Tiers: none new. The convention is physics with a source; the unit is a measurement.
 
-### Inherited
-
-- **2026-12-13, from WP-1943 (closed; PR #1482 merged as `7d6ce811a`): a question for the
-  maintainer that its 2026-11-09 entry left open.** Should the PbSO₄ case also be a
-  `rietx compare` standard? WP-1943 built none, because the compare panel shows where a
-  correction acts and this case's reference is a parameter envelope. Nothing on `main`
-  answers it. Ask it when this WP's arm lands, since a Table 9 arm is the next change to
-  the case.
+**No `rietx compare` standard for this case, for now** (settled by Claude 2026-12-15, checked
+blind; it came from WP-1943's inherited note). `rietx compare` shows where a new correction
+acts on one reference fit. This case's reference is a spread of eighteen laboratories'
+parameters, and no correction under test is measured on PbSO₄. Ask again when one is: that
+change, not this WP's Table 9 arm, is what would need the panel.
 
 ## Non-goals
 
@@ -83,6 +80,18 @@ the Table 9 arm reporting each β's distance from its reference.
 - Hill, R. J. (1992). *J. Appl. Cryst.* 25, 589-610.
 
 ## Handover log
+
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; no task started
+  and no code changed. WP-1943 left a question here for the maintainer: should the PbSO₄
+  round robin also be a `rietx compare` standard? It no longer waits on him. It is settled as
+  "not now", and is asked again when a correction is measured on PbSO₄ (Context).
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Direction* and the purpose of `rietx
+    compare`, checked blind.** Nothing is built before a case needs it. The compare panel
+    localises where a correction acts on one reference fit, and this case's reference is a
+    parameter envelope. The registry holds 8 standards; `tests/` has 22 files named for acceptance, so an
+    acceptance case is not by that fact a standard. Alternative weighed: add the standard now.
+  - The consumed `### Inherited` note is folded into Context and the section removed.
+  - **Next:** the first task, the β convention, unchanged.
 
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issue #1485). Checked against
   the tree at `adc4fcd79`: the fixtures and the `_read_tree` tests as above. No open WP owns
