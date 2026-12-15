@@ -7824,6 +7824,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` where `on_flank` is False."
         ),
     ),
+    "FlankEvidence.peak_tof": HelpEntry(
+        title="Drawn peak flight time",
+        description="`peak_two_theta` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
+    ),
+    "FlankEvidence.peak_fwhm_us": HelpEntry(
+        title="Drawn peak width",
+        description="`peak_fwhm_deg` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
+    ),
 }
 
 

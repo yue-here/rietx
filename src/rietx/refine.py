@@ -8761,7 +8761,9 @@ class Refinement:
         result = self.result_
         lines = [f"  deliverable: {deliverable}"]
         if deliverable == "phase_id":
-            n_unmatched_obs = sum(1 for u in report.unmatched
+            # a bank's rows are in tof_unmatched (#1978), a scan's in unmatched
+            n_unmatched_obs = sum(1 for u in [*report.unmatched,
+                                              *report.tof_unmatched]
                                   if u.kind == "unmatched_obs")
             lines.append(f"    unmatched obs peaks: {n_unmatched_obs}")
             if report.lebail_gap is not None:
@@ -9672,8 +9674,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
-                        # a bank's Layer 0 abstains (TOF_LAYER0_ABSTENTION), so
-                        # it has no unmatched-peak report to read (#1548 round 6)
+                        # a bank's census is FitReport.tof_unmatched (#1978),
+                        # not the Layer 0 report this sentence names on a scan,
+                        # and the width comparison asks the hump question
+                        # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
                         "compare the hump's width in µs with the narrowest "
                         "reflection near it in the pattern. Do not report "
