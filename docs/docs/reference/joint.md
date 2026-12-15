@@ -313,6 +313,8 @@ The pooled statistics cannot say which bank determined which number, so these co
 
 - `BANK_WEIGHT_SHARES` gives each bank's share of points, χ², Bragg weight and Fisher information per kind of shared parameter.
   On HRPD Si the 168.6° bank carried 83 % of the cell's information and 28 % of the Bragg weight.
+- No code compares the cell or the d-scale between banks in this release.
+  With every DIFC held the shared cell absorbs a calibration offset on one bank, so that offset is not flagged.
 - `BANK_MISFIT_ABOVE_OTHERS` names a bank whose reduced χ² is more than twice the other banks' median, and prints its shares of the banks' excess χ² and of the Bragg weight.
   It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
   A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
