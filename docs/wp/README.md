@@ -997,6 +997,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2322](2322-a-private-name-is-refused-at-the-push.md) | A private name is refused at the push | ✅ 2026-11-30 | — | — |
 | [2323](2323-spglib-raise-mode-guards-outlive-spgrep.md) | Spglib's raise-mode guards outlive spgrep | ✅ 2026-12-01 | — | — |
 | [2333](2333-a-vendored-topas-input-reads-the-same-on-every-platform.md) | A vendored TOPAS input reads the same on every platform | ✅ 2026-12-04 | — | — |
+| [2370](2370-the-design-rules-say-a-thing-once.md) | The design rules say a thing once | ✅ 2026-12-15 | — | — |
 | [2372](2372-a-releases-help-links-outlive-its-hosted-manual.md) | A release's help links outlive its hosted manual | ⬜ | P3 | — |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
