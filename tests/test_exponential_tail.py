@@ -905,7 +905,7 @@ def _fwhm_by_grid(gamma: float, eta: float, m: float) -> float:
 
 
 @pytest.mark.parametrize("eta", ETAS)
-@pytest.mark.parametrize("ratio", [-10.0, -2.0, -0.1, 0.1, 2.0, 10.0])
+@pytest.mark.parametrize("ratio", [-100.0, -10.0, -2.0, -0.1, 0.1, 2.0, 10.0, 100.0])
 def test_tailed_fwhm_is_the_lines_half_width(eta, ratio):
     """``tailed_fwhm`` against a brute-force FWHM of the drawn line, to the
     1e-9 relative its docstring states; and far under Γ + |m|."""
@@ -915,6 +915,20 @@ def test_tailed_fwhm_is_the_lines_half_width(eta, ratio):
     got = float(tailed_fwhm(GAMMA, eta, m))
     assert abs(got / _fwhm_by_grid(GAMMA, eta, m) - 1.0) < 1e-9
     assert GAMMA < got < GAMMA + abs(m)
+
+
+def test_tailed_fwhm_never_meets_its_step_cap(monkeypatch):
+    """``_FWHM_MAX_STEPS`` is a runaway guard with a margin of five: cut to a
+    fifth, every root find and doubling over η ∈ {0, ½, 1} and |m|/Γ from
+    1e-3 to 100, both signs, still stops on its bracket, so the widths come
+    back bit for bit (the generality review's invariance test, WP-2351)."""
+    from rietx.model.profiles import tail
+
+    etas = np.array(ETAS)[:, None]
+    ms = np.concatenate([-np.logspace(-3, 2, 41), np.logspace(-3, 2, 41)])[None, :] * GAMMA
+    full = tail.tailed_fwhm(GAMMA, etas, ms)
+    monkeypatch.setattr(tail, "_FWHM_MAX_STEPS", tail._FWHM_MAX_STEPS // 5)
+    assert np.array_equal(tail.tailed_fwhm(GAMMA, etas, ms), full)
 
 
 def test_tailed_fwhm_is_gamma_at_zero_and_continuous_through_the_switch():

@@ -6637,7 +6637,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                             # a tailed line reads its own FWHM, the
                             # convolution's: the rule's criterion (two
                             # columns' overlap at half a mean FWHM) carried
-                            # to a tailed pair lands within 5 % of it, where
+                            # to a tailed pair lands within 5 % of it (11 % at
+                            # η = 1, |m| = 10Γ), where
                             # Γ + |m| overstates it 1.5-5 times and groups
                             # resolved pairs (WP-2351,
                             # docs/wp/2351-measure/grouping_width.py)

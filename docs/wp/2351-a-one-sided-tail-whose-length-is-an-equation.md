@@ -228,6 +228,10 @@ the displacement or the transparency shift). The third has none short of the tai
       off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
       line's support, pos to pos + m, as the generation window does, and how that sits with
       `REFLECTION_MARGIN_DEG` lines. *(Filed 2026-12-15 by the handover's code review.)*
+- [ ] Lift the width census's tail decline: compare the census against
+      `CompiledModel.peak_fwhm(..., tail=)`, the tailed line's FWHM, once `indexing.peaks.width_census`
+      is confirmed to read an asymmetric line's half-height width. *(Filed 2026-12-15 by the
+      handover's generality review, item 5; the help entry lists the decline until then.)*
 
 ## Acceptance
 
