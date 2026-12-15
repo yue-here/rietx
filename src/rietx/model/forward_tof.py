@@ -305,8 +305,9 @@ def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
     term is exactly zero at rietx's zero defaults, so the branch would buy
     nothing anyway — which is the purity rule
     :func:`~rietx.model.profiles.caglioti.gaussian_fwhm` states one module
-    over.  ``maximum(·, 0.0)`` guards only the square roots, and only against a
-    value the softplus transform's floor already excludes.
+    over.  The one square root, σ = √σ² in
+    :meth:`CompiledTOFModel.shape_parameters`, sits behind a select, since
+    σ² = 0 is the coefficients' floor and their default (WP-1955 task 11).
     """
     base = f"phases.{ip}."
     size_l = values.get(base + "lor_size", 0.0)
@@ -738,7 +739,13 @@ class CompiledTOFModel:
                 ip, values)
             gamma = gamma + tof_sample_gamma(d, difc, size_l, strain_l)
             var = var + tof_sample_sigma_sq(d, difc, size_var, strain_var)
-        sigma = xp.sqrt(xp.maximum(var, 0.0))
+        # √ has an infinite slope at 0, the schema's default σ², and the
+        # profile floors σ downstream, so a clamp-then-√ gave jax 0·∞ = NaN
+        # in every column.  √ reads a safe 1 off the positive side
+        # (WP-1955 task 11's class).  The value is unchanged for every σ²
+        # but NaN, which now reads σ = 0 (α and β at that d are NaN too).
+        positive = var > 0.0
+        sigma = xp.where(positive, xp.sqrt(xp.where(positive, var, 1.0)), 0.0)
         return alpha, beta, sigma, gamma
 
     def lorentz(self, d):

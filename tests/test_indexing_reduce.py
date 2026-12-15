@@ -42,6 +42,7 @@ from rietx.indexing.reduce import (
     BRAVAIS_OBLIQUITIES,
     CELL_EQUALITY_CHI2,
     SYSTEM_RANK,
+    _niggli_violation,
     bravais_screen,
     cell_from_vectors,
     conventional_cell,
@@ -426,41 +427,6 @@ def _assert_exact_image(cell, centring):
     assert _niggli_violation(got, eps) <= 0.0
 
 
-def _niggli_violation(g, eps):
-    """By how much the metric ``g`` breaks a Niggli condition at ``eps``; at
-    most 0 when it breaks none.
-
-    The conditions are Gruber (1973), *Acta Cryst.* A29, 433, eq. (3) (the
-    normalisation) and Křivý & Gruber (1976), *Acta Cryst.* A32, 297, steps
-    5-8, each with ε placed as gemmi places it (Grosse-Kunstleve, Sauter &
-    Adams 2004, *Acta Cryst.* A60, 1).  Issue #1252: the property once
-    compared the cell with gemmi's own reduced G6 vector to within ε, but that
-    vector is not the image of anything.  ``normalize`` sets the sign of a
-    parameter within ε of zero and records no change of basis for it, and the
-    later steps carry the error, so the vector drifts from the image under
-    its own recorded basis by up to 1.65 ε (P) and 1.99 ε (I) on cells one
-    angle within 1e-5° of 90°.  These conditions ask what the reference was
-    meant to ask, whether the cell is reduced, without that drift.
-    """
-    A, B, C = g[0, 0], g[1, 1], g[2, 2]
-    xi, eta, zeta = 2 * g[1, 2], 2 * g[0, 2], 2 * g[0, 1]
-    s = A + B + xi + eta + zeta
-    v = [A - B - eps, B - C - eps,
-         # every sign alike within ε: all ≥ −ε (type I) or all ≤ ε (type II)
-         min(max(-xi, -eta, -zeta), max(xi, eta, zeta)) - eps,
-         abs(xi) - B - eps, abs(eta) - A - eps, abs(zeta) - A - eps, -s - eps,
-         # a special condition breaks when both of its halves hold
-         min(xi - B + eps, zeta - 2 * eta - eps), min(-xi - B + eps, -zeta - eps),
-         min(eta - A + eps, zeta - 2 * xi - eps), min(-eta - A + eps, -zeta - eps),
-         min(zeta - A + eps, eta - 2 * xi - eps), min(-zeta - A + eps, -eta - eps),
-         min(eps - s, 2 * (A + eta) + zeta - eps)]
-    if abs(A - B) <= eps:
-        v.append(abs(xi) - abs(eta) - eps)
-    if abs(B - C) <= eps:
-        v.append(abs(eta) - abs(zeta) - eps)
-    return max(v)
-
-
 _NEAR_RIGHT = st.one_of(
     st.just((0.0, 1.0)),                     # exactly 90°: the metric's zero entries
     st.tuples(st.floats(min_value=1e-7, max_value=1e-5),
@@ -495,6 +461,70 @@ def test_the_exact_image_holds_with_one_angle_within_epsilon_of_90(
     cell = (a, b, c, *angs)
     assume(_valid(cell))
     _assert_exact_image(cell, centring)
+
+
+def _g6_cell(a, b, c, xi, eta, zeta):
+    from rietx.indexing.reduce import _cell_from_metric
+    return _cell_from_metric(np.array([[a, zeta / 2, eta / 2], [zeta / 2, b, xi / 2],
+                                       [eta / 2, xi / 2, c]]))
+
+
+def _near_tie_b_equals_c():
+    """P-1, B = C one part in 1e8 of V^(1/3) apart (Test 3's synthetic B = C)."""
+    q = 1e-8 * np.linalg.det(np.array([[10, -1, -1.5], [-1, 12, -2], [-1.5, -2, 12]])) ** (1 / 6)
+    return _g6_cell(10.0, 12.0, 12.0 + q, -4.0, -3.0, -2.0)
+
+
+def _near_tie_monoclinic_best_a():
+    """C2/c on the best-a tie |a − 2c| = |a|, one part in 1e8 of V^(1/3) off."""
+    q = 1e-8 * (36.0 * 25.0 * 49.0) ** (1 / 6)
+    ac = -(25.0 - q / 4)
+    from rietx.indexing.reduce import _cell_from_metric
+    return _cell_from_metric(np.array([[49.0, 0.0, ac], [0.0, 36.0, 0.0], [ac, 0.0, 25.0]]))
+
+
+@pytest.mark.parametrize("cell, centring, rows, gemmi_fails", [
+    # gemmi's running G6 vector drifts 285 ε from the image: B = C, β and γ swapped
+    (_near_tie_b_equals_c(), "P", [[-32, 5, 8], [12, -2, -3], [-15, 6, 4]], "drift"),
+    (_near_tie_monoclinic_best_a(), "C", [[7, 2, 7], [17, 5, 11], [3, 1, -2]], "drift"),
+    # gemmi stops at its 100-iteration limit and returns a 41 × 51 Å cell
+    ((3.0, 9.8, 12.5, 90.0, 90.0, 90.0), "C",
+     [[1, 0, 0], [122, 7, -61], [-67, -4, 35]], "limit"),
+], ids=["P-1 B=C", "C2/c best a", "C orthorhombic, iteration limit"])
+def test_an_oblique_basis_is_reduced_to_the_niggli_conditions(cell, centring, rows,
+                                                              gemmi_fails):
+    """Test 3 on the inputs where gemmi's own reduction does not reach a Niggli
+    cell: the reduced cell re-set by an integer basis with elements 17-122
+    reduces back to the same cell, and its image meets the conditions.
+
+    The positive arm checks each fixture still exercises what it was chosen
+    for: gemmi's first pass, alone, breaks a condition (by 2e4 to 4e6 ε) or
+    stops at its iteration limit.  If a gemmi release stops doing so, pick a
+    new fixture rather than deleting the arm."""
+    import gemmi
+
+    from rietx.crystallography.lattice import direct_metric_tensor
+    from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE, _cell_from_metric, _metric_image
+
+    want = reduce_cell(cell, centring).cell
+    t = np.asarray(rows, dtype=np.float64)
+    other = _cell_from_metric(t @ np.asarray(direct_metric_tensor(*want)) @ t.T)
+    eps = NIGGLI_EPS_RELATIVE * gemmi.UnitCell(*other).volume ** (1.0 / 3.0)
+
+    gv = gemmi.GruberVector(gemmi.UnitCell(*other), "P", track_change_of_basis=True)
+    iterations = gv.niggli_reduce(epsilon=eps)
+    gv.normalize(epsilon=eps)
+    first = _niggli_violation(_metric_image(other, gv.change_of_basis.triplet()), eps)
+    if gemmi_fails == "limit":
+        assert iterations >= 100, iterations
+    assert first > 1e3 * eps, f"the fixture no longer exercises the retry: {first / eps:.3g} ε"
+
+    # the conditions on the returned cell, not _assert_exact_image's 1e-12 bar:
+    # an input this oblique makes M·G·Mᵀ asymmetric by its own rounding
+    # (3.5e-11 Å² here), which no reduction can remove
+    got = reduce_cell(other).cell
+    assert _niggli_violation(np.asarray(direct_metric_tensor(*got)), eps) <= 0.0
+    assert np.allclose(got, want, atol=1e-4), f"{got} != {want}"
 
 
 _SETTING_STEPS = st.sampled_from([(1, 0, 0, 1), (1, 0, 1, 1), (1, 0, -2, 1),
