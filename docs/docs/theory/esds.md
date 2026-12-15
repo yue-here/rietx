@@ -126,8 +126,8 @@ the IUCr convention {cite}`schwarzenbach1989`.
 | TOPAS (Technical Reference, Version 9) | from the least-squares matrix, or by bootstrap, with no correlation factor described | `stderr_uncorrected` |
 | XND 1.42 | multiplied by Bérar's factor | `stderr` |
 
-GSAS-II multiplies the inverse normal matrix by GOF² (`GSASIIstrMain.py`,
-line 397, in 5.8.4, read on 2026-10-20), and GOF² is $\chi^2_{\mathrm{red}}$.
+GSAS-II multiplies the inverse normal matrix by GoF² (`GSASIIstrMain.py`,
+line 397, in 5.8.4, read on 2026-10-20), and GoF² is $\chi^2_{\mathrm{red}}$.
 It computes the Durbin-Watson statistic and applies no correlation factor.
 
 FullProf computes Bérar and Lelann's correction and leaves its own esds as they
@@ -352,7 +352,9 @@ suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 ## A moment angle at a direction the symmetry fixes
 
 A moment refines as a modulus and one or two angles. At a direction the site
-symmetry fixes, the pattern is even in each angle, so the angle's Jacobian
+symmetry fixes, or one the powder average cannot tell from its mirror image (a
+moment at 90° to a uniaxial structure's axis {cite}`shirane1959`), the pattern is even
+in each angle, so the angle's Jacobian
 column vanishes there while its curvature does not. The covariance of
 {eq}`est-cov` scales every column to unit norm before the pseudo-inverse. Beside
 such a direction the scaled column points wherever the solver happened to stop,

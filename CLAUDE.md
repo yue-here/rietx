@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -e ".[dev,jax,torch]"   # + optional ja
 .venv/bin/python examples/nac_11bm.py                  # end-to-end demo + plot
 .venv/bin/python -m sphinx -W -q -b html docs/docs docs/docs/_build/html      # the manual
 .venv/bin/rietx gui my_sample.rex [--scratch]      # the refinement GUI (localhost:8731); --scratch works on a temp-dir copy
-npm --prefix gui ci && npm --prefix gui run build      # rebuild the GUI's committed dist
+npm --prefix gui ci && npm --prefix gui run build    # build the GUI dist (gui/CLAUDE.md)
 npm --prefix gui test && npm --prefix gui run check    # vitest (jsdom mount, fnmatch parity, panel/text-sync/model-edit/3D-scene/splitter/theme/plot/peaks logic; count: § Numbers) + svelte-check
 .venv/bin/rietx watch <live-dir>                     # live viewer for a LiveSession run
 .venv/bin/rietx compare --open                       # settings-comparison UI on the standards
