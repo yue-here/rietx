@@ -3758,10 +3758,7 @@ ROWS: tuple[Row, ...] = (
                  "chi2 is one the model flags as invalid (the sixth round's Q3, ruled (c) "
                  "2026-10-21: one number in the code, the two models recorded apart)."),
         approved="2026-10-21"),
-    # tier and approval left for the maintainer's dated ruling on the PR: the
-    # action was ruled 2026-11-17 (#1576, Q7b), its record and its start point
-    # are this change's
-    Row("rietx.schemas.results.StageResult.strain_start_moved", "action", ambiguity=1,
+    Row("rietx.schemas.results.StageResult.strain_start_moved", "action", tier=3, ambiguity=1,
         evidence=("WP-2018 C12: under LM a caller's Stephens block that starts a stage "
                   "outside its cone (the drop test of strain_cone_outside) had its cone "
                   "rows dropped at every stage, so the block was fitted with no cone and "
@@ -3771,7 +3768,8 @@ ROWS: tuple[Row, ...] = (
                   "before and 0 after. The block moves onto the isotropic ray at the "
                   "stage's strain_seed, else STRAIN_SEED_PPM's 1000 ppm; seeded carries "
                   "the values written, this field the caller's."),
-        grounds=("Ruled by the maintainer 2026-11-17 on #1576 (Q7b): the start moves onto "
+        grounds=("Ruled by the maintainer 2026-11-17 on #1576 (Q7b), the ruling of exactly "
+                 "this action: the start moves onto "
                  "the isotropic ray, and the move is recorded. On the ray σ²(M) is "
                  "ε²·(hᵀG*h)², above zero at every reflection, so it is a start inside "
                  "every cone (ParameterTable.seed_stephens); solver='trf' holds no cone "
