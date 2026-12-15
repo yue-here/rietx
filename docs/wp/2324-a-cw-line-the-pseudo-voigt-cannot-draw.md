@@ -166,7 +166,7 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 
 ## Handover log
 
-- **2026-12-15** — a correction to the 2026-12-13 entry, in a bookkeeping PR (#PRNUM) written by
+- **2026-12-15** — a correction to the 2026-12-13 entry, in a bookkeeping PR (#2255) written by
   a ghostshift runner; it changes no code. That entry said the four calls proposed on
   2026-12-04 still waited on the maintainer. None of them does. The first three were agreed
   in the maintainer's posted review of #2025 on 2026-12-07 ("Yue sees these as settled
