@@ -1908,8 +1908,8 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
                     if p in mover]
             overlap = 0.0
             if span and sin_psi > 0.0:
-                u, sv, _ = np.linalg.svd(np.column_stack(span),
-                                         full_matrices=False)
+                u, sv, _ = lapack.svd(np.column_stack(span),
+                                      full_matrices=False)
                 basis = u[:, sv > 1e-12 * float(sv.max())]
                 overlap = float(np.linalg.norm(basis.T @ (move / sin_psi)))
             checks.append(FlatRotationCheck(
