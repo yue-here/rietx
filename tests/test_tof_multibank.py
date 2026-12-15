@@ -1132,6 +1132,43 @@ def test_the_shared_size_column_does_not_depend_on_the_list_order():
         if d.code == "SIZE_NORMALISED_ACROSS_WAVELENGTHS")
 
 
+@pytest.mark.parametrize("per_pattern", [False, True])
+def test_the_size_cap_beside_a_scan_is_one_width_in_each_tables_unit(per_pattern):
+    """The runaway guard on a size across a bank and a scan: the widest cap is
+    chosen in the bank's unit and each table holds it in its own, K/L in Å⁻¹
+    on the bank and degrees at λ on the scan.  As built the unit factor was
+    read from the shared ``phases.0.lor_size`` scale, so with the size per
+    pattern it was 1.0 on both and the two tables took one raw number, the
+    larger of a cap in degrees and a cap in Å⁻¹."""
+    import math
+
+    from rietx.model.forward import compile_model
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.optimize.least_squares import (
+        _freeze_size_cap,
+        _freeze_size_cap_multi,
+    )
+
+    tof, cw, _ = _one_crystallite_pair()
+    instruments = [bank(**BANK_90), cw_instrument()]
+    models = [compile_tof_model(silicon(), instruments[0], tof),
+              compile_model(silicon(), instruments[1], cw)]
+    joint = rx.JointRefinement(
+        silicon(), instruments,
+        declare=rx.Declaration(per_pattern=["phases.*.lor_size"]) if per_pattern
+        else None)
+    own = []
+    for model, table in zip(models, joint.mtable.tables, strict=True):
+        _freeze_size_cap(model, table)
+        own.append(table._size_cap)
+    unit = math.degrees(CW_LAMBDA)
+    _freeze_size_cap_multi(models, joint.mtable)
+    on_bank, on_scan = (t._size_cap for t in joint.mtable.tables)
+    assert on_bank == pytest.approx(max(own[0], own[1] / unit), rel=1e-12)
+    assert on_scan == pytest.approx(on_bank * unit, rel=1e-12)
+    assert on_scan != pytest.approx(on_bank)
+
+
 def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
     """The shared size column is a bank's K/L in Å⁻¹ (D154); a non-zero start
     stated in degrees is not renamed, and the bank's compile refuses it with

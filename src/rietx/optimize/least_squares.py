@@ -4629,17 +4629,25 @@ def _freeze_size_cap_multi(models: list[CompiledModel],
             for m in models]
     if len(axes) > 1:
         # a bank beside a scan (T-5c): the caps are in two units, K/L in Å⁻¹
-        # and degrees at λ, so each is taken into the shared column's unit by
-        # its pattern's value scale, the widest is chosen there, and every
-        # table is handed it back in its own unit; the intersection is then
-        # that one bound
-        scales = [mtable.value_scales[h].get("phases.0.lor_size", 1.0)
-                  if h < len(mtable.value_scales) else 1.0
-                  for h in range(len(models))]
-        col = [c / s for c, s in zip(caps, scales, strict=True) if c is not None]
+        # and degrees at λ.  Each is taken into the bank's unit by its
+        # pattern's own unit factor, the widest is chosen there, and every
+        # table is handed it back in its own unit.  The factor is the
+        # pattern's (``size_unit``), not one path's value scale:
+        # ``value_scales`` lists shared sizes only, so a per-pattern size, or
+        # a phase 0 without one, read 1.0 and the widest was then picked
+        # across degrees and Å⁻¹.  A scan with no declared line has no factor,
+        # and each table then keeps its own cap.
+        from ..params.multi import size_unit
+
+        units = [size_unit(ins) for ins in mtable.instruments]
+        if any(u is None for u in units):
+            for table, c in zip(mtable.tables, caps, strict=True):
+                table.freeze_size_cap(c)
+            return
+        col = [c / u for c, u in zip(caps, units, strict=True) if c is not None]
         widest = max(col) if col else None
-        for table, s in zip(mtable.tables, scales, strict=True):
-            table.freeze_size_cap(None if widest is None else widest * s)
+        for table, u in zip(mtable.tables, units, strict=True):
+            table.freeze_size_cap(None if widest is None else widest * u)
         return
     caps = [c for c in caps if c is not None]
     cap = max(caps) if caps else None
