@@ -180,7 +180,11 @@ the displacement or the transparency shift). The third has none short of the tai
       the numbers in the handover.
 - [ ] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
       Jacobian against finite differences; obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: a reference row for the term, or "none" and why.
+- [x] Skill: a reference row for the term, or "none" and why. *(2026-12-15: none. What the
+      term is, its sign, its refusals and that no preset frees it are in
+      `help.py`'s `instrument.peak_equations.*.*` entry, the cheapest place that holds
+      them (WP-1338); it adds no diagnostic code, and no trap or practice with a source
+      outside rietx's own runs. The box has no row either.)*
 - [ ] Generality review 2026-12-15, three choices with no evidence yet (judge's verdicts in
       the 2026-12-15 entry): (i) Pawley overlap grouping takes Γ + |m| as the box takes
       Γ + b, but a tailed line's FWHM grows by about 0.1·|m|, so at m = −0.6° pairs 0.35°
