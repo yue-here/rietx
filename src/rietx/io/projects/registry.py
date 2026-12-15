@@ -195,9 +195,9 @@ class ProjectModel:
 def _matches_fullprof_pcr(path: Path) -> bool:
     """A ``.pcr`` opens with a title line, then ``NPATT`` or the control line.
 
-    The title is "any 80 characters" (manual p. 66), and ``COMM`` at its start
-    is a keyword FullProf reserves, not a requirement, so a title line opening
-    with it claims the file at once and any other title claims it only when the
+    The title is "any 80 characters" (manual p. 66), and the word ``COMM`` at
+    its start is a keyword FullProf reserves, not a requirement, so a title line
+    opening with it (:func:`~.fullprof._title_keyword`) claims the file at once and any other title claims it only when the
     data line after it is what follows a title in the format: the ``NPATT``
     keyword, or the single-pattern control line of exactly
     ``len(fullprof._CONTROL_FIELDS)`` integers.  Either is evidence no other
@@ -211,7 +211,7 @@ def _matches_fullprof_pcr(path: Path) -> bool:
                          head(path, HEAD_BYTES).text.splitlines()) if t]
     if not lines:
         return False
-    if lines[0].upper().startswith("COMM"):
+    if fullprof._title_keyword(lines[0]) == "COMM":
         return True
     if len(lines) < 2:
         return False
@@ -361,7 +361,7 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
             name="fullprof_pcr",
             title="FullProf .pcr",
             extensions=(".pcr",),
-            sniff=("a title line opening with COMM, or any title line followed by "
+            sniff=("a title line opening with the word COMM, or any title line followed by "
                    "NPATT or the 19-integer control line"),
             carries=("phases", "sites", "refine flags and their ties",
                      "a Jbt = ±1 phase's moments and magnetic group, where it "

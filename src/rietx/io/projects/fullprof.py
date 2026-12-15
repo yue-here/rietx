@@ -1486,6 +1486,31 @@ _PHASE_COMMENT = re.compile(
     r"Data\s+for\s+PHASE\s+number:\s*(\d+).*?R_Bragg[^:]*:\s*([-+0-9.eE]+)")
 
 
+def _title_keyword(title: str) -> str | None:
+    """Which of LINE 1's two reserved words opens *title*: ``"COMM"``,
+    ``"TITL"`` or ``None`` (manual p. 66).
+
+    A keyword is a whole word, the line's first whitespace-delimited token,
+    because a free title may open with the same letters (``Comments on run 4``,
+    ``Title: NiO, 2 K``) and a prefix match cut the first to ``ents on run 4``
+    and refused the second as command mode. The two words differ in case
+    because a wrong match costs them differently. ``COMM`` read where it was
+    not meant drops four characters of a title, and #2189 pinned ``comm`` as
+    the keyword, so it matches in any case. ``TITL`` read where it was not
+    meant refuses the file, so it matches only as the manual spells it; a real
+    command-mode file spelled otherwise still fails, at the control line. The
+    sniff calls this too, so the two agree on what line 1 holds.
+    """
+    words = title.split(maxsplit=1)
+    if not words:
+        return None
+    if words[0] == "TITL":
+        return "TITL"
+    if words[0].upper() == "COMM":
+        return "COMM"
+    return None
+
+
 def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     """Parse a ``.pcr``. Raises :class:`FullProfPcrError` naming file and line.
 
@@ -1539,15 +1564,20 @@ def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     # single pattern refinement" (p. 66). ``TITL`` is the other reserved word,
     # the "command mode" the manual says is "not available yet".
     first = cur.take("the title line")
-    if first.text.upper().startswith("TITL"):
+    keyword = _title_keyword(first.text)
+    if keyword == "TITL":
         raise FullProfPcrError(
             f"{path}: line {first.number} is {first.text!r}, and a title line "
-            f"opening with TITL is FullProf's reserved \"command mode\", which "
+            f"opening with the word TITL is FullProf's reserved \"command mode\", which "
             f"its manual says is not available (LINE 1, p. 66). Only the "
             f"positional layout is read; put COMM, or no keyword, before the "
             f"title.")
-    commented = first.text.upper().startswith("COMM")
-    model.title = (first.text[4:] if commented else first.text).strip() or None
+    commented = keyword == "COMM"
+    words = first.text.split(maxsplit=1)
+    if commented:
+        model.title = words[1] if len(words) > 1 else None
+    else:
+        model.title = first.text or None
 
     # The multi-pattern layout announces itself on the line after COMM, and it
     # is a different grammar from here down: per-pattern control lines that shed
