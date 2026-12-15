@@ -1812,6 +1812,12 @@ only when a session opened it. The budget is its bytes as WP-2307 landed it;
 the ceiling takes `REFERENCE_GAP_BYTES`, since no merge has grown it. The row
 needs the file on the tree, so it lands after the file, alone.
 
+### `docs/DESIGN-RULES.md` re-pinned  13 328 B (WP-2370  2026-12-15)
+
+Three passages left the rules, each said a second time in the same file or computed
+by `tests/validation_matrix.py`: 13 666 -> 13 328 B. The budget is the landed bytes and
+the ceiling falls by the same 352 B, as WP-2009's pass did it.
+
 ## What a session's reading costs
 
 Measured 2026-09-30 for `/pr-review`
