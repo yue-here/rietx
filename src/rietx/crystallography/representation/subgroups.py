@@ -677,16 +677,20 @@ def _standardise(H: _Group, metric: np.ndarray, index: int = 1, hall_number: int
     number, and the exact check is then made against that setting.
 
     The probe is built in H's own axes first, so every answer that path gives
-    is kept.  Where spglib names no group for it or names the wrong one, it is
-    built again on a reduced basis of H's lattice (:func:`_reduced_probe`)
-    before this raises.
+    is kept.  Where it cannot be built (the metric is not positive definite in
+    those axes) or spglib names no group for it or the wrong one, it is built
+    again on a reduced basis of H's lattice (:func:`_reduced_probe`) before
+    this raises.
     """
     bound = max(_PROBE_DENOMINATOR_FLOOR, _PROBE_DENOMINATOR_PER_INDEX * index)
 
     def place(p):
         return _short_origin(p, H)
 
-    data = _probe_dataset(_probe(H, metric, _PROBE_POINTS), hall_number)
+    try:
+        data = _probe_dataset(_probe(H, metric, _PROBE_POINTS), hall_number)
+    except np.linalg.LinAlgError:  # the metric is not positive definite in H's axes
+        data = None
     if data is None:
         failure = RuntimeError("no exact standard setting for a subgroup: spglib names no "
                                "group for the probe; this is a bug")
