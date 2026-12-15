@@ -350,7 +350,7 @@ def redirect_page(url: str, canonical: str, moved: dict[str, str] | None = None)
 
 
 def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
-             retired: list[str] = ()) -> None:
+             retired: list[str] | tuple[str, ...] = ()) -> None:
     """Lay out <site>/docs/ around the dev tree already built there.
 
     `fetch(version)` returns the path of that release's tarball.  `retired`
@@ -437,7 +437,9 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
             if not (docs / target / f"{new}.html").is_file():
                 new = page if (docs / target / f"{page}.html").is_file() else "index"
             path = f"/docs/{target}/{new}.html"
-            moved = {fragment: hosted(to) for fragment, to in moved_from.get(page, {}).items()}
+            # A renamed page's rows may sit under either of its names.
+            rows = {**moved_from.get(RENAMED.get(page, page), {}), **moved_from.get(page, {})}
+            moved = {fragment: hosted(to) for fragment, to in rows.items()}
             for minor in retired:
                 stub = docs / minor / f"{page}.html"
                 stub.parent.mkdir(parents=True, exist_ok=True)
@@ -445,7 +447,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
 
 
 def main(site: _Path) -> None:
-    # Newest first, so one page of 100 holds every minor worth keeping.  The
+    # The API lists releases newest first, 100 to a page.  The
     # token only lifts the API's rate limit.  A download goes without it, since
     # it redirects to a storage host that refuses a second credential.
     api = REPO_URL.replace("https://github.com/", "https://api.github.com/repos/")
