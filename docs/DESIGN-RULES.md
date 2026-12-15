@@ -61,7 +61,8 @@ number. A sentence that nobody would use to make a choice does not belong here.
    foundation and not a check at the end. The words carry the field's meanings (Roache
    1998; Oberkampf & Roy 2010, chapters 2 and 10 to 13). A check compares a result with
    a *reference value*, and the kind of reference value decides which of the two the
-   check is.
+   check is. `tests/validation_matrix.py` lists the package's claims and computes
+   whether each verifies, validates, both or neither.
 
    *Verification* asks whether the code computes its model correctly, and it is the
    package's gate: a feature ships verified or does not ship. Its forms: an exact
@@ -72,28 +73,24 @@ number. A sentence that nobody would use to make a choice does not belong here.
    agreeing on the same data under the same protocol, or a published refinement of the
    same pattern reproduced under its protocol. The last is weakest because its
    reference value is a model's answer and can share the model's error. Under a
-   different protocol it verifies nothing and measures only drift. In
-   `tests/validation_matrix.py`'s tiers, `identity`, `own_result` and `cross_code`
-   verify. `characterisation`, which records the shape of a known error or that a model
-   is inadmissible, claims no accuracy and is neither. Every physics function cites its
-   source.
+   different protocol it verifies nothing and measures only drift. Every physics
+   function cites its source.
 
    *Validation* asks whether the model matches the specimen, and its reference value is
    an *independent measurement*: a certified cell, a weighed composition (judged against
    the inter-laboratory spread of refinements), a composition from another probe. A
    prediction written down before the measurement validates only against an
    independent measurement; checked against the package's own arithmetic or another
-   code, it verifies. So `certificate` and `spread` validate, and `prediction` validates
-   where its reference value is an independent measurement. A validation result reports
-   the mismatch in the quantity's own units, with the measurement's uncertainty and the
-   fit's esd beside it, over a stated domain (the families, laboratories and instruments
-   it was measured on), never only a pass; and it says whether the data is development
-   data. Where no claim compares a topic with an independent measurement, the equation,
-   its source and its code are stated plainly, and the topic is recorded *not yet
-   validated* until one does. That state is separate from *provisional*, which rietx
-   keeps for an API that may still change (PEP 411's sense). The validation record is
-   for the developers. An agent or a user chooses a feature by the sample and the data
-   alone. So the record lives in the matrix and its generated page. No surface an agent reads
+   code, it verifies. A validation result reports the mismatch in the quantity's own
+   units, with the measurement's uncertainty and the fit's esd beside it, over a stated
+   domain (the families, laboratories and instruments it was measured on), never only a
+   pass; and it says whether the data is development data. Where no claim compares a
+   topic with an independent measurement, the equation, its source and its code are
+   stated plainly, and the topic is recorded *not yet validated* until one does. That
+   state is separate from *provisional*, which rietx keeps for an API that may still
+   change (PEP 411's sense). The validation record is for the developers. An agent or
+   a user chooses a feature by the sample and the data alone. So the record lives in
+   the matrix and its generated page. No surface an agent reads
    while choosing carries a validation verdict: `capabilities()`, the help entries, the
    agent skill, the GUI's help (ruled 2026-10-27) and the fit report (ruled 2026-11-01).
 
@@ -132,8 +129,7 @@ number. A sentence that nobody would use to make a choice does not belong here.
 
    *A new default or automatic action.* Its kind of ambiguity is stated (Rule 1).
    Kind 1 names a dissenting competent refiner or says none exists, and records that
-   it fired. Kind 2 ranks with evidence and picks only in Rule 1's two cases. Kind 3
-   reports the number and stops. An Rwp comparison is never its evidence.
+   it fired. An Rwp comparison is never its evidence.
 
    *A new topic.* A test that verifies it lands with the code (Rule 2's gate). Where an
    independent measurement exists, it is named before the code is written: the dataset,

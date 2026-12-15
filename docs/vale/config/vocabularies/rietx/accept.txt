@@ -3,6 +3,8 @@ Abramowitz
 [aA]bsorbers
 [aA]cridine
 [aA]ctinide
+[aA]ctinide
+[aA]ctinides
 [aA]dditively
 ADP
 ADPs
@@ -16,6 +18,7 @@ Altomare
 [aA]ragonite
 Armijo
 [aA]romaticity
+[aA]spherical
 [aA]symptote
 [aA]ttenuator
 [aA]utodiff
@@ -66,6 +69,8 @@ Cmmm
 [cC]odewords
 Coelho
 Colab
+[cC]ollimated
+[cC]ollimator
 [cC]ollinear
 [cC]ollinearity
 [cC]ombinatorial
@@ -79,7 +84,9 @@ Conograph
 [cC]ontrapositive
 [cC]ontravariant
 [cC]onvolved
+[cC]onvolves
 [cC]oset
+[cC]ovalency
 [cC]ovariances
 Cracknell
 [cC]ryostat
@@ -186,7 +193,9 @@ Kissel
 [kK]lassengleiche
 Kleeberg
 Klyne
+Kobayashi
 Kovalev
+Kumagai
 Landé
 Langford
 LANSCE
@@ -233,6 +242,7 @@ Maxwellian
 [mM]ultimodal
 [mM]ultiplet
 [mM]ultiplets
+Nagao
 [nN]anocrystalline
 Negro
 NiAsS
@@ -245,6 +255,7 @@ Niggli
 [nN]uclides
 [nN]ullspace
 [nN]umpy
+Oba
 [oO]ccupancies
 [oO]ctahedra
 [oO]ctahedral
@@ -285,6 +296,7 @@ Prelog
 PtGeSe
 [pP]x
 [pP]ydantic
+PyInstaller
 [pP]yridine
 [pP]yroelectric
 [pP]ytest

@@ -637,6 +637,30 @@ class PhaseQuantity(Base):
     mu_r: float | None = None                       # µ_p·R_p (fence: ≤ 0.05)
     particle_radius_um: float | None = None         # R_p as supplied, µm
 
+    # -- what the fraction rests on (WP-2073); None where unmeasured --
+    #: How many esds from zero the phase's scale is, the one number the support
+    #: hold and ``PHASE_UNCONSTRAINED`` decide on (the scale over its esd
+    #: against counting noise, or the screen ``‖y_p/σ‖₂`` where that is already
+    #: lower: at most that many σ either way).  Written for every phase of a
+    #: Rietveld fit, whether or not the finding fired, so a reader of
+    #: ``result.qpa`` alone sees it.  A projection of that test, never a second
+    #: one, pinned equal to it as ``RefinedParameter.at_bound`` is pinned to
+    #: ``bound_findings``.  On a joint fit a ``PatternResult.qpa`` row carries
+    #: its own histogram's reading, the scale that row's fraction is formed
+    #: from; the joint ``PHASE_UNCONSTRAINED`` decides on the largest of them
+    #: over the histograms, so one row may read low while no finding fires.
+    #: ``None`` where no fit measured it (``Refinement.qpa``).
+    support_sigma: float | None = None
+    #: The phase's paths its fraction is conditional on at the answer: held at a
+    #: handed-in value by the answer stage (``StageResult.held``, including the
+    #: scale–B hold's columns) or on a bound (``BOUND_HIT``; not
+    #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
+    #: The phase's own ``scale`` is not listed (a held scale leaves no
+    #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
+    #: a bound; ``None`` is none made (``Refinement.qpa``, or a replay with neither
+    #: a guard nor a stage record).
+    conditional_on: list[str] | None = None
+
 
 class MicroabsorptionCorrection(Base):
     """Mixture-level record of the Brindley correction (Brindley, 1945).
@@ -768,6 +792,15 @@ class QuantitativePhaseAnalysis(Base):
     microabsorption: MicroabsorptionCorrection | None = None
     microabsorption_skipped: str | None = None
     formula_unit_withheld: str | None = None
+    #: Where the fractions' esds came from, when it was not a fit's own
+    #: covariance (WP-2073): ``Refinement.qpa(data, scale_cov=...)`` writes the
+    #: sentence, a fit's QPA leaves it ``None``.  It says the esds are
+    #: propagated from a scale covariance the caller supplied, and that a block
+    #: taken with the background and every other parameter held drops the
+    #: scales' correlations with them, which moves an esd by ×0.71 to ×1.15 in
+    #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
+    #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
+    esd_basis: str | None = None
 
 
 class PhaseAgreement(Base):
@@ -1124,6 +1157,16 @@ class DistortionTotal(Base):
     parent cell stated off the crystal's rescales it (by 1/(1 + ε) for a
     cubic parent): the strain says by how much.  Both ``None`` for a phase
     with no ``parent_cell`` (a parent stated by an operator list).
+
+    The strain is read off the parent cell, so the lattice-shift reading below
+    never changes it.  Every other field is read off the fitted structure.
+    Where the amplitudes carry an atom a lattice translation, or onto another image of its element, from
+    the structure they describe (the same crystal, pattern and χ²), the block
+    is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
+    and its esd and T² go through the same linear map; one
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
+    parameters keep the values the fit left.
+
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
     """
@@ -1331,8 +1374,9 @@ class MomentAngleTest(Base):
     """One round of the stationary-angle test on a stage's covariance (WP-1929).
 
     A moment's polar angle and azimuth have Jacobian columns that vanish at a
-    direction the symmetry fixes, because the pattern is even in the angle
-    there.  The covariance equilibrates every column to unit norm, so near such
+    direction the symmetry fixes, or one the powder average cannot tell from
+    its mirror image (90° to a uniaxial structure's axis), because the pattern
+    is even in the angle there.  The covariance equilibrates every column to unit norm, so near such
     a direction a column's direction is set by where the solver stopped, and
     so were the other esds.  The test moves ``paths`` together,
     everything else fixed, until every column is below
