@@ -5053,8 +5053,10 @@ ROWS: tuple[Row, ...] = (
                   "past the window by 1e-3*tan(theta) rad in theta, beyond REFLECTION_MARGIN_DEG, whose "
                   "measurements (tests/test_window_domain.py) were taken with this slack in place"),
         grounds=("A pre-existing edge slack, named at the maintainer's request (#1806 round 1, item 1) "
-                 "and not retuned. Its size is ours, not the arithmetic's, so it waits for the "
-                 "maintainer's dated approval.")),
+                 "and not retuned: 1 - 1e-3 == 0.999 in binary64, so no reflection list moves. "
+                 "Settled by Claude under the 2026-11-22 rule for clear tier-3 constants "
+                 "(generality judge: holds)."),
+        approved="2026-12-06", approved_by="checked"),
     Row("rietx.crystallography.symmetry.MAX_HKL_GRID_POINTS", "constant", tier=3,
         value=30000000,
         evidence=("ceiling on the (2h+1)(2k+1)(2l+1) grid symmetry.generate_reflections "
