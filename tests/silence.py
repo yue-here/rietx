@@ -1672,25 +1672,6 @@ def _reference(free_bank: int) -> list:
     return reference_not_highest(models, _Table(free, (90.0, 150.0)))
 
 
-@functools.cache
-def _offset_fits() -> dict:
-    """``tests/test_tof_multibank.py``'s 90°/150° pair, the 90° bank offset by
-    −1.5e-3 in d or not, refit with both DIFCs held (each fit about 0.5 s)."""
-    import rietx as rx
-    from tests import test_tof_multibank as t
-
-    out = {}
-    for label, pats in (("offset", t._offset_patterns()),
-                        ("clean", [t.tof_pattern(t.bank(**t.BANK_90), t.GRID_90, seed=1),
-                                   t.tof_pattern(t.bank(**t.BANK_150), t.GRID_150,
-                                                 seed=2)])):
-        ref = rx.JointRefinement(
-            t.started_structure(), [t.started_bank(**t.BANK_90),
-                                    t.started_bank(**t.BANK_150)])
-        out[label] = ref.fit(pats, plan=t._position_plan([]), telemetry=False).diagnostics
-    return out
-
-
 def _strain_face(on_face: bool) -> list:
     """Synthetic brucite's Stephens findings at the truth: with its l⁴
     pattern at zero the 00l reflections sit on the cone's face and that
@@ -1775,9 +1756,6 @@ def _hump_silent() -> list:
 
 
 SILENCE: dict[str, Pair] = {
-    "BANK_CELL_INCONSISTENT": Pair(
-        lambda: _offset_fits()["offset"], lambda: _offset_fits()["clean"],
-        "tests/test_tof_multibank.py (two synthetic banks, both DIFCs held)"),
     "BANK_DOMINATES_MISFIT": Pair(
         lambda: _misfit(9.0, 1.0),
         lambda: _misfit(1.0, 1.1) + _misfit(9.0, 8.0),

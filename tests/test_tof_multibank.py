@@ -674,104 +674,14 @@ def test_the_weight_shares_name_each_bank_and_each_shared_column(two_bank_fit):
         assert word in shares.message
 
 
-def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
-    """Both DIFCs held over a 90° bank offset by −1.5e-3: the one-step reading
-    of that bank's d-scale against the 150° reference is the offset to 10 %,
-    reported as the screen it is, with the refit that measures it named."""
+def test_an_offset_bank_with_both_difcs_held_raises_the_misfit_warning(offset_patterns):
+    """Both DIFCs held over a 90° bank offset by −1.5e-3: the joint fit's own
+    diagnostics carry the misfit warning, so the code is raised from the fit
+    and not only from the stubs below."""
     result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
-    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
-    assert cell.where == ["pattern.0.instrument.source.difc"]
-    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.1)
-    assert "Linearised" in cell.message and "not a measurement" in cell.message
-    assert "Measured by a refit" not in cell.message
-    assert "keep pattern.1.instrument.source.difc held, then refit" in cell.suggestion
     assert "BANK_DOMINATES_MISFIT" in _codes(result)
-
-
-def test_the_cell_screen_names_both_repairs_and_the_rates_it_read_under(
-        offset_patterns):
-    """Card 7 (#2018, D159): an offset and a rise/decay-rate error read alike,
-    so the fired screen names both repairs, picks neither, and says which
-    profile_tof rates were free when it read (here none)."""
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
-    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
-    assert "every rise and decay rate of patterns 0 and 1 held" in cell.message
-    assert "DIFC or TZERO is off" in cell.message
-    assert "profile_tof rise and decay rates" in cell.message
-    assert "cannot tell them apart" in cell.message
-    assert "pattern 0's profile_tof rates" in cell.suggestion
-    assert "pattern.0.instrument.source.difc (or its TZERO)" in cell.suggestion
-
-
-def test_the_cell_screen_lists_the_free_rates_of_its_banks_only():
-    """The free set the screen names: the two banks' own rise and decay rates
-    and any shared one, not a third bank's, nor other profile terms."""
-    from types import SimpleNamespace
-
-    from rietx.report import tof_banks
-
-    mtable = SimpleNamespace(free_paths=[
-        "phases.0.cell.a",
-        "pattern.0.instrument.source.profile_tof.alpha1",
-        "pattern.1.instrument.source.profile_tof.beta0",
-        "pattern.2.instrument.source.profile_tof.alpha1",
-        "pattern.0.instrument.source.profile_tof.sig1",
-        "instrument.source.profile_tof.beta1",
-    ])
-    assert tof_banks._free_rates(mtable, (0, 1)) == [
-        "pattern 0 alpha1", "pattern 1 beta0", "every bank's beta1"]
-    assert tof_banks._free_rates(SimpleNamespace(free_paths=[]), (0, 1)) == []
-
-
-def _counted_fits(monkeypatch) -> list[int]:
-    """A spy on ``JointRefinement.fit``: one entry per call, nested ones included."""
-    from rietx import joint
-
-    calls: list[int] = []
-    fit = joint.JointRefinement.fit
-
-    def spy(self, *args, **kwargs):
-        calls.append(1)
-        return fit(self, *args, **kwargs)
-
-    monkeypatch.setattr(joint.JointRefinement, "fit", spy)
-    return calls
-
-
-def test_a_fired_screen_runs_no_refit(offset_patterns, monkeypatch):
-    """The screen fires, and ``fit()`` makes no nested fit: the refit that
-    measures it is the caller's to run (#2018, D158)."""
-    calls = _counted_fits(monkeypatch)
-    result = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
-    assert "BANK_CELL_INCONSISTENT" in _codes(result)
-    assert len(calls) == 1
-
-
-def test_the_confirming_refit_is_gone_and_its_keyword_is_unknown(offset_patterns):
-    """The opt-in confirming refit left #2018 (D158): ``confirm_cell_offsets``
-    meets the usual unknown-keyword error, and its constant, its helpers and
-    its info code are gone from the package, the help and the audit table."""
-    from rietx import _audit
-    from rietx import help as rx_help
-    from rietx.report import tof_banks
-
-    ref = rx.JointRefinement(
-        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
-    with pytest.raises(TypeError, match="confirm_cell_offsets"):
-        ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
-                confirm_cell_offsets=True)
-    for name in ("CELL_REFIT_MAX_ITER", "cell_confirmed", "cell_refit_diagnostic",
-                 "_unconfirmed_fix"):
-        assert not hasattr(tof_banks, name), name
-    assert "BANK_CELL_UNCONFIRMED" not in rx_help.DIAGNOSTIC_HELP
-    assert not [r.name for r in _audit.ROWS
-                if "BANK_CELL_UNCONFIRMED" in r.name or "CELL_REFIT_MAX_ITER" in r.name]
 
 
 def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
@@ -921,29 +831,6 @@ def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(
     (short,) = tof_banks.weight_shares(
         models, mtable, ycalc, [0.0 * y for y in ycalc], jac[:n_data - 1], [1.0, 1.0])
     assert "Fisher shares not computed" in short.message
-
-
-@pytest.mark.parametrize("gen, grid", [(BANK_90, GRID_90), (BANK_150, GRID_150)])
-@pytest.mark.parametrize("offset", [0.0, 1.5e-3, -5e-3])
-def test_the_difc_step_error_is_recorded_against_a_finer_step(gen, grid, offset):
-    """What ``DIFC_STEP``'s tier-3 row quotes: the central difference at 1e-5
-    differs from the one at 1e-7 by 1.4e-5 (90° bank) and 3.4e-5 (150° bank) of
-    the column's norm, and the error grows as the step squared over the squared
-    peak width, so it is a measurement on these two synthetic banks and no
-    bound on a sharper one.  The test holds it under 1e-4."""
-    from rietx.model.forward_tof import compile_tof_model
-    from rietx.report import tof_banks
-
-    ins = started_bank(**gen)
-    pattern = tof_pattern(bank(**gen), grid, seed=4)
-    structure = started_structure()
-    model = compile_tof_model(structure, ins, pattern)
-    table = ParameterTable(structure, ins)
-    values = table.decode(table.x0())
-    values["instrument.source.difc"] *= 1.0 + offset
-    col = tof_banks.difc_column(model, values)
-    ref = tof_banks.difc_column(model, values, 1e-7)
-    assert float(np.linalg.norm(col - ref)) < 1e-4 * float(np.linalg.norm(ref))
 
 
 def test_leave_one_out_on_a_parametric_fit_is_refused_before_any_work(
@@ -1347,8 +1234,9 @@ def test_a_bank_warning_is_a_warning_to_a_reader_quoting_shared_numbers():
     scale before reading the bank.  Read as no path, a bare ``pattern.h``
     made each ``info`` under every deliverable but ``series`` (#2018, step-back
     sb2018r3 P2), so a reader quoting a cell or a structure was never warned.
-    Positive arm: ``BANK_CELL_INCONSISTENT``, whose ``where`` is a path inside
-    the bank, already reads ``warning`` under ``cell`` and ``calibration``."""
+    Positive arm: ``BANK_REFERENCE_NOT_HIGHEST_ANGLE``, whose ``where`` is a
+    path inside the bank, already reads ``warning`` under ``cell`` and
+    ``calibration``."""
     from types import SimpleNamespace
 
     from rietx.purposes import PURPOSES
@@ -1370,11 +1258,11 @@ def test_a_bank_warning_is_a_warning_to_a_reader_quoting_shared_numbers():
             assert level_under(d, purpose) == "warning", (d.code, purpose)
         assert {level_under(d, p) for p in PURPOSES} == {"warning"}, d.code
 
-    cell = Diagnostic(level="warning", code="BANK_CELL_INCONSISTENT",
-                      where=["pattern.1.instrument.source.difc"], value=1e-3,
-                      message="positive arm")
-    assert level_under(cell, "cell") == "warning"
-    assert level_under(cell, "calibration") == "warning"
+    inside = Diagnostic(level="warning", code="BANK_REFERENCE_NOT_HIGHEST_ANGLE",
+                        where=["pattern.1.instrument.source.difc"], value=90.0,
+                        message="positive arm")
+    assert level_under(inside, "cell") == "warning"
+    assert level_under(inside, "calibration") == "warning"
 
 
 def test_one_extinction_means_the_same_block_on_banks_at_any_angle():

@@ -668,31 +668,6 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the baseline's smoothing strength is the grid's end and not "
                   "the scan's choice, before holding that baseline fixed"),
         scope=("all",)),
-    Row("BANK_CELL_INCONSISTENT", "code", tier=3, ambiguity=3,
-        evidence=("statistic: one Gauss-Newton step at the joint answer with a DIFC column "
-                  "added per held non-reference bank, its esd from the extended covariance "
-                  "(report/tof_banks.cell_inconsistent); threshold > 3 esd and > 2e-4 in d, "
-                  "the 2e-4 from the HRPD era-to-era calibration scatter 2-6e-4 and the "
-                  "furnace offset -1.65e-3 (HRPD only); synthetic 90/150 deg pair offset "
-                  "-1.5e-3 reads -1.45e-3 (tests/test_tof_multibank.py), silent unoffset. "
-                  "The number is the linearised screen's, worded as one; no refit "
-                  "measures it in the fit (#2018, D158). The message names both repairs, "
-                  "the bank's DIFC/TZERO or its profile_tof rise and decay rates, which "
-                  "trade against DIFC (HRPD LaTaO4 room temperature, bank 2 alpha1 x3 with "
-                  "the DIFC true, fires at -2.47e-4; three free sets read the furnace run "
-                  "0, -9.3e-4, -1.75e-3), and the free rate set it read under (D159)"),
-        grounds=("The banks' disagreement is invisible in a joint fit with every DIFC held, "
-                 "since the cell absorbs it. Two repairs fit the reading and it cannot tell "
-                 "them apart (an offset in the bank's DIFC or TZERO, or its profile_tof "
-                 "rates), so the code reports the reading and both repairs and picks "
-                 "neither; the DIFC recipe it names (free the bank's, hold the "
-                 "backscattering bank's) is T-5b's rule and is measurable. The public WISH "
-                 "fit with one bank's DIFC planted x(1 + 5e-3) reads -3.28e-3 here and is "
-                 "flagged, where the chi2_red ratio reads 1.54 and misses it."),
-        response="warning",
-        responds=("quote no shared cell from this fit: free the named bank's DIFC (or TZERO) "
-                  "with the reference bank's held and refit, or check its profile rates "
-                  "against the bank's calibration")),
     Row("BANK_DOMINATES_MISFIT", "code", tier=3, ambiguity=3,
         evidence=("statistic: excess chi2 E_h = chi2_h - (N_h - p_h) per time-of-flight bank; "
                   "fires on a bank with excess chi2 whose chi2_red is above 2x the other "
@@ -8002,22 +7977,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._C", "constant", value=5.729577951308232e-05),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
-    Row("rietx.report.tof_banks.CELL_SCALE_TOLERANCE", "constant", tier=3, value=0.0002,
-        evidence=("HRPD era-to-era bank-2 calibration scatter 2-6e-4 and furnace sample-position "
-                  "offset -1.65e-3 (2026-11-06 HRPD calibration and batch scans); HRPD only"),
-        grounds=("A difference under the scatter a delivered calibration carries is not a "
-                 "bank disagreement worth a refit.")),
-    Row("rietx.report.tof_banks.DIFC_STEP", "constant", tier=3, value=1e-05,
-        evidence=("measured, not bounded: the central difference at 1e-5 differs from the one "
-                  "at 1e-7 by 1.4e-5 (90 deg bank) and 3.4e-5 (150 deg bank) of the column's "
-                  "norm, on two synthetic banks at DIFC offsets up to 0.5 % "
-                  "(tests/test_tof_multibank.py); the error grows as the step squared over "
-                  "the squared peak width, so a sharper bank reads a larger one"),
-        grounds=("A step small enough that the truncation error stays well under the "
-                 "10 % the one-step screen is read to, and large enough that rounding "
-                 "(about 1e-9 at 1e-8) stays under it; a refit the caller runs measures it. "
-                 "Ruled by Mike on PR #2018."),
-        approved="2026-12-10"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
@@ -8030,13 +7989,6 @@ ROWS: tuple[Row, ...] = (
                  "value, so the cap bounds the wait and decides no finding."
                  " Ruled by Mike on PR #2018."),
         approved="2026-12-15"),
-    Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
-        evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
-                  "PEAK_MASK_SIGMA; no source for 3 here"),
-        grounds=("The cell consistency code reads a difference only past three esds: the "
-                 "package's three-esd convention (PHASE_SUPPORT_SIGMA, PEAK_MASK_SIGMA). "
-                 "Ruled by Mike on PR #2018."),
-        approved="2026-12-10"),
     Row("rietx.report.tof_banks.MISFIT_CHI2_RATIO", "constant", tier=3, value=2.0,
         evidence=("our proposal, set on ISIS development data (HRPD Si chi2_red 1.0-1.3 "
                   "across banks, and GEM); public readings: WISH 1.38 (MnNdMnSbO6, DataShare "
@@ -8050,7 +8002,7 @@ ROWS: tuple[Row, ...] = (
                   "LANSCE NPDF development runs (rietx fits), the two long-d banks of two "
                   "runs fire and carry unmodelled lines between the reflections; the public "
                   "WISH fit with one bank's DIFC planted x(1 + 5e-3) reads 1.54 there and is "
-                  "missed, BANK_CELL_INCONSISTENT flags it (-3.28e-3); on a GEM development "
+                  "missed; on a GEM development "
                   "pattern two banks above the ratio with no single-bank cause fire "
                   "(2026-12-10); the families: ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF "
                   "as rietx fits, J-PARC SuperHRPD on the authors' fits; untested beyond "
@@ -9911,10 +9863,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the argument that overrides the fallback and the "
                   "package's other background forms, and ranks none of them, so no dissenter is "
                   "left (a held SNIP under a broad hump is one, references/abstention.md)")),
-    Row("BANK_CELL_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names both repairs, the bank's DIFC (or TZERO) to free with the "
-                  "reference's held (T-5b's measurable recipe) or its profile_tof rates "
-                  "to check against the calibration, and picks neither; moves nothing")),
     Row("BANK_DOMINATES_MISFIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names crop, profile, background, a phase or term missing from the model "
                   "(impurity, sample-environment line, magnetic phase) or drop, and says a "

@@ -2391,10 +2391,6 @@ class JointRefinement:
         stamped ``refit="leave_one_out"``, and ``cancel`` stops it and the
         ones after it, keeping the answer.
 
-        A fired ``BANK_CELL_INCONSISTENT`` is reported as the screen it is,
-        its Δd/d labelled a linearised estimate; no refit measures it here
-        (#2018, D158).
-
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
         (WP-1341).  The recorder is attached once for the job, here, so a
@@ -3711,7 +3707,7 @@ class JointRefinement:
             outcome, correlation_guard, top_bg, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
         diagnostics = diagnostics + self._bank_diagnostics(
-            models, outcome, weights, per_values, per_ycalc, per_ybkg)
+            models, outcome, weights, per_ycalc, per_ybkg)
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
         diagnostics = diagnostics + _parametric_range_diagnostics(mt)
@@ -4169,7 +4165,7 @@ class JointRefinement:
                            f"names the pattern the joint answer compromises with.")))
         return out
 
-    def _bank_diagnostics(self, models, outcome, weights, per_values, per_ycalc,
+    def _bank_diagnostics(self, models, outcome, weights, per_ycalc,
                           per_ybkg) -> list[Diagnostic]:
         """The joint statements about banks (``report.tof_banks``), T-5.
 
@@ -4184,9 +4180,7 @@ class JointRefinement:
                                         outcome.jac, weights)
                 + tof_banks.dominates_misfit(models, per_ycalc, per_ybkg, n_free,
                                              weights)
-                + tof_banks.reference_not_highest(models, mt)
-                + tof_banks.cell_inconsistent(models, mt, per_values, outcome.jac,
-                                              weights))
+                + tof_banks.reference_not_highest(models, mt))
 
     def _top_diagnostics(self, outcome, correlation_guard, bg_scoped,
                          at_bounds, models) -> list[Diagnostic]:

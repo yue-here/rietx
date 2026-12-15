@@ -4,7 +4,7 @@ A joint fit sums the banks' χ² with unit weights, each point weighted by 1/σ�
 from the file's propagated counting statistics (``joint._refuse_sigma_less_banks``
 says why), and shares the structure.  Its answer is one set of numbers, so
 which bank determined which number, whether the banks agree, and whether their
-σ can carry the weight are questions the pooled statistics cannot answer.  Five
+σ can carry the weight are questions the pooled statistics cannot answer.  Four
 codes answer them, each raised from :class:`rietx.joint.JointRefinement`
 when the list holds at least one bank and two patterns (the documented defaults
 it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fit"):
@@ -15,25 +15,20 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
 * ``BANK_DOMINATES_MISFIT`` (warning): a bank whose reduced χ² stands well
   above the other banks' median, with its shares of the banks' excess χ² and
   of the Bragg weight.
-* ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
-  shared cell at a different d-scale from the reference bank.
 * ``BANK_SIGMA_SUSPECT`` (warning): a bank's esd column is not its own
   channel-to-channel scatter.
 * ``BANK_REFERENCE_NOT_HIGHEST_ANGLE`` (warning): the DIFC held to pin the
   cell's scale is not the backscattering bank's.
 
-``BANK_LEAVE_ONE_OUT`` (info) is the opt-in sixth, ``fit(leave_one_out=True)``,
+``BANK_LEAVE_ONE_OUT`` (info) is the opt-in fifth, ``fit(leave_one_out=True)``,
 built in ``joint.py`` because it refits.
 """
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from ..model import rows as row_layout
-from ..optimize import lapack
 from ..optimize.least_squares import NFEV_PER_ITERATION
 from ..schemas.common import Diagnostic
 
@@ -54,17 +49,9 @@ from ..schemas.common import Diagnostic
 #: fires in 60 of 60 fits, 1e-3 reads 1.08-1.48 and fires in none, and clean
 #: fits read at most 1.09 (2026-12-09).  A real fault the shared cell absorbs
 #: can stay under it: the public WISH fit with one bank's DIFC planted
-#: ×(1 + 5e-3) reads 1.54 there, and ``BANK_CELL_INCONSISTENT`` flags it
-#: (2026-12-10).  Untested beyond ISIS, LANSCE and J-PARC banks.
+#: ×(1 + 5e-3) reads 1.54 there (2026-12-10).  Untested beyond ISIS, LANSCE
+#: and J-PARC banks.
 MISFIT_CHI2_RATIO = 2.0
-#: ``BANK_CELL_INCONSISTENT`` fires above this |Δd/d| as well as above
-#: :data:`INCONSISTENT_SIGMA` esds: the HRPD era-to-era calibration scatter is
-#: 2-6e-4 in bank 2 and the furnace sample-position offset −1.65e-3
-#: (measured on HRPD focused banks, 2026-11-06; the data are not in the tree), so a
-#: smaller difference is inside what a delivered calibration promises.
-CELL_SCALE_TOLERANCE = 2e-4
-#: The significance the cell consistency code asks of a difference, in esds.
-INCONSISTENT_SIGMA = 3.0
 #: ``BANK_SIGMA_SUSPECT``'s band on (lag-difference scatter)/(propagated σ).
 #: Measured 0.92-1.04 on the three HRPD Si banks and 1.0-1.28 on the LaTaO4
 #: banks (2026-11-06), and 0.78-0.87 at lags 2-3 on the five public WISH bank
@@ -104,8 +91,6 @@ SIGMA_LAGS = (2, 3)
 #: the silent banks measured offer under 40 pairs, a window-width gap a lower
 #: floor does not reach (2026-12-10).
 SIGMA_MIN_PAIRS = 50
-#: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
-DIFC_STEP = 1e-5
 #: ``Stage.max_iter`` of each opt-in leave-one-out refit
 #: (``fit(leave_one_out=True)``): a runaway guard, never a timer.  The driver
 #: caps residual evaluations at ``NFEV_PER_ITERATION`` times it
@@ -293,11 +278,6 @@ def _difc_free(mtable, h: int) -> bool:
             or "instrument.source.difc" in free)
 
 
-def _cell_length_free(mtable) -> bool:
-    return any(".cell." in p and p.rsplit(".", 1)[-1] in ("a", "b", "c")
-               and not p.startswith("pattern.") for p in mtable.free_paths)
-
-
 def reference_bank(models, mtable) -> int | None:
     """The bank whose DIFC pins the scale: the highest-angle bank holding it."""
     held = [h for h, m in enumerate(models) if _is_bank(m) and not _difc_free(mtable, h)]
@@ -325,143 +305,6 @@ def reference_not_highest(models, mtable) -> list[Diagnostic]:
                  f"held bank's position error."),
         suggestion=(f"hold pattern.{top}.instrument.source.difc and free the others' "
                     f"(McCusker et al. 1999, p. 45)"))]
-
-
-def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnostic]:
-    """``BANK_CELL_INCONSISTENT``: each held bank's d-scale against the reference.
-
-    Read at the joint answer by one Gauss-Newton step: the joint Jacobian is
-    extended by one column per non-reference bank whose DIFC is held, its
-    ∂r/∂ln DIFC by central difference on that bank's compiled model, and the
-    stacked residual is solved over the extended set.  The step on a bank's
-    new column is ε = Δd/d, the d-scale that bank alone reads the shared cell
-    at against the reference (d_h/d_joint = DIFC_fit/DIFC_held), with the esd
-    of the extended covariance.  Linear in ε: an offset the joint fit has
-    split leaves each bank a fraction of a peak width from its own optimum,
-    where one step is the answer to the order the step is small in.  Silent
-    unless a shared cell length is free, at least two banks hold their DIFC,
-    and the Jacobian has a row for every channel; the penalty rows below the
-    data (a P-spline background's) are left out of the step.
-
-    **A screen, not a measurement.**  Far from linear the step overshoots: on
-    HRPD LaTaO4 in the furnace (χ²_red 159/169 with both DIFCs held) it read
-    −2.37e-3 where a refit with the bank's DIFC free gives −1.75e-3, against
-    −1.14e-3 and −1.11e-3 on the 483 K run.  So the row says its number is
-    the linearised screen's and names the refit that measures it, which the
-    caller runs.  No refit runs here (#2018, D158).
-    """
-    banks = [h for h, m in enumerate(models) if _is_bank(m)]
-    if len(banks) < 2 or not _cell_length_free(mtable):
-        return []
-    ref = reference_bank(models, mtable)
-    test = [h for h in banks if h != ref and not _difc_free(mtable, h)]
-    J = _data_jac(_dense_jac(jac), models)
-    if ref is None or not test or J is None:
-        return []
-    rows = _hist_rows(models)
-    r = np.concatenate([
-        math.sqrt(w) * (m.y_obs - np.asarray(m.evaluate(v), dtype=np.float64)) / m.sigma
-        for m, v, w in zip(models, per_values, weights, strict=True)])
-    cols = []
-    for h in test:
-        k = np.zeros(J.shape[0])
-        k[rows[h]] = -math.sqrt(weights[h]) * difc_column(
-            models[h], per_values[h]) / models[h].sigma
-        cols.append(k)
-    A = np.hstack([J, np.column_stack(cols)])
-    norm = np.sqrt(np.sum(A ** 2, axis=0))
-    norm[norm == 0.0] = 1.0
-    An = A / norm
-    step, *_ = lapack.lstsq(An, -r, rcond=None)
-    dof = max(A.shape[0] - A.shape[1], 1)
-    s2 = float(np.sum((r + An @ step) ** 2)) / dof
-    cov = lapack.pinv(An.T @ An) * s2
-    out = []
-    for i, h in enumerate(test):
-        c = J.shape[1] + i
-        eps = float(step[c] / norm[c])
-        esd = float(math.sqrt(max(cov[c, c], 0.0)) / norm[c])
-        if cell_fires(eps, esd):
-            out.append(cell_diagnostic(mtable, h, ref, eps, esd))
-    return out
-
-
-def difc_column(model, values, step: float = DIFC_STEP) -> np.ndarray:
-    """∂y/∂ln DIFC of one bank, by a central difference of relative size ``step``.
-
-    ``tests/test_tof_multibank.py`` bounds its error against a finer step.
-    """
-    v = dict(values)
-    difc = v["instrument.source.difc"]
-    v["instrument.source.difc"] = difc * (1.0 + step)
-    up = np.asarray(model.evaluate(v), dtype=np.float64)
-    v["instrument.source.difc"] = difc * (1.0 - step)
-    dn = np.asarray(model.evaluate(v), dtype=np.float64)
-    return (up - dn) / (2.0 * step)
-
-
-def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float) -> Diagnostic:
-    """One ``BANK_CELL_INCONSISTENT`` warning: ``eps`` is the one-step
-    reading, a linearised estimate and not a measurement.
-
-    Two repairs fit one reading, and the row names both and picks neither
-    (#2018, D159 card 7, ambiguity kind 3): the bank's DIFC or TZERO is off,
-    or its ``profile_tof`` rise and decay rates are, which trade against
-    DIFC.  A rise rate α = α₀ + α₁/d moves each peak by about −d/α₁, in
-    proportion to d as DIFC does; on HRPD LaTaO4 α₁ ×3 fired the screen
-    at −2.47e-4 with the DIFC true (2026-12-10).  The reading depends on which
-    of those rates the fit frees (three free sets read 0, −9.3e-4 and
-    −1.75e-3 on the HRPD furnace run), so the row names the rates it was read
-    with (:func:`_free_rates`).
-    """
-    how = ("Linearised at the joint answer (one Gauss-Newton step with this bank's "
-           "DIFC added): a screen, not a measurement, and where the fit is far from "
-           "linear, one step can be several times off.")
-    rates = _free_rates(mtable, (h, ref))
-    read = (f"these rise and decay rates free: {', '.join(rates)}" if rates else
-            f"every rise and decay rate of patterns {h} and {ref} held")
-    return Diagnostic(
-        level="warning", code="BANK_CELL_INCONSISTENT",
-        where=[f"pattern.{h}.instrument.source.difc"], value=eps,
-        message=(f"Pattern {h} (2θ = {_bank_angle(mtable, h):g}°) reads the shared "
-                 f"cell at Δd/d = {eps:+.3g} ± {esd:.2g} against pattern {ref} "
-                 f"(2θ = {_bank_angle(mtable, ref):g}°, the reference), with every "
-                 f"DIFC held and {read}. Two repairs fit this and the reading cannot "
-                 f"tell them apart: the bank's DIFC or TZERO is off (a sample-position "
-                 f"or calibration offset, which the joint cell splits between the "
-                 f"banks), or its profile_tof rise and decay rates are, which trade "
-                 f"against DIFC. The reading depends on which of those rates the fit "
-                 f"frees. {how}"),
-        suggestion=_cell_fix(h, ref))
-
-
-def _free_rates(mtable, banks) -> list[str]:
-    """The fit's free ``profile_tof`` rise and decay rates (``alpha*``,
-    ``beta*``) that bear on ``banks``: each bank's own, and any shared."""
-    out = []
-    for p in mtable.free_paths:
-        name = p.rsplit(".", 1)[-1]
-        if ".profile_tof." not in p or not name.startswith(("alpha", "beta")):
-            continue
-        if not p.startswith("pattern."):
-            out.append(f"every bank's {name}")
-        elif int(p.split(".")[1]) in banks:
-            out.append(f"pattern {p.split('.')[1]} {name}")
-    return out
-
-
-def _cell_fix(h: int, ref: int) -> str:
-    return (f"free pattern.{h}.instrument.source.difc (or its TZERO) and keep "
-            f"pattern.{ref}.instrument.source.difc held, then refit; or check "
-            f"pattern {h}'s profile_tof rates (alpha*, beta*) against the bank's "
-            f"calibration: a Δd/d that moves with the rates is the rate trade, not "
-            f"an offset")
-
-
-def cell_fires(eps: float, esd: float) -> bool:
-    """The screen's firing test, on its esd basis: √(χ²_red·(JᵀJ)⁻¹) without
-    the Bérar-Lelann factor, a refit's ``stderr_uncorrected``."""
-    return abs(eps) > CELL_SCALE_TOLERANCE and abs(eps) > INCONSISTENT_SIGMA * esd
 
 
 def sigma_lag_ratios(model, y_calc) -> dict[int, float]:
