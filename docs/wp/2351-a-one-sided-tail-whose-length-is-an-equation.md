@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by @claude (branch `claude/vigilant-rubin-djxgua`); kernel and forward model merged in PR #2278; the exact Jacobian column, save/hold, the Theory tab and the harness remain
+Milestone: unscheduled · Status: 🔄 2026-12-15 — exact Jacobian, save/hold, Theory page and the generality task done (PR #2286); the reporter's harness C1-C3 (maintainer-local), a `rietx compare` variant and Pawley's ridge on tail-reached lines remain
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -220,6 +220,14 @@ the displacement or the transparency shift). The third has none short of the tai
       site restating Γ + |m|) and `_reflection_peaks`' ±2·FWHM interval read. The Theory
       section moved to its own page, `theory/tail.md`: it had put `profiles.md`'s built
       twin over the 50 000-character page cap.*
+- [ ] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
+      field-by-field row in `tests/test_compare_ui.py` (root CLAUDE.md: a row whenever a new
+      correction lands). *(Filed 2026-12-15 by the handover's code review.)*
+- [ ] Pawley: a reflection generated only because its tail reaches into the range is marked
+      `off_data` (`forward.py`, `on_data` tests the line position alone) and takes the
+      off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
+      line's support, pos to pos + m, as the generation window does, and how that sits with
+      `REFLECTION_MARGIN_DEG` lines. *(Filed 2026-12-15 by the handover's code review.)*
 
 ## Acceptance
 
