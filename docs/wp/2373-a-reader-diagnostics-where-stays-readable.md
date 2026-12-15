@@ -70,6 +70,49 @@ banks and are bounded by the model's size. `indexing/diagnostics.py` lists peaks
 bounded by the peak count; not measured here. The four above are the ones whose length
 scales with the number of points.
 
+## Decision
+
+**B, settled by Claude under the 2026-11-22 delegation** (`docs/rulings.md` § Delegations:
+a change to what a reader receives is settled in its PR with a blind check). `where` names
+the runs or lines its message names, `io.formats.base.NAMED_RUNS` = 3 of them, in all five
+builders (three codes; the "four" above counted the xy reader's two lists as one). The
+message still counts the rest, and `value` still counts every point or row.
+
+Grounds, measured 2026-12-15 at `62476021f` (darwin/arm64, worktree venv `[dev]`):
+
+- **Where the list travels.** The NIST SRM 660c lab pattern that `tests/reader_output.py`
+  fits, with its 30th percentile subtracted and read back as two columns, gives 242 spans
+  and a 4 213-character diagnostic. That note reaches `RefinementResult.diagnostics` and is
+  most of the 4 829-character `str(result)`. History nodes carry no reader note. The
+  consumers of `where`: `Diagnostic.__str__` prints it whole; the GUI's `Report.svelte`
+  joins it whole, while `History.svelte` already shows three and "…";
+  `sequential._code_counts` makes one `SeriesResult.code_counts` row per entry.
+- **Why not C.** The one integration surface is `model_dump(mode="json")` (root CLAUDE.md),
+  and a printed cap leaves about 204 kB in it per result, the GUI report and the series
+  tally as they were. B bounds the list at its source, so every consumer is bounded at once.
+- **Practice** (recall, not checked against the documentation this session). clang and
+  rustc cap notes at the source and count the rest ("and N others"; clang
+  `-ftemplate-backtrace-limit`). numpy's `threshold` and pytest's assertion truncation
+  elide at print and keep the data. The two are split. The second suits a value the reader
+  needs whole, and no next call here depends on a position: each code's suggestion is the
+  same wherever the points lie.
+- **Recovery.** The σ ≤ 0 and not-counts points are recomputed exactly from the
+  `PatternData`, and the help entries now say how. A dropped row is gone from the pattern,
+  so its help entry points to the file. The reporter's survey found at most two dropped-row
+  entries in any file held.
+
+**Blind check** (`decision-check` agent, given the evidence and options A-C without the
+pick): **B, as a lean.** It added option D, `where` naming only the column at fault
+(`intensity`, `sigma` or the axis), with the positions in the message alone. D wins on the
+series tally: one row, "68 of 68", where B gives up to three rows per pattern. D also costs
+a rebuilt test in `refine._reader_note_settled`, which tells the σ ≤ 0 forms apart by
+`where == ["sigma"]`. Its crux, a judgement: is a reader code's `where` a locator (B) or a
+tag naming a column (D)? B is the smaller change. B's weakness: three entries look
+complete, and only the message says "and N more". The checker found no trigger that sends
+the call to the maintainer. Both picks agree, so the call is settled.
+
+**Settled for you** (for the PR): B over D. A reviewer could prefer D for the series tally.
+
 ## Non-goals
 
 - What σ source the two `io/readers.py` messages name (WP-2337).
@@ -77,7 +120,8 @@ scales with the number of points.
 
 ## Tasks
 
-- [ ] Settle A, B or C, under the 2026-11-22 ruling, with the blind check on the evidence.
+- [x] Settle A, B or C, under the 2026-11-22 ruling, with the blind check on the evidence.
+      B, § Decision.
 - [ ] Build it in the four builders (or `Diagnostic.__str__` for C), with the help entries of
       the four codes saying how to recover a position the list no longer carries.
 - [ ] Tests: a background-subtracted fixture of a few hundred points pins the `where` length
