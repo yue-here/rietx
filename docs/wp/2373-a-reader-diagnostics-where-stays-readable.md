@@ -1,9 +1,8 @@
 # WP-2373 — A reader diagnostic's `where` is as long as a reader can use
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: ✅ 2026-12-15 — option B: `where` names the three runs or lines its message names, in all five builders (PR #2265)
 Track: What fires, and what stays silent
 Depends on: — (2337 soft: it rewrites the messages of two of the same builders)
-Priority: P3 2026-12-15 — no fitted number moves; on a background-subtracted export one finding carries about 200 kB into every serialized result and a 191 000-character `at:` line into every printed view
 
 ## Goal
 
@@ -129,8 +128,9 @@ the call to the maintainer. Both picks agree, so the call is settled.
 - [x] Tests: a background-subtracted fixture of a few hundred points pins the `where` length
       (or the printed line's) for each code; `python -m tests.reader_output` diff in the PR.
       `test_readers_robust.py::test_a_long_where_names_what_the_message_names`, five builders.
-- [ ] Skill: none expected. The diagnostics and `help.py` are the package's own output
-      (WP-1338).
+- [x] Skill: none expected. The diagnostics and `help.py` are the package's own output
+      (WP-1338). The review found one skill row saying `where` gave every run; it now says
+      the first three.
 
 ## Acceptance
 
@@ -144,6 +144,34 @@ the call to the maintainer. Both picks agree, so the call is settled.
 Issue #2241; the review of PR #1659 ("a question for both codes together").
 
 ## Handover log
+
+- **2026-12-15** — closed, by a ghostshift runner. A printed or serialized result fitted on a
+  background-subtracted file no longer carries thousands of 2θ spans. The three reader codes
+  that name points by runs now list in `where` the same three runs their message names, and
+  count the rest in the message. The call was B, settled under the 2026-11-22 delegation;
+  the blind check agreed as a lean and offered one alternative a reviewer could prefer
+  (§ Decision). The series tally still makes a row per span, which is now WP-2003's.
+  - *Done*: `_point_runs` returns the named `where` entries and `NAMED_RUNS` (3) sets the
+    count; the xy reader's two line lists slice to it. Help entries say how to recover the
+    rest (and name flight time on a TOF pattern). The skill row and the manual's xy
+    paragraph say "the first three". Release note `docs/releases/unreleased/2265.changed.md`.
+  - *Measured* (worktree venv `[dev]`, darwin/arm64): 11-BM LaB6 660a, 30th percentile
+    subtracted: `where` 12 814 → 3, `str()` 191 204 → 498 characters, JSON 204 077 → 560
+    bytes. The 660c lab pattern treated the same way and fitted with `reader_output`'s plan:
+    `str(result)` 4 829 → 1 112 characters. `python -m tests.reader_output`: exit 0,
+    unchanged (the standard fit fires none of these codes). Fast selection: 18 350 passed, 564 skipped, 31 xfailed on this branch merged with main at `b4925b5aa` (worktree venv `[dev]`, darwin/arm64); one test added, 0.02 s locally.
+  - *Generality*: the judge found the row `weak` at `invariant`, because `where` and the
+    series tally change with the cap. Relabelled tier 1 under the cap clause, with both tests
+    cited, which the judge said then holds. Author: accepted.
+  - *Code review* (`/code-review high --fix`): five fixes, all taken. The stale skill row and
+    manual sentence, the `Chosen` tag, the test now checks the message's span text in order,
+    and flight time in two help entries.
+  - *Not generalised*: lists of atoms, paths and banks are bounded by the model;
+    `indexing/diagnostics.py` lists peaks, bounded by the peak count; the background screens'
+    regions are a record, not a `where`. WP-2337 rewrites two of these messages; it now calls
+    `_point_runs` for named entries, not spans.
+  - *Forward*: WP-2003 `### Inherited`, the series tally keyed on a reader span.
+  - Next: none here.
 
 - **2026-12-15** — created, from the 2026-12-15 issue triage (issue #2241). Checked against
   the tree at `619a3033d`: `_point_runs`, the `io/readers.py` and `xy.py` builders,
