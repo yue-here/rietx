@@ -833,6 +833,26 @@ def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(
     assert "Fisher shares not computed" in short.message
 
 
+def test_leave_one_out_reads_no_shift_from_a_phase_the_refit_holds(
+        standard_and_sample_runs):
+    """A standard beside a sample: CeO2 is seen in run 1 only, so the refit
+    without run 1 holds its cell and leaves that row out of its result.  The
+    row says the path was held and reads the shifts it has; as built, the
+    lookup raised ``KeyError('phases.1.cell.a')`` out of a finished fit.
+    Without run 0 no standard pins the DIFC, and the row says the refit did
+    not run."""
+    result = _anchor_refinement().fit(standard_and_sample_runs, plan=_anchor_plan(),
+                                      telemetry=False, leave_one_out=True)
+    rows = {d.where[0]: d for d in _codes(result)["BANK_LEAVE_ONE_OUT"]}
+    assert set(rows) == {"pattern.0", "pattern.1"}
+    without_sample = rows["pattern.1"].message
+    assert ("Held without pattern 1, so no shift is read: phases.1.cell.a."
+            in without_sample)
+    assert "instrument.source.difc" in without_sample.split("Held without")[0]
+    assert "phases.1.cell.a" not in without_sample.split("Held without")[0]
+    assert "the refit did not run" in rows["pattern.0"].message
+
+
 def test_leave_one_out_on_a_parametric_fit_is_refused_before_any_work(
         offset_patterns, monkeypatch):
     """Rule 4's new-API test: ``leave_one_out=True`` on a parametric joint fit

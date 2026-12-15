@@ -4132,9 +4132,17 @@ class JointRefinement:
                     message=f"Without pattern {drop} the refit did not run: {exc}"))
                 continue
             shifts = []
+            refined = {q.path for q in r.parameters}
+            held = []
             for p in shared:
                 e = esd.get(p)
                 if not e:
+                    continue
+                if p not in refined:
+                    # the refit held it: a phase seen only in the dropped
+                    # pattern is unseen there, and its rows are left out of
+                    # the result (WP-1301, WP-1999).  No shift to read.
+                    held.append(p)
                     continue
                 # the refit's column may be in another unit (a list without
                 # its bank, or a scan list with a new first λ): read both at
@@ -4143,6 +4151,8 @@ class JointRefinement:
                 shifts.append(((r.parameter(p).value * to_ours - value[p]) / e, p))
             shifts.sort(key=lambda t: -abs(t[0]))
             read = ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
+            unread = (f" Held without pattern {drop}, so no shift is read: "
+                      f"{', '.join(held)}." if held else "")
             ran = (f"joint esds; refit {r.status}, "
                    f"{sum(s.n_iterations for s in r.stages)} evaluations, cap "
                    f"{tof_banks.refit_cap()} evaluations")
@@ -4154,15 +4164,19 @@ class JointRefinement:
                     level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
                     value=None,
                     message=(f"Without pattern {drop} the refit settled nothing: "
-                             f"it stopped at {read or 'no shared shift'} ({ran}).")))
+                             f"it stopped at {read or 'no shared shift'} ({ran})."
+                             + unread)))
                 continue
             worst = abs(shifts[0][0]) if shifts else None
             out.append(Diagnostic(
                 level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
                 value=worst,
-                message=(f"Without pattern {drop}, the shared parameters move by "
-                         + read + f" ({ran}). A shift of several σ "
-                           f"names the pattern the joint answer compromises with.")))
+                message=((f"Without pattern {drop}, the shared parameters move by "
+                          + read + f" ({ran}). A shift of several σ "
+                          f"names the pattern the joint answer compromises with."
+                          if shifts else
+                          f"Without pattern {drop} no shared parameter moved to "
+                          f"read a shift from ({ran}).") + unread)))
         return out
 
     def _bank_diagnostics(self, models, outcome, weights, per_ycalc,
@@ -4277,11 +4291,15 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
     if "two_theta_limits" in kw or len(data) != n:
         return  # the caller's limits, or fit()'s refusal of the data
     for h, (hist, d) in enumerate(zip(result.patterns, data, strict=True)):
-        kept = len(hist.two_theta)
+        # a bank's result carries ``tof`` and no ``two_theta``: read the
+        # abscissa it has, and print the range in its own unit
+        x = hist.x()
+        kept = len(x)
         if kept and kept < int(d.in_range_mask().sum()):
+            unit = "µs" if hist.axis == "tof" else "deg 2θ"
             raise ValueError(
                 f"result= fitted pattern {h} on {kept} channels, "
-                f"{hist.two_theta[0]:g}-{hist.two_theta[-1]:g} deg 2θ, and this "
+                f"{x[0]:g}-{x[-1]:g} {unit}, and this "
                 "pattern has more: a result keeps its weights but not its "
                 "two_theta_limits, so pass the ones it was fitted with")
 
