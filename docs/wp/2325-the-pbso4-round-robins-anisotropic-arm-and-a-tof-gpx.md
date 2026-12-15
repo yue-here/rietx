@@ -81,7 +81,7 @@ the Table 9 arm reporting each β's distance from its reference.
 
 ## Handover log
 
-- **2026-12-15** — bookkeeping in PR #PRNUM, written by a ghostshift runner; no task started
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; no task started
   and no code changed. WP-1943 left a question here for the maintainer: should the PbSO₄
   round robin also be a `rietx compare` standard? It no longer waits on him. It is settled as
   "not now", and is asked again when a correction is measured on PbSO₄ (Context).
