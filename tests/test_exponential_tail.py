@@ -327,7 +327,8 @@ AXIAL = ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl")
 def test_no_tail_equation_runs_no_tail_code(tier, monkeypatch):
     """The off state is the earlier arithmetic: with no ``tail_extent``
     declared, no profile site reaches ``profiles.tail`` (each entry point is
-    poisoned), ``tail_extents`` answers ``None``, and the residual and the
+    poisoned, the compile's and the census's ``tailed_fwhm`` among them),
+    ``tail_extents`` answers ``None``, and the residual and the
     analytic Jacobian are array_equal to the same state compiled with the
     poison lifted, on either tier.  An instrument ``shift`` equation alone
     compiles no tail either."""
@@ -342,13 +343,15 @@ def test_no_tail_equation_runs_no_tail_code(tier, monkeypatch):
         def poison(*_a, **_k):
             raise AssertionError("profiles.tail reached with no tail declared")
 
-        for name in ("pv_tail", "pv_tail_basis", "pv_tail_derivs"):
+        for name in ("pv_tail", "pv_tail_basis", "pv_tail_derivs", "tailed_fwhm"):
             monkeypatch.setattr(forward_module, name, poison)
         structure2, ins2, pattern2 = _lab_state()
         model, table = _model(ins2, structure2, pattern2, ANALYTIC_FAMILIES)
         assert model.inst_tail is None
         v = table.decode(theta)
         assert model.tail_extents(v, model.phase_peaks(0, v)) is None
+        # the census's interval reads no tailed width either (WP-2351)
+        assert effective_observations(model, v) is not None
         assert np.array_equal(_make_residual(model, table)(theta), r_ref)
         assert np.array_equal(_make_jacobian(model, table)(theta), j_ref)
         ins2.peak_equations = [_equation("shift", "z0", z0=0.01)]
@@ -874,3 +877,122 @@ def test_a_planted_tail_is_recovered():
     plot_result(result, path=str(out / "exponential_tail_planted.png"))
     plot_result(result, path=str(out / "exponential_tail_planted_zoom.png"),
                 two_theta_limits=(28.0, 32.0))
+
+
+# ----------------------------------------------------------------------
+# the tailed line's FWHM, and the two readers that take it (WP-2351)
+# ----------------------------------------------------------------------
+def _fwhm_by_grid(gamma: float, eta: float, m: float) -> float:
+    """The FWHM of ``pv_tail`` the brute way: a grid of Γ/4000 locates the
+    maximum and both crossings, then scipy refines each to the last bit."""
+    from scipy.optimize import brentq, minimize_scalar
+
+    def line(t):
+        return float(pv_tail(np.array([t]), gamma, eta, m)[0])
+
+    reach = 40.0 * gamma + 1.2 * abs(m)
+    x = np.arange(-reach, reach, gamma / 4000.0)
+    y = pv_tail(x, gamma, eta, m)
+    i = int(np.argmax(y))
+    top = -minimize_scalar(lambda t: -line(t), bracket=(x[i - 1], x[i], x[i + 1]),
+                           tol=1e-12).fun
+    above = np.flatnonzero(y >= 0.5 * top)
+    lo = brentq(lambda t: line(t) - 0.5 * top, x[above[0] - 1], x[above[0]],
+                xtol=1e-15, rtol=1e-15)
+    hi = brentq(lambda t: line(t) - 0.5 * top, x[above[-1]], x[above[-1] + 1],
+                xtol=1e-15, rtol=1e-15)
+    return hi - lo
+
+
+@pytest.mark.parametrize("eta", ETAS)
+@pytest.mark.parametrize("ratio", [-10.0, -2.0, -0.1, 0.1, 2.0, 10.0])
+def test_tailed_fwhm_is_the_lines_half_width(eta, ratio):
+    """``tailed_fwhm`` against a brute-force FWHM of the drawn line, to the
+    1e-9 relative its docstring states; and far under Γ + |m|."""
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    m = ratio * GAMMA
+    got = float(tailed_fwhm(GAMMA, eta, m))
+    assert abs(got / _fwhm_by_grid(GAMMA, eta, m) - 1.0) < 1e-9
+    assert GAMMA < got < GAMMA + abs(m)
+
+
+def test_tailed_fwhm_is_gamma_at_zero_and_continuous_through_the_switch():
+    """m = 0 gives Γ to the bit (the pseudo-Voigt's two components share Γ);
+    the width is one function across the small-extent switch, through zero
+    and under the mirror; vectorised calls agree with scalar ones, and a
+    non-finite input returns Γ as given."""
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    etas = np.array(ETAS)
+    assert np.array_equal(tailed_fwhm(GAMMA, etas, 0.0), np.full(3, GAMMA))
+    edge = TAIL_SERIES_RATIO * GAMMA
+    for eta in ETAS:
+        below = float(tailed_fwhm(GAMMA, eta, edge * (1 - 1e-9)))
+        above = float(tailed_fwhm(GAMMA, eta, edge * (1 + 1e-9)))
+        assert abs(above / below - 1.0) < 1e-9
+        assert float(tailed_fwhm(GAMMA, eta, -edge)) == pytest.approx(
+            float(tailed_fwhm(GAMMA, eta, edge)), rel=1e-11)
+        tiny = float(tailed_fwhm(GAMMA, eta, 1e-7 * GAMMA))
+        assert abs(tiny / GAMMA - 1.0) < 1e-9
+    ms = np.array([-3.0, -0.05, 0.0, 0.2, 5.0]) * GAMMA
+    grid = tailed_fwhm(GAMMA, etas[:, None], ms[None, :])
+    each = [[float(tailed_fwhm(GAMMA, e, m)) for m in ms] for e in etas]
+    assert np.allclose(grid, each, rtol=1e-11, atol=0.0)
+    out = tailed_fwhm(np.array([np.nan, GAMMA]), 0.5, np.array([0.5, np.inf]))
+    assert np.isnan(out[0]) and out[1] == GAMMA
+
+
+def test_pawley_overlap_groups_read_the_tailed_fwhm():
+    """A tail 9° long on LaB₆ lines 4° apart: Γ + |m| would group the pairs,
+    and the tailed line's own FWHM, about a degree, leaves them resolved.
+    The width the compile freezes is ``tailed_fwhm`` of its (Γ, η, m), and
+    ``pawley_layout_at`` reads the same width at the answer."""
+    from rietx.model.forward import _overlap_groups, pawley_layout_at
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    structure, ins, pattern = _tailed(hi=80.0, m0=-9.0)
+    model, table = _model(ins, structure, pattern, mode="pawley")
+    v = table.decode(table.x0())
+    cp = model.phases[0]
+    pos0, w1, w2, _ = model.phase_peaks(0, v)[0]
+    m = np.asarray(model.tail_extents(v, model.phase_peaks(0, v))[0])
+    gamma, eta = model.peak_gamma_eta(w1, w2)
+    fwhm = np.asarray(cp.fwhm_primary)
+    finite = np.isfinite(fwhm)
+    assert finite.sum() >= 10
+    assert np.allclose(fwhm[finite], tailed_fwhm(gamma, eta, m)[finite], rtol=1e-6)
+    tt = np.asarray(cp.tt_primary)
+    old = [g for g in _overlap_groups(tt, gamma + np.abs(m))
+           if len({round(float(tt[k]), 6) for k in g}) > 1]
+    assert old, "the pair this test is about is not grouped by Γ + |m|"
+    assert model.pawley.groups == []
+    groups, _off = pawley_layout_at(model, v)
+    assert groups == []
+
+
+def test_the_observation_interval_is_two_tailed_fwhm():
+    """Altomare's interval around a tailed reflection is ±α times the tailed
+    line's FWHM about each line's position, the doublet's lines spanned, and
+    no longer widened by |m| on the tail's side."""
+    from rietx.model.profiles.tail import tailed_fwhm
+    from rietx.optimize.statistics import EFFECTIVE_OBS_ALPHA, _reflection_peaks
+
+    structure, ins, pattern = _tailed(hi=FD_HI, m0=-0.6)
+    model, table = _model(ins, structure, pattern)
+    v = table.decode(table.x0())
+    lines = model.phase_peaks(0, v)
+    tails = model.tail_extents(v, lines)
+    entries = _reflection_peaks(model, v)
+    assert len(entries) >= 4
+    pos0 = np.asarray(lines[0][0])
+    for lo, hi, peaks in entries:
+        k = int(np.argmin(np.abs(pos0 - peaks[0][0])))
+        edges = []
+        for (pos, w1, w2, _i), m in zip(lines, tails, strict=True):
+            f = float(tailed_fwhm(w1[k], w2[k], m[k]))
+            assert f < float(w1[k]) + abs(float(m[k]))
+            edges.append((pos[k] - EFFECTIVE_OBS_ALPHA * f,
+                          pos[k] + EFFECTIVE_OBS_ALPHA * f))
+        assert lo == pytest.approx(min(e[0] for e in edges), abs=1e-12)
+        assert hi == pytest.approx(max(e[1] for e in edges), abs=1e-12)

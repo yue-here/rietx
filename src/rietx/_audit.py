@@ -6578,6 +6578,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: an n-point Gauss rule is exact to degree 2n-1, so six points leave "
                   "O((m/G)^12); five would put the crossing lower, where the closed form keeps "
                   "fewer digits (WP-2351)")),
+    Row("rietx.model.profiles.tail._FWHM_BRACKET_TOL", "constant", tier=1, value=1e-12,
+        evidence=("arithmetic: tailed_fwhm's root finds stop on brackets 1e-12 G wide (the "
+                  "maximum's on 1e-6 G, which moves the height by about its square), so the "
+                  "tailed FWHM is good to 1e-12 G; measured 1.6e-13 relative against a "
+                  "brute-force FWHM over eta 0, 1/2, 1 and |m|/G to 10, asserted at 1e-9 "
+                  "(tests/test_exponential_tail.py; WP-2351)")),
+    Row("rietx.model.profiles.tail._FWHM_MAX_STEPS", "constant", tier="invariant", value=200,
+        evidence=("answer-invariant: caps each of tailed_fwhm's root finds and step "
+                  "doublings, which stop on their brackets within 35 steps for the "
+                  "maximum and 15 for a crossing, doublings included, over eta 0, 1/2, 1 "
+                  "and |m|/G from 1e-3 to 100 (WP-2351)")),
     Row("rietx.model.profiles.tail._GAUSS_T", "constant", tier=1,
         value=(0.02129301872005612, 0.11154823092851192, 0.27043984597615073, 0.4876511752604062,
                0.7342886397684969, 0.939724581244918),

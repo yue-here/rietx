@@ -194,7 +194,7 @@ the displacement or the transparency shift). The third has none short of the tai
       `help.py`'s `instrument.peak_equations.*.*` entry, the cheapest place that holds
       them (WP-1338); it adds no diagnostic code, and no trap or practice with a source
       outside rietx's own runs. The box has no row either.)*
-- [ ] Generality review 2026-12-15, three choices with no evidence yet (judge's verdicts in
+- [x] Generality review 2026-12-15, three choices with no evidence yet (judge's verdicts in
       the 2026-12-15 entry): (i) Pawley overlap grouping takes Γ + |m| as the box takes
       Γ + b, but a tailed line's FWHM grows by about 0.1·|m|, so at m = −0.6° pairs 0.35°
       apart are grouped — measure against the convolved line's FWHM and pick the width the
@@ -215,6 +215,11 @@ the displacement or the transparency shift). The third has none short of the tai
       partial list is cut, and the docstring is brought up to the code. No code, no field:
       the declines are fixed by the declared model and tell no fit from another (ruling
       2026-10-23).*
+      *(i) and (ii) done 2026-12-15: `profiles.tail.tailed_fwhm` (numerical, 1e-9 asserted,
+      1.6e-13 measured) is the width the compile's grouping, `pawley_layout_at` (a third
+      site restating Γ + |m|) and `_reflection_peaks`' ±2·FWHM interval read. The Theory
+      section moved to its own page, `theory/tail.md`: it had put `profiles.md`'s built
+      twin over the 50 000-character page cap.*
 
 ## Acceptance
 

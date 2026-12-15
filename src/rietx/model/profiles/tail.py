@@ -341,3 +341,134 @@ def pv_tail_derivs(x, gamma, eta, m):
     The Ω returned is :func:`pv_tail`'s to the bit.
     """
     return _evaluate(_closed_derivs, _series_derivs, x, gamma, eta, m)
+
+
+# ---------------------------------------------------------------------------
+# the tailed line's width, for the compile's consumers that read a FWHM
+# ---------------------------------------------------------------------------
+#: :func:`tailed_fwhm`'s root finds stop when their bracket is this fraction
+#: of Γ wide: the half-maximum crossings to it, the maximum to its square
+#: root, which moves the peak height by about its square.  *(Chosen: WP-2351,
+#: 2026-12-15 — far finer than the grouping's comparison or the census's
+#: integral resolves, for a few more steps of a superlinear search.)*
+_FWHM_BRACKET_TOL = 1e-12
+#: A cap on each root find's steps and on the step doublings; over η ∈ {0, ½, 1}
+#: and |m|/Γ from 1e-3 to 100 the maximum takes 35 and a crossing 15.
+#: *(Chosen: WP-2351, 2026-12-15 — a runaway guard several times the most
+#: measured, never reached.)*
+_FWHM_MAX_STEPS = 200
+
+
+def _illinois(f, lo, hi, tol, f_lo=None, f_hi=None):
+    """Element-wise root of ``f(x, k)`` on brackets with ``f(lo) > 0 >=
+    f(hi)``, by the Illinois modified regula falsi (Dowell & Jarratt 1971,
+    *BIT* 11, 168-174), until every bracket is under ``tol`` wide or its root
+    is hit.  ``k`` indexes the elements ``x`` holds: each step evaluates
+    only the brackets still open; ``f_lo`` and ``f_hi``, where the caller
+    holds them, spare the first two evaluations."""
+    every = np.arange(lo.size)
+    f_lo = f(lo, every) if f_lo is None else f_lo
+    f_hi = f(hi, every) if f_hi is None else f_hi
+    kept = np.zeros(lo.shape, dtype=np.int8)   # +1 lo kept last step, -1 hi
+    for _ in range(_FWHM_MAX_STEPS):
+        k = np.flatnonzero(hi - lo > tol)
+        if not k.size:
+            break
+        a, b, fa, fb = lo[k], hi[k], f_lo[k], f_hi[k]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            x = (a * fb - b * fa) / (fb - fa)
+        x = np.where(np.isfinite(x) & (x > a) & (x < b), x, 0.5 * (a + b))
+        fx = f(x, k)
+        up = fx > 0.0
+        # a side kept twice running has its value halved (Illinois)
+        fb = np.where(up & (kept[k] == -1), 0.5 * fb, fb)
+        fa = np.where(~up & (kept[k] == 1), 0.5 * fa, fa)
+        lo[k] = np.where(up, x, a)
+        f_lo[k] = np.where(up, fx, fa)
+        hi[k] = np.where(up, b, x)
+        f_hi[k] = np.where(up, fb, fx)
+        kept[k] = np.where(up, -1, 1)
+        lo[k] = np.where(fx == 0.0, x, lo[k])
+    return 0.5 * (lo + hi)
+
+
+def tailed_fwhm(gamma, eta, m):
+    """Full width at half maximum of the tailed line Ω_m (:func:`pv_tail`),
+    in the units of Γ and m, element-wise over broadcast arrays.
+
+    The pseudo-Voigt's two components share the FWHM Γ, so the untailed line
+    is exactly Γ wide, and m = 0 returns Γ itself.  A tail widens the line by
+    much less than |m|: the kernel (Cheary & Coelho 1992, *J. Appl. Cryst.*
+    25, 109-121) falls to half its value at the line within ln 2/ln 1000 ≈
+    0.1 of its extent, so the convolved FWHM grows far more slowly than
+    Γ + |m|: 1.95Γ at |m| = 10Γ for η = 0 and 2.45Γ for η = 1, against 11Γ
+    (``docs/wp/2351-measure/grouping_width.py``).  This is the width the
+    compile's Pawley overlap grouping and Altomare's census interval read
+    for a tailed line (WP-2351).
+
+    Numerical, since the line has no closed-form FWHM.  By the mirror
+    (module docstring) the width of Ω_m is that of Ω_{|m|}, whose maximum
+    lies on [0, |m|]: ∂Ω/∂x is a positive pV′ averaged under the kernel
+    below 0 and a negative one beyond |m|.  The maximum is the root of
+    ∂Ω/∂x (:func:`pv_tail_derivs`) on that interval; each half-maximum
+    crossing is bracketed by doubling a step from it, Γ to begin with, and
+    found on :func:`pv_tail`, every root by :func:`_illinois` to
+    :data:`_FWHM_BRACKET_TOL`·Γ.  Against a brute-force FWHM (a grid of
+    Γ/4000, its maximum and crossings then refined by scipy) it agrees to
+    1e-9 relative over η ∈ {0, ½, 1} and |m|/Γ up to 10, across the
+    small-extent switch and both signs (``tests/test_exponential_tail.py``;
+    measured 1e-12).
+
+    Compile-time and numpy only: it runs once a stage over the reflection
+    list (about thirty evaluations of the kernel, most on a shrinking subset
+    of it; 0.3 s for 5000 reflections), never on the θ path, under the numpy
+    backend the compile runs on.  A non-finite or non-positive Γ, or a
+    non-finite η or m, returns Γ as given.
+    """
+    gamma, eta, m = np.broadcast_arrays(np.asarray(gamma, dtype=np.float64),
+                                        np.asarray(eta, dtype=np.float64),
+                                        np.asarray(m, dtype=np.float64))
+    out = np.array(gamma, dtype=np.float64)
+    live = ((m != 0.0) & np.isfinite(m) & np.isfinite(eta) & np.isfinite(gamma)
+            & (gamma > 0.0))
+    if not live.any():
+        return out
+    g, e, a = gamma[live], eta[live], np.abs(m[live])
+    tol = _FWHM_BRACKET_TOL * g
+    def slope(y, k):
+        return pv_tail_derivs(y, g[k], e[k], a[k])[1]
+
+    # ∂Ω/∂x > 0 at y = 0 and < 0 at |m|, both strictly, so [0, |m|] brackets
+    # the maximum; a long tail's lies within Γ of the line, and a probe at Γ
+    # narrows those brackets before the search
+    every = np.arange(a.size)
+    probe = np.minimum(a, g)
+    f_probe = slope(probe, every)
+    narrow = f_probe <= 0.0
+    hi, f_hi = probe, f_probe
+    wide = np.flatnonzero(~narrow)
+    hi[wide] = a[wide]
+    f_hi[wide] = slope(a[wide], wide)
+    y_max = _illinois(slope, np.zeros_like(a), hi, np.sqrt(_FWHM_BRACKET_TOL) * g,
+                      f_hi=f_hi)
+    half = 0.5 * pv_tail(y_max, g, e, a)
+
+    def crossing(side):
+        # Ω falls monotonically away from its maximum: double the step
+        # until it is below half, then find the crossing in the last doubling
+        def above(s, k):
+            return pv_tail(y_max[k] + side * s, g[k], e[k], a[k]) - half[k]
+
+        step = g.copy()
+        f_step = above(step, np.arange(step.size))
+        for _ in range(_FWHM_MAX_STEPS):
+            k = np.flatnonzero(f_step > 0.0)
+            if not k.size:
+                break
+            step[k] = 2.0 * step[k]
+            f_step[k] = above(step[k], k)
+        return _illinois(above, np.zeros_like(step), step, tol,
+                         f_lo=half.copy(), f_hi=f_step)
+
+    out[live] = crossing(-1.0) + crossing(1.0)
+    return out
