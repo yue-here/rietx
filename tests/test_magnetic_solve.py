@@ -799,6 +799,69 @@ def test_a_class_whose_every_modulus_is_at_its_floor_says_its_dbic_is_not_regula
                    if t in _magnetic_module._eligible_trials(solved.trials))
 
 
+def _trirutile(moment=None, magnetic=None) -> Phase:
+    """One cation on 4e of P4₂/mnm, the Cr₂WO₆ site; round numbers typed here."""
+    return Phase(
+        name="trirutile", space_group="P 42/m n m", cell=_cell(4.58, 4.58, 8.85),
+        atoms=[_atom("Cr1", "Cr", (0.0, 0.0, 0.3315), moment=moment)],
+        magnetic_symmetry=magnetic)
+
+
+@pytest.mark.parametrize("parent, site, k, bns, ion", [
+    (tetragonal, (0.0, 0.0, 0.0), (0, 0, "1/2"), "124.360", "Mn3+"),
+    (_trirutile, (0.0, 0.0, 0.3315), (0, "1/2", "1/2"), "2.7", "Cr3+"),
+], ids=["P4/mmm-124.360", "P4_2/mnm-2.7"])
+def test_a_tied_moment_whose_source_a_stage_frees_is_not_caller_fixed(
+        parent, site, k, bns, ion):
+    """At k ≠ 0 a trial ties each anti-translated moment to its source
+    (``anti_translation_ties``) in the Refinement's own tie register.  A plan
+    that frees exactly the model's free moment rows, the sources, states the
+    model the package plan states, so it is charged the same and lists no row
+    as caller-fixed.  The never-freed rows were read off a fresh
+    ``ParameterTable``, which does not see that register, so every tied row
+    read as never freed and the charge fell to 0 (d25 census, T1).
+
+    Positive arm: a plan that frees no moment lists every source row, and no
+    tied one, and is charged that many fewer, so the count still sees a row
+    the caller's plan fixes.
+    """
+    from rietx.crystallography.magnetic.supercell import anti_translation_ties
+
+    label = parent().atoms[0].label
+    sets = [(label, analyse(candidates(parent().space_group, site, k).verified_only(),
+                            d_min=_magnetic_module.SOLVE_D_MIN))]
+    candidate = next(c for c in sets[0][1].candidates if c.bns_number == bns)
+    statement, _route = _magnetic_module._supercell(
+        parent(), candidate, species=[label], ions={label: ion}, magnitude=2.0,
+        nuclear_group="parent")
+    ref = rx.Refinement(rx.Structure(phases=[statement.phase]), neutron())
+    ties = anti_translation_ties(ref.structure.phases[0], 0)
+    assert ties, "no anti-translation tie: the case no longer reaches the register"
+    for target, source, scale, offset in ties:
+        ref.tie(target, source, scale=scale, offset=offset)
+    rows = [e for e in ref.parameters()
+            if ".moment.dof" in e.path and not e.locked]
+    sources = sorted(e.path for e in rows if e.tie is None)
+    tied = {e.path for e in rows if e.tie is not None}
+    assert sources and tied, (sources, tied)
+
+    def plan(*moment_globs):
+        stages = [rx.Stage("scale", ["phases.*.scale"])]
+        if moment_globs:
+            stages.append(rx.Stage("moment", list(moment_globs)))
+        return rx.RefinementPlan(stages=stages)
+
+    count = _magnetic_module._charged_moment_count
+    package = count(sets, candidate, ref, plan("phases.*.atoms.*.moment.dof*"))
+    assert package[1] == () and package[0] == package[2] > 0, package
+    assert count(sets, candidate, ref, plan(*sources)) == package
+
+    k_none, fixed, dimension = count(sets, candidate, ref, plan())
+    assert sorted(fixed) == sources, (fixed, sources)
+    assert not set(fixed) & tied
+    assert k_none == max(dimension - len(sources), 0)
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-solve-a-type")
 def test_a_widened_tie_of_equally_free_classes_is_an_abstention(a_type, a_type_solution):

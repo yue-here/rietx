@@ -3015,11 +3015,16 @@ def _never_freed_moment_rows(ref, plan) -> tuple[str, ...]:
     (``refine._left_free``), as the moment-plan check reads it, so a row a
     stage frees and fixes again counts as never freed.  Empty under the
     package's own plan, which frees every moment row.
+
+    The table is ``ref``'s own, with its ties and holds declared
+    (``Refinement._table_for``, the one ``_plan_frees`` asks): at k ≠ 0 the
+    trial ties each anti-translated moment to its source in that register,
+    and a fresh ``ParameterTable`` does not see it, so a plan freeing exactly
+    the sources listed every tied row as never freed and was charged 0.
     """
-    from ..params.vector import ParameterTable
     from ..refine import _left_free
 
-    table = ParameterTable(ref.structure, ref.instrument)
+    table = ref._table_for(ref.structure)
     freed = {p for stage in plan.run_stages()
              for p in _left_free(table.would_free(stage.turn_on), stage)}
     return tuple(e.path for e in table.entries
