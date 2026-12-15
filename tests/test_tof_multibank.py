@@ -833,6 +833,34 @@ def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(
     assert "Fisher shares not computed" in short.message
 
 
+def test_a_bank_result_restarts_and_its_range_is_read_in_microseconds(
+        two_bank_fit, patterns):
+    """``refit(result=)`` on a result holding banks: a bank's result carries
+    ``tof`` and no ``two_theta``, and the restart's shape check read
+    ``len(hist.two_theta)``, a ``TypeError``.  It reads the abscissa the
+    result has.  A result fitted over part of a bank is still refused without
+    its limits, the range printed in µs, and restarts with them."""
+    def fresh():
+        return rx.JointRefinement(
+            started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+
+    _ref, result = two_bank_fit
+    again = fresh().refit(patterns[:2], result=result, telemetry=False)
+    assert again.status == "converged"
+    assert again.parameter("phases.0.cell.a").value == pytest.approx(
+        result.parameter("phases.0.cell.a").value, abs=1e-6)
+
+    lo, hi, _step = GRID_90
+    limits = [(lo, lo + 0.6 * (hi - lo)), None]
+    part = fresh().fit(patterns[:2], plan=joint_plan(), telemetry=False,
+                       two_theta_limits=limits)
+    with pytest.raises(ValueError, match=r"fitted pattern 0 on \d+ channels, "
+                                         r"8000-30200 µs, and this pattern has more"):
+        fresh().refit(patterns[:2], result=part, telemetry=False)
+    assert fresh().refit(patterns[:2], result=part, telemetry=False,
+                         two_theta_limits=limits).status == "converged"
+
+
 def test_leave_one_out_reads_no_shift_from_a_phase_the_refit_holds(
         standard_and_sample_runs):
     """A standard beside a sample: CeO2 is seen in run 1 only, so the refit
