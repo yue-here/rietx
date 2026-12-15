@@ -350,6 +350,11 @@ the axial role for C2; that ticks Circles and the harness item and decides wheth
 closes. (2) The Pawley ridge task: decide whether `on_data` reads the line's support, since it
 moves which reflections get the ridge. (3) The `rietx compare` variant.
 
+*CI, after the PR went ready.* The `lint` job's Vale step failed on three words of
+`theory/tail.md` (Cheary, convolving, untruncated), red since the Theory commit and unseen while
+the PR was a draft; they are in `docs/vale/terms.txt` now and the accept list regenerated. Vale
+3.24.0 at CI's checksum, CI's command: 0 errors in 166 files (the committed list: 3).
+
 - **2026-12-15** — The tail is now drawn. An instrument can declare a `tail_extent` peak
   equation, and every line is convolved with a one-sided exponential truncated at 0.001,
   whose signed length is that equation read at the line's own angle. That is the spelling
