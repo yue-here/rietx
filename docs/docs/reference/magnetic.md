@@ -287,9 +287,7 @@ The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in orde
 Staging is cumulative, so the moment keeps refining in the middle stage, and enters it at the value the first stage left it.
 The preset continues from a converged nuclear fit and frees no cell, coordinate or instrument width.
 It ends with the closing stage, as every fit whose table frees a magnetic width does unless the plan sets `closing_window_tol=None` ([The closing stage](refinement.md#the-closing-stage)), because the middle stage frees the widths from zero on windows sized for a narrower peak.
-Without a recompile at the width reached, the moment depends on how the plan was staged: on a simulated MnF<sub>2</sub> pattern it landed 0.12 plain esd from the closing-stage answer under the preset and 0.25 under one stage freeing the same parameters, and with it both land on one answer.
-The default, `closing_window_tol="auto"`, is settled from the fit's parameter table when the fit starts, so a stage appended to a preset counts, and a catch-all glob on a nuclear fit does not.
-A project, a `PlanSpec` and the GUI's preset button store `"auto"` too, so a `magnetic_width` plan picked in the GUI takes the closing stage as the same plan in code does.
+Without it the moment depends on staging: on a simulated MnF<sub>2</sub> pattern it was 0.12 esd from the closing answer under the preset and 0.25 under one stage freeing the same parameters; with it both agree.
 
 <!-- api-doc: no-exec — it needs a converged magnetic structure -->
 ```python
