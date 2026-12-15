@@ -208,19 +208,27 @@ def _state_families_tail():
     fifth per-reflection scalar in the box's slot: its two coefficients take
     the exact column (``least_squares._tail_equation_column``), and every
     column that moves a drawn position moves m too, through the chain.  The
-    coefficients put m's sign change at tanθ = 0.3 (2θ ≈ 33°), inside the
-    pattern, so reflections on either side take the low- and high-angle
-    tails and those near it the small-extent rule, under the FCJ quadrature
-    the lab state carries.  The pattern stops at 60°: the closed form's
-    complex E₁ costs about a second a residual over the whole of it.
+    coefficients put m's sign change at tanθ = 0.12/0.42 (2θ ≈ 31.9°), inside
+    the pattern, so each branch has a reflection under the FCJ quadrature the
+    lab state carries: (100) at 21.4° takes the high-angle tail (m ≈ +0.69Γ),
+    (110) at 30.4° the small-extent rule (+0.098Γ, under
+    ``TAIL_SERIES_RATIO``), and (111) at 37.4° the low-angle tail (−0.36Γ).
+
+    The pattern stops at 40°, and that is the jax row's size.  The traced
+    backends evaluate the tail per reflection, and jax compiles each call
+    site's scaled E₁ (two ``fori_loop`` bodies) and erfcx separately, so its
+    cost goes with the reflection count: one measurement each, Linux x86-64,
+    2026-12-15, put the jax Jacobian at about 60 s and 2.7 GB peak RSS cut at
+    60°, 45 s and 1.9 GB at 45°, and 30 s and 1.6 GB at 40° (torch 17 s and
+    0.8 GB).  Every analytic family stays free.
     """
     from rietx.schemas.peak_equation import PeakEquation
 
     structure, ins, pattern = _lab_state()
     ins.peak_equations = [PeakEquation(
         target="tail_extent", expression="m0 + m1*tan(theta)",
-        coefficients={"m0": Parameter(value=0.12), "m1": Parameter(value=-0.4)})]
-    keep = np.asarray(pattern.two_theta) < 60.0
+        coefficients={"m0": Parameter(value=0.12), "m1": Parameter(value=-0.42)})]
+    keep = np.asarray(pattern.two_theta) < 40.0
     pattern = PatternData(two_theta=np.asarray(pattern.two_theta)[keep].tolist(),
                           intensity=np.asarray(pattern.intensity)[keep].tolist())
     table = ParameterTable(structure, ins)

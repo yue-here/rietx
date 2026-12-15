@@ -164,9 +164,14 @@ the displacement or the transparency shift). The third has none short of the tai
       cumulants against `m`'s analytic ones, continuity through 0, window growth, every
       emission line, and combined with FCJ. *(2026-12-15: `model/profiles/tail.py`; the
       instrument target `tail_extent` through the forward model.)*
-- [ ] Forward model and Jacobian: an analytic column for each coefficient in the extent, a
+- [x] Forward model and Jacobian: an analytic column for each coefficient in the extent, a
       `tests/test_cross_backend.py` config, and the refusals the box carries (Voigt shape,
       TOF bank, writers).
+      *(2026-12-15: the exact column is `least_squares._tail_equation_column`, declining
+      beside a magnetic family; the `families_tail` config cut at 40° with every analytic
+      family free and one reflection on each branch. Its jax row OOMed until the scaled E₁'s
+      330 unrolled steps became a `fori_loop` backend op (jit 8 s/1.1 GB → 0.2 s/0.33 GB);
+      jax costs 30 s/1.6 GB at 40°, 60 s/2.7 GB at 60°, as each call site compiles its own.)*
 - [x] Save and hold: `save_instrument_profile` keeps the term, and `Refinement.hold` fixes
       its coefficients. *(2026-12-15: both already held — the profile dumps every peak
       equation and the loader freezes each coefficient; pinned by two tests.)*

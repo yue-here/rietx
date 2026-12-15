@@ -320,7 +320,16 @@ def scaled_exp1(z):
 def _scaled_exp1_mask(z):
     """:func:`scaled_exp1` with both branches everywhere, selected by
     ``where``: the traced backends' form, and the oracle the numpy form is
-    held ``array_equal`` to."""
+    held ``array_equal`` to.
+
+    Both recurrences run through the backend's ``fori_loop`` (WP-2351), so jax
+    compiles each body once rather than unrolling 330 steps per call site.
+    The step index reaches the arithmetic as a float built on the backend,
+    exact for these small integers, so numpy sees the operands the unrolled
+    loop gave it.  On numpy alone the fraction stops at the step where every
+    element has converged; past it no element's ``f`` changes, so the stop
+    saves work and moves no value.
+    """
     xp = get_backend()
     z = xp.asarray(z, dtype=np.complex128)
     absz = xp.abs(z)
@@ -328,38 +337,48 @@ def _scaled_exp1_mask(z):
 
     # --- series, on z inside its domain and a harmless 1 elsewhere
     zs = xp.where(use_series, z, 1.0 + 0.0j)
-    term = zs
-    acc = zs
-    for n in range(2, _SERIES_TERMS + 1):
-        term = -term * zs / n
-        acc = acc + term / n
+
+    def series_step(n, carry):
+        term, acc = carry
+        nf = xp.asarray(n, dtype=np.float64)
+        term = -term * zs / nf
+        return term, acc + term / nf
+
+    _term, acc = xp.fori_loop(2, _SERIES_TERMS + 1, series_step, (zs, zs))
     series = xp.exp(zs) * (-_EULER_GAMMA - xp.log(zs) + acc)
 
     # --- continued fraction, on z outside the wedge and a fast 100 inside it
     # With b₀ = 0 the first Lentz step is exactly f₁ = D₁ = 1/b₁ and C₁ = ∞
     # (so C₂ = b₂); starting there rather than from f₀ = tiny keeps a 1/tiny
     # out of the arithmetic, whose derivative would overflow to inf·0 = NaN
-    # in a traced Jacobian.
+    # in a traced Jacobian.  Step 2 is peeled out of the loop for that C₂.
     zc = xp.where(use_series, 100.0 + 0.0j, z)
-    dd = 1.0 / (zc + 1.0)
-    f = dd
-    c = None
-    done = absz < 0.0
-    numpy_backend = getattr(xp, "name", "numpy") == "numpy"
-    for n in range(2, _LENTZ_STEPS + 1):
-        a = -float((n - 1) * (n - 1))
-        b = zc + float(2 * n - 1)
+
+    def lentz_step(n, carry, first=False):
+        dd, c, f, done = carry
+        nf = xp.asarray(n, dtype=np.float64)
+        a = -((nf - 1.0) * (nf - 1.0))
+        b = zc + (2.0 * nf - 1.0)
         dd = b + a * dd
         dd = xp.where(dd == 0.0, _LENTZ_TINY + 0.0j, dd)
-        c = b if c is None else b + a / c
+        c = b if first else b + a / c
         c = xp.where(c == 0.0, _LENTZ_TINY + 0.0j, c)
         dd = 1.0 / dd
         delta = c * dd
         f = xp.where(done, f, f * delta)
         done = done | (xp.abs(delta - 1.0) < _LENTZ_TOL)
-        if numpy_backend and bool(np.all(done)):
-            break
-    return xp.where(use_series, series, f)
+        return dd, c, f, done
+
+    dd = 1.0 / (zc + 1.0)
+    carry = lentz_step(2, (dd, None, dd, absz < 0.0), first=True)
+    if getattr(xp, "name", "numpy") == "numpy":
+        for n in range(3, _LENTZ_STEPS + 1):
+            if bool(np.all(carry[3])):
+                break
+            carry = lentz_step(n, carry)
+    else:
+        carry = xp.fori_loop(3, _LENTZ_STEPS + 1, lentz_step, carry)
+    return xp.where(use_series, series, carry[2])
 
 
 def _scaled_exp1_numpy(z):
