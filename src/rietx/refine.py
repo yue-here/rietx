@@ -8609,6 +8609,19 @@ class Refinement:
                  ) -> RefinementResult:
         """The result a fit would report at the current values, without a fit.
 
+        Parameters
+        ----------
+        data
+            The pattern to evaluate the model on. It needs a 2θ column.
+        mode
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` takes this
+            refinement's own mode, the last fit's (``"rietveld"`` before one).
+        two_theta_limits
+            The (low, high) 2θ range the statistics cover. ``None`` takes the
+            last fit's range, or the whole pattern before a fit.
+
+        Notes
+        -----
         The statistics, ``y_calc``, ``y_background``, the ticks and the
         diagnostics of the model as it stands, as the
         :class:`~rietx.schemas.results.RefinementResult` a fit returns, with
@@ -8821,6 +8834,15 @@ class Refinement:
     def background(self, two_theta=None) -> np.ndarray:
         """The background alone at the current parameters, without a fit.
 
+        Parameters
+        ----------
+        two_theta
+            The grid: an array of 2θ values in degrees, or a ``PatternData``
+            whose 2θ column is used. ``None`` takes the grid of the last fit,
+            so it needs one to have run.
+
+        Notes
+        -----
         :meth:`predict`'s twin over
         :meth:`~rietx.model.forward.CompiledModel.background`, the one
         authority every background curve in the package reads (the linear
@@ -9468,6 +9490,21 @@ class Refinement:
                          ) -> list["ReflectionRow"]:
         """Every (emission line, reflection) as typed rows, after a fit or from a pattern.
 
+        Parameters
+        ----------
+        data
+            The pattern to list the reflections of at the current values, with
+            no fit needed. ``None`` lists the rows of the last fit.
+        mode
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``, read as
+            :meth:`evaluate` reads it. It needs ``data``; ``None`` takes this
+            refinement's own mode.
+        two_theta_limits
+            The (low, high) 2θ range, read as :meth:`evaluate` reads it. It
+            needs ``data``; ``None`` takes the last fit's range.
+
+        Notes
+        -----
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
 
