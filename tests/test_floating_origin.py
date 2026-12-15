@@ -315,6 +315,86 @@ def test_unholding_a_callers_hold_leaves_the_declaration_standing():
     assert row.held and row.origin_axis == (0, 0, 1)
 
 
+@pytest.mark.parametrize("freed_by", ["glob", "model"])
+@pytest.mark.parametrize("verb", ["unhold", "edit_none", "edit_centroid"])
+def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by):
+    """Review of 2026-10-13 (WP-2029 task 3): after ``unhold`` Zn's DOF read
+    ``vary=False``, after ``edit(floating_origin=None)`` ``vary=True``, where
+    a glob had freed it before the declaration.  Where the model's own flag
+    said ``vary=True``, both verbs freed it.  Taking the declaration back by
+    either verb now leaves it fixed.  Switching it to ``"centroid"`` moves
+    the fix to the stage's restraint, so Zn gets back what was asked for it,
+    which the restraint needs to slide the phase."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    structure = rx.Structure(phases=[_zno()])
+    if freed_by == "model":
+        for atom in structure.phases[0].atoms:
+            atom.z.vary = True
+    ref = rx.Refinement(structure, ins, history=False)
+    if freed_by == "glob":
+        ref.set_vary("phases.*.atoms.*.dof.*")
+    ref.hold_floating_origin()
+    zn, o = "phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows[zn].held and not rows[zn].vary and rows[o].vary
+    if verb == "unhold":
+        ref.unhold(zn)
+    else:
+        edited = ref.structure.model_copy(deep=True)
+        edited.phases[0].floating_origin = None if verb == "edit_none" else "centroid"
+        ref.edit(structure=edited)
+    rows = {r.path: r for r in ref.parameters()}
+    assert not rows[zn].held and rows[zn].vary == (verb == "edit_centroid")
+    assert rows[o].vary   # what the caller freed stays free
+
+
+def test_an_edit_that_moves_the_origin_hold_gives_the_old_atom_back():
+    """The generality review of the release above: an edit that keeps the
+    declaration but puts a new atom ahead of Zn moves the hold onto it.  Zn
+    is not released fixed then; it gets back the vary the caller's glob asked
+    for, the table's own rule for a moved hold."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(rx.Structure(phases=[_zno()]), ins, history=False)
+    ref.set_vary("phases.*.atoms.*.dof.*")
+    ref.hold_floating_origin()
+    edited = ref.structure.model_copy(deep=True)
+    edited.phases[0].atoms.insert(0, _atom("O2", "O", 1 / 3, 2 / 3, 0.6))
+    ref.edit(structure=edited)
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.atoms.0.dof.0"].held          # the new first atom
+    zn = rows["phases.0.atoms.1.dof.0"]                 # Zn, renumbered
+    assert not zn.held and zn.vary
+
+
+def test_one_unhold_over_a_callers_hold_and_the_origin_hold_is_one_node(
+        zincite_data):
+    """Review of 2026-10-13 (WP-2029 task 3): one ``unhold`` matching both
+    recorded a ``set_hold`` node and an ``edit_model`` node.  It records one,
+    whose snapshot carries both releases, and checking it out restores both."""
+    ins = _zincite_instrument()
+    ins.background = rx.auto_background(zincite_data).background
+    ref = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "hold")]), ins)
+    ref.fit(zincite_data, plan=rx.RefinementPlan(stages=[rx.Stage(
+        "scale", ["phases.*.scale", "instrument.background.c*"])]),
+        telemetry=False)
+    ref.hold("phases.0.cell.a")
+    before = len(ref.history)
+    assert ref.unhold("phases.0.*") == ["phases.0.atoms.0.dof.0", "phases.0.cell.a"]
+    assert len(ref.history) == before + 1
+    node = ref.history[ref.history.head]
+    assert node.action.kind == "edit_model"
+    assert "phases.0.cell.a" in node.action.name
+    again = rx.Refinement.from_node(ref.history, ref.history.head)
+    assert again.structure.phases[0].floating_origin is None
+    assert not any(r.held for r in again.parameters())
+    # either release alone is still one node of its own kind
+    ref.hold("phases.0.cell.a")
+    assert ref.history[ref.history.head].action.kind == "set_hold"
+    before = len(ref.history)
+    ref.unhold("phases.0.cell.a")
+    assert len(ref.history) == before + 1
+
+
 def test_a_literal_set_vary_on_the_origin_hold_is_refused():
     """Review of #929, item 1: refused as a caller's hold is, never a silent []."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -322,6 +402,301 @@ def test_a_literal_set_vary_on_the_origin_hold_is_refused():
                         history=False)
     with pytest.raises(ValueError, match="floating origin"):
         ref.set_vary("phases.0.atoms.0.dof.0")
+
+
+def test_the_parameters_panel_routes_treat_the_origin_hold_as_the_verbs_do(
+        zincite_data, tmp_path):
+    """Review of #929, item 1's GUI half (WP-2029 task 3), through
+    ``PATCH /api/params`` (``GuiSession.params_patch``).  The panel draws a
+    held row's padlock, never a checkbox, so the routes are three: a literal
+    ``vary`` is refused with the verb's sentence and lands nothing; a bulk
+    free's glob frees the rest and leaves the held DOF; the padlock's
+    ``hold: False`` takes the declaration back, the DOF coming back fixed."""
+    from rietx.gui import GuiSession
+    from rietx.gui.session import GuiError
+
+    xy = tmp_path / "zincite.xy"
+    xy.write_text("\n".join(f"{t:.4f} {y:.3f}" for t, y in zip(
+        zincite_data.two_theta, zincite_data.intensity, strict=True)),
+        encoding="utf-8")
+    project = rx.Project.create(
+        tmp_path / "zincite.rex", pattern=xy,
+        structure=rx.Structure(phases=[_zincite(Z_O, "hold")]),
+        instrument=_zincite_instrument())
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    zn, o = "phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"
+
+    def rows(out):
+        return {r["path"]: r for r in out["parameters"]}
+
+    head = project.refinement._head_id
+    with pytest.raises(GuiError, match="floating origin") as refused:
+        session.params_patch({"vary": {zn: True}})
+    assert refused.value.status == 400 and refused.value.where == [zn]
+    assert project.refinement._head_id == head
+    out = session.params_patch({"vary": {"phases.*.atoms.*.dof.*": True}})
+    assert out["changed"]["vary"] == {"phases.*.atoms.*.dof.*": [o]}
+    assert rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
+    out = session.params_patch({"hold": {zn: False}})
+    assert out["changed"]["hold"] == {zn: [zn]}
+    assert project.refinement.structure.phases[0].floating_origin is None
+    assert not rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
+    assert rows(out)[o]["vary"]
+
+
+def _tied_pair(origin_a, origin_b="same"):
+    """Two ZnO phases, the second a little larger, as a two-phase sample."""
+    a, b = _zno(), _zno()
+    b.name = "zno_b"
+    for edge, value in (("a", 3.30), ("b", 3.30), ("c", 5.30)):
+        getattr(b.cell, edge).value = value
+    a.floating_origin = origin_a
+    b.floating_origin = origin_a if origin_b == "same" else origin_b
+    return rx.Structure(phases=[a, b])
+
+
+#: (declarations, tie) → the one DOF that holds the joint shift: the first
+#: untied candidate of the first ``"hold"`` phase
+_JOINT_HOLD = {
+    (("hold", "same"), "b_follows_a"): "phases.0.atoms.0.dof.0",
+    (("hold", "same"), "a_follows_b"): "phases.0.atoms.1.dof.0",
+    (("hold", "same"), "one_variable"): "phases.0.atoms.1.dof.0",
+    (("hold", None), "b_follows_a"): "phases.0.atoms.0.dof.0",
+    (("hold", None), "a_follows_b"): "phases.0.atoms.1.dof.0",
+    (("hold", None), "one_variable"): "phases.0.atoms.1.dof.0",
+    # a "centroid" phase is not held for a joint shift (refused alone, the
+    # ruling on WP-2029 of 2026-12-15), so its "hold" partner takes it
+    # whichever phase comes first
+    (("centroid", "hold"), "b_follows_a"): "phases.1.atoms.1.dof.0",
+    (("centroid", "hold"), "a_follows_b"): "phases.1.atoms.0.dof.0",
+    (("centroid", "hold"), "one_variable"): "phases.1.atoms.1.dof.0",
+}
+
+
+@pytest.mark.parametrize("origin_a, origin_b", [
+    ("hold", "same"), ("hold", None), ("centroid", "hold")])
+@pytest.mark.parametrize("tie", ["b_follows_a", "a_follows_b", "one_variable"])
+def test_a_cross_phase_tie_fixes_the_joint_shift_once(origin_a, origin_b, tie):
+    """Review of #929 (WP-2029 task 3): Zn of one phase tied to Zn of another
+    left each phase unable to slide alone, so ``_origin_floats`` read both as
+    fixed while the two slide together, every intensity unchanged.  The joint
+    shift is now found, and one DOF holds it, whichever way the tie runs and
+    whether or not the partner declares."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(_tied_pair(origin_a, origin_b), ins, history=False)
+    zn_a, zn_b = "phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0"
+    if tie == "b_follows_a":
+        ref.tie(zn_b, zn_a)
+    elif tie == "a_follows_b":
+        ref.tie(zn_a, zn_b)
+    else:
+        ref.add_variable("u", 0.0)
+        ref.tie(zn_a, "vars.u")
+        ref.tie(zn_b, "vars.u")
+    table = ref._working_table()
+    assert list(table.origin_holds) == [_JOINT_HOLD[(origin_a, origin_b), tie]]
+    assert table.origin_unfixed == {}
+    table.set_vary(["phases.*.atoms.*.dof.*", "vars.*"], True)
+    assert table.origin_slides() == {}
+
+
+def test_a_chain_of_ties_through_three_phases_is_one_joint_shift():
+    """The generality review's gap: Zn of phase 0 tied to Zn of phase 1, and
+    O of phase 1 to O of phase 2.  Phase 1's shift reaches phase 2 only
+    through a second tie, so the partners grow until no new phase is reached,
+    and one DOF holds the three together."""
+    a, b = _tied_pair("hold").phases
+    c = _zno()
+    c.name, c.floating_origin = "zno_c", "hold"
+    ref = rx.Refinement(rx.Structure(phases=[a, b, c]),
+                        rx.Instrument.bragg_brentano(radiation="CuKa"),
+                        history=False)
+    ref.tie("phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0")
+    ref.tie("phases.2.atoms.1.dof.0", "phases.1.atoms.1.dof.0")
+    table = ref._working_table()
+    assert list(table.origin_holds) == ["phases.0.atoms.1.dof.0"]
+    assert table.origin_unfixed == {}
+
+
+def test_a_fit_of_two_tied_phases_has_no_flat_direction_when_declared():
+    """The fit the table test stands for: undeclared, the pair walks along c
+    together (``FLAT_DIRECTION``); declared ``"hold"``, one Zn holds it, every
+    z stays in the cell, the other z keep an esd, and the fix is said once."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    grid = np.arange(20.0, 120.0, 0.02)
+    truth = rx.Refinement(_tied_pair(None), ins, history=False)
+    y = np.asarray(truth.predict(grid)) + 50.0
+    y = np.maximum(y + np.random.default_rng(5).normal(
+        scale=np.sqrt(np.maximum(y, 1.0))), 0)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("xyz", ["phases.*.scale", "instrument.background.c*",
+                         "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    for origin in (None, "hold"):
+        start = _tied_pair(origin)
+        start.phases[0].atoms[1].z.value += 0.01
+        fit_ins = ins.model_copy(deep=True)
+        fit_ins.background = rx.auto_background(data).background
+        ref = rx.Refinement(start, fit_ins, history=False)
+        ref.tie("phases.1.atoms.0.dof.0", "phases.0.atoms.0.dof.0")
+        result = ref.fit(data, plan=plan, telemetry=False)
+        codes = [d.code for d in result.diagnostics]
+        if origin is None:
+            assert "FLAT_DIRECTION" in codes
+            continue
+        assert "FLAT_DIRECTION" not in codes and "ORIGIN_NOT_FIXED" not in codes
+        assert codes.count("ORIGIN_FIXED_ON_POLAR_AXIS") == 1
+        atoms = [a for ph in ref.fitted_structure.phases for a in ph.atoms]
+        assert all(0.0 <= a.z.value < 1.0 for a in atoms)
+        assert [a.z.stderr is None for a in atoms] == [True, False, True, False]
+
+
+def test_untied_phases_keep_one_fix_each():
+    """The partner question is asked only through a tie: two declaring
+    phases with nothing between them are held one atom each, as before."""
+    table = _table(*_tied_pair("hold").phases)
+    assert table.origin_holds == {"phases.0.atoms.0.dof.0": (0, (0, 0, 1)),
+                                  "phases.1.atoms.0.dof.0": (1, (0, 0, 1))}
+
+
+def _refused_fix(message: str, phase: int) -> None:
+    """The refusal names the phase and each of the three fixes."""
+    assert f"phase {phase} (P 63 m c) declares floating_origin='centroid'" in message
+    assert "floating_origin='hold'" in message
+    assert "hold('phases." in message
+    assert "untie" in message
+
+
+@pytest.mark.parametrize("origin_a, origin_b, refused", [
+    ("centroid", "same", 0), ("centroid", None, 0), (None, "centroid", 1)])
+def test_a_centroid_phase_tied_to_another_phase_is_refused(origin_a, origin_b,
+                                                           refused):
+    """The maintainer's ruling on WP-2029 (2026-12-15), case (b): a tie that
+    lets a ``"centroid"`` phase slide only together with another phase gets
+    no restraint row, and the pair walks the flat direction.  The tie is
+    refused before it is recorded, naming the fixes, and leaves nothing
+    behind: no register entry and the coordinates unmoved."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(_tied_pair(origin_a, origin_b), ins)
+    zn_a, zn_b = "phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0"
+    before = ref.structure.model_dump()
+    with pytest.raises(ValueError) as err:
+        ref.tie(zn_b, zn_a)
+    _refused_fix(str(err.value), refused)
+    assert ref._ties == {}
+    assert ref.structure.model_dump() == before
+    # the same tie through a variable, and the equality verb
+    ref.add_variable("u", 0.0)
+    ref.tie(zn_a, "vars.u")
+    with pytest.raises(ValueError, match="floating_origin='centroid'"):
+        ref.tie(zn_b, "vars.u")
+    assert list(ref._ties) == [zn_a]
+    ref = rx.Refinement(_tied_pair(origin_a, origin_b), ins)
+    with pytest.raises(ValueError, match="floating_origin='centroid'"):
+        ref.tie_equal([zn_a, zn_b])
+    assert ref._ties == {}
+
+
+def test_a_tied_centroid_phase_is_accepted_where_something_fixes_the_pair():
+    """Each fix the refusal names is accepted: a ``"hold"`` partner, a
+    caller's hold on a coordinate along the axis, or no tie.  Taking the
+    caller's hold back, or declaring ``"centroid"`` over an existing tie by
+    ``edit``, is refused in turn, and leaves the hold, the tie and the model
+    as they were."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    zn_a, zn_b, o_a = ("phases.0.atoms.0.dof.0", "phases.1.atoms.0.dof.0",
+                       "phases.0.atoms.1.dof.0")
+    ref = rx.Refinement(_tied_pair("centroid", "hold"), ins)
+    ref.tie(zn_b, zn_a)
+    assert ref._working_table().origin_tied == {}
+    ref = rx.Refinement(_tied_pair("centroid"), ins)
+    ref.hold(o_a)
+    ref.tie(zn_b, zn_a)
+    assert ref._working_table().origin_tied == {}
+    with pytest.raises(ValueError) as err:
+        ref.unhold(o_a)
+    _refused_fix(str(err.value), 0)
+    assert ref._user_holds == {o_a}
+    ref = rx.Refinement(_tied_pair(None), ins)
+    ref.tie(zn_b, zn_a)
+    edited = ref.structure.model_copy(deep=True)
+    edited.phases[0].floating_origin = "centroid"
+    with pytest.raises(ValueError, match="the edit is refused rather than recorded"):
+        ref.edit(structure=edited)
+    assert ref.structure.phases[0].floating_origin is None
+    assert list(ref._ties) == [zn_b]
+
+
+def test_an_unhold_ending_a_partners_fix_is_refused_whole():
+    """An unhold that takes back a ``"hold"`` partner's origin fix, and a
+    caller's hold in the same call, is refused before either lands: the
+    caller's hold stays and nothing is recorded (WP-2029)."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(_tied_pair("centroid", "hold"), ins)
+    ref.tie("phases.1.atoms.0.dof.0", "phases.0.atoms.0.dof.0")
+    fix = "phases.1.atoms.1.dof.0"
+    assert fix in ref._working_table().origin_holds
+    ref.hold("phases.0.atoms.0.biso")
+    head = ref._head_id
+    with pytest.raises(ValueError) as err:
+        ref.unhold(["phases.0.atoms.0.biso", fix])
+    _refused_fix(str(err.value), 0)
+    assert "the edit is refused" not in str(err.value)
+    assert ref._user_holds == {"phases.0.atoms.0.biso"}
+    assert ref._head_id == head
+    assert ref.structure.phases[1].floating_origin == "hold"
+
+
+def test_a_joint_fit_refuses_a_tied_centroid_phase_before_it_solves():
+    """The joint fit asks the same question of each pattern's table where
+    it compiles the origin rows, before the first solve: its tie verbs
+    record nothing a node could carry, so the fit is where it is refused."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    grid = np.arange(20.0, 60.0, 0.05)
+    y = np.asarray(rx.Refinement(_tied_pair(None), ins, history=False)
+                   .predict(grid)) + 50.0
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    ref = rx.JointRefinement(_tied_pair("centroid"),
+                             [ins, ins.model_copy(deep=True)])
+    ref.tie("phases.1.atoms.0.dof.0", "phases.0.atoms.0.dof.0")
+    plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
+    with pytest.raises(ValueError) as err:
+        ref.fit([data, data], plan=plan, telemetry=False)
+    _refused_fix(str(err.value), 0)
+    assert ref.result_ is None
+
+
+def test_a_centroid_phase_no_reflection_can_place_along_the_axis_needs_nothing():
+    """The maintainer's ruling on WP-2029 (2026-12-15), case (a): with only
+    hk0 reflections in range (ZnO at 2θ 20-33.5°, CuKα: 100 alone), no
+    intensity depends on z, so z never enters the fit.  The centroid phase
+    gets no row, and its fit is the undeclared one: every z keeps its start
+    and has no esd, which already says it was not measured."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa")
+    grid = np.arange(20.0, 33.5, 0.02)
+    truth = rx.Refinement(rx.Structure(phases=[_zno()]), ins, history=False)
+    y = np.asarray(truth.predict(grid)) + 50.0
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist())
+    fits = {}
+    for origin in (None, "centroid"):
+        phase = _zno(0.0, 0.392)
+        phase.floating_origin = origin
+        fit_ins = ins.model_copy(deep=True)
+        fit_ins.background = rx.auto_background(data).background
+        ref = rx.Refinement(rx.Structure(phases=[phase]), fit_ins, history=False)
+        result = ref.fit(data, plan=PLAN, telemetry=False)
+        fits[origin] = (ref, result)
+    ref, result = fits["centroid"]
+    assert ref._model.origin is None
+    codes = {d.code for d in result.diagnostics}
+    assert not codes & {"ORIGIN_NOT_FIXED", "ORIGIN_FIXED_ON_POLAR_AXIS"}
+    for (r, _res), want in ((fits[None], None), (fits["centroid"], None)):
+        atoms = r.fitted_structure.phases[0].atoms
+        assert [a.z.value for a in atoms] == pytest.approx([0.0, 0.392], abs=1e-12)
+        assert [a.z.stderr for a in atoms] == [want, want]
+    assert result.statistics.rwp == pytest.approx(
+        fits[None][1].statistics.rwp, rel=1e-9)
 
 
 def test_a_take_back_restores_the_vary_a_glob_asked_for():
@@ -536,6 +911,36 @@ def test_hold_floating_origin_declines_where_nothing_is_holdable(zincite_data):
     held.hold("phases.0.atoms.1.dof.0")
     assert held.hold_floating_origin() == []
     assert held.structure.phases[0].floating_origin is None
+
+
+def test_hold_floating_origin_says_it_left_a_centroid_phase_as_declared():
+    """Review of 2026-10-13 (WP-2029 task 3): the verb leaves a declared phase
+    alone, and on a ``"centroid"`` one it returned ``[]``, the answer for a
+    structure with no polar phase.  It now says what the declaration does,
+    changes nothing and records nothing (Rule 4: a call that changes nothing
+    says so)."""
+    ref = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "centroid")]),
+                        _zincite_instrument(), history=False)
+    edits = []
+    ref.edit = lambda **kw: edits.append(kw)  # noqa: E731 (nothing is recorded)
+    found = ref.hold_floating_origin()
+    assert [(d.code, d.level) for d in found] == [
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "info")]
+    assert found[0].where == ["phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"]
+    for part in ("Phase 0", "P 63 m c", "floating_origin='centroid'",
+                 "[0, 0, 1]", "weighted centroid"):
+        assert part in found[0].message
+    assert "'hold'" in found[0].suggestion
+    assert ref.structure.phases[0].floating_origin == "centroid" and not edits
+    # a polar phase beside it that declares nothing is held, and both said
+    other = _zno()
+    other.name = "zno2"
+    both = rx.Refinement(rx.Structure(phases=[_zincite(Z_O, "centroid"), other]),
+                         _zincite_instrument(), history=False)
+    assert [(d.code, d.where[0]) for d in both.hold_floating_origin()] == [
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "phases.0.atoms.0.dof.0"),
+        ("ORIGIN_FIXED_ON_POLAR_AXIS", "phases.1.atoms.0.dof.0")]
+    assert [p.floating_origin for p in both.structure.phases] == ["centroid", "hold"]
 
 
 def test_a_joint_fit_says_once_which_atom_holds_the_origin(zincite_data):
@@ -1023,6 +1428,39 @@ def test_a_stage_that_cannot_slide_the_phase_adds_no_row(zincite_data):
     assert "ORIGIN_FIXED_ON_POLAR_AXIS" not in {d.code for d in on.diagnostics}
 
 
+def test_a_first_solve_s_restraint_is_reported_when_the_second_cannot_slide(
+        zincite_data, monkeypatch):
+    """Review of 2026-10-13 (WP-2029 task 3): a stage re-solves after a
+    collapse on a smaller free set, which can no longer slide the phase.  The
+    record keeps every solve's restraint, so the stage that restrained the
+    origin is still named for its first solve, once."""
+    refine = __import__("sys").modules["rietx.refine"]  # the package exports a function of that name
+
+    real = refine._unsupported_phase_paths
+
+    def zincite_collapses(model, table, support=None, *, at_answer=False, **kw):
+        found = real(model, table, support, at_answer=at_answer, **kw)
+        if not at_answer:
+            return found
+        return found + [p for p in table.free_paths if p.startswith("phases.0.")
+                        and not p.endswith(".scale") and p not in found]
+
+    monkeypatch.setattr(refine, "_unsupported_phase_paths", zincite_collapses)
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "xyz", ["phases.*.scale", "instrument.background.c*",
+                "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    ref = _zincite_refinement(zincite_data, "centroid")
+    result = ref.fit(zincite_data, plan=plan, telemetry=False)
+    stage = result.stages[0]
+    assert "phases.0.atoms.0.dof.0" in stage.held     # the second solve's set
+    assert ref._model.origin is None                  # so it built no row
+    found = [d for d in result.diagnostics
+             if d.code == "ORIGIN_FIXED_ON_POLAR_AXIS"]
+    assert len(found) == 1
+    assert "Stage 'xyz' restrained" in found[0].message
+    assert found[0].message.count("'xyz'") == 1
+
+
 def _synthetic(phase, *, seed: int):
     grid = np.arange(15.0, 120.0, 0.02)
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -1243,6 +1681,40 @@ def test_a_joint_fit_restrains_the_centroid_once_per_structure(zincite_fits,
         assert not {d.code for d in h.diagnostics} & {
             "ORIGIN_FIXED_ON_POLAR_AXIS", "ORIGIN_NOT_FIXED"}
     _save_fit_png(result.for_pattern(0), "floating_origin_centroid_joint")
+
+
+def test_a_joint_first_solve_s_restraint_is_reported_when_the_second_cannot_slide(
+        zincite_data, monkeypatch):
+    """The single runner's case, in the joint runner (WP-2029 task 3): the
+    collapse holds every coordinate DOF for the second solve, which builds no
+    row, and the stage is still named for its first."""
+    import rietx.joint as joint
+
+    real = joint._rehold_multi
+
+    def zincite_collapses(models, mtable, held, start_values, **kw):
+        released, collapsed = real(models, mtable, held, start_values, **kw)
+        dofs = [p for p in mtable.free_paths if ".dof." in p]
+        mtable.set_vary(dofs, False)
+        return released, collapsed + dofs
+
+    monkeypatch.setattr(joint, "_rehold_multi", zincite_collapses)
+    instruments = []
+    for _ in range(2):
+        ins = _zincite_instrument()
+        ins.background = rx.auto_background(zincite_data).background
+        instruments.append(ins)
+    ref = rx.JointRefinement(
+        rx.Structure(phases=[_zincite(Z_O + 0.02, "centroid")]), instruments)
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "xyz", ["phases.*.scale", "instrument.background.c*",
+                "phases.*.atoms.*.dof.*"])], closing_window_tol=None)
+    result = ref.fit([zincite_data, zincite_data], plan=plan)
+    assert all(m.origin is None for m in ref._models)   # the second solve's
+    found = [d for d in result.diagnostics
+             if d.code == "ORIGIN_FIXED_ON_POLAR_AXIS"]
+    assert len(found) == 1
+    assert "Stage 'xyz' restrained" in found[0].message
 
 
 def test_a_joint_origin_row_is_unweighted_by_the_pattern_weight(zincite_data):

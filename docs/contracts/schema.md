@@ -953,6 +953,13 @@ order, packed lower triangle).  Additive and defaulted to ``None``, "not
 measured", the 0.25 → 0.26 rule; an older build refuses a result carrying
 the key.
 
+Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
+``entries`` and ``failures``, under one name, the label or the index where the
+label is empty, which is how every series diagnostic's ``where`` names its
+pattern.  No field moves; a stored series that gives two patterns one name no
+longer loads, and the error names both.  A run never wrote one except through
+the ``unique_labels`` collision fixed in the same change.
+
 Also in 0.63 (WP-1340): ``PhaseQuantity.mole_fraction``,
 ``.mole_fraction_stderr``, ``.mole_fraction_formula_unit``,
 ``.mole_fraction_formula_unit_stderr`` and ``.z_source``;
@@ -973,6 +980,15 @@ Also in 0.63 (WP-2080):
 attempt's GoF over its seed pattern's, a record that triggers nothing.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an older build
 refuses an entry carrying the key.
+
+Also in 0.63 (WP-2073, the maintainer's acceptance of 2026-11-17):
+``PhaseQuantity.support_sigma`` and ``PhaseQuantity.conditional_on``, what a
+fraction rests on, ``QuantitativePhaseAnalysis.esd_basis`` (where an esd came
+from when ``Refinement.qpa`` was handed a covariance), and
+``QPATrajectory.support_sigma`` /
+``.conditional_on`` / ``.unconstrained`` per point.  Additive and defaulted
+(``None``, empty), the 0.25 → 0.26 rule: every stored result opens with
+the fields unmeasured; an older build refuses a document carrying them.
 
 Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
 default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
@@ -1095,6 +1111,19 @@ test.  A result written before reads its ``driving`` key as ``primary``
 ``driving`` raises naming ``primary``.  An older build refuses a result carrying
 the new key.  ``DistortionCandidate.driving``, the irrep a candidate was built
 from, keeps its name.
+
+Also in 0.63 (WP-2324, the monochromator box): ``ProfileTCHZ.box_a`` and
+``ProfileTCHZ.box_b``, the constant and tan θ terms of the full width
+|box_a + box_b·tan θ| (deg 2θ) of a centred box every constant-wavelength
+line is convolved with.  Opt-in ``Parameter | None`` fields, absent by
+default, so an instrument written before reads as it always fitted and its
+parameter table, residual and Jacobian are unchanged bit for bit; a declared
+coefficient takes 0.0, the unit ``deg`` and the bounds [−180, 180] where it
+leaves them unset.  A stage that frees ``box_a`` stores the pair with ``box_a`` not negative (``(a, b)`` and
+``(-a, -b)`` draw one width). ``save_instrument_profile``
+writes them and ``load_instrument_profile`` holds them.  A profile that
+declares neither stores ``null`` for both (``Phase.extinction``'s precedent,
+0.61), which an older build refuses, as it refuses 0.63's other new keys.
 
 Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
 condition on the coordinate columns, stored as written and re-evaluated at
