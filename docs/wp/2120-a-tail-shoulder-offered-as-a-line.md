@@ -232,7 +232,7 @@ WP records why such a component stays usable.
 
 ## Handover log
 
-- **2026-12-15** — closed, in a bookkeeping PR (#PRNUM) written by a ghostshift runner; it
+- **2026-12-15** — closed, in a bookkeeping PR (#2255) written by a ghostshift runner; it
   changes no code. A weak shoulder sitting on a strong line's tail is now flagged in the
   peak list and still offered to the indexing engines, as the maintainer ruled on
   2026-11-16. The flag is on main since PR #1579 merged on 2026-12-13. Every task is ticked
