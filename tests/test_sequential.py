@@ -2080,11 +2080,11 @@ def test_a_high_rwp_is_recorded_and_climbs_no_rung(thermal_patterns, tmp_path):
     assert "specimen or the model changed" in reseed.suggestion
 
 
-# -- the GoF step (WP-2080, option B) ----------------------------------------
+# -- the GoF record (WP-2080) ------------------------------------------------
 
 def _dictate_gof(runner, gofs):
     """Force each rung's reported GoF, ``gofs`` mapping a label to one value
-    per rung (the last repeats), leaving the fits real: whether the step fires
+    per rung (the last repeats), leaving the fits real: what the ladder does
     is then a deterministic assertion, as :func:`_dictate`'s Rwp is."""
     real = runner._fit_one
     seen: dict[str, int] = {}
@@ -2129,7 +2129,7 @@ def test_a_high_warm_gof_is_recorded_and_the_pattern_is_not_retried(
 
 
 @pytest.mark.parametrize("gof, kw", [
-    (1.25, {}),
+    (3.0, {}),
     (2.0, {"reseed": False}),
     (2.0, {"refit": "stages"}),
 ])
