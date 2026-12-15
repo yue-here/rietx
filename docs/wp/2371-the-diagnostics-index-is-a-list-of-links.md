@@ -1,9 +1,8 @@
 # WP-2371 — The diagnostics index is a list of links
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by a ghostshift runner
+Milestone: unscheduled · Status: ✅ 2026-12-15 — the index is a bare list of linked codes, 27 620 characters at 318 codes (PR #2252)
 Track: The repo's own process
 Depends on: —
-Priority: P2 2026-12-15 — the index page sits 1 654 characters under the page cap, and three contributor PRs that add codes (#2018, #1912, #2103) cannot pass the cap until it shrinks
 
 ## Goal
 
@@ -57,7 +56,7 @@ with one link per code and nothing else per row. It stays under the page contrac
 
 - [x] `diagnostic_page()` writes the bare list; the committed page's answer sentence says what the list is
 - [x] Tests: the index holds one link per code, in order, into the page that files it; the page contract passes
-- [ ] Skill: none. The skill does not read the index page, and no name an agent calls changes.
+- [x] Skill: none. The skill does not read the index page, and no name an agent calls changes.
 
 ## Acceptance
 
@@ -73,6 +72,30 @@ with one link per code and nothing else per row. It stays under the page contrac
 
 ## Handover log
 
-- **2026-12-15** — created. No open WP owns the index page: WP-1981, which built it, and
-  WP-1985, which wrote the explanations, are closed, and the open WP-1986 moves guides and
-  theory.
+- **2026-12-15** — The manual's diagnostics index is now one link per code and nothing
+  else, as the maintainer ruled. It measures 27 620 characters against 48 346 for the table,
+  so the three contributor PRs that add codes (#2018, #1912, #2103) fit under the 50 000 cap,
+  with room for about eight months of new codes at the recent rate. Each code's title and
+  explanation stay on its area page, and the cap is unchanged. Next: the ghostshift that runs
+  those PRs tells each contributor; nothing else waits here.
+  - *Done.* `diagnostic_page()` writes the list; the index page's answer sentence and an
+    "All codes" heading say what it is. The review pass (`/code-review high --fix`) found
+    eleven sibling sentences on the ten area pages and the Reference landing page that still
+    promised a table or each code's name, and fixed them. It also found that the new test's
+    page check compared the generator with itself; the test now checks the line shape, the
+    order and the anchor, and a second test holds the index page's hand-written list of areas
+    equal to `DIAGNOSTIC_GROUPS`' titles, which lost their only reader with the table. Declined:
+    nothing.
+  - *Measured* (this worktree's `[dev]` venv, macOS arm64). Fast selection: 18 309 passed,
+    564 skipped, 31 xfailed; two tests added, and no base run to diff against.
+    `tests/test_manual.py` + `tests/test_reference_pages.py`: 101 passed before the review
+    fixes. Sphinx `-W` build clean. Vale: no alert on a touched page.
+    `tests.reader_output`: exit 0, unchanged. Added-test cost, local junit: 6.67 s for
+    `test_the_index_is_one_link_per_code_in_order` (two walks of the source tree for the code
+    index), 0.00 s for the other.
+  - *Gotchas.* The page contract measures a page with its generated body in place
+    (`tests/test_manual.py::_as_rendered`), so a body's size is checked through the page that
+    includes it.
+  - No open WP owns the index page: WP-1981, which built it, and WP-1985, which wrote the
+    explanations, are closed, and the open WP-1986 moves guides and theory.
+- **2026-12-15** — created.
