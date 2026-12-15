@@ -164,6 +164,7 @@ from __future__ import annotations
 
 import functools
 import math
+from collections.abc import Iterable, Set
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -1040,6 +1041,34 @@ def _as_line(q):
     return ModulationVector.parse(q)
 
 
+def _declared_items(values) -> tuple:
+    """``values`` as a tuple: a scalar is one item, any other iterable its items.
+
+    ``np.ndim`` reads a Python set as a 0-d object, so ``tuple(x) if
+    np.ndim(x) else (x,)`` wrapped ``{1, 2}`` as one item; a set and a
+    frozenset are iterated here like a tuple.  A string and a 0-d array stay
+    one item, so the caller's own refusal names them.
+    """
+    if (isinstance(values, (str, bytes)) or not isinstance(values, Iterable)
+            or (isinstance(values, np.ndarray) and values.ndim == 0)):
+        return (values,)
+    return tuple(values)
+
+
+def _declared_lambdas(lambdas, where: str) -> tuple:
+    """The λ_j as a tuple, one per free direction in the order of ``q.free``.
+
+    A set of one value is that value; a set of several is refused, because a
+    set has no order to pair its values with the free directions.
+    """
+    if isinstance(lambdas, Set) and len(lambdas) > 1:
+        raise ValueError(
+            f"{where}: lambdas={lambdas!r} is a set, and a set has no order to "
+            "pair its values with the free directions; pass a tuple, one value "
+            "per free direction in the order of q.free")
+    return _declared_items(lambdas)
+
+
 def _line_members(space_group, q, *, extended: bool):
     from ..superspace.operators import line_rule
 
@@ -1057,11 +1086,11 @@ def _line_members(space_group, q, *, extended: bool):
     return sg, cens, keep, tuple(eps)
 
 
-def _line_group(sg, cens, keep, q, lambdas) -> LittleGroup:
+def _line_group(sg, cens, keep, q, lambdas, where: str) -> LittleGroup:
     ops = sg.operations().sym_ops
     lam = None
     if lambdas is not None:
-        lam = tuple(float(x) for x in (lambdas if np.ndim(lambdas) else (lambdas,)))
+        lam = tuple(float(x) for x in _declared_lambdas(lambdas, where))
         if len(lam) != len(q.free):
             raise ValueError(f"{len(q.free)} λ value(s) needed for q = {q.label()}")
     return LittleGroup(
@@ -1088,7 +1117,7 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
     """
     qv = _as_line(q)
     sg, cens, keep, _ = _line_members(space_group, qv, extended=False)
-    return _line_group(sg, cens, keep, qv, lambdas)
+    return _line_group(sg, cens, keep, qv, lambdas, "little_group_on_line")
 
 
 def extended_little_group_on_line(space_group, q, lambdas=None
@@ -1106,7 +1135,8 @@ def extended_little_group_on_line(space_group, q, lambdas=None
     """
     qv = _as_line(q)
     sg, cens, keep, eps = _line_members(space_group, qv, extended=True)
-    return _line_group(sg, cens, keep, qv, lambdas), eps
+    return (_line_group(sg, cens, keep, qv, lambdas, "extended_little_group_on_line"),
+            eps)
 
 
 def canonical_line(space_group, q):
