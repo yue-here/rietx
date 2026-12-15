@@ -353,7 +353,9 @@ moves which reflections get the ridge. (3) The `rietx compare` variant.
 *CI, after the PR went ready.* The `lint` job's Vale step failed on three words of
 `theory/tail.md` (Cheary, convolving, untruncated), red since the Theory commit and unseen while
 the PR was a draft; they are in `docs/vale/terms.txt` now and the accept list regenerated. Vale
-3.24.0 at CI's checksum, CI's command: 0 errors in 166 files (the committed list: 3).
+3.24.0 at CI's checksum, CI's command: 0 errors in 166 files (the committed list: 3). The next
+run's one failure, in two shards, was `test_code_references`: the exact column's docstring
+cited `tail_extents` unqualified; qualified. Every other job green, `fast jax` included.
 
 - **2026-12-15** — The tail is now drawn. An instrument can declare a `tail_extent` peak
   equation, and every line is convolved with a one-sided exponential truncated at 0.001,
