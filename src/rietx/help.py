@@ -1442,11 +1442,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "isotropic limit with `Stage.strain_seed`, because at S = 0 the square root "
             "in the width has unbounded slope. Positivity of σ²(M) couples all fifteen "
             "coefficients as a cone, so it cannot be a bound on each coefficient. The "
-            "default Levenberg-Marquardt solver holds it as a linear inequality, in a "
-            "joint fit too. It holds a block only from a start inside the cone. Under "
-            "`solver=\"trf\"`, or for a block that starts a stage outside the cone, "
-            "`STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read that flag as 'these coefficients are not quotable, and the "
-            "fit leaned on the clamp'. It is no evidence of anisotropy."
+            "default Levenberg-Marquardt solver holds it as a linear inequality, one row "
+            "per fitted reflection, in a joint fit too. It holds a block only from a start "
+            "inside the cone. Under `solver=\"trf\"`, or for a block that starts a stage "
+            "outside the cone, `STEPHENS_STRAIN_NOT_POSITIVE` reports it instead. Read "
+            "that flag as 'these coefficients are not quotable, and the fit leaned on the "
+            "clamp'. It is no evidence of anisotropy. The solver and the flag both read "
+            "the fitted reflections only: between them σ² can still go negative, so the "
+            "coefficients carried to other hkl, as a strain-surface render does, can "
+            "leave the cone with no warning."
         ),
         unit=None, default=None,
         typical="the isotropic seed is ε²·[M²] for a strain ε of 1e-4 to 1e-3",
