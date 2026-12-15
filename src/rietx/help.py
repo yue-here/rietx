@@ -5369,8 +5369,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a second phase. If the size is on its limit, the bound set the width and "
             "nothing was measured. If the answer stage held the size rather than "
             "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it), the message says held at: the number is the value that "
-            "stage started from, not a measurement."
+            "never freed it), the message says held at and the suggestion names "
+            "which: the number is the value that stage started from, not a "
+            "measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
@@ -5579,8 +5580,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a second phase. If the strain is on its limit, the bound set the width. "
             "If the answer stage held the strain rather than refining it (a phase the "
             "data cannot see, your own hold, or a plan that never freed it), the "
-            "message says held at: the number is the value that stage started from, "
-            "not a measurement."
+            "message says held at and the suggestion names which: the number is "
+            "the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
