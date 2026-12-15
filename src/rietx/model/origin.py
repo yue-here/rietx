@@ -370,7 +370,10 @@ def compile_origin(model, table) -> CompiledOrigin | None:
     Rietveld-only construction, since Le Bail and Pawley force-fix every
     coordinate and so slide nothing.  A phase whose sites scatter nothing the
     data sees (every bₙ zero) gets no row: there is no centroid to weight.
+    A phase a tie lets slide only with another is refused first, in every
+    mode (:func:`check_origin_ties`).
     """
+    check_origin_ties(table)
     if model.mode != "rietveld":
         return None
     slides = table.origin_slides()
@@ -401,8 +404,11 @@ def compile_joint_origin(models, tables, canonical, weights=None
     for.
 
     A phase whose coordinates are shared in part is refused
-    (:func:`check_joint_origin_sharing`).
+    (:func:`check_joint_origin_sharing`), and so is one a tie lets slide only
+    with another phase (:func:`check_origin_ties`, per pattern).
     """
+    for table in tables:
+        check_origin_ties(table)
     n = len(models)
     w = [1.0] * n if weights is None else [float(x) for x in weights]
     # the phases each pattern slides, keyed by the joint columns of their sites
@@ -464,11 +470,44 @@ def check_joint_origin_sharing(tables, canonical) -> None:
                         f"floating_origin='centroid', and the patterns share "
                         f"its coordinates only in part ({name!r} is one "
                         f"column for every pattern while others are each "
-                        f"pattern's own). rietx builds no "
-                        f"single origin restraint across patterns for it. "
+                        f"pattern's own). No single origin restraint is built "
+                        f"across patterns for it. "
                         f"Share every coordinate of the phase, declare every "
                         f"one per pattern (Declaration(per_pattern=[...])), "
                         f"or use floating_origin='hold'")
+
+
+def check_origin_ties(table) -> None:
+    """Refuse a ``"centroid"`` phase that a tie lets slide only together with
+    another phase (WP-2029; the maintainer's ruling of 2026-12-15).
+
+    Its restraint is one row over **its own** sites, eq 9, and a shift of
+    both phases along the axis moves those sites too, every intensity of
+    both unchanged.  A row over one phase would restrain a combination the
+    data determine, so no row is built (``ParameterTable.origin_slides``)
+    and the pair walks the flat direction (on a tied ZnO pair, z ended
+    tens of cells out under both solvers; WP-2029).  rietx builds no
+    row across phases, so the call is refused, the joint fit's refusal of a
+    centroid shared in part across patterns (:func:`check_joint_origin_sharing`)
+    in the single table.  Asked of the columns a stage could free
+    (``ParameterTable.origin_tied``), so a verb refuses before it records
+    and a fit before it solves.
+    """
+    for ip, found in sorted(table.origin_tied.items()):
+        rec = table.origin_phases[ip]
+        f, partners, hold = found[0]
+        others = ", ".join(str(q) for q in partners)
+        noun = "phase" if len(partners) == 1 else "phases"
+        how = (f"hold one coordinate along that axis (hold({hold!r}))" if hold
+               else "hold one coordinate along that axis")
+        raise ValueError(
+            f"phase {ip} ({rec.space_group}) declares "
+            f"floating_origin='centroid', and a tie lets it slide along "
+            f"{list(f)} only together with {noun} {others}, every intensity "
+            f"unchanged. Its centroid restraint covers its own sites, and "
+            f"no single origin restraint is built across phases. "
+            f"Set Phase.floating_origin='hold' on phase {ip} or {noun} "
+            f"{others}, {how}, or untie the phases")
 
 
 def _dof_names(h: int, rec, canonical) -> tuple[str, ...]:
