@@ -1171,3 +1171,11 @@ consumer that switched exhaustively on ``target`` now has a case it has never
 seen.  Nothing existing changes meaning: an instrument declaring no
 ``tail_extent`` fits bit for bit as before, and an older build refuses a
 document carrying the new target.
+
+Also in 0.63 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
+``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
+of each three-DOF site its angles move that has a flat axis
+(``FlatRotationCheck``: ``site``, ``axis``, ``sin_psi``, ``overlap``,
+``angles``, ``fired``). Additive and defaulted to ``None``, the 0.25 → 0.26
+rule: ``None`` on a round that failed, on a joint fit and in a result written
+before the field. An older build refuses a result carrying the key.

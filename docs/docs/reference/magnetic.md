@@ -227,6 +227,7 @@ The azimuth is then the flat rotation and is held, and the polar angle measures 
 The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
+Leave that rotation free (the azimuth held, turned off or left out) and a free angle can stop where its path touches the cone about the axis, a point no symmetry fixes: [`MOMENT_ANGLE_FLAT_ROTATION`](diagnostics-structures.md#moment_angle_flat_rotation) then replaces `MOMENT_ANGLE_STATIONARY`.
 
 ### An angle at a symmetry direction
 
@@ -248,6 +249,7 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 | `MomentAngleTest.zeroed` | whether these angles left the covariance |
 | `MomentAngleTest.stationary_at` | each angle's value at the direction where its column vanishes, the image nearest the fitted value; empty where the direction was not reached |
 | `MomentAngleTest.half_widths` | on a passing round, each angle's distance either side of that direction at which χ², everything else held, rises by χ²<sub>red</sub>·f² |
+| `MomentAngleTest.flat_rotation` | on a passing round, each site's flat-rotation check (theory page above) |
 
 Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.

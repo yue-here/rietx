@@ -989,9 +989,14 @@ def api_tiers() -> list[tuple[str, list[tuple[str, list[str]]], str | None]]:
     placed = {name.split(".")[1] for _, sections in [("", everyday)] + [(t, s) for t, s, _ in techniques]
               for _, names in sections for name in names if name.startswith("rx.")}
     rest = sorted(set(rietx.__all__) - placed, key=str.lower)
+    # two pages by first letter, so each stays under the manual's page cap
+    # (tests/test_manual.py's PAGE_CHAR_CAP) and a name's page never moves
+    first = [name for name in rest if name[0].lower() <= "l"]
+    second = [name for name in rest if name[0].lower() > "l"]
     return ([("Everyday calls", everyday, None)]
             + [(title, sections, key) for title, sections, key in techniques]
-            + [("Everything else in rx", [("", [f"rx.{name}" for name in rest])], None)])
+            + [("Everything else in rx, A to L", [("", [f"rx.{name}" for name in first])], None),
+               ("Everything else in rx, M to Z", [("", [f"rx.{name}" for name in second])], None)])
 
 
 def _api_body(start: int, stop: int | None) -> str:
@@ -1024,11 +1029,16 @@ def api_everyday() -> str:
 
 def api_techniques() -> str:
     """The body of `reference/api-techniques.md`: one tier per technique."""
-    return _api_body(1, -1)
+    return _api_body(1, -2)
 
 
 def api_everything_else() -> str:
-    """The body of `reference/api-types.md`: the rest of `rietx.__all__`."""
+    """The body of `reference/api-types.md`: the rest of `rietx.__all__`, A to L."""
+    return _api_body(-2, -1)
+
+
+def api_everything_else_m_z() -> str:
+    """The body of `reference/api-types-m-z.md`: the rest of `rietx.__all__`, M to Z."""
     return _api_body(-1, None)
 
 
@@ -1046,6 +1056,7 @@ BODIES = {
     "api.md": api_everyday,
     "api-techniques.md": api_techniques,
     "api-types.md": api_everything_else,
+    "api-types-m-z.md": api_everything_else_m_z,
 }
 
 

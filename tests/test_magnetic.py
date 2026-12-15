@@ -1989,6 +1989,198 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
                 if r.path == f"{base}.dof2") == pytest.approx(azimuth, abs=1e-12)
 
 
+def _rh_stages(*moment):
+    import rietx as rx
+
+    return [rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            rx.Stage("moment", list(moment) or ["phases.*.atoms.*.moment.dof*"])]
+
+
+def _passing_round(result):
+    return next(t for t in result.stages[-1].moment_angle_tests if t.zeroed)
+
+
+@pytest.mark.parametrize("truth, caller", [
+    ((1.5, 2.0, 3.0), "plan"),
+    ((2.0, 2.0, 2.0), "plan"),
+    ((1.5, 2.0, 3.0), "hold"),
+    ((1.5, 2.0, 3.0), "turn_off")])
+def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
+        truth, caller):
+    """#1576 Q6 (ruled by Mike 2026-11-18): the stationary test's own guard.
+
+    #599's fixture with the azimuth left out of the stage, held by
+    ``Refinement.hold``, or turned off: the hold cannot act, so the polar
+    angle sweeps a meridian that never comes within 27.84° of [111] and
+    stops there, whatever the truth (10.2° off, or on [111]).  Its column
+    vanishes at that touch point and the test passes it.  On ``main`` the
+    finding said the angle sat at a direction the site symmetry fixes or the
+    powder cannot tell from its mirror image.  Now the round's flat-rotation
+    check fires (sin ψ = sin 27.84°, the rotation in the free span to
+    roundoff), ``MOMENT_ANGLE_FLAT_ROTATION`` replaces that claim and names
+    the axis, ψ and the caller's act, the intervals are still quoted and
+    called conditional, and nothing the fit reports moves.
+    """
+    import rietx as rx
+
+    base = "phases.0.atoms.0.moment"
+    start = _rhombohedral((3.0, 0.2, 0.2))
+    stages = _rh_stages()
+    if caller == "plan":
+        stages = _rh_stages(f"{base}.dof0", f"{base}.dof1")
+    elif caller == "turn_off":
+        stages[1] = rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"],
+                             turn_off=[f"{base}.dof2"])
+    if caller == "hold":
+        model, _t, values, *_ = _compiled(_rhombohedral(truth))
+        y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+        ref = rx.Refinement(rx.Structure(phases=[start]),
+                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+        ref.hold(f"{base}.dof2")
+        result = ref.fit(rx.PatternData(two_theta=_grid().tolist(),
+                                        intensity=y.tolist()),
+                         plan=rx.RefinementPlan(
+                             stages=stages, closing_window_tol=CLOSING_WINDOW_TOL))
+    else:
+        ref, result = _fit(_rhombohedral(truth), start, stages=stages)
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(27.84, abs=0.01)
+    (check,) = _passing_round(result).flat_rotation
+    assert check.fired and check.site == "phases.0.atoms.0"
+    assert check.overlap == pytest.approx(1.0, abs=1e-12)
+    assert check.sin_psi == pytest.approx(np.sin(np.radians(27.84)), abs=1e-3)
+    assert check.angles == {f"{base}.dof1": f"{base}.dof1", f"{base}.dof2": None}
+    codes = {d.code: d for d in result.diagnostics}
+    assert "MOMENT_ANGLE_STATIONARY" not in codes
+    finding = codes["MOMENT_ANGLE_FLAT_ROTATION"]
+    assert finding.level == "warning" and finding.where == [f"{base}.dof1"]
+    assert "about [1, 1, 1] (crystal axes)" in finding.message
+    assert "psi 27.84 deg" in finding.message
+    assert {"plan": "is not freed by the stage's plan",
+            "hold": "is held by Refinement.hold",
+            "turn_off": "is fixed by the stage's turn_off"}[caller] in finding.message
+    assert "conditional" in finding.message
+    rows = {p.path: p for p in result.parameters}
+    assert rows[f"{base}.dof1"].stderr is None
+    assert rows[f"{base}.dof1"].interval is not None
+    assert rows[f"{base}.dof0"].interval is not None
+    row = ref.report().magnetic[0]
+    assert row.unmeasured_directions == []
+    assert "27.84° from the axis" in row.note and "conditional" in row.note
+
+
+def test_the_flat_rotation_guard_needs_the_hold_to_have_acted(monkeypatch):
+    """#1576 Q6's pins on #599: the order, and the guard both ways.
+
+    The shipped plan reads the verdict after the hold has turned the moment
+    and held the azimuth: on [111] the polar angle passes the test, and the
+    guard reads the rotation as doing nothing there (sin ψ at roundoff) and
+    out of the free span (the turn's work), so ``MOMENT_ANGLE_STATIONARY``
+    stands.  With the hold switched off, the test reads the same fit before
+    any hold or turn (the reordered arm of WP-2018 C7): a polar angle alone
+    passes 10.2° off the axis, and the guard fires.
+    """
+    import importlib
+
+    refine = importlib.import_module("rietx.refine")
+
+    ref, result = _fit(_rhombohedral((2.0, 2.0, 2.0)),
+                       _rhombohedral((3.0, 0.2, 0.2)))
+    (check,) = _passing_round(result).flat_rotation
+    assert not check.fired and check.sin_psi < refine.FLAT_ROTATION_MOVE_FLOOR
+    assert check.overlap < 0.1
+    codes = {d.code for d in result.diagnostics}
+    assert "MOMENT_ANGLE_STATIONARY" in codes
+    assert "MOMENT_ANGLE_FLAT_ROTATION" not in codes
+
+    # test before hold: the hold acts on nothing, here or at the answer
+    monkeypatch.setattr(refine, "_hold_flat_moments",
+                        lambda model, table: ([], {}, {}, {}))
+    monkeypatch.setattr(refine, "_flat_moment_scan",
+                        lambda model, table, candidates=None, **kw: ([], {}))
+    ref, result = _fit(_rhombohedral((1.5, 2.0, 3.0)),
+                       _rhombohedral((3.0, 0.2, 0.2)))
+    assert result.stages[-1].held == []
+    fired = [c for c in _passing_round(result).flat_rotation if c.fired]
+    assert [c.site for c in fired] == ["phases.0.atoms.0"]
+    assert fired[0].angles == {
+        "phases.0.atoms.0.moment.dof1": "phases.0.atoms.0.moment.dof1",
+        "phases.0.atoms.0.moment.dof2": "phases.0.atoms.0.moment.dof2"}
+    codes = {d.code for d in result.diagnostics}
+    assert "MOMENT_ANGLE_FLAT_ROTATION" in codes
+    assert "MOMENT_ANGLE_STATIONARY" not in codes
+
+    # and on the variable tie: the guard reads the azimuth through the
+    # variable's reach, so ``vars.phi`` counts as its free column
+    import rietx as rx
+
+    base = "phases.0.atoms.0.moment"
+    model, _t, values, *_ = _compiled(_rhombohedral((1.5, 2.0, 3.0)))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+    stated = next(r.value for r in ref.parameters() if r.path == f"{base}.dof2")
+    ref.add_variable("phi", stated, vary=True)
+    ref.tie(f"{base}.dof2", "vars.phi")
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(
+            stages=_rh_stages(f"{base}.dof0", f"{base}.dof1", "vars.phi"),
+            closing_window_tol=CLOSING_WINDOW_TOL))
+    (check,) = _passing_round(result).flat_rotation
+    assert check.fired and check.angles[f"{base}.dof2"] == "vars.phi"
+    finding = next(d for d in result.diagnostics
+                   if d.code == "MOMENT_ANGLE_FLAT_ROTATION")
+    assert f"{base}.dof2 is driven by vars.phi" in finding.message
+
+
+@pytest.mark.parametrize("dof, name", [("dof2", "phi"), ("dof1", "theta")])
+def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
+    """#1576 Q6's hold fix (WP-1342, ruled by Mike 2026-11-18).
+
+    The hold asked which angles were free by their names, so a caller's
+    ``vars.X`` tied to the azimuth or the polar angle hid the combination:
+    on ``main`` nothing was held or turned, one angle came back "stationary"
+    10.2° off [111], and the report named nothing unmeasured.  Read through
+    ``entry_reach``, the hold sees the variable's angle: the moment is turned
+    (through the variable where it drives the azimuth), the azimuth's column
+    is held, the variable's reach rides on ``held_reach``, and the report
+    reads as the shipped plan's.
+    """
+    import rietx as rx
+    from rietx.optimize.least_squares import DEFAULT_SOLVER
+
+    base = "phases.0.atoms.0.moment"
+    truth = (1.5, 2.0, 3.0)
+    model, _t, values, *_ = _compiled(_rhombohedral(truth))
+    y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
+    ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
+                        solver=DEFAULT_SOLVER)
+    stated = next(r.value for r in ref.parameters() if r.path == f"{base}.{dof}")
+    ref.add_variable(name, stated, vary=True)
+    ref.tie(f"{base}.{dof}", f"vars.{name}")
+    other = "dof1" if dof == "dof2" else "dof2"
+    result = ref.fit(
+        rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
+        plan=rx.RefinementPlan(stages=_rh_stages(
+            f"{base}.dof0", f"{base}.{other}", f"vars.{name}"),
+            closing_window_tol=CLOSING_WINDOW_TOL))
+    stage = result.stages[-1]
+    if dof == "dof2":
+        assert stage.held == ["vars.phi"]
+        assert stage.held_reach == {"vars.phi": [f"{base}.dof2"]}
+    else:
+        assert stage.held == [f"{base}.dof2"]
+    assert stage.moment_turned == ["phases.0.atoms.0"]
+    fitted = ref.fitted_structure.phases[0].atoms[0].moment.values()
+    assert _angle_to_111(fitted) == pytest.approx(_angle_to_111(truth), abs=0.01)
+    assert not [d for d in result.diagnostics if d.code.startswith("MOMENT_ANGLE")]
+    row = ref.report().magnetic[0]
+    assert row.unmeasured_directions == ["azimuth"]
+    assert "cone of equally good ones" in row.note
+
+
 def test_the_null_test_reports_the_moment_unsupported_rather_than_small():
     """A pattern with no magnetic intensity: held at the floor, not fitted.
 
