@@ -361,8 +361,9 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
             name="fullprof_pcr",
             title="FullProf .pcr",
             extensions=(".pcr",),
-            sniff=("a title line opening with the word COMM, or any title line followed by "
-                   "NPATT or the 19-integer control line"),
+            sniff=("a title line opening with the word COMM, or any title line "
+                   "followed by NPATT or the "
+                   f"{len(fullprof._CONTROL_FIELDS)}-integer control line"),
             carries=("phases", "sites", "refine flags and their ties",
                      "a Jbt = ±1 phase's moments and magnetic group, where it "
                      "restates a nuclear phase in that phase's cell with k = 0",
