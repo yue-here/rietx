@@ -80,9 +80,10 @@ measurement of an instrument's true line shape is held.
   with `box_b ≠ 0` that column was short with no error raised; it now declines its exact
   form under a live box (and a tail), as `peak_equation_partials` already did for a phase
   shift. No cross-backend config combines a box with an instrument equation, so add one.
-  (2) Open: `report/magnetic.py` `_line_profile` (~:1081) calls `_reflection_profile`
-  without `box=`, so a live box on a split magnetic phase raises `_need_box`'s
-  AssertionError there (loud, not silent). Pass the box, and WP-2351's `tail=` beside it.
+  (2) Fixed there too: `report/magnetic.py` `_line_profile` called `_reflection_profile`
+  without `box=`, so a live box on a magnetic phase raised `_need_box`'s AssertionError
+  there (loud, not silent); it now passes the box and WP-2351's `tail=` beside it. No test
+  yet drives the magnetic report with a live box, so add one.
 
 - **2026-12-08, from WP-2338 (PR #2092): the HRPT NAC fixture reads directly once that PR
   merges.** `read_pattern` claims PSI's `.dat` as `fullprof_ins8` and returns the counts with

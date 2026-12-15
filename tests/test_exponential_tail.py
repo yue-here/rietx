@@ -637,3 +637,45 @@ def test_the_numpy_e1_is_the_mask_form_bit_for_bit():
     assert got.shape == z.shape
     assert np.array_equal(got, tof._scaled_exp1_mask(z))
     assert np.array_equal(tof.scaled_exp1(z), got)
+
+
+def test_a_line_beyond_the_range_whose_tail_reaches_in_is_generated():
+    """A reflection drawn past the range's high edge reaches |m| back into it
+    on a low-angle tail, so the reflection list widens by that reach: LaB6
+    cut at 42.6° keeps its 43.5° line under m = −1.5°, and drops it with no
+    tail (its plain window ends near 43.1°)."""
+    def positions(structure, ins, pattern):
+        model, table = _model(ins, structure, pattern)
+        v = table.decode(table.x0())
+        return np.asarray(model.phase_peaks(0, v)[0], dtype=np.float64)
+
+    structure, ins, pattern = _tailed(hi=42.6, m0=-1.5)
+    tailed = positions(structure, ins, pattern)
+    ins.peak_equations = []
+    plain = positions(structure, ins, pattern)
+    assert np.any(np.abs(tailed - 43.5) < 0.2)
+    assert not np.any(np.abs(plain - 43.5) < 0.2)
+
+
+def test_the_magnetic_line_report_draws_with_a_tail_live():
+    """``report.magnetic``'s per-line profile is given each line's tail
+    extent (and box width) at the drawn peaks, so the line-shift census runs
+    on a model with the instrument's tail live rather than tripping the
+    "no tail extent was passed" guard."""
+    from rietx.report.magnetic import _line_shifts
+    from tests import _synthetic_crsbr as G
+
+    ins = G.instrument()
+    ins.peak_equations = [_equation("tail_extent", "m0", m0=-0.05)]
+    structure = rx.Structure(phases=[G.child_phase()])
+    blank = G.blank()
+    keep = np.asarray(blank.two_theta) < 40.0
+    pattern = rx.PatternData(
+        two_theta=np.asarray(blank.two_theta)[keep].tolist(),
+        intensity=np.ones(int(keep.sum())).tolist())
+    model, table = _model(ins, structure, pattern)
+    assert model.inst_tail is not None
+    values = table.decode(table.x0())
+    r = np.asarray(model.y_obs) - np.asarray(model.evaluate(values))
+    lines = _line_shifts(model, values, r, np.asarray(model.sigma))
+    assert lines and all(np.isfinite(row[1]) for row in lines)

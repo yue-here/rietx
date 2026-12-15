@@ -1907,11 +1907,19 @@ class CompiledModel:
         current state: the satellite report arm's lattice, satellite and
         centring-forbidden positions.  Returned at ``min(line_lambdas)``.
         """
+        tail = None
+        if self.inst_tail is not None:
+            # the compile's tail reach (WP-2351), at ``values``
+            def tail(tt):
+                tt = np.asarray(tt, dtype=np.float64)
+                return evaluate_angle(self.inst_tail, values,
+                                      theta=np.radians(0.5 * tt), two_theta=tt)
         return generation_window(
             self.tt_min, self.tt_max, values["instrument.zero_shift"],
             self.line_lambdas(values),
             lambda theta, tt_bragg: self._position_shift_deg(theta, tt_bragg,
-                                                             values))
+                                                             values),
+            tail)
 
     def apparent_two_theta(self, tt_bragg: np.ndarray,
                            values: dict[str, float], *, phase: int | None = None,
@@ -5925,7 +5933,7 @@ SCALE_PATH = "instrument.background.scale"
 
 
 def generation_window(tt_min: float, tt_max: float, zero: float, lambdas,
-                      shift) -> tuple[float, float]:
+                      shift, tail=None) -> tuple[float, float]:
     """The Bragg 2θ window to enumerate reflections over, at ``min(lambdas)``.
 
     Returns ``(two_theta_min, two_theta_max)`` for a generator called at the
@@ -5956,12 +5964,24 @@ def generation_window(tt_min: float, tt_max: float, zero: float, lambdas,
     frame, so on a Cu Kα doublet a satellite whose Kα2 image alone lies in
     range was never enumerated.  Every caller filters on the drawn position
     afterwards, so a superset is harmless and a subset is the defect.
+
+    ``tail(two_theta)``, where the instrument's ``tail_extent`` is live
+    (WP-2351), is the signed extent m at drawn 2θ: a line drawn beyond the
+    range reaches |m| back into it on its tail's side, so the window widens
+    by the largest low-angle extent at the high edge and the largest
+    high-angle one at the low edge.  ``None`` keeps the window bit for bit.
     """
     grid = np.linspace(tt_min, tt_max, 33)
     extra = np.asarray(shift(0.5 * grid, grid), dtype=np.float64) - zero
     extra = extra[np.isfinite(extra)]
     widen_lo = max(float(extra.max()), 0.0) if extra.size else 0.0
     widen_hi = max(-float(extra.min()), 0.0) if extra.size else 0.0
+    if tail is not None:
+        m = np.broadcast_to(np.asarray(tail(grid), dtype=np.float64), grid.shape)
+        m = m[np.isfinite(m)]
+        if m.size:
+            widen_lo += max(float(m.max()), 0.0)
+            widen_hi += max(-float(m.min()), 0.0)
     lo_eff = max(tt_min - zero - REFLECTION_MARGIN_DEG - widen_lo, 0.1)
     hi_eff = min(tt_max - zero + REFLECTION_MARGIN_DEG + widen_hi, 180.0)
     sin_lo = np.sin(np.radians(lo_eff / 2.0)) * min(lambdas) / max(lambdas)
@@ -6321,9 +6341,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             inst_shift, inst_values = compiled_eq, coefficient_values
     _tail_switch(inst_tail, instrument.profile.shape, box_on)
 
-    def _tail_abs_est(pos: np.ndarray) -> np.ndarray:
-        """|m| at drawn positions ``pos``, at the values the stage compiles
-        from (WP-2351); 0 at a non-finite position or value."""
+    def _tail_est(pos: np.ndarray) -> np.ndarray:
+        """Signed m at drawn positions ``pos``, at the values the stage
+        compiles from (WP-2351); 0 at a non-finite position or value."""
         pos = np.asarray(pos, dtype=np.float64)
         finite = np.isfinite(pos)
         safe = np.where(finite, pos, 0.0)
@@ -6331,7 +6351,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             m = np.asarray(evaluate_angle(inst_tail, tail_values,
                                           theta=np.radians(0.5 * safe),
                                           two_theta=safe), dtype=np.float64)
-        return np.where(finite & np.isfinite(m), np.abs(m), 0.0)
+        return np.where(finite & np.isfinite(m), m, 0.0)
+
+    def _tail_abs_est(pos: np.ndarray) -> np.ndarray:
+        """|m| at drawn positions ``pos`` (:func:`_tail_est`)."""
+        return np.abs(_tail_est(pos))
 
     def _shift_est(theta: np.ndarray, tt_bragg: np.ndarray) -> np.ndarray | float:
         shift = _geometry_shift_est(theta, tt_bragg)
@@ -6362,7 +6386,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # a reflection is kept if *any* line draws it in range, over the window
     # the satellite report arm shares (``generation_window``, WP-2034), here at
     # the geometry's shift at the values the stage compiles from (WP-1908)
-    gen_min, hi_eff = generation_window(tt_min, tt_max, zero, lams, _shift_est)
+    gen_min, hi_eff = generation_window(
+        tt_min, tt_max, zero, lams, _shift_est,
+        None if inst_tail is None else _tail_est)
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The
     # source owns it (it is a property of the wavelength, not the structure),

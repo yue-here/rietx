@@ -159,7 +159,7 @@ def _on_numpy() -> bool:
 # the closed form, for an extent a = |m| > 0, at y = sign(m)·x
 # ---------------------------------------------------------------------------
 def _one_sided(y, gamma, kappa):
-    """(E_L, E_G, S(Q), Q, g, σ): the untruncated tail of rate κ on each
+    """(E_L, E_G, S(Q), Q, σ): the untruncated tail of rate κ on each
     component, at y."""
     xp = get_backend()
     sigma = gamma / SQRT_8LN2
