@@ -54,7 +54,12 @@ from ..crystallography.magnetic.moments import (
 from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
-from ..model.forward import PHASE_SUPPORT_SIGMA, CompiledModel, DerivativeBases
+from ..model.forward import (
+    PHASE_SUPPORT_SIGMA,
+    ColumnBatch,
+    CompiledModel,
+    DerivativeBases,
+)
 from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
@@ -848,7 +853,8 @@ def _residual_cosine(jac, fun) -> np.ndarray | None:
 
 
 #: The confidence level of the stationary-angle test (WP-1929).  A set of
-#: moment angles sits at a direction the symmetry fixes when Δχ² to that
+#: moment angles sits at a direction the pattern is even about (the symmetry
+#: fixes it, or the powder average cannot tell it from its mirror image) when Δχ² to that
 #: direction, the other columns refitted, is within this point of the χ̄²
 #: mixture for that many one-sided directions
 #: (:func:`~.statistics.chi_bar_squared_quantile`).  The pattern is even in
@@ -1110,11 +1116,14 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
                           entries: list[dict[tuple[int, str], float]],
                           n_free: int, angle_block=None
                           ) -> tuple[list[MomentAngleTest] | None, list[int]]:
-    """Which free moment angles sit at a direction the symmetry fixes (WP-1929).
+    """Which free moment angles sit at a direction the pattern is even about (WP-1929).
 
     The pattern is even in a moment's polar angle and azimuth about every
-    direction the site symmetry fixes, so their columns vanish there while the
-    angle is still determined by curvature.  The covariance equilibrates every
+    direction the site symmetry fixes, and about every direction the powder
+    average cannot tell from its mirror image (Shirane 1959: a moment at 90°
+    to a uniaxial structure's axis, on any site), so their columns vanish
+    there while the angle is still determined by curvature.  The test reads
+    only the column, so it cannot say which of the two a direction is.  The covariance equilibrates every
     column to unit norm (``statistics.normal_factors``), so beside such a
     direction where the solver stopped decided the other esds: the two-site
     Pnma set's moduli read 0.031 and 0.159 μ_B in full, against 0.00151 and
@@ -1770,6 +1779,12 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
     moves only a Stephens block takes the √'s derivative in place of its
     secant (:func:`_strain_tangent`).
     """
+    if path.startswith("instrument.profile.box_") and not model.box:
+        # a box coefficient on a model compiled with the term off: the
+        # forward ignores it, so the column would be silently zero
+        raise AssertionError(
+            f"{path!r} is a free column, but the monochromator box term was "
+            f"compiled off; compile with moving_paths naming it (WP-2324)")
     parts = []
     for ip in affected:
         tangent = (None if values is None
@@ -1798,6 +1813,14 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                # WP-2324: the monochromator box width, a fifth per-peak
+                # scalar while the term is live.  It moves with box_a/box_b
+                # and, through tanθ at the drawn position, with everything
+                # that moves a peak, so every chained column carries it.
+                c_b = None
+                if pp.box is not None:
+                    box1 = model._gather_box(lay, values_p, peaks_p)
+                    c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
             if tangent is not None and component == 0:
                 # the nuclear family's widths are the ones Λ(hkl) moves; a
                 # magnetic family is indexed by its own reflections
@@ -1808,8 +1831,9 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 terms.append((d_i, pp.omega))
             for coef, plane, what in ((c_p, pp.d_pos, "position"),
                                       (c_g, pp.d_gamma, "width"),
-                                      (c_e, pp.d_eta, "mixing")):
-                if np.any(coef != 0.0):
+                                      (c_e, pp.d_eta, "mixing"),
+                                      (c_b, pp.d_box, "box width")):
+                if coef is not None and np.any(coef != 0.0):
                     _require_basis(plane, path, what)
                     terms.append((coef, plane))
             parts.append((lay, terms))
@@ -2686,6 +2710,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
         groups.setdefault(find(i), []).append(i)
 
     L = None
+    lone: list[int] = []
     for members in groups.values():
         rows = sorted({q for i in members for q in reach[i]})
         block = None
@@ -2699,13 +2724,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
             if rank == 0 or rank >= len(members):
                 block = None
         if block is None:
-            for i in members:
-                c = cols[i]
-                path, extra, _ = identities[c]
-                J[:n_data, c] = -sqrt_w * _peak_chain_column(
-                    model, table, bases, theta, values, c, path, intensities,
-                    affected=_affected_phases(model, path, extra),
-                    typical=typicals[c])
+            lone.extend(cols[i] for i in members)
             continue
         _q, _r, piv = scipy.linalg.qr(block, pivoting=True, mode="economic")
         basis = block[:, piv[:rank]]
@@ -2726,6 +2745,224 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                                      identities[cols[members[piv[j]]]][0],
                                      intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
+
+    batch = [c for c in lone if _batch_admits(model, table, identities[c])]
+    if len(batch) < _COLUMN_BATCH_MIN:
+        batch = []
+    batched = set(batch)
+    for c in lone:
+        if c in batched:
+            continue
+        path, extra, _ = identities[c]
+        J[:n_data, c] = -sqrt_w * _peak_chain_column(
+            model, table, bases, theta, values, c, path, intensities,
+            affected=_affected_phases(model, path, extra),
+            typical=typicals[c])
+    if batch:
+        _batched_chain_columns(model, table, bases, theta, values, batch,
+                               identities, typicals, intensities, sqrt_w, J,
+                               n_data)
+
+
+#: The fewest admitted lone columns a Jacobian batches (WP-1945 design rule
+#: 3): a batch of one is the plain path.  Tests set it past any column
+#: count to build the per-column oracle.
+_COLUMN_BATCH_MIN = 2
+
+#: The paths whose every block in :meth:`CompiledModel.phase_peaks`
+#: broadcasts a column axis elementwise (WP-1945): the widths' Caglioti and
+#: size/strain coefficients, and the position shifts.
+_BATCH_WIDTH = re.compile(
+    r"instrument\.profile\.[uvwxy]$|phases\.\d+\.(gauss|lor)_(size|strain)$")
+_BATCH_SHIFT = re.compile(
+    r"instrument\.zero_shift$|instrument\.geometry\.sample_(displacement|transparency)$")
+#: and a phase's cell, whose d every later block reads (WP-1945 task 5)
+_BATCH_CELL = re.compile(r"phases\.(\d+)\.cell\.(a|b|c|alpha|beta|gamma)$")
+
+
+def _batch_admits(model: CompiledModel, table: ParameterTable,
+                  identity: tuple[str, list[str], bool]) -> bool:
+    """Whether a lone peak-chain column joins the Jacobian's column batch.
+
+    Every path it moves is a width, position-shift or cell parameter, the
+    families whose builders broadcast (``_BATCH_WIDTH``, ``_BATCH_SHIFT``,
+    ``_BATCH_CELL``).  Routed per column instead, each by its own reason:
+
+    * a table with derived rows: ``decode`` writes them in python per
+      column, and the batched decode is the affine product alone;
+    * a position or cell column under an instrument shift equation, which
+      an evaluator reads scalar by scalar;
+    * a column reaching a phase with peak equations (WP-2107) or a magnetic
+      component drawn on its own family (WP-1343), whose width builders
+      are not held to the column axis by any test;
+    * a cell column of a phase whose intensity reads the cell outside d:
+      March-Dollase or texture (the angle to the axis), Sabine extinction
+      evaluated (the cell volume), or a moment (the magnetic structure
+      factor reads the cell itself).
+
+    A named variable is admitted on what it reaches, as the dispatch reads
+    it (``_column_identities``).
+    """
+    if table.derived:
+        return False
+    path, extra, _ = identity
+    reached = (path, *extra)
+    if not all(_BATCH_WIDTH.match(q) or _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q)
+               for q in reached):
+        return False
+    if model.inst_shift is not None and any(
+            _BATCH_SHIFT.match(q) or _BATCH_CELL.match(q) for q in reached):
+        return False
+    for q in reached:
+        if (m := _BATCH_CELL.match(q)) is not None:
+            cp = model.phases[int(m.group(1))]
+            if (cp.po_axis is not None or cp.tex_basis is not None
+                    or cp.magnetic is not None
+                    or (cp.mode == "rietveld" and not cp.skip_extinction)):
+                return False
+    return all(model.phases[ip].peq is None and not model.mag_split(ip)
+               for ip in _affected_phases(model, path, extra))
+
+
+def _batched_chain_columns(model: CompiledModel, table: ParameterTable,
+                           bases: DerivativeBases, theta: np.ndarray,
+                           values: dict[str, float], batch: list[int],
+                           identities: list[tuple[str, list[str], bool]],
+                           typicals: np.ndarray,
+                           intensities: list[np.ndarray] | None,
+                           sqrt_w: np.ndarray, J: np.ndarray, n_data: int) -> None:
+    """Write ``batch``'s peak-chain columns, at most two ``phase_peaks``
+    calls per phase for all of them (WP-1945).
+
+    Each column is the one :func:`_peak_chain_column` writes, bit for bit.
+    Its step is the same :func:`fd_step`.  Its perturbed values come from one
+    product C·[θ + h_k e_k]ₖ over the rows the batch moves, row for row the
+    CSR product ``decode`` makes per column.  Per phase, those values enter
+    :meth:`CompiledModel.phase_peaks` as a :class:`ColumnBatch`: one for the
+    columns moving that phase's cell and one for the rest.  A cell column
+    turns every cell-keyed block into an array, so in one batch with the
+    width and shift columns it would rebuild |F|² and the rest for each of
+    them, where the memo holds them at the expansion point.  So the widths
+    or positions of every column of a batch are one broadcast build, and
+    every block no column of it moves is the memo's expansion point.  The
+    gathers and finite-difference coefficients run over the (K, rows) block
+    in the same elementwise arithmetic.  The scatter stays one call per
+    column (design rule 7), its parts in :func:`_peak_chain_at`'s order.
+    """
+    hs = np.array([fd_step(theta[c], typicals[c]) for c in batch])
+    moved, rows, P = _batched_decode(table, theta, batch, hs)
+    at = {int(r): i for i, r in enumerate(rows)}
+    paths = [table.entries[int(r)].path for r in rows]
+
+    affected = [_affected_phases(model, *identities[c][:2]) for c in batch]
+    by_phase: dict[int, list[int]] = {}
+    for k, aff in enumerate(affected):
+        for ip in aff:
+            by_phase.setdefault(ip, []).append(k)
+
+    # per (phase, component, column): the layout and that column's row of
+    # the coefficient blocks
+    blocks: dict[tuple[int, int, int], tuple] = {}
+    for ip, ks_phase in by_phase.items():
+        # A column moving this phase's cell makes every cell-keyed block
+        # (d, |F|², Lp, absorption, positions, widths) an array, so one in a
+        # batch would rebuild those blocks for every column beside it.  The
+        # cell columns take their own batch, and the rest keep the memo's.
+        prefix = f"phases.{ip}.cell."
+        cell_ks = [k for k in ks_phase
+                   if any(paths[at[int(r)]].startswith(prefix) for r in moved[k])]
+        in_cell = set(cell_ks)
+        rest_ks = [k for k in ks_phase if k not in in_cell]
+        for ks in (cell_ks, rest_ks):
+            if not ks:
+                continue
+            sub = sorted({at[int(r)] for k in ks for r in moved[k]})
+            varied = {paths[i]: P[i, ks][:, None] for i in sub}
+            batch_values = ColumnBatch(values, varied)
+            h = hs[ks][:, None]
+            for component, pp in enumerate(bases.components(ip)):
+                lay = pp.layout
+                if not len(lay.i0):
+                    continue
+                peaks_p = model.phase_peaks(
+                    ip, batch_values, None if intensities is None else intensities[ip],
+                    component=component)
+                pos1, w1p, w2p, int1 = (_gather_columns(lay, peaks_p, slot, len(ks))
+                                        for slot in range(4))
+                pair = pp.finite & np.isfinite(pos1)
+                with np.errstate(invalid="ignore"):
+                    d_i = np.where(pair, (int1 - pp.inten) / h, 0.0)
+                    c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
+                    c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
+                    c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+                    # WP-2324: the box width, the fifth per-peak scalar, read
+                    # off the same column-batched positions (box_widths
+                    # broadcasts over the column axis like the shapes)
+                    c_b = None
+                    if pp.box is not None:
+                        boxes = model.box_widths(batch_values, peaks_p)
+                        box1 = _gather_columns(
+                            lay, [(b,) for b in boxes], 0, len(ks))
+                        c_b = np.where(pair, pp.inten * ((box1 - pp.box) / h), 0.0)
+                for j, k in enumerate(ks):
+                    blocks[ip, component, k] = (
+                        pp, d_i[j], c_p[j], c_g[j], c_e[j],
+                        None if c_b is None else c_b[j])
+
+    for k, c in enumerate(batch):
+        path = identities[c][0]
+        parts = []
+        for ip in affected[k]:
+            for component in range(len(bases.components(ip))):
+                if (ip, component, k) not in blocks:
+                    continue
+                pp, d_i, c_p, c_g, c_e, c_b = blocks[ip, component, k]
+                terms = []
+                if np.any(d_i != 0.0):
+                    terms.append((d_i, pp.omega))
+                for coef, plane, what in ((c_p, pp.d_pos, "position"),
+                                          (c_g, pp.d_gamma, "width"),
+                                          (c_e, pp.d_eta, "mixing"),
+                                          (c_b, pp.d_box, "box width")):
+                    if coef is not None and np.any(coef != 0.0):
+                        _require_basis(plane, path, what)
+                        terms.append((coef, plane))
+                parts.append((pp.layout, terms))
+        J[:n_data, c] = -sqrt_w * _accumulate(model.n_points, parts)
+
+
+def _batched_decode(table: ParameterTable, theta: np.ndarray, batch: list[int],
+                    hs: np.ndarray) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """``decode(θ + h_k e_{c_k})`` for every column of ``batch`` at once.
+
+    Returns ``(moved, rows, P)``: the table rows each column's C entries
+    reach, their sorted union, and P[i, k], row ``rows[i]``'s value at
+    column k's step.  Every other row decodes to its value at θ, since no
+    product reading it sees the step.  P is the one CSR product ``decode``
+    makes, over the K stepped vectors at once and only the rows they move;
+    each of its rows sums that row's entries in the same order, so it is
+    bit-equal to K decodes (``tests/test_batched_columns.py`` holds it).
+    A table with derived rows is not batched (:func:`_batch_admits`).
+    """
+    K = len(batch)
+    C = table._C
+    csc = C.tocsc()
+    moved = [csc.indices[csc.indptr[c]:csc.indptr[c + 1]] for c in batch]
+    rows = np.unique(np.concatenate(moved))
+    tp = np.repeat(np.asarray(theta, dtype=np.float64)[:, None], K, axis=1)
+    tp[batch, np.arange(K)] += hs
+    return moved, rows, C[rows] @ tp + table._d[rows][:, None]
+
+
+def _gather_columns(lay, peaks: list[tuple], slot: int, n_cols: int) -> np.ndarray:
+    """(K, R) :meth:`BatchLayout.gather` of a column-batched ``phase_peaks``
+    result: a (K, n) line block gives each column its own row, an (n,) one
+    the same row to every column."""
+    out = np.empty((n_cols, len(lay.i0)))
+    for il in range(len(lay.line_ptr) - 1):
+        a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+        out[:, a:b] = np.asarray(peaks[il][slot])[..., lay.k[a:b]]
+    return out
 
 
 def _component_columns(model: CompiledModel, table: ParameterTable,
@@ -3058,7 +3295,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 if sites is not None and _moment_angle_on_floor(
                         float(np.linalg.norm(col)),
                         max(modulus_norm(ip, j) for j in sites)):
-                    # at a direction the symmetry fixes: the forward
+                    # at a direction the pattern is even about: the forward
                     # difference this column takes without the branch
                     (chain_cols if chain_ok(path, extra) else fd_cols).append(c)
                 else:
@@ -4636,7 +4873,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the symmetry fixes leaves the
+        # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
         moment_angle_tests, stationary = stationary_angle_test(
             probe, res.x, res.jac, model.n_points, table.free_paths,

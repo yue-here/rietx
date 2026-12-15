@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: Coming from another code
 Depends on: 1943 (PR #1482: the round-robin fixture and the `gsas2_gpx` pattern reader)
-Priority: P4 2026-12-01 — P3 by the rubric (a reader nobody is waiting for, a validation arm the case does not need), one rung down: nothing can start until #1482 merges
+Priority: P3 2026-12-13 — the rubric's P3 (a reader nobody is waiting for, a validation arm the case does not need); was P4 while #1482 was open, and WP-1943 merged it as `7d6ce811a`
 
 ## Goal
 
@@ -14,7 +14,7 @@ refused by name. No test reaches a `.gpx` array through the private `_read_tree`
 
 ## Context
 
-Issue #1485 (mustachefeeling, 2026-11-09), what WP-1943 leaves. WP-1943 (PR #1482, open)
+Issue #1485 (mustachefeeling, 2026-11-09), what WP-1943 leaves. WP-1943 (PR #1482, merged 2026-12-13 as `7d6ce811a`)
 lands the IUCr CPD PbSO₄ round robin (Hill 1992, *J. Appl. Cryst.* 25, 589-610) as an
 acceptance case, with a `.gpx` pattern reader (`gsas2_gpx`, `scan=` picks the histogram).
 None of the three items blocks that case.
@@ -46,7 +46,11 @@ JSON and `gsas2_gpx` are not (they are #1482's); both tests call `_read_tree`.
 
 Tiers: none new. The convention is physics with a source; the unit is a measurement.
 
-### Inherited
+**No `rietx compare` standard for this case, for now** (settled by Claude 2026-12-15, checked
+blind; it came from WP-1943's inherited note). `rietx compare` shows where a new correction
+acts on one reference fit. This case's reference is a spread of eighteen laboratories'
+parameters, and no correction under test is measured on PbSO₄. Ask again when one is: that
+change, not this WP's Table 9 arm, is what would need the panel.
 
 ## Non-goals
 
@@ -76,6 +80,18 @@ the Table 9 arm reporting each β's distance from its reference.
 - Hill, R. J. (1992). *J. Appl. Cryst.* 25, 589-610.
 
 ## Handover log
+
+- **2026-12-15** — bookkeeping in PR #2255, written by a ghostshift runner; no task started
+  and no code changed. WP-1943 left a question here for the maintainer: should the PbSO₄
+  round robin also be a `rietx compare` standard? It no longer waits on him. It is settled as
+  "not now", and is asked again when a correction is measured on PbSO₄ (Context).
+  - **Settled by Claude under DESIGN-RULES Rule 5 *Direction* and the purpose of `rietx
+    compare`, checked blind.** Nothing is built before a case needs it. The compare panel
+    localises where a correction acts on one reference fit, and this case's reference is a
+    parameter envelope. The registry holds 8 standards; `tests/` has 22 files named for acceptance, so an
+    acceptance case is not by that fact a standard. Alternative weighed: add the standard now.
+  - The consumed `### Inherited` note is folded into Context and the section removed.
+  - **Next:** the first task, the β convention, unchanged.
 
 - **2026-12-01** — created, from the 2026-12-01 issue triage (issue #1485). Checked against
   the tree at `adc4fcd79`: the fixtures and the `_read_tree` tests as above. No open WP owns

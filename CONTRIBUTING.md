@@ -35,8 +35,8 @@ the wrong tree.
   Quote wall clock as a range, never as a single figure.
 - GUI frontend: `npm --prefix gui ci && npm --prefix gui run build`, then
   `npm --prefix gui test && npm --prefix gui run check`. The built dist
-  under `src/rietx/gui/static` is committed — rebuild it in the same change
-  that edits `gui/src`.
+  under `src/rietx/gui/static` is committed. `gui/CLAUDE.md` says whether a
+  branch commits it or main rebuilds it after the merge.
 
 ## Style essentials
 
