@@ -1573,6 +1573,51 @@ def test_refinement_qpa_reproduces_the_fits_fraction_bit_for_bit(kernels):
     assert q.phases[0].weight_fraction == fitted.qpa.phases[0].weight_fraction
 
 
+@pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
+def test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa(kernels):
+    """WP-2073's last acceptance clause, the follow-up on #1477: a supplied
+    scale covariance reproduces the fit's own esd.  The fit's record carries
+    the block its esds were propagated through (``QuantitativePhaseAnalysis.
+    scale_cov``, rows named by ``scale_cov_paths``); handed back to
+    ``Refinement.qpa`` at the fit's values it gives the fit's esds bit for bit.
+    The negative arm: the diagonal alone, which is what the esds give a
+    caller, moves them, so the test can tell the block from its diagonal.
+    Both runs under one declared kernel tier (tests/CLAUDE.md)."""
+    from rietx.model import compiled
+    from rietx.optimize.qpa import weight_fractions
+    from rietx.schemas.results import RefinementResult
+
+    was = compiled.set_enabled(kernels)
+    try:
+        data, s, ins = _i1213_case("real weak")
+        ref = Refinement(s, ins)
+        fitted = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+        cov = fitted.qpa.scale_cov
+        q = ref.qpa(data, scale_cov=cov)
+    finally:
+        compiled.set_enabled(was)
+    assert fitted.qpa.scale_cov_paths == ["phases.0.scale", "phases.1.scale"]
+    c = np.asarray(cov)
+    assert c.shape == (2, 2) and c[0, 1] != 0.0
+    assert np.isclose(c[0, 1], c[1, 0], rtol=1e-12)  # symmetric to rounding
+    stderr = {p.path: p.stderr for p in fitted.parameters}
+    assert np.allclose(np.sqrt(np.diag(c)),
+                       [stderr[p] for p in fitted.qpa.scale_cov_paths], rtol=1e-9)
+    esd = [r.weight_fraction_stderr for r in fitted.qpa.phases]
+    assert None not in esd
+    assert [r.weight_fraction_stderr for r in q.phases] == esd
+    assert q.scale_cov == cov and q.scale_cov_paths == fitted.qpa.scale_cov_paths
+    _, diagonal_only, _ = weight_fractions([r.zmv for r in q.phases],
+                                           [r.scale for r in q.phases],
+                                           np.diag(np.diag(c)))
+    assert not np.allclose(diagonal_only, esd, rtol=1e-6)
+    # the block survives the result's JSON round trip, as numbers
+    back = RefinementResult.model_validate_json(fitted.model_dump_json())
+    assert back.qpa.scale_cov == cov
+    # no covariance given, none recorded
+    assert ref.qpa(data).scale_cov is None
+
+
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
     """Design Rule 4: a verb raises on failure, and the message names which
     case holds, where the fit path reports the same cases as fields."""

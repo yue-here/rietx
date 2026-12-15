@@ -8626,7 +8626,10 @@ class Refinement:
         and an esd moves by ×0.71 to ×1.15 in both directions.  The record
         says so in :attr:`~rietx.schemas.results.QuantitativePhaseAnalysis.esd_basis`
         whenever ``scale_cov`` was given.  Without it every esd is ``None``:
-        no covariance was supplied, so none was measured.
+        no covariance was supplied, so none was measured.  A fit's block is
+        ``result.qpa.scale_cov``, in this shape (its ``scale_cov_paths`` name
+        the rows), so ``ref.qpa(data, scale_cov=result.qpa.scale_cov)`` at the
+        fit's values gives the fit's own esds.
 
         ``support_sigma`` and ``conditional_on`` stay ``None`` on every row:
         they are measurements of a fit's answer stage and nothing here made one.
