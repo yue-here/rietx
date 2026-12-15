@@ -15302,6 +15302,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     isotropic law alone would under-read it; WP-2107), a live monochromator
     box (the line is a pseudo-Voigt convolved with a box of its own width,
     which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
+    an instrument tail (the same, with a one-sided exponential; WP-2351),
     or a width law that is not finite and positive on the grid.
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
@@ -15316,10 +15317,11 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
 
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
-    if not model.phases or _is_tof(model) or getattr(model, "box", False) or any(
-            ph.microstrain is not None
-            or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
-            for ph in structure.phases):
+    if (not model.phases or _is_tof(model) or getattr(model, "box", False)
+            or getattr(model, "inst_tail", None) is not None or any(
+                ph.microstrain is not None
+                or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
+                for ph in structure.phases)):
         return []
     tt = np.asarray(model.tt, dtype=np.float64)
     fwhm_inst = np.asarray(model.instrument_fwhm_deg(tt, values), dtype=np.float64)
