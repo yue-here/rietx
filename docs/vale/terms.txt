@@ -44,6 +44,8 @@ chirality
 CIF
 CIFs
 Cmmm
+collimated
+collimator
 collinear
 collinearity
 conjugacy
@@ -97,6 +99,7 @@ microabsorption
 micrograph
 microstrain
 microstructure
+mol
 monatomic
 monochromated
 monochromator
@@ -119,6 +122,7 @@ orthorhombic
 oxygens
 pdCIF
 perovskite
+perovskites
 photoabsorption
 polycrystal
 polycrystalline
@@ -136,6 +140,7 @@ Shubnikov
 Sohncke
 spallation
 spinel
+stoichiometry
 structureless
 subcell
 sublattice
@@ -268,6 +273,7 @@ containments
 contrapositive
 contravariant
 convolved
+convolves
 covariances
 decorrelate
 decorrelates
@@ -368,6 +374,7 @@ matplotlib
 numpy
 PANalytical
 pydantic
+PyInstaller
 pytest
 rietx
 Rigaku

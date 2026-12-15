@@ -69,6 +69,8 @@ Cmmm
 [cC]odewords
 Coelho
 Colab
+[cC]ollimated
+[cC]ollimator
 [cC]ollinear
 [cC]ollinearity
 [cC]ombinatorial
@@ -82,6 +84,7 @@ Conograph
 [cC]ontrapositive
 [cC]ontravariant
 [cC]onvolved
+[cC]onvolves
 [cC]oset
 [cC]ovalency
 [cC]ovariances
@@ -149,6 +152,7 @@ Gaultois
 Gaussian
 Gaussians
 [gG]emmi
+GoF
 [gG]oniometer
 GSAS
 Guinier
@@ -227,6 +231,7 @@ Maxwellian
 [mM]icrostructure
 [mM]inimisations
 [mM]oduli
+[mM]ol
 [mM]onatomic
 [mM]onochromated
 [mM]onochromator
@@ -271,6 +276,7 @@ Pawley
 [pP]dCIF
 [pP]entadiagonal
 [pP]erovskite
+[pP]erovskites
 [pP]hotoabsorption
 Pitschke
 [pP]lanarity
@@ -290,6 +296,7 @@ Prelog
 PtGeSe
 [pP]x
 [pP]ydantic
+PyInstaller
 [pP]yridine
 [pP]yroelectric
 [pP]ytest
@@ -347,6 +354,7 @@ Sohncke
 Stegun
 Stinton
 Stoe
+[sS]toichiometry
 [sS]tructureless
 [sS]ubcell
 [sS]ubcommand

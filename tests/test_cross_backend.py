@@ -175,6 +175,32 @@ def _state_families_voigt():
     return _families_state(shape="voigt")
 
 
+def _state_families_box():
+    """The analytic families with the monochromator box live and free (WP-2324).
+
+    The box width b = |box_a + box_b·tanθ| is a fifth per-reflection scalar the
+    peak chain differences against a ∂Ω/∂b plane, so its two columns, and its
+    coupling into the zero, cell, displacement and transparency columns through
+    the drawn position, are a derivative path no other row evaluates.  The
+    coefficients put the box's zero at tanθ = 0.5 (2θ ≈ 53°), inside the
+    pattern, so reflections near it take the small-box quadrature and the rest
+    the closed form, under the FCJ quadrature the lab state carries.
+    """
+    structure, ins, pattern = _lab_state()
+    ins.profile.box_a = Parameter(value=0.2)
+    ins.profile.box_b = Parameter(value=-0.4)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.profile.box_a",
+                 "instrument.profile.box_b"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.box
+    return model, table, {}
+
+
 def _state_axial_one_zero():
     """H/L on its bound of zero beside a positive S/L (WP-1953): a live
     aberration whose axial columns take the node-FD path, and where a traced
@@ -1725,6 +1751,7 @@ CONFIGS = {"families": _state_families,
            "parent_cell": _state_parent_cell,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
+           "families_box": _state_families_box,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
            "families_tied": _state_families_tied,
@@ -1767,6 +1794,7 @@ def _config(name: str, *marks, group: str | None = None):
 CONFIG_PARAMS = [
     _config("families"),
     _config("families_voigt"),
+    _config("families_box"),
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),
@@ -2194,6 +2222,127 @@ def test_an_aperture_just_under_the_other_is_differenced_on_its_own_side(gap):
     col = _jacobian_for(model, table, "numpy")(theta)[:, [c]]
     _assert_columns(exact, col, [path], rel_max=1e-5, cos_min=COSINE_MIN,
                     what=f"numpy at a gap of {gap:g}: ")
+
+
+def _synchrotron_axial_state(sl: float, hl: float, two_theta=(5.0, 30.0)):
+    """LaB6 at 11-BM's wavelength and resolution with both FCJ apertures free
+    (WP-1955 task 6).  LaB6 (100) sits at 5.706° 2θ, where |tan 2θ| is 0.0999,
+    so a range holding it (the default from 5°, or 4°) puts that reflection
+    under the ξ cap once S/L + H/L passes 0.0999."""
+    structure = make_lab6()
+    structure.phases[0].scale.value = 2e-4
+    ins = Instrument.debye_scherrer(wavelength=0.41368)
+    ins.source.dispersion = None
+    profile = ins.profile
+    profile.u.value, profile.v.value, profile.w.value = 1e-5, 1e-5, 2e-6
+    profile.x.value, profile.y.value = 2e-3, 1e-3
+    ins.geometry.axial_sl.value, ins.geometry.axial_hl.value = sl, hl
+    tt = np.arange(*two_theta, 0.001)
+    rng = np.random.default_rng(3)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.scale", "phases.0.cell.a", "phases.0.atoms.0.biso",
+                 "instrument.zero_shift", "instrument.profile.w", *KINK_PATHS):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table
+
+
+#: numpy's aperture columns against jax's away from a zero aperture and the
+#: S/L = H/L kink: the node difference's own truncation reads 1.4e-8 to 2.4e-6
+#: at synchrotron-scale apertures and under 4e-9 under the ξ cap, the
+#: first-order rule WP-1955 replaced read 0.23 and a stencil straddling the
+#: kink 2.2e-3 *(Chosen: WP-1955, 2026-12-14 — 1e-4, between the truncation's
+#: 2.4e-6 and the straddling stencil's 2.2e-3)*
+APERTURE_JAX_REL_MAX = 1e-4
+
+
+@pytest.mark.parametrize(("sl", "hl", "two_theta"), [
+    (0.001, 0.005, (5.0, 30.0)),
+    (0.002, 0.004, (5.0, 30.0)),
+    (0.003, 0.002, (5.0, 30.0)),
+    (0.08, 0.04, (4.0, 12.0)),
+    (0.06, 0.05, (4.0, 12.0)),
+    (0.12, 0.001, (4.0, 12.0)),
+])
+def test_the_aperture_columns_meet_jax_at_synchrotron_scale_and_under_the_cap(
+        sl, hl, two_theta):
+    """WP-1955 task 6: numpy's aperture columns where the lift is weakest.
+
+    A synchrotron's apertures are 0.001 to 0.005, a tenth of the lift's
+    0.02, so the node step of 3e-6 is a larger fraction of them than at any
+    lab state the matrix holds.  The first three rows are at that scale on
+    11-BM LaB6, measured worst 2.4e-6 rel-L2 on the larger aperture (S/L, H/L
+    0.001/0.002, not a row).  The next two put LaB6 (100) under the ξ cap,
+    S/L + H/L above its |tan 2θ| of 0.0999, the kink the 2026-11-02 handover
+    named as not handled: under 4e-9.  The last sets the trapezoid's own kink
+    past the cap, where jax returned NaN in every column until WP-1955 task 11
+    (the node routine's test below).
+
+    Not a row: one aperture on zero beside a partner of 0.001 to 0.005.  That
+    column is 1e-10 of the largest, jax and numpy disagree on it by 0.2 to
+    300 rel-L2, and a whole-model difference changes by more than its size
+    between steps of 1e-6 and 1e-5, so nothing here resolves which is right.
+    Beside a partner of 0.02 all three agree to 4e-3, and the lift starts a
+    freed aperture there.
+    """
+    pytest.importorskip("jax")
+    model, table = _synchrotron_axial_state(sl, hl, two_theta)
+    theta = table.x0()
+    cols = [list(table.free_paths).index(p) for p in sorted(KINK_PATHS)]
+    exact = _jacobian_for(model, table, "jax")(theta)[:, cols]
+    assert np.all(np.isfinite(exact)), "jax's aperture columns are not finite"
+    col = _jacobian_for(model, table, "numpy")(theta)[:, cols]
+    _assert_columns(exact, col, sorted(KINK_PATHS), rel_max=APERTURE_JAX_REL_MAX,
+                    cos_min=COSINE_MIN, what=f"numpy at S/L {sl}, H/L {hl}: ")
+
+
+@pytest.mark.parametrize("name", ["jax", "torch"])
+@pytest.mark.parametrize("two_theta", [5.706, 178.0])
+def test_the_fcj_nodes_past_the_cap_have_a_finite_derivative(name, two_theta):
+    """WP-1955 task 11: the quadrature's nodes once |S/L − H/L| passes |tan 2θ|.
+
+    The second segment then has zero length at ξ = |tan 2θ|, where
+    cos 2φ = ±1 and arccos's slope is infinite.  Those nodes do not move, so
+    their images' derivative is 0·∞, and jax returned NaN there and in every
+    aperture column after it.  Both sides of 90° are rows, since the image
+    there is 0° on one and 180° on the other.  The traced values must still
+    be numpy's.
+    """
+    from rietx.backend.api import resolve_backend
+    from rietx.backend.traced import active
+    from rietx.model.profiles.fcj import fcj_offsets_weights
+
+    mod = pytest.importorskip(name)
+    xp = resolve_backend(name)
+    sl, hl, n = 0.12, 0.001, 16
+    assert abs(sl - hl) > abs(np.tan(np.radians(two_theta)))
+    phi_np, w_np = fcj_offsets_weights(two_theta, sl, hl, n)
+    m = n // 2
+    assert np.all(phi_np[m:] == (0.0 if two_theta < 90.0 else 180.0))
+
+    def nodes(p):
+        with active(xp):
+            phi, w = fcj_offsets_weights(two_theta, p[0], p[1], n)
+            return xp.concatenate([phi, w])
+
+    if name == "jax":
+        with active(xp):           # fp64 is scoped on jax: lift θ inside it
+            p0 = mod.numpy.asarray([sl, hl], dtype=np.float64)
+            vals = np.asarray(nodes(p0))
+            jac = np.asarray(mod.jacfwd(nodes)(p0))
+    else:
+        p0 = mod.tensor([sl, hl], dtype=mod.float64)
+        vals = nodes(p0).detach().numpy()
+        jac = mod.autograd.functional.jacobian(nodes, p0).numpy()
+    np.testing.assert_allclose(vals, np.concatenate([phi_np, w_np]),
+                               rtol=0.0, atol=1e-12)
+    assert np.all(np.isfinite(jac)), f"{name}: a node's derivative is not finite"
+    assert np.all(jac[m:n] == 0.0), "the nodes on the cap moved"
 
 
 @pytest.mark.parametrize("name", ["numpy", "jax", "torch"])

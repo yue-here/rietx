@@ -1,6 +1,6 @@
 # WP-2155 — a peak equation reads a table the user supplied
 
-Milestone: parametric · Status: 🔄 2026-12-09 — built and in review (PR #2147); the names wait on the maintainer
+Milestone: parametric · Status: 🔄 2026-12-13 — built and merged (PR #2147, 2026-12-11); the names and the stored format (task 2) wait on the maintainer
 Depends on: —
 Priority: P2 2026-12-08 — a primitive the parametric milestone was opened for, asked for by a named user; the expression length limit blocks the workaround past about 50 nodes
 
@@ -147,6 +147,19 @@ B3 as XPASS, and `pytest -m today` still passes.
 
 ## Handover log
 
+- **2026-12-13** — recorded by a bookkeeping PR (#2217). The table call is on `main`: Yue
+  merged PR #2147 on 2026-12-11 (`2dcebc7d7`). The merge carried one commit made after the
+  2026-12-09 entry, `97cb4e623`, a steward's regeneration of the skill's generated API index
+  (`docs/skill/rietx/references/api.md` and its two copies) for the new `tables` field;
+  it changes no code. One gotcha in that entry is struck: WP-2365 made
+  `load_instrument_profile` hold every parameter the instrument carries, peak-equation
+  coefficients included (`io/instrument_profile._iter_parameters` walks the schema's fields,
+  pinned by `test_v02_core.test_a_loaded_profile_holds_every_calibrated_term`, read at
+  `a38968482`). The WP stays open on task 2 alone: the public name `rx.Table1D`, the
+  `tables` mapping as the owner, the call spelling `G(two_theta)`, and the stored format
+  (grammar 3, schema 0.63) shipped as proposed and wait on the maintainer's
+  `Decided YYYY-MM-DD`. Next: that ruling; a rename after it is a stored-format change.
+
 - **2026-12-09** — A peak equation can now call a table of one variable by name, as in
   `G(two_theta)`, and the request's whole use case runs: the first-order and the one-pass
   displacement shifts, with the 190-node table that did not fit in an expression before. The
@@ -197,9 +210,10 @@ B3 as XPASS, and `pytest -m today` still passes.
   *Gotchas.* With attribute assignment, set `tables` before the equation that calls it: the
   holder validates on each assignment, and the refusal says so. `h` and `k` are Miller
   indices, so the request's own sketch (`k*h*...`) is refused; the guide uses `c` and `z`.
-  Not fixed, for a successor: `load_instrument_profile` does not hold peak-equation
-  coefficients although its docstring says it holds everything; a 5000-node table adds
-  about 100 kB to every history node.
+  Not fixed, for a successor: ~~`load_instrument_profile` does not hold peak-equation
+  coefficients although its docstring says it holds everything~~ (fixed by WP-2365, PR
+  #2152, merged 2026-12-10: `_iter_parameters` walks every field; struck 2026-12-13); a
+  5000-node table adds about 100 kB to every history node.
 
   *For the maintainer* (WP task 2, unticked): the public name `rx.Table1D`, the owner (a
   `tables` mapping on the holder, not a field per equation) and the call spelling
