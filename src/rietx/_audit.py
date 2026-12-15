@@ -2095,7 +2095,7 @@ ROWS: tuple[Row, ...] = (
                  "and are untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
-    Row("MOMENT_UNSUPPORTED", "code", tier=2, ambiguity=2, response="warning",
+    Row("MOMENT_UNSUPPORTED", "code", tier=3, ambiguity=2, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
                   "unsupported, and quote Refinement.profile_interval's upper end as a limit"),
         evidence=("physics: the magnetic intensity goes as m^2, so the modulus column vanishes "
@@ -2111,9 +2111,22 @@ ROWS: tuple[Row, ...] = (
                   "Mike on #1692, 2026-11-18), read through report.magnetic."
                   "position_supported: the rise of chi2 when that moment is held at zero, "
                   "past COSITED_SUPPORT_DELTA_CHI2 (its own row). That reading is kind 2, "
-                  "not 1: the covariance school (ITC C 8.4, p. 703) would keep the esd "
-                  "ratio, and Self & Liang's section 4 a chi-squared cut on the position's "
-                  "DOFs. Ruled by Mike on PR #1725, 2026-12-10")),
+                  "not 1: the usual per-parameter Student t test on value/esd would keep the "
+                  "esd ratio (Hamilton 1965, sec. 4, which prefers the refit where R is "
+                  "non-quadratic, Ex. 3); a refit test reads the rise of chi2 with the moment "
+                  "held at zero against a chi-squared quantile (ITC C 8.4, sec. 8.4.2, p. 703, "
+                  "nested models), whose null law at a bound is a chi-squared mixture (Self & "
+                  "Liang 1987, sec. 3, pp. 607-608). Hamilton supports the statistic, not the "
+                  "action"),
+        grounds=("Ours: the action, withholding value +- esd for a position's moduli and "
+                 "quoting the profile interval's upper end as a limit, is not tested by the "
+                 "sources above, which bear on the statistic. Dissent named: the per-parameter "
+                 "esd ratio (Hamilton 1965, sec. 4). Rare feature: the co-sited verdict and its "
+                 "withhold rule were measured on development data only (a synthetic two-atom "
+                 "P 1 position, four MAGNDATA k = 0 entries read by rietx, and the simulated "
+                 "two-site Pnma set of #1075 for the modulus coverage) and are untested beyond "
+                 "them. Ruled by Mike on PR #1725."),
+        approved="2026-12-15"),
     Row("NEUTRON_RESONANT_ABSORBER", "code"),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
