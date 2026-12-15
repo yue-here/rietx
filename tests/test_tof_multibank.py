@@ -979,25 +979,6 @@ def test_leave_one_out_with_one_pattern_warns_and_writes_no_row(offset_patterns)
     assert "BANK_LEAVE_ONE_OUT" not in _codes(result)
 
 
-def test_the_normalisation_factors_agree_when_the_scales_follow_difc_over_sin_theta():
-    """Paddison's s_t ∝ scale·sinθ/DIFC: banks generated with scales in that
-    ratio read one factor (silent); equal scales on these two banks, whose
-    flight paths differ by 5 %, do not (fires)."""
-    import math
-
-    def q(g):
-        return g["difc"] / math.sin(math.radians(0.5 * g["two_theta"]))
-
-    ratio = q(BANK_150) / q(BANK_90)
-    for scales, fires in (((12.0, 12.0 * ratio), False), ((12.0, 12.0), True)):
-        pats = [tof_pattern(bank(**BANK_90), GRID_90, seed=1, scale=scales[0]),
-                tof_pattern(bank(**BANK_150), GRID_150, seed=2, scale=scales[1])]
-        result = rx.JointRefinement(
-            started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-        ).fit(pats, plan=joint_plan(), telemetry=False)
-        assert ("BANK_SCALE_INCONSISTENT" in _codes(result)) is fires, scales
-
-
 # ----------------------------------------------------------------------
 # 6. a bank beside a constant-wavelength scan (T-5c)
 # ----------------------------------------------------------------------

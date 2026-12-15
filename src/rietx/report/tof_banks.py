@@ -4,7 +4,7 @@ A joint fit sums the banks' χ² with unit weights, each point weighted by 1/σ�
 from the file's propagated counting statistics (``joint._refuse_sigma_less_banks``
 says why), and shares the structure.  Its answer is one set of numbers, so
 which bank determined which number, whether the banks agree, and whether their
-σ can carry the weight are questions the pooled statistics cannot answer.  Six
+σ can carry the weight are questions the pooled statistics cannot answer.  Five
 codes answer them, each raised from :class:`rietx.joint.JointRefinement`
 when the list holds at least one bank and two patterns (the documented defaults
 it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fit"):
@@ -17,14 +17,12 @@ it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fi
   of the Bragg weight.
 * ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
   shared cell at a different d-scale from the reference bank.
-* ``BANK_SCALE_INCONSISTENT`` (info): vanadium-normalised banks whose
-  absolute-normalisation factors (Paddison 2025; eq. 19 of its arXiv v1) disagree.
 * ``BANK_SIGMA_SUSPECT`` (warning): a bank's esd column is not its own
   channel-to-channel scatter.
 * ``BANK_REFERENCE_NOT_HIGHEST_ANGLE`` (warning): the DIFC held to pin the
   cell's scale is not the backscattering bank's.
 
-``BANK_LEAVE_ONE_OUT`` (info) is the opt-in seventh, ``fit(leave_one_out=True)``,
+``BANK_LEAVE_ONE_OUT`` (info) is the opt-in sixth, ``fit(leave_one_out=True)``,
 built in ``joint.py`` because it refits.
 """
 
@@ -65,7 +63,7 @@ MISFIT_CHI2_RATIO = 2.0
 #: (measured on HRPD focused banks, 2026-11-06; the data are not in the tree), so a
 #: smaller difference is inside what a delivered calibration promises.
 CELL_SCALE_TOLERANCE = 2e-4
-#: The significance both consistency codes ask of a difference, in esds.
+#: The significance the cell consistency code asks of a difference, in esds.
 INCONSISTENT_SIGMA = 3.0
 #: ``BANK_SIGMA_SUSPECT``'s band on (lag-difference scatter)/(propagated σ).
 #: Measured 0.92-1.04 on the three HRPD Si banks and 1.0-1.28 on the LaTaO4
@@ -464,60 +462,6 @@ def cell_fires(eps: float, esd: float) -> bool:
     """The screen's firing test, on its esd basis: √(χ²_red·(JᵀJ)⁻¹) without
     the Bérar-Lelann factor, a refit's ``stderr_uncorrected``."""
     return abs(eps) > CELL_SCALE_TOLERANCE and abs(eps) > INCONSISTENT_SIGMA * esd
-
-
-def scale_inconsistent(models, mtable, per_values, esd_of) -> list[Diagnostic]:
-    """``BANK_SCALE_INCONSISTENT``: normalisation factors that disagree.
-
-    On a vanadium-normalised bank (one declaring no incident spectrum) the
-    absolute-normalisation factor is s_t ∝ scale·sinθ/DIFC (Paddison 2025,
-    *J. Appl. Cryst.* 58, 1022, eq. 19 of the arXiv v1, with the d⁴·sinθ
-    Lorentz factor rietx uses too).  Banks normalised to one vanadium are one
-    physical quantity, so their s_t should agree (our inference from the
-    equation; the paper reports one bank).  A disagreement points at
-    absorption, extinction or normalisation in the outlying bank.
-    """
-    banks = [h for h, m in enumerate(models) if _is_bank(m)
-             and getattr(mtable.instruments[h].source.incident_spectrum, "itype", 0) == 0]
-    if len(banks) < 2:
-        return []
-    out = []
-    n_phases = min(len(m.phases) for m in models)
-    for ip in range(n_phases):
-        rows = []
-        for h in banks:
-            path = f"pattern.{h}.phases.{ip}.scale"
-            esd = esd_of(path)
-            if esd is None:
-                continue
-            v = per_values[h]
-            q = (v[f"phases.{ip}.scale"] * math.sin(math.radians(0.5 * _bank_angle(mtable, h)))
-                 / v["instrument.source.difc"])
-            rel = esd / v[f"phases.{ip}.scale"] if v[f"phases.{ip}.scale"] else math.inf
-            rows.append((h, q, rel))
-        if len(rows) < 2:
-            continue
-        ref = max(rows, key=lambda t: _bank_angle(mtable, t[0]))
-        bad = [(h, q / ref[1] - 1.0, math.hypot(rel, ref[2]))
-               for h, q, rel in rows if h != ref[0]]
-        bad = [b for b in bad if abs(b[1]) > INCONSISTENT_SIGMA * b[2]]
-        if bad:
-            worst = max(bad, key=lambda b: abs(b[1]))
-            out.append(Diagnostic(
-                level="info", code="BANK_SCALE_INCONSISTENT",
-                where=[f"pattern.{h}.phases.{ip}.scale" for h, _r, _e in bad],
-                value=worst[1],
-                message=(f"Phase {ip}: the banks' normalisation factors "
-                         f"scale·sinθ/DIFC (Paddison 2025; eq. 19 of its arXiv v1) differ from "
-                         f"pattern {ref[0]}'s by "
-                         + ", ".join(f"{100 * r:+.2g} % (pattern {h}, ± {100 * e:.2g})"
-                                     for h, r, e in bad)
-                         + ". On banks normalised to one vanadium these are one "
-                           "quantity; a difference points at absorption, extinction "
-                           "or normalisation in the outlying bank."),
-                suggestion=("check the bank's absorption (capillary radius, packing) "
-                            "and its vanadium normalisation before reading its ADPs")))
-    return out
 
 
 def sigma_lag_ratios(model, y_calc) -> dict[int, float]:

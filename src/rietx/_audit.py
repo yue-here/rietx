@@ -731,16 +731,6 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no shared cell until the highest-angle bank's DIFC is the held one "
                   "and the others' are free")),
-    Row("BANK_SCALE_INCONSISTENT", "code", tier=3, ambiguity=3,
-        evidence=("statistic: scale*sin(theta)/DIFC per vanadium-normalised bank (no incident "
-                  "spectrum), Paddison 2025 eq. 19 of the arXiv v1, against the highest-angle "
-                  "bank's; fires past 3 combined esds; equality across banks is our inference "
-                  "from the equation (the paper reports one bank)"),
-        grounds=("Banks normalised to one vanadium are one physical quantity, so a "
-                 "difference names an uncorrected wavelength-dependent effect; info only."),
-        response="info",
-        responds=("check the outlying bank's absorption and normalisation before reading its "
-                  "displacement parameters")),
     Row("BANK_SIGMA_SUSPECT", "code", tier=3, ambiguity=3,
         evidence=("statistic: median over lags 2-3 of std of lag-k differences of y - y_calc "
                   "over propagated sigma, on channels outside every frozen reflection window; "
@@ -8043,7 +8033,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.tof_banks.INCONSISTENT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("the package's three-esd significance, as PHASE_SUPPORT_SIGMA and "
                   "PEAK_MASK_SIGMA; no source for 3 here"),
-        grounds=("Two consistency codes read a difference only past three esds: the "
+        grounds=("The cell consistency code reads a difference only past three esds: the "
                  "package's three-esd convention (PHASE_SUPPORT_SIGMA, PEAK_MASK_SIGMA). "
                  "Ruled by Mike on PR #2018."),
         approved="2026-12-10"),
@@ -9932,8 +9922,6 @@ ROWS: tuple[Row, ...] = (
     Row("BANK_REFERENCE_NOT_HIGHEST_ANGLE.suggestion", "suggestion", tier=2, ambiguity=1,
         value=1,
         evidence=("McCusker et al. 1999 p. 45's rule, named; moves nothing")),
-    Row("BANK_SCALE_INCONSISTENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("names absorption and normalisation to check; moves nothing")),
     Row("BANK_SIGMA_SUSPECT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names the reduction steps that change sigma, and modelling the extra "
                   "lines first when the scatter grows with lag; moves nothing")),

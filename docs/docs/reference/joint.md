@@ -321,7 +321,7 @@ The pooled statistics cannot say which bank determined which number, so these co
 - `BANK_DOMINATES_MISFIT` names a bank whose reduced χ² is more than twice the other banks' median, and prints its shares of the banks' excess χ² and of the Bragg weight.
   It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
   A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
-- `BANK_SIGMA_SUSPECT`, `BANK_SCALE_INCONSISTENT` and `BANK_REFERENCE_NOT_HIGHEST_ANGLE` check the σ column, the banks' normalisation factors and the choice of reference bank.
+- `BANK_SIGMA_SUSPECT` and `BANK_REFERENCE_NOT_HIGHEST_ANGLE` check the σ column and the choice of reference bank.
 - `fit(leave_one_out=True)` refits without each bank in turn and reports `BANK_LEAVE_ONE_OUT`, how far each shared parameter moves in units of its joint esd.
 
 ### One bank on its own

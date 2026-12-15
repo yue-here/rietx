@@ -339,24 +339,6 @@ the highest-angle detectors, to vary simultaneously with the lattice parameters"
 {cite}`mccusker1999` (p. 45). A held cell (a certified standard) in a bank, or a
 constant-wavelength scan with its wavelength held, pins the scale in the same way.
 
-The banks' scale factors carry a second relation. On a vanadium-normalised bank the
-absolute-normalisation factor is proportional to the Rietveld scale and
-$\sin\theta$, over $\mathrm{DIFC}$, with $\theta$ half the bank's scattering angle:
-
-```{math}
-:label: pos-tof-normalisation
-
-s_t \;\propto\; \frac{\mathrm{scale}\,\sin\theta}{\mathrm{DIFC}} ,
-```
-
-{source}`rietx.report.tof_banks.scale_inconsistent`
-
-which is equation 19 of the arXiv v1 of {cite}`paddison2025`; it rests on the
-time-of-flight Lorentz factor $d^{4}\sin\theta$ (its equation 18), which rietx uses
-too. Banks normalised to one
-vanadium measure one physical quantity, so their $s_t$ should agree; that is rietx's
-inference from the equation, since the paper reports one bank.
-
 ## Aberration shifts
 
 rietx models additive $2\theta$ shifts that have distinct angular signatures.

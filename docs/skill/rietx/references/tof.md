@@ -31,5 +31,4 @@ Load it when the pattern is a neutron time-of-flight bank (`pattern.tof` set, `s
 | `BANK_SIGMA_SUSPECT` | (warning) Read the bank's share of the fit as earned: its scatter off the reflections is not its esd column. Growth with lag is misfit, not σ |
 | `BANK_REFERENCE_NOT_HIGHEST_ANGLE` | (warning) Read the cell's scale as pinned: hold the backscattering bank's DIFC (McCusker et al. 1999) |
 | `BANK_WEIGHT_SHARES` | (info) Assume a bank weighs by its points: χ² follows points, Bragg weight does not |
-| `BANK_SCALE_INCONSISTENT` | (info) Read displacement parameters past the named bank: check its absorption and normalisation |
 | `BANK_LEAVE_ONE_OUT` | (info, opt-in `fit(leave_one_out=True)`) The shared shifts in joint esds name the bank the answer compromises with |

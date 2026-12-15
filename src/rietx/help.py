@@ -2274,16 +2274,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the highest-angle bank's DIFC and free the others'."
         ),
     ),
-    "BANK_SCALE_INCONSISTENT": HelpEntry(
-        title="Bank scales disagree",
-        description=(
-            "On banks normalised to one vanadium, each bank's scale·sinθ/DIFC is the "
-            "same physical factor (Paddison 2025; equation 19 of its arXiv v1). Here they differ by more "
-            "than three esds. A difference points at absorption, extinction or "
-            "normalisation in the outlying bank, so check those before you read "
-            "its displacement parameters."
-        ),
-    ),
     "BANK_SIGMA_SUSPECT": HelpEntry(
         title="Bank esds suspect",
         description=(

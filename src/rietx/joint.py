@@ -3711,7 +3711,7 @@ class JointRefinement:
             outcome, correlation_guard, top_bg, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
         diagnostics = diagnostics + self._bank_diagnostics(
-            models, outcome, weights, per_values, per_ycalc, per_ybkg, parameters)
+            models, outcome, weights, per_values, per_ycalc, per_ybkg)
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
         diagnostics = diagnostics + _parametric_range_diagnostics(mt)
@@ -4170,7 +4170,7 @@ class JointRefinement:
         return out
 
     def _bank_diagnostics(self, models, outcome, weights, per_values, per_ycalc,
-                          per_ybkg, parameters) -> list[Diagnostic]:
+                          per_ybkg) -> list[Diagnostic]:
         """The joint statements about banks (``report.tof_banks``), T-5.
 
         Raised when the list holds a time-of-flight bank and at least two
@@ -4179,7 +4179,6 @@ class JointRefinement:
         if len(models) < 2 or not any(_is_tof(m) for m in models):
             return []
         mt = self.mtable
-        esd = {p.path: p.stderr for p in parameters}
         n_free = [mt.n_shared + len(mt.per_hist_paths[h]) for h in range(len(models))]
         return (tof_banks.weight_shares(models, mt, per_ycalc, per_ybkg,
                                         outcome.jac, weights)
@@ -4187,8 +4186,7 @@ class JointRefinement:
                                              weights)
                 + tof_banks.reference_not_highest(models, mt)
                 + tof_banks.cell_inconsistent(models, mt, per_values, outcome.jac,
-                                              weights)
-                + tof_banks.scale_inconsistent(models, mt, per_values, esd.get))
+                                              weights))
 
     def _top_diagnostics(self, outcome, correlation_guard, bg_scoped,
                          at_bounds, models) -> list[Diagnostic]:
