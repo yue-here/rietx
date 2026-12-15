@@ -236,10 +236,9 @@ def _held_torsion(structure):
 
 @pytest.mark.parametrize("stretch", [0.0, 0.3])
 def test_a_plain_body_with_a_held_torsion_is_judged_on_its_template(stretch):
-    """R8 (rigid-body audit, F4): a plain body's held torsion.  Which torsions
-    the body arm frees on a plain body is the maintainer's open call (the arm
-    frees every one today, a Z body only those the model frees), so this pins
-    only what holds under either rule.  The torsion held at the truth, the
+    """R8 (rigid-body audit, F4): a plain body's held torsion.  The body arm
+    frees only the torsions the caller's fit refined (ruled by Yue 2026-12-15,
+    the same rule for a Z body), so this one stays fixed.  The torsion held at the truth, the
     right body stays silent and a C0–C6 bond 0.3 Å long, which no turn about
     that bond can mend, fires and is named; either way the check leaves the
     caller's torsion as it found it, held and at its angle."""
@@ -256,6 +255,34 @@ def test_a_plain_body_with_a_held_torsion_is_judged_on_its_template(stretch):
         assert not row.fires
     (tor,) = ref.fitted_structure.phases[0].rigid_bodies[0].torsions
     assert tor.vary is False and tor.angle == 0.0
+
+
+def test_the_body_arm_of_a_plain_body_frees_only_the_torsions_the_fit_refined(monkeypatch):
+    """R8 (Yue 2026-12-15): a plain body's torsion the fit held is not in the
+    body arm's globs (the old rule freed every ``torsions.*.twist``, so a torsion
+    fixed at a wrong value could fit the data and read as an all-clear); one the
+    fit freed is."""
+    from rietx.report import body_misfit
+
+    tw = "phases.0.rigid_bodies.0.torsions.0.twist"
+    for fit_frees in (False, True):
+        pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+        ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+        ref.fit(pattern, plan=RefinementPlan(stages=[
+            Stage("body", [*trb.BODY_GLOBS, *([tw] if fit_frees else [])], max_iter=5)]))
+        seen = []
+
+        class Stop(Exception):
+            pass
+
+        def spy(ref_, structure, data, globs, max_iter, **kw):
+            seen.append(list(globs))
+            raise Stop
+
+        monkeypatch.setattr(body_misfit, "_fit", spy)
+        with pytest.raises(Stop):
+            rigid_body_misfit(ref, pattern)
+        assert (tw in seen[0]) is fit_frees
 
 
 # ------------------------------------------- riding hydrogens (WP-1989, #1008)

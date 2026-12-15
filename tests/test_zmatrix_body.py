@@ -877,16 +877,11 @@ def test_an_expression_on_an_internal_is_refused_by_name():
         ref.parameters()
 
 
-def test_the_misfit_body_arm_frees_the_internals_the_model_frees(monkeypatch):
-    """M30: the body arm's globs gain each internal whose ``vary`` is set."""
+def _body_arm_globs(monkeypatch, ref, pattern):
+    """The globs ``rigid_body_misfit`` hands the body arm, read by stopping at
+    the first ``_fit`` it makes."""
     from rietx.report import body_misfit
 
-    s = zbody_structure()
-    s.phases[0].rigid_bodies[0].zmatrix[3].r.vary = True
-    pattern = synthesize(s)
-    ref = Refinement(s, INS, history=False)
-    ref.fit(pattern, plan=RefinementPlan(stages=[Stage("scale", ["phases.*.scale"],
-                                                       max_iter=3)]))
     seen = []
 
     class Stop(Exception):
@@ -899,38 +894,42 @@ def test_the_misfit_body_arm_frees_the_internals_the_model_frees(monkeypatch):
     monkeypatch.setattr(body_misfit, "_fit", spy)
     with pytest.raises(Stop):
         body_misfit.rigid_body_misfit(ref, pattern)
-    assert f"{B0}.zmatrix.3.r" in seen[0] and f"{B0}.zmatrix.4.r" not in seen[0]
+    return seen[0]
 
 
-def test_the_misfit_body_arm_frees_a_torsion_only_where_the_model_does(monkeypatch):
-    """A held torsion beside a varied Z dihedral about its bond: freeing both
-    makes the stage refuse (RIGID_BODY_TORSION_REACH) in a model that fits."""
-    from rietx.report import body_misfit
+def test_the_misfit_body_arm_frees_the_internals_the_fit_refined(monkeypatch):
+    """M30 (R8, ruled by Yue 2026-12-15): the body arm's globs gain each
+    internal a stage of the caller's fit freed, read off ``StageResult.freed``.
+    The model's ``vary`` flag does not say what was refined, so an internal the
+    model marks ``vary`` and the fit held stays fixed in the arm (positive arm
+    ``zmatrix.3.r``, refined; negative ``zmatrix.4.r``, marked, held)."""
+    s = zbody_structure()
+    s.phases[0].rigid_bodies[0].zmatrix[3].r.vary = True
+    s.phases[0].rigid_bodies[0].zmatrix[4].r.vary = True
+    pattern = synthesize(s)
+    ref = Refinement(s, INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
+        "scale", ["phases.*.scale", f"{B0}.zmatrix.3.r"], max_iter=3)]))
+    globs = _body_arm_globs(monkeypatch, ref, pattern)
+    assert f"{B0}.zmatrix.3.r" in globs and f"{B0}.zmatrix.4.r" not in globs
 
+
+def test_the_misfit_body_arm_frees_a_torsion_only_where_the_fit_did(monkeypatch):
+    """R8 on a Z body's torsion: a torsion the fit held stays fixed in the arm
+    whatever its ``vary`` says (and a held torsion beside a refined dihedral
+    about its bond would refuse the stage, RIGID_BODY_TORSION_REACH, in a model
+    that fits); one the fit freed is freed."""
     tw = f"{B0}.torsions.0.twist"
-    for vary_torsion in (False, True):
+    for fit_frees_torsion in (False, True):
         torsion = BodyTorsion(name="t", axis=("C1", "C3"), moves=["H7"],
-                              vary=vary_torsion)
+                              vary=not fit_frees_torsion)
         s = zbody_structure(torsions=[torsion])
-        s.phases[0].rigid_bodies[0].zmatrix[7].dihedral.vary = True
         pattern = synthesize(s)
         ref = Refinement(s, INS, history=False)
-        ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
-            "scale", ["phases.*.scale"], max_iter=3)]))
-        seen = []
-
-        class Stop(Exception):
-            pass
-
-        def spy(ref_, structure, data, globs, max_iter, **kw):
-            seen.append(list(globs))
-            raise Stop
-
-        monkeypatch.setattr(body_misfit, "_fit", spy)
-        with pytest.raises(Stop):
-            body_misfit.rigid_body_misfit(ref, pattern)
-        assert f"{B0}.zmatrix.7.dihedral" in seen[0]
-        assert (tw in seen[0]) is vary_torsion
+        globs = ["phases.*.scale", *([tw] if fit_frees_torsion else [])]
+        ref.fit(pattern, plan=RefinementPlan(stages=[Stage("scale", globs, max_iter=3)]))
+        seen = _body_arm_globs(monkeypatch, ref, pattern)
+        assert (tw in seen) is fit_frees_torsion
 
 
 # ----------------------------------------------------------------------- T6c
