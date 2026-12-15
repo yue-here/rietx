@@ -905,6 +905,57 @@ def test_leave_one_out_on_a_parametric_fit_is_refused_before_any_work(
                 leave_one_out=True)
 
 
+def _no_solve(monkeypatch) -> None:
+    from rietx import joint
+
+    def solved(*args, **kwargs):
+        raise AssertionError("a stage ran before the refusal")
+
+    monkeypatch.setattr(joint, "run_multi_least_squares", solved)
+
+
+def test_leave_one_out_with_pawley_is_refused_before_any_work(patterns, monkeypatch):
+    """The refits are Rietveld refits from the answer's structure.  As built,
+    a Pawley joint fit's refits ran as Rietveld without a word and their
+    shifts were read against the Pawley answer; the call is refused at entry,
+    naming the argument and the fix."""
+    _no_solve(monkeypatch)
+    scans = [cw_pattern(cw_instrument(), seed=3), cw_pattern(cw_instrument(), seed=4)]
+    ref = rx.JointRefinement(started_structure(), [cw_instrument(), cw_instrument()])
+    with pytest.raises(NotImplementedError, match=r"leave_one_out=True.*mode='pawley'"
+                       r".*leave_one_out=False"):
+        ref.fit(scans, plan=joint_plan(cw=True), telemetry=False, mode="pawley",
+                leave_one_out=True)
+
+
+def test_leave_one_out_with_a_tie_or_a_variable_is_refused_before_any_work(
+        offset_patterns, monkeypatch):
+    """The refits are built from the structures and the declaration, so a
+    caller's tie or variable would be dropped: a tied row would stay put while
+    its source moved.  Refused at entry, naming what is declared and the fix;
+    without them the same call runs (the opt-in test above)."""
+    _no_solve(monkeypatch)
+
+    def fresh():
+        return rx.JointRefinement(
+            started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+
+    tied = fresh()
+    tied.tie("pattern.0.instrument.source.profile_tof.beta1",
+             "pattern.0.instrument.source.profile_tof.beta0")
+    with pytest.raises(NotImplementedError, match=r"leave_one_out=True.*ties or "
+                       r"variables.*profile_tof\.beta1.*leave_one_out=False"):
+        tied.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                 leave_one_out=True)
+
+    with_var = fresh()
+    with_var.add_variable("k", 1.0)
+    with pytest.raises(NotImplementedError, match=r"leave_one_out=True.*ties or "
+                       r"variables.*vars\.k.*leave_one_out=False"):
+        with_var.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                     leave_one_out=True)
+
+
 def test_leave_one_out_with_one_pattern_warns_and_writes_no_row(offset_patterns):
     ref = rx.JointRefinement(started_structure(), [started_bank(**BANK_90)])
     with pytest.warns(UserWarning, match="leave_one_out=True does nothing for one "

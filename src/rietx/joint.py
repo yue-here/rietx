@@ -2389,7 +2389,10 @@ class JointRefinement:
         joint answer compromises with (Fujioka et al. 2014's "compromises").
         Each refit is capped, its events reach ``events`` and ``progress``
         stamped ``refit="leave_one_out"``, and ``cancel`` stops it and the
-        ones after it, keeping the answer.
+        ones after it, keeping the answer.  Refused at entry, before any
+        stage runs, on a parametric fit, with ``mode="pawley"``, and while a
+        tie or a variable of the caller's is declared: a refit carries none
+        of those.
 
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
@@ -2435,6 +2438,28 @@ class JointRefinement:
                     "leave_one_out=True is not built for a parametric joint fit: "
                     "dropping a pattern changes the coordinates its equations "
                     "were resolved on. Fit with leave_one_out=False")
+            # each refit is a Rietveld refit built from the structures, the
+            # instruments and the declaration: it carries neither a Pawley
+            # answer's intensities nor the caller's ties and variables, so
+            # either would be dropped without a word and the shifts read
+            # against another model
+            if mode == "pawley":
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for mode='pawley': each "
+                    "refit is a Rietveld refit from the answer's structure and "
+                    "does not carry the answer's intensities, so its shifts would "
+                    "not be this fit's. Fit with leave_one_out=False")
+            own = sorted({*self.mtable.user_ties,
+                          *(q for t in self.mtable.tables for q in t._paths
+                            if q.startswith("vars."))})
+            if own:
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for a joint fit with ties or "
+                    f"variables of the caller's ({', '.join(own[:4])}"
+                    f"{', …' if len(own) > 4 else ''}): each refit is built from "
+                    "the structures and the declaration and would drop them, so a "
+                    "tied row would stay put while its source moved. Fit with "
+                    "leave_one_out=False, or untie them first")
             if self.n_patterns == 1:
                 warnings.warn(
                     "leave_one_out=True does nothing for one pattern: there is no "
