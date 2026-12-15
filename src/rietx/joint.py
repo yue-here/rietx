@@ -48,7 +48,7 @@ from .model.forward import (
     window_loss,
 )
 from .model.microstructure import floored_paths, microstructure_table
-from .model.origin import check_joint_origin_sharing
+from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
@@ -104,11 +104,13 @@ from .refine import (
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
+    _bare_magnetic_ion_diagnostics,
     _body_contacts_unchecked_diagnostics,
     _capillary_offset_diagnostics,
     _carry_lebail,
     _cell_runaway_diagnostic,
     _cell_runaway_withheld,
+    _charge_not_stated_diagnostics,
     _check_declaration,
     _column_separation,
     _constraint_diagnostics,
@@ -126,6 +128,7 @@ from .refine import (
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flat_moment_scan,
+    _form_factor_range_diagnostics,
     _frozen_compile_diagnostics,
     _geometry_unstated_diagnostics,
     _guard_diagnostics,
@@ -296,6 +299,12 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "neutron pattern resolves species through another table"),
     "_harmonic_diagnostics": (
         (PATTERN,), "a λ/n line is declared on one pattern's source"),
+    "_charge_not_stated_diagnostics": (
+        (PATTERN,), "the neutral-atom X-ray scattering factor is asked of an "
+                      "X-ray pattern only"),
+    "_form_factor_range_diagnostics": (
+        (PATTERN,), "the s a magnetic form factor is evaluated at is one "
+                      "pattern's reflection list, set by its λ and range"),
     "_wavelength_calibration_diagnostics": (
         (PATTERN,), "each pattern declares and may free its own λ"),
     # -- per pattern: the pattern's instrument and specimen mount ----------
@@ -359,6 +368,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_bare_magnetic_ion_diagnostics": (
+        (SPECIMEN,), "a moment's ion is the one structure's, whatever "
+                     "radiation looks at it, so its reading is told once"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -373,6 +385,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "coordinate told once"),
     "_centroid_finding": (
         (SPECIMEN,), "through _origin_diagnostics, as above"),
+    "_centroid_declared_finding": (
+        (SPECIMEN,), "through _origin_diagnostics, as above; it fires only "
+                     "without stage results, which a joint fit always passes, "
+                     "so it answers hold_floating_origin alone (WP-2029)"),
     "_joint_origin_findings": (
         (SPECIMEN,), "joint-only (WP-1912): _origin_diagnostics asked of every "
                      "pattern's table"),
@@ -1836,8 +1852,9 @@ class JointRefinement:
         #: what :meth:`report` reads besides the models, per pattern, taken
         #: with the result it reports on (:meth:`_freeze_answer`)
         self._answer: list[dict] | None = None
-        #: (stage name, each pattern's ``model.origin``) per stage of the last
-        #: run, the centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words
+        #: (stage name, each pattern's ``model.origin``) per solve of the last
+        #: run, a stage that re-solved after a release listing both, the
+        #: centroid rows ``ORIGIN_FIXED_ON_POLAR_AXIS`` words (WP-2029)
         self._origin_stages: list[tuple[str, list]] = []
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
@@ -2580,6 +2597,11 @@ class JointRefinement:
         # the single runner's read of the plan's threshold (WP-2002, B1): a
         # dataclass validates nothing, so it is checked where it is read
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
+        # a "centroid" phase a tie couples to another (WP-2029): the tie verbs
+        # here record nothing, so the run refuses it, before any stage writes
+        # a vary flag or a seed into the joint table
+        for table in self.mtable.tables:
+            check_origin_ties(table)
         # staged plan, cumulative like the single-pattern runner: start all
         # fixed, free each stage's globs across every pattern, recompile each
         # pattern (⇒ per-pattern frozen discreteness) and joint-solve.
@@ -2590,6 +2612,7 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
+            + _bare_magnetic_ion_diagnostics(self.mtable.structures[0])
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search
@@ -2800,7 +2823,7 @@ class JointRefinement:
                 # a "centroid" phase's origin rows, once per structure (WP-2029):
                 # built here, where the holds above have decided the free set,
                 # as the single runner builds them (``_run_stage``)
-                stage_origin = self._attach_joint_origin(models, weights)
+                stage_origins = [self._attach_joint_origin(models, weights)]
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2916,7 +2939,9 @@ class JointRefinement:
                                            unreached=unreached)
                     # the origin rows follow the free set the release or the
                     # collapse has just changed (the single runner's rule)
-                    stage_origin = self._attach_joint_origin(models, weights)
+                    # and the first solve's rows stay on the record: the new
+                    # free set may no longer slide a phase it restrained
+                    stage_origins.append(self._attach_joint_origin(models, weights))
                     second = run_multi_least_squares(
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
@@ -3027,7 +3052,7 @@ class JointRefinement:
                 # record's and the ``stage_end`` event's one number (WP-1334)
                 rwp, rows, answer_curves = self._stage_end_rows(
                     models, outcome.theta, braggs=braggs)
-                self._origin_stages.append((stage.name, stage_origin))
+                self._origin_stages.extend((stage.name, o) for o in stage_origins)
                 stage_results.append(StageResult(
                     name=stage.name, status=outcome.status,
                     n_iterations=outcome.n_iterations,
@@ -3424,6 +3449,8 @@ class JointRefinement:
             diags.extend(_dispersion_diagnostics(struct, instrument))
             diags.extend(_resonant_absorber_diagnostics(struct, instrument))
             diags.extend(_species_fallback_diagnostics(struct, instrument))
+            diags.extend(_charge_not_stated_diagnostics(struct, instrument))
+            diags.extend(_form_factor_range_diagnostics(model))
             diags.extend(_harmonic_diagnostics(
                 model, values, set(table.free_paths), esd_h))
             diags.extend(_roughness_regime_diagnostics(model, values))
@@ -5177,8 +5204,9 @@ def _joint_origin_findings(stage_results, mtable, origins=()) -> list[Diagnostic
     row; a sharing map that makes coordinates per pattern gets one per
     pattern, its origin being that pattern's.
 
-    ``origins`` is ``(stage name, each pattern's model.origin)`` per stage
-    (``JointRefinement._attach_joint_origin``).  A centroid phase's rows ride on
+    ``origins`` is ``(stage name, each pattern's model.origin)`` per solve
+    (``JointRefinement._attach_joint_origin``), a stage that re-solved after
+    a release listing both.  A centroid phase's rows ride on
     one pattern, the one that carried them, so that pattern's table words
     the finding, with the weights read off every pattern's data.
     """

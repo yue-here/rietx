@@ -85,6 +85,34 @@ and the audit rows carry today's.
 LaB6's Biso row, 1.156 plain esd on ``u`` before WP-2012 and read then as the S/L
 and H/L mirror, now passes at 0.038, both arms on the Kα2 face.
 
+The lift's start (WP-1955 task 6).  A stage that frees an axial ratio sitting
+on zero starts it at ``forward.AXIAL_SL_START`` (0.02) or ``AXIAL_HL_START``
+(0.01), since the column at zero is nearly flat.  Each protocol below runs with
+its freed S/L on zero, so the lift fires on all four; Si 640c is the APS 11-BM
+synchrotron pattern, S/L and H/L tied equal, whose answer is a tenth of the
+start.  Largest disagreement with the shipped start, in plain esd over every row
+that is not a background coefficient (2026-12-14, macOS arm64, worktree venv
+``[dev,jax]``, compiled tier on):
+
+=============================  ==========  ==========  ==========  ==========
+route                          LaB6        FAP         cpd-1a      Si 640c
+=============================  ==========  ==========  ==========  ==========
+S/L the protocol frees         0.03704     0.01720     0.03929     0.002422
+lifted to 0.002                0.0000      0.0000      0.0005      0.0000
+lifted to 0.005                0.0000      0.0000      0.0006      0.0000
+TRF, no lift                   stays on 0  0.067       0.100       0.037
+LM, no lift                    59.8        0.0000      0.0002      0.0000
+declared start (0.025, 0.02)   0.0023      0.0002      n/a         n/a
+=============================  ==========  ==========  ==========  ==========
+
+The shipped arm starts FAP's S/L at 0.01, since its declared H/L is 0.02.  The
+LM-without-lift row is how the comparison was shown able to fail: on LaB6, S/L
+on zero beside H/L at 0.025 stays there under either driver, χ² 69 % above the
+lifted answer and the displacement 60 esd away.  TRF stops early, χ² 3.8e-6 above
+LM's on cpd-1a, whose 0.100 is corundum's Biso.  On Si 640c the 0.02 start costs
+130 solver iterations over the plan against 69 and 71 from 0.002 and 0.005, and
+moves nothing.
+
 The harmonic weight seed is measured on a synthetic constant-wavelength neutron
 corundum with a known λ/2 line, the one family a harmonic has (the held-out
 Nd₂Ru₂O₇ pair stays unused).  Seeds 0.001 and 0.3 against the shipped 0.01
@@ -95,6 +123,7 @@ declares a harmonic to look for one meets.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -324,3 +353,112 @@ def test_the_harmonic_seed_does_not_change_the_answer(true_weight):
     for seed in (0.001, 0.3):
         _assert_within_bar(shipped, _harmonic_fit(pattern, scale, seed),
                            f"true weight {true_weight}, seed 0.01 against {seed}")
+
+
+# --- the start of a lifted axial-divergence ratio (WP-1955 task 6) ------------------
+#: a route that never lifts against one that does: a different minimum reads tens
+#: of esd (LaB6's unlifted stop sits 60 off), while TRF's own stopping point reads
+#: 0.037 to 0.10 plain esd from LM's on the three families it escapes zero on
+#: *(Chosen: WP-1955, 2026-12-14 — 1.0 over the start tests' ESD_BAR of 0.1,
+#: which TRF's early stop on cpd-1a reaches)*
+ROUTE_BAR = 1.0
+
+
+def _lift_fit(family: str, *, solver: str = "lm", declared: bool = False,
+              tag: str = "") -> dict:
+    """``family``'s protocol through the closing stage, with every ``axial_sl``
+    the protocol frees starting on zero, so the stage that frees it lifts it
+    (``forward.apertures_to_lift``).  ``declared`` keeps the protocol's own
+    nonzero S/L instead, which no lift touches.  Si 640c (APS 11-BM) is the
+    synchrotron family: its protocol frees S/L and H/L tied equal, from zero."""
+    if family == "si640c":
+        from tests import test_acceptance_si640c as si
+
+        if not si.PATTERN.exists():
+            pytest.skip("11-BM Si SRM 640c dataset not present")
+        data, plan = rx.read_pattern(si.PATTERN), si._plan(asymmetric=True)
+        ref = rx.Refinement(si._structure(), si._instrument(si.FULL_LIMITS),
+                            history=False, solver=solver)
+        ref.tie_equal([SL, HL])
+        kw = {"two_theta_limits": si.FULL_LIMITS}
+    else:
+        data, st, ins, plan, kw = w._protocol(family)
+        if not declared:
+            ins.geometry.axial_sl.value = 0.0
+        ref = rx.Refinement(st, ins, history=False, solver=solver)
+    result = ref.fit(data, plan=plan, **kw)
+    assert result.stages[-1].name == "closing"
+    lifted = {p: v for s in result.stages for p, v in (s.seeded or {}).items()
+              if p in (SL, HL)}
+    rows = _plotted(result, f"{family}_lift{tag}")
+    rows["_lifted"] = lifted
+    return rows
+
+
+_SHIPPED_LIFT: dict[str, dict] = {}
+
+
+def _shipped_lift(family: str) -> dict:
+    if family not in _SHIPPED_LIFT:
+        _SHIPPED_LIFT[family] = _lift_fit(family, tag="_shipped")
+    return _SHIPPED_LIFT[family]
+
+
+def _answer(rows: dict) -> dict:
+    return {p: v for p, v in rows.items() if not p.startswith("_")}
+
+
+_LIFT_FAMILIES = ["lab6", "fap", "cpd1a", "si640c"]
+
+
+def _lift_params(families: list[str]) -> list:
+    """One xdist group per dataset (``tests/CLAUDE.md``, one dataset, one
+    group): a family's shipped fit is shared by its own tests only."""
+    return [pytest.param(f, marks=pytest.mark.xdist_group(f"staged-start-lift-{f}"))
+            for f in families]
+
+
+@pytest.mark.parametrize("start", [0.002, 0.005])
+@pytest.mark.parametrize("family", _lift_params(_LIFT_FAMILIES))
+def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
+    """``AXIAL_SL_START`` 0.02 against ``start`` on four families from three
+    laboratories and one synchrotron (WP-1955 task 6).  Only S/L is lifted on
+    these protocols, so only its start moves; on fluorapatite the shipped arm
+    starts it at ``AXIAL_HL_START``'s 0.01, since the declared H/L is 0.02."""
+    import rietx.model.forward as fwd
+
+    shipped = _shipped_lift(family)
+    expected = fwd.AXIAL_HL_START if family == "fap" else fwd.AXIAL_SL_START
+    assert shipped["_lifted"].get(SL) == expected, shipped["_lifted"]
+    monkeypatch.setattr(fwd, "AXIAL_SL_START", start)
+    moved = _lift_fit(family, tag=f"_start{start}")
+    assert moved["_lifted"] == {SL: start}, moved["_lifted"]
+    _assert_within_bar(_answer(shipped), _answer(moved),
+                       f"{family}, lifted S/L from 0.02 against {start}")
+
+
+@pytest.mark.parametrize("family", _lift_params(["fap", "cpd1a", "si640c"]))
+def test_the_lift_lands_where_trf_from_zero_does(family, monkeypatch):
+    """The other driver, with the lift switched off, leaves zero on these three
+    families and lands within ``ROUTE_BAR`` of the lifted LM answer on every
+    row that is not a background coefficient.  LaB6 is left out: from S/L on
+    zero beside H/L at 0.025, TRF stays on zero as LM does, at χ² 69 % above
+    the lifted answer, so its reference is the declared start
+    (``test_the_lift_lands_where_the_declared_start_does``)."""
+    shipped = _shipped_lift(family)
+    monkeypatch.setattr(sys.modules["rietx.refine"], "apertures_to_lift",
+                        lambda freed: [])
+    trf = _lift_fit(family, solver="trf", tag="_trf_unlifted")
+    assert trf["_lifted"] == {}
+    worst, path = w._shift(_axial_pair_ordered(_answer(trf)),
+                           _axial_pair_ordered(_answer(shipped)), background=False)
+    assert worst <= ROUTE_BAR, f"{family}: {worst:.3f} plain esd on {path}"
+
+
+@pytest.mark.parametrize("family", _lift_params(["lab6", "fap"]))
+def test_the_lift_lands_where_the_declared_start_does(family):
+    """The two protocols that declare a nonzero S/L (0.025 on LaB6, 0.02 on
+    fluorapatite) reach the same answer from it as from zero and the lift."""
+    _assert_within_bar(_answer(_shipped_lift(family)),
+                       _answer(_lift_fit(family, declared=True, tag="_declared")),
+                       f"{family}, S/L lifted from zero against the declared start")
