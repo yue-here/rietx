@@ -6760,9 +6760,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
             "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
             "that equals one of these is listed too. A refined value is measured and "
-            "never listed. Empty when no held value equals a default; `None` when not "
-            "recorded: a result stored before the field, or a joint fit's, which does "
-            "not record it yet."
+            "never listed. Empty when no held value equals a default; `None` for a "
+            "result stored before the field. A joint fit lists every pattern's, a "
+            "pattern's own keyed `pattern.<h>.` as in `parameters`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

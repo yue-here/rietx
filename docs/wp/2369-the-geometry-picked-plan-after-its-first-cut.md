@@ -35,10 +35,10 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
   - **Issue #1409 items 1 and 6, joint fits.** Item 1 is stale in part: WP-2102 (#1413)
     moved both `multi.py` call sites to `resolve_plan(plan, mode)`, so a joint fit takes the
     mode substitution. Still open: the geometry addition, a per-histogram fact whose
-    displacement path differs per histogram, so routing it needs a design first; and item 6,
-    `instrument_at_defaults`, which `multi.py` never writes (no occurrence in the file at
-    `a38968482`), so a joint fit's result leaves it at `None`, read as "not recorded".
-    WP-2103 (a joint fit's verbs) edits the same call sites.
+    displacement path differs per histogram, so routing it needs a design first. WP-2103
+    (a joint fit's verbs) edits the same call sites. *Superseded in part 2026-12-15:* the
+    module is now `joint.py` (WP-2305's rename), and item 6, `instrument_at_defaults`,
+    landed in PR #2258 (see the handover log).
   - **Issue #1409 item 2, waits on a ruling.** The importers that state a geometry: the
     `.instprm` reader with no `Diff-type` (GSAS-II's fallback, Bragg-Brentano if a Kα2 line
     exists), the `.prm` reader, `io/recipe.py` (`debye_scherrer`, K = 0.99), `rietx index
@@ -101,8 +101,11 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 - [ ] Bring items 2 and 8 and issue #1555 to the maintainer as one brief, each with its
       measurement (the #1555 cell shift against a certificate, not χ²).
-- [ ] Joint fits: the per-histogram geometry addition and `instrument_at_defaults` (items 1
-      and 6), designed with WP-2103's owner of the same call sites.
+- [x] Joint fits: `instrument_at_defaults` (item 6). Every pattern's held defaults on the
+      joint result, a pattern's own keyed `pattern.<h>.` as `parameters` keys its rows, and
+      `for_pattern` unscoping them (PR #2258).
+- [ ] Joint fits: the per-histogram geometry addition (item 1), designed with WP-2103's
+      owner of the same call sites.
 - [ ] Items 3, 4, 5, 7, 9 and 10 and the K = 0.99 case: each built, ruled, or recorded as
       declined with its reason.
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
