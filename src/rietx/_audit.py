@@ -4849,14 +4849,23 @@ ROWS: tuple[Row, ...] = (
                   "and LaMnO3 Pnma, two perovskites, untested beyond them; tests/"
                   "test_displacive_statement.py::test_the_seed_magnitude_does_not_move_the_answer")),
     Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", tier=1, value=1e-06,
-        evidence=("numerical round-off bound: two fractions this close are one position, and a "
-                  "paired displacement field the child's own modes reach leaves a residual of "
-                  "4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the hand chains), against 6.6 to "
-                  "7.5 A where the pairing broke the stated group; above it mode_amplitudes and "
-                  "displacive_statement refuse (tests/test_mode_pairing.py)")),
+        evidence=("numerical round-off bound on fractions: two parent or child fractions this "
+                  "close are one position (_wrap, _is_lattice, the co-site check, the "
+                  "window of parent images inside the child cell), and an operation matrix this close to integers keeps "
+                  "the child lattice; each compares generated or snapped positions and exact "
+                  "matrices, which differ from the exact value by round-off (the #1998 review's "
+                  "reading of the numerical-floor clause). The residual bound in A is "
+                  "_RESIDUAL_TOL")),
     Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", value=0.05),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", value=0.001),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
+    Row("rietx.crystallography.representation.distortion._RESIDUAL_TOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical round-off bound in A: a paired displacement field the child's own "
+                  "modes reach leaves a residual of 4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the "
+                  "hand chains) and up to 4e-14 A on the skewed child cells, against 6.6 to 7.5 A "
+                  "where the pairing broke the stated group; above it mode_amplitudes and displacive_statement "
+                  "refuse with CHILD_FIELD_UNREACHED (tests/test_mode_pairing.py). Split from "
+                  "_POSITION_TOL, a fraction, so a retune of one does not move the other")),
     Row("rietx.crystallography.representation.incommensurate.DELTA_GRID", "constant", tier=1, value=24,
         evidence=('a numerical setting measured against a finer grid: the internal translations of a (3+1)D operation are multiples of 1/2, 1/3, 1/4 and 1/6 (the commensurate part of q takes components 0, 1/2, 1/3, 2/3), and the M.v cross terms of centred and screw operations are not derived to stay on the grid; tests/test_incommensurate_irreps.py::test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid runs isotropy_superspace_groups at 24 and at 72 (which holds the cross products 1/3*1/3 and 1/3*1/6) over P n m a (0,0,g) and (0,g,0), P 63/m m c (0,0,g) and (1/3,1/3,g), C m c a, I 41/a m d, R -3 m, F d -3 m and P 31 2 1 (all (0,0,g) unless stated) and asserts the same groups irrep by irrep, with a positive arm (a grid of 4 finds different groups), so the 1/24 search lost no group on those lines (those cases only, at one lambda)')),
     Row("rietx.crystallography.representation.incommensurate.LINE_ATOL", "constant", tier=1, value=1e-08,

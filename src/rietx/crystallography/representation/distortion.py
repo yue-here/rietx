@@ -165,10 +165,14 @@ if TYPE_CHECKING:
 _RANK_TOL = 1e-8
 
 #: How close (in parent or child fractions) two positions must be to count as
-#: the same atom; also the round-off bound (Å) on the part of a paired
-#: displacement field the child's own modes do not reach, above which the
-#: pairing broke the stated group and is refused.
+#: the same atom, and an operation matrix to integers to keep the child lattice.
 _POSITION_TOL = 1e-6
+
+#: The round-off bound (Å) on the part of a paired displacement field the
+#: child's own modes do not reach, above which the pairing broke the stated
+#: group and is refused (``CHILD_FIELD_UNREACHED``).  It is a length and
+#: :data:`_POSITION_TOL` a fraction, so each is retuned without moving the other.
+_RESIDUAL_TOL = 1e-6
 
 #: The order-of-magnitude scale (Å) of the generic displacement used to read a
 #: component's isotropy subgroup with spglib, and spglib's tolerance on it.
@@ -1281,7 +1285,7 @@ def _nearest_other(delta, chol, r_idx, c_idx) -> np.ndarray:
 
 def _refuse_unreached(residual: float) -> None:
     """Refuse a paired field the child's own modes do not reach (above round-off)."""
-    if residual > _POSITION_TOL:
+    if residual > _RESIDUAL_TOL:
         raise ValueError(
             "CHILD_FIELD_UNREACHED: the child's displacement field is not reached by its own "
             "modes (residual "
