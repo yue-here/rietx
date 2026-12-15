@@ -1,6 +1,6 @@
 # WP-2372 — A release's help links outlive its hosted manual
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-15 — claimed by @yue-here (ghostshift runner)
 Track: The repo's own process
 Depends on: —
 Priority: P3 2026-12-15 — no link breaks yet: v1.10's are the first, once v1.16 ships; going to `/docs/stable/` by hand is the workaround
