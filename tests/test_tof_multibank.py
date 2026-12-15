@@ -1201,6 +1201,22 @@ def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
         joint.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True), telemetry=False)
 
 
+def test_the_fitted_range_beside_a_scan_is_one_span_per_axis():
+    """The range a phase-support message quotes: a bank beside a scan has two
+    axes, so each gets its span in its own unit.  As built one span covered
+    both and read "15-5.2e+04 µs".  A list on one axis keeps its one span."""
+    from types import SimpleNamespace
+
+    from rietx.refine import _range_text
+
+    scan = SimpleNamespace(axis="two_theta", x_min=15.0, x_max=120.0)
+    b90 = SimpleNamespace(axis="tof", x_min=8000.0, x_max=45000.0)
+    b150 = SimpleNamespace(axis="tof", x_min=10000.0, x_max=52000.0)
+    assert _range_text(scan) == "15-120°"
+    assert _range_text(b90, b150) == "8000-5.2e+04 µs"
+    assert _range_text(b90, scan, b150) == "15-120° and 8000-5.2e+04 µs"
+
+
 def test_one_window_across_two_axes_is_refused(patterns):
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), cw_instrument()])

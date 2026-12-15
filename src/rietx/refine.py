@@ -14753,19 +14753,23 @@ def _instrument_held(stage_results: list[StageResult]
 def _range_text(*models) -> str:
     """The fitted range of one or more compiled models, **in their own unit**.
 
-    Its one consumer is :func:`_phase_support_diagnostics`, whose ``no_lines``
-    message quotes it.  A formatted string rather than a pair of floats,
-    because the unit is a property of the model.  Several models report the
-    span that covers them all: the joint path's patterns, which share an
-    axis.  A bank beside a scan (T-5) mixes degrees and µs, and the span then
-    reads in µs.  The constant-wavelength spelling is byte-identical to the
-    one this replaced.
+    Quoted by :func:`_phase_support_diagnostics`' ``no_lines`` message and by
+    the scale-displacement one.  A formatted string rather than a pair of
+    floats, because the unit is a property of the model.  Several models on
+    one axis report the span that covers them all: the joint path's
+    patterns.  A bank beside a scan (T-5) has two axes, and each gets its own
+    span in its own unit, since one span across degrees and µs means nothing.
+    The constant-wavelength spelling is byte-identical to the one this
+    replaced.
     """
-    lo = min(m.x_min for m in models)
-    hi = max(m.x_max for m in models)
-    if not any(is_tof_model(m) for m in models):
-        return f"{lo:.4g}-{hi:.4g}°"
-    return f"{lo:.4g}-{hi:.4g} µs"
+    def span(group, unit: str) -> str:
+        lo = min(m.x_min for m in group)
+        hi = max(m.x_max for m in group)
+        return f"{lo:.4g}-{hi:.4g}{unit}"
+
+    scans = [m for m in models if not is_tof_model(m)]
+    banks = [m for m in models if is_tof_model(m)]
+    return " and ".join(span(g, u) for g, u in ((scans, "°"), (banks, " µs")) if g)
 
 
 def _phase_support_diagnostics(support_by_phase: np.ndarray,
