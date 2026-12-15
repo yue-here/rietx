@@ -178,8 +178,12 @@ the displacement or the transparency shift). The third has none short of the tai
       already in from the kernel's session.)*
 - [ ] Run the reporter's harness locally (C1-C3), its data left where it is, and record
       the numbers in the handover.
-- [ ] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
+- [x] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
       Jacobian against finite differences; obs/calc/diff PNGs to `tests/output/`.
+      *(2026-12-15: off state `test_no_tail_equation_runs_no_tail_code`; kernel
+      `test_the_kernel_is_the_convolution`; columns the `…match_fd…` rows and
+      `test_a_tail_coefficient_takes_the_exact_column`; PNGs from
+      `test_a_planted_tail_is_recovered`, both coefficients within 3 esd.)*
 - [x] Skill: a reference row for the term, or "none" and why. *(2026-12-15: none. What the
       term is, its sign, its refusals and that no preset frees it are in
       `help.py`'s `instrument.peak_equations.*.*` entry, the cheapest place that holds
