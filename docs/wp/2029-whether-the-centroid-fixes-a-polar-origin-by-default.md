@@ -136,6 +136,15 @@ heuristic has a row). `/wp-handover` then sends the change to the
 Licensing: SHELXL, TOPAS and FullProf are closed (papers and user
 documentation only). BGMN is GPL, so concepts only.
 
+### Inherited
+
+- **2026-12-15, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md)
+  (closed): no polar-origin guide exists, and WP-1986 can no longer be told.** The manual
+  task's "tell WP-1986" has no reader now. The polar-origin guide was a candidate outside
+  WP-1986's 25 guides and was never written. If the default changes, the manual task updates
+  `reference/data.md` § Floating origin and `theory/parameterisation.md` as written; a new
+  guide would be a new WP.
+
 ## Non-goals
 
 - What either mode computes: 1912 shipped both. This WP finishes them and
