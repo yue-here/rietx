@@ -506,6 +506,24 @@ def test_every_difc_free_against_a_held_cell_is_a_calibration_and_allowed(
                                                              abs=5e-5)
 
 
+@pytest.mark.parametrize("metric", ["phases.0.cell.a", "phases.0.parent_cell.a"])
+def test_a_free_parent_cell_beside_every_difc_free_is_refused_as_a_free_cell_is(metric):
+    """A subgroup phase's d scale moves with its parent cell, and the rule
+    counts a free parent cell as a free cell.  Its early return asked for a
+    ``.cell.`` length only, so a free parent cell beside every DIFC free
+    skipped the refusal and the flat direction reached the solver.  With one
+    DIFC held the same free set is a measurement and passes."""
+    from rietx.params.multi import DIFC_PATH, check_calibration_freedom
+
+    mtable = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]).mtable
+    difcs = [f"pattern.{h}.{DIFC_PATH}" for h in (0, 1)]
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        check_calibration_freedom(mtable, [metric, *difcs])
+    check_calibration_freedom(mtable, [metric, difcs[0]])
+
+
 def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_patterns):
     """N − 1 free: the 150° bank's DIFC held, the 90° bank's free.  The offset
     comes back as that bank's DIFC and the shared cell at the generating one,

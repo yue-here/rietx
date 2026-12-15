@@ -140,6 +140,15 @@ def _metric_paths(k: int) -> tuple[str, str]:
     return (f"phases.{k}.cell.", f"phases.{k}.parent_cell.")
 
 
+def _moves_d_scale(tail: str) -> bool:
+    """Whether the unscoped path ``tail`` moves a phase's d scale: a length of
+    its cell, or any row of a parent cell it is derived from."""
+    parts = tail.split(".")
+    if len(parts) < 4 or parts[0] != "phases":
+        return False
+    return parts[2] == "parent_cell" or (parts[2] == "cell" and _is_cell_length(tail))
+
+
 def _metric_free(free: set[str], h: int, k: int) -> bool:
     """Whether a free column moves phase ``k``'s d scale in pattern ``h``.
 
@@ -152,8 +161,7 @@ def _metric_free(free: set[str], h: int, k: int) -> bool:
         if p.startswith("pattern.") and not p.startswith(scoped):
             continue
         tail = _unscoped(p)
-        if tail.startswith(prefixes) and (
-                _is_cell_length(tail) or tail.startswith(prefixes[1])):
+        if tail.startswith(prefixes) and _moves_d_scale(tail):
             return True
     return False
 
@@ -235,7 +243,9 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
     if not banks:
         return
     free = set(combined_paths)
-    if not any(_is_cell_length(_unscoped(p)) for p in combined_paths):
+    # what ``_metric_free`` counts below: a free cell length, or a free parent
+    # cell, which moves a subgroup phase's d scale as its own cell would
+    if not any(_moves_d_scale(_unscoped(p)) for p in combined_paths):
         return
     difc_shared = mtable.sharing.is_shared(DIFC_PATH)
 
