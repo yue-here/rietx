@@ -1,6 +1,6 @@
 # Diagnostic codes
 
-This page lists every diagnostic code rietx can raise, with its name and the page that explains it.
+This page lists every diagnostic code rietx can raise, in alphabetical order, each linked to the section that explains it.
 
 A `Diagnostic` carries a `level` of `info`, `warning` or `error`, a `code`, a `message` and a `suggestion`.
 The message says what one case found, with its numbers.
@@ -34,6 +34,8 @@ diagnostics-files
 diagnostics-projects
 diagnostics-structures
 ```
+
+## All codes
 
 ```{include} ../_generated/diagnostics.md
 ```
