@@ -1,8 +1,7 @@
 # WP-2253 — the last four panes at one type size, and the Console's calls in every code colour
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by a ghostshift runner, for the two follow-ups #2151 left: the chart's fallback face on first draw, and an error note's level word
+Milestone: gui-overhaul · Status: ✅ 2026-12-16 — every pane at one type size and the Console coloured by kind (PR #2151); every canvas draws again once a web font arrives, and an error note says Error (PR #2308)
 Depends on: —
-Priority: P2 2026-12-05 — P3 by its row (a drawing inconsistency a reader works around), up a rung: it is the last rung of WP-2252's pass, whose rulings, tokens and guard are paid for
 
 ## Goal
 
@@ -76,25 +75,15 @@ names with the code tokens the Text tab already uses.
 
 ## Follow-ups
 
-Found on this WP's pictures, outside its scope, recorded here since no open WP owns either.
-
-- **The chart's axis numbers draw in a fallback face until the chart redraws.** On a fresh
-  load of `/next`, the pattern's tick labels on the canvas (`rxplot.mjs`'s 11 px
-  IBM Plex Mono) come out in a narrower fallback monospace. A resize redraws them in Plex
-  Mono. The canvas does not wait for the web font, and nothing redraws when it arrives
-  (`History.svelte` waits on `document.fonts.ready` for its own measure). Compare
-  `2253-screenshots/pattern-after-light.png` (first draw) with `foot-after-light.png`
-  (redrawn).
-- **A note at level `error` says "Warning."** Both the Pick peaks step
-  (`Indexing.svelte`) and the Judge step (`Candidates.svelte`) print "Warning." for a
-  warning and an error alike, in the error's ink for an error, so the word and the colour
-  disagree. Found by the blind check of 2026-12-09.
+Found on this WP's pictures, outside its first scope, and since done here as the last two
+tasks (2026-12-16): the chart's axis numbers in a fallback face until a redraw, and a note at
+level `error` that said "Warning.".
 
 ## Acceptance
 
 ```sh
 npm --prefix gui test && npm --prefix gui run check
-.venv/bin/python -m pytest tests/test_gui_layout_browser.py tests/test_gui_browser.py
+.venv/bin/python -m pytest tests/test_gui_layout_browser.py tests/test_gui_browser.py tests/test_gui_fonts_browser.py
 ```
 
 ## References
