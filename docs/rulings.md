@@ -63,13 +63,12 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   ("let mike own the distortion modes work"). That it carries the same terms is Claude's
   reading, for Yue to correct. He confirmed it for audit rows alone on 2026-12-03, on PR
   #1916: "B: Mike decides". So the dated `approved` and the tier on a distortion-mode
-  `rietx._audit` row are Mike's, even on a row his own PR adds. Yue keeps anything that reaches a non-magnetic fit,
+  `rietx._audit` row are Mike's, even on a row his own PR adds. On 2026-11-28 (#1836) Yue
+  added each new ambiguous-input case on a magnetic reader, refused or kept with a warning
+  (Rule 1). A non-magnetic reader's case still goes to Yue. Ask before counting
+  distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit,
   releases, stored formats and deletions. A question on either path goes to Mike on issue
   #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
-- **2026-11-28, Yue.** Each new ambiguous-input case on a magnetic reader is Mike's to place,
-  as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
-  new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
-  so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
   Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
   issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
@@ -77,6 +76,10 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
   time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
   [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+- **2026-12-15, Yue.** Indexing calls go to Mike: "give Mike his indexing calls". That covers
+  `src/rietx/indexing/`, `index_pattern`'s defaults and validation fit. Given on PR #1472
+  (WP-2113). That Yue keeps stored formats, releases and project direction is Claude's
+  reading, as on the other paths. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
