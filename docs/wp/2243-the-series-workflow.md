@@ -524,7 +524,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
 - [ ] 14. A file of several scans, on Q12's ruling: Add files… lists its scans, all ticked,
   and Add makes each ticked scan a member with its own label and recorded temperature.
-- [ ] 15. The temperature an APS 11-BM file states (`# Temp (K) = 6.778`) reaches
+- [x] 15. The temperature an APS 11-BM file states (`# Temp (K) = 6.778`) reaches
   `metadata["temperature_k"]` from both readers that open its files (`gsas.py`, `xy.py`), so
   the Patterns step fills the coordinate. The prototype drew it filled; the build showed it
   empty on the prototype's own ramp.

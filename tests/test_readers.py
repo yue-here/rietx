@@ -4089,6 +4089,25 @@ def test_an_xydata_heading_carries_its_temperature(tmp_path):
     assert "temperature_k" not in rx.read_pattern(plain).metadata
 
 
+@pytest.mark.parametrize("name, kelvin", [
+    ("11BM_NAC.fxye", "298.0"), ("11BM_LaB6_cBN_mg2044.xye", "295.0"),
+    ("seqrefine_cucr2o4/OH_00.fxye", "6.778")])
+def test_an_11bm_header_states_the_specimen_temperature(name, kelvin):
+    """APS 11-BM writes ``# Temp (K) =`` into both files it exports, and two
+    readers claim them.  GSAS-II 5.8.4 reads the line (``G2pwd_fxye.py``)."""
+    assert rx.read_pattern(DATA / name).metadata["temperature_k"] == kelvin
+
+
+@pytest.mark.parametrize("line", [
+    "# Temp (K) = 0.0", "# Temp (K) = unknown", "# Temp (K) = nan",
+    "# Temp (C) = 25.0", "# Furnace Temp (K) = 400.0", "# Temperature = 300"])
+def test_a_temperature_line_of_another_spelling_or_no_value_is_not_read(tmp_path, line):
+    """Only the spelling that names the quantity and the unit is read."""
+    p = tmp_path / "other.xye"
+    p.write_text(line + "\n10.0 1.0 1.0\n10.1 2.0 1.0\n10.2 3.0 1.0\n", encoding="utf-8")
+    assert "temperature_k" not in rx.read_pattern(p).metadata
+
+
 def test_a_d1b_temp_line_of_three_values_reads_its_first():
     """ILL's D1B writes three values on ``TEMP``; the manual names one,
     ``tsamp``, and the reader keeps that one and surfaces no other (WP-1952).
