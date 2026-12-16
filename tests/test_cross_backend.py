@@ -201,6 +201,48 @@ def _state_families_box():
     return model, table, {}
 
 
+def _state_families_tail():
+    """The analytic families with an instrument tail live and free (WP-2351).
+
+    The tail extent m = m0 + m1·tanθ, read at each line's drawn 2θ, is a
+    fifth per-reflection scalar in the box's slot: its two coefficients take
+    the exact column (``least_squares._tail_equation_column``), and every
+    column that moves a drawn position moves m too, through the chain.  The
+    coefficients put m's sign change at tanθ = 0.12/0.42 (2θ ≈ 31.9°), inside
+    the pattern, so each branch has a reflection under the FCJ quadrature the
+    lab state carries: (100) at 21.4° takes the high-angle tail (m ≈ +0.69Γ),
+    (110) at 30.4° the small-extent rule (+0.098Γ, under
+    ``TAIL_SERIES_RATIO``), and (111) at 37.4° the low-angle tail (−0.36Γ).
+
+    The pattern stops at 40°, and that is the jax row's size.  The traced
+    backends evaluate the tail per reflection, and jax compiles each call
+    site's scaled E₁ (two ``fori_loop`` bodies) and erfcx separately, so its
+    cost goes with the reflection count: one measurement each, Linux x86-64,
+    2026-12-15, put the jax Jacobian at about 60 s and 2.7 GB peak RSS cut at
+    60°, 45 s and 1.9 GB at 45°, and 30 s and 1.6 GB at 40° (torch 17 s and
+    0.8 GB).  Every analytic family stays free.
+    """
+    from rietx.schemas.peak_equation import PeakEquation
+
+    structure, ins, pattern = _lab_state()
+    ins.peak_equations = [PeakEquation(
+        target="tail_extent", expression="m0 + m1*tan(theta)",
+        coefficients={"m0": Parameter(value=0.12), "m1": Parameter(value=-0.42)})]
+    keep = np.asarray(pattern.two_theta) < 40.0
+    pattern = PatternData(two_theta=np.asarray(pattern.two_theta)[keep].tolist(),
+                          intensity=np.asarray(pattern.intensity)[keep].tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.peak_equations.0.m0",
+                 "instrument.peak_equations.0.m1"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.inst_tail is not None and model.phases[0].fcj_n.any()
+    return model, table, {}
+
+
 def _state_axial_one_zero():
     """H/L on its bound of zero beside a positive S/L (WP-1953): a live
     aberration whose axial columns take the node-FD path, and where a traced
@@ -1752,6 +1794,7 @@ CONFIGS = {"families": _state_families,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
            "families_box": _state_families_box,
+           "families_tail": _state_families_tail,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
            "families_tied": _state_families_tied,
@@ -1795,6 +1838,7 @@ CONFIG_PARAMS = [
     _config("families"),
     _config("families_voigt"),
     _config("families_box"),
+    _config("families_tail"),
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),
