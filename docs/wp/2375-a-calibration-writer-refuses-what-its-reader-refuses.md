@@ -164,9 +164,13 @@ ambiguity is Rule 1's first: the written rule names the action.
     `PYTHONPATH`): 23 of the first commit's 41 cases fail, the 18 that pass
     being the legal pairs and the rows already refused or read. Fast
     selection on `7a70444e0`: 18621 passed, 570 skipped, 31 xfailed, in
-    19 min 42 s under load. Fast selection on the final tree: FAST_FINAL.
+    19 min 42 s under load. Fast selection on the final tree (`f02341b41`): 18635 passed, 570
+    skipped, 31 xfailed, in 23 min 0 s under load; the 14 more are the
+    cases the last code commit added, and no skip is new.
     No local `main` baseline was run, so the delta is CI's to confirm. The
-    added tests cost ADDED_COST (`tests.added_test_times`, local junit). Ruff
+    added tests cost 0.18 s for 7 tests, 55 cases, one file
+    (`tests.added_test_times`, the final run's local junit, one run's
+    figure). Ruff
     clean. `tests.reader_output` exit 0: a reader of a standard fit receives
     the same text. The full selection was not run: no fit, residual or
     measured number is touched.
