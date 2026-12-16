@@ -220,9 +220,15 @@ the displacement or the transparency shift). The third has none short of the tai
       site restating Γ + |m|) and `_reflection_peaks`' ±2·FWHM interval read. The Theory
       section moved to its own page, `theory/tail.md`: it had put `profiles.md`'s built
       twin over the 50 000-character page cap.*
-- [ ] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
+- [x] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
       field-by-field row in `tests/test_compare_ui.py` (root CLAUDE.md: a row whenever a new
       correction lands). *(Filed 2026-12-15 by the handover's code review.)*
+      *(2026-12-16: `tail`, a constant `tail_extent = m0` seeded at minus the instrument's
+      Gaussian FWHM at mid-range and freed in an appended stage; never seeded at 0, where
+      the tail's column is the zero shift's. `_REPORT_PATHS` gains
+      `instrument.peak_equations.` so the record shows m0. Measured: corundum m0 =
+      −0.456(11)°, Rwp 0.1436 → 0.1159, at 322-339 s against 2 s; NAC −0.0057(7)°, 12-19 s
+      against 4 s. Row: `test_tail_variant_declares_a_constant_extent_off_zero_and_frees_it_late`.)*
 - [x] Pawley: a reflection generated only because its tail reaches into the range is marked
       `off_data` (`forward.py`, `on_data` tests the line position alone) and takes the
       off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
