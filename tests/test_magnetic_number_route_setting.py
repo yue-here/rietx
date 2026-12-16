@@ -1,4 +1,5 @@
-"""A magnetic group typed as a number: what its stored setting says.
+"""A magnetic group typed as a number: what its stored setting says, and the
+nine numbers that are refused.
 
 ``MagneticSymmetry.setting`` is magCIF's
 ``_space_group_magn.transform_BNS_Pp_abc``, the (P,p) from the setting the
@@ -27,6 +28,13 @@ and differs for 227, in two classes:
   37.182, 42.221, 43.226, 44.231) whose database operators are the table's
   generators with two axes exchanged.
 
+For the 218 the number is accepted and no transform is stated.  For the nine
+the number is **refused**: the two settings are different magnetic structures
+for a moment typed on the crystal axes, and both are symmetries of the same
+nuclear structure, so nothing downstream can tell which was meant.  The
+refusal names both settings; each is stated by its operator list, and those
+two lists are what the tests below hold against the table.
+
 The structure-symmetry check cannot tell either class from the reference
 setting, because both settings are symmetries of a structure written in
 them.  Only the comparison with the published generators can fail.
@@ -41,6 +49,7 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.cif import structure_to_cif
+from rietx.crystallography.magnetic.operators import magnetic_group
 from rietx.schemas.structure import Atom, Cell, MagneticSymmetry, Phase
 
 IDENTITY_TRANSFORM = "a,b,c;0,0,0"
@@ -138,6 +147,21 @@ AXES_EXCHANGED = {
 NOT_THE_REFERENCE_SETTING = {
     **TWO_ORIGIN, **{k: v[:2] for k, v in AXES_EXCHANGED.items()}}
 
+#: The other two numbers that name each of the nine.  The serial (UNI) number
+#: is the row's position in Table S3, which lists the 1651 groups in that
+#: order (27.80 is its 178th row).  The OG number is the ``OG_MSG_num``
+#: column of the same paper's Table S2, quoted.
+OTHER_NUMBERS = {
+    "16.3": (101, "16.3.101"), "27.80": (178, "27.3.180"),
+    "32.137": (235, "32.3.221"), "34.158": (256, "34.3.233"),
+    "35.167": (265, "35.3.238"), "37.182": (280, "37.3.260"),
+    "42.221": (319, "42.3.311"), "43.226": (324, "43.3.322"),
+    "44.231": (329, "44.3.326"),
+}
+
+#: magCIF's (P,p) for the exchange of each pair of axes.
+EXCHANGE = {(0, 1): "b,a,c;0,0,0", (1, 2): "a,c,b;0,0,0", (0, 2): "c,b,a;0,0,0"}
+
 _ONE = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 
@@ -234,6 +258,23 @@ def _moment_images(group, moment) -> set:
     return out
 
 
+def _by_operator_list(bns: str, transform: str | None = None) -> MagneticSymmetry:
+    """One of the nine stated the way the refusal says to: the database's
+    operator list, or that list with two axes exchanged."""
+    group = magnetic_group(bns)
+    if transform is not None:
+        group = group.transformed(transform)
+    operations, centerings = group.xyz_strings()
+    return MagneticSymmetry(operations=list(operations),
+                            centerings=list(centerings), bns_number=bns)
+
+
+def _refusal(spec) -> str:
+    with pytest.raises(ValueError) as caught:
+        MagneticSymmetry.model_validate(spec)
+    return str(caught.value)
+
+
 def _phase(bns: str) -> Phase:
     """A phase whose magnetic group is typed as a BNS number.  One atom at a
     general position and no moment: the writer needs a phase, not a physical
@@ -294,48 +335,223 @@ def test_a_group_in_the_reference_setting_stores_the_identity(bns, tmp_path):
     assert _written_transform(tmp_path, _phase(bns)) == [IDENTITY_TRANSFORM]
 
 
-@pytest.mark.parametrize("bns", sorted(NOT_THE_REFERENCE_SETTING))
-def test_a_group_in_another_setting_states_no_identity_transform(bns, tmp_path):
-    """The 33: the stored operators are not the published generators' group,
-    so the identity is not their transform to the reference setting.  No
-    transform was computed, so none is stored and none is written.
+@pytest.mark.parametrize("bns", sorted(TWO_ORIGIN))
+def test_a_group_in_another_origin_states_no_identity_transform(bns, tmp_path):
+    """One group from each two-origin family: the number is accepted, the
+    stored operators are not the published generators' group, so the identity
+    is not their transform to the reference setting.  No transform was
+    computed, so none is stored and none is written.
 
     The first assertion is the classification's own guard: if a later
     database serves one of these in the published setting, this fails and the
     class it was filed under is stale."""
     symmetry = MagneticSymmetry.model_validate(bns)
-    published = _closure(_published(NOT_THE_REFERENCE_SETTING[bns][1]))
+    published = _closure(_published(TWO_ORIGIN[bns][1]))
     assert _closure(_stored(symmetry)) != published
     assert symmetry.setting != IDENTITY_TRANSFORM
     assert symmetry.setting is None
     assert _written_transform(tmp_path, _phase(bns)) == []
 
 
-@pytest.mark.parametrize("bns", sorted(AXES_EXCHANGED))
-def test_the_nine_are_the_published_generators_with_two_axes_exchanged(bns):
-    """What the number returns today for the nine, pinned so that a change of
-    setting cannot land without changing this test."""
-    _, generators, (i, j) = AXES_EXCHANGED[bns]
-    stored = _closure(_stored(MagneticSymmetry.model_validate(bns)))
+# ---------------------------------------------------------------------------
+# the nine: a number is refused, an operator list states either setting
+# ---------------------------------------------------------------------------
+def _routes():
+    for bns in sorted(AXES_EXCHANGED):
+        serial, og = OTHER_NUMBERS[bns]
+        yield pytest.param(bns, bns, id=f"{bns}-BNS")
+        yield pytest.param(bns, og, id=f"{bns}-OG")
+        yield pytest.param(bns, serial, id=f"{bns}-serial")
+
+
+@pytest.mark.parametrize("bns, spec", _routes())
+def test_a_number_naming_one_of_the_nine_is_refused_naming_both_settings(bns, spec):
+    """Each of the three numbers that name the group, and the text: the group
+    and its symbol, the citation, both operator lists as the table and the
+    database have them, and the call that states each."""
+    symbol, generators, pair = AXES_EXCHANGED[bns]
+    message = _refusal(spec)
+    assert f"magnetic_symmetry={spec!r} names BNS {bns} ({symbol};" in message
+    assert "Campbell, Stokes, Perez-Mato & Rodríguez-Carvajal 2022" in message
+    assert "Table S3" in message
+    assert f"with {'abc'[pair[0]]} and {'abc'[pair[1]]} exchanged" in message
+    assert f"g.transformed({EXCHANGE[pair]!r})" in message
+    assert f"magnetic_group({bns!r})" in message
+    assert "MagneticSymmetry(operations=" in message
+    # the two operator lists the text quotes are the two settings, each whole
+    quoted = re.findall(r"(?:operations|exchanged:) ((?:[-+xyz0-9/]+,){3}[-+]1"
+                        r"(?:; (?:[-+xyz0-9/]+,){3}[-+]1)*)", message)
+    assert len(quoted) == 2, message
+    published_text, database_text = (
+        [_operation(*_split(item)) for item in text.split("; ")] for text in quoted)
+    centring = _stored(_by_operator_list(bns))[len(database_text):]
     published = _closure(_published(generators))
+    assert _closure(published_text + centring) == published
+    assert _closure(database_text + centring) == _axes_exchanged(published, *pair)
+    assert _closure(database_text + centring) != published
+
+
+def _split(item: str):
+    xyz, sign = item.rsplit(",", 1)
+    return xyz, int(sign)
+
+
+@pytest.mark.parametrize("bns", sorted(AXES_EXCHANGED))
+def test_the_refusal_reaches_a_phase_typed_with_the_number(bns):
+    """The route a user takes: ``Phase(magnetic_symmetry="27.80")``."""
+    with pytest.raises(ValueError, match="does not say which of two settings"):
+        _phase(bns)
+
+
+@pytest.mark.parametrize("spec", [
+    *sorted(CONTROLS), *sorted(TWO_ORIGIN),
+    # the groups next to the nine by serial and by BNS number
+    100, 102, 177, 179, "27.78", "27.79", "27.81", "27.82", "16.1", "16.4",
+    "136.5.1156", "27.4.181"])
+def test_no_other_number_is_refused(spec):
+    """The five controls, one group from each two-origin family, and the
+    nine's neighbours: a number still resolves."""
+    assert MagneticSymmetry.model_validate(spec).operations
+
+
+def test_the_refusal_is_the_nine_and_no_other_of_the_1651():
+    """Every serial number, counted: nine refused, 1642 resolved."""
+    from rietx.crystallography.magnetic.operators import N_MAGNETIC_SPACE_GROUPS
+
+    refused = []
+    for serial in range(1, N_MAGNETIC_SPACE_GROUPS + 1):
+        try:
+            MagneticSymmetry.model_validate(serial)
+        except ValueError:
+            refused.append(serial)
+    assert refused == sorted(serial for serial, _ in OTHER_NUMBERS.values())
+
+
+@pytest.mark.parametrize("bns", sorted(AXES_EXCHANGED))
+def test_an_operator_list_states_either_setting_of_the_nine(bns, tmp_path):
+    """The two forms the refusal names, held against the table.
+
+    ``magnetic_group(bns)`` is the database's setting: the published
+    generators with two axes exchanged, and with no other pair.  Transformed
+    by that exchange it **is** the published generators' group.  A change of
+    what the database serves for one of the nine cannot land without failing
+    here.  Neither form is refused, and neither states a transform nobody
+    gave it."""
+    _, generators, (i, j) = AXES_EXCHANGED[bns]
+    published = _closure(_published(generators))
+    database = _by_operator_list(bns)
+    stored = _closure(_stored(database))
     assert len(stored) == len(published)
+    assert stored != published
     assert _axes_exchanged(stored, i, j) == published
     others = [pair for pair in ((0, 1), (0, 2), (1, 2)) if pair != (i, j)]
     assert all(_axes_exchanged(stored, *pair) != published for pair in others)
 
+    reference = _by_operator_list(bns, EXCHANGE[(i, j)])
+    assert _closure(_stored(reference)) == published
+    assert set(reference.centerings) == set(database.centerings)
+    assert database.setting is None and reference.setting is None
+    phase = _phase("136.499").model_copy(update={"magnetic_symmetry": reference})
+    assert _written_transform(tmp_path, phase) == []
+
+
+@pytest.mark.parametrize("bns", sorted(AXES_EXCHANGED))
+def test_no_database_setting_on_offer_is_the_published_one(bns):
+    """Why the refusal does not point at ``database_settings``: none of the
+    settings it lists for one of the nine is the table's."""
+    from rietx.crystallography.magnetic.operators import database_settings
+
+    published = _closure(_published(AXES_EXCHANGED[bns][1]))
+    for setting in database_settings(bns):
+        operations, centerings = magnetic_group(
+            bns, hall_number=setting.hall_number).xyz_strings()
+        listed = MagneticSymmetry(operations=list(operations),
+                                  centerings=list(centerings))
+        assert _closure(_stored(listed)) != published, setting
+
 
 def test_a_typed_moment_is_a_different_structure_in_the_two_settings_of_27_80():
-    """Why the nine matter: a moment typed on the crystal axes has different
-    images under the database's operators and under the published generators
-    of Pc'c2' (BNS 27.80).  Both operator sets are symmetries of a P c c 2
-    structure, so the structure-symmetry check passes either."""
+    """Why the nine are refused: a moment typed on the crystal axes has
+    different images under the database's operators and under the published
+    generators of Pc'c2' (BNS 27.80).  Both operator sets are symmetries of a
+    P c c 2 structure, so the structure-symmetry check passes either.
+
+    Held on the two operator-list forms, so a later change that swaps the
+    axes of either in silence fails here: the database form's images are the
+    first set, and the transformed form's are the table's."""
     moment = (1.0, 0.3, 0.2)
-    stored = _closure(_stored(MagneticSymmetry.model_validate("27.80")))
+    database = _closure(_stored(_by_operator_list("27.80")))
+    reference = _closure(_stored(_by_operator_list("27.80", "b,a,c;0,0,0")))
     published = _closure(_published(AXES_EXCHANGED["27.80"][1]))
-    assert _moment_images(stored, moment) == {
+    assert _moment_images(database, moment) == {
         (1.0, -0.3, -0.2), (1.0, -0.3, 0.2), (1.0, 0.3, -0.2)}
     assert _moment_images(published, moment) == {
         (-1.0, 0.3, -0.2), (-1.0, 0.3, 0.2), (1.0, 0.3, -0.2)}
+    assert _moment_images(reference, moment) == _moment_images(published, moment)
+
+
+def test_a_saved_structure_that_typed_the_number_still_opens():
+    """What a structure saved before the refusal holds is the operator list
+    with the number beside it as metadata, so loading it resolves nothing and
+    is not refused.  The stored values are left as they were saved."""
+    saved = {"operations": ["-x,-y,z,-1", "-x,y,z+1/2,+1", "x,-y,z+1/2,-1",
+                            "x,y,z,+1"],
+             "centerings": ["x,y,z,+1"], "bns_number": "27.80",
+             "og_number": "27.3.180", "uni_number": 178, "symbol": None,
+             "setting": "a,b,c;0,0,0", "parent": None}
+    loaded = MagneticSymmetry.model_validate(saved)
+    assert loaded.model_dump() == saved
+    assert MagneticSymmetry.model_validate_json(loaded.model_dump_json()) == loaded
+
+
+def test_a_magcif_with_its_own_operators_and_one_of_the_numbers_is_read(tmp_path):
+    """A file that states BNS 27.80 beside its own operator loop is read by
+    the loop, in either setting, and the number stays metadata."""
+    for transform in (None, "b,a,c;0,0,0"):
+        stated = _by_operator_list("27.80", transform)
+        phase = _phase("136.499").model_copy(update={
+            "space_group": "P c c 2", "magnetic_symmetry": stated,
+            "cell": Cell(**{k: rx.Parameter(value=v) for k, v in dict(
+                a=5.1, b=6.3, c=7.4, alpha=90.0, beta=90.0, gamma=90.0).items()})})
+        path = tmp_path / "stated.mcif"
+        structure_to_cif(rx.Structure(phases=[phase]), str(path))
+        assert "_space_group_magn.number_BNS 27.80" in path.read_text(encoding="utf-8")
+        read = rx.Structure.from_cif(path).phases[0].magnetic_symmetry
+        assert read.bns_number == "27.80"
+        assert _closure(_stored(read)) == _closure(_stored(stated))
+
+
+#: A TOPAS ``str`` states its magnetic group by number alone.
+TOPAS_INP = """str
+   phase_name "m"
+   space_group "Pcc2"
+   mag_space_group 27.80
+   scale ! 1.0
+   a ! 5.1
+   b ! 6.3
+   c ! 7.4
+   site Mn1 x ! 0.12 y ! 0.23 z ! 0.05 occ Mn+2 ! 1.0 beq ! 0.0 mlx ! 1.0 mly ! 0.3 mlz ! 0.2
+   site O1 x ! 0.31 y ! 0.42 z ! 0.2 occ O ! 1.0 beq ! 0.0
+"""
+
+
+def test_a_topas_file_stating_one_of_the_numbers_is_refused_naming_the_file(tmp_path):
+    """The one file route that carries a number and no operators.  The
+    refusal names the file and the phase and keeps the text; the group is
+    then the caller's to give, as an operator list in either setting."""
+    from rietx.io.projects.topas import TopasInpError, read_topas_inp, to_structure
+
+    path = tmp_path / "pcc2.inp"
+    path.write_text(TOPAS_INP, encoding="utf-8")
+    with pytest.raises(TopasInpError) as caught:
+        to_structure(read_topas_inp(path))
+    message = str(caught.value)
+    assert "pcc2.inp" in message and "phase 'm'" in message
+    assert "does not say which of two settings" in message
+    for transform in (None, "b,a,c;0,0,0"):
+        stated = _by_operator_list("27.80", transform)
+        phase = to_structure(read_topas_inp(path), magnetic_symmetry=stated).phases[0]
+        assert _closure(_stored(phase.magnetic_symmetry)) == _closure(_stored(stated))
 
 
 def test_the_classes_count_218_and_9_over_the_1651_groups():
@@ -346,7 +562,6 @@ def test_the_classes_count_218_and_9_over_the_1651_groups():
     from rietx.crystallography.magnetic.operators import (
         N_MAGNETIC_SPACE_GROUPS,
         _transform_to_reference_setting,
-        magnetic_group,
     )
 
     unknown = [uni for uni in range(1, N_MAGNETIC_SPACE_GROUPS + 1)

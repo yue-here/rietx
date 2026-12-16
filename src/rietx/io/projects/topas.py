@@ -4757,7 +4757,7 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
         is_commensurate_zero,
         resolve_nuclear_symmetry,
     )
-    from ...crystallography.magnetic.operators import identification
+    from ...crystallography.magnetic.operators import identification, magnetic_group
     from ...crystallography.symmetry import resolve_group
     from ...schemas.structure import MagneticSymmetry
 
@@ -4800,7 +4800,16 @@ def _magnetic_group_line(phase, *, ion_species_ok: bool = False) -> str | None:
             f"TOPAS states a magnetic group only by its number or symbol. A "
             f"magCIF (Structure.to_cif) carries the operator list")
     number = found.bns_number
-    standard = MagneticSymmetry.model_validate(number)
+    # The database's default setting by its operator list, never through the
+    # number: nine groups' numbers name two settings and MagneticSymmetry
+    # refuses them, while this test is against the database's operators
+    # whichever group it is.
+    default = magnetic_group(number)
+    operations, centerings = default.xyz_strings()
+    standard = MagneticSymmetry(
+        operations=list(operations), centerings=list(centerings),
+        bns_number=default.bns_number, og_number=default.og_number,
+        uni_number=default.uni_number)
     if set(standard.group().all_operations()) != set(group.all_operations()):
         raise _GroupIdentityRefusal(
             f"{where}: its magnetic group is BNS {number} in a setting other "

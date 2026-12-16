@@ -342,8 +342,10 @@ A refinement CIF fills it with the esd of the moment's modulus, where a moment's
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
 A group built from its number is in spglib's default database setting.
-Its `setting` is `'a,b,c;0,0,0'` where that is the published reference setting, and `None` for the 227 of the 1651 groups where it is not, so their files carry no transform line.
-Those are the 218 groups on a space group with two origin choices, served in origin choice 1, and nine orthorhombic groups served with two axes exchanged (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231).
+Its `setting` is `'a,b,c;0,0,0'` where that is the published reference setting, and `None` for the 218 of the 1651 groups on a space group with two origin choices, so their files carry no transform line.
+The database serves those in origin choice 1 where the published tables have choice 2.
+Nine orthorhombic groups (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231) are refused by number: the database serves them with two axes exchanged against the published setting, a moment on the crystal axes is a different structure in the two, and a number does not say which is meant.
+The refusal prints both operator lists, and either is stated as an operator list.
 A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
 The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
 
@@ -360,6 +362,7 @@ TOPAS itself generates the atoms from those operators.
 
 A `mag_space_group` written as a BNS number (`62.448`, `1.1`) or an OG number (three integers) is used as the group.
 It resolves to the operators of that number's standard setting, reported as [`TOPAS_MAGNETIC_GROUP_READ`](diagnostics-projects.md#topas_magnetic_group_read).
+One of the [nine numbers that name two settings](#writing-a-magcif) is refused here too, and the group is then given to `to_structure(magnetic_symmetry=...)` as an operator list.
 A Shubnikov symbol is kept as metadata alone, because nothing here parses one.
 The build refuses a phase that states moments under a symbol until you pass `to_structure(model, magnetic_symmetry=...)`.
 That argument takes a number as a string, a `MagneticSymmetry`, an operator mapping, or a mapping from phase name to any of those.

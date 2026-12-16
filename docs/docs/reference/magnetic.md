@@ -128,6 +128,7 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 The operator list is the model.
 A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers.
 The operators are in the database's default setting: `setting` is `"a,b,c;0,0,0"` where that is the published reference setting and `None` where it is not ([what the writer then leaves out](structure-files.md#writing-a-magcif)).
+Nine orthorhombic numbers are refused, because the database's setting and the published one differ by an exchange of two axes and a number does not say which a moment was typed in; the message prints both operator lists.
 A Shubnikov symbol is refused, because no dependency here parses one.
 A list that is empty, lacks the identity or is not closed under composition is refused.
 `MagneticSymmetry.group` returns the operator algebra.
