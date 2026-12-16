@@ -123,10 +123,12 @@ tagged as one.
       refusal) or a lower one that flags growth releases earlier. Add the check to
       `docs/RELEASING.md`'s steps beside `twine check`, if those steps list build checks. A
       `workflow_dispatch` rehearsal run shows it passing.
-- [ ] **The review repository exists** (needs Yue's go-ahead; do not create it unasked).
+- [x] **The review repository exists** (needs Yue's go-ahead; do not create it unasked).
+      *Done 2026-12-16*: Yue chose public over the private one proposed below, so a link from
+      rietx's own notes works for every reader. https://github.com/yue-here/rietx-review
       Proposed `yue-here/rietx-review`, private, one folder per WP, with a README giving the
       page shape and the access list. Record the decision and its date here.
-- [ ] **Every rule that sends screenshots to docs/wp points at the new home.** Rewrite
+- [x] **Every rule that sends screenshots to docs/wp points at the new home.** Rewrite
       `docs/wp/TEMPLATE-screenshots.md` (or move it into the review repository and leave a
       pointer), the `gui/CLAUDE.md` line, and any skill, hook or test that names
       `NNNN-screenshots` (`git grep -n -iE 'screenshots/README|NNNN-screenshots|TEMPLATE-screenshots'`).
