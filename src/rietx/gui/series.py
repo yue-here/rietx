@@ -247,8 +247,9 @@ def members_from(entries: Any, uploads: UploadStore,
         if seen is None:
             preview = preview_pattern(staged, reader_options=requested)
             if preview["scan_required"]:
-                # a member reads one scan, and this list has no control to
-                # name it, so the file is refused rather than read as scan 0
+                # a member reads one scan, named by its ``scan`` option (the
+                # page's scan list sends one member a scan, WP-2243 Q12), so
+                # none named is refused rather than read as scan 0
                 raise SeriesRefused(
                     f"patterns[{i}]: {staged.filename} holds "
                     f"{len(preview['scans'])} scans and none was named; a "

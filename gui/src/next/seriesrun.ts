@@ -45,6 +45,13 @@ export function axisParts(label: string): [string, string | null] {
   return m && m[1] ? [m[1], m[2].trim() || null] : [label.trim(), null];
 }
 
+/** A coordinate where a line names it, with the unit its axis states: "46.97 K"
+ *  on "Temperature (K)", the number alone where the axis states none. */
+export function coordText(x: number | string, axis: string): string {
+  const unit = axisParts(axis)[1];
+  return unit ? `${x} ${unit}` : String(x);
+}
+
 /** A column of coordinates pasted into one row's cell: one value per line,
  *  filling that row and the ones after it, as a spreadsheet pastes a column.
  *  A blank line inside the column clears its row; blank lines at its end
@@ -182,13 +189,13 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
  *  fits it names the pattern that started last. `xOf` is the coordinate a
  *  pattern's row prints, `firstPass` the walk that ran first. */
 export function fittingText(p: RunProgress, walks: number, firstPass: string,
-                            xOf: (index: number) => number | null | undefined): string {
+                            xOf: (index: number) => number | null | undefined, axis = ""): string {
   const c = p.current ?? p.last;
   if (!c) return "Fitting";
   const x = xOf(c.index);
   const walk = walks > 1 ? `, ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
   const n = p.n ? `, ${c.index + 1} of ${p.n}` : "";
-  return `Fitting ${c.label}${x == null ? "" : ` at ${x}`}${walk}${n}`;
+  return `Fitting ${c.label}${x == null ? "" : ` at ${coordText(x, axis)}`}${walk}${n}`;
 }
 
 /** How many fits have finished, across the walks. */
@@ -208,22 +215,6 @@ export function merged(p: RunProgress, entries: readonly SeriesEntry[] | null,
   }
   const passes = p.passes.includes(first) ? p.passes : [first, ...p.passes];
   return { ...p, passes, current: null, fits: { ...p.fits, [first]: fits } };
-}
-
-/** The patterns the second walk fitted, by series index, read off the
- *  record's first trajectory for a page that did not follow the run: the
- *  record keeps the second walk's values, never its per-pattern fits. */
-export function secondWalkDone(
-  entries: readonly SeriesEntry[],
-  trajectory: { labels: string[]; backward: number[] | null } | null | undefined,
-): Set<number> {
-  const index = new Map(entries.map((e) => [e.label, e.index]));
-  const done = new Set<number>();
-  trajectory?.labels.forEach((label, k) => {
-    const i = index.get(label);
-    if (i !== undefined && Number.isFinite(trajectory.backward?.[k])) done.add(i);
-  });
-  return done;
 }
 
 /** An Rwp as the tables print it: a percentage at two places. */

@@ -62,12 +62,14 @@
   import {
     ORDER, agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold,
     inOrder, merged, pastedColumn, rwpText,
-    secondWalkDone, spanOf, walksOf, withheldLine, type RunProgress,
+    coordText, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
     drawnPlace, loadMember, markedIn, sameMembers, stepped, subText,
     type ListName, type Selection, type SeriesView,
   } from "./seriespattern";
+  import Scans from "./Scans.svelte";
+  import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
@@ -129,8 +131,6 @@
   /** the record's answer whole, which the Results step reads */
   let answer = $state.raw<SeriesAnswer | null>(null);
   let cancelled = $state(false);
-  /** the patterns the second walk fitted, from the record (`secondWalkDone`) */
-  let backDone = $state.raw<Set<number>>(new Set());
   let progress = $state.raw<RunProgress>(emptyProgress());
   /** a series run this page started or saw in flight */
   let ran = $state(false);
@@ -203,7 +203,6 @@
     entries = null;
     answer = null;
     cancelled = false;
-    backDone = new Set();
   }
 
   // a series run ending reads its record: the entries replace the fold's guess
@@ -283,9 +282,11 @@
       const direction = settings?.direction ?? "forward";
       ranOver ??= { patterns: runList(payload), direction: payload.has_backward ? "both"
         : direction === "both" ? "forward" : direction };
+      // the record keeps the second walk as a series of its own; the first
+      // walk is merged last, since `merged` puts its walk first
+      const second = payload.result.backward?.entries as SeriesEntry[] | undefined;
+      if (second) progress = merged(progress, second, "backward");
       progress = merged(progress, entries, ranOver.direction);
-      backDone = payload.has_backward
-        ? secondWalkDone(entries, payload.trajectories?.[0]) : new Set();
       ran = true;
     } catch {
       // nothing has run in this session: the Run step's empty state
@@ -370,6 +371,17 @@
     }
   }
 
+  /** the file of several scans whose scans are being chosen */
+  let choosing = $state.raw<{ filename: string; scans: ScanFacts[];
+    done: (chosen: ScanFacts[]) => void } | null>(null);
+
+  /** Ask which scans of a file join the series; none when the person cancels. */
+  function chooseScans(filename: string, scans: ScanFacts[]): Promise<ScanFacts[]> {
+    return new Promise((resolve) => {
+      choosing = { filename, scans, done: (chosen) => { choosing = null; resolve(chosen); } };
+    });
+  }
+
   /** Read N files, then send the list once. One at a time, so a file that
    *  does not read names itself and the files before it stay. */
   async function addFiles(event: Event) {
@@ -384,10 +396,9 @@
       try {
         const preview = await api.uploadFile("pattern", file);
         if (preview.scan_required) {
-          // the reader read nothing (WP-2006), and this list has no scan control
-          failure = `${file.name} holds ${preview.scans.length} scans, and a `
-            + "series member reads one. A scan cannot be chosen here yet.";
-          break;
+          // the reader read nothing (WP-2006): the person names the scans
+          added.push(...scanMembers(preview, await chooseScans(preview.filename, preview.scans)));
+          continue;
         }
         added.push({
           upload: preview.upload, filename: preview.filename,
@@ -499,7 +510,7 @@
 
   async function start() {
     failure = "";
-    const was = { progress, entries, answer, cancelled, backDone, ranOver, ranFromFirst };
+    const was = { progress, entries, answer, cancelled, ranOver, ranFromFirst };
     clearRun();
     changed = false;
     startedHere = true;
@@ -510,7 +521,7 @@
       await onrun({ kind: "series" }, callText());
       ran = true;
     } catch (error) {
-      ({ progress, entries, answer, cancelled, backDone, ranOver, ranFromFirst } = was);
+      ({ progress, entries, answer, cancelled, ranOver, ranFromFirst } = was);
       startedHere = false;
       failure = (error as Error).message;
     }
@@ -540,7 +551,7 @@
   const secondPass = $derived(runWalks > 1 ? (firstPass === "forward" ? "backward" : "forward") : null);
   const nConverged = $derived(entries ? entries.filter((e) => e.status === "converged").length : 0);
   const status = $derived.by(() => {
-    if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x);
+    if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x, axis);
     if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
     if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
@@ -584,9 +595,12 @@
   /** a pattern's coordinate: the record's, else the list's as it ran */
   const xOf = (index: number) => entries?.find((e) => e.index === index)?.x ?? rows[index]?.x ?? null;
   /** a coordinate where a line needs one, the pattern's number without */
-  const xAt = (index: number) => xOf(index) ?? `#${index + 1}`;
+  const xAt = (index: number) => {
+    const x = xOf(index);
+    return x === null ? `#${index + 1}` : coordText(x, axis);
+  };
   const atX = $derived(at === null ? null : xOf(at));
-  const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${atX}`}` : "");
+  const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
     if (!drawn) return null;
     const { of, index } = drawn;
@@ -610,7 +624,7 @@
                 load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
-                   busyHere),
+                   busyHere, axis),
       canPrev: index > 0,
       canNext: index < list.length - 1,
     };
@@ -704,7 +718,7 @@
               <tr class:sel={markStaged === i} onclick={(ev) => {
                 if (!(ev.target as HTMLElement).closest("input, button")) choose("staged", i); }}>
                 <td class="r num muted">{i + 1}</td>
-                <td class="fname" title={p.filename}>{p.filename}</td>
+                <td class="fname" title={fileText(p)}>{fileText(p)}</td>
                 <td class="r"><input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
                   onchange={(ev) => setX(i, ev.currentTarget)}
@@ -892,12 +906,11 @@
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
                   {@const walkGap = gapAt(answer?.gaps ?? null, i)}
-                  <!-- the second walk's Rwp as its fit lands, beside the
-                       first's; a page that did not follow the run reads only
-                       that the walk fitted it, since the record keeps no
-                       second-walk fits. Once the record is read, the largest
-                       walk gap at the pattern follows (Q1's ruling (b)). -->
-                  <td class="r num">{back ? rwpText(back.rwp) || "✓" : backDone.has(i) ? "✓"
+                  <!-- the second walk's Rwp beside the first's, as its fit
+                       lands or from the record. Once the record is read, the
+                       largest walk gap at the pattern follows (Q1's ruling
+                       (b)). -->
+                  <td class="r num">{back ? rwpText(back.rwp) || "✓"
                     : cur === secondPass ? "…" : ""}{#if walkGap !== null}<span
                     class="gap">{esdText(walkGap)} esd</span>{/if}</td>
                 {/if}
@@ -1027,6 +1040,11 @@
     {/if}
   {/if}
 </div>
+
+{#if choosing}
+  <Scans filename={choosing.filename} scans={choosing.scans} onadd={choosing.done}
+    onclose={() => choosing?.done([])} />
+{/if}
 
 <style>
   .steppane {

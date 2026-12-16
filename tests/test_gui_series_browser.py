@@ -180,7 +180,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[4] for r in _rows(page)] == ["✓" + t for t in tails]
+    assert [r[4] for r in _rows(page)] == [r[4] for r in rows]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()
@@ -318,6 +318,40 @@ def _at(page, k: int, n: int) -> tuple[float, float]:
     (the lane leaves 30 px at its right, `SeriesStrip.svelte`'s RIGHT)."""
     box = page.locator(".strip .track canvas").bounding_box()
     return box["x"] + (k + 0.5) / n * (box["width"] - 30), box["y"] + box["height"] / 2
+
+
+def test_trends_and_map_save_and_copy_their_picture(browser, gui):
+    """Task 16: a right-click on either graph offers Save image… and Copy
+    image, as the Pattern and Structure graphs do. The picture is opaque and
+    twice the page's pixels. Runs on the run the first test left."""
+    import struct
+
+    url, session = gui
+    assert session.series()["has_result"], "the first test runs the series"
+    page = _open_next(browser, url, 1440)
+    # the copy is caught here, so no test writes the person's clipboard
+    page.evaluate("() => { window.copied = []; navigator.clipboard.write = async (items) => {"
+                  " const b = await items[0].getType('image/png'); window.copied.push(b.size); }; }")
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    for tab, target in (("Trends", ".trends .stack canvas"), ("Map", ".mapgraph canvas")):
+        page.get_by_role("tab", name=tab, exact=True).click()
+        canvas = page.locator(target).first
+        canvas.wait_for()
+        _frames(page)
+        canvas.click(button="right")
+        items = page.get_by_role("menuitem")
+        assert [t.strip() for t in items.all_inner_texts()] == ["Save image…", "Copy image"]
+        with page.expect_download() as got:
+            items.first.click()
+        assert got.value.suggested_filename == f"series-{tab.lower()}.png"
+        data = open(got.value.path(), "rb").read()
+        wide, _ = struct.unpack(">II", data[16:24])
+        assert wide >= 2 * canvas.bounding_box()["width"], wide
+        canvas.click(button="right")
+        page.get_by_role("menuitem", name="Copy image").click()
+        page.wait_for_function("n => window.copied.length === n", arg=1 + (tab == "Map"))
+    page.close()
 
 
 def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
@@ -512,6 +546,61 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.wait_for_function(drawn, arg=[False, *middle, unfit])
     assert not page.errors, page.errors
     page.close()
+
+
+def test_a_file_of_several_scans_lists_them_and_adds_the_ticked(browser, tmp_path, files):
+    """Q12 (ruled 2026-12-16): Add files… lists the scans, all ticked, and the
+    series holds nothing until Add is pressed. Cancel leaves the file out and
+    keeps the others chosen with it."""
+    from tests.writers_xrd import write_raw3
+
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0, 343.0))])
+    session = GuiSession(_project(tmp_path / "reel.rex", files[0]),
+                         state_dir=tmp_path / "state")
+    httpd = _start(session)
+    try:
+        page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name="Series", exact=True).click()
+        page.wait_for_selector(".wfsteps .empty")
+
+        def choose(*paths):
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="Add files…").click()
+            chooser.value.set_files([str(p) for p in paths])
+            page.wait_for_selector("[role=dialog]")
+
+        dialog = page.get_by_role("dialog")
+        choose(files[0], reel)
+        ticks = dialog.locator("tbody input")
+        assert [ticks.nth(i).is_checked() for i in range(ticks.count())] == [True] * 4
+        assert session.series()["patterns"] == []
+        page.keyboard.press("Escape")
+        page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 1")
+        assert _rows(page)[0][1] == "ramp0.xye"
+
+        # the whole row is the target, and the head box clears and fills all
+        choose(reel)
+        dialog.get_by_label("Every scan").click()
+        assert dialog.get_by_role("button", name="Add 0 scans").is_disabled()
+        dialog.get_by_label("Every scan").click()
+        dialog.locator("tbody tr").nth(1).locator("td").nth(2).click()
+        dialog.get_by_role("button", name="Add 3 scans").click()
+        page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 4")
+        assert dialog.count() == 0
+        # the temperatures are the server's, so they land with its answer
+        page.wait_for_function("document.querySelectorAll('input.coord')[3]?.value === '343'")
+        assert [r[1:3] for r in _rows(page)[1:]] == [
+            ["reel.raw, scan 1", "318"], ["reel.raw, scan 3", "333"],
+            ["reel.raw, scan 4", "343"]]
+        assert [m["label"] for m in session.series()["patterns"]][1:] == [
+            "reel scan 1", "reel scan 3", "reel scan 4"]
+        page.close()
+    finally:
+        session.close()
+        httpd.shutdown()
 
 
 def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_gui):

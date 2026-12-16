@@ -5211,8 +5211,8 @@ def test_a_file_of_several_scans_previews_as_a_choice_with_none_made(blank):
 
 
 def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
-    """A series list has no scan control, so a multi-scan member with no
-    ``scan`` option is refused, naming the field, rather than read as scan 0."""
+    """A multi-scan member with no ``scan`` option is refused, naming the
+    field, rather than read as scan 0."""
     from rietx.gui.imports import UploadStore
     from rietx.gui.series import SeriesRefused, members_from
 
@@ -5226,6 +5226,29 @@ def test_a_series_member_of_several_scans_names_one_or_is_refused(tmp_path):
     [member] = members_from([{"upload": staged.token,
                               "reader_options": {"scan": "1"}}], store)
     assert member.two_theta_range == (20.0, 21.0)
+
+
+def test_the_scans_of_one_file_stage_as_members_with_their_own_temperatures(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q12: the page sends one member a scan, all on one upload token.
+    Each is read with its own ``scan`` and takes its own range's temperature,
+    and a scan left out is not a member."""
+    from tests.writers_xrd import write_raw3
+
+    session, client = blank
+    _open(session, tmp_path / "reel.rex", series_files[0])
+    reel = write_raw3(tmp_path / "reel.raw", [
+        dict(start=10.0, step=0.02, intensity=[100.0 + i] * 60, temperature=t)
+        for i, t in enumerate((318.0, 323.0, 333.0))])
+    _, staged = client.upload("pattern", reel.read_bytes(), filename="reel.raw")
+    assert staged["scan_required"] is True
+    status, setup = client.put("/api/series", {"patterns": [
+        {"upload": staged["upload"], "label": f"reel scan {i + 1}",
+         "reader_options": {"scan": str(i)}} for i in (0, 2)]})
+    assert status == 200, setup
+    assert [(m["label"], m["x"], m["reader_options"]) for m in setup["patterns"]] == [
+        ("reel scan 1", 318.0, {"scan": "0"}), ("reel scan 3", 333.0, {"scan": "2"})]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
 
 
 def test_listing_the_scans_of_a_format_that_has_none_is_refused_by_name(blank):

@@ -100,6 +100,12 @@ What stays out: WP-1317's external annotations (a typed transition temperature, 
 deferred until a series is saved with the project; and WP-1317's owed screenshots, which the
 swap retakes from `/next`.
 
+An interactive HTML page for a series stays out too (WP-2243, Q9; settled by Claude
+2026-12-16 on practice, checked blind: no program surveyed writes one). Save table… and the
+graphs' Save image… are the outputs. Saving a series with its project is
+[WP-2376](../wp/2376-a-series-saved-with-its-project.md), without its curves (ruled by Yue,
+2026-12-16).
+
 ### R7 is designed from loading to output
 
 Also on 2026-11-21, in the maintainer's words: "we'll need to think carefully about

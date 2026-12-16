@@ -522,15 +522,15 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
   the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
-- [ ] 14. A file of several scans, on Q12's ruling: Add files… lists its scans, all ticked,
+- [x] 14. A file of several scans, on Q12's ruling: Add files… lists its scans, all ticked,
   and Add makes each ticked scan a member with its own label and recorded temperature.
 - [x] 15. The temperature an APS 11-BM file states (`# Temp (K) = 6.778`) reaches
   `metadata["temperature_k"]` from both readers that open its files (`gsas.py`, `xy.py`), so
   the Patterns step fills the coordinate. The prototype drew it filled; the build showed it
   empty on the prototype's own ramp.
-- [ ] 16. Save image… and Copy image on a right-click of Trends and of Map, as the Pattern and
+- [x] 16. Save image… and Copy image on a right-click of Trends and of Map, as the Pattern and
   Structure graphs have (inventory row 185).
-- [ ] 17. Four display faults found beside the prototype: the Map's Show all clipped 2 px past
+- [x] 17. Four display faults found beside the prototype: the Map's Show all clipped 2 px past
   its pane at 1440 px; R_Bragg printed as a fraction beside an Rwp in percent; a coordinate
   printed without its unit in the summary, the headings and the graph titles; and the second
   walk's Rwp shown as ✓ on a page opened after the run, though the answer carries it

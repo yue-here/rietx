@@ -38,12 +38,21 @@ export interface SeriesCode {
   level: string;
 }
 
+/** An agreement index in percent, as Rwp is beside it: the record keeps the
+ *  fraction. A phase fraction arrives in percent already. */
+function percent(t: Trajectory): Trajectory {
+  if (!/^r_(bragg|f)\./.test(t.path)) return t;
+  const by100 = (v: number | null) => (v == null ? v : v * 100);
+  return { ...t, value: t.value.map(by100) as number[],
+           backward: t.backward?.map(by100) as number[] ?? null };
+}
+
 /** The answer route's payload, narrowed to what the step reads. */
 export function answerOf(payload: any): SeriesAnswer {
   const r = payload?.result ?? {};
   return {
     entries: r.entries ?? [],
-    trajectories: payload?.trajectories ?? [],
+    trajectories: (payload?.trajectories ?? []).map(percent),
     steps: r.steps ?? null,
     gaps: r.direction_gaps ?? null,
     codes: r.code_counts ?? null,
@@ -103,6 +112,9 @@ export interface ValueGroup {
   rows: ValueRow[];
 }
 
+/** The metric groups whose values are percentages, as "Rwp (%)" says. */
+const PERCENT = new Set(["qpa", "r_bragg", "r_f"]);
+
 /** The values the step lists: the fit statistics first, then every
  *  trajectory under its group, in the record's order. `at` is the selected
  *  pattern's series index. */
@@ -121,7 +133,8 @@ export function valueGroups(a: SeriesAnswer, at: number | null): ValueGroup[] {
     const key = groupOfPath(t.path);
     let g = byGroup.get(key);
     if (!g) {
-      g = { key, title: groupTitle(key, a), rows: [] };
+      const unit = PERCENT.has(key) ? " (%)" : "";
+      g = { key, title: groupTitle(key, a) + unit, rows: [] };
       byGroup.set(key, g);
       groups.push(g);
     }

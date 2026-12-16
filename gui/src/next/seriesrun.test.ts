@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
-  agreementLines, axisParts, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
-  pastedColumn, rwpText, secondWalkDone, spanOf,
+  agreementLines, axisParts, axisWord, coordText, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
+  pastedColumn, rwpText, spanOf,
   startedFrom, withheldLine,
 } from "./seriesrun";
 
@@ -109,12 +109,11 @@ describe("the Run step's fold", () => {
     expect(merged(p, null, "forward")).toBe(p);
   });
 
-  it("reads the second walk's patterns off the record, by label, for a page that did not follow", () => {
-    const entries = [{ index: 0, label: "T0" }, { index: 2, label: "T2" }] as SeriesEntry[];
-    // pattern 1 failed and has no entry; the second walk left T2 without a value
-    expect([...secondWalkDone(entries, { labels: ["T0", "T2"], backward: [4.1, NaN] })]).toEqual([0]);
-    expect(secondWalkDone(entries, { labels: ["T0", "T2"], backward: null }).size).toBe(0);
-    expect(secondWalkDone(entries, null).size).toBe(0);
+  it("names a coordinate with the unit its axis states", () => {
+    expect(coordText(46.97, "Temperature (K)")).toBe("46.97 K");
+    expect(coordText(0.25, "Composition")).toBe("0.25");
+    const p = fold(emptyProgress(), ev("fit_start", stamp(0)));
+    expect(fittingText(p, 1, "forward", () => 300, "Temperature (K)")).toContain("at 300 K");
   });
 
   it("words the rungs and the Rwp as the tables print them", () => {

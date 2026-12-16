@@ -61,6 +61,17 @@ describe("the Results step's helpers", () => {
     expect(largestGap(null)).toBeNull();
   });
 
+  it("prints an agreement index in percent, as Rwp is, on every surface", () => {
+    // the record keeps R_Bragg as a fraction and a phase fraction in percent
+    const b = answerOf({ ...payload, trajectories: [
+      ...payload.trajectories, { ...traj("r_bragg.LaB6", ["T0", "T1"], [0.0787521, 0.05], []),
+                                 backward: [0.08, 0.05] }] });
+    const row = valueGroups(b, 0).find((g) => g.key === "r_bragg")!;
+    expect([row.title, row.rows[0].value]).toEqual(["r_bragg (%)", "7.87521"]);
+    expect(b.trajectories.find((t) => t.path === "r_bragg.LaB6")!.backward).toEqual([8, 5]);
+    expect(b.trajectories.find((t) => t.path === "qpa.LaB6")!.value).toEqual([100, 100]);
+  });
+
   it("takes the largest sized gap at one pattern, whatever its sign", () => {
     const g = (path: string, index: number, gap_esd: number | null) => ({
       path, label: `T${index}`, index, forward: 1, backward: 1, gap: 0, gap_esd,
@@ -82,7 +93,7 @@ describe("the Results step's helpers", () => {
 
   it("lists every value at the selected pattern, the statistics first, and counts a partial one", () => {
     const groups = valueGroups(a, 0);
-    expect(groups.map((g) => g.title)).toEqual(["Fit", "LaB6", "LaB6 B1", "qpa"]);
+    expect(groups.map((g) => g.title)).toEqual(["Fit", "LaB6", "LaB6 B1", "qpa (%)"]);
     expect(groups[0].rows.map((r) => [r.name, r.value])).toEqual([["Rwp (%)", "4.19"], ["GoF", "1.50"]]);
     expect(groups[1].rows[0]).toMatchObject({ name: "cell.a", value: "4.15692", count: 2, n: 2 });
     // refined on one pattern of two, with no point at the first

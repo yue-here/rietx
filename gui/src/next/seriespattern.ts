@@ -14,6 +14,7 @@
  * the fit.
  */
 import type { SeriesPattern } from "../lib/series";
+import { coordText } from "./seriesrun";
 
 /** Which list a place is in: the run's (in flight or last) or the staged one. */
 export type ListName = "run" | "staged";
@@ -66,8 +67,8 @@ export const stepped = (index: number, delta: number, n: number) =>
 /** The graph title's second half: the coordinate, the place, then the fit's
  *  Rwp, "fitting…" or "not fitted". */
 export function subText(x: number | null | undefined, index: number, n: number,
-                        rwp: number | null | undefined, fitting: boolean): string {
-  const at = `${x == null ? "" : `at ${x}, `}${index + 1} of ${n}`;
+                        rwp: number | null | undefined, fitting: boolean, axis = ""): string {
+  const at = `${x == null ? "" : `at ${coordText(x, axis)}, `}${index + 1} of ${n}`;
   if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
   return `${at}, ${fitting ? "fitting…" : "not fitted"}`;
 }
