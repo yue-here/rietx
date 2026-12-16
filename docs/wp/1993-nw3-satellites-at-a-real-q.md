@@ -149,7 +149,15 @@ branch merges clean.
   the phase each member carries there is the structure factor's. The refusals
   shared with `satellite_positions` are renamed by a wrapper so that #2254,
   which edits those readers, merges clean; give them a caller argument after
-  it lands. *Next:* the forward seam, then N-W5 and N-W6 read these rows. A
+  it lands. Two rows of NbTe₄ at m = ±2 have d one ulp apart on Linux and
+  equal on macOS, and `_order_by_d` keeps such a pair in input order
+  (WP-2315), so a test asserts the order under `_D_TIE_REL`, never bit-strict.
+  *Suite* (Linux x86-64, Python 3.12, `[dev]` venv whose metadata still says
+  1.14.0.dev0, `-n 8 --dist loadgroup`): `-m "not slow"` 18 810 passed, 376
+  skipped, 31 xfailed, 9 failed; the 9 (`test_skill`'s version test and the 8
+  tutorials) fail the same way on `main` at `23130f555` in that venv. This
+  WP's acceptance selection: 365 passed, 17 skipped, 1 xfailed, 0 failed.
+  *Next:* the forward seam, then N-W5 and N-W6 read these rows. A
   warning for a float λ on a low-denominator rational is a threshold and is
   not built here.
 
