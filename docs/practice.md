@@ -2992,7 +2992,7 @@ Measured on rietx at `8627f7915`:
 
 ## Tests an agent writes for its own code
 
-Surveyed 2026-12-16 at the maintainer's request, by the lead and three agents, before any WP.
+Surveyed 2026-12-16 at the maintainer's request, by the lead and three agents, for WP-2374.
 rietx is written by agents and carries several thousand tests, so the question is what is
 measured about the tests an agent writes, and which defences have evidence. The agents read
 each source through a page fetcher that cut a page at about 40 000 characters. "Checked
@@ -3093,8 +3093,10 @@ Measured on rietx at `4e4e190eb`, as pilots (`[dev]` venv, darwin/arm64, 2026-12
   run against the fast tests that name the module: ten failed a test and two passed. Both
   survivors leave the result unchanged (a multiplication by ±1, and a sign that is then
   squared). A run took 22-96 s on four workers.
-- The new tests of eight recent fix commits, run on the source before each fix: six failed
-  before and passed after. One was skipped for want of jax. One failed at its own commit.
+- The new tests of eight commits whose message matched `fix`, `wrong` or `bug`, run on the
+  source before each commit: six failed before and passed after, scored by exit code alone.
+  One was skipped for want of jax. One failed at its own commit, cause not followed up. The
+  keyword also matches "origin fix" and "held fixed", so these are not eight bug fixes.
 - No line of `src/rietx` asks whether it runs under pytest.
 
 ## Sources
@@ -3211,7 +3213,7 @@ Disordered guest or solvent in a framework's pores (WP-2343, read 2026-12-09):
 - McCusker, L. B., Von Dreele, R. B., Cox, D. E., Louër, D. & Scardi, P. (1999), *J. Appl. Cryst.* 32, 36-50, § 3, § 6; Hartmann, Hemes, Falenty & Kuhs (2011), ICGH-7, arXiv 1511.03921; Momma, Ikeda, Belik & Izumi (2013), *Powder Diffr.* 28, 184-193; Lee, Bürgi, Alshmimri & Yaghi (2018), *J. Am. Chem. Soc.* 140, 8958-8964
 - Through a page fetch's summary: Carrington, Vitórica-Yrezábal & Brammer (2014), *Acta Cryst.* B70, 404-422; Poręba, Macchi & Ernst (2022), *Nat. Commun.* 13, 5288
 
-Tests an agent writes for its own code (no WP yet, read 2026-12-16):
+Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)

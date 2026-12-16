@@ -7,10 +7,12 @@ with the compiled kernels off so the Python line is the one that runs.
 
     python3 inject.py <prs.json> <coverage.sqlite> <scratch-tree> <python> <out-dir>
                       [--pr N ...] [--per-pr 20] [--workers 4] [--seed 2374]
-                      [--max-tests 1500] [--budget-minutes 0]
+                      [--max-tests 1500] [--budget-minutes 0] [--fault-timeout 1200]
 
-One JSON file per pull request goes to <out-dir>.  A pull request whose file is
-already there is skipped, so a stopped run resumes.
+One JSON file per pull request goes to <out-dir>, rewritten after every fault.
+A fault already in it is kept, so a stopped run resumes, and a larger
+``--per-pr`` extends an earlier run (the order of faults is fixed by the seed).
+A fault whose tests outlive ``--fault-timeout`` seconds is recorded ``timeout``.
 """
 from __future__ import annotations
 
@@ -19,8 +21,8 @@ import ast
 import json
 import os
 import random
+import signal
 import subprocess
-import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -50,25 +52,25 @@ def find_faults(src: str, owned: set[int]) -> list[dict]:
         if id(node) not in in_function:
             continue
         if isinstance(node, ast.BinOp) and type(node.op) in ARITH:
-            l, r = node.left, node.right
-            if l.end_lineno != r.lineno or l.end_lineno not in owned:
+            lhs, r = node.left, node.right
+            if lhs.end_lineno != r.lineno or lhs.end_lineno not in owned:
                 continue
-            if any(isinstance(x, ast.JoinedStr) or (isinstance(x, ast.Constant) and isinstance(x.value, (str, bytes))) for x in (l, r)):
+            if any(isinstance(x, ast.JoinedStr) or (isinstance(x, ast.Constant) and isinstance(x.value, (str, bytes))) for x in (lhs, r)):
                 continue
             old, new = ARITH[type(node.op)]
-            seg = lines[l.end_lineno - 1][l.end_col_offset:r.col_offset]
+            seg = lines[lhs.end_lineno - 1][lhs.end_col_offset:r.col_offset]
             if seg.count(old) != 1 or "**" in seg or "//" in seg:
                 continue
-            out.append(dict(kind="arithmetic", line=l.end_lineno, col=l.end_col_offset + seg.index(old), old=old, new=new))
+            out.append(dict(kind="arithmetic", line=lhs.end_lineno, col=lhs.end_col_offset + seg.index(old), old=old, new=new))
         elif isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in COMPARE:
-            l, r = node.left, node.comparators[0]
-            if l.end_lineno != r.lineno or l.end_lineno not in owned:
+            lhs, r = node.left, node.comparators[0]
+            if lhs.end_lineno != r.lineno or lhs.end_lineno not in owned:
                 continue
             old, new = COMPARE[type(node.ops[0])]
-            seg = lines[l.end_lineno - 1][l.end_col_offset:r.col_offset]
+            seg = lines[lhs.end_lineno - 1][lhs.end_col_offset:r.col_offset]
             if seg.strip() != old:
                 continue
-            out.append(dict(kind="comparison", line=l.end_lineno, col=l.end_col_offset + seg.index(old), old=old, new=new))
+            out.append(dict(kind="comparison", line=lhs.end_lineno, col=lhs.end_col_offset + seg.index(old), old=old, new=new))
         elif isinstance(node, ast.Constant) and isinstance(node.value, float) and id(node) not in docstrings:
             if node.lineno != node.end_lineno or node.lineno not in owned or node.value in (0.0,):
                 continue
@@ -119,6 +121,20 @@ def tests_by_line(cov_path: str, worktree_src_file: str) -> dict[int, set[str]]:
     return out
 
 
+def node_id(case) -> str:
+    """The pytest node id of a junit ``testcase``, class chain included."""
+    cls = case.get("classname", "")
+    path = case.get("file")
+    if path:
+        module = path[:-3].replace("/", ".")
+        chain = cls[len(module):].strip(".") if cls.startswith(module) else ""
+    else:
+        parts = cls.split(".")
+        k = next((i for i, part in enumerate(parts) if part.startswith("test_")), len(parts) - 1)
+        path, chain = "/".join(parts[: k + 1]) + ".py", ".".join(parts[k + 1:])
+    return path + ("::" + chain.replace(".", "::") if chain else "") + "::" + case.get("name")
+
+
 def run_pytest(tree: str, python: str, ids: list[str], workers: int, deselect: list[str], tag: str, timeout: int) -> dict:
     args_file = os.path.join(tree, f".inject-{tag}.args")
     junit = os.path.join(tree, f".inject-{tag}.xml")
@@ -132,11 +148,18 @@ def run_pytest(tree: str, python: str, ids: list[str], workers: int, deselect: l
     if os.path.exists(junit):
         os.remove(junit)
     t0 = time.time()
-    try:
-        p = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, timeout=timeout)
-        code, tail = p.returncode, (p.stdout.strip().splitlines() or [""])[-1][:160]
-    except subprocess.TimeoutExpired:
-        code, tail = -9, "timeout"
+    log = os.path.join(tree, f".inject-{tag}.log")
+    with open(log, "w", encoding="utf-8") as fh:
+        # its own process group, so a timeout takes the xdist workers too
+        p = subprocess.Popen(cmd, cwd=tree, env=env, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            code = -9
+    out_lines = open(log, encoding="utf-8", errors="replace").read().strip().splitlines()
+    tail = "timeout" if code == -9 else (out_lines or [""])[-1][:160]
     secs = time.time() - t0
     failed: list[str] = []
     ran = 0
@@ -144,8 +167,7 @@ def run_pytest(tree: str, python: str, ids: list[str], workers: int, deselect: l
         for case in ET.parse(junit).getroot().iter("testcase"):
             ran += 1
             if case.find("failure") is not None or case.find("error") is not None:
-                path = case.get("file") or (case.get("classname", "").replace(".", "/") + ".py")
-                failed.append(f"{path}::{case.get('name')}")
+                failed.append(node_id(case))
     return dict(exit=code, tail=tail, seconds=round(secs, 1), ran=ran, failed=sorted(set(failed)))
 
 
@@ -158,6 +180,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=2374)
     ap.add_argument("--max-tests", type=int, default=1500)
     ap.add_argument("--budget-minutes", type=float, default=0)
+    ap.add_argument("--fault-timeout", type=int, default=1200)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     started = time.time()
@@ -169,8 +192,12 @@ def main() -> None:
         if a.pr and pr["pr"] not in a.pr:
             continue
         dest = os.path.join(a.out, f"pr{pr['pr']}.json")
+        done: dict[tuple, dict] = {}
         if os.path.exists(dest):
-            continue
+            earlier = json.load(open(dest, encoding="utf-8"))
+            if earlier.get("complete") and earlier.get("per_pr", 0) >= a.per_pr:
+                continue
+            done = {(f["kind"], f["path"], f["line"], f["col"]): f for f in earlier["faults"]}
         if a.budget_minutes and (time.time() - started) / 60 > a.budget_minutes:
             print("budget reached; stopping before", pr["pr"], flush=True)
             break
@@ -221,7 +248,8 @@ def main() -> None:
             union |= ids
         result = dict(pr=pr["pr"], merge=pr["merge"], branch=pr["branch"], authors=pr["authors"], new_tests=pr["new_tests"],
                       owned_executable_lines=owned_total, owned_covered_lines=owned_covered,
-                      candidates={k: len(v) + sum(1 for p in picks if p["kind"] == k) for k, v in by_kind.items()}, faults=[])
+                      candidates={k: len(v) + sum(1 for p in picks if p["kind"] == k) for k, v in by_kind.items()},
+                      per_pr=a.per_pr, complete=False, faults=[])
         baseline_failed: list[str] = []
         if union:
             base = run_pytest(a.tree, a.python, sorted(union), a.workers, [], "base", 3600)
@@ -230,6 +258,14 @@ def main() -> None:
             print(f"#{pr['pr']} baseline {len(union)} tests {base['seconds']}s failed={len(baseline_failed)} {base['tail']}", flush=True)
         for i, f in enumerate(picks):
             ids = [t for t in f.pop("_ids")]
+            key = (f["kind"], f["path"], f["line"], f["col"])
+            if key in done and done[key]["outcome"] != "timeout":
+                kept = done[key]
+                kept["failed"] = [t for t in kept["failed"] if t not in baseline_failed]
+                if kept["outcome"] == "caught" and not kept["failed"]:
+                    kept["outcome"] = "survived"
+                result["faults"].append(kept)
+                continue
             full = os.path.join(a.tree, f["path"])
             original = open(full, encoding="utf-8").read()
             if not ids:
@@ -243,15 +279,17 @@ def main() -> None:
                     continue
                 try:
                     open(full, "w", encoding="utf-8").write(mutated)
-                    r = run_pytest(a.tree, a.python, ids, a.workers, [], f"f{i}", 1800)
+                    r = run_pytest(a.tree, a.python, ids, a.workers, [], f"f{i}", a.fault_timeout)
                 finally:
                     open(full, "w", encoding="utf-8").write(original)
                 failed = [t for t in r["failed"] if t not in baseline_failed]
                 outcome = "caught" if failed else ("timeout" if r["exit"] == -9 else ("caught-no-report" if r["exit"] not in (0, 5) and r["ran"] == 0 else "survived"))
                 f.update(outcome=outcome, failed=failed, seconds=r["seconds"], ran=r["ran"], tail=r["tail"])
             result["faults"].append(f)
+            json.dump(result, open(dest, "w", encoding="utf-8"), indent=1)
             print(f"  #{pr['pr']} {f['outcome']:9s} {f['kind']:10s} {f['path']}:{f['line']} tests={f['covering_tests']} failed={len(f['failed'])} {f['seconds']}s  {f['old']} -> {f['new'][:30]}", flush=True)
         result["seconds"] = round(time.time() - t_pr, 1)
+        result["complete"] = True
         json.dump(result, open(dest, "w", encoding="utf-8"), indent=1)
         print(f"#{pr['pr']} done in {result['seconds']}s", flush=True)
 

@@ -127,7 +127,7 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 - **2026-12-16** — in flight, written before a long background run so a lost session loses
   nothing. The 30 pull requests are chosen and kept in `2374-measure/prs.json` (merged
-  2026-12-13 to 12-15, 6 763 owned lines, 1 526 fault sites: 594 arithmetic, 559 negations,
+  2026-12-13 to 12-15, 6 922 owned lines, 1 526 fault sites: 594 arithmetic, 559 negations,
   249 comparisons, 124 small). The cost check runs on #2286, the most recent. Its 13 new
   tests, classified by the lead with no second judge: 0 `outside`, 0 `own_output`, 6
   `identity`, 7 `contract`. It edits one existing test, and the edit strengthens it. It pins
