@@ -1028,7 +1028,7 @@ def superspace_allowed(group, hklm) -> tuple[np.ndarray, np.ndarray, np.ndarray]
     * M obeys M = θ·det(R)·R·e^{2πiφ_g}·M (Gallego, S. V., Tasci, E. S., de la
       Flor, G., Perez-Mato, J. M. & Aroyo, M. I. (2012). *J. Appl. Cryst.*
       **45**, 1236; Perez-Mato, J. M., Ribeiro, J. L., Petříček, V. & Aroyo,
-      M. I. (2012). *J. Phys.: Condens. Matter* **24**, 163201, eq. (7), for
+      M. I. (2012). *J. Phys.: Condens. Matter* **24**, 163201, eq. (6), for
       θ·det(R)·R), and the dimension of the space of such M is the character
       average (1/|S|)·Σ θ·det(R)·tr(R)·e^{2πiφ_g} (Serre, J.-P. (1977).
       *Linear Representations of Finite Groups*, Springer, § 2.3), as in
@@ -1131,19 +1131,24 @@ def satellite_rows(space_group,
     exact, and then indices of different order can sit on one Q; they are
     returned as **one row** whose ``members`` lists them all (with m = 0 when
     Q is a main reflection), because they are one reflection: their
-    amplitudes add before squaring, each with the phase its order carries at
-    the section t₀ of the structure (van Smaalen, S. (1987). *Acta Cryst.*
-    A**43**, 202, § 3), which is the structure factor's to supply.  On
+    amplitudes add before squaring.  The phase each carries is the
+    structure factor's to supply, and it depends on the section t₀, since at
+    a commensurate q different sections are different structures (van
+    Smaalen, S. (1987). *Acta Cryst.* A**43**, 202, § 3).  On
     P m m m at q = (0, 0, γ), ``Fraction(1, 2)`` gives half the rows a float
     0.5 gives, each with the two members (h, k, l, 1) and (h, k, l + 1, −1).
     With a three-dimensional group, all-``Fraction`` values and
     ``harmonics=(1,)``, the rows are :func:`satellite_reflections`'s for
-    that k, bit for bit.
+    that k: the same d and multiplicities, bit for bit and in the same
+    order, and the same index wherever that index has its parent on the
+    reciprocal lattice (on a centred lattice it can write Q = H − k as
+    (H − 2k, +1) with H − 2k outside the lattice; the row here is (H, −1)).
 
     The multiplicity counts the distinct Q of the row's orbit.  At a
-    commensurate section of a superspace group those Q are equivalent only
-    under the operations that the section keeps (van Smaalen 1987, § 3), so
-    a forward model working at one t₀ passes the group it works in.
+    commensurate section only some operations of a superspace group are
+    operations of the structure (van Smaalen 1987, § 3), and the Q of an
+    orbit are equivalent only under those, so a forward model working at
+    one t₀ passes the group it works in.
     """
     from .superspace.operators import SuperspaceGroup
 
@@ -1279,20 +1284,36 @@ def _rows_of_reflections(sg, cell, wavelength, two_theta_max, kk, two_theta_min)
 
     The members of a row are itself and, when Q = H + m·k is also H′ − m·k
     for a vector H′ = H + 2m·k of the reciprocal lattice, that second index.
+    Every index is on the reciprocal lattice: on a centred lattice
+    :func:`satellite_reflections` can write Q = H′ − k as (H′ − 2k, +1) with
+    H′ − 2k integral but outside the lattice, and such a row is given here
+    by the index it has, (H′, −1).  Its d, multiplicity and place are
+    unchanged.
     """
     refl = satellite_reflections(sg, cell, wavelength, two_theta_max, kk,
                                  two_theta_min)
     hklm = np.column_stack([refl.hkl.astype(np.int64),
                             refl.satellite_order.astype(np.int64)])
+    on = reciprocal_lattice_mask(sg, hklm[:, :3])
     members = []
-    for row in hklm:
+    for i, row in enumerate(hklm):
         twin = [Fraction(int(h)) + 2 * int(row[3]) * c for h, c in zip(row[:3], kk)]
-        mem = [row]
+        other = None
         if all(c.denominator == 1 for c in twin):
-            other = np.array([int(c) for c in twin], dtype=np.int64)
-            if bool(reciprocal_lattice_mask(sg, other[None, :])[0]):
-                mem.append(np.append(other, -int(row[3])))
-        members.append(np.array(mem, dtype=np.int64))
+            other = np.append(np.array([int(c) for c in twin], dtype=np.int64),
+                              -int(row[3]))
+            if not bool(reciprocal_lattice_mask(sg, other[None, :3])[0]):
+                other = None
+        if not on[i]:
+            if other is None:  # pragma: no cover - Q was built as H ± k, H in L*
+                raise RuntimeError(
+                    f"satellite row {row.tolist()} has no index on the "
+                    f"reciprocal lattice of {sg.xhm()!r}")
+            hklm[i] = other
+            members.append(other[None, :].copy())
+        else:
+            members.append(np.array([row] if other is None else [row, other],
+                                    dtype=np.int64))
     return hklm, refl.multiplicity.astype(np.int64), refl.d.astype(np.float64), members
 
 

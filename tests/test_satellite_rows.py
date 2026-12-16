@@ -65,26 +65,47 @@ from tests.test_satellite_positions import (
 
 # ================================================ the WP-1326 fixtures, rows
 
+#: rows of the 133 cases whose parent ``satellite_reflections`` names outside
+#: the reciprocal lattice (18 cases, all on centred lattices), of 41 709
+RESPELLED_ROWS = 1061
+
 
 def test_every_wp1326_fixture_gives_todays_rows_and_positions_bit_for_bit():
     """On a three-dimensional group, at a ``Fraction`` λ and ``harmonics=(1,)``,
-    the rows are ``satellite_reflections``'s: the same parents, orders,
-    multiplicities and d, in the same order, and the d column is
-    ``satellite_d_spacings``'s."""
+    the rows are ``satellite_reflections``'s: the same multiplicities and d,
+    bit for bit and in the same order, the d column ``satellite_d_spacings``'s,
+    and the same parent and order on every row whose parent is a
+    reciprocal-lattice vector.  On a centred lattice ``satellite_reflections``
+    can name a parent outside the lattice (it writes Q = H − k as
+    (H − 2k, +1) whenever 2k is integral); those rows, counted here, come
+    back as the index on the lattice, at the same Q exactly."""
     assert len(RATIONAL_CASES) == 133, len(RATIONAL_CASES)
+    respelled_cases = respelled_rows = 0
     for i, (sym, cell, lam, (lo, hi), kk) in enumerate(RATIONAL_CASES):
         line, values = _on_axis(kk, i % 3)
         rows = satellite_rows(sym, cell, lam, (lo, hi), line, values)
         want = satellite_reflections(sym, cell, lam, hi, kk, lo)
         assert len(want) > 0, (sym, kk)
         assert rows.symmetry == "laue" and rows.kind is None
-        assert np.array_equal(rows.hklm[:, :3], want.hkl), (sym, kk)
-        assert np.array_equal(rows.hklm[:, 3], want.satellite_order), (sym, kk)
         assert np.array_equal(rows.multiplicity, want.multiplicity), (sym, kk)
         assert rows.d.tobytes() == want.d.tobytes(), (sym, kk)
         pos = satellite_d_spacings(sym, cell, lam, hi, [kk], lo)[0]
         assert rows.d.tobytes() == pos.tobytes(), (sym, kk)
         np.testing.assert_allclose(rows.index, want.index, rtol=0, atol=1e-12)
+        on = reciprocal_lattice_mask(sym, want.hkl)
+        assert np.array_equal(rows.hklm[on, :3], want.hkl[on]), (sym, kk)
+        assert np.array_equal(rows.hklm[on, 3], want.satellite_order[on]), (sym, kk)
+        assert reciprocal_lattice_mask(sym, rows.hklm[:, :3]).all(), (sym, kk)
+        for row, h, m in zip(rows.hklm[~on], want.hkl[~on], want.satellite_order[~on]):
+            mine = [Fraction(int(a)) + int(row[3]) * c for a, c in zip(row[:3], kk)]
+            theirs = [Fraction(int(a)) + int(m) * c for a, c in zip(h, kk)]
+            assert mine == theirs and int(row[3]) == -int(m), (sym, kk)
+        for row, mem in zip(rows.hklm, rows.members):
+            assert mem[0].tolist() == row.tolist()
+            assert reciprocal_lattice_mask(sym, mem[:, :3]).all()
+        respelled_cases += bool((~on).any())
+        respelled_rows += int((~on).sum())
+    assert (respelled_cases, respelled_rows) == (18, RESPELLED_ROWS)
 
 
 def test_the_orbit_engine_reproduces_the_wp1326_multiplicities_and_d():
@@ -520,6 +541,14 @@ def test_the_merge_is_the_same_under_a_superspace_group_and_carries_the_labels()
         assert np.array_equal(rows.hklm, plain.hklm)
         assert np.array_equal(rows.multiplicity, plain.multiplicity)
         assert [m.tolist() for m in rows.members] == [m.tolist() for m in plain.members]
+        # first order alone, which on this entry is the engine's own merge:
+        # the 32 rows of the three-dimensional entry, two members each
+        first = satellite_rows(group, PMMM[1], LAMBDA, (0.0, 110.0),
+                               lambdas=Fraction(1, 2))
+        apart = satellite_rows(group, PMMM[1], LAMBDA, (0.0, 110.0), lambdas=0.5)
+        assert (len(first), len(apart)) == (32, 64)
+        assert all(m[:, 3].tolist() == [1, -1] for m in first.members)
+        assert int(apart.multiplicity.sum()) == 2 * int(first.multiplicity.sum())
         for i, mem in enumerate(rows.members):
             each = superspace_allowed(group, mem)
             assert rows.nuclear_allowed[i] == each[0].any()
