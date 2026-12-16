@@ -234,12 +234,11 @@ exclude = ["**/CLAUDE.md"]
 # README.md and the licence files itself.
 # tests/ stays out: the QARR round-robin patterns are not redistributable
 # outside the IUCr distribution.
-# The leading slashes anchor each path at the root.
 only-include = [
-    "/src/rietx",
-    "/docs/skill/rietx",  # the wheel's force-include above
-    "/ATTRIBUTION.md",
-    "/CITATION.cff",
+    "src/rietx",
+    "docs/skill/rietx",  # the wheel's force-include above
+    "ATTRIBUTION.md",
+    "CITATION.cff",
 ]
 
 [tool.pytest.ini_options]
