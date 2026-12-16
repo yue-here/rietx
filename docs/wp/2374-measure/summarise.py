@@ -36,10 +36,12 @@ def main() -> None:
     outcomes = collections.Counter(f["outcome"] for f in r["faults"])
     by_kind = collections.Counter((f["kind"], f["outcome"]) for f in r["faults"])
     caught_by = collections.Counter()
-    only_new = only_old = both = single = 0
+    only_new = only_old = both = single = crashed = capped = 0
     for f in r["faults"]:
         f["failed"] = sorted({function(t) for t in f["failed"]})
         if f["outcome"] != "caught":
+            crashed += f["outcome"] == "caught-no-report"
+            capped += f["outcome"] == "survived" and bool(f.get("capped"))
             continue
         fresh = [t for t in f["failed"] if t in new]
         old = [t for t in f["failed"] if t not in new]
@@ -49,11 +51,16 @@ def main() -> None:
         single += len(f["failed"]) == 1
         caught_by.update(fresh)
     n = len(r["faults"])
+    if r.get("error"):
+        print(f"#{r['pr']}: {r['error']}")
     print(f"#{r['pr']}: {n} faults, {dict(outcomes)}")
     for key in sorted(by_kind):
         print(f"  {key[0]:10s} {key[1]:9s} {by_kind[key]}")
     k = outcomes["survived"]
-    print(f"  survived {k}/{n}, interval {wilson(k, n)} %, before any ruling on equivalence")
+    ran = k + outcomes["caught"] + crashed
+    print(f"  survived {k}/{ran} that ran, interval {wilson(k, ran)} %, before any ruling on equivalence")
+    print(f"  crashed the run before any report (a catch with no named test) {crashed};"
+          f" survivors run against a sample of their tests {capped}")
     print(f"  caught by the pull request's tests only {only_new}, by older tests only {only_old}, by both {both}")
     print(f"  caught by exactly one test function {single}")
     for t in r["new_tests"]:

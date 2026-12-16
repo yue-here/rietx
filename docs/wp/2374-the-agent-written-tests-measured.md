@@ -40,8 +40,10 @@ agent on 2026-12-16. What the review found shapes everything below:
   anchor: a maintainer's ruling, a cited source, or the WP's acceptance text.
 
 **Stage 1: the design.** The population is the 30 most recent merged pull requests that add
-at least 30 code lines under `src/rietx` and at least one new test function
-(`2374-measure/select_prs.py`). Every one is measured on a single evaluation tree,
+at least 30 lines under `src/rietx` and at least one new test function
+(`2374-measure/select_prs.py`). A line counts when it is neither blank nor a comment, so a
+docstring line counts. Only merge commits on main's first-parent line are seen, so a
+squash-merged pull request is not. Every one is measured on a single evaluation tree,
 `4e4e190eb`, through the lines `git blame` still gives to that pull request's commits. So one
 coverage map serves all 30.
 
@@ -184,7 +186,7 @@ arXiv:2606.20158 for shared failures between independent agents.
   line. Agents: the second judge 125 000 tokens and 38 s. The lead's reading (13 tests, 16
   survivors) is not metered apart from the session.
 
-  **Cost, projected for the other 29** (1 433 sites). At #2286's mean of 21 s a fault plus a
+  **Cost, projected for the other 29** (1 437 sites). At #2286's mean of 21 s a fault plus a
   baseline each: about 11 h for every site, about 6 h at 40 sites a pull request (605
   faults). The range is wide: a pull request on a hot path has 1 000-test lines and costs
   nearer 5 min a fault. Survivors to rule: 17 % here, so about 100 at the cap and 250
@@ -203,9 +205,13 @@ arXiv:2606.20158 for shared failures between independent agents.
   - The coverage map and the full kill lists are in `~/rietx-local-data/wp2374/`. The slim
     record is `2374-measure/results/pr2286.json`, and `summarise.py` prints the tally.
 
-  **Review.** `/code-review` at handover: see the line below this entry's commit for what
-  it changed. No rulebook was edited, no test was added and no source changed, so the fast
-  and full suites were not run for counts.
+  **Review.** `/code-review high --fix` read the three scripts and found seven problems, all
+  fixed. Three could have spoiled a later run: `ast` columns are UTF-8 bytes and were used as
+  character indexes; a baseline that never ran was not detected; nothing tied the coverage
+  map to the scratch copy. With the fix the 30 pull requests hold 1 530 fault sites, four
+  more than before (598 arithmetic, 559 negations, 249 comparisons, 124 small). #2286's 93
+  sites are the same set, so its results stand without a rerun. No rulebook was edited, no
+  test was added and no source changed, so the fast and full suites were not run for counts.
 
   **Next, in order.** (1) The maintainer sets the two thresholds, before any further result
   is read. (2) He says whether to run the other 29 and at which cap; the command is

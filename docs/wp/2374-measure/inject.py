@@ -32,10 +32,24 @@ COMPARE = {ast.Lt: ("<", ">="), ast.Gt: (">", "<="), ast.LtE: ("<=", ">"), ast.G
 SMALL = 1.01
 
 
+def parser_lines(src: str, keepends: bool = False) -> list[str]:
+    """The lines as ``ast`` numbers them.  ``str.splitlines`` also breaks on a
+    form feed and on U+2028, which the parser does not."""
+    lines = src.split("\n")
+    if keepends:
+        return [line + "\n" for line in lines[:-1]] + [lines[-1]]
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
+def char(line: str, byte_offset: int) -> int:
+    """An ``ast`` column, which counts UTF-8 bytes, as a character index."""
+    return len(line.encode("utf-8")[:byte_offset].decode("utf-8", errors="ignore"))
+
+
 def find_faults(src: str, owned: set[int]) -> list[dict]:
     """Every single-token fault on an owned line: (kind, line, col, old, new)."""
     tree = ast.parse(src)
-    lines = src.splitlines()
+    lines = parser_lines(src)
     docstrings = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
@@ -58,34 +72,42 @@ def find_faults(src: str, owned: set[int]) -> list[dict]:
             if any(isinstance(x, ast.JoinedStr) or (isinstance(x, ast.Constant) and isinstance(x.value, (str, bytes))) for x in (lhs, r)):
                 continue
             old, new = ARITH[type(node.op)]
-            seg = lines[lhs.end_lineno - 1][lhs.end_col_offset:r.col_offset]
+            text = lines[lhs.end_lineno - 1]
+            a, b = char(text, lhs.end_col_offset), char(text, r.col_offset)
+            seg = text[a:b]
             if seg.count(old) != 1 or "**" in seg or "//" in seg:
                 continue
-            out.append(dict(kind="arithmetic", line=lhs.end_lineno, col=lhs.end_col_offset + seg.index(old), old=old, new=new))
+            out.append(dict(kind="arithmetic", line=lhs.end_lineno, col=a + seg.index(old), old=old, new=new))
         elif isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in COMPARE:
             lhs, r = node.left, node.comparators[0]
             if lhs.end_lineno != r.lineno or lhs.end_lineno not in owned:
                 continue
             old, new = COMPARE[type(node.ops[0])]
-            seg = lines[lhs.end_lineno - 1][lhs.end_col_offset:r.col_offset]
+            text = lines[lhs.end_lineno - 1]
+            a, b = char(text, lhs.end_col_offset), char(text, r.col_offset)
+            seg = text[a:b]
             if seg.strip() != old:
                 continue
-            out.append(dict(kind="comparison", line=lhs.end_lineno, col=lhs.end_col_offset + seg.index(old), old=old, new=new))
+            out.append(dict(kind="comparison", line=lhs.end_lineno, col=a + seg.index(old), old=old, new=new))
         elif isinstance(node, ast.Constant) and isinstance(node.value, float) and id(node) not in docstrings:
             if node.lineno != node.end_lineno or node.lineno not in owned or node.value in (0.0,):
                 continue
-            old = lines[node.lineno - 1][node.col_offset:node.end_col_offset]
+            text = lines[node.lineno - 1]
+            a, b = char(text, node.col_offset), char(text, node.end_col_offset)
+            old = text[a:b]
             if not old or old[0] in "+-":
                 continue
-            out.append(dict(kind="small", line=node.lineno, col=node.col_offset, old=old, new=f"({old} * {SMALL})"))
+            out.append(dict(kind="small", line=node.lineno, col=a, old=old, new=f"({old} * {SMALL})"))
         elif isinstance(node, (ast.If, ast.While)) or isinstance(node, ast.IfExp):
             t = node.test
             if t.lineno != t.end_lineno or t.lineno not in owned:
                 continue
-            old = lines[t.lineno - 1][t.col_offset:t.end_col_offset]
+            text = lines[t.lineno - 1]
+            a, b = char(text, t.col_offset), char(text, t.end_col_offset)
+            old = text[a:b]
             if not old:
                 continue
-            out.append(dict(kind="negation", line=t.lineno, col=t.col_offset, old=old, new=f"(not ({old}))"))
+            out.append(dict(kind="negation", line=t.lineno, col=a, old=old, new=f"(not ({old}))"))
     seen, unique = set(), []
     for f in out:
         key = (f["kind"], f["line"], f["col"])
@@ -96,7 +118,7 @@ def find_faults(src: str, owned: set[int]) -> list[dict]:
 
 
 def apply_fault(src: str, f: dict) -> str:
-    lines = src.splitlines(keepends=True)
+    lines = parser_lines(src, keepends=True)
     text = lines[f["line"] - 1]
     assert text[f["col"]:f["col"] + len(f["old"])] == f["old"], (f, text)
     lines[f["line"] - 1] = text[:f["col"]] + f["new"] + text[f["col"] + len(f["old"]):]
@@ -111,14 +133,21 @@ def bare(test_id: str) -> str:
     return test_id[:at] if at > 0 and "]" not in test_id[at:] else test_id
 
 
-def tests_by_line(cov_path: str, worktree_src_file: str) -> dict[int, set[str]]:
+def tests_by_line(cov_path: str, worktree_src_file: str, src: str | None = None) -> dict[int, set[str]]:
+    """The tests that executed each line of one source file.  ``src`` is the
+    text the faults go into: where the measured file is still on disk and
+    differs from it, the map describes another tree and the run stops."""
     import coverage
 
     data = coverage.CoverageData(basename=cov_path)
     data.read()
-    match = [f for f in data.measured_files() if f.endswith(worktree_src_file)]
+    match = [f for f in data.measured_files() if f.endswith("/" + worktree_src_file)]
     if not match:
         return {}
+    if src is not None and os.path.exists(match[0]):
+        measured = open(match[0], encoding="utf-8").read()
+        if measured != src:
+            raise SystemExit(f"{match[0]} differs from the scratch copy: the coverage map is not this tree's")
     out: dict[int, set[str]] = {}
     for lineno, contexts in data.contexts_by_lineno(match[0]).items():
         ids = {bare(c.rsplit("|", 1)[0]) for c in contexts if c and "::" in c}
@@ -217,7 +246,7 @@ def main() -> None:
             if not os.path.exists(full):
                 continue
             src = open(full, encoding="utf-8").read()
-            cov = tests_by_line(a.coverage, path)
+            cov = tests_by_line(a.coverage, path, src)
             coverage_of[path] = cov
             executable = set()
             for node in ast.walk(ast.parse(src)):
@@ -228,7 +257,7 @@ def main() -> None:
             owned_covered += len(own_exec & set(cov))
             for f in find_faults(src, set(owned)):
                 f["path"] = path
-                f["text"] = src.splitlines()[f["line"] - 1].strip()[:140]
+                f["text"] = parser_lines(src)[f["line"] - 1].strip()[:140]
                 candidates.append(f)
         by_kind: dict[str, list[dict]] = {}
         for f in candidates:
@@ -259,6 +288,13 @@ def main() -> None:
         baseline_failed: list[str] = []
         if union:
             base = run_pytest(a.tree, a.python, sorted(union), a.workers, [], "base", 3600)
+            if base["ran"] == 0 or base["exit"] not in (0, 1):
+                # nothing a fault run reports could be told from this failure
+                result["baseline"] = dict(tests=len(union), seconds=base["seconds"], failed=[], tail=base["tail"])
+                result["error"] = f"the baseline did not run (exit {base['exit']}, {base['ran']} tests reported)"
+                json.dump(result, open(dest, "w", encoding="utf-8"), indent=1)
+                print(f"#{pr['pr']} skipped: {result['error']}: {base['tail']}", flush=True)
+                continue
             baseline_failed = base["failed"]
             result["baseline"] = dict(tests=len(union), seconds=base["seconds"], failed=baseline_failed, tail=base["tail"])
             print(f"#{pr['pr']} baseline {len(union)} tests {base['seconds']}s failed={len(baseline_failed)} {base['tail']}", flush=True)
