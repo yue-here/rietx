@@ -223,11 +223,22 @@ the displacement or the transparency shift). The third has none short of the tai
 - [ ] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
       field-by-field row in `tests/test_compare_ui.py` (root CLAUDE.md: a row whenever a new
       correction lands). *(Filed 2026-12-15 by the handover's code review.)*
-- [ ] Pawley: a reflection generated only because its tail reaches into the range is marked
+- [x] Pawley: a reflection generated only because its tail reaches into the range is marked
       `off_data` (`forward.py`, `on_data` tests the line position alone) and takes the
       off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
       line's support, pos to pos + m, as the generation window does, and how that sits with
       `REFLECTION_MARGIN_DEG` lines. *(Filed 2026-12-15 by the handover's code review.)*
+      *Decided 2026-12-16, measured (`docs/wp/2351-measure/ridge_reach.py`, output in its
+      docstring): `on_data` stays the drawn-position test, so a tail-reached line is a
+      margin line. A tailed corundum line cut 0.05-0.5° off the data comes back within
+      0.73 esd of its whole-range intensity, with 56 % of its tail on the data at the
+      nearest cut; the ridge does no harm there. A fluorite line, its phase's strongest
+      in range, is biased 24-500 esd low once cut, **with or without a tail**: the
+      ridge's width is the phase's largest on-data intensity, which falls when that line
+      leaves. That pre-existing bias is outside this WP; it is the last task below, for a
+      WP of its own.
+      Reading the support would only move the tail-reached line out of the ridge; it
+      would not repair the case the ridge biases. No rule added.*
 - [x] Lift the width census's tail decline: compare the census against
       `CompiledModel.peak_fwhm(..., tail=)`, the tailed line's FWHM, once `indexing.peaks.width_census`
       is confirmed to read an asymmetric line's half-height width. *(Filed 2026-12-15 by the
@@ -239,6 +250,16 @@ the displacement or the transparency shift). The third has none short of the tai
       `_width_census_diagnostics` reads `peak_fwhm(..., tail=)` at the census lines through
       `CompiledModel._tail_extent_at`, which the generation window now reads too; pinned by
       `test_the_width_census_reads_the_tailed_lines_width`.)*
+- [ ] *(Outside this WP; for a WP of its own, filed 2026-12-16.)* The Pawley off-data
+      ridge biases a phase's strongest line once it is cut off the data, with or without
+      a tail: fluorite (2 2 0), 1612 (5.7) on the whole range, comes back 1491 (65), 40
+      (3.1), 8.3 (13) and 1.2 (8.7) at cuts 0.05-0.5° below it
+      (`ridge_reach.py untailed fluorite`); the tailed arm with the ridge off stays within
+      1.2 esd. The width s
+      is the phase's largest on-data intensity, which falls when that line leaves, so the
+      esd claims a precision the data do not hold; and at the 0.15° cut the line is still
+      flagged on the data, a cause not traced. Trace both with `file:line`, pin the bias in
+      a test, and fix or flag it, beside `tests/test_pawley.py`'s off-data tests.
 
 ## Acceptance
 

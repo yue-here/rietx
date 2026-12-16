@@ -6660,6 +6660,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                             # docs/wp/2351-measure/grouping_width.py)
                             fwhm_primary = tailed_fwhm(gamma_est, eta_est,
                                                        _tail_est(pos))
+                    # the drawn position, never the line's support: a line
+                    # whose tail alone reaches the data is a margin line, and
+                    # the ridge leaves it within 0.73 esd with 56 % of its
+                    # tail on the data while its phase's strongest line
+                    # stays on (WP-2351, docs/wp/2351-measure/ridge_reach.py)
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
