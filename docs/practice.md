@@ -139,7 +139,7 @@ shift those effects also cause.
 | GSAS-II 5.8.4 | none for a monochromatic lab or synchrotron histogram: its type `C` draws the FCJ pseudo-Voigt only (`GSASIIpwd.py:1698-1703`). Rise and decay exponentials exist for the pink-beam types `A` and `B` only (`getExpFCJVoigt3`, `getEpsVoigt`) (checked (source)) | `Shift` (cosθ) and `Transparency` (sin 2θ) on Bragg-Brentano (`GSASIIstrMath.py:3560-3565`, checked (source)) |
 | FullProf | not checked | `SyCos`, `SySin` (the "Zero and displacement" row below, checked (manual)) |
 
-Of the programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
+Of the other programs read, only TOPAS draws the tail's shape on a CW line, and there it is the
 fundamental-parameters route. GSAS-II models only the shift that transparency causes.
 
 ## Reflections past the fitted range
