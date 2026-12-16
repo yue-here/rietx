@@ -196,7 +196,7 @@ A fit of a phase carrying `Phase.distortion_modes` returns one `DistortionTotal`
 | `DistortionTotal.esd` | the esd of `a_tau` from the block's own covariance, the covariance every reported esd comes from |
 | `DistortionTotal.esd_label` | "linearised; undefined at A_τ = 0 and Rice-biased below about 2 esd", on every block |
 | `DistortionTotal.t2` | Hotelling's T² = Aᵀ·Cov⁻¹·A over the block's amplitudes, with m beside it and no p |
-| `DistortionTotal.driving` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
+| `DistortionTotal.primary` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
 | `DistortionTotal.sign_convention` | which sign the amplitudes carry: the fitted domain, as the fit left it |
 | `DistortionTotal.largest_displacement` | the largest atomic displacement the block puts on the child, Å |
 | `DistortionTotal.reference_strain`, `DistortionTotal.reference_strain_esd` | the Γ1 strain per parent axis and its esd, `None` where the edge was held or not measured; the same on every block; `None` without a `parent_cell` |
@@ -397,6 +397,7 @@ For extinction on a phase that declares none, it names `phase.extinction = 0.0`.
 `set_vary` checks every literal in the call before it changes anything, so a list with one wrong name leaves the model and the history as they were.
 A pattern that matches no parameter returns `[]` and warns with a `UserWarning` naming the pattern.
 `Refinement.hold`, `Refinement.unhold` and `Refinement.untie` warn the same way.
+So do `Refinement.suggest`'s `include` and `exclude`, and `SequentialRefinement.carry`.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
 A pattern that matched rows and changed none of them stays silent, so a repeated `hold` says nothing.
 The exceptions are `set_vary`'s, in the next paragraph.

@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Depends on: —
-Priority: P3 2026-12-04 — a silent trap on a single fit, unmeasured; a fix may change a verb for every user
+Priority: P4 2026-12-08 — was P3: ruled to close into WP-2341 (D7, 2026-12-07), whose task C5 closes it; no work starts here
 
 ## Goal
 
@@ -26,6 +26,14 @@ for every user, a trigger for the maintainer); splitting the verb into two named
 (renames the top-level surface, also his). WP-2300 built the series' and the joint fit's
 answer, `declare=rx.Declaration(held=[...])`, which is a hold, so a fit over several
 patterns no longer needs `vary=False` at all. The single fit's verb is still the trap.
+
+### Inherited
+
+- **2026-12-08, from WP-2341** (a parameter is refined, fixed or left to the plan). Yue
+  ruled on 2026-12-07 that this WP closes into WP-2341 (its § Rulings, D7). A three-valued
+  refine setting stored on the model replaces the hold-based fix of PR #2041, which was
+  closed without merging. WP-2341 carries this WP's trap, its NAC measurement (§ Measurements
+  there) and #2041's tests, and its task C5 closes this WP. Do this WP's tasks there.
 
 ## Tasks
 

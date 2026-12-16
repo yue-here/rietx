@@ -110,6 +110,20 @@ def test_a_pawley_profile_stays_fixed_through_a_rietveld_plan(pattern):
     assert not rows["instrument.profile.w"].vary
 
 
+def test_a_structure_free_mode_keeps_the_turn_off_record(pattern):
+    """Under Le Bail the mode's force-fix runs after ``turn_off``, and it is
+    not part of the record: ``StageResult.fixed`` still names what the plan
+    fixed (WP-2355 review: the force-fix once rebound the record's name)."""
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins, history=False)
+    result = ref.fit(pattern, mode="lebail", plan=rx.RefinementPlan(stages=[
+        rx.Stage("profile", ["instrument.background.*", PROFILE,
+                             "phases.*.cell.*"], max_iter=3),
+        rx.Stage("cell alone", ["phases.*.cell.*"], turn_off=[PROFILE],
+                 max_iter=3)]))
+    assert "instrument.profile.w" in result.stages[1].fixed
+
+
 def test_a_later_stage_frees_a_fixed_path_again(pattern):
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins)

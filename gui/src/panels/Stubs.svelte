@@ -40,10 +40,10 @@
 
   <h2>This build</h2>
   <p class="muted">
-    {#if project}plan: <span class="mono">{project.doc.plan ? "selected" : "default"}</span> ·{/if}
+    {#if project}plan: <span class="mono">{project.doc.plan ? "selected" : "default"}</span>,{/if}
     {features.length} features
   </p>
-  <p class="muted">{features.join(" · ")}</p>
+  <p class="muted">{features.join(", ")}</p>
 </section>
 
 <style>

@@ -3,6 +3,8 @@ Abramowitz
 [aA]bsorbers
 [aA]cridine
 [aA]ctinide
+[aA]ctinide
+[aA]ctinides
 [aA]dditively
 ADP
 ADPs
@@ -16,6 +18,7 @@ Altomare
 [aA]ragonite
 Armijo
 [aA]romaticity
+[aA]spherical
 [aA]symptote
 [aA]ttenuator
 [aA]utodiff
@@ -55,6 +58,7 @@ Caglioti
 [cC]entrosymmetric
 [cC]entrosymmetry
 [cC]hangelog
+Cheary
 Chebyshev
 [cC]helate
 [cC]hiral
@@ -66,6 +70,8 @@ Cmmm
 [cC]odewords
 Coelho
 Colab
+[cC]ollimated
+[cC]ollimator
 [cC]ollinear
 [cC]ollinearity
 [cC]ombinatorial
@@ -79,7 +85,10 @@ Conograph
 [cC]ontrapositive
 [cC]ontravariant
 [cC]onvolved
+[cC]onvolves
+[cC]onvolving
 [cC]oset
+[cC]ovalency
 [cC]ovariances
 Cracknell
 [cC]ryostat
@@ -145,6 +154,7 @@ Gaultois
 Gaussian
 Gaussians
 [gG]emmi
+GoF
 [gG]oniometer
 GSAS
 Guinier
@@ -185,7 +195,9 @@ Kissel
 [kK]lassengleiche
 Kleeberg
 Klyne
+Kobayashi
 Kovalev
+Kumagai
 Landé
 Langford
 LANSCE
@@ -221,6 +233,7 @@ Maxwellian
 [mM]icrostructure
 [mM]inimisations
 [mM]oduli
+[mM]ol
 [mM]onatomic
 [mM]onochromated
 [mM]onochromator
@@ -231,6 +244,7 @@ Maxwellian
 [mM]ultimodal
 [mM]ultiplet
 [mM]ultiplets
+Nagao
 [nN]anocrystalline
 Negro
 NiAsS
@@ -243,6 +257,7 @@ Niggli
 [nN]uclides
 [nN]ullspace
 [nN]umpy
+Oba
 [oO]ccupancies
 [oO]ctahedra
 [oO]ctahedral
@@ -263,6 +278,7 @@ Pawley
 [pP]dCIF
 [pP]entadiagonal
 [pP]erovskite
+[pP]erovskites
 [pP]hotoabsorption
 Pitschke
 [pP]lanarity
@@ -282,6 +298,7 @@ Prelog
 PtGeSe
 [pP]x
 [pP]ydantic
+PyInstaller
 [pP]yridine
 [pP]yroelectric
 [pP]ytest
@@ -339,6 +356,7 @@ Sohncke
 Stegun
 Stinton
 Stoe
+[sS]toichiometry
 [sS]tructureless
 [sS]ubcell
 [sS]ubcommand
@@ -389,6 +407,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+[uU]ntruncated
 Uurtio
 Villars
 Voigt

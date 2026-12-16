@@ -809,13 +809,12 @@ from it before you close it.
 The `FitReport` rendered. [](../concepts/report.md) is what the statements mean; five things
 about this panel will otherwise be misread.
 
-Above the suggestions sits a "Fit diagnostics" section. It lists every diagnostic
-the fit's result carries, errors first, then warnings, then notes, each under its
-code and the parameters it names; an error opens in full, and every other row stays
-folded to the purposes it is a warning under until you open it for its message and
-suggestion. These are the package's own
-findings about the answer (`BOUND_HIT`, `LEBAIL_ALTERNATION_STOPPED` and the rest),
-and no other panel shows them.
+Two sections lead the panel. "Diagnostics on open" lists what reading the project
+repaired or assumed: a scan reordered, rows dropped, intensities rescaled, or a
+parameter range restored to an old log or left off. Each changes the next fit, so it
+shows before any fit. "Fit diagnostics" lists the result's own, and takes over a
+reader's note the fit carried. Errors come first and open in full. Every other row
+folds to its code, paths and the purposes it is a warning under.
 
 - A suggestion with no Apply button is still a suggestion. Four of the action
   kinds are advice, and the note beside them is the deliverable. The
@@ -851,7 +850,7 @@ in one row. Only a second parent is dashed, so a dashed line means "this rival
 strategy was folded in" and never "this is a merge". With more lanes than the
 palette has hues a colour repeats, and that repeat is a collision you can see.
 
-Select two nodes and the compare table reads `path · a · b · Δ · Δ %`, each side
+Select two nodes and the compare table reads `path`, `a`, `b`, `Δ` and `Δ %`, each side
 at its own family's number of decimal places and the percentage taken against
 `|a|`. Only the Rwp badge is coloured for direction: a parameter difference has
 no good direction, and colouring one would be a claim.

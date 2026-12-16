@@ -154,6 +154,7 @@ FEATURES: dict[str, Feature] = {
             "profiles § When $U$, $V$ and $W$ are determined at all",
             "profiles § Thompson-Cox-Hastings pseudo-Voigt",
             "profiles § Origin and accuracy of the coefficients",
+            "profiles § What the approximation costs a refinement",
             "profiles § The true Voigt, via the Faddeeva function",
         ),
     ),
@@ -166,6 +167,23 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "profiles § Finger-Cox-Jephcoat axial divergence",
             "method § The FCJ corner at $s = h$",
+        ),
+    ),
+    "monochromator_box": Feature(
+        "Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b tan theta|",
+        parameters=(
+            "instrument.profile.box_a",
+            "instrument.profile.box_b",
+        ),
+        theory=("profiles § Monochromator box (flat-topped lines)",),
+    ),
+    "exponential_tail": Feature(
+        "One-sided tail: the pseudo-Voigt convolved with a truncated exponential whose length is a peak equation",
+        theory=(
+            "tail § The kernel and its extent",
+            "tail § The convolved line",
+            "tail § Near zero extent",
+            "tail § What a tail changes beside the line",
         ),
     ),
     "bragg_intensities": Feature(
@@ -229,7 +247,7 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "rigid_bodies": Feature(
-        "Rigid bodies (origin, rotation, torsions; riding H)",
+        "Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H)",
         parameters=(
             "phases.*.rigid_bodies.*.origin.x",
             "phases.*.rigid_bodies.*.origin.y",
@@ -244,6 +262,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
+            "parameterisation § Z-matrix bodies",
         ),
     ),
     "restraints": Feature(
@@ -356,6 +375,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "microstructure § Reading a width as a size",
             "microstructure § Reading a width as a strain",
+            "microstructure § A width the data cannot tell from zero",
         ),
     ),
     "stephens_strain": Feature(
@@ -508,12 +528,14 @@ FEATURES: dict[str, Feature] = {
             "esds § Why the uncorrected esd is too small",
             "esds § The factor",
             "esds § What other programs report",
+            "esds § The background curve of a Pawley fit",
         ),
     ),
     "sequential_series": Feature(
         "Sequential (chained) series",
         theory=(
             "estimation § Staged strategy and series",
+            "estimation § A held parameter along a series",
         ),
     ),
     "joint_refinement": Feature(

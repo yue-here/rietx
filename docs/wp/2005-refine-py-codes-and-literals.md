@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-11-21 — 44 of 75 codes tiered; the other 31 answered in `2005-batch/rulings.md` (9 settled by Claude, 19 consent lines and 1 brief for the maintainer, 2 for Mike), nothing approved yet
+Milestone: generality · Status: 🔄 2026-12-08 — 44 of 75 codes tiered; the other 31 in `2005-batch/rulings.md`: 9 settled by Claude, the 19 consent lines and the brief answered 2026-11-22 (`HIGH_CORRELATION` deferred to WP-2008's agent run), 2 with Mike; dating the answers into the table is open
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -51,6 +51,12 @@ record § Decisions) that is no defect. Whether the skill routes a code is no ev
 its tier.
 
 ### Inherited
+
+- **From WP-2075 (2026-11-09, PR #1480): `RefinementResult.fit_range` exists on that branch**,
+  so the `LOW_ANGLE_UNMODELLED` retext can point at it once #1480 merges. A "below" span
+  (`fit_range.outside[*]`, `kind == "below"`) carries `count_share`, `level_ratio_at_cut`
+  and `level_ratio_far`; `summary()` prints `fit range: … of the file's …` beside
+  `excluded:`. Nothing in WP-2075 touched the code, its message or its `suggestion=` site.
 
 - **From WP-2003 (2026-11-02, fifth session, PR #1310): every `error`-level code now drives a
   chain action.** Batch C2 question 5 landed `schemas.sequential._rejected`: a kept attempt

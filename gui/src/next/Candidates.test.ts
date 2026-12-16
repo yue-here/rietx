@@ -169,7 +169,7 @@ describe("the Index step", () => {
     flushSync();
     expect(sys()[0]).toBe("cubic searched");
     expect(text(document.querySelector("table.found td"))).toBe("a = 4.1000 Å");
-    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed · about 1:4\d left$/);
+    expect(text(document.querySelector(".foot .why"))).toMatch(/^0:1\d elapsed, about 1:4\d left$/);
     expect(button("Stop").classList.contains("ghost")).toBe(true);
   });
 

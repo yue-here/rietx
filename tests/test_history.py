@@ -63,6 +63,42 @@ def test_action_records_the_equivalent_api_call(fitted):
     assert "run_stage" in call and "cell" in call
 
 
+def test_a_stage_call_carries_its_partition_settings(pattern):
+    """A node's call runs the stage the node ran (WP-1947, from WP-1986).
+
+    It dropped ``lebail_cycles`` and ``lebail_tol``, so a Le Bail stage run
+    with its own budget rendered a call that ran the defaults.  A default
+    stage's line is unchanged, and an old node's 3 and 0.0 now render too,
+    since that is what it ran.
+    """
+    from rietx.schemas.history import NodeAction
+
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    ref.fit(pattern, mode="lebail", telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("cell", ["phases.*.cell.*"], lebail_cycles=40,
+                         lebail_tol=1e-5)]))
+    node = next(n for n in ref.history.nodes.values() if n.action.name == "cell")
+    call = node.action.api_call()
+    assert "lebail_cycles=40" in call and "lebail_tol=1e-05" in call
+    # and the call runs it: evaluated against a stand-in that keeps the stage
+    seen = []
+
+    class _Ref:
+        def run_stage(self, data, stage, **settings):
+            seen.append(stage)
+
+    eval(call, {"rx": rx, "ref": _Ref(), "data": None})
+    assert (seen[0].lebail_cycles, seen[0].lebail_tol) == (40, 1e-5)
+
+    default = NodeAction(kind="stage", name="s", turn_on=["a"],
+                         lebail_cycles=rx.Stage("s", []).lebail_cycles,
+                         lebail_tol=rx.Stage("s", []).lebail_tol)
+    assert "lebail" not in default.api_call()
+    assert "lebail_cycles=3, lebail_tol=0.0" in NodeAction(
+        kind="stage", name="s").api_call()
+
+
 # ---------------------------------------------------------- restore fidelity
 def test_checkout_restores_every_parameter_exactly(pattern):
     """The load-bearing invariant: a checkpoint loses no state.
@@ -511,6 +547,73 @@ def test_restoring_dropped_paths_warns(pattern):
         ref.run_stage(pattern, rx.Stage("zero", ["instrument.zero_shift"], max_iter=10))
 
 
+def _lambda_beside_a_free_cell():
+    """λ freed while the cell was held, then the cell: both are recorded."""
+    from tests.test_stephens import brucite
+
+    ref = rx.Refinement(rx.Structure(phases=[brucite()]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    path = "instrument.source.lines.0.wavelength"
+    ref.set_vary(path, True)
+    ref.set_vary("phases.0.cell.a", True)
+    return ref, path
+
+
+def _edited_from_p1(path):
+    """``path`` freed under P 1, then the phase respaced to its own group."""
+    from tests.test_stephens import brucite
+
+    phase = brucite()
+    p1 = phase.model_copy(update={"space_group": "P 1"}, deep=True)
+    ref = rx.Refinement(rx.Structure(phases=[p1]),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.set_vary("*", False)
+    ref.set_vary(path, True)
+    ref.edit(structure=rx.Structure(phases=[phase]))
+    return ref, path
+
+
+@pytest.mark.parametrize("build", [
+    pytest.param(_lambda_beside_a_free_cell, id="wavelength-beside-free-cell"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.b"), id="symmetry-tied"),
+    pytest.param(lambda: _edited_from_p1("phases.0.cell.gamma"), id="locked"),
+])
+def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
+    """A restored path the model still has, but cannot free, is declined.
+
+    WP-2357: the restore reported λ beside a free cell, and a path a later
+    edit tied or locked, as "no longer exist(s)", which is false.  The
+    warning names the row's own ``held_because``, read from the listing."""
+    ref, path = build()
+    assert path in ref._free_paths
+    with pytest.warns(UserWarning) as caught:
+        rows = {r.path: r for r in ref.parameters()}
+    said = [str(w.message) for w in caught]
+    assert not any("no longer exist" in m for m in said), said
+    reason = rows[path].held_because
+    assert reason and not rows[path].vary
+    assert any(f"{path} ({reason})" in m and "stay fixed" in m
+               for m in said), said
+
+
+def test_restoring_vanished_and_declined_paths_says_each_once():
+    """One restore holding both kinds warns twice: the vanished path as
+    vanished, the declined one with its reason, neither in the other's list."""
+    ref, lam = _lambda_beside_a_free_cell()
+    gone = "phases.7.scale"                      # a phase this model never had
+    ref._free_paths.append(gone)
+    with pytest.warns(UserWarning) as caught:
+        ref.parameters()
+    said = [str(w.message) for w in caught]
+    vanished = [m for m in said if "no longer exist" in m]
+    declined = [m for m in said if "stay fixed" in m]
+    assert len(vanished) == 1 and gone in vanished[0] and lam not in vanished[0]
+    assert len(declined) == 1 and lam in declined[0] and gone not in declined[0]
+
+
 # -------------------------------------------------------------------- plot
 def test_branch_overlay_plot(tmp_path, pattern):
     """Write the two competing branches to tests/output/ for visual inspection."""
@@ -659,8 +762,13 @@ def test_the_hold_switched_off_is_recorded_and_rendered():
     and the rendered call switches it off again.  The node's own
     ``shift_over_esd_tol`` default is a node written before WP-2317, which ran
     no shift test, so its line names that too."""
+    # the partition settings a stage writes today (WP-1542), so the line
+    # carries neither (WP-1947)
+    stage = rx.Stage("cell", ["phases.*.cell.*"])
     action = rx.NodeAction(kind="stage", name="cell", turn_on=["phases.*.cell.*"],
-                           phase_support_sigma=None)
+                           phase_support_sigma=None,
+                           lebail_cycles=stage.lebail_cycles,
+                           lebail_tol=stage.lebail_tol)
     assert action.api_call() == (
         "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], "
         "max_iter=100), phase_support_sigma=None, shift_over_esd_tol=None)")

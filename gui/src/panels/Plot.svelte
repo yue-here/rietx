@@ -687,9 +687,9 @@
     </p>
   {:else if peaksActive && peaks?.peaks?.length}
     <p class="hint muted gestures">
-      <strong>Click</strong> to add a line <span class="muted">(or the panel's 2θ box)</span> ·
-      <strong>drag</strong> a marker to move it <span class="muted">(or the Text pane's 2θ column)</span> ·
-      <strong>shift-click</strong> to exclude <span class="muted">(or the row's checkbox)</span> ·
+      <strong>Click</strong> to add a line <span class="muted">(or the panel's 2θ box)</span>,
+      <strong>drag</strong> a marker to move it <span class="muted">(or the Text pane's 2θ column)</span>,
+      <strong>shift-click</strong> to exclude <span class="muted">(or the row's checkbox)</span>,
       <strong>right-click</strong> to remove <span class="muted">(or the row's ×)</span>
     </p>
   {/if}
@@ -780,8 +780,8 @@
            sample drawn without saying so would read as every channel. -->
       <p class="hint muted tabular">
         {#if shown.n < shown.total}
-          {shown.n} of {shown.total} channels, {shown.lo.toFixed(3)}–{shown.hi.toFixed(3)}°
-          · min/max decimated server-side
+          {shown.n} of {shown.total} channels, {shown.lo.toFixed(3)}–{shown.hi.toFixed(3)}°,
+          min/max decimated server-side
         {:else}
           {shown.total} channels, {shown.lo.toFixed(3)}–{shown.hi.toFixed(3)}°
         {/if}
@@ -797,7 +797,7 @@
             ? `${overlay.n_total} predicted lines`
             : `${overlay.two_theta.length} of ${overlay.n_total} predicted lines,
                sampled evenly — this cell predicts more than can be drawn`}
-          · {overlay.label}
+          for {overlay.label}
         </p>
       {/if}
     </div>

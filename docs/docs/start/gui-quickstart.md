@@ -208,11 +208,12 @@ a confident wrong number.
 
 `New project…` on the start screen opens one dialog of four rows:
 
-1. `Pattern`. Choose a data file. The row names the reader that claimed it, the
-   point count, the 2θ range and step, and where the esds come from, and draws
-   the pattern small. A multi-scan vendor file grows a scan picker here and a
-   two-column text file does not. `How the file was read` holds the reader's
-   options and its diagnostics: this is where you find out that a scan was
+1. `Pattern`. Choose a data file. The row lists the 2θ range, the step, the point
+   count and where the esds come from, and draws the pattern small. A vendor file
+   holding several scans is not read until you choose one in the `Scan` picker,
+   which gives each scan's range and step, and `Create project` waits for that
+   choice. A two-column text file has no picker. `How the file was read` names the
+   reader that claimed the file and holds its options and diagnostics: this is where you find out that a scan was
    stored backwards, or that an attenuator factor has been applied to the
    counts.
 2. `Phases`. `Add phase` takes a CIF or a typed space group and cell, as many as

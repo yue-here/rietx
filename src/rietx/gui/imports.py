@@ -230,6 +230,24 @@ def default_project_dir() -> Path:
     return Path.home() / PROJECTS_DIR_NAME
 
 
+def scan_facts(scan: Any) -> dict:
+    """One :class:`~rietx.io.formats.base.ScanInfo` as the scan picker reads it."""
+    return {"index": scan.index, "label": scan.label, "n_points": scan.n_points,
+            "two_theta_range": list(scan.two_theta_range),
+            "temperature_k": scan.temperature_k, "axis": scan.axis}
+
+
+def _suggested_project(upload: Upload, suggest_in: Path | None) -> str:
+    # a project is a directory on *this* machine and the browser cannot pick
+    # one, so the server suggests where.  NOT the working directory, which
+    # is only "somewhere the user has pointed at" for a person who typed
+    # ``rietx gui`` there on purpose: run from a checkout it is the
+    # repository root, and every project the wizard makes lands untracked
+    # in someone's source tree (WP-1204).
+    return str((Path(suggest_in) if suggest_in is not None else default_project_dir())
+               / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}")
+
+
 def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = None,
                     suggest_in: Path | None = None) -> dict:
     """Read a staged pattern and describe it — reader included.
@@ -246,6 +264,13 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     esd column or fall back to Poisson √max(y,1), which is invisible once the
     file is read.
 
+    **A file of several scans with none named is not read** (WP-2006, § Rulings
+    23).  The reader refuses it, and the preview says so instead of failing:
+    ``scan_required`` is true, ``scans`` lists what there is to choose between,
+    and the fields of a read (``n_points``, ``curve`` and the rest) are absent,
+    because nothing was read.  The wizard offers the scans with none chosen and
+    re-reads with the one the person picks.
+
     ``reader_options`` are :data:`~rietx.io.readers.READER_OPTIONS` keys, and
     the preview echoes back the **effective** ones rather than the requested
     ones — a form carries a ``block`` across a change of file, and what the
@@ -253,6 +278,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     """
     import numpy as np
 
+    from ..io.formats.base import ScanNotChosen
     from ..io.readers import identify_format, read_pattern, reader_options_for
     from ..schemas.pattern import require_two_theta
     from ..viz.compare import decimation_index
@@ -266,8 +292,20 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         options = reader_options_for(fmt, reader_options or {}, diagnostics=notes)
     except ValueError as exc:
         raise UploadRefused(str(exc), where=["reader_options"]) from None
+    facts = {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
+             "sigma": fmt.sigma, "options": list(fmt.options)}
     try:
         data = read_pattern(upload.path, diagnostics=notes, **options)
+    except ScanNotChosen as exc:
+        return {
+            **upload.as_dict(),
+            "format": facts,
+            "reader_options": {k: str(v) for k, v in options.items()},
+            "diagnostics": [d.model_dump() for d in notes],
+            "scan_required": True,
+            "scans": [scan_facts(s) for s in exc.scans],
+            "suggested_project": _suggested_project(upload, suggest_in),
+        }
     except READER_FAILURES as exc:
         raise UploadRefused(
             f"{upload.filename} looks like {fmt.title} but could not be read: "
@@ -287,9 +325,9 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     steps = np.diff(tt)
     return {
         **upload.as_dict(),
-        "format": {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
-                   "sigma": fmt.sigma, "options": list(fmt.options)},
+        "format": facts,
         "reader_options": {k: str(v) for k, v in options.items()},
+        "scan_required": False,
         # what the reader repaired or assumed.  The wizard is where a human
         # should see a repair — a project records no such field, because these
         # are a deterministic function of bytes + reader + options and all three
@@ -305,15 +343,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         "instrument_hint": suggest_instrument(data.metadata),
         "curve": {"two_theta": tt[idx].tolist(), "intensity": y[idx].tolist(),
                   "n_returned": int(len(idx))},
-        # a project is a directory on *this* machine and the browser cannot pick
-        # one, so the server suggests where.  NOT the working directory, which
-        # is only "somewhere the user has pointed at" for a person who typed
-        # ``rietx gui`` there on purpose: run from a checkout it is the
-        # repository root, and every project the wizard makes lands untracked
-        # in someone's source tree (WP-1204).
-        "suggested_project": str(
-            (Path(suggest_in) if suggest_in is not None else default_project_dir())
-            / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}"),
+        "suggested_project": _suggested_project(upload, suggest_in),
     }
 
 
@@ -553,13 +583,18 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
       where the file does know better than any preset;
     * name and wavelength **disagreeing** → ``None``.  That file is one to look
       at, not to guess from, and a wrong pre-fill is worse than an empty form
-      because it looks like it was read.
+      because it looks like it was read;
+    * a file stating a **neutron** probe (``metadata["probe"]``) → ``None``,
+      whatever its wavelength: every preset here is an X-ray source, so any
+      pre-fill would be that wrong one.
 
     ``goniometer_radius_mm`` rides along where the file records one, which is
     the actual win: two of ``bragg_brentano``'s four numbers then come from the
     file instead of from a person.
     """
     metadata = metadata or {}
+    if metadata.get("probe") == "neutron":
+        return None
     wavelength = _number(metadata, "wavelength")
     named = _by_name(metadata.get("anode"))
     matched = _by_wavelength(wavelength)
@@ -574,10 +609,8 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
         if wavelength is None:
             return None
         return {"preset": "debye_scherrer", "wavelength": wavelength,
-                "why": (f"the file gives λ = {wavelength:g} Å, which is no "
-                        "characteristic Kα line — a monochromated or "
-                        "synchrotron beam, where the file knows better than "
-                        "any anode preset")}
+                "why": (f"The header gives λ = {wavelength:g} Å, which is no tube's "
+                        "Kα line. The geometry is assumed.")}
 
     # a *recorded* Kα2 of zero is the file saying there is none; a format that
     # does not record the field at all says nothing, and gets the doublet
@@ -587,12 +620,11 @@ def suggest_instrument(metadata: dict | None) -> dict | None:
     radius = _number(metadata, "goniometer_radius_mm")
     if radius is not None:
         spec["goniometer_radius_mm"] = radius
-    how = ("its wavelength" if matched and not named else
-           "its anode" if named and not matched else
-           "its anode and wavelength agreeing")
-    spec["why"] = (f"{how} → {radiation}"
-                   + (f", and the goniometer radius it records ({radius:g} mm)"
-                      if radius is not None else ""))
+    found = ([] if named is None else ["the anode"]) + ([] if matched is None else ["the wavelength"])
+    if radius is not None:
+        found.append("the goniometer radius")
+    listed = found[0] if len(found) == 1 else f"{', '.join(found[:-1])} and {found[-1]}"
+    spec["why"] = f"The header gives {listed}. The geometry is assumed."
     return spec
 
 

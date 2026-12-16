@@ -116,8 +116,9 @@ approval. Candidates, from what rietx already has:
   abstains by ΔBIC 17.1 against a 19.3 margin. So B should no longer reach the
   screen, but only a rerun shows it. *Next:* merge main into #1843 (it
   conflicts), then rerun that row, the `nudged` row of
-  `test_cell_runaway_safety.py` and the full suite. Re-pin the `nudged` row
-  under its own rule (re-chosen whenever a trajectory moves). If the PbSO₄ row
+  `test_cell_runaway_safety.py` and the full suite. The `nudged` row
+  needs no re-pin: its macOS-only assertion was dropped on 2026-12-09
+  (WP-2048 § Handover log). If the PbSO₄ row
   still flips, re-pinning would change the outcome of WP-2076's ruled margin,
   and the question goes to the maintainer. Alternatives weighed: bring it now;
   close #1843.
