@@ -917,20 +917,36 @@ function zeroLine(u, color) {
  * WebKit, where this made none in chromium at either size. Which points a
  * payload carries is still the server's to decide; this decides which of them
  * are painted, and a hit test or the readout still reads every one.
+ *
+ * Between a column's extremes one marker is painted per cell of a marker's
+ * own size, which fills the band without stacking thousands on one place.
+ * An extreme is skipped where a neighbouring column's stands within a quarter
+ * of a marker of it, which pays for the fill.
+ * The extremes alone left a noisy background hollow, and one pattern read as
+ * two (the maintainer's look, 2026-12-16; WP-2243).
  */
 function thinMarkers(size) {
   return (u, si, i0, i1) => {
     const xs = u.data[0], ys = u.data[si], d = size * devicePixelRatio, h = d / 2, p = new Path2D();
-    let col = NaN, lo = 0, hi = 0, loY = 0, hiY = 0;
+    let col = NaN, lo = 0, hi = 0, loY = 0, hiY = 0, strip = NaN, edge = NaN;
+    const filled = new Set(), ends = new Set();
+    const draw = (x, y) => p.rect(x - h, y - h, d, d);
     const flush = () => {
       if (Number.isNaN(col)) return;
-      p.rect(col - h, loY - h, d, d);
-      if (hiY !== loY) p.rect(col - h, hiY - h, d, d);
+      const e = Math.floor(col / h);
+      if (e !== edge) { edge = e; ends.clear(); }
+      for (const y of hiY === loY ? [loY] : [loY, hiY]) {
+        const at = Math.round(2 * y / h);
+        if (!ends.has(at)) { ends.add(at); draw(col, y); }
+      }
     };
     for (let i = i0; i <= i1; i++) {
       const y = ys[i];
       if (y == null) continue;
       const X = Math.round(u.valToPos(xs[i], "x", true)), Y = u.valToPos(y, "y", true);
+      const s = Math.floor(X / (2 * h)), cell = Math.floor(Y / (2 * h));
+      if (s !== strip) { strip = s; filled.clear(); }
+      if (!filled.has(cell)) { filled.add(cell); draw(X, Y); }
       if (X !== col) { flush(); col = X; lo = hi = y; loY = hiY = Y; }
       else if (y < lo) { lo = y; loY = Y; }
       else if (y > hi) { hi = y; hiY = Y; }
@@ -965,7 +981,7 @@ const RESIDUAL_COLUMNS = { weighted: "delta_over_sigma", delta: "obs_minus_calc"
  * - `colors()`: `{ obs, masked, calc, bkg, diff, zero, phase }`, read at every
  *   draw, so a theme switch is a `redraw`. `phase` is one ink per tick row.
  * - The observed points are painted as each pixel column's lowest and
- *   highest (D5, `thinMarkers`).
+ *   highest, with markers filling the band between (D5, `thinMarkers`).
  * - `y`: the intensity scale, "lin", "sqrt" or "log". `residual`: "weighted",
  *   "delta" or "cumulative".
  * - `hidden`: the curves not drawn, as "obs", "masked", "calc", "bkg", "diff"

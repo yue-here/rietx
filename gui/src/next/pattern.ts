@@ -24,6 +24,7 @@ import { pattern, unpack, vlines, type Curves, type Pattern } from "./rxplot.mjs
 import { api } from "../api";
 import { channelIndex } from "../lib/interactive";
 import { joinCurves, type GroupCurve, type PeakRow } from "../lib/peaks";
+import { togetherTable, type TogetherLine } from "./together";
 import {
   curveColors,
   lens,
@@ -136,6 +137,8 @@ export class PatternChart {
   /** A history node's curve the History tab compares (WP-2211), on the
    *  node's own channels, or null while none is. */
   private compared: { tt: Float64Array; y: Float64Array } | null = null;
+  /** Several patterns drawn together in the observed points' place. */
+  private together: readonly TogetherLine[] = [];
   private readonly ringEl: HTMLDivElement;
   /** Each lens the last draw placed, in CSS px from the main pane's plot
    *  area, for the gestures' hit test (`markAt`) and the bar's place. */
@@ -161,6 +164,7 @@ export class PatternChart {
       // in `--plot-last` and the preview in the calculated ink, so the scale
       // stays the last fit's
       colors: () => ({ ...this.colors, masked: this.colors.edge,
+                       obs: this.together.length ? "rgba(0, 0, 0, 0)" : this.colors.obs,
                        calc: this.previewOn ? "rgba(0, 0, 0, 0)" : this.colors.calc,
                        diff: this.colors.diff }),
       y: Y[opts.scale],
@@ -172,11 +176,35 @@ export class PatternChart {
       ranges: { main: (u: any, min: number, max: number) => this.mainRange(u, min, max) },
       layers: {
         main: { under: [shade, (u) => this.candidateLines(u)],
-                over: [(u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
+                over: [(u) => this.drawTogether(u), (u) => this.previewLines(u), (u) => this.compareLine(u), (u) => this.peakFit(u), (u) => this.peakMarkers(u), (u) => this.placeRing(u)] },
         ticks: { under: [shade] },
         resid: { under: [shade] },
       },
     });
+    const table = this.fig.table;
+    this.fig.table = () => {
+      if (!this.together.length) return table!();
+      const { min, max } = this.fig.panes.main.scales.x;
+      return togetherTable(this.shownTogether(), min, max);
+    };
+  }
+
+  /** Draw `lines` in the observed points' place, or the points again with
+   *  none. The caller hands `setCurves` the payload that goes with them. */
+  setTogether(lines: readonly TogetherLine[]): void {
+    this.together = lines;
+    this.fig.redraw();
+  }
+
+  private shownTogether(): TogetherLine[] {
+    return this.together.filter((l) => !this.overlay.hidden.includes(l.key));
+  }
+
+  private drawTogether(u: any): void {
+    if (!this.together.length) return;
+    u.ctx.save();
+    for (const l of this.shownTogether()) thinTrace(u, l.tt, l.y, l.colour, 1.2);
+    u.ctx.restore();
   }
 
   /** Re-read the theme's colours and repaint. One microtask first: the shell
@@ -615,6 +643,36 @@ function trace(u: any, tt: ArrayLike<number>, ys: ArrayLike<number>, colour: str
     if (pen) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
     pen = true;
   }
+  ctx.stroke();
+}
+
+/** A solid curve joined through each pixel column's first, lowest, highest and
+ *  last point, which paints what joining every point would: several patterns
+ *  of tens of thousands of channels redraw at every zoom step. */
+function thinTrace(u: any, tt: ArrayLike<number>, ys: ArrayLike<number>, colour: string, width: number): void {
+  const { ctx } = u, { min, max } = u.scales.x, log = u.scales.y.distr === 3;
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width * devicePixelRatio;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  let pen = false, col = NaN, lo = 0, hi = 0, last = 0;
+  const flush = () => {
+    if (Number.isNaN(col)) return;
+    for (const y of [lo, hi, last]) ctx.lineTo(col, y);
+    col = NaN;
+  };
+  for (let q = 0; q < tt.length; q++) {
+    const x = tt[q], y = ys[q];
+    if (x < min || x > max || !Number.isFinite(y) || (log && !(y > 0))) { flush(); pen = false; continue; }
+    const X = Math.round(u.valToPos(x, "x", true)), Y = u.valToPos(y, "y", true);
+    if (X !== col) {
+      flush();
+      if (pen) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+      col = X; lo = hi = Y; pen = true;
+    }
+    lo = Math.min(lo, Y); hi = Math.max(hi, Y); last = Y;
+  }
+  flush();
   ctx.stroke();
 }
 

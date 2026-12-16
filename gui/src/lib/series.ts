@@ -101,6 +101,9 @@ export interface FirstFit {
   /** that pattern is the project's own, so Refinement fits the same one */
   own: boolean;
   phases: string[];
+  /** where each phase's intensities come from: its structure, or its own
+   *  (`Phase.intensities`, WP-2321) */
+  intensities?: string[];
   /** the plan preset's title, or null for an edited plan */
   plan: string | null;
   limits: [number, number] | null;
