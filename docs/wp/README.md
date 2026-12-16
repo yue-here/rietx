@@ -617,6 +617,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2105](2105-a-topas-parametric-input-reads-in.md) | A TOPAS parametric input reads in | ⬜ | P3 | [1964](1964-a-parametric-equation-the-user-writes.md) |
 | [2325](2325-the-pbso4-round-robins-anisotropic-arm-and-a-tof-gpx.md) | The PbSO₄ round robin's anisotropic arm, and a time-of-flight histogram in a `.gpx` | ⬜ | P3 | [1943](1943-the-pbso4-round-robin-as-an-acceptance-case.md) |
 | [2326](2326-a-topas-instrument-reads-in-whole.md) | A TOPAS instrument reads in whole: a negative Gaussian variance, `Radius(a, b)` and the source | ⬜ | P4 | [1455](1455-a-topas-tchz-profile-reads-in.md) |
+| [2375](2375-a-calibration-writer-refuses-what-its-reader-refuses.md) | A calibration writer refuses what its reader refuses | ✅ 2026-12-16 | — | — |
 
 ### <a id="unscheduled-the-fit-has-no-reference"></a>The fit has no reference
 
