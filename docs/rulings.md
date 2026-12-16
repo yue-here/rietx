@@ -118,15 +118,12 @@ Claude, and listed under **Settled for you**.
   fires only where it tells one fit from another. Its level is the response the reader owes,
   and the default view prints by level. The caller may set a code's level. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
 - **2026-11-21, Yue.** "human attention is the most expensive resource in our workflow". A
-  call that more thinking resolves cleanly is settled and not brought. Source:
-  [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-11-21, Yue.** "too much information is as bad as not enough. if everything is
-  highlighted, nothing is." A removed verdict leaves its number in a field and prints nowhere
-  new. Source: [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-11-21, Yue.** "consider when your suggestions include adding more lines to any of
-  our prose, and if that's the best way to achieve that aim." Try a check, a cap or a
-  replacement first. Text a step needs lives where only that step reads it. Source:
-  [WP-2238](wp/2238-the-decision-funnel.md).
+  call that more thinking resolves cleanly is settled and not brought. "too much information
+  is as bad as not enough. if everything is highlighted, nothing is." A removed verdict
+  leaves its number in a field and prints nowhere new. "consider when your suggestions
+  include adding more lines to any of our prose, and if that's the best way to achieve that
+  aim." Try a check, a cap or a replacement first. Text a step needs lives where only that
+  step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
   Source:
@@ -216,6 +213,10 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
+  folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
+  rule reaches a subagent. Source:
+  [practice.md](practice.md#an-instruction-file-every-agent-session-loads).
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where only an amendment admits an option, the option that leaves
