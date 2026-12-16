@@ -1172,6 +1172,11 @@ seen.  Nothing existing changes meaning: an instrument declaring no
 ``tail_extent`` fits bit for bit as before, and an older build refuses a
 document carrying the new target.
 
+Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
+held on a pattern, how far a fit freeing that path alone would move it, in
+its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses an entry carrying the key.
+
 Also in 0.63 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
 ``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
