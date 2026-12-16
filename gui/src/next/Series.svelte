@@ -824,7 +824,7 @@
       {#if !ffPattern || few}
         <p class="muted empty">Needs two patterns.</p>
       {:else}
-        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {ffPattern.x}{/if}</span></h3>
+        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {coordText(ffPattern.x, axis)}{/if}</span></h3>
         <dl class="kv">
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld")}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>

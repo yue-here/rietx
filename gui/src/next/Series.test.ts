@@ -373,7 +373,7 @@ describe("the First fit step (task 9)", () => {
       onrun: async (body: Record<string, unknown>, t: string) => { runs.push([body, t]); },
       onview: (v: SeriesView | null) => views.push(v) } });
     await settle();
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300 K");
     expect([...document.querySelectorAll(".kv dt")].map(text))
       .toEqual(["Model", "Plan", "2θ", "Starts from"]);
     expect([...document.querySelectorAll(".kv dd")].map(text))
@@ -416,7 +416,7 @@ describe("the First fit step (task 9)", () => {
     stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], { stale: "pattern", label: "OH_00" },
                        false, { direction: "backward" });
     await boot(1);
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 at 310");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 at 310 K");
     expect(text(document.querySelector(".status"))).toBe("The fit is of OH_00; the walk now starts at OH_01.");
     expect(button("Fit OH_01").classList.contains("ghost")).toBe(false);
     // the pattern is not the project's, so Refinement would fit another one

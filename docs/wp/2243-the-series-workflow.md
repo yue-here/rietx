@@ -240,7 +240,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   the project's pattern with that file, a change to the project that needs its own
   confirmation, and (c), hide the button. Ruled by Yue 2026-12-01 (chat). Grounds: the
   button stays where the design draws it, and its title says why it does nothing.
-  Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
+  Pictures: `docs/wp/2243-screenshots/record/gui-2-first-fit-stale-light.png` and `-dark.png`;
   the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
 - **Q9 (2026-12-02, task 12). An interactive HTML page for a series.** Deferred to its own
   WP, filed when a case needs it. `viz.write_html` takes one fit, so a series page is a
@@ -328,7 +328,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   **every group ticked**, so the GUI's default run is the library's. **Settled by Claude
   under the 2026-11-16 ruling**, after the generality judge found the first build (zero
   shift and profile unticked) contradicted it. The alternative was call 28's two unticked
-  rows. Pictures: `2243-screenshots/gui-10-refined-*`.
+  rows. Pictures: `2243-screenshots/record/gui-10-refined-*`.
 - **Task 10's two affordances (2026-12-09). Ruled by Yue on the review page: "no row", "no
   tooltip".** A group the plan never frees has no row, and the "Refined in each pattern"
   heading has no tooltip. Both are as built. PR #2064 merged on them.
@@ -372,7 +372,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
-could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
+could be. Pictures: `docs/wp/2243-screenshots/record/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
 the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 was settled on
 2026-12-12 (§ Rulings), so none is open. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
@@ -483,7 +483,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
   displacement parameters, the specimen's broadening) is refined on each pattern as the
   plan frees it, the series call's default. The Series ? box's Patterns item says what an
-  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/gui-10-refined-*`.
+  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/record/gui-10-refined-*`.
   Known and not generalised: the held globs name phases by place, and survive a model
   edit, so deleting phase 0 while phase 1's cell is unticked leaves the old phase 1, now
   phase 0, held. No case has asked for a reset on a change of phases.
@@ -535,7 +535,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   printed without its unit in the summary, the headings and the graph titles; and the second
   walk's Rwp shown as ✓ on a page opened after the run, though the answer carries it
   (`SeriesResult.backward`).
-- [ ] 18. The review page rebuilt on the CuCr₂O₄ ramp, the prototype's own data: four steps,
+- [x] 18. The review page rebuilt on the CuCr₂O₄ ramp, the prototype's own data: four steps,
   Trends, Map and the scan list, light and dark. The maintainer's look closes the piece.
 - [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
