@@ -1,6 +1,6 @@
 # WP-2374 — The agent-written tests, measured: can each fail, and whose number does it hold
 
-Milestone: unscheduled · Status: 🔄 2026-12-16 — stage 1 approved by the maintainer; the cost check on one pull request is running
+Milestone: unscheduled · Status: 🔄 2026-12-16 — the cost check on one pull request is done; the other 29 wait on the maintainer
 Track: The repo's own process
 Depends on: —
 Priority: P2 2026-12-16 — a scoping measurement the maintainer asked for; the decision on test guards waits on it
@@ -47,7 +47,7 @@ coverage map serves all 30.
 
 | Measurement | Read-out |
 |---|---|
-| Classify each new test by where its expected value comes from: `outside` (a paper, a certificate, another program, a measured file), `identity` (an exact identity, an analytic derivative against a difference, a round trip, a symmetry), `own_output` (pinned or stored from the code), `contract` (behaviour the specification states: a raise, a name, a refusal; no number the physics fixes) | The share of new tests in each class |
+| Classify each new test by where its expected value comes from: `outside` (a paper, a certificate, another program, a measured file), `identity` (an exact identity, an analytic derivative against a difference, a round trip, a symmetry), `own_output` (pinned or stored from the code), `contract` (behaviour the specification states: a raise, a name, a refusal; no number the physics fixes), `wiring` (the expected value is recomputed by the same rietx function the feature calls, so two places agree and a wrong function passes; added 2026-12-16 from the first pull request) | The share of new tests in each class |
 | Inject faults into the owned lines only. Tests come from the coverage map, every failure is recorded, and the compiled kernels are off (`RIETX_COMPILED=0`) so the Python line runs | The share of real faults caught; of those, the share caught only by `own_output` tests |
 | Small faults: a numeric expression or constant scaled by 1.01 | The smallest relative error the tests notice |
 | A fresh agent derives each new number the physics fixes from the written specification and its cited source, without the implementation | Disagreements, counted, with the interval the count allows |
@@ -98,7 +98,7 @@ within rietx. The Rust crate in `kernels/` is not reached by a Python fault.
 
 - [x] Survey the literature into `docs/practice.md`, with the pilot measurements
 - [x] Critical review of the first plan; the revised stage 1 above
-- [ ] The cost check: the whole of stage 1 on one pull request, with the measured machine time and agent tokens reported (approved 2026-12-16)
+- [x] The cost check: the whole of stage 1 on one pull request, with the measured machine time and agent tokens reported (approved 2026-12-16; #2286, handover log)
 - [ ] The maintainer sets the two thresholds and approves the other 29 against the measured cost
 - [ ] Stage 1 on the other 29
 - [ ] The results against the read-outs, and the guard decision brought to the maintainer
@@ -125,17 +125,78 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
-- **2026-12-16** — in flight, written before a long background run so a lost session loses
-  nothing. The 30 pull requests are chosen and kept in `2374-measure/prs.json` (merged
-  2026-12-13 to 12-15, 6 922 owned lines, 1 526 fault sites: 594 arithmetic, 559 negations,
-  249 comparisons, 124 small). The cost check runs on #2286, the most recent. Its 13 new
-  tests, classified by the lead with no second judge: 0 `outside`, 0 `own_output`, 6
-  `identity`, 7 `contract`. It edits one existing test, and the edit strengthens it. It pins
-  no number the physics fixes, so the blind derivation has nothing to derive there. The
-  coverage map (the fast suite with per-test recording, kernels off) was at 8 % after 8
-  minutes, so about 100 minutes; it writes to the session scratchpad and is copied to
-  `~/rietx-local-data/wp2374/` when it ends. `inject.py` is written and not yet run.
-  Next: run it on #2286 and report the cost.
+- **2026-12-16** — the cost check, on #2286 (WP-2351's second pull request, the tailed
+  line's exact Jacobian column and its FWHM; authored under Opus 5.5). Tree `4e4e190eb`,
+  `[dev]` venv plus `coverage` 7.18 and `pytest-cov` 7.1 added to this worktree's venv only,
+  darwin/arm64, kernels off, no other test run on the machine.
+
+  **What each row returned.**
+
+  | Row | Result on #2286 | n |
+  |---|---|---|
+  | Classes of the new tests | 0 `outside`, 0 `own_output`, 6 `identity`, 5 `contract`, 2 `wiring` (second judge, Sonnet, blind to the lead). The lead's own count was 6 `identity` and 7 `contract` before `wiring` existed; the lead kept no row-by-row list, so agreement per test is not measured | 13 tests |
+  | Faults caught | 74 caught, 16 survived, 3 on lines only jax runs (this venv has none). After ruling: 11 survivors change no value, 5 are real. Real faults uncaught: 5 of 79, 6.3 % (95 % interval 2.7-14.0 %) | 93 sites, every one in the owned lines |
+  | Caught only by `own_output` tests | 0 of 74 (interval 0-4.9 %). 48 were caught by the pull request's own tests, 34 of them by nothing else. 26 were caught only by older tests: 24 by one test from #2278 that holds the two forms of the exponential integral bit for bit, 1 by a `contract` test, 1 by 128 tests | 74 |
+  | Small faults (a float scaled by 1.01) | 11 of 15 caught. The 4 survivors: 3 change no value, 1 is in the unreached fallback below | 15 |
+  | Blind derivation | Nothing to derive: the pull request pins no number the physics fixes. This row's cost is unmeasured | 0 |
+  | Edits to existing tests | 1, and it strengthens the test (one more poisoned name, one more assertion) | 1 |
+
+  **The 16 survivors, ruled by the lead reading the code** (`model/profiles/tail.py` unless
+  named; no second judge).
+
+  | Sites | Ruling |
+  |---|---|
+  | `_illinois` 384 (three faults), 385 (one): the factor and the test that halve a kept side | No value changes. They set how fast the root search converges, and the root is the same to its 1e-12·Γ bracket |
+  | `tailed_fwhm` 468: the step doubling becomes ×2.02 | No value changes. It only brackets the crossing |
+  | `tailed_fwhm` 460: `y_max + side·s` becomes `−` | No value changes. The two crossings swap and their sum is the width |
+  | `_illinois` 371: `f_hi is None` negated | No value changes. Both callers pass `f_hi`, and it is recomputed to the same number |
+  | `_illinois` 374: `hi − lo > tol` becomes `hi + lo` | No value changes, but the loop runs to its cap of 200 steps where 15-35 suffice. `test_tailed_fwhm_never_meets_its_step_cap` passes, since a converged search returns the same bits at 40 steps and at 200. A slower compile fails no test, by the rule that a budget is a runaway guard |
+  | `tof.py` 374 (two faults): numpy takes the `fori_loop` branch | No value changes. The two branches are the same loop, and an existing test holds them bit for bit |
+  | `tof.py` 375: the continued fraction's cap loses two steps | No value changes. The numpy loop stops on convergence long before the cap |
+  | `_illinois` 380 (three faults): the bisection fallback `0.5·(a + b)` | **Real, unreached.** The fallback is taken only when the secant point leaves its bracket, and no test drives a search there |
+  | `tailed_fwhm` 437 and 452: `tol·Γ` becomes `tol/Γ` | **Real, below every bar.** The bracket is 1e-12/Γ, so the width is wrong by more than the 1e-9 the docstring states only for Γ under about 0.03°. The tests use one Γ |
+
+  **Against the read-outs.** Uncaught real faults 6.3 %, under the proposed 10 % with an
+  interval that crosses it. `own_output`-only catches 0 %. No derivation, no weakening. On
+  this one pull request no guard is indicated. It is one pull request, the most recent, and
+  its WP had a generality review, so it says little about the other 29.
+
+  **Seen on the way, each a sample of a class the 29 can count.**
+  - 41 of the 74 catches rest on one test function. 24 of them rest on the same one.
+  - No new test compares the tail kernel with an outside source. Four of them use `pv_tail`
+    or `tailed_fwhm` as the oracle. The feature's own record says "not yet validated", so the
+    package states this already.
+  - 3 of the 13 new tests caught no fault. Two pin an existing behaviour for the new term
+    (a hold, a saved profile). The third tests a loop helper whose numpy path has no fault
+    site.
+
+  **Cost, measured.** Machine: the coverage map 20.0 min, once for all 30 (18 569 passed, 571
+  skipped, 31 xfailed; 49 MB). The fault run 38 min for 93 faults on 8 workers: 4.8 min of
+  baseline over 1 840 tests, then a median 12.5 s a fault, 280 s where 1 400 tests cover the
+  line. Agents: the second judge 125 000 tokens and 38 s. The lead's reading (13 tests, 16
+  survivors) is not metered apart from the session.
+
+  **Cost, projected for the other 29** (1 433 sites). At #2286's mean of 21 s a fault plus a
+  baseline each: about 11 h for every site, about 6 h at 40 sites a pull request (605
+  faults). The range is wide: a pull request on a hot path has 1 000-test lines and costs
+  nearer 5 min a fault. Survivors to rule: 17 % here, so about 100 at the cap and 250
+  without. Classification: about 3.6 M Sonnet tokens. The blind derivation is unpriced.
+
+  **Method notes for the next session.**
+  - The share caught only by `own_output` tests needs one catcher per fault that is not
+    `own_output`. So classify the pull request's tests first, then only the older tests that
+    are a fault's sole catchers.
+  - A cached function is charged by the coverage map to the first test that calls it in each
+    worker, so a fault there is run against fewer tests than depend on it. Read a survivor in
+    cached code with that in mind.
+  - Lines only jax or torch runs are `uncovered` in a `[dev]` venv. Report them apart.
+  - `inject.py` restores the file in a `finally`. A killed run can leave the fault in the
+    scratch copy, so make the copy again (`git archive`) after any kill.
+  - The coverage map and the full kill lists are in `~/rietx-local-data/wp2374/`. The slim
+    record is `2374-measure/results/pr2286.json`, and `summarise.py` prints the tally.
+
+  **Waiting on the maintainer.** (1) The two thresholds. (2) Whether to run the other 29,
+  and at which cap. (3) Whether stage 2 may read his session transcripts.
 - **2026-12-16** — created. No open WP owns a measurement of the test suite itself: 2010 and
   its children validate features against outside measurements, and 2001's audit table covers
   heuristics in the source.
