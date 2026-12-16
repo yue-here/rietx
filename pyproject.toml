@@ -239,7 +239,16 @@ exclude = ["**/CLAUDE.md"]
 # its own `!` negation (vite's entry module) outranks the directory exclude.
 # kernels/ is a distribution of its own, rietx-kernels, built from its own tag
 # (WP-1940).
-exclude = ["/tests", "/gui", "/gui/index.html", "/kernels"]
+# docs/wp/ is the work-package record, for a session changing rietx, and its
+# screenshots grew the sdist from 56 MB (1.12.0) to 89 MB (1.13.0) to 131 MB
+# (1.14.0), past PyPI's 100 MB per-file limit for the project: 1.14.0 shipped
+# its wheel alone, and the manual's job never ran.  No build reads it.  Its
+# PNGs and HTML need naming beside it, as /gui/index.html does: .gitignore's
+# `!docs/wp/**/*.png` and `!docs/**/*.html` outrank the directory exclude.
+exclude = [
+    "/tests", "/gui", "/gui/index.html", "/kernels",
+    "/docs/wp", "/docs/wp/**/*.png", "/docs/wp/**/*.html",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
