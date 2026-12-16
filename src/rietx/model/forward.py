@@ -1911,9 +1911,7 @@ class CompiledModel:
         if self.inst_tail is not None:
             # the compile's tail reach (WP-2351), at ``values``
             def tail(tt):
-                tt = np.asarray(tt, dtype=np.float64)
-                return evaluate_angle(self.inst_tail, values,
-                                      theta=np.radians(0.5 * tt), two_theta=tt)
+                return self._tail_extent_at(tt, values)
         return generation_window(
             self.tt_min, self.tt_max, values["instrument.zero_shift"],
             self.line_lambdas(values),
@@ -2956,6 +2954,24 @@ class CompiledModel:
                                two_theta=safe)
             out.append(xp.where(finite & xp.isfinite(m), m, 0.0))
         return out
+
+    def _tail_extent_at(self, two_theta, values: dict[str, float]
+                       ) -> np.ndarray | None:
+        """The instrument's ``tail_extent`` equation at drawn angles
+        ``two_theta`` (deg 2θ), or ``None`` where none is declared (WP-2351).
+
+        :meth:`tail_extents` reads the same equation at the positions
+        :meth:`phase_peaks` draws, for the residual; this reads it at angles
+        a caller already holds, where no reflection list is in hand: the
+        generation window's reach and the width census's lines.  Evaluate-only
+        numpy, never in the hot loop.
+        """
+        if self.inst_tail is None:
+            return None
+        tt = np.asarray(two_theta, dtype=np.float64)
+        return np.asarray(evaluate_angle(self.inst_tail, values,
+                                         theta=np.radians(0.5 * tt), two_theta=tt),
+                          dtype=np.float64)
 
     def _gather_tail(self, lay: "BatchLayout", values: dict[str, float],
                      peaks: list[tuple]) -> np.ndarray | None:

@@ -228,10 +228,17 @@ the displacement or the transparency shift). The third has none short of the tai
       off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
       line's support, pos to pos + m, as the generation window does, and how that sits with
       `REFLECTION_MARGIN_DEG` lines. *(Filed 2026-12-15 by the handover's code review.)*
-- [ ] Lift the width census's tail decline: compare the census against
+- [x] Lift the width census's tail decline: compare the census against
       `CompiledModel.peak_fwhm(..., tail=)`, the tailed line's FWHM, once `indexing.peaks.width_census`
       is confirmed to read an asymmetric line's half-height width. *(Filed 2026-12-15 by the
       handover's generality review, item 5; the help entry lists the decline until then.)*
+      *(2026-12-16: confirmed — `scipy.signal.peak_widths` finds each half-height crossing
+      on its own side, and on the lab state the census over the tailed FWHM held at
+      1.13-1.17 for m = 0 to −0.6° (0 is the Kα2 and FCJ excess every untailed fit shows),
+      where over the untailed law it drifted to 2.18, and 3.6 at −1.2°. Lifted:
+      `_width_census_diagnostics` reads `peak_fwhm(..., tail=)` at the census lines through
+      `CompiledModel._tail_extent_at`, which the generation window now reads too; pinned by
+      `test_the_width_census_reads_the_tailed_lines_width`.)*
 
 ## Acceptance
 
