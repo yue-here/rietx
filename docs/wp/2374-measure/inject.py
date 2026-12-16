@@ -105,6 +105,12 @@ def apply_fault(src: str, f: dict) -> str:
     return mutated
 
 
+def bare(test_id: str) -> str:
+    """A node id without the ``@group`` suffix ``--dist loadgroup`` appends."""
+    at = test_id.rfind("@")
+    return test_id[:at] if at > 0 and "]" not in test_id[at:] else test_id
+
+
 def tests_by_line(cov_path: str, worktree_src_file: str) -> dict[int, set[str]]:
     import coverage
 
@@ -115,7 +121,7 @@ def tests_by_line(cov_path: str, worktree_src_file: str) -> dict[int, set[str]]:
         return {}
     out: dict[int, set[str]] = {}
     for lineno, contexts in data.contexts_by_lineno(match[0]).items():
-        ids = {c.rsplit("|", 1)[0] for c in contexts if c and "::" in c}
+        ids = {bare(c.rsplit("|", 1)[0]) for c in contexts if c and "::" in c}
         if ids:
             out[lineno] = ids
     return out
@@ -132,7 +138,7 @@ def node_id(case) -> str:
         parts = cls.split(".")
         k = next((i for i, part in enumerate(parts) if part.startswith("test_")), len(parts) - 1)
         path, chain = "/".join(parts[: k + 1]) + ".py", ".".join(parts[k + 1:])
-    return path + ("::" + chain.replace(".", "::") if chain else "") + "::" + case.get("name")
+    return bare(path + ("::" + chain.replace(".", "::") if chain else "") + "::" + case.get("name"))
 
 
 def run_pytest(tree: str, python: str, ids: list[str], workers: int, deselect: list[str], tag: str, timeout: int) -> dict:
