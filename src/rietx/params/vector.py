@@ -27,6 +27,7 @@ matrix — no pydantic objects are touched per iteration.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -370,6 +371,23 @@ def extra_component_parameters(components) -> list[tuple[str, Parameter]]:
             for name in COMPONENT_FIELDS[comp.kind]]
 
 
+#: The monochromator box's coefficients (WP-2324), in path order.
+BOX_PARAMETERS: tuple[str, ...] = ("box_a", "box_b")
+
+
+def box_parameters(profile) -> list[tuple[str, Parameter]]:
+    """(name, Parameter) for each monochromator-box coefficient the profile
+    declares, or [] (WP-2324).
+
+    Shared by the collector and by :meth:`ParameterTable.apply_to_models` for
+    the reason :func:`roughness_parameters` is.  An undeclared coefficient is
+    skipped rather than added locked, so a table built from a profile without
+    the term is byte-for-byte the table built before it.
+    """
+    return [(name, p) for name in BOX_PARAMETERS
+            if (p := getattr(profile, name, None)) is not None]
+
+
 def roughness_parameters(rough) -> list[tuple[str, Parameter]]:
     """(sub-path, Parameter) pairs for a surface-roughness block, or [].
 
@@ -474,6 +492,34 @@ def is_variable_path(path: str) -> bool:
 #: none of them is a *literal* path, and a literal is the one spelling that can
 #: be wrong in a way a pattern cannot (WP-1414).
 _GLOB_CHARS = frozenset("*?[")
+
+
+#: :func:`_split_globs`' answer: the literal paths, and the patterns
+_Globs = tuple[frozenset[str], tuple[str, ...]]
+
+
+def _split_globs(path_globs: Iterable[str]) -> _Globs:
+    """Literals apart from patterns, by :func:`is_literal_path` (WP-2355).
+
+    A literal holds none of ``*``, ``?``, ``[``, so ``fnmatchcase`` matches
+    it to its own string alone, and a set lookup gives the same answer.
+    """
+    literal: set[str] = set()
+    patterns: list[str] = []
+    for g in path_globs:
+        if is_literal_path(g):
+            literal.add(g)
+        else:
+            patterns.append(g)
+    return frozenset(literal), tuple(patterns)
+
+
+def _matches(path: str, globs: _Globs) -> bool:
+    """Does ``path`` match any of the split globs?  The one test both halves
+    of ``ParameterTable``'s matching rule read.  Called once a row, so its
+    import is the module's."""
+    literal, patterns = globs
+    return path in literal or any(fnmatch.fnmatchcase(path, g) for g in patterns)
 
 
 def is_literal_path(glob: str) -> bool:
@@ -1368,6 +1414,79 @@ def _refuse_fixed_but_free(bases: list[str]) -> None:
         f"allows no positional freedom — {fix}")
 
 
+def parent_cell_basis(base: str, sg, declared, parent_sg):
+    """``(P, Γ strain basis)`` of a phase that states its cell through
+    ``declared`` (a ``ParentCell``) under the phase's group ``sg``: the
+    transform's matrix, and the strains the child's group allows that the
+    parent's does not.  Refused by name: a group that is no subgroup of the
+    parent's under the transform, and a strain list of the wrong length.  The
+    one reading of ``ParameterTable._collect_parent_cell`` and of
+    :func:`~rietx.geometry_table` (WP-1513), so the census refuses what the
+    table refuses."""
+    from ..crystallography import metric
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _origin = parse_transform(declared.transform)
+    try:
+        basis = metric.strain_basis(
+            metric.rotations_of(parent_sg),
+            metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
+            cell_constraints(parent_sg).fixed_angles)
+    except ValueError as exc:
+        raise ValueError(
+            f"{base}.parent_cell: the phase's group under the transform "
+            f"{declared.transform!r} against the parent "
+            f"{declared.space_group!r}: {exc}") from exc
+    if len(declared.strain) != len(basis):
+        raise ValueError(
+            f"{base}.parent_cell.strain has {len(declared.strain)} "
+            f"amplitude(s); the phase's group allows {len(basis)} Γ "
+            f"strain(s) that the parent {declared.space_group!r} does not, "
+            f"so it needs exactly {len(basis)} (zero and held is the "
+            f"parent's metric carried through the transform)")
+    return p_matrix, basis
+
+
+def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
+                     strains: list[str]):
+    """The ``ParentCellBlock`` of ``phase``, refused when its stored child cell
+    is not the one the parent's cell and strains give, beyond
+    :data:`PARENT_CELL_DRIFT_TOL` (``ParameterTable._collect_parent_cell``'s
+    drift test, which says why)."""
+    from .parent_cell import ParentCellBlock
+
+    declared = phase.parent_cell
+    block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
+                            strains, [[float(v) for v in row] for row in p_matrix],
+                            basis)
+    # the parent's tied entries hold their source's value only after the
+    # rebuild, so the drift test reads the sources through the constraints
+    cons = cell_constraints(parent_sg)
+    parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
+    for name, src in cons.ties.items():
+        parent_values[name] = parent_values[src]
+    x = np.array([parent_values[n] for n in _CELL_NAMES]
+                 + [p.value for p in declared.strain], dtype=np.float64)
+    derived = block.evaluate(x)
+    stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
+    drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
+    if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
+        worst = int(np.argmax(drift))
+        raise ValueError(
+            f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
+            f"{float(stored[worst])!r}, but the parent's cell and strains "
+            f"give {float(derived[worst])!r}: the child's cell is derived "
+            f"(Phase.parent_cell), so the two sides disagree and the table "
+            f"cannot tell which was edited.  An edit of the child's cell "
+            f"would be overwritten; an edit of the parent's cell or a "
+            f"strain in the model leaves the child's stored cell behind.  "
+            f"Move the parent through a verb that re-derives it "
+            f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
+            f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
+            f"the six parameters directly")
+    return block
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1503,6 +1622,18 @@ class ParameterTable:
         self._origin_held: dict[str, tuple[int, tuple[int, int, int]]] = {}
         #: phase index → the floating directions no entry could be held for
         self._origin_unfixed: dict[int, list[tuple[int, int, int]]] = {}
+        #: phase index → (direction, the tied phases it slides with, its first
+        #: holdable candidate) for each direction a ``"centroid"`` phase slides
+        #: along only together with another phase (:meth:`_fix_origin`, WP-2029)
+        self._origin_tied: dict[int, list[tuple[tuple[int, int, int],
+                                                tuple[int, ...], str | None]]] = {}
+        #: phase index → ``(space_group, symmetry_operations)``, for every
+        #: phase: what :meth:`_phase_floats` resolves, lazily, for a phase a
+        #: cross-phase tie couples to a declaring one (WP-2029)
+        self._phase_groups: dict[int, tuple] = {}
+        #: phase index → (its floating directions, the coordinate rows its
+        #: DOFs drive), filled by :meth:`_phase_floats` on first ask
+        self._phase_floating: dict[int, tuple[tuple, tuple[str, ...]]] = {}
         #: the paths a caller marked through :meth:`set_held`, so that moving
         #: the origin fix off an entry leaves the caller's own hold on it
         self._caller_held: set[str] = set()
@@ -1569,6 +1700,7 @@ class ParameterTable:
         tof = instrument.source.kind == "neutron_tof"
         for ip, phase in enumerate(structure.phases):
             sg = resolve_group(phase.space_group, phase.symmetry_operations)
+            self._phase_groups[ip] = (phase.space_group, phase.symmetry_operations)
             base = f"phases.{ip}"
             # the two records of one parent agree, or neither can be read
             # (``model_copy`` skips the ``Phase`` validator that asks this too)
@@ -1728,9 +1860,6 @@ class ParameterTable:
         edit of the child's cell would otherwise be overwritten silently, as a
         body atom's would (``_check_body_drift``).
         """
-        from ..crystallography import metric
-        from ..crystallography.magnetic.operators import parse_transform
-        from .parent_cell import ParentCellBlock
 
         declared = phase.parent_cell
         try:
@@ -1740,24 +1869,7 @@ class ParameterTable:
                 f"{base}.parent_cell.space_group {declared.space_group!r} is not "
                 f"a space group this package resolves ({exc})") from exc
         self._collect_cell(f"{base}.parent_cell.cell", parent_sg, declared.cell)
-        p_matrix, _origin = parse_transform(declared.transform)
-        try:
-            basis = metric.strain_basis(
-                metric.rotations_of(parent_sg),
-                metric.in_parent_basis(p_matrix, metric.rotations_of(sg)),
-                cell_constraints(parent_sg).fixed_angles)
-        except ValueError as exc:
-            raise ValueError(
-                f"{base}.parent_cell: the phase's group under the transform "
-                f"{declared.transform!r} against the parent "
-                f"{declared.space_group!r}: {exc}") from exc
-        if len(declared.strain) != len(basis):
-            raise ValueError(
-                f"{base}.parent_cell.strain has {len(declared.strain)} "
-                f"amplitude(s); the phase's group allows {len(basis)} Γ "
-                f"strain(s) that the parent {declared.space_group!r} does not, "
-                f"so it needs exactly {len(basis)} (zero and held is the "
-                f"parent's metric carried through the transform)")
+        p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
         strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
         for path, p in zip(strains, declared.strain, strict=True):
             self._add(path, p)
@@ -1765,34 +1877,7 @@ class ParameterTable:
             self._add(f"{base}.cell.{name}", getattr(phase.cell, name),
                       force_fixed=True)
         self._guard_strain_domain(base, declared, parent_sg, strains, basis)
-        block = ParentCellBlock(f"{base}.parent_cell.cell", f"{base}.cell",
-                                strains, [[float(v) for v in row] for row in p_matrix],
-                                basis)
-        # the parent's tied entries hold their source's value only after the
-        # rebuild, so the drift test reads the sources through the constraints
-        cons = cell_constraints(parent_sg)
-        parent_values = {n: getattr(declared.cell, n).value for n in _CELL_NAMES}
-        for name, src in cons.ties.items():
-            parent_values[name] = parent_values[src]
-        x = np.array([parent_values[n] for n in _CELL_NAMES]
-                     + [p.value for p in declared.strain], dtype=np.float64)
-        derived = block.evaluate(x)
-        stored = np.array(phase.cell.lengths_angles(), dtype=np.float64)
-        drift = np.abs(derived - stored) / np.maximum(np.abs(stored), 1.0)
-        if float(drift.max()) > PARENT_CELL_DRIFT_TOL:
-            worst = int(np.argmax(drift))
-            raise ValueError(
-                f"{base}.cell.{_CELL_NAMES[worst]} is stored as "
-                f"{float(stored[worst])!r}, but the parent's cell and strains "
-                f"give {float(derived[worst])!r}: the child's cell is derived "
-                f"(Phase.parent_cell), so the two sides disagree and the table "
-                f"cannot tell which was edited.  An edit of the child's cell "
-                f"would be overwritten; an edit of the parent's cell or a "
-                f"strain in the model leaves the child's stored cell behind.  "
-                f"Move the parent through a verb that re-derives it "
-                f"(``Refinement.set_values`` on {base}.parent_cell.cell.* or "
-                f"{base}.parent_cell.strain.*), or drop parent_cell to refine "
-                f"the six parameters directly")
+        block = child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
         self._cell_blocks.append(block)
 
     def _guard_strain_domain(self, base: str, declared, parent_sg, strains: list[str],
@@ -2875,6 +2960,65 @@ class ParameterTable:
                     moved = True
         return signs if moved else None
 
+    def _canonicalise_box_sign(self) -> np.ndarray | None:
+        """A stored box takes the sign its derivation gives: box_a >= 0 (WP-2324).
+
+        ``(box_a, box_b)`` and ``(-box_a, -box_b)`` draw one width
+        ``|box_a + box_b tan(theta)|``, to the bit, so a fit that frees them
+        may end on either, by the route it took.  A saved instrument profile
+        and a series trajectory would then carry a sign that means nothing.
+        The derivation's own form has ``box_a = w`` (the monochromator's
+        full angular width, a positive number: ``box.py``'s module docstring),
+        so the representative is ``box_a >= 0``, and a commit flips both
+        coefficients when ``box_a`` ends below zero (Yue, review of #2025,
+        2026-12-07).
+
+        It acts only on a stage that freed ``box_a``: a negative ``box_a`` the
+        caller declared and held is theirs.  ``box_b`` goes with it when it is
+        untied, unlocked, not held by the caller and no tie's source (the
+        rule :meth:`_canonicalise_moment_dofs` uses), or when it is exactly
+        zero, which a flip leaves where it was.  Where it cannot follow, the
+        pair stays as the fit left it, since flipping ``box_a`` alone would
+        draw another law.  ``box_a == 0`` is not flipped (both signs of
+        ``box_b`` then draw one width, and the rule is silent on which).
+
+        Returns the ±1 per free column that the flip multiplied by, for
+        :func:`~rietx.optimize.least_squares.rechart_outcome`, or ``None``.
+        """
+        by_path = {e.path: e for e in self.entries}
+        a = by_path.get(self._BOX_PATHS[0])
+        b = by_path.get(self._BOX_PATHS[1])
+        if a is None or b is None or not a.value < 0.0:
+            return None
+        column = {self.entries[i].path: k for k, i in enumerate(self._free_idx)}
+        if a.path not in column:
+            return None
+        sources = {path for e in self.entries if e.tie is not None
+                   for path, _ in e.tie.terms}
+
+        def movable(e: Entry) -> bool:
+            return e.tie is None and not e.locked and not e.held \
+                and e.path not in sources
+
+        if not movable(a) or not (movable(b) or b.value == 0.0):
+            return None
+        signs = np.ones(len(self._free_idx), dtype=np.float64)
+        for e in (a, b):
+            if e is b and not movable(b):
+                continue
+            e.value = -e.value
+            if e.path in column:
+                signs[column[e.path]] = -1.0
+        return signs
+
+    @staticmethod
+    def _merge_signs(first: np.ndarray | None,
+                     second: np.ndarray | None) -> np.ndarray | None:
+        """Two chart moves on disjoint columns, as one ±1 vector (or ``None``)."""
+        if first is None:
+            return second
+        return first if second is None else first * second
+
     def reframe_moments(self, structure: Structure) -> list[str]:
         """Rebuild every moment frame from ``structure``'s cell; keep the moment.
 
@@ -3155,6 +3299,9 @@ class ParameterTable:
         for name in ("u", "v", "w", "x", "y"):
             self._add_instrument_row(instrument, f"instrument.profile.{name}",
                                      getattr(instrument.profile, name))
+        # the monochromator box: skipped when undeclared, the roughness idiom
+        for name, cp in box_parameters(instrument.profile):
+            self._add_instrument_row(instrument, f"instrument.profile.{name}", cp)
         for sub, cp in background_parameters(instrument.background):
             self._add(f"instrument.background.{sub}", cp)
         # Additive broad peaks: skipped when none is declared rather than added
@@ -3330,15 +3477,25 @@ class ParameterTable:
             ins = np.array([self._paths[q] for q in block.inputs], dtype=np.intp)
             outs = np.array([self._paths[q] for q in block.outputs], dtype=np.intp)
             self._derived_idx.append((ins, outs))
-        reach = (abs(self._C) > 0.0).astype(np.float64).tolil()
+        # One sparse product a block (WP-2355): the outputs' rows are the
+        # pattern times the inputs' rows, nonzero where any input reaches.
+        # Every factor is 0 or 1, so a sum is positive exactly where the
+        # union of the row-by-row additions was.  In declaration order, since
+        # a later block may read an earlier one's output.
+        n = self._C.shape[0]
+        reach = (abs(self._C) > 0.0).astype(np.float64).tocsr()
         for block, (ins, outs) in zip(blocks, self._derived_idx, strict=True):
-            pattern = block.reach_pattern()
-            for r, out in enumerate(outs):
-                row = sparse.csr_matrix((1, reach.shape[1]), dtype=np.float64)
-                for k in np.flatnonzero(pattern[r]):
-                    row = row + reach[int(ins[k])].tocsr()
-                reach[int(out)] = (abs(row) > 0.0).astype(np.float64)
-        self._reach = reach.tocsr()
+            pattern = sparse.csr_matrix(np.asarray(block.reach_pattern(),
+                                                   dtype=np.float64))
+            rows = ((pattern @ reach[ins]) > 0.0).astype(np.float64)
+            keep = np.ones(n)
+            keep[outs] = 0.0
+            place = sparse.csr_matrix(
+                (np.ones(len(outs)), (outs, np.arange(len(outs)))),
+                shape=(n, len(outs)))
+            reach = (sparse.diags(keep) @ reach + place @ rows).tocsr()
+        reach.eliminate_zeros()
+        self._reach = reach
 
     def add_derived(self, block: DerivedBlock) -> None:
         """Declare a nonlinear block after the affine one (WP-1804).
@@ -3884,6 +4041,18 @@ class ParameterTable:
         Cryst. A44, 499-506; :meth:`origin_slides`, ``model.origin``).  With
         one such site there is no centroid to restrain, so that direction is
         held exactly as ``"hold"`` holds it.
+
+        A cross-phase tie can make the phase slide only **together with**
+        another phase it is tied to (``phase=`` in :meth:`_origin_floats`,
+        WP-2029).  That joint shift is flat too, so a ``"hold"`` phase is held
+        for it, and the partner, whose tie now reaches a held DOF, gets no
+        second hold.  A ``"centroid"`` phase is not held along a direction
+        two or more of its sites move along (one site's is held as above): its
+        restraint is one phase's centroid, which cannot fix a shift of two.
+        Where such a phase slides only together with a tied phase, once
+        every hold is placed, the direction is recorded in
+        :attr:`origin_tied` instead, and ``model.origin.check_origin_ties``
+        refuses it (the maintainer's ruling on WP-2029, 2026-12-15).
         """
         for path in self._origin_held:
             i = self._paths.get(path)
@@ -3902,7 +4071,7 @@ class ParameterTable:
             for f in rec.directions:
                 if rec.mode == "centroid" and len(_candidate_sites(rec, f)) > 1:
                     continue  # the stage's restraint, never a hold
-                if not self._origin_floats(rec, f, rows):
+                if not self._origin_floats(rec, f, rows, phase=ip):
                     continue
                 path = next((p for p in rec.candidates[f]
                              if self._holdable(p)), None)
@@ -3914,6 +4083,20 @@ class ParameterTable:
                 e.held = True
                 e.vary = False
                 self._origin_held[path] = (ip, f)
+        # asked after every hold is placed, since a "hold" partner's hold can
+        # fix the joint shift whichever phase comes first
+        self._origin_tied = {}
+        for ip, rec in self._origin.items():
+            if rec.mode != "centroid":
+                continue
+            for f in rec.directions:
+                if len(_candidate_sites(rec, f)) > 1:
+                    partners = self._float_partners(rec, f, rows, phase=ip)
+                    if partners:
+                        hold = next((p for p in rec.candidates[f]
+                                     if self._holdable(p)), None)
+                        self._origin_tied.setdefault(ip, []).append(
+                            (f, partners, hold))
         self._rebuild()
 
     def _holdable(self, path: str) -> bool:
@@ -3937,12 +4120,21 @@ class ParameterTable:
 
     def _origin_floats(self, rec: _OriginPhase, f: tuple[int, int, int],
                        tied: list[tuple[str, list[tuple[int, float]]]], *,
-                       free_only: bool = False) -> bool:
+                       free_only: bool = False, phase: int | None = None) -> bool:
         """Can the columns a stage could free shift the phase along ``f`` alone?
 
         ``free_only`` asks it of the columns that **are** free now (``vary``
         and untied, the columns of θ) rather than of those a stage could free:
         :meth:`origin_slides`'s question, one solve for both callers.
+
+        ``phase`` (the phase's own index) widens "alone" to "with the phases
+        tied to it" (WP-2029): another phase whose coordinate rows a tie
+        couples to this one may move too, by any shift of its own floating
+        origin (:meth:`_phase_floats`), since that shift changes none of its
+        intensities either.  Asked only where the phase cannot slide alone
+        and a tied row of another phase shares its equations, so a table
+        without cross-phase ties solves once, as it always did.  The partners
+        grow along a chain of ties until the solve reaches no new phase.
 
         Exact linear algebra on the affine block, never a reading of names
         (WP-1342's rule): find Δθ over the columns that could be freed with
@@ -3960,24 +4152,84 @@ class ParameterTable:
         structure with no cross ties is one small block per atom and a large
         cell costs what its atoms do.
         """
-        from scipy.sparse.csgraph import connected_components
+        return self._float_partners(rec, f, tied, free_only=free_only,
+                                    phase=phase) is not None
 
+    def _float_partners(self, rec: _OriginPhase, f: tuple[int, int, int],
+                        tied: list[tuple[str, list[tuple[int, float]]]], *,
+                        free_only: bool = False, phase: int | None = None
+                        ) -> tuple[int, ...] | None:
+        """:meth:`_origin_floats`' solve, saying which phases the shift needs.
+
+        ``None`` where the phase cannot slide along ``f``; ``()`` where it
+        slides alone; otherwise the indices of the tied phases that must
+        slide with it, which only a ``phase=`` call asks for.
+        """
         cols = [i for i, e in enumerate(self.entries)
                 if e.tie is None and not e.locked and not e.held
                 and (e.vary or not free_only)
                 and (e.path in self._anchored_dofs or is_variable_path(e.path))]
-        col = {i: k for k, i in enumerate(cols)}
         targets = {c: float(f["xyz".index(c[-1])]) for c in rec.coords}
+        ok, coupled = self._shift_solves(cols, targets, tied, {})
+        if ok:
+            return ()
+        if phase is None:
+            return None
+        partners: dict[int, tuple[tuple, tuple[str, ...]]] = {}
+        asked = {phase}
+        # a partner's own shift can reach a third phase through another tie,
+        # so the set grows until the solve reaches no phase not yet asked
+        while new := coupled - asked:
+            asked |= new
+            for q in sorted(new):
+                directions, coords = self._phase_floats(q)
+                if directions:
+                    partners[q] = (directions, coords)
+            if not partners:
+                return None
+            ok, coupled = self._shift_solves(cols, targets, tied, partners)
+            if ok:
+                return tuple(sorted(partners))
+        return None
+
+    def _shift_solves(self, cols: list[int], targets: dict[str, float],
+                      tied: list[tuple[str, list[tuple[int, float]]]],
+                      partners: dict[int, tuple[tuple, tuple[str, ...]]]
+                      ) -> tuple[bool, set[int]]:
+        """:meth:`_origin_floats`' solve, and the other phases its equations reach.
+
+        ``targets`` is each coordinate row's step along the shift; every
+        other tied row must not move, except a ``partners`` phase's
+        coordinate rows, which may move by any combination of that phase's
+        floating directions (one extra unknown per direction).  Returns
+        whether some Δθ meets every equation in the components the targets
+        reach, and the phase indices of the tied rows in those components.
+        """
+        from scipy.sparse.csgraph import connected_components
+
+        col = {i: k for k, i in enumerate(cols)}
+        extra = {}  # partner coordinate row → [(extra column, coefficient)]
+        n_c = len(cols)
+        for _q, (directions, coords) in sorted(partners.items()):
+            for g in directions:
+                for c in coords:
+                    v = float(g["xyz".index(c[-1])])
+                    if v != 0.0:
+                        extra.setdefault(c, []).append((n_c, -v))
+                n_c += 1
         r_idx: list[int] = []
         c_idx: list[int] = []
         vals: list[float] = []
         rhs: list[float] = []
+        paths: list[str] = []
         for path, terms in tied:
             row = {}
             for j, coeff in terms:
                 k = col.get(j)
                 if k is not None and coeff != 0.0:
                     row[k] = row.get(k, 0.0) + coeff
+            for k, v in extra.get(path, ()):
+                row[k] = row.get(k, 0.0) + v
             t = targets.get(path, 0.0)
             if not row and t == 0.0:
                 continue
@@ -3986,24 +4238,51 @@ class ParameterTable:
                 c_idx.append(k)
                 vals.append(v)
             rhs.append(t)
+            paths.append(path)
         b = np.array(rhs, dtype=np.float64)
         if not b.any() or not cols:
             # no position of this phase to shift, or nothing that could shift it
-            return False
-        n_r, n_c = len(rhs), len(cols)
+            return False, set()
+        n_r = len(rhs)
         a = sparse.csr_matrix((vals, (r_idx, c_idx)), shape=(n_r, n_c))
         graph = sparse.bmat([[None, a], [a.T, None]], format="csr")
         _, label = connected_components(graph, directed=False)
-        for comp in np.unique(label[:n_r][b != 0.0]):
+        reached = np.unique(label[:n_r][b != 0.0])
+        coupled = {int(paths[r].split(".")[1]) for r in
+                   np.flatnonzero(np.isin(label[:n_r], reached))
+                   if paths[r].startswith("phases.")}
+        for comp in reached:
             rows = np.flatnonzero(label[:n_r] == comp)
             cs = np.flatnonzero(label[n_r:] == comp)
             if cs.size == 0:
-                return False
+                return False, coupled
             block = a[rows][:, cs].toarray()
             step, *_ = lapack.lstsq(block, b[rows], rcond=None)
             if float(np.abs(block @ step - b[rows]).max()) > 1e-9:
-                return False
-        return True
+                return False, coupled
+        return True, coupled
+
+    def _phase_floats(self, ip: int) -> tuple[tuple, tuple[str, ...]]:
+        """Phase ``ip``'s floating directions and the coordinate rows its
+        DOFs drive, declared or not (WP-2029).
+
+        A declaring phase's are its record's; any other phase's are resolved
+        here on first ask and kept, since :func:`floating_origin_basis` is
+        the costly half and only a cross-phase tie asks.
+        """
+        rec = self._origin.get(ip)
+        if rec is not None:
+            return rec.directions, rec.coords
+        if ip not in self._phase_floating:
+            sg = resolve_group(*self._phase_groups[ip])
+            directions = tuple(tuple(int(v) for v in f)
+                               for f in floating_origin_basis(sg))
+            prefix = f"phases.{ip}."
+            coords = tuple(dict.fromkeys(
+                c for d, terms in self._anchored_dofs.items()
+                if d.startswith(prefix) for c, _ in terms))
+            self._phase_floating[ip] = (directions, coords)
+        return self._phase_floating[ip]
 
     def held_by(self, path: str) -> Literal["caller", "origin"] | None:
         """Who holds ``path`` on this table: the caller, the origin fix, or nobody.
@@ -4039,6 +4318,20 @@ class ParameterTable:
         ``ORIGIN_NOT_FIXED`` says.
         """
         return {ip: list(fs) for ip, fs in self._origin_unfixed.items()}
+
+    @property
+    def origin_tied(self) -> dict[int, list[tuple[tuple[int, int, int],
+                                                  tuple[int, ...], str | None]]]:
+        """Phase index → (direction, tied phases, a DOF a hold could fix it
+        with) for each direction a ``"centroid"`` phase can slide along only
+        together with the phases a tie couples to it.
+
+        Asked of the columns a stage *could* free, so a verb can refuse
+        before any stage runs.  One phase's centroid row cannot fix a shift
+        of two phases, so no row is built for it (:meth:`origin_slides`) and
+        ``model.origin.check_origin_ties`` refuses the table (WP-2029).
+        """
+        return {ip: list(v) for ip, v in self._origin_tied.items()}
 
     @property
     def origin_phases(self) -> dict[int, _OriginPhase]:
@@ -4491,19 +4784,18 @@ class ParameterTable:
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
         lam_paths = self._wavelength_paths()
+        globs = _split_globs(path_globs)
         if self._origin_held:
             # a row the origin fix holds is not freed, but what the glob asked
             # is kept, for the moment the fix moves off it (``_fix_origin``)
-            import fnmatch
-
             for path in self._origin_held:
                 e = self.entries[self._paths[path]]
                 if (e.tie is None and not e.locked
-                        and any(fnmatch.fnmatchcase(path, g) for g in path_globs)):
+                        and _matches(path, globs)):
                     self._origin_wanted[path] = vary
         hits = []
-        for e in self.entries:
-            if self._glob_reaches(e, path_globs, vary):
+        for e in self._reachable_rows(globs):
+            if self._glob_reaches(e, globs, vary):
                 # Asked per row rather than once before the loop.  Computed
                 # once, the contract was order-dependent: two calls freeing
                 # the cell then λ skipped λ, while ONE call carrying both
@@ -4515,6 +4807,8 @@ class ParameterTable:
                         and not getattr(self, "_joint", False)
                         and self._cell_is_free()):
                     continue
+                if vary and self._box_glob_skip(e, path_globs):
+                    continue
                 e.vary = vary
                 hits.append(e.path)
         self._rebuild()
@@ -4523,19 +4817,62 @@ class ParameterTable:
         return hits
 
     @staticmethod
-    def _glob_reaches(e: Entry, path_globs: list[str], vary: bool) -> bool:
+    def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
         """``set_vary``'s matching rule for one row, and nothing else.
 
         Tied and locked rows never match, and a held one never matches a
         *freeing* call.  One predicate, so :meth:`would_free` cannot drift
         from what ``set_vary`` does (WP-1343: a restated copy at a call site
-        left the hold out).
+        left the hold out).  ``globs`` is :func:`_split_globs`' answer, made
+        once a call: a literal is a set lookup, never an ``fnmatch`` per row
+        (WP-2355).
         """
-        import fnmatch
-
-        return (any(fnmatch.fnmatchcase(e.path, g) for g in path_globs)
+        return (_matches(e.path, globs)
                 and e.tie is None and not e.locked
                 and not (vary and e.held))
+
+    def _reachable_rows(self, globs: _Globs) -> list[Entry]:
+        """The rows a call can match, in entry order.
+
+        Every row when a pattern is among the globs.  When all are literals,
+        only the rows they name, found through ``_paths`` (WP-2355): a restore
+        of p free paths then costs p lookups rather than p × E matches.  Entry
+        order either way, which the cell-before-λ skip in :meth:`set_vary`
+        rests on.  Only a narrowing: :meth:`_glob_reaches` still decides.
+        """
+        literal, patterns = globs
+        if patterns or len(self._paths) != len(self.entries):
+            # a pattern sweeps every row, and so does an index the entries
+            # have outgrown, which a lookup could not trust
+            return self.entries
+        found = []
+        for g in literal:
+            i = self._paths.get(g)
+            if i is None:
+                continue
+            if self.entries[i].path != g:
+                return self.entries
+            found.append(i)
+        return [self.entries[i] for i in sorted(found)]
+
+    def _lift_holds(self, paths: set[str]) -> list[Entry]:
+        """Clear the hold on each held entry at ``paths``, returning them.
+
+        For a measurement that frees a held row and fixes it again before it
+        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
+        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
+        reads the flag.
+        """
+        lifted = [e for e in self.entries if e.path in paths and e.held]
+        for e in lifted:
+            e.held = False
+        return lifted
+
+    @staticmethod
+    def _restore_holds(lifted: list[Entry]) -> None:
+        """Put back the holds :meth:`_lift_holds` cleared."""
+        for e in lifted:
+            e.held = True
 
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
@@ -4546,8 +4883,34 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
-        return [e.path for e in self.entries
-                if self._glob_reaches(e, path_globs, True)]
+        globs = _split_globs(path_globs)
+        return [e.path for e in self._reachable_rows(globs)
+                if self._glob_reaches(e, globs, True)
+                and not self._box_glob_skip(e, path_globs)]
+
+    _BOX_PATHS = ("instrument.profile.box_a", "instrument.profile.box_b")
+
+    def _box_glob_skip(self, e: Entry, path_globs: list[str]) -> bool:
+        """A box coefficient a *wildcard* glob reaches while both sit at 0.
+
+        Every box column is exactly zero at box_a = box_b = 0 (a centred box
+        is even in its width), so freeing one there is refused at the stage's
+        compile (``forward._box_switch``).  A broad glob such as
+        ``instrument.profile.*`` declines the row instead, the wavelength
+        skip's treatment above, so a plan that frees the profile does not die
+        at the stage that reaches a box declared at zero (WP-2324).  A literal
+        path is a claim and still reaches the refusal.  Read from the entries,
+        not the schema, so a value set since the build is seen.
+        """
+        if e.path not in self._BOX_PATHS:
+            return False
+        import fnmatch
+
+        if any(g == e.path for g in path_globs):
+            return False
+        if not any(fnmatch.fnmatchcase(e.path, g) for g in path_globs):
+            return False
+        return all(x.value == 0.0 for x in self.entries if x.path in self._BOX_PATHS)
 
     def unknown_paths(self, path_globs: list[str]) -> list[str]:
         """The paths among ``path_globs`` that name no entry (WP-1414).
@@ -5018,7 +5381,10 @@ class ParameterTable:
         A moment block lands in its principal chart
         (:meth:`_canonicalise_moment_dofs`, #604), so the committed values can
         differ from ``decode(theta)`` there — the same moment, never a
-        different one.  A rigid body's rotation composes (WP-1805): R₀ ←
+        different one.  A monochromator box lands with ``box_a >= 0``
+        (:meth:`_canonicalise_box_sign`, WP-2324): both coefficients flip
+        together, the same width, never a different one.  A rigid body's
+        rotation composes (WP-1805): R₀ ←
         Exp(δω)·R₀ and δω ← 0, the same pose in a new chart; a torsion's twist
         composes by addition, φ₀ ← φ₀ + δφ and δφ ← 0 (WP-1808).
 
@@ -5027,7 +5393,7 @@ class ParameterTable:
         :func:`~rietx.optimize.least_squares.rechart_outcome` with ``x0()``
         so its ``theta``, Jacobian and correlations describe these values:
         ``None`` when nothing moved; the ±1 per free column when only a
-        moment flipped; all ones when only a torsion twist moved (composing
+        moment or a box flipped; all ones when only a torsion twist moved (composing
         about one axis is addition, so the chart moves by a translation); the
         square matrix ∂θ_old/∂θ_new over the free columns
         (:meth:`_chart_matrix`) when a body turned.
@@ -5043,6 +5409,7 @@ class ParameterTable:
         for e in self.entries:
             e.value = values[e.path]
         signs = self._canonicalise_moment_dofs()
+        signs = self._merge_signs(signs, self._canonicalise_box_sign())
         # the moment components are locked entries fed by a *non-affine* map,
         # so the constraint block cannot carry them and they are derived here
         self._refresh_moment_components()
@@ -5219,6 +5586,9 @@ class ParameterTable:
         carry; every direction free, A square and invertible; one, a turn
         about one fixed axis a, where composing is addition — J_l(t·a)·a = a,
         so the chart is the identity on that column and the block is left so.
+        Bodies sharing columns write their blocks in turn onto the same ones,
+        so a stage admits only the two shapes where those blocks agree
+        (:meth:`_refuse_shared_turns`, WP-2114).
 
         Two free directions of three are refused at stage start rather than
         approximated: two turns compose into the third, so no matrix maps the
@@ -5275,6 +5645,8 @@ class ParameterTable:
 
         ``joint`` words the remedies for ``JointRefinement``, whose
         ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
+        Then, at the same point, bodies whose turns share a free column
+        (:meth:`_refuse_shared_turns`, ``RIGID_BODY_SHARED_TURN``, WP-2114).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -5303,6 +5675,81 @@ class ParameterTable:
                 "A commit composes the turn into the body's orientation, and two "
                 "turns compose into the third, so the stage cannot keep the "
                 f"directions it was given. {remedy}")
+        self._refuse_shared_turns("JointRefinement" if joint else "Refinement")
+
+    def _refuse_shared_turns(self, who: str) -> None:
+        """``RIGID_BODY_SHARED_TURN``: bodies share a turn no commit can carry (WP-2114).
+
+        A rotation DOF may follow another body's (:meth:`_refuse_body_increment_tie`),
+        so one free column can turn two bodies.  A commit composes each body's
+        turn into its own orientation and restarts it at zero, so the tie then
+        relates the next stage's turns about the new orientations.  Bodies
+        joined by shared columns keep one family of poses through that in two
+        shapes, and :meth:`_chart_matrix` re-charts both exactly:
+
+        * every body turns about one axis (one free direction each): composing
+          about a fixed axis is addition, so each column's chart is the
+          identity, whatever the tie's scales;
+        * every body is a three-direction body off a special position, with
+          rows of C identical over the shared columns (each rotation DOF tied
+          at scale 1 to the same column): one turn applied to each, and each
+          body's block is the same J_l(ω)⁻¹.
+
+        Any other sharing is refused: a scale other than 1, a sign, a body
+        following one direction of a three-direction turn, a linear body
+        (its E moves with its anchor).  WP-2114 measured the re-charted esds
+        1.5 % to 13 % off a fresh solve after a 10° turn, against 3e-7 in the
+        two shapes kept.  A tie mapping one turn onto the other by a proper
+        rotation R is exact too, since J_l(R·ω) = R·J_l(ω)·Rᵀ (3e-7 measured),
+        and is refused with the rest: telling R from a near-rotation needs a
+        rounding bound on the tie's coefficients.  Both shapes survive a later support hold (WP-1301),
+        which holds a column only when nothing it moves is seen: in the second
+        every column moves every body, so all three go or none does.
+        """
+        rows: dict[str, tuple[str, object, np.ndarray, set[int]]] = {}
+        for bbase, name, block in self._bodies:
+            paths = block.rotation_paths(bbase)
+            if not paths:
+                continue
+            a = self._C[[self._paths[q] for q in paths]].toarray()
+            cols = set(np.flatnonzero(np.abs(a).sum(axis=0) > 0.0).tolist())
+            if cols:
+                rows[bbase] = (name, block, a, cols)
+        groups: list[list[str]] = []
+        for bbase in rows:
+            joined = [g for g in groups if any(rows[b][3] & rows[bbase][3] for b in g)]
+            groups = [g for g in groups if g not in joined]
+            groups.append([b for g in joined for b in g] + [bbase])
+        for group in groups:
+            if len(group) < 2:
+                continue
+            mats = [rows[b][2] for b in group]
+            if all(_matrix_rank(a) == 1 for a in mats):
+                continue
+            if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
+                   and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
+                continue
+            group = sorted(group)
+            names = ", ".join(repr(rows[b][0]) for b in group)
+            shared = sorted(set.intersection(*(rows[b][3] for b in group))
+                            or set.union(*(rows[b][3] for b in group)))
+            tied = [q for b in group for q in rows[b][1].rotation_paths(b)
+                    if self.entries[self._paths[q]].tie is not None]
+            each = [f"{b}.rotation.0" for b in group]
+            raise ValueError(
+                f"RIGID_BODY_SHARED_TURN: rigid bodies {names} share free turn "
+                f"columns ({', '.join(self.free_paths[c] for c in shared)}) in a "
+                "form a commit cannot carry. A commit composes each body's turn "
+                "into its own orientation, so after it the tie no longer holds "
+                "about the orientations it was declared on, and the turn's esds "
+                f"cannot be restated. Release the ties with {who}.untie({tied!r}) "
+                "to refine the turns apart. Or, after that, tie them in one of "
+                "the two shared turns a stage accepts. One turn on every body, "
+                "for bodies off a special position with all three directions "
+                f"free: {who}.tie_equal({each!r}), and the same for rotation.1 "
+                "and rotation.2. Or one axis per body: "
+                + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
+                + ".")
 
     def refuse_free_internals(self, *, joint: bool = False) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).
@@ -5924,6 +6371,8 @@ class ParameterTable:
             put(cp, f"instrument.geometry.surface_roughness.{sub}")
         for name in ("u", "v", "w", "x", "y"):
             put_row(getattr(instrument.profile, name), f"instrument.profile.{name}")
+        for name, cp in box_parameters(instrument.profile):
+            put_row(cp, f"instrument.profile.{name}")
         for sub, cp in background_parameters(instrument.background):
             put(cp, f"instrument.background.{sub}")
         # the other half of the pair the helper exists for (see

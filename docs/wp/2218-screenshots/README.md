@@ -73,3 +73,38 @@ The fourth PR's pictures, the Instrument dialog, on the fluorapatite example aft
 Taken 2026-11-18 and 2026-11-19 on macOS (arm64) with the cached chromium, against the dist this branch
 commits, with `RIETX_STATE_DIR` pointed at a temporary directory. Every drag and click was made
 by a real pointer move or click.
+
+## No open question
+
+This page asks nothing. [WP-2218](../2218-hand-fitting-and-the-other-graphs.md) is closed, and its handover log says what the pictures were for.
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `background-hold`<br><img src="background-hold-light.png" width="420"> | <img src="background-hold-dark.png" width="420"> |
+| `background-rest`<br><img src="background-rest-light.png" width="420"> | <img src="background-rest-dark.png" width="420"> |
+| `instrument-advanced`<br><img src="instrument-advanced-light.png" width="420"> | <img src="instrument-advanced-dark.png" width="420"> |
+| `instrument-dialog`<br><img src="instrument-dialog-light.png" width="420"> | <img src="instrument-dialog-dark.png" width="420"> |
+| `instrument-edited`<br><img src="instrument-edited-light.png" width="420"> | <img src="instrument-edited-dark.png" width="420"> |
+| `instrument-menu`<br><img src="instrument-menu-light.png" width="420"> | <img src="instrument-menu-dark.png" width="420"> |
+| `interactive-preview`<br><img src="interactive-preview-light.png" width="420"> | <img src="interactive-preview-dark.png" width="420"> |
+| `interactive-preview-zoom`<br><img src="interactive-preview-zoom-light.png" width="420"> | <img src="interactive-preview-zoom-dark.png" width="420"> |
+| `interactive-preview-zoom-crop`<br><img src="interactive-preview-zoom-crop-light.png" width="420"> | <img src="interactive-preview-zoom-crop-dark.png" width="420"> |
+| `interactive-rangepop`<br><img src="interactive-rangepop-light.png" width="420"> | <img src="interactive-rangepop-dark.png" width="420"> |
+| `interactive-rest`<br><img src="interactive-rest-light.png" width="420"> | <img src="interactive-rest-dark.png" width="420"> |
+| `peaks-preview`<br><img src="peaks-preview-light.png" width="420"> | <img src="peaks-preview-dark.png" width="420"> |
+| `peaks-rest`<br><img src="peaks-rest-light.png" width="420"> | <img src="peaks-rest-dark.png" width="420"> |
+| `peaks-shape`<br><img src="peaks-shape-light.png" width="420"> | <img src="peaks-shape-dark.png" width="420"> |
+| `peaks-stepped`<br><img src="peaks-stepped-light.png" width="420"> | <img src="peaks-stepped-dark.png" width="420"> |
+| `structure-coordination`<br><img src="structure-coordination-light.png" width="420"> | <img src="structure-coordination-dark.png" width="420"> |
+| `structure-drawing`<br><img src="structure-drawing-light.png" width="420"> | <img src="structure-drawing-dark.png" width="420"> |
+| `structure-ellipsoids`<br><img src="structure-ellipsoids-light.png" width="420"> | <img src="structure-ellipsoids-dark.png" width="420"> |
+| `structure-preview`<br><img src="structure-preview-light.png" width="420"> | <img src="structure-preview-dark.png" width="420"> |
+| `structure-preview-wide`<br><img src="structure-preview-wide-light.png" width="420"> | <img src="structure-preview-wide-dark.png" width="420"> |
+| `structure-rest`<br><img src="structure-rest-light.png" width="420"> | <img src="structure-rest-dark.png" width="420"> |
+| `structure-rest-wide`<br><img src="structure-rest-wide-light.png" width="420"> | <img src="structure-rest-wide-dark.png" width="420"> |
+| `structure-selected`<br><img src="structure-selected-light.png" width="420"> | <img src="structure-selected-dark.png" width="420"> |
+
+</details>

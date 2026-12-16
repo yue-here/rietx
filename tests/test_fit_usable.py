@@ -57,8 +57,13 @@ def _lab6(lor_size: float = 0.0):
     return structure, ins
 
 
-def _broad_pattern(lor_size: float) -> PatternData:
+def _broad_pattern(lor_size: float, minor_scale: float | None = None
+                   ) -> PatternData:
+    """LaB6 at ``lor_size`` with Poisson noise, and :func:`_minor` beside it
+    at ``minor_scale`` where one is given."""
     structure, ins = _lab6(lor_size)
+    if minor_scale is not None:
+        structure.phases.append(_minor(minor_scale))
     ins.background = BackgroundChebyshev(
         coefficients=[Parameter(value=v) for v in (40.0, -6.0, 1.5)])
     tt = np.arange(3.0, 24.0, 0.005)
@@ -141,18 +146,23 @@ PLAN_MAJOR_ONLY = rx.RefinementPlan(stages=[
 ])
 
 
-def _fit_with_minor(data: PatternData, minor_scale: float):
-    """LaB6 with nothing free to widen it, beside a second cubic phase that
-    carries ``MINOR_LOR_SIZE`` and is held at ``minor_scale``.  Returns the
-    result and each phase's ``phase_support`` at the returned values."""
-    structure, ins = _lab6()
+def _minor(scale: float):
+    """A second cubic phase at a = 5.1 Å carrying ``MINOR_LOR_SIZE``."""
     minor = make_lab6().phases[0]
     minor.name = "minor"
     for axis in (minor.cell.a, minor.cell.b, minor.cell.c):
         axis.value = 5.1
-    minor.scale.value = minor_scale
+    minor.scale.value = scale
     minor.lor_size.value = MINOR_LOR_SIZE
-    structure.phases.append(minor)
+    return minor
+
+
+def _fit_with_minor(data: PatternData, minor_scale: float):
+    """LaB6 with nothing free to widen it, beside :func:`_minor` held at
+    ``minor_scale``.  Returns the result and each phase's ``phase_support``
+    at the returned values."""
+    structure, ins = _lab6()
+    structure.phases.append(_minor(minor_scale))
     ins.background = BackgroundChebyshev.with_terms(3)
     ref = Refinement(structure, ins)
     result = ref.fit(data, plan=PLAN_MAJOR_ONLY)
@@ -182,11 +192,18 @@ def test_an_invisible_phase_does_not_silence_the_width_warning(four_times_broad)
     assert row.value is not None and row.value >= 3.0
 
 
-def test_a_visible_minor_phase_still_takes_part(four_times_broad):
+def test_a_visible_minor_phase_still_takes_part():
     """The positive arm: the filter is support, not rank.  The same minor
-    phase at a scale the data can see is a candidate as before, and its
-    width, inside WIDTH_MISMATCH_RATIO of the census, keeps the fit silent."""
-    result, support = _fit_with_minor(four_times_broad, minor_scale=1e-6)
+    phase, present in the data at the scale it is held at, is a candidate as
+    before, and its width, inside WIDTH_MISMATCH_RATIO of the census, keeps
+    the fit silent.
+
+    The data carry the minor phase since WP-2320.  Before, they carried
+    LaB6 alone, and the minor phase read as seen only because the support
+    test read its held scale rather than the data.
+    """
+    data = _broad_pattern(MAJOR_LOR_SIZE, minor_scale=1e-6)
+    result, support = _fit_with_minor(data, minor_scale=1e-6)
     assert support[1] >= PHASE_SUPPORT_SIGMA
     assert not _width_rows(result), [d.message for d in _width_rows(result)]
 

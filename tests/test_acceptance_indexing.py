@@ -306,7 +306,7 @@ def qpa_mixture_index():
 #: for *the mineral*, and a real specimen has its own composition, its own
 #: solid solution and its own temperature.  So these rows assert the lattice
 #: **type**, the centring, and agreement at the level a lab d-scale supports —
-#: never a part-per-million number, which is what SRM 660c and SRM 676a are for.
+#: never a part-per-million number, which is what SRM 660c is for.
 QARR_PHASES = {
     "zincite": ("P 63 m c", (3.2499, 3.2499, 5.2066, 90.0, 90.0, 120.0)),
     "zircon": ("I 41/a m d:2", (6.6042, 6.6042, 5.9796, 90.0, 90.0, 90.0)),
@@ -430,7 +430,7 @@ A_FAP, C_FAP = 9.3717, 6.8859
 #: displacement among its free parameters; an indexed cell has no such parameter
 #: and absorbs the displacement instead.  Measured on the two patterns in this
 #: file where the displacement is independently known, that absorption is worth
-#: 127 ppm (SRM 660c) and ~180 ppm (SRM 676a, the gap between the two protocol
+#: 127 ppm (SRM 660c) and ~180 ppm (corundum, the gap between the two protocol
 #: steps).  So the indexing band is 500 ppm: above the refinement's by about the
 #: size of the effect the refinement models and this does not.  Measured here:
 #: a +232 ppm, c +363 ppm.
@@ -1045,8 +1045,8 @@ def test_a_bare_position_list_says_its_sigma_was_assumed(bench):
 # ----------------------------------------------------------------------
 @pytest.mark.slow
 @pytest.mark.xdist_group("indexing-acceptance")
-def test_a_certified_lab_pattern_indexes_and_is_graded_honestly(corundum_index):
-    """SRM 676a corundum, picked and indexed by this package end to end.
+def test_a_lab_corundum_pattern_indexes_and_is_graded_honestly(corundum_index):
+    """The round-robin corundum, picked and indexed by this package end to end.
 
     This is the row the indexing milestone was blocked on, and it was blocked
     twice, by two different things that produced the same symptom.  First
@@ -1184,7 +1184,7 @@ def test_declaring_the_shift_template_is_what_recovers_the_certificate(
     separated — the measured **magnitude** widens the window and finds more lines,
     the declared **shape** corrects the cell — where before they were confounded.
     Since WP-1510 removed five duplicate copies the axes read a +110 → −114 ppm
-    and c +57 → −109 ppm, the coefficient −0.0749°, and the certificate-grade
+    and c +57 → −109 ppm, the coefficient −0.0749°, and the ratio
     c/a −53 → +5 ppm, which is what the row now reads.
 
     **The figures of merit are the striking part and they are not free.**  M₂₀
@@ -1824,7 +1824,7 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
     # `borda_scores` weighs every member alike, so P takes the panel 4-3, on
     # two margins of 0.4 % and 0.01 % against separations of 516x and 307x the
     # other way.  No aggregate of these seven numbers reads both this pattern
-    # and certified corundum right (`fom._log_sum_scores`, WP-1041), and the
+    # and the round-robin corundum right (`fom._log_sum_scores`, WP-1041), and the
     # panel still ranks P first.
     #
     # The order no longer rests on the panel alone.  The P description is an

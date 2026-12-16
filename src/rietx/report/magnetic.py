@@ -380,7 +380,11 @@ def _modulus_line(path: str, row, withheld) -> str | None:
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
-    covariance left out at a direction the symmetry fixes (WP-1929).
+    covariance left out at a direction the pattern is even about (WP-1929):
+    one the site symmetry fixes, or one the powder average cannot tell from
+    its mirror image (Shirane 1959).  The test sees only the vanishing column,
+    so the message names both and claims neither: on a site whose symmetry is
+    1 or -1, which fixes no direction, the second is the only one there is.
 
     Built from ``stage.moment_angle_tests``, the solve's own record, and never
     re-derived: the test needs the residual closure and the solve's stop, and
@@ -418,7 +422,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     message = (
         f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
-        f"direction the site symmetry fixes. Moving {'it' if k == 1 else 'them'} "
+        f"direction the pattern is even about: one the site symmetry fixes, "
+        f"or one the powder average cannot tell from its mirror image (a "
+        f"moment at 90 deg to a uniaxial structure's axis, Shirane 1959). "
+        f"The test finds the direction, not which of the two it is. "
+        f"Moving {'it' if k == 1 else 'them'} "
         f"onto that direction, the other parameters refitted, changes the data "
         f"chi2 by {passed.statistic:.3g} x chi2_red x f^2, within the cut of "
         f"{passed.cut:.3g} for {k} one-sided "
@@ -497,7 +505,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         value=passed.statistic, message=message,
         suggestion=("Quote each of these angles by its profile interval "
                     "(RefinedParameter.interval), not by an esd. Where the "
-                    "interval includes the symmetry direction, the data cannot "
+                    "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
@@ -1054,7 +1062,7 @@ def magnetic_width_findings(model, values, *, esds=None, free=(),
 _SHIFT_STEP_FWHM = 1e-4
 
 
-def _line_profile(model, cp, comps, rows, sl: float, hl: float,
+def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
                   shift: float = 0.0):
     """``(i0, y)``: the drawn counts of the reflections ``rows`` together,
     every component, on the union of their frozen windows (primary line).
@@ -1067,12 +1075,18 @@ def _line_profile(model, cp, comps, rows, sl: float, hl: float,
     for component, peaks in comps:
         pos, gamma, eta, inten = peaks[0]
         win = cp.win if component == 0 else cp.win_mag
+        # a live monochromator box or instrument tail is drawn at the
+        # unshifted position, the kernel the fit drew (WP-2324, WP-2351)
+        boxes = model.box_widths(values, peaks)
+        tails = model.tail_extents(values, peaks)
         for k in rows:
             if not (np.isfinite(pos[k]) and inten[k] > 0.0):
                 continue
             prof = model._reflection_profile(
                 cp, 0, k, float(pos[k]) + shift, gamma[k], eta[k], sl, hl,
-                component=component)
+                component=component,
+                box=None if boxes is None else boxes[0][k],
+                tail=None if tails is None else tails[0][k])
             if prof is None:
                 continue
             spans.append((int(win[0, k, 0]),
@@ -1140,7 +1154,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         reach = MAGNETIC_WIDTH_TAIL_FWHM * w
         if centre - reach < lo or centre + reach > hi:
             continue
-        drawn = _line_profile(model, cp, comps, g, sl, hl)
+        drawn = _line_profile(model, values, cp, comps, g, sl, hl)
         if drawn is None:
             continue
         i0, y = drawn
@@ -1148,8 +1162,8 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
             continue
         h = _SHIFT_STEP_FWHM * w
         # the windows are frozen, so both shifted profiles start at i0
-        up = _line_profile(model, cp, comps, g, sl, hl, shift=h)[1]
-        dn = _line_profile(model, cp, comps, g, sl, hl, shift=-h)[1]
+        up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
+        dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
         lines.append({"phase": ip, "pos": centre, "fwhm": w,
                       "frac": float(np.average(frac[g], weights=inten[g])),
                       "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),

@@ -260,6 +260,22 @@ def test_an_absorption_correction_is_refused_by_name(tmp_path):
                            pattern=pattern)
 
 
+def test_an_exact_voigt_is_refused_by_name(tmp_path):
+    """The writer states only the TCH pseudo-Voigt (WP-1926, decided 2026-10-08).
+
+    TOPAS's own Voigt onto a ``pv`` peak is an approximation too, and its
+    ``more_accurate_Voigt`` is unmeasured here, so a ``shape="voigt"`` model
+    is refused, naming the shape, and no file is left on disk.
+    """
+    ref, pattern = case_nacl_neutron()
+    inst = ref.fitted_instrument.model_copy(deep=True)
+    inst.profile.shape = "voigt"
+    path = tmp_path / "x.inp"
+    with pytest.raises(ValueError, match="'voigt'.*only the TCHZ pseudo-Voigt"):
+        rx.write_topas_inp(ref.fitted_structure, path, instrument=inst, pattern=pattern)
+    assert not path.exists()
+
+
 def _broadened():
     """The neutron case with a Lorentzian size and a Gaussian strain width."""
     ref, pattern = case_nacl_neutron()

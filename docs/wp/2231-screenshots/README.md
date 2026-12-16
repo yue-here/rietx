@@ -5,6 +5,10 @@ rebuilt page at 1440 × 900, one device pixel per CSS pixel, on the `fap` exampl
 staged fit. The matching prototype pictures stay outside the repository; the pull request names
 where they are.
 
+## No open question
+
+This page asks nothing. [WP-2231](../2231-the-plan-and-text-tabs.md) is closed, and its handover log says what the pictures were for.
+
 ## The pictures
 
 The Plan tab (the first PR, #1755), re-shot on the second PR's tree:
@@ -101,3 +105,32 @@ Rows are WP-2214's inventory rows 104-117 (the Plan tab) and 139-146 (the Text t
 | 144 | The stale, sync, boot and comments notices | one-line notices over the editor | `text-stale` |
 | 145 | Problems, each linked to its line | the gutter mark and underline, and the list under the editor | `text-invalid` |
 | 146 | The footer's prose (Alt-drag, verbs) | in the `?` box at the model strip's right (§ Rulings item 6) | `text-help` |
+
+<details>
+<summary>Every picture in this folder</summary>
+
+| Light | Dark |
+|---|---|
+| `pattern-help`<br><img src="pattern-help-light.png" width="420"> | <img src="pattern-help-dark.png" width="420"> |
+| `pattern-linear`<br><img src="pattern-linear-light.png" width="420"> | <img src="pattern-linear-dark.png" width="420"> |
+| `pattern-log`<br><img src="pattern-log-light.png" width="420"> | <img src="pattern-log-dark.png" width="420"> |
+| `pattern-narrow`<br><img src="pattern-narrow-light.png" width="420"> | <img src="pattern-narrow-dark.png" width="420"> |
+| `pattern-rest`<br><img src="pattern-rest-light.png" width="420"> | <img src="pattern-rest-dark.png" width="420"> |
+| `pattern-square`<br><img src="pattern-square-light.png" width="420"> | <img src="pattern-square-dark.png" width="420"> |
+| `plan-lists`<br><img src="plan-lists-light.png" width="420"> | <img src="plan-lists-dark.png" width="420"> |
+| `plan-menu`<br><img src="plan-menu-light.png" width="420"> | <img src="plan-menu-dark.png" width="420"> |
+| `plan-picker`<br><img src="plan-picker-light.png" width="420"> | <img src="plan-picker-dark.png" width="420"> |
+| `plan-rest`<br><img src="plan-rest-light.png" width="420"> | <img src="plan-rest-dark.png" width="420"> |
+| `plan-settings`<br><img src="plan-settings-light.png" width="420"> | <img src="plan-settings-dark.png" width="420"> |
+| `plan-stagemenu`<br><img src="plan-stagemenu-light.png" width="420"> | <img src="plan-stagemenu-dark.png" width="420"> |
+| `text-edited`<br><img src="text-edited-light.png" width="420"> | <img src="text-edited-dark.png" width="420"> |
+| `text-help`<br><img src="text-help-light.png" width="420"> | <img src="text-help-dark.png" width="420"> |
+| `text-invalid`<br><img src="text-invalid-light.png" width="420"> | <img src="text-invalid-dark.png" width="420"> |
+| `text-offer`<br><img src="text-offer-light.png" width="420"> | <img src="text-offer-dark.png" width="420"> |
+| `text-rest`<br><img src="text-rest-light.png" width="420"> | <img src="text-rest-dark.png" width="420"> |
+| `text-stale`<br><img src="text-stale-light.png" width="420"> | <img src="text-stale-dark.png" width="420"> |
+| `toggle-last`<br><img src="toggle-last-light.png" width="420"> | <img src="toggle-last-dark.png" width="420"> |
+| `toggle-legend`<br><img src="toggle-legend-light.png" width="420"> | <img src="toggle-legend-dark.png" width="420"> |
+| `toggle-preview`<br><img src="toggle-preview-light.png" width="420"> | <img src="toggle-preview-dark.png" width="420"> |
+
+</details>

@@ -121,7 +121,7 @@ export function confidenceTone(confidence: "high" | "medium" | "low"): Tone {
 // ----------------------------------------------------------------------
 /**
  * Flags under which a row's intensity is not a measurement: the component
- * refined onto its zero bound (`no_intensity` — on certified corundum two
+ * refined onto its zero bound (`no_intensity` — on the round-robin corundum two
  * components land at 2.1e-49 and 5.5e-19, which is the bound, not an area),
  * or its group never converged (`fit_failed` — the number is the seed). Named
  * here rather than read off `unusable_flags`, because that set is about
@@ -392,7 +392,7 @@ export function absentText(check: NonNullable<Candidate["pawley"]>): string {
   if (check.absent_source === "line_screen" && check.n_lines_screened != null) {
     const w = check.predicted_but_absent_uncancellable_in_window;
     return `${check.predicted_but_absent}/${check.n_lines_screened} lines`
-      + (w == null ? "" : ` · ${w} in window`);
+      + (w == null ? "" : `, ${w} in window`);
   }
   return `${check.predicted_but_absent}/${check.n_reflections}`;
 }
@@ -401,7 +401,7 @@ export function absentText(check: NonNullable<Candidate["pawley"]>): string {
 export function cellText(cell: readonly number[]): string {
   const lengths = cell.slice(0, 3).map((v) => v.toFixed(4)).join(" ");
   const angles = cell.slice(3, 6).map((v) => v.toFixed(2)).join(" ");
-  return `${lengths} Å · ${angles}°`;
+  return `${lengths} Å, ${angles}°`;
 }
 
 /**

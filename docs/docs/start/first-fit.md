@@ -180,7 +180,10 @@ then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
 {cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
 fit. `mode="lebail"` is the other structure-free fit, with the intensities
-extracted between solves instead of refined.
+extracted between solves instead of refined. On lab data with Lorentzian peaks
+a Le Bail fit can stop far from the minimum and still report itself usable
+([Le Bail passes](../reference/refinement.md#le-bail-passes)), so fit Pawley
+there.
 
 There is a second reason to run one. A Pawley report flags observed peaks the
 model does not account for, so an impurity phase shows up as unmatched peaks at
@@ -256,9 +259,9 @@ cell comes from an indexing run rather than from you.
 
 ### Not even a cell
 
-If you do not know the cell either, start from the pattern alone. The wizard's
-third answer to step 2 is `None yet`, and `Project.create` takes no `structure=`
-at all:
+If you do not know the cell either, start from the pattern alone. In the
+GUI, leave `Phases` empty in the New project dialog. In python, `Project.create`
+takes no `structure=` at all:
 
 <!-- api-doc: no-exec — it creates a directory from the reader's own files -->
 ```python

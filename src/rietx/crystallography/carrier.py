@@ -59,6 +59,8 @@ CARRIED: dict[str, str] = {
                              "splits into",
     "microstrain": "σ²(M) is a quartic form in h, restated by substituting "
                    "h = h′·P⁻¹ (exact rational coefficients)",
+    "formula_units": "a cell count: the child cell holds |det P| parent cells, "
+                     "so its Z is the parent's times |det P|",
     "propagation_vector": "a parent k whose child indices k·P are "
                           "integers names reflections of the child lattice "
                           "itself, so the child states it through its cell",
@@ -87,6 +89,9 @@ REFUSED: dict[str, str] = {
                   "symmetry operation, and the child renumbers both",
     "peak_equations": "an equation reads h, k, l in the parent's axes, and "
                       "this module does not rewrite an expression",
+    "tables": "a table is read by the parent's peak equations, which this "
+              "module does not carry, and one read at h, k or l is in the "
+              "parent's axes",
     "distortion_modes": "the modes are stated against the parent's own "
                         "reference structure, which is not the child's",
     "magnetic_symmetry": "the parent already states a magnetic structure, and "
@@ -281,14 +286,18 @@ def carry_blocks(parent: Phase, basis, *, verb: str,
     m = _matrix(basis)
     n = abs(_determinant(m))
     for field in ("texture", "rigid_bodies", "restraints", "peak_equations",
-                  "distortion_modes", "magnetic_symmetry", "parent_cell"):
+                  "tables", "distortion_modes", "magnetic_symmetry", "parent_cell"):
         value = getattr(parent, field)
-        if value not in (None, [], ()):
+        if value not in (None, [], (), {}):
             fix = None
             if field in ("rigid_bodies", "restraints", "peak_equations"):
                 fix = (f"Drop it on the parent (parent.model_copy(update="
                        f"{{'{field}': []}})) and build again, or set it on the "
                        f"child after building")
+            if field == "tables":
+                fix = ("Drop them on the parent (parent.model_copy(update="
+                       "{'tables': {}, 'peak_equations': []})) and build again, "
+                       "or set them on the child after building")
             if field == "magnetic_symmetry":
                 fix = ("Drop it on the parent, building from its nuclear "
                        "phase (no magnetic_symmetry, no atom moment), or set "
@@ -350,6 +359,13 @@ def carry_blocks(parent: Phase, basis, *, verb: str,
             phase[field] = _restated(source)
     if parent.particle_radius_um is not None:
         phase["particle_radius_um"] = parent.particle_radius_um
+    if parent.formula_units is not None:
+        z = parent.formula_units * n
+        if z.denominator != 1:
+            raise _refusal(verb, "formula_units",
+                           f"Z·|det P| = {parent.formula_units}·{n} = {z} is not a "
+                           f"whole number of formula units")
+        phase["formula_units"] = int(z)
     if parent.preferred_orientation is not None:
         po = parent.preferred_orientation
         phase["preferred_orientation"] = PreferredOrientation(

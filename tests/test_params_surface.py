@@ -176,6 +176,34 @@ def test_lebail_mode_marks_the_dummy_atom_not_editable(ref, pattern):
     assert rows["phases.0.cell.a"].refinable
 
 
+def _profile_fit(pattern, mode, plan):
+    structure, ins = perturbed_models()
+    return rx.Refinement(structure, ins, history=False).fit(
+        pattern, mode=mode, plan=plan, telemetry=False)
+
+
+def test_profile_only_refines_the_scale_in_rietveld_mode(pattern):
+    """The maintainer's ruling of 2026-12-07 (WP-2320): a Rietveld profile
+    cannot be refined without the scale, so ``profile_only``'s first stage
+    frees it beside the background."""
+    result = _profile_fit(pattern, "rietveld", "profile_only")
+    assert "phases.0.scale" in result.stages[0].freed
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_profile_only_is_unchanged_where_the_mode_fixes_the_scale(pattern, mode):
+    """Le Bail and Pawley force-fix the scale, so the glob the ruling added
+    frees nothing there: the fit is bit-identical to the plan without it."""
+    old = rx.RefinementPlan.profile_only()
+    old.stages[0] = rx.Stage(old.stages[0].name, ["instrument.background.*"])
+    new = _profile_fit(pattern, mode, "profile_only")
+    was = _profile_fit(pattern, mode, old)
+    assert not any("phases.0.scale" in st.freed for st in new.stages)
+    assert [st.freed for st in new.stages] == [st.freed for st in was.stages]
+    assert new.statistics.rwp == was.statistics.rwp
+    assert new.y_calc == was.y_calc
+
+
 # --------------------------------------------------------------------- verbs
 def test_set_vary_frees_by_glob_and_refuses_locked(ref):
     hits = ref.set_vary(["phases.*.cell.*"])

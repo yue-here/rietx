@@ -70,10 +70,13 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
   so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
-- **2026-12-04, Yue.** The intensity basis a GSAS `ESD` bank implies (#1980) is Mike's
-  call, because the reader is a time-of-flight one: "send this to mike if it's ToF". This
-  case alone goes to Mike. Other time-of-flight calls still go to Yue, who ruled #1978 and
-  #1982 himself the same day. Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+- **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
+  Mike." This widens his 2026-12-04 ruling, which sent him #1980 alone. A question goes on its
+  issue, or on #1075 where it has none. That Yue keeps releases, stored formats, deletions and
+  anything that reaches a constant-wavelength fit, as on the magnetic path, is Claude's
+  reading, for Yue to correct. On 2026-12-11 Yue added audit rows: the dated `approved` on a
+  time-of-flight `rietx._audit` row is Mike's ("mike approves", PR #2018). Source:
+  [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -115,15 +118,12 @@ Claude, and listed under **Settled for you**.
   fires only where it tells one fit from another. Its level is the response the reader owes,
   and the default view prints by level. The caller may set a code's level. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
 - **2026-11-21, Yue.** "human attention is the most expensive resource in our workflow". A
-  call that more thinking resolves cleanly is settled and not brought. Source:
-  [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-11-21, Yue.** "too much information is as bad as not enough. if everything is
-  highlighted, nothing is." A removed verdict leaves its number in a field and prints nowhere
-  new. Source: [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-11-21, Yue.** "consider when your suggestions include adding more lines to any of
-  our prose, and if that's the best way to achieve that aim." Try a check, a cap or a
-  replacement first. Text a step needs lives where only that step reads it. Source:
-  [WP-2238](wp/2238-the-decision-funnel.md).
+  call that more thinking resolves cleanly is settled and not brought. "too much information
+  is as bad as not enough. if everything is highlighted, nothing is." A removed verdict
+  leaves its number in a field and prints nowhere new. "consider when your suggestions
+  include adding more lines to any of our prose, and if that's the best way to achieve that
+  aim." Try a check, a cap or a replacement first. Text a step needs lives where only that
+  step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
   Source:
@@ -131,6 +131,14 @@ Claude, and listed under **Settled for you**.
 - **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
+  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
+  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
+  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
+  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
+  people never use neutron data. So does series work: "the core refinement concepts are in the
+  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
@@ -148,12 +156,27 @@ Claude, and listed under **Settled for you**.
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+- **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
+  with it: "By intent, it's not really possible to refine the profile in rietveld properly
+  without including the scale." Given on `profile_only`, which froze the scale in Rietveld
+  mode. Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
+
+- **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
+  package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
+  be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
+  a file ("Imported only"), and a fix set in rietx holds through any plan. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
+- **2026-12-07, Yue.** The package does not guess where an extra parameter joins a plan: "if
+  people want different parameters in a plan, they should make a new plan rather than us
+  assuming for them where freeing that parameter goes". A request the plan cannot honour is
+  refused, naming the fix. Source:
+  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 ### Names and stored files
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
   they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
   [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,
@@ -167,6 +190,15 @@ Claude, and listed under **Settled for you**.
   modes contradict its parent cell fails to open. Whether that is a precedent was not said.
   Source: [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
+- **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
+  for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
+  `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
+  the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
+  [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
+- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
+  file of any shape is known: "Go with your lean". The GSAS `ESD` reader's silent read of a
+  value out of its columns becomes a refusal in the same shape (Rule 5, *Convention*).
+  Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
@@ -181,6 +213,16 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
+  folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
+  rule reaches a subagent. Source:
+  [practice.md](practice.md#an-instruction-file-every-agent-session-loads).
+- **2026-12-08, Yue.** A call whose brief rates it minor never amends
+  [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
+  our core design rules". Where only an amendment admits an option, the option that leaves
+  the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
+  WP-2308's tier question. Source:
+  [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-12-04, Yue.** When the blind checker's pick differs from the author's, the call is
   settled "by reason" (funnel step 3). Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a

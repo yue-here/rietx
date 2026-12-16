@@ -305,8 +305,9 @@ def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
     term is exactly zero at rietx's zero defaults, so the branch would buy
     nothing anyway — which is the purity rule
     :func:`~rietx.model.profiles.caglioti.gaussian_fwhm` states one module
-    over.  ``maximum(·, 0.0)`` guards only the square roots, and only against a
-    value the softplus transform's floor already excludes.
+    over.  The one square root, σ = √σ² in
+    :meth:`CompiledTOFModel.shape_parameters`, sits behind a select, since
+    σ² = 0 is the coefficients' floor and their default (WP-1955 task 11).
     """
     base = f"phases.{ip}."
     size_l = values.get(base + "lor_size", 0.0)
@@ -668,14 +669,17 @@ class CompiledTOFModel:
         """y_calc on the fit grid: background + every phase's Bragg sum."""
         return self.background(values) + self.bragg_component(values, intensities)
 
-    def evaluate_with_background(self, values: dict[str, float]
+    def evaluate_with_background(self, values: dict[str, float], *,
+                                 bragg: np.ndarray | None = None
                                  ) -> tuple[np.ndarray, np.ndarray]:
         """``(evaluate(values), background(values))`` for one background pass,
-        as :meth:`rietx.model.forward.CompiledModel.evaluate_with_background`.
-        The sum is :meth:`evaluate`'s in its own association order, so the
-        curve is bit-identical to it."""
+        as :meth:`rietx.model.forward.CompiledModel.evaluate_with_background`,
+        ``bragg`` included.  The sum is :meth:`evaluate`'s in its own
+        association order, so the curve is bit-identical to it."""
         y_bkg = self.background(values)
-        return y_bkg + self.bragg_component(values), y_bkg
+        if bragg is None:
+            bragg = self.bragg_component(values)
+        return y_bkg + bragg, y_bkg
 
     def bragg_component(self, values: dict[str, float],
                         intensities: list[np.ndarray] | None = None) -> np.ndarray:
@@ -735,7 +739,13 @@ class CompiledTOFModel:
                 ip, values)
             gamma = gamma + tof_sample_gamma(d, difc, size_l, strain_l)
             var = var + tof_sample_sigma_sq(d, difc, size_var, strain_var)
-        sigma = xp.sqrt(xp.maximum(var, 0.0))
+        # √ has an infinite slope at 0, the schema's default σ², and the
+        # profile floors σ downstream, so a clamp-then-√ gave jax 0·∞ = NaN
+        # in every column.  √ reads a safe 1 off the positive side
+        # (WP-1955 task 11's class).  The value is unchanged for every σ²
+        # but NaN, which now reads σ = 0 (α and β at that d are NaN too).
+        positive = var > 0.0
+        sigma = xp.where(positive, xp.sqrt(xp.where(positive, var, 1.0)), 0.0)
         return alpha, beta, sigma, gamma
 
     def lorentz(self, d):
@@ -1265,6 +1275,17 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "compile_tof_model(): surface roughness is declared and this arm "
              "cannot apply it — Instrument's own validator already refuses it "
              "on any non-X-ray source. Set geometry.surface_roughness = None.")
+    _require(instrument.profile.box_a is None and instrument.profile.box_b is None,
+             "compile_tof_model(): instrument.profile declares the "
+             "monochromator box (box_a, box_b), a constant-wavelength line "
+             "shape in degrees 2θ, and a time-of-flight bank has no "
+             "monochromator. Set instrument.profile.box_a and box_b to None.")
+    _require(not any(eq.target == "tail_extent" for eq in instrument.peak_equations),
+             "compile_tof_model(): instrument.peak_equations declares a "
+             "tail_extent, a one-sided tail in degrees 2θ on a "
+             "constant-wavelength line (WP-2351), and a time-of-flight bank's "
+             "line carries its own rise and decay exponentials (profile_tof). "
+             "Remove the tail_extent equation.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "

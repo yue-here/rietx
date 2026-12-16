@@ -124,10 +124,15 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "stage's `turn_on` glob frees whatever it matches. Say it with "
         "`ref.hold(globs)`, which outranks the glob, survives a save and "
         "reopen, and makes the stage report what it could not free "
-        "(§8.25, §7 `HOLD_BLOCKED_PLAN`).",
+        "(§8.25, §7 `HOLD_BLOCKED_PLAN`). Before any fit, "
+        "`ref.evaluate(data)`, `ref.reflection_table(data)` and "
+        "`ref.background(data)` read the model at its values and write "
+        "nothing; a stage takes `max_iter` ≥ 1.",
         ("rx.Refinement", "rx.Refinement.fit", "rx.Refinement.report",
          "rx.Refinement.summary", "rx.Refinement.suggest",
-         "rx.Refinement.predict", "rx.Refinement.run_stage",
+         "rx.Refinement.predict", "rx.Refinement.evaluate",
+         "rx.Refinement.reflection_table", "rx.Refinement.background",
+         "rx.Refinement.run_stage",
          "rx.Refinement.parameters", "rx.Refinement.set_vary",
          "rx.Refinement.set_values", "rx.Refinement.tie",
          "rx.Refinement.tie_equal", "rx.Refinement.untie",
@@ -142,9 +147,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "None nests inside another. An `rx.IndexingResult` "
         "carries no `cell` key by design: `best_or_none()` is the only way to "
         "one cell, and it returns `None` more often than not (§6). "
-        "`RefinedParameter.at_bound` is three-valued — test `is True`.",
+        "`RefinedParameter.at_bound` is three-valued — test `is True`. "
+        "`rx.geometry_table` is `result.geometry`'s table for any "
+        "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
-         "rx.RefinedParameter", "rx.Diagnostic", "rx.SeriesResult",
+         "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
+         "rx.SeriesResult",
          "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
          "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
          "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
@@ -256,9 +264,13 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
-                "in `.image`, a PNG when `path=` is given, and with `path=\"x.svg\"` "
+                "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
                 "the same picture as vector shapes classed by site (Hypothesis: "
-                "WP-1536, its parity with the PNG not yet measured). Look at the picture "
+                "WP-1536, its parity with the PNG not yet measured), and with "
+                "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
+                "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
+                "checked by projecting the written camera onto the PNG; not yet "
+                "rendered in either program). Look at the picture "
                 "you drew. `view=` takes `\"a\"`, `\"b\"`, `\"c\"`, `[u, v, "
                 "w]`, `{\"hkl\": (h, k, l)}`, `\"auto\"` or a rotation; `.rotation` is the "
                 "view drawn, and passing it back redraws the same picture. "

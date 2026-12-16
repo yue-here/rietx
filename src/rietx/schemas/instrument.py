@@ -20,7 +20,7 @@ from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from ..model.profiles.caglioti import _MIN_GAMMA_G2
 from .common import Base, Parameter, _InheritsDeclaredDefaults, reading_stored_document
-from .peak_equation import PeakEquation, check_level
+from .peak_equation import PeakEquation, Table1D, check_level, check_tables
 
 if TYPE_CHECKING:  # the blank a measured background is built from
     from .pattern import PatternData
@@ -465,9 +465,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     The names are GSAS's own (``alp-0``, ``bet-1``, ``sig-2``, …) with the
     punctuation dropped, so an ``.iparm`` or ``.instprm`` maps onto them without
     a translation table anyone has to remember.  GSAS-II spells the first term
-    of α as a lone ``alpha`` and adds ``beta-q``/``sig-q`` terms this container
-    does not carry; the readers in :mod:`rietx.io.instrument_tof` record what
-    they dropped rather than dropping it silently.
+    of α as a lone ``alpha``, γ's three terms as ``Z``, ``X``, ``Y``, and
+    adds ``beta-q``/``sig-q`` terms this container
+    does not carry; the readers in :mod:`rietx.io.instrument_tof` drop those
+    only at zero, reporting it, and refuse a non-zero one.
 
     **These are refinable parameters**: ``params.vector`` registers all ten
     as ``instrument.source.profile_tof.*`` — fixed by default, like the
@@ -511,9 +512,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     sig2: Parameter = Field(default_factory=lambda: Parameter(
         value=0.0, min=0.0, unit="us^2/A^4"))
     #: µs.  Lorentzian FWHM terms, in d⁰, d¹ and d² (GSAS's ``gam-0``…``gam-2``,
-    #: profile function 3).  GSAS-II's ``.instprm`` names Lorentzian terms
-    #: ``X``, ``Y``, ``Z`` for a TOF bank without publishing their d-laws, so
-    #: that reader accepts them only at zero rather than map them here.
+    #: profile function 3).  GSAS-II's ``.instprm`` names them ``Z``, ``X``,
+    #: ``Y`` without publishing their d-laws; measured against GSAS-II's own
+    #: simulation they are exactly these three (WP-2331), and that reader maps
+    #: them here.
     gam0: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us"))
     gam1: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A"))
     gam2: Parameter = Field(default_factory=lambda: Parameter(value=0.0, unit="us/A^2"))
@@ -1223,10 +1225,20 @@ class Geometry(_InheritsDeclaredDefaults):
     instead is the Biso bias it removed, which for a flat plate is large:
     −1.5 Å² at µt = 0.2 over a Cu Kα range, an order of magnitude past the
     capillary case.
+
+    ``unstated`` (WP-2015, the maintainer's B9 ruling of 2026-10-19): the
+    caller has not said which of the three it is, which is what a hand-built
+    ``Geometry()`` means.  The package then acts on nothing geometry-specific:
+    no displacement, transparency, offset, absorption or texture ψ, and the
+    default plan frees nothing a geometry would add.  A fit says so
+    (``GEOMETRY_UNSTATED``).  Before WP-2015 (schema 0.63) the default was ``debye_scherrer``,
+    which read every hand-built instrument as a capillary; a stored document
+    without the key still reads that way
+    (:meth:`_stored_kind_was_a_capillary`).
     """
 
-    kind: Literal["debye_scherrer", "bragg_brentano",
-                  "flat_plate_transmission"] = "debye_scherrer"
+    kind: Literal["unstated", "debye_scherrer", "bragg_brentano",
+                  "flat_plate_transmission"] = "unstated"
     goniometer_radius_mm: float | None = None
     surface_roughness: SurfaceRoughness | None = None
     #: How far the specimen sits off the goniometer axis (mm).
@@ -1292,6 +1304,23 @@ class Geometry(_InheritsDeclaredDefaults):
     #: Estimator input only.
     packing_fraction: float = Field(default=PACKING_FRACTION, gt=0.0, le=1.0)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _stored_kind_was_a_capillary(cls, data: Any, info: ValidationInfo) -> Any:
+        """A stored geometry without ``kind`` reads as the capillary it was.
+
+        Every writer here has always written the key, so such a document was
+        written by hand or by another tool, and when it was written an absent
+        key meant ``debye_scherrer``.  Under
+        :data:`~rietx.schemas.common.STORED_DOCUMENT` it keeps that reading.
+        A caller's own dict or constructor call without one is ``unstated``
+        (WP-2015, the ``HumpComponent.position`` precedent of WP-2013).
+        """
+        if (isinstance(data, dict) and "kind" not in data
+                and reading_stored_document(info)):
+            return {**data, "kind": "debye_scherrer"}
+        return data
+
     @model_validator(mode="after")
     def _bb_needs_radius(self) -> "Geometry":
         if self.kind == "bragg_brentano" and not self.goniometer_radius_mm:
@@ -1349,6 +1378,16 @@ class Geometry(_InheritsDeclaredDefaults):
                         f"{name} is a flat-specimen quantity; this geometry is "
                         f"{self.kind!r} (a capillary uses mu_r / "
                         "capillary_radius_mm)")
+        if self.kind == "unstated":
+            # Which flat-plate factor applies, reflection or transmission, is
+            # the geometry's to say, and here it has not said (WP-2015).
+            for name in ("mu_t", "thickness_mm"):
+                if getattr(self, name) is not None:
+                    raise ValueError(
+                        f"{name} is a flat-specimen quantity and this geometry "
+                        f"is unstated; set kind='bragg_brentano' or "
+                        f"'flat_plate_transmission' to say which correction "
+                        f"applies")
         if self.thickness_mm is not None and self.thickness_mm <= 0.0:
             raise ValueError("thickness_mm must be positive")
         if self.mu_t is not None:
@@ -1442,12 +1481,33 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
     (:meth:`_w_floor_is_reachable`).
     """
 
+    _declared_optional: ClassVar[dict] = {
+        "box_a": lambda: _declared_box("box_a"),
+        "box_b": lambda: _declared_box("box_b")}
+
     shape: Literal["tchz_pv", "voigt"] = "tchz_pv"
     u: Parameter = Field(default_factory=lambda: _tchz_width("u"))
     v: Parameter = Field(default_factory=lambda: _tchz_width("v"))
     w: Parameter = Field(default_factory=lambda: _tchz_width("w"))
     x: Parameter = Field(default_factory=lambda: _tchz_width("x"))
     y: Parameter = Field(default_factory=lambda: _tchz_width("y"))
+    # The monochromator box (WP-2324): the line is the pseudo-Voigt convolved
+    # with a centred box of full width b(θ) = |box_a + box_b·tanθ| in degrees
+    # 2θ (``model/profiles/box.py``, the manual's Theory § Monochromator box).
+    # Opt-in, the surface-roughness idiom: ``None`` registers no parameter, so
+    # a table, a document and every number built without the term are the
+    # ones built before it.  A declared Parameter left without bounds takes
+    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law,
+    # neither sign is floored (BOX_BOUNDS says why), and a stage that frees
+    # box_a stores the pair with box_a not negative at its commit
+    # (``ParameterTable._canonicalise_box_sign``).  Constant-wavelength
+    # only (a neutron_tof bank does not carry it), and refused with
+    # ``shape="voigt"``, whose cumulative function has no closed form.  At
+    # box_a = box_b = 0 every box column is exactly zero (a centred box is even
+    # in its width), so a stage freeing it from there is refused: seed one of
+    # the two first.
+    box_a: Parameter | None = None
+    box_b: Parameter | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1469,6 +1529,16 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
         """
         if not isinstance(data, dict):
             return data
+        box_bare = {name: v for name, v in data.items()
+                    if name in BOX_BOUNDS and isinstance(v, (int, float))
+                    and not isinstance(v, bool)}
+        if box_bare:
+            said = ", ".join(f"{n}={float(v)!r}" for n, v in box_bare.items())
+            raise ValueError(
+                f"ProfileTCHZ: {said} is a bare number, and the monochromator "
+                f"box term is a Parameter. State it as Parameter(value=..., "
+                f"vary=...), which takes the box {BOX_BOUNDS} and the unit "
+                f"deg where it leaves them unset")
         bare = {name: v for name, v in data.items()
                 if name in TCHZ_DEFAULTS and isinstance(v, (int, float))
                 and not isinstance(v, bool)}
@@ -1555,6 +1625,46 @@ TCHZ_BOUNDS: dict[str, tuple[float, float]] = {
     "y": (-_TCHZ_CEILING["y"], _TCHZ_CEILING["y"])}
 
 _TCHZ_UNITS = {"u": "deg^2", "v": "deg^2", "w": "deg^2", "x": "deg", "y": "deg"}
+
+
+#: The refinement box of each monochromator-box coefficient (WP-2324), in
+#: degrees 2θ (box_b per unit tanθ): :data:`TCHZ_CEILING_DEG` either side, for
+#: the reason the widths' ceilings are (finite for ``solver="trf"``'s step
+#: scaling, never reached).  (a, b) and (−a, −b) give one width, and neither
+#: sign is floored: a floor at box_a = 0 picks a representative in principle,
+#: but it cuts the path a fit takes.  On a neutron standard a fit seeded at
+#: (0.1, 0) climbed box_b positive, pinned box_a on the floor and stopped at
+#: a law with no focusing zero, while the same seed with the sign free reached
+#: the mirror of the focusing law, which every other seed reached too (WP-2324
+#: handover, 2026-12-04).
+BOX_BOUNDS: dict[str, tuple[float, float]] = {
+    "box_a": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG),
+    "box_b": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG)}
+
+
+def box_in_use(profile) -> bool:
+    """Whether a profile's monochromator box draws anything or may (WP-2324):
+    a coefficient declared and either nonzero or free.  What a writer that
+    has no statement for the term asks before writing a profile without it."""
+    return any(p is not None and (p.value != 0.0 or p.vary)
+               for p in (getattr(profile, "box_a", None),
+                         getattr(profile, "box_b", None)))
+
+
+def tail_in_use(instrument) -> bool:
+    """Whether an instrument draws the one-sided exponential tail (WP-2351):
+    a ``tail_extent`` peak equation declared, whatever it evaluates to,
+    since a declared tail is drawn (an extent of 0 is the line itself, but
+    a free coefficient moves it).  What a writer that has no statement for
+    the term asks before writing an instrument without it."""
+    return any(eq.target == "tail_extent"
+               for eq in getattr(instrument, "peak_equations", None) or ())
+
+
+def _declared_box(name: str) -> Parameter:
+    """The range and unit a declared box coefficient takes (WP-2324)."""
+    lo, hi = BOX_BOUNDS[name]
+    return Parameter(value=0.0, min=lo, max=hi, unit="deg")
 
 
 def _tchz_width(name: str, value: float | None = None) -> Parameter:
@@ -2408,19 +2518,43 @@ class Instrument(_InheritsDeclaredDefaults):
     #: by retightening seven presets.
     extra_components: list[ExtraComponent] = Field(default_factory=list)
     #: Peak equations at the pattern level (WP-2107): a ``shift`` in θ and 2θ
-    #: that moves every phase's peaks, as a 2θ calibration curve does.  The
-    #: list holds at most one equation per target, and the instrument's takes
-    #: ``shift`` alone and reads no reflection (:func:`~rietx.schemas.
-    #: peak_equation.check_level`).  Coefficients are entries at
+    #: that moves every phase's peaks, as a 2θ calibration curve does, and a
+    #: ``tail_extent``, the signed length of a one-sided exponential every
+    #: line is convolved with (WP-2351).  The list holds at most one equation
+    #: per target, and the instrument's takes those two alone and reads no
+    #: reflection (:func:`~rietx.schemas.peak_equation.check_level`).  Coefficients are entries at
     #: ``instrument.peak_equations.<j>.<name>``, a path no preset's glob
     #: reaches, so only a stage the caller writes frees one.  Empty is exactly
     #: off, as ``extra_components`` is.
     peak_equations: list[PeakEquation] = Field(default_factory=list)
+    #: Tables of one variable the peak equations call by name (WP-2155), as
+    #: in ``G(two_theta)``: a line-shift factor another program computed on
+    #: an angle grid, say.  Fixed data, saved with the instrument
+    #: (``save_instrument_profile``) and part of the provenance hash.  Empty
+    #: is exactly off.
+    tables: dict[str, Table1D] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _peak_equations_fit_the_instrument(self) -> "Instrument":
         check_level(self.peak_equations, "instrument")
+        check_tables(self.peak_equations, self.tables, "instrument")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _stored_geometry_was_a_capillary(cls, data: Any,
+                                         info: ValidationInfo) -> Any:
+        """A stored instrument with no ``geometry`` reads as a capillary.
+
+        The default factory builds an ``unstated`` geometry and never crosses
+        :meth:`Geometry._stored_kind_was_a_capillary`, so a stored document
+        that omits the whole block is given an empty one to read there
+        (WP-2015).
+        """
+        if (isinstance(data, dict) and "geometry" not in data
+                and reading_stored_document(info)):
+            return {**data, "geometry": {}}
+        return data
 
     @model_validator(mode="before")
     @classmethod
