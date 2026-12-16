@@ -29,13 +29,17 @@ Three choices a reader could make the other way:
   not it: in the app it is the main checkout, whatever worktree the session
   runs in, and the first version of this hook read it and was wrong both ways
   (live test, 2026-12-16: a redundant pointer in a worktree session's own tree,
-  and silence for a file in the main checkout).  With no transcript path, the
-  main thread is judged by its ``cwd`` and a helper is given the pointer.  A
-  session that moved with ``EnterWorktree`` keeps its transcript folder, so in
-  its new tree the main thread is judged by ``cwd`` and its helpers get a
-  redundant pointer.  The text claims only where the file is and says "unless
-  that rulebook's contents are already in your context", which covers that
-  case.
+  and silence for a file in the main checkout).  A transcript folder that
+  parses is the whole answer, and ``cwd`` is not consulted beside it: a
+  ``cd`` moves ``cwd`` and not what the app serves.  A session that moved with
+  ``EnterWorktree`` keeps its transcript folder, so in its new tree it gets a
+  spare pointer.  Whether the app serves that tree is not measured since
+  2026-11-16 (before then, 79 of 92 such sessions were served), and a spare
+  pointer costs a line where a missing one costs the rulebook.  The text
+  claims only where the file is and says "unless that rulebook's contents are
+  already in your context", which covers that case.  Only with no transcript
+  folder at all is the main thread judged by its ``cwd``, and a helper is
+  given the pointer.
 * **Once per agent and rulebook**, in a file under the temp directory keyed by
   session, read and appended without a lock: two reads in one message can each
   get the pointer, and none can lose it.  A compaction can drop the pointer and
@@ -132,8 +136,8 @@ def app_serves(given: Path, payload: dict) -> bool:
     """
     roots = {checkout_root(given.parent), checkout_root(given.resolve().parent)} - {None}
     folder = session_folder(payload.get("transcript_path"))
-    if folder is not None and any(_slug(root) == _slug(folder) for root in roots):
-        return True
+    if folder is not None:
+        return any(_slug(root) == _slug(folder) for root in roots)
     if payload.get("agent_id") or not payload.get("cwd"):
         return False
     here = checkout_root(Path(payload["cwd"]))

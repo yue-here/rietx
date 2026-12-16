@@ -2136,9 +2136,13 @@ def test_without_a_transcript_the_main_thread_is_judged_by_its_cwd(
     target = other / "tests" / "data" / "x.py"
     main_thread = {**_touch(target, None, agent=None), "cwd": str(other / "tests")}
     assert folder_rulebook.pointer(main_thread, state) is None
-    # A session that moved trees keeps its old transcript folder: its cwd still serves.
+    # So is one whose transcript path names no session folder.
+    odd = {**main_thread, "transcript_path": "/nowhere/log.jsonl"}
+    assert folder_rulebook.pointer(odd, state) is None
+    # A transcript folder is the whole answer: a session filed under one checkout whose
+    # cwd is another (a `cd`, or a move between trees) is given the pointer there.
     moved = {**_touch(target, home, agent=None), "cwd": str(other)}
-    assert folder_rulebook.pointer(moved, state) is None
+    assert folder_rulebook.pointer(moved, state)
     # A helper's cwd says nothing about its parent's, and no signal at all is no claim:
     # the pointer is given, since a spare one costs a line and a missing one the rulebook.
     helper = {**_touch(target, None, agent="h1"), "cwd": str(other)}
