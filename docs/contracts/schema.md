@@ -1176,3 +1176,14 @@ Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
 held on a pattern, how far a fit freeing that path alone would move it, in
 its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
 older build refuses an entry carrying the key.
+
+0.63 → 0.64 (#1075, the magnetic path's ruling of 2026-11-25), the first
+change after 1.14.0 shipped 0.63: ``RefinementResult.magnetic_width_rungs``,
+a list of ``MagneticWidthRungs``, one per moment path of a plan that fitted
+the moment with every magnetic width held and later freed a width: both
+stages' names, |m| and esds, Δ|m| in μ_B, the widths with their esds, and
+the other paths freed between the two.  It carries no verdict.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` when the plan never
+fitted the moment with the widths held, on a joint fit's and a
+``run_stage`` result, and in a result written before the field.  An older
+build refuses a result carrying the key.
