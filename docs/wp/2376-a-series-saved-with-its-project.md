@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by @yue-here (ghostshift runner)
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
