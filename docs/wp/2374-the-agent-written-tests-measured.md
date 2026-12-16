@@ -125,7 +125,15 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
-- **2026-12-16** — the cost check, on #2286 (WP-2351's second pull request, the tailed
+- **2026-12-16** — The question was whether rietx's agent-written tests can be trusted, and
+  what it costs to find out. The literature is now in the practice survey, and the method
+  ran end to end on one recent pull request. There, a deliberate error in the new code was
+  caught 74 times in 79 where it changed a result, and no catch depended on a test that only
+  records the code's own output. That is one pull request and decides nothing. It does show
+  the measurement is cheap: about an hour of machine time for the first, and 6 to 11 hours
+  for the other 29. The maintainer chooses whether to run them.
+
+  **The cost check**, on #2286 (WP-2351's second pull request, the tailed
   line's exact Jacobian column and its FWHM; authored under Opus 5.5). Tree `4e4e190eb`,
   `[dev]` venv plus `coverage` 7.18 and `pytest-cov` 7.1 added to this worktree's venv only,
   darwin/arm64, kernels off, no other test run on the machine.
@@ -195,8 +203,16 @@ arXiv:2606.20158 for shared failures between independent agents.
   - The coverage map and the full kill lists are in `~/rietx-local-data/wp2374/`. The slim
     record is `2374-measure/results/pr2286.json`, and `summarise.py` prints the tally.
 
-  **Waiting on the maintainer.** (1) The two thresholds. (2) Whether to run the other 29,
-  and at which cap. (3) Whether stage 2 may read his session transcripts.
+  **Review.** `/code-review` at handover: see the line below this entry's commit for what
+  it changed. No rulebook was edited, no test was added and no source changed, so the fast
+  and full suites were not run for counts.
+
+  **Next, in order.** (1) The maintainer sets the two thresholds, before any further result
+  is read. (2) He says whether to run the other 29 and at which cap; the command is
+  `inject.py` with no `--pr`, on a fresh `git archive` copy, after a `ps` check. (3) Then
+  classify each pull request's new tests with one Sonnet judge, rule on the survivors, and
+  write the read-outs against the thresholds. (4) Stage 2 waits on his answer about the
+  session transcripts.
 - **2026-12-16** — created. No open WP owns a measurement of the test suite itself: 2010 and
   its children validate features against outside measurements, and 2001's audit table covers
   heuristics in the source.
