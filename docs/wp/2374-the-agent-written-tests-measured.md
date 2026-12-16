@@ -127,6 +127,40 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
+- **2026-12-16** — second session: a costing and one ruling, no measurement run. Stage 1's
+  judges are now split by task, and the token cost of the other 29 is estimated from the
+  first judge's metered use. The run itself still waits on the maintainer.
+
+  **Ruled by the maintainer (2026-12-16): Sonnet classifies each pull request's new tests
+  and checks edits to existing tests; Opus rules on the survivors and does the blind
+  derivation.** Grounds brought to him. Opus 5.5 costs twice Sonnet 5.5 on every price line.
+  The survivor rulings set the headline rate: on #2286, 11 of the 16 survivors were ruled
+  equivalent, which moved the uncaught share from 18 % (16 of 90 run) to 6.3 %, and the lead
+  made those rulings itself. The derivation is the hardest reasoning in the plan, and a
+  false disagreement costs the lead's time. Stated against: most of rietx was authored
+  under Opus 5.5, so an Opus deriver is the author's own model. Whether that costs
+  independence is not measured. The check offered and not taken: both models on the first
+  20 survivors, compared.
+
+  **Measured.** The #2286 judge (Sonnet) from its transcript: 121 000 cache-write, 313 000
+  cache-read and 5 000 output tokens over 4 requests. The "125 000 tokens" below, and the
+  "3.6 M" projection built on it, count the judge's final context once. With re-reads the
+  29 classification judges process about 12.5 M. The first session's lead (Fable 5.2), from
+  the stage-1 approval to its end: 68 requests, 282 000 cache-write, 16.7 M cache-read,
+  97 000 output, at 250 000 to 370 000 tokens of context.
+
+  **Estimated for the other 29**, fresh / re-read tokens; only the first row is scaled from
+  a measurement. Classification 3.5 M / 9 M. Survivor rulings 1.5-3 M / 4-8 M. Test-edit
+  check 0.5 M / 1 M. Blind derivation 0.5-2 M / 2-5 M. Lead 0.3 M / 10-15 M, about half
+  that from a fresh session. Output under 0.5 M in all. The cap changes the survivor row
+  alone (about 100 survivors at 40 sites a pull request, about 250 without). At API list
+  prices (the `claude-api` skill's table, cached 2026-11-03; cache writes at 1.25 times
+  input; a yardstick, since the account is a subscription): about $30-38 with Sonnet judges
+  throughout, and $7-15 more under this ruling.
+
+  **Next, in order.** Unchanged from the entry below, with the judges as ruled above: the
+  two thresholds, then the go-ahead for the other 29 and its cap, then the run. Stage 2
+  waits on the answer about the session transcripts.
 - **2026-12-16** — The question was whether rietx's agent-written tests can be trusted, and
   what it costs to find out. The literature is now in the practice survey, and the method
   ran end to end on one recent pull request. There, a deliberate error in the new code was
