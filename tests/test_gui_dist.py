@@ -372,6 +372,9 @@ def test_a_fresh_clone_can_rebuild_the_frontend():
 def wheel_entries(tmp_path_factory):
     """``{name: uncompressed size}`` of the built wheel, built once.
 
+    Built as ``release.yml`` builds it, the sdist first and the wheel from the
+    sdist, so a file the sdist's include list misses is missing here (WP-2377).
+
     Several questions are asked of it (what must be in, what must not, how big
     the package data is), and a wheel build is seconds rather than
     milliseconds, so the module fixture is pinned to one worker by
@@ -386,7 +389,7 @@ def wheel_entries(tmp_path_factory):
         pytest.skip("uv is not installed; wheel packaging is checked in CI")
     out = tmp_path_factory.mktemp("wheel")
     build = subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(out)],
+        ["uv", "build", "--out-dir", str(out)],
         cwd=ROOT, capture_output=True, text=True)
     assert build.returncode == 0, build.stderr[-2000:]
     wheel = glob.glob(str(out / "*.whl"))[0]

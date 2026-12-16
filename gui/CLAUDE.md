@@ -1,8 +1,7 @@
 # CLAUDE.md — the GUI: gui/ (frontend) and src/rietx/gui/ (server)
 
-Scope: the refinement GUI's rulebook. It loads when a session works under `gui/`;
-`src/rietx/gui/CLAUDE.md` points here. The root CLAUDE.md holds the pipeline and the
-package-wide invariants.
+The GUI's rulebook, loaded under `gui/`; `src/rietx/gui/CLAUDE.md` points here. The root
+CLAUDE.md holds the pipeline and the package-wide invariants.
 
 Each rule names its WP, which holds its evidence (since WP-2134, under § "Moved from
 gui/CLAUDE.md"). A rule enters here only as a standing rule with its identifiers and anchor
@@ -12,8 +11,8 @@ a directory (`lib/plot.ts`) or a `file:symbol` that has gone. Write paths that w
 rename breaks the test and never silently the rule.
 
 How the GUI looks and behaves, with each rule's motive, is `gui/STYLE.md` (WP-2142):
-read it before changing either. A visual question goes as
-`docs/wp/TEMPLATE-screenshots.md`, one link read inline (WP-2251).
+read it first. **No screenshot goes in this repository** (WP-2377). A
+visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screenshots.md`.
 
 ## Defaults
 
