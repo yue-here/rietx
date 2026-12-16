@@ -109,7 +109,7 @@ tagged as one.
 
 ## Tasks
 
-- [ ] **The sdist is built from an include list.** Replace
+- [x] **The sdist is built from an include list.** Replace
       `[tool.hatch.build.targets.sdist] exclude` with `only-include`, naming what a build
       needs (see § The build; measure it). Keep the comment's history in one or two lines.
       Acceptance: a wheel built from the new sdist is file-for-file identical to one built
