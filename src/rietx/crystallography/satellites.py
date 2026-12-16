@@ -68,7 +68,8 @@ a refinable k, more than one k on a phase, and k = 0
 (:func:`check_propagation_vector` — the satellites then coincide with the
 nuclear lines, which is a degeneracy and not a model).  The *positions* of a
 modulation vector q that may be incommensurate, declared on its line, are
-:func:`satellite_positions` (WP-1993, N-W3a); its (h k l m) rows are not yet.
+:func:`satellite_positions` (WP-1993, N-W3a); its (h k l m) rows, with what a
+superspace group allows at each, are :func:`satellite_rows` (N-W3b).
 """
 
 from __future__ import annotations
@@ -110,6 +111,9 @@ __all__ = [
     "satellite_reflections",
     "satellite_d_spacings",
     "satellite_positions",
+    "satellite_rows",
+    "SatelliteRows",
+    "superspace_allowed",
     "satellite_orbit",
     "merge_satellites",
     "zone_boundary_candidates",
@@ -375,14 +379,18 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
 
 
 #: the two satellite orders this rung enumerates, in the order they are tried
-#: when a representative is split back into (H, m)
+#: when a representative is split back into (H, m): the declared harmonic set
+#: ``harmonics=(1,)`` of :func:`satellite_positions` and :func:`satellite_rows`
 _ORDERS = (1, -1)
 
 
 def _satellite_orbits(sg, cell, parents: np.ndarray, kk: KVector,
                       wavelength: float, two_theta_max: float,
-                      two_theta_min: float):
+                      two_theta_min: float, orders: tuple[int, ...] = _ORDERS):
     """One representative per Laue orbit of the satellites H ± k in range.
+
+    ``orders`` is the declared set of m; its default is the m = ±1 this rung
+    enumerates (:data:`_ORDERS`), which every caller here takes.
 
     Returns ``(reps_q, mult, d_reps, q, k_int)`` with ``reps_q`` the q·Q rows,
     in the order the orbits were first met; ``None`` when nothing is in range.
@@ -398,7 +406,7 @@ def _satellite_orbits(sg, cell, parents: np.ndarray, kk: KVector,
     q = _common_denominator(kk)
     k_int = np.array([int(c * q) for c in kk], dtype=np.int64)
     d_min = _d_min(wavelength, two_theta_max)
-    q_rows = np.concatenate([q * parents + m * k_int for m in _ORDERS], axis=0)
+    q_rows = np.concatenate([q * parents + m * k_int for m in orders], axis=0)
     # (0, 0, 0) can never be reached — k is not a reciprocal-lattice vector
     # (check_propagation_vector) — so no row needs dropping the way the
     # nuclear enumeration drops the origin.
@@ -643,23 +651,34 @@ def _two_theta_window(two_theta_range) -> tuple[float, float]:
     return lo, hi
 
 
-def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
-                     orders: tuple[int, ...], wavelength: float,
-                     two_theta_max: float, two_theta_min: float) -> np.ndarray:
-    """One d per Laue orbit of the Q = H + m·q in range, descending.
+def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
+                free, lambdas, orders: tuple[int, ...], wavelength: float,
+                two_theta_max: float, two_theta_min: float, keep=None):
+    """The orbits of the rows Q = H + m·q in range, merged exactly.
 
     q = q_r + Σ_j λ_j f_j with ``rational`` the exact q_r, ``free`` the
     integer f_j and ``lambdas`` the float λ_j (both empty for an exact q).  A
     row is carried exactly as den·(H + m·q_r), an integer vector, and m, its
     coefficient on the free part; the λ_j are read as **generic**, rationally
     independent of each other and of 1 (an incommensurate q), so two rows are
-    one Q exactly when both parts are equal.  The image of a row under the
-    Laue operation Rᵀ is (Rᵀ·den·(H + m·q_r), m·Rᵀf_j), so the orbit merge of
-    :func:`_satellite_orbits` carries over unchanged: integer codes, the
+    one Q exactly when both parts are equal.  ``images_op`` are the
+    reciprocal-space rotations Rᵀ (and −Rᵀ, a powder merging Friedel mates):
+    the image of a row is (Rᵀ·den·(H + m·q_r), m·Rᵀf_j), so the orbit merge
+    of :func:`_satellite_orbits` carries over unchanged: integer codes, the
     lexicographically largest image as the orbit's key, the largest
     enumerated row as its representative.  With no free part and the orders
     (1, −1) it **is** that merge, bit for bit (``tests/test_satellite_positions.py``).
     d comes from the real indices H + m·q.
+
+    ``keep(parents, m)`` is an optional mask over the enumerated rows (the
+    superspace centrings, which depend on m).  Returns ``None`` when nothing
+    is in range, else ``(parent, m, d, sel, mult, members)``: the parent H,
+    order and d of every enumerated row in range; ``sel`` the index of each
+    orbit's representative, in the order the orbits were first met; ``mult``
+    the number of distinct images of each representative; and ``members``,
+    per representative, the indices of the rows on its own Q (itself
+    included), in the order of ``orders``.  More than one member means two
+    declared orders put a row on one Q, which only an exact q can do.
     """
     den = _common_denominator(tuple(rational))
     r_int = np.array([int(c * den) for c in rational], dtype=np.int64)
@@ -672,7 +691,10 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     # Q = 0 is no position (a float λ that cancels q_r, or m·q in L* for an
     # exact q, which puts the other satellites of that order on lattice points)
     live = np.any(real != 0.0, axis=1)
-    rows, m_of, real = rows[live], m_of[live], real[live]
+    parent = np.tile(parents, (len(orders), 1))
+    if keep is not None:
+        live &= keep(parent, m_of)
+    rows, m_of, real, parent = rows[live], m_of[live], real[live], parent[live]
     d_min = _d_min(wavelength, two_theta_max)
     d = d_spacings(real, *cell)
     in_range = d >= d_min * 0.999
@@ -680,10 +702,10 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
         d_max = wavelength / (2.0 * np.sin(np.radians(max(two_theta_min, 1e-3) / 2.0)))
         in_range &= d <= d_max * 1.001
     rows, m_of, d = rows[in_range], m_of[in_range], np.asarray(d)[in_range]
+    parent = parent[in_range]
     if len(rows) == 0:
-        return np.zeros(0, dtype=np.float64)
+        return None
 
-    images_op = _laue_images(sg)
     ops = np.unique(images_op.reshape(len(images_op), 9), axis=0).reshape(-1, 3, 3)
     # the exact part, coded as in _satellite_orbits
     base = int(np.abs(images_op).sum(axis=2).max()) * int(np.abs(rows).max()) + 1
@@ -719,12 +741,45 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     by_own = np.lexsort((-own_free, -own_code))
     keys = np.stack([key_code, key_free], axis=1)[by_own]
     first = np.sort(np.unique(keys, axis=0, return_index=True)[1])
-    d_reps = d[by_own[first]]
+    sel = by_own[first]
+    # multiplicity: the distinct (exact, free) images of the representative
+    c_sel, f_sel = code[:, sel], image_free[:, sel]
+    order = np.lexsort((f_sel, c_sel), axis=0)
+    c_sel = np.take_along_axis(c_sel, order, axis=0)
+    f_sel = np.take_along_axis(f_sel, order, axis=0)
+    mult = 1 + ((np.diff(c_sel, axis=0) != 0)
+                | (np.diff(f_sel, axis=0) != 0)).sum(axis=0)
+    # the rows on one Q: equal exact part and equal free part
+    own = np.stack([own_code, own_free], axis=1)
+    _, klass = np.unique(own, axis=0, return_inverse=True)
+    klass = np.asarray(klass).ravel()
+    rank = {int(o): i for i, o in enumerate(orders)}
+    by_class: dict[int, list[int]] = {}
+    for i in np.argsort(klass, kind="stable"):
+        by_class.setdefault(int(klass[i]), []).append(int(i))
+    members = [sorted(by_class[int(klass[i])], key=lambda j: rank[int(m_of[j])])
+               for i in sel]
+    return parent, m_of, d, sel, mult.astype(np.int64), members
+
+
+def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
+                     orders: tuple[int, ...], wavelength: float,
+                     two_theta_max: float, two_theta_min: float) -> np.ndarray:
+    """One d per Laue orbit of the Q = H + m·q in range, descending.
+
+    The d column of :func:`_row_orbits` under the Laue group of ``sg``.
+    """
+    found = _row_orbits(_laue_images(sg), cell, parents, rational, free, lambdas,
+                        orders, wavelength, two_theta_max, two_theta_min)
+    if found is None:
+        return np.zeros(0, dtype=np.float64)
+    d_reps = found[2][found[3]]
     return d_reps[_order_by_d(d_reps)]
 
 
 def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
-                      rational, orders: tuple[int, ...]) -> None:
+                      rational, orders: tuple[int, ...], *, images=None,
+                      caller: str = "satellite_positions") -> None:
     """Refuse a q whose exact part cannot be coded in int64, before any work.
 
     A row is den·(H + m·q_r) and is coded with ``radix`` digits per component
@@ -738,11 +793,12 @@ def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
     m_max = max(abs(o) for o in orders)
     q_max = max(math.ceil(abs(Fraction(c))) for c in rational)
     rows_max = den * (reach + m_max * (q_max + 1))
-    ops_max = int(np.abs(_laue_images(sg)).sum(axis=2).max())
+    images = _laue_images(sg) if images is None else images
+    ops_max = int(np.abs(images).sum(axis=2).max())
     radix = 2 * (ops_max * rows_max + 1) + 1
     if radix ** 3 >= 2 ** 62:
         raise ValueError(
-            f"satellite_positions: the exact part of q has denominator {den}, "
+            f"{caller}: the exact part of q has denominator {den}, "
             "too large to code its orbits exactly (they are int64 integers). "
             "Declare a float λ for an incommensurate value, or a shorter "
             "rational (a Fraction built from a float, such as "
@@ -799,10 +855,9 @@ def satellite_positions(space_group,
     One parent grid serves the call (:func:`_parent_grid`), widened for the
     largest |m·q_i|; d comes from the real indices H + m·q.  The main
     reflections (m = 0) are not among the positions and are untouched.  The
-    (h k l m) rows, the dedup under the (3+1)D superspace point group with
-    multiplicities, the absences derived from the superspace operators and
-    the merge of coincident rows at a commensurate q are WP-1993's second
-    half (N-W3b), not this call.
+    (h k l m) rows, with multiplicities, what a superspace group allows at
+    each and the merge of coincident rows at a commensurate q, are
+    :func:`satellite_rows`.
     """
     sg = _resolve(space_group)
     line = _declared_line(q)
@@ -847,6 +902,398 @@ def satellite_positions(space_group,
     parents = _parent_grid(sg, cell, wavelength, two_theta_max, margin=margin)
     return _position_orbits(sg, cell, parents, rational, free, lams, orders,
                             wavelength, two_theta_max, two_theta_min)
+
+
+# --------------------------------------------------------------------------
+# the (h k l m) rows (WP-1993, N-W3b)
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SatelliteRows:
+    """Satellite reflections as (h k l m) rows, one per orbit.
+
+    A row is the reflection at Q = (h, k, l) + m·q, with (h, k, l) a vector
+    of the basic cell's reciprocal lattice and m its integer satellite order
+    (de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.* A**37**,
+    625, eqs (1.1)-(1.2)).  The four indices are integers whatever q is, so
+    they are exact at an incommensurate q; only ``d`` is floating point.
+
+    hklm : (N, 4) int64 — the row's index, in descending d.
+    multiplicity : (N,) int64 — the number of distinct Q in the row's orbit,
+        Friedel mates included, by enumeration.
+    d : (N,) float64 — d-spacing in Å, from the real indices h + m·q.
+    members : one (k, 4) int64 array per row — every index, with m zero or a
+        declared order, that sits on this row's Q; the first is the row's own.
+        One member at a generic q.  More than one only at an exact
+        (``Fraction``) q, where the rows of one Q are **one reflection whose
+        amplitudes add before squaring**; m = 0 marks a main reflection.
+    nuclear_allowed, magnetic_allowed, magnetic_perpendicular_allowed :
+        (N,) bool, or ``None`` when no superspace group was given — whether
+        the group's operations let, at this row, a scalar density, an axial
+        time-odd vector (a magnetic structure factor M) and the part of M
+        perpendicular to Q be non-zero (:func:`superspace_allowed`).  Of a
+        row with several members, whether any member's is.
+    q, lambdas, harmonics : the declared line, one value per free direction
+        (``Fraction`` exact, float generic) and the declared set of |m|.
+    symmetry : ``"superspace"`` when the orbits are those of a superspace
+        group's (3+1)D point group, ``"laue"`` when they are those of a 3D
+        space group's Laue group (which counts every arm of q's star).
+    """
+
+    hklm: np.ndarray
+    multiplicity: np.ndarray
+    d: np.ndarray
+    members: tuple[np.ndarray, ...]
+    nuclear_allowed: np.ndarray | None
+    magnetic_allowed: np.ndarray | None
+    magnetic_perpendicular_allowed: np.ndarray | None
+    q: object
+    lambdas: tuple
+    harmonics: tuple[int, ...]
+    symmetry: str
+
+    def __len__(self) -> int:
+        return len(self.hklm)
+
+    @property
+    def index(self) -> np.ndarray:
+        """(N, 3) float — the real indices h + m·q each row's peak sits at."""
+        qv = np.array([float(c) for c in self.q.rational], dtype=np.float64)
+        for lam, f in zip(self.lambdas, self.q.free):
+            qv = qv + float(lam) * np.asarray(f, dtype=np.float64)
+        h = self.hklm.astype(np.float64)
+        return h[:, :3] + h[:, 3:4] * qv
+
+    @property
+    def kind(self) -> np.ndarray | None:
+        """Per row ``"nuclear"``, ``"magnetic"``, ``"mixed"`` or ``"absent"``.
+
+        Which of ``nuclear_allowed`` and ``magnetic_allowed`` hold: only the
+        first, only the second, both or neither.  ``None`` when no superspace
+        group was given.  At an exact q it is a statement about the declared
+        orders alone: an order outside ``harmonics`` on the same Q is not
+        among the members (Dušek, M., Petříček, V., Wunschel, M., Dinnebier,
+        R. E. & van Smaalen, S. (2001). *J. Appl. Cryst.* **34**, 398,
+        p. 399: the cut in |m| is what makes the indexing unique).
+        """
+        if self.nuclear_allowed is None or self.magnetic_allowed is None:
+            return None
+        out = np.full(len(self), "absent", dtype="<U8")
+        out[self.nuclear_allowed & ~self.magnetic_allowed] = "nuclear"
+        out[~self.nuclear_allowed & self.magnetic_allowed] = "magnetic"
+        out[self.nuclear_allowed & self.magnetic_allowed] = "mixed"
+        return out
+
+
+def _superspace_lattice_mask(group, hkl: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Which (h k l m) are points of the group's reciprocal superspace lattice.
+
+    The lattice is ℤ⁴ plus the group's centring translations (c, δ_c), so its
+    reciprocal is the (h k l m) with h·c + m·δ_c an integer for each: the
+    centring conditions of de Wolff, Janssen & Janner (1981), *Acta Cryst.*
+    A**37**, 625, § 5 and Table 1, which involve m when a centring has an
+    internal part.  An anti-translation {1′|v} is not a lattice translation
+    and is not used here; it enters :func:`superspace_allowed`.  Exact.
+    """
+    h = np.asarray(hkl, dtype=np.int64).reshape(-1, 3)
+    mm = np.broadcast_to(np.asarray(m, dtype=np.int64), (len(h),))
+    keep = np.ones(len(h), dtype=bool)
+    for c in group.centerings:
+        if not c.is_translation:
+            continue
+        den = math.lcm(*(Fraction(x).denominator for x in (*c.translation, c.delta)))
+        t = np.array([int(Fraction(x) * den) for x in c.translation], dtype=np.int64)
+        keep &= (h @ t + mm * int(Fraction(c.delta) * den)) % den == 0
+    return keep
+
+
+def superspace_allowed(group, hklm) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """What a superspace group lets be non-zero at (h k l m), in exact arithmetic.
+
+    Returns three ``(N,)`` bool arrays: a scalar density (the nuclear
+    structure factor), an axial time-odd vector (the magnetic structure
+    factor M), and the part of M perpendicular to Q, which is what neutrons
+    scatter from.
+
+    In the lattice basis of :mod:`.superspace.operators` an operation
+    (R, v; M_g, ε, δ, θ) sends the index row (h, m) to (hR + m·M_g, εm)
+    (Stokes, H. T., Campbell, B. J. & van Smaalen, S. (2011). *Acta Cryst.*
+    A**67**, 45, eqs (1)-(2)).  The operations that leave (h, m) in place
+    form a group S modulo the lattice, and φ_g = h·v + m·δ is additive on it.
+
+    * A density invariant under g has F(h, m) = F(h, m)·e^{2πiφ_g}, so it
+      vanishes unless **φ_g is an integer for every g in S**: de Wolff,
+      Janssen & Janner (1981), *Acta Cryst.* A**37**, 625, eq. (5.10), their
+      δ − q·s being δ here because x₄ rather than t is the fourth coordinate.
+    * M obeys M = θ·det(R)·R·e^{2πiφ_g}·M (Gallego, S. V., Tasci, E. S., de la
+      Flor, G., Perez-Mato, J. M. & Aroyo, M. I. (2012). *J. Appl. Cryst.*
+      **45**, 1236; Perez-Mato, J. M., Ribeiro, J. L., Petříček, V. & Aroyo,
+      M. I. (2012). *J. Phys.: Condens. Matter* **24**, 163201, eq. (7), for
+      θ·det(R)·R), and the dimension of the space of such M is the character
+      average (1/|S|)·Σ θ·det(R)·tr(R)·e^{2πiφ_g} (Serre, J.-P. (1977).
+      *Linear Representations of Finite Groups*, Springer, § 2.3), as in
+      :func:`~rietx.crystallography.magnetic.operators.magnetically_allowed`
+      for a three-dimensional magnetic group.
+    * Every g in S has QR = Q, so R fixes the direction of Q and the
+      representation splits into that line and the plane perpendicular to
+      it, whose character is tr(R) − 1.  The perpendicular part of M may be
+      non-zero iff Σ θ·det(R)·(tr(R) − 1)·e^{2πiφ_g} ≠ 0.  No metric enters.
+
+    The sums are integer combinations of roots of unity, reduced modulo the
+    cyclotomic polynomial in integers, so no floating-point number and no
+    threshold decides a row.  A row off the reciprocal superspace lattice
+    (:func:`_superspace_lattice_mask`) is forbidden in all three.
+    """
+    from .magnetic.operators import _power_residues
+
+    ops = group.all_operations()
+    hm = np.asarray(hklm, dtype=np.int64).reshape(-1, 4)
+    if len(hm) == 0:
+        empty = np.zeros(0, dtype=bool)
+        return empty, empty.copy(), empty.copy()
+    rot = np.array([op.rotation for op in ops], dtype=np.int64)          # (G, 3, 3)
+    m_row = np.array([op.m for op in ops], dtype=np.int64)               # (G, 3)
+    eps = np.array([op.epsilon for op in ops], dtype=np.int64)           # (G,)
+    den = math.lcm(*(Fraction(x).denominator for op in ops
+                     for x in (*op.translation, op.delta)))
+    shift = np.array([[int(Fraction(x) * den) for x in (*op.translation, op.delta)]
+                      for op in ops], dtype=np.int64)                    # (G, 4)
+    sign = np.array([op.theta * op.determinant for op in ops], dtype=np.int64)
+    trace = np.array([int(np.trace(r)) for r in rot], dtype=np.int64)
+    h, m = hm[:, :3], hm[:, 3]
+    # the row vector h·R, plus m·M_g; and εm
+    image = np.einsum("nj,gji->ngi", h, rot) + m[:, None, None] * m_row[None, :, :]
+    fixed = (np.all(image == h[:, None, :], axis=2)
+             & (eps[None, :] * m[:, None] == m[:, None]))                # (N, G)
+    power = (hm @ shift.T) % den                                         # (N, G)
+    nuclear = ~np.any(fixed & (power != 0), axis=1)
+    rows, cols = np.nonzero(fixed)
+    order = fixed.sum(axis=1)
+    out = []
+    for weight in (sign * trace, sign * (trace - 1)):
+        coeff = np.zeros((len(hm), den), dtype=np.int64)
+        np.add.at(coeff, (rows, power[rows, cols]), weight[cols])
+        residue = coeff if den == 1 else coeff @ _power_residues(den)
+        if np.any(residue[:, 1:]) or np.any(residue[:, 0] % order):
+            raise ArithmeticError(
+                "the character sum of a row's stabiliser is not a whole "
+                "multiple of its order; the operation list is not a "
+                "superspace group modulo its lattice")
+        out.append(residue[:, 0] != 0)
+    return nuclear, out[0], out[1]
+
+
+def _as_named(caller: str, reader, *args):
+    """``reader(*args)``, its refusal naming ``caller`` as the function called."""
+    try:
+        return reader(*args)
+    except (TypeError, ValueError) as exc:
+        text = str(exc)
+        if "satellite_positions:" not in text:
+            raise
+        raise type(exc)(text.replace("satellite_positions:", f"{caller}:")) from exc.__cause__
+
+
+def satellite_rows(space_group,
+                   cell: tuple[float, float, float, float, float, float],
+                   wavelength: float,
+                   two_theta_range: tuple[float, float],
+                   q=None, lambdas=None, harmonics=(1,)) -> SatelliteRows:
+    """The satellites Q = H + m·q in range as (h k l m) rows, one per orbit.
+
+    The rows behind :func:`satellite_positions`: each with its integer index,
+    its multiplicity by enumeration and its d, in descending d
+    (:class:`SatelliteRows`).  The main reflections (m = 0) are not rows.
+
+    * ``space_group`` is a
+      :class:`~rietx.crystallography.superspace.SuperspaceGroup` or a
+      three-dimensional space group (a symbol, a gemmi group, an operation
+      list).  **A superspace group** carries its own q (leave ``q=None``):
+      orbits are taken under its (3+1)D point group, H runs over its
+      reciprocal superspace lattice, and each row says what the operations
+      allow there (:func:`superspace_allowed`), so a forward model reads its
+      rows here.  **A three-dimensional group** needs ``q``, declared as in
+      :func:`satellite_positions`; orbits are taken under its Laue group, as
+      :func:`satellite_reflections` takes them, and the three ``*_allowed``
+      fields are ``None``, because a condition on a satellite needs the
+      internal translation of each operation and a 3D group has none.
+    * ``lambdas`` and ``harmonics`` are :func:`satellite_positions`'s: one
+      declared value per free direction of q, a ``Fraction`` for a
+      commensurate value and a float for an incommensurate one, and the
+      declared set of |m|, both signs taken.
+    * **No row is dropped for an absence.**  A glide or screw condition of
+      the basic group is not a condition on a satellite (module docstring),
+      and what a superspace group forbids is reported in the row's fields
+      for the caller to act on.
+
+    **A commensurate q.**  A float λ is read as generic: two indices are one
+    row only if they are the same reflection at every λ.  A ``Fraction`` λ is
+    exact, and then indices of different order can sit on one Q; they are
+    returned as **one row** whose ``members`` lists them all (with m = 0 when
+    Q is a main reflection), because they are one reflection: their
+    amplitudes add before squaring, each with the phase its order carries at
+    the section t₀ of the structure (van Smaalen, S. (1987). *Acta Cryst.*
+    A**43**, 202, § 3), which is the structure factor's to supply.  On
+    P m m m at q = (0, 0, γ), ``Fraction(1, 2)`` gives half the rows a float
+    0.5 gives, each with the two members (h, k, l, 1) and (h, k, l + 1, −1).
+    With a three-dimensional group, all-``Fraction`` values and
+    ``harmonics=(1,)``, the rows are :func:`satellite_reflections`'s for
+    that k, bit for bit.
+
+    The multiplicity counts the distinct Q of the row's orbit.  At a
+    commensurate section of a superspace group those Q are equivalent only
+    under the operations that the section keeps (van Smaalen 1987, § 3), so
+    a forward model working at one t₀ passes the group it works in.
+    """
+    from .superspace.operators import SuperspaceGroup
+
+    name = "satellite_rows"
+    ssg = space_group if isinstance(space_group, SuperspaceGroup) else None
+    if ssg is not None:
+        line = ssg.q
+        if q is not None and _as_named(name, _declared_line, q) != line:
+            raise ValueError(
+                f"{name}: q={q!r} is not the modulation vector {line.label()} of "
+                f"the superspace group {ssg.label()}. A superspace group carries "
+                "its own q: leave q=None")
+        sg = None
+        images = np.array([np.asarray(op.rotation, dtype=np.int64).T
+                           for op in ssg.operations], dtype=np.int64)
+        images = np.unique(np.concatenate([images, -images]).reshape(-1, 9),
+                           axis=0).reshape(-1, 3, 3)
+    else:
+        if q is None:
+            raise ValueError(
+                f"{name}: q=None with the three-dimensional space group "
+                f"{space_group!r}. Declare the line, for example q='(0,0,γ)', "
+                "and its values in lambdas; or pass a SuperspaceGroup, which "
+                "carries its own q")
+        sg = _resolve(space_group)
+        line = _as_named(name, _declared_line, q)
+        images = _laue_images(sg)
+    values = _as_named(name, _declared_values, line, lambdas)
+    orders = _as_named(name, _declared_orders, harmonics)
+    two_theta_min, two_theta_max = _as_named(name, _two_theta_window, two_theta_range)
+
+    # a Fraction λ is exact: fold it into the rational part and leave only
+    # the float directions free (q_r += λ_j·f_j)
+    rational = list(line.rational)
+    free, lams = [], []
+    for v, f in zip(values, line.free):
+        if isinstance(v, Fraction):
+            rational = [c + v * int(fc) for c, fc in zip(rational, f)]
+        else:
+            free.append(f)
+            lams.append(v)
+    rational = tuple(Fraction(c) for c in rational)
+    free, lams = tuple(free), tuple(lams)
+    # a float is a dyadic rational exactly; q in the reciprocal lattice is k = 0
+    exact = line.value(*(Fraction(v) for v in values))
+    if sg is not None:
+        if not free or all(Fraction(c).denominator == 1 for c in exact):
+            check_propagation_vector(sg, exact)
+    elif all(Fraction(c).denominator == 1 for c in exact) and bool(
+            _superspace_lattice_mask(ssg, [[-int(c) for c in exact]], 1)[0]):
+        raise ValueError(
+            f"{name}: q = ({', '.join(str(c) for c in exact)}) is a vector of the "
+            f"reciprocal lattice of {ssg.label()}, i.e. q = 0: every satellite "
+            "would coincide with a main reflection")
+    _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders,
+                      images=images, caller=name)
+
+    def assemble(hklm, mult, d, members, allowed):
+        sort = _order_by_d(d)
+        return SatelliteRows(
+            hklm=hklm[sort], multiplicity=mult[sort], d=d[sort],
+            members=tuple(members[i] for i in sort),
+            nuclear_allowed=None if allowed is None else allowed[0][sort],
+            magnetic_allowed=None if allowed is None else allowed[1][sort],
+            magnetic_perpendicular_allowed=None if allowed is None else allowed[2][sort],
+            q=line, lambdas=values, harmonics=tuple(sorted({abs(o) for o in orders})),
+            symmetry="laue" if ssg is None else "superspace")
+
+    if sg is not None and not free and orders == _ORDERS:
+        # today's exact path, untouched: the rows a phase with a declared
+        # propagation vector already carries
+        return assemble(*_rows_of_reflections(sg, cell, wavelength, two_theta_max,
+                                              rational, two_theta_min), None)
+
+    shift = np.asarray(lams, dtype=np.float64) @ np.asarray(
+        free, dtype=np.float64).reshape(-1, 3)
+    reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
+    # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
+    # plus one for the d filter's slack (the default 2 is |k_i| < 1)
+    margin = 1 + max(1, math.ceil(max(abs(o) for o in orders) * max(reach)))
+    if sg is not None:
+        parents = _parent_grid(sg, cell, wavelength, two_theta_max, margin=margin)
+        keep, on_lattice = None, (lambda h: reciprocal_lattice_mask(sg, h))
+    else:
+        parents = _parent_grid(gemmi.SpaceGroup("P 1"), cell, wavelength,
+                               two_theta_max, margin=margin)
+        keep = lambda h, m: _superspace_lattice_mask(ssg, h, m)   # noqa: E731
+        on_lattice = lambda h: _superspace_lattice_mask(ssg, h, 0)  # noqa: E731
+    hklm, mult, d, members = _engine_rows(
+        images, cell, parents, rational, free, lams, orders, wavelength,
+        two_theta_max, two_theta_min, keep, on_lattice)
+    allowed = None
+    if ssg is not None and len(hklm):
+        flat = np.concatenate(members)
+        owner = np.repeat(np.arange(len(members)), [len(x) for x in members])
+        allowed = tuple(np.bincount(owner, weights=a, minlength=len(members)) > 0
+                        for a in superspace_allowed(ssg, flat))
+    elif ssg is not None:
+        allowed = tuple(np.zeros(0, dtype=bool) for _ in range(3))
+    return assemble(hklm, mult, d, members, allowed)
+
+
+def _engine_rows(images, cell, parents, rational, free, lams, orders, wavelength,
+                 two_theta_max, two_theta_min, keep, on_lattice):
+    """``(hklm, multiplicity, d, members)`` from :func:`_row_orbits`, unsorted.
+
+    A row's index is its first member, the lowest declared order on its Q; a
+    Q that is a main reflection (an exact q only) gains the member (H, 0).
+    """
+    found = _row_orbits(images, cell, parents, rational, free, lams, orders,
+                        wavelength, two_theta_max, two_theta_min, keep)
+    if found is None:
+        return (np.zeros((0, 4), dtype=np.int64), np.zeros(0, dtype=np.int64),
+                np.zeros(0, dtype=np.float64), [])
+    parent, m_of, d, sel, mult, groups = found
+    all_rows = np.column_stack([parent, m_of])
+    members = [all_rows[g] for g in groups]
+    if not len(free):
+        den = _common_denominator(tuple(rational))
+        r_int = np.array([int(c * den) for c in rational], dtype=np.int64)
+        for i, mem in enumerate(members):
+            code = den * mem[0, :3] + mem[0, 3] * r_int
+            if np.all(code % den == 0) and bool(on_lattice((code // den)[None, :])[0]):
+                main = np.append(code // den, 0)[None, :]
+                members[i] = np.concatenate([mem, main])
+    hklm = (np.array([mem[0] for mem in members], dtype=np.int64)
+            if members else np.zeros((0, 4), dtype=np.int64))
+    return hklm, mult, d[sel], members
+
+
+def _rows_of_reflections(sg, cell, wavelength, two_theta_max, kk, two_theta_min):
+    """:func:`satellite_reflections`'s set as ``(hklm, multiplicity, d, members)``.
+
+    The members of a row are itself and, when Q = H + m·k is also H′ − m·k
+    for a vector H′ = H + 2m·k of the reciprocal lattice, that second index.
+    """
+    refl = satellite_reflections(sg, cell, wavelength, two_theta_max, kk,
+                                 two_theta_min)
+    hklm = np.column_stack([refl.hkl.astype(np.int64),
+                            refl.satellite_order.astype(np.int64)])
+    members = []
+    for row in hklm:
+        twin = [Fraction(int(h)) + 2 * int(row[3]) * c for h, c in zip(row[:3], kk)]
+        mem = [row]
+        if all(c.denominator == 1 for c in twin):
+            other = np.array([int(c) for c in twin], dtype=np.int64)
+            if bool(reciprocal_lattice_mask(sg, other[None, :])[0]):
+                mem.append(np.append(other, -int(row[3])))
+        members.append(np.array(mem, dtype=np.int64))
+    return hklm, refl.multiplicity.astype(np.int64), refl.d.astype(np.float64), members
 
 
 def merge_satellites(nuclear: ReflectionSet, sat: ReflectionSet) -> ReflectionSet:
