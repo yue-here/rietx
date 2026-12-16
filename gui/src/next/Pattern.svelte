@@ -263,9 +263,13 @@
   // hides them with the observed points
   const toggles = $derived(held
     ? curveToggles(held, residual(kind, held).label).filter((t) => t.id !== "masked") : []);
+  /** Patterns drawn together whose names no longer fit down the plot: the key
+   *  is then their colours as one bar between the first name and the last (the
+   *  maintainer, 2026-12-16). It has no switches, so every one is drawn. */
+  const keyBar = $derived(!!geom && together.length * LEGEND_ROW + 4 > geom.main.height - 8);
   /** What the chart and the readout leave out: `hidden`, plus the excluded
    *  points while the observed ones are hidden. */
-  const drawn = $derived(hidden.includes("obs") && !together.length ? [...hidden, "masked"]
+  const drawn = $derived(keyBar ? [] : hidden.includes("obs") && !together.length ? [...hidden, "masked"]
     : together.length ? hidden.filter((id) => id !== "obs") : hidden);
   const stats = $derived(result?.statistics ?? null);
   const immature = $derived(Boolean(result?.maturity?.immature));
@@ -1244,6 +1248,10 @@
 
   // -- the legend ------------------------------------------------------------
 
+  /** the bar's colours: the lines' own, at nine places down the list */
+  const barInk = $derived(Array.from({ length: 9 }, (_, i) =>
+    together[Math.round(i / 8 * (together.length - 1))]?.colour).join(", "));
+
   /** The legend (WP-2245): the curves listed in one key at the main pane's
    *  top right (question 1, ruled 2026-12-01), and each phase's label in the
    *  plot's left margin at the height of its own row of reflection ticks
@@ -1423,6 +1431,15 @@
         <!-- the legend on the plot (WP-2245): each label is its curve's switch,
              the curves in one key at the top right, each phase on its row -->
         <div class="legend" aria-label="Curves">
+          {#if keyBar}
+            {@const ends = [together[0].name, together[together.length - 1].name]}
+            <div class="key bar" role="img" aria-label="Colour by pattern, from {ends[0]} to {ends[1]}"
+              style:top="{geom.main.top + 4}px"
+              style:right="calc(100% - {plotX.left + plotX.width - 4}px)">
+              <i style:background="linear-gradient(90deg, {barInk})"></i>
+              <span class="ends"><span>{ends[0]}</span><span>{ends[1]}</span></span>
+            </div>
+          {:else}
           <div class="key" style:top="{geom.main.top + 4}px" style:max-height="{geom.main.height - 8}px"
             style:right="calc(100% - {plotX.left + plotX.width - 4}px)">
             {#each layout.key as l (l.id)}
@@ -1446,6 +1463,7 @@
               </span>
             {/if}
           </div>
+          {/if}
           <!-- each phase in the left margin, beside its row of ticks (question 3,
                ruled 2026-12-02): cut with an ellipsis to the margin's measured
                width, its whole name in the tip on hover or focus -->
@@ -1729,6 +1747,38 @@
     padding: 2px 0;
     /* a long list of patterns drawn together scrolls inside the plot */
     overflow-y: auto;
+  }
+
+  /* many patterns' colours as one bar, its two names under its ends. Nothing
+     in it is clicked, so a drag over it reaches the plot */
+  .key.bar {
+    width: max-content;
+    min-width: 132px;
+    max-width: 240px;
+    padding: 4px;
+    overflow: hidden;
+  }
+
+  .key.bar > * {
+    pointer-events: none;
+  }
+
+  .key.bar i {
+    height: 8px;
+  }
+
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .ends span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* a legend reads symbol first: symbols in one column, labels aligned after

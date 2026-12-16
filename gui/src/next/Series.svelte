@@ -592,6 +592,7 @@
   const status = $derived.by(() => {
     if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x, axis);
     if (starting) return "Starting…";
+    if (awaiting) return "Reading the results…";
     if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
     if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
@@ -611,28 +612,45 @@
   /** the step's scrolling body */
   let body = $state<HTMLElement>();
 
-  // The selected row stays in sight when ‹ ›, ↑ ↓ or the run moves the
-  // selection down a long list. A run moves the list only while the row it
+  // The selected row stays in sight when a step opens and when ‹ ›, ↑ ↓ or the
+  // run moves the selection down a long list. A run moves the list only while the row it
   // leaves is in sight, so it never takes the list from someone reading
   // further down.
-  let shown: { of: ListName; index: number } | null = null;
+  let shown: { step: number; of: ListName; index: number } | null = null;
   $effect(() => {
-    const at = drawn, held = follow && running;
-    void step;
+    const at = drawn, held = follow && running, on = step;
     untrack(() => {
       const rowsNow = body?.querySelectorAll<HTMLElement>("table.places tbody tr");
       const was = shown;
-      shown = at && { of: at.of, index: at.index };
-      if (!at || !rowsNow?.[at.index] || (was?.of === at.of && was.index === at.index)) return;
-      const left = was && rowsNow[was.index];
+      shown = at && { step: on, of: at.of, index: at.index };
+      const row = at && rowsNow?.[at.index], here = was?.step === on;
+      if (!row || (here && was!.of === at.of && was!.index === at.index)) return;
+      const left = here && rowsNow![was!.index];
       if (held && left && !inSight(left)) return;
-      rowsNow[at.index].scrollIntoView?.({ block: "nearest" });
+      // only the list moves: the step under it stays where the person left it
+      const box = boxOf(row), r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+      // clear of the sticky heading, and of the phase key under the Run table
+      const top = b.top + 30, bottom = b.bottom - (box === body ? 44 : 2);
+      if (r.top < top) box.scrollTop -= top - r.top;
+      else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
     });
   });
 
+  /** What scrolls a pattern's row: its own box, or the step (Run). */
+  const boxOf = (row: HTMLElement) => row.closest<HTMLElement>(".list") ?? body!;
+
   function inSight(row: HTMLElement): boolean {
-    const r = row.getBoundingClientRect(), b = body!.getBoundingClientRect();
+    const r = row.getBoundingClientRect(), b = boxOf(row).getBoundingClientRect();
     return r.bottom > b.top && r.top < b.bottom;
+  }
+
+  /** Marks a list longer than its box, which then closes with a rule. */
+  function boxed(list: HTMLElement) {
+    const look = () => list.classList.toggle("long", list.scrollHeight > list.clientHeight);
+    const observer = new ResizeObserver(look);
+    observer.observe(list);
+    observer.observe(list.firstElementChild!);
+    return { destroy: () => observer.disconnect() };
   }
 
   /** Select a row: alone, or with the click's ⌘ or Shift among others. */
@@ -793,6 +811,7 @@
         {/if}
       </div>
       {#if patterns.length}
+        <div class="list" use:boxed>
         <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th>File</th><th class="r">{axis}</th>
@@ -817,6 +836,7 @@
             {/each}
           </tbody>
         </table>
+        </div>
         {#if setup?.sigma_mixed}
           <p class="warn">Some files carry esds and some do not, so the series is fitted under two weightings.</p>
         {/if}
@@ -1015,8 +1035,8 @@
         {#if failure}<p class="bad">{failure}</p>{/if}
       </div>
       <div class="foot">
-        {#if running || starting}
-          <button class="ghost" disabled={starting || run?.state === "cancelling"} onclick={onstop}
+        {#if running || starting || awaiting}
+          <button class="ghost" disabled={starting || awaiting || run?.state === "cancelling"} onclick={onstop}
             title="Patterns already fitted keep their results">Stop</button>
         {:else}
           <button onclick={() => onstep(3)}>See results</button>
@@ -1054,6 +1074,7 @@
         </dl>
         {#if changed}<p class="warn">Changed since this run</p>{/if}
         <h3>Patterns</h3>
+        <div class="list" use:boxed>
         <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th class="r">{axis}</th><th class="r">Rwp (%)</th>
@@ -1074,6 +1095,7 @@
             {/each}
           </tbody>
         </table>
+        </div>
         <h3>Plot{#if atName}<span class="nt">values at {atName}</span>{/if}</h3>
         <table class="rows values">
           <tbody>
@@ -1141,6 +1163,7 @@
 
 <style>
   .steppane {
+    container-type: size;
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
@@ -1260,9 +1283,26 @@
     text-align: right;
   }
 
-  /* clear of the sticky heading above and the phase key below */
-  .places tbody tr {
-    scroll-margin: 36px 0 44px;
+  /* a list of patterns with more of the step under it scrolls in its own box,
+     so what follows stays in sight however many there are (the maintainer,
+     2026-12-16). Its share of the pane is fixed, so nothing opened under it
+     moves it */
+  .list {
+    max-height: max(188px, 42cqh);
+    margin-top: 4px;
+    overflow: auto;
+  }
+
+  .list:global(.long) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .list table.rows {
+    margin-top: 0;
+  }
+
+  .list .rows th {
+    top: 0;
   }
 
   .rows td.fname {

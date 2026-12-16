@@ -4162,6 +4162,26 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
 
 
+def test_a_staged_file_is_read_once(blank, tmp_path, pattern_file, series_files, monkeypatch):
+    """Its bytes never change, so the upload's preview, the list, the checks,
+    the graphs and the run all take one read. At 300 files the list took 19 s
+    to accept and the graph of them all 13 s more (WP-2243)."""
+    from rietx.io import readers
+
+    session, _client = blank
+    _open(session, tmp_path / "once.rex", pattern_file)
+    calls = []
+    real = readers.read_pattern
+    monkeypatch.setattr(readers, "read_pattern",
+                        lambda path, **kw: calls.append(str(path)) or real(path, **kw))
+    staged = [session.upload("pattern", data=f.read_bytes(), filename=f.name) for f in series_files]
+    session.series_put({"patterns": [{"upload": u["upload"]} for u in staged]})
+    for i in range(len(staged)):
+        session.series_pattern_curves(i, "staged")
+    session.series_put({"direction": "both"})
+    assert len(calls) == len(staged)
+
+
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
                                                       pattern_file, state_dir):
     """One pattern is a fit, and every fence a series has needs a neighbour."""

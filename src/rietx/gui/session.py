@@ -2235,7 +2235,7 @@ class GuiSession:
             plan = self._effective_plan(body.get("plan"))
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
-                p.doc.excluded_regions)[0]
+                p.doc.excluded_regions, self._series_read)[0]
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             head = p.refinement._head_id
@@ -2293,7 +2293,8 @@ class GuiSession:
                     "all compare a pattern with its neighbours.",
                     code="NO_SERIES", status=409, where=["patterns"])
             plan = self._effective_plan(body.get("plan"))
-            data = series_mod.read_members(setup, p.doc.excluded_regions)
+            data = series_mod.read_members(setup, p.doc.excluded_regions,
+                                           self._series_read)
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             # the first fit's models while it still applies (task 9), else the
@@ -3762,7 +3763,7 @@ class GuiSession:
             # read as the chain will read it, the project's regions added
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
-                p.doc.excluded_regions)[0]
+                p.doc.excluded_regions, self._series_read)[0]
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             return curve_arrays(

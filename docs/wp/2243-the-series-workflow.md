@@ -204,6 +204,9 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
   it always starts from the project's working state. A row that can say one thing is the
   permanent explanation `gui/STYLE.md` rules out, so "Starts from" left that step. The tables'
   Started from varies and stays.
+- **Hundreds of patterns (2026-12-16).** Yue, shown a mockup of each: "Build both". A list of
+  patterns with more of the step under it scrolls in its own box. The key of patterns drawn
+  together becomes one colour bar, first name to last, once the names no longer fit.
 - **The first look at the finished piece (2026-12-16).** Yue in chat, on the review page:
   "pattern order looks good. plot seems to show a doubled pattern though. I think the expected
   response would be if you click on a particular file name, it plots that one in the plot
@@ -622,9 +625,20 @@ Both run buttons now wait for the last PUT (`Series.svelte:landed`). (3) Each fi
 times, so the server took 19 s to accept 300 after 6 s of uploads. It is read once
 (`imports.read_upload`): 0.4 s. (4) The row being fitted left the pane; it is followed, unless
 the person has scrolled away. The merge of patterns drawn together was one pass over every line
-per point, and is pairwise now; 300 still take 13 s to draw.
-*Open, to Yue:* in Patterns and Results a long table pushes what follows it about 9100 px down
-(12 panes), and the key of 300 patterns drawn together covers a quarter of the plot.
+per point, and is pairwise now.
+
+*Both open layouts built, the same day.* Yue, shown mockups of each: "Build both". (1) In Patterns
+and Results the list scrolls in its own box, 42 % of the pane's height, so the walk's settings and
+the values to plot stay in sight (`Series.svelte`'s `.list`). Its share is fixed, so opening More
+settings moves nothing. ‹ › and ↑ ↓ scroll the box and never the step. The Run table keeps the
+whole pane, since only the pinned phase key follows it. (2) Patterns drawn together are named
+while their names fit down the plot (28 at 1440 × 900). Past that the key is one colour bar between
+the first name and the last (`Pattern.svelte:keyBar`). It has no switches, so it draws every
+pattern, one hidden by its name included.
+Drawing 300 together fell from 14.8 s to 1.4 s: a staged pattern's graph, the first fit and the run
+read each file again, and take the one read now (`read_members`'s `read`). The quicker server also
+showed that the Run step offered See results before the run's record was read; it waits now.
+Pictures went to Yue in the session, not to the repository (WP-2377).
 
 *Third look, the same day.* The gap column names its value (§ Rulings). Results had an older
 fault the long-name test found: a long phase name pushed every value out of the pane. Headings
@@ -652,7 +666,7 @@ here. CI runs the fast one, and nothing here moves a fitted number.
 budget, then `gui/CLAUDE.md` 8 bytes over. Both lines are shorter now, and the check passes
 locally. Run it before a push that edits a rulebook: pytest does not include it.
 
-*Next:* Yue's look at the pinned review page and the two layouts open under *A series of 300*. A yes closes the piece
+*Next:* Yue's look at the pinned review page. A yes closes the piece
 as the entry below says.
 
 ### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)

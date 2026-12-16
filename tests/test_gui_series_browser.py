@@ -884,8 +884,10 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
     """Run series, pressed while an edit is on its way to the server, runs the
     edited list, never the one before it (300 files took seconds to be
     accepted, and the run was refused with none staged).  The row being fitted
-    stays in sight down a list longer than the pane, and the phase key under
-    the table is held at the pane's foot."""
+    stays in sight down a list longer than the pane.  In Patterns and Results
+    the list scrolls in its own box, so what follows it stays in sight, and
+    the key of more patterns than fit down the plot is one colour bar (the
+    maintainer, 2026-12-16)."""
     from tests.test_project import _write_xye
     from tests.test_sequential import A0, _simulate
 
@@ -906,6 +908,7 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
         chooser.value.set_files([str(p) for p in paths])
         page.wait_for_function(
             f"document.querySelectorAll('table.rows tbody tr').length === {n}", timeout=60_000)
+        # straight after the files land, while their PUT is held back
         page.get_by_role("button", name="Run series").click()
         page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
         assert page.locator(".wfsteps .status").inner_text() == f"Finished, {n} of {n} converged"
@@ -915,6 +918,29 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
             " return [r.top >= b.top, r.bottom <= b.bottom,"
             " document.querySelector('.rows tr.sel').rowIndex]; }")
         assert seen[2] > 25 and seen[:2] == [True, True], seen
+
+        boxed = ("() => { const l = document.querySelector('.wfsteps .list');"
+                 " const b = document.querySelector('.wfsteps .body').getBoundingClientRect();"
+                 " const row = l.querySelector('tr.sel').getBoundingClientRect();"
+                 " const box = l.getBoundingClientRect();"
+                 " const next = l.parentElement.querySelector('.list ~ h3').getBoundingClientRect();"
+                 " return [l.scrollHeight > 2 * l.clientHeight, l.classList.contains('long'),"
+                 " row.top >= box.top && row.bottom <= box.bottom + 1, next.bottom < b.bottom]; }")
+        for step in ("Results", "Patterns"):
+            page.locator("nav.steps button.step", has_text=step).click()
+            page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=" + step)
+            _frames(page)
+            assert page.evaluate(boxed) == [True] * 4, step
+
+        # as many as fit are named, each its line's switch; more are one bar
+        names = page.locator("table.places td.fname")
+        names.nth(0).click()
+        names.nth(4).click(modifiers=["Shift"])
+        page.wait_for_function("document.querySelectorAll('.pattern .key button').length === 5")
+        names.nth(n - 1).click(modifiers=["Shift"])
+        page.wait_for_selector(".pattern .key.bar")
+        assert page.locator(".pattern .key button").count() == 0
+        assert page.locator(".pattern .ends span").all_inner_texts() == ["m00", f"m{n - 1}"]
         assert not page.errors, page.errors
     finally:
         page.close()

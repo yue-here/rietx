@@ -4470,6 +4470,10 @@ def test_a_series_members_own_exclusions_survive_the_projects_regions(tmp_path):
     both, = series_mod.read_members(setup, [(10.035, 10.045)])
     assert both.in_range_mask().tolist() == [
         True, True, False, True, False, True]
+    # a pattern already read takes the regions on a copy, not on itself
+    held, = series_mod.read_members(setup, [(10.035, 10.045)], lambda _m: bare)
+    assert held.in_range_mask().tolist() == both.in_range_mask().tolist()
+    assert bare.in_range_mask().tolist() == [True, True, False, True, True, True]
 
 
 def test_zero_weight_runs_at_the_ends_and_a_descending_scan(tmp_path):
