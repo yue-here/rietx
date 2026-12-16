@@ -1256,12 +1256,12 @@
               bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
-              onreadout={(r) => (reading = r)} />
+              onreadout={(r) => (reading = r)} {say} />
           {:else if graphTab === "map" && wf === "series"}
             <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
               against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
-              onreadout={(r) => (reading = r)} />
+              onreadout={(r) => (reading = r)} {say} />
           {:else}
             <p class="unbuilt">Not built yet.</p>
           {/if}

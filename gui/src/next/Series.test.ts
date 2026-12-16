@@ -373,11 +373,11 @@ describe("the First fit step (task 9)", () => {
       onrun: async (body: Record<string, unknown>, t: string) => { runs.push([body, t]); },
       onview: (v: SeriesView | null) => views.push(v) } });
     await settle();
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300 K");
     expect([...document.querySelectorAll(".kv dt")].map(text))
-      .toEqual(["Model", "Plan", "2θ", "Starts from"]);
+      .toEqual(["Model", "Plan", "2θ"]);
     expect([...document.querySelectorAll(".kv dd")].map(text))
-      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range", "the model"]);
+      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range"]);
     const fit = button("Fit OH_00");
     expect(fit.classList.contains("ghost")).toBe(false);
     fit.click();
@@ -406,7 +406,7 @@ describe("the First fit step (task 9)", () => {
     // after the fit Run series is the one filled action, and starts from it
     expect(button("Run series").classList.contains("ghost")).toBe(false);
     expect(button("Fit again").classList.contains("ghost")).toBe(true);
-    expect(view()?.sub).toBe("at 300, 1 of 2, Rwp 8.41 %");
+    expect(view()?.sub).toBe("at 300 K, 1 of 2, Rwp 8.41 %");
     button("Run series").click();
     await settle();
     expect(runs[0][0]).toEqual({ kind: "series" });
@@ -416,7 +416,7 @@ describe("the First fit step (task 9)", () => {
     stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], { stale: "pattern", label: "OH_00" },
                        false, { direction: "backward" });
     await boot(1);
-    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 at 310");
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 at 310 K");
     expect(text(document.querySelector(".status"))).toBe("The fit is of OH_00; the walk now starts at OH_01.");
     expect(button("Fit OH_01").classList.contains("ghost")).toBe(false);
     // the pattern is not the project's, so Refinement would fit another one
@@ -449,28 +449,28 @@ describe("the Run step", () => {
     app.event(ev(3, "fit_start", 1, "forward"));
     flushSync();
     // counted per walk, as the Console counts: the pattern's place in the series
-    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20, first walk, 2 of 2");
+    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20 K, first walk, 2 of 2");
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%)gap", "Started from"]);
-    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "model"]);
-    expect(cells(1)).toEqual(["2", "T1", "20", "…", "", ""]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Started from", "Largest walk gap (esd)"]);
+    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "starting model", "", ""]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "…", "", "", "", ""]);
     expect(document.querySelector(".gauge")!.getAttribute("aria-valuenow")).toBe("25");
     expect(button("Stop").title).toBe("Patterns already fitted keep their results");
     // between two fits the line still names the pattern that started last
     app.event(ev(4, "fit_end", 1, "forward", { rwp: 0.2302, gof: 2.0, status: "converged" }));
     flushSync();
-    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20, first walk, 2 of 2");
+    expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20 K, first walk, 2 of 2");
     // the second walk, backward from the last pattern, prints its Rwp
     app.event(ev(5, "fit_start", 1, "backward"));
     app.event(ev(6, "fit_end", 1, "backward", { rwp: 0.2299, gof: 2.0, status: "converged" }));
     app.event(ev(7, "fit_start", 0, "backward"));
     flushSync();
-    expect(text(document.querySelector(".status"))).toBe("Fitting T0 at 10, second walk, 1 of 2");
-    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous"]);
+    expect(text(document.querySelector(".status"))).toBe("Fitting T0 at 10 K, second walk, 1 of 2");
+    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous", "", ""]);
     expect(cells(0)[4]).toBe("…");
   });
 
-  it("puts each pattern's largest walk gap beside the second walk's Rwp (task 3c)", async () => {
+  it("names the value with each pattern's largest walk gap (task 3c)", async () => {
     stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)], { direction: "both" }),
                has_result: true };
     const gap = (path: string, index: number, gap_esd: number | null) => ({
@@ -484,6 +484,10 @@ describe("the Run step", () => {
           rwp_warm: null, rung: index ? "warm" : "cold", rungs_tried: [], node_id: null,
           tree_id: null, diagnostics: [] })),
         diagnostics: [], steps: [], code_counts: [], phase_names: ["LaB6"], atom_labels: [[]],
+        // the record keeps the second walk whole, so a page opened after the
+        // run prints its Rwp too
+        backward: { entries: [0.0421, 0.0431].map((rwp, index) => ({ index, label: `T${index}`,
+          statistics: { rwp, gof: 1.9 }, status: "converged", rung: "warm" })) },
         // the record sorts by size; the cell takes the largest at its pattern
         direction_gaps: [gap("phases.0.cell.a", 1, -3.14), gap("phases.0.scale", 1, 0.8),
                          gap("phases.0.scale", 0, null)],
@@ -495,11 +499,11 @@ describe("the Run step", () => {
     }) as any);
     await boot(2);
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%)gap", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Started from", "Largest walk gap (esd)"]);
     // the first walk's Rwp and the second's sit side by side; a pattern with
     // no sized gap prints the Rwp alone
-    expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "✓", "model"]);
-    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "✓3.1 esd", "previous"]);
+    expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "starting model", "", ""]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "4.31", "previous", "3.1", "cell.a"]);
   });
 });
 
@@ -537,8 +541,8 @@ describe("the Results step", () => {
     await boot(3);
     expect([...document.querySelectorAll(".summary dt")].map(text)).toEqual(["Converged", "Largest step"]);
     expect([...document.querySelectorAll(".summary dd")].map(text))
-      .toEqual(["2 of 2", "LaB6 cell.a from 10 to 20, 4.3 esd Plot"]);
-    expect(cells(0)).toEqual(["1", "10", "4.19", "1.90", "model", ""]);
+      .toEqual(["2 of 2", "LaB6 cell.a from 10 K to 20 K, 4.3 esd Plot"]);
+    expect(cells(0)).toEqual(["1", "10", "4.19", "1.90", "starting model", ""]);
     expect(cells(1)).toEqual(["2", "20", "4.34", "1.90", "previous", "1"]);
     const values = () => [...document.querySelectorAll(".values tbody tr")]
       .map((r) => [...r.querySelectorAll("td")].map(text).filter(Boolean).join(" "));
@@ -579,7 +583,7 @@ describe("the Results step", () => {
     await boot(3);
     // the list is headed Plot, and names the pattern its values are at
     const heads = () => [...document.querySelectorAll(".body h3")].map((h) => [h.firstChild?.textContent, text(h.querySelector(".nt"))].join(" ").trim());
-    expect(heads()).toContain("Plot values at T0, 10");
+    expect(heads()).toContain("Plot values at T0, 10 K");
     const box = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Plot ${name}"]`)!;
     // Rwp and the first phase's cell are plotted by default (call 12)
     expect([box("Rwp (%)").checked, box("GoF").checked, box("LaB6 cell.a").checked, box("LaB6 scale").checked])
@@ -604,7 +608,7 @@ describe("the Results step", () => {
     expect(trendsView()).toMatchObject({ plotted: ["phases.0.scale", "phases.0.cell.a"], selected: 1, name: "T1" });
     expect(graphs).toEqual(["trends", "trends", "trends"]);
     expect(document.querySelectorAll("table.rows tbody tr")[1].classList.contains("sel")).toBe(true);
-    expect(heads()).toContain("Plot values at T1, 20");
+    expect(heads()).toContain("Plot values at T1, 20 K");
     // a point click on Trends selects its pattern through `select`
     app.select(0);
     flushSync();
@@ -620,7 +624,7 @@ describe("the selected pattern", () => {
   it("draws the first staged pattern, and a row click and the steps move it", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot();
-    expect(view()).toMatchObject({ name: "T0", sub: "at 10, 1 of 3, not fitted",
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10 K, 1 of 3, not fitted",
                                    canPrev: false, canNext: true });
     await view()!.source.load();
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
@@ -662,11 +666,11 @@ describe("the selected pattern", () => {
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);
     app.event(ev(1, "fit_start", 0));
     flushSync();
-    expect(view()).toMatchObject({ name: "T0", sub: "at 10, 1 of 3, fitting…" });
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10 K, 1 of 3, fitting…" });
     app.event(ev(2, "fit_end", 0, { rwp: 0.2241, gof: 1.9, status: "converged" }));
     flushSync();
     // the fit has landed: the key moves, so the graph asks again, expecting it
-    expect(view()!.sub).toBe("at 10, 1 of 3, Rwp 22.41 %");
+    expect(view()!.sub).toBe("at 10 K, 1 of 3, Rwp 22.41 %");
     seriesPattern.mockImplementationOnce(async () => packed(true));
     await view()!.source.load();
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "run");
@@ -683,7 +687,7 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
     button("Follow the run").click();
     flushSync();
-    expect(view()).toMatchObject({ name: "T2", sub: "at 30, 3 of 3, fitting…" });
+    expect(view()).toMatchObject({ name: "T2", sub: "at 30 K, 3 of 3, fitting…" });
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

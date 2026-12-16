@@ -58,7 +58,7 @@ prototype at 1440 × 900:
 | R4 | [WP-2231](../wp/2231-the-plan-and-text-tabs.md), in flight | the Plan tab with Free and Fix rows, and the Text tab whose edits ride the action bar |
 | R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md), [2247](../wp/2247-the-report-tab.md) | History as a table, Console lines by kind, and the report |
 | R6 | [WP-2240](../wp/2240-the-peaks-and-indexing-workflow.md), merged 2026-11-23 (#1788, #1791, #1792) | the peaks-and-indexing workflow in four steps |
-| R7 | [WP-2243](../wp/2243-the-series-workflow.md), in flight | the series workflow in four steps, with Trends and Map, and the scrubbing of WP-1317 redesigned into it, from loading the patterns to the output (§ R7 carries the series scrubber, § R7 is designed from loading to output) |
+| R7 | [WP-2243](../wp/2243-the-series-workflow.md), closed 2026-12-16 (#2294) | the series workflow in four steps, with Trends and Map, and the scrubbing of WP-1317 redesigned into it, from loading the patterns to the output (§ R7 carries the series scrubber, § R7 is designed from loading to output) |
 | Swap | — | `/` serves the new page; today's shell and the panels nothing imports are deleted; the manual's GUI chapters rewritten and their screenshots retaken; File › Export gains the structure image (inventory row 79), with the POV-Ray, glTF and SVG writers as they land (#1667 item 1), which R3 offers only on the canvas's menus while the File menu is today's panel. Its PR waits on the maintainer, since it deletes |
 
 The maintainer reviews whole screens beside the prototype at each piece's end, and never single
@@ -99,6 +99,12 @@ for a reseeded pattern. The redesign gives each one glyph.
 What stays out: WP-1317's external annotations (a typed transition temperature, a beam dump),
 deferred until a series is saved with the project; and WP-1317's owed screenshots, which the
 swap retakes from `/next`.
+
+An interactive HTML page for a series stays out too (WP-2243, Q9; settled by Claude
+2026-12-16 on practice, checked blind: no program surveyed writes one). Save table… and the
+graphs' Save image… are the outputs. Saving a series with its project is
+[WP-2376](../wp/2376-a-series-saved-with-its-project.md), without its curves (ruled by Yue,
+2026-12-16).
 
 ### R7 is designed from loading to output
 

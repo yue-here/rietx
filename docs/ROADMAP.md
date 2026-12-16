@@ -156,7 +156,7 @@ covers (1119 § Gotchas).
 | parametric | A parametric refinement written by hand ports to rietx: equations as text, shared variables, a joint fit with a single fit's verbs, equations over a reflection, and the documentation an agent ports an input from — [§ parametric](#parametric--a-parametric-refinement-written-by-hand-ports-to-rietx) | 🔄 **opened 2026-11-04** ([record](milestones/parametric.md)) | fourteen rows, the first thirteen written at the open, the record's § Acceptance |
 | gui-overhaul | The GUI redesigned around the pattern and the model, ported into `rietx gui` in five pieces (the layout shell, the Parameters panel, the Plan tab, previews, the Background tab), then rebuilt beside it from 2026-11-11 — [§ gui-overhaul](#gui-overhaul--the-gui-redesigned-around-the-pattern-and-the-model) | 🔄 **opened 2026-11-08** ([record](milestones/gui-overhaul.md)) | ten rows written at the open, the record's § Acceptance |
 | series | A series a scientist can predict and drive: each parameter declared per pattern, common, fixed or by equation, a series call and a joint call each taking the kinds it can honour, strategy left to the caller, problems reported as numbers — [§ series](#series--a-series-a-scientist-can-predict-and-drive) | 🔄 **opened 2026-11-16** ([record](milestones/series.md)) | six rows drafted at the open, the record's § Acceptance |
-| v2+ | FPA (with the peaks buffer), neutron TOF, modulated structures, PDF — [§ v2+](#v2--fenced) | ⬜ fenced | — |
+| v2+ | FPA (with the peaks buffer), the rest of neutron TOF, modulated structures, PDF — [§ v2+](#v2--fenced) | ⬜ fenced | — |
 
 ## Work packages
 
@@ -381,8 +381,9 @@ low moment (#277). The operator layer landed from outside 2026-09-10 (PR #290,
 The order the rungs land in, set in #286, is in the
 [record](milestones/magnetic.md#the-order).
 
-**Neutron TOF is not here.** It stays fenced at [§ v2+](#v2--fenced) behind
-issue #193, which its own reporter filed that way. A fence moves by a recorded
+**Neutron TOF is not here.** It is partly unfenced: one bank refines since #1548
+(2026-12-01), and the rungs still fenced are at [§ v2+](#v2--fenced), under
+issue #193. A fence moves by a recorded
 decision, the way magnetic structures left it on 2026-09-02, and not by work
 existing.
 

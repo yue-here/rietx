@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — exact Jacobian, save/hold, Theory page and the generality task done (PR #2286); the reporter's harness C1-C3 (maintainer-local), a `rietx compare` variant and Pawley's ridge on tail-reached lines remain
+Milestone: unscheduled · Status: 🔄 2026-12-16 — compare variant, width census under a tail and Pawley's off-data decision done (PR #2287); only the reporter's harness C1-C3 and circles (maintainer-local) remain
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
@@ -220,18 +220,48 @@ the displacement or the transparency shift). The third has none short of the tai
       site restating Γ + |m|) and `_reflection_peaks`' ±2·FWHM interval read. The Theory
       section moved to its own page, `theory/tail.md`: it had put `profiles.md`'s built
       twin over the 50 000-character page cap.*
-- [ ] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
+- [x] `rietx compare`: a `+ one-sided tail` variant in `viz/compare.py`'s `VARIANTS` and its
       field-by-field row in `tests/test_compare_ui.py` (root CLAUDE.md: a row whenever a new
       correction lands). *(Filed 2026-12-15 by the handover's code review.)*
-- [ ] Pawley: a reflection generated only because its tail reaches into the range is marked
+      *(2026-12-16: `tail`, a constant `tail_extent = m0` seeded at minus the instrument's
+      Gaussian FWHM at mid-range and freed in an appended stage; never seeded at 0, where
+      the tail's column is the zero shift's. `_REPORT_PATHS` gains
+      `instrument.peak_equations.` so the record shows m0. Measured: corundum m0 =
+      −0.456(11)°, Rwp 0.1436 → 0.1159, at 322-339 s against 2 s; NAC −0.0057(7)°, 12-19 s
+      against 4 s. Row: `test_tail_variant_declares_a_constant_extent_off_zero_and_frees_it_late`.)*
+- [x] Pawley: a reflection generated only because its tail reaches into the range is marked
       `off_data` (`forward.py`, `on_data` tests the line position alone) and takes the
       off-data ridge though its tail lies on the data. Decide whether `on_data` reads the
       line's support, pos to pos + m, as the generation window does, and how that sits with
       `REFLECTION_MARGIN_DEG` lines. *(Filed 2026-12-15 by the handover's code review.)*
-- [ ] Lift the width census's tail decline: compare the census against
+      *Decided 2026-12-16, measured (`docs/wp/2351-measure/ridge_reach.py`, output in its
+      docstring): `on_data` stays the drawn-position test, so a tail-reached line is a
+      margin line. A tailed corundum line cut 0.05-0.5° off the data comes back within
+      0.73 esd of its whole-range intensity, with 56 % of its tail on the data at the
+      nearest cut; the ridge does no harm there. A fluorite line, its phase's strongest
+      in range, is biased 24-500 esd low once cut, **with or without a tail**: the
+      ridge's width is the phase's largest on-data intensity, which falls when that line
+      leaves. That pre-existing bias is outside this WP and went to WP-2228's
+      `### Inherited`, the range-end reflection's owner.
+      Reading the support would repair the *tailed* case: the same tailed fluorite line
+      with the ridge off stays within 1.22 esd at every cut (that arm lifts the ridge for
+      every off-data line, so it approximates support-reading; support-reading itself
+      was not run). It would not repair the untailed case, which has no support to read.
+      Kept the convention because one fix to the ridge's width (WP-2228) covers both;
+      the generality judge called this weak (2026-12-16 entry), and the
+      `PAWLEY_OFF_DATA_RIDGED` row, the `PAWLEY_OFF_DATA_LAMBDA` row and the help entry
+      now say a tail-reached line is ridged by choice. No rule added.*
+- [x] Lift the width census's tail decline: compare the census against
       `CompiledModel.peak_fwhm(..., tail=)`, the tailed line's FWHM, once `indexing.peaks.width_census`
       is confirmed to read an asymmetric line's half-height width. *(Filed 2026-12-15 by the
       handover's generality review, item 5; the help entry lists the decline until then.)*
+      *(2026-12-16: confirmed — `scipy.signal.peak_widths` finds each half-height crossing
+      on its own side, and on the lab state the census over the tailed FWHM held at
+      1.13-1.17 for m = 0 to −0.6° (0 is the Kα2 and FCJ excess every untailed fit shows),
+      where over the untailed law it drifted to 2.18, and 3.6 at −1.2°. Lifted:
+      `_width_census_diagnostics` reads `peak_fwhm(..., tail=)` at the census lines through
+      `CompiledModel._tail_extent_at`, which the generation window now reads too; pinned by
+      `test_the_width_census_reads_the_tailed_lines_width`.)*
 
 ## Acceptance
 
@@ -253,6 +283,157 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+### 2026-12-16 — the tail is offered in `rietx compare`, and the width check now runs under one
+
+The tail can now be tried on any of the comparison standards with one click. On the
+lab corundum pattern it lands at −0.46° and takes Rwp from 0.144 to 0.116. On the
+synchrotron NAC pattern it is a few thousandths of a degree. It is slow: minutes where
+the plain fit takes seconds. The check that compares measured peak widths with the
+model's widths used to switch itself off under a tail. It now compares the tailed
+line's own width, which is what it measures. One open question was settled by
+measurement and needed no code. A Pawley line whose tail alone reaches the data keeps
+the treatment of a line just past the range end, which costs nothing when its phase's
+strongest line stays on the data. When the cut line is that strongest line, Pawley
+mis-fits it badly, tail or no tail; switching off the treatment would rescue the tailed
+case only. That older bias went to WP-2228, whose fix covers both. The generality judge
+called this decision weak, and the records now say a tail-reached line is restrained by
+choice.
+
+- *Done.*
+  - `tail` variant in `viz/compare.py`: a constant `m0`, seeded at minus the declared
+    Gaussian FWHM at mid-range and freed in an appended stage. `_REPORT_PATHS` reports
+    instrument peak-equation coefficients, so the panel shows m0.
+  - Width census: under a tail, `_width_census_diagnostics` reads
+    `peak_fwhm(..., tail=)` at the census lines, through the new
+    `CompiledModel._tail_extent_at`, which `generation_window` now shares. The help
+    entry, the docstring, `tailed_fwhm`'s reader list and `theory/tail.md` follow.
+  - Pawley `on_data`: decided, and commented at the line in `compile_model`.
+- *Measured* (`[dev,jax,torch]`, Linux x86-64, 4 CPUs, other fits running beside each).
+  - Compare variant, two runs each:
+    - corundum: m0 = −0.456(11)°, Rwp 0.1436 → 0.1159; zero −0.075 → −0.053(30);
+      displacement 0.0075 → −0.042(47); cell a moves 1.2 esd; 322-339 s against 2 s.
+    - NAC: m0 = −0.0057(7)°, Rwp 0.09288 → 0.09185; 12-19 s against 4 s.
+    - No correlation with m0 flagged on either.
+  - Census over model FWHM on the lab state, m = 0, −0.1, −0.3, −0.6°:
+    - tailed: 1.130, 1.127, 1.157, 1.168;
+    - untailed: 1.130, 1.231, 1.614, 2.184; 3.6 at −1.2°.
+  - Pawley ridge: `docs/wp/2351-measure/ridge_reach.py`, every arm's table in its
+    docstring.
+  - Tests: +3 by construction, one tail test and one compare test over two standards,
+    all passing.
+    - `test_exponential_tail.py`, `test_help.py`, `test_skill.py` and the
+      `PEAK_WIDTH_LAW_MISMATCH` files: 524 passed.
+    - `test_extra_components.py`, `test_tof_refine.py`, `test_validation_matrix.py`:
+      1511 passed.
+    - `test_compare_ui.py` fast selection: 64 passed. `test_docs_consistency.py`: 64
+      passed, 1 skipped.
+    - The fast suite was not run here: on this 4-CPU container it does not finish
+      inside a session (the 2026-12-15 entry). CI's matrix is the gate, and
+      `added_test_times` reads its junit once the PR is ready.
+    - The full suite was not run either: no golden moves. The census change acts only
+      on a tailed fit, and the variant only when chosen.
+- *Review* (`/code-review high --fix`): no important finding, nothing changed.
+- *Gotchas.*
+  - Never seed a tail coefficient at 0 beside a free zero. To first order the tail's
+    column is a constant shift's, so the start is singular.
+  - A tail at −4× the drawn one does not trip the width check. The tailed FWHM grows by
+    about 0.1·|m|, so the test's firing case declares a tail a hundredth of the drawn
+    one instead.
+- *Forward.* WP-2228 `### Inherited`: the ridge's width collapses when a phase's
+  strongest line leaves the data, and a line still flagged on the data at a 0.15° cut
+  lands at 40 (3.1) against 1612.
+- *Generality.* (judge's sections below)
+
+  The judge's sections, 2026-12-16, unedited apart from indentation:
+
+  **Width-census decline lifted (`refine._width_census_diagnostics` under an instrument
+  `tail_extent`): holds.** The case for acting is stronger: the check now compares the
+  measured widths with the width the model actually draws, where before it skipped tailed
+  fits without a word. It changes what a warning compares (`PEAK_WIDTH_LAW_MISMATCH`, whose
+  code row is maintainer-approved and still `unaudited`), and its threshold
+  `WIDTH_MISMATCH_RATIO` = 3 is a warning's threshold, a trigger area. So it goes to the
+  maintainer whatever the verdict, and this `holds` approves nothing.
+  1. What it decides: clear. The code matches the docstring (`refine.py:15346-15361`). A
+     tailed fit can now draw the warning; before, the check never ran on one.
+  2. Kind: none given, a small finding. The compared width is kind 1, arithmetic: the FWHM
+     of the drawn line, asserted to 1e-9. The warning still reports its ratio and stops.
+     The code row is `unaudited` and on `UNAUDITED_BASELINE`, so there is no `ambiguity`
+     field to check.
+  3. Case against acting: none found. Gaps: the 1.13-1.17 sweep is quoted only in WP prose,
+     and no committed script reproduces it. Only m = −1.2° is pinned by a test, and only a
+     constant tail with m < 0 was measured.
+  4. Case for acting: strong. Against the untailed law, a long tail would fire the warning
+     falsely (measured/untailed > 3 at −1.2°). The test shows the check bites: a tail of
+     m0/100 fires it.
+  5. Tier: tier 1 for the statistic, not stated. The threshold is unchanged and
+     `unaudited`. No program among the seven runs such a census inside a refinement. It
+     applies to every fit that declares a tail, with no switch, so its kind and tier belong
+     on the `PEAK_WIDTH_LAW_MISMATCH` row when that is audited.
+  6. Families: one, the LaB6 lab state drawn by rietx (seed 5), development data. It
+     verifies and validates nothing, which is acceptable for a statistic that is correct by
+     arithmetic.
+  7. Record: holds. The help text matches the code.
+
+  Would change the verdict: a tailed pattern (an angle-dependent tail, m > 0, or a real
+  specimen) where census over tailed FWHM leaves the band from 1/3 to 3, or a committed
+  script for the 0 to −0.6° sweep that fails to reproduce 1.13-1.17.
+
+  **Compare variant seed (`_with_tail`, m0 at −Γ_G at mid-range): holds.** The case for
+  the seed is stronger: a zero start sits on a singular point, and the seed is stated on
+  the page. Its sign has not been tested against a specimen whose tail lies above the
+  line. No row exists or is required (`viz` is in `NOT_WALKED`), so the verdict is advisory.
+  - Kind: acceptable. The magnitude is a solver's start. The sign picks a side, kind 2 in
+    nature, but it is declared.
+  - Case against: weak. Above 90° 2θ the axial asymmetry points high-angle. Whether a fit
+    crosses zero was not measured. Corundum costs 322-339 s against 2 s, flagged "Slow".
+  - Case for: strong. At m = 0, ∂Ω/∂m is a shift's column (`theory/tail.md` 114-118).
+  - Tier: no row needed. A pre-existing gap: `NOT_WALKED["viz"]`'s stated reason omits the
+    comparison-variant seeds that move fitted values (6° hump, µR = 0.5, R = 1000 mm, now
+    m0).
+
+  Would change the verdict: a standard where a +Γ_G seed reaches a lower χ², or where the
+  −Γ_G seed lands on the other side of zero.
+
+  **Pawley `on_data` stays a drawn-position test: weak.** The author's own measurement makes
+  the case for acting stronger than the WP said. On a tail-reached line that is its phase's
+  strongest, the ridge biases it by 24-420 esd, while the ridge-off arm stays within 1.22
+  esd on that same line. The recorded claims about the ridge were false for tailed fits.
+  - Kind: none given, a finding. A tail-reached line has a data column, so ridging it is a
+    choice resting on a measurement, not arithmetic, and the `PAWLEY_OFF_DATA_RIDGED` row
+    (tier 1, ambiguity 1) overclaimed.
+  - Case against acting: present. TOPAS (inferred) and FullProf keep such a reflection as an
+    ordinary peak with a free intensity; GSAS-II and RIETAN-FP do not generate it. The help
+    text's "the value and its esd come from the restraint and not from the data" is untrue
+    at 56 % on the data.
+  - Case for acting: stronger than stated. "Reading the support would only move the
+    tail-reached line out of the ridge; it would not repair the case the ridge biases" holds
+    only for the untailed arm. The ridge-off arm lifts the ridge for every off-data line, so
+    it only approximates support-reading, which was not run. For the convention: corundum
+    stays within 0.73 esd, and one fix to the ridge's width would cover both.
+  - Tier: rows out of date. `PAWLEY_OFF_DATA_LAMBDA` (tier 3, checked 2026-12-04) said
+    "Failing case: none measured", and `ridge_reach.py` now measures exactly that case.
+  - Families: thin. One synthetic family, one tail length, one line per arm, development
+    data, self-consistent reference.
+  - Record: partial. The message overstates its claim for tail-reached lines.
+
+  Would change the verdict to holds: support-reading measured directly on the tailed
+  fluorite arm and found no better than the ridge, or WP-2228's fix bringing that arm
+  within about 2 esd. Either one, plus the two rows brought up to date.
+
+  *Author:* Took the record half. The WP's sentence is corrected. Both rows' evidence
+  (`PAWLEY_OFF_DATA_RIDGED`: a tail-reached line has a data column and is ridged by choice;
+  `PAWLEY_OFF_DATA_LAMBDA`: the failing case is now measured, filed to WP-2228) and the
+  help entry now say so. `PAWLEY_OFF_DATA_LAMBDA`'s `approved`/`approved_by` fields are
+  untouched: its checked approval stood on "none measured", so re-weighing it is the
+  maintainer's. The behaviour is left as it was: one ridge-width fix (WP-2228) covers the
+  tailed and untailed cases, where support-reading would cover only the first.
+
+Next, in order:
+1. Circles (C2) and the reporter's harness (C1-C3). Both are maintainer-local, and the
+   only items left. C2 decides whether an axial "circles" kernel is built at all, so it
+   comes first.
+2. Then close the WP.
 
 ### 2026-12-15 (2nd session) — the tail refines on every backend and is counted at its own width
 

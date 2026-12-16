@@ -70,6 +70,8 @@
   import type { Curves, Overlay, PatternChart } from "./pattern";
   import type { Theme } from "../lib/theme";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
+  import type { Member } from "./seriespattern";
+  import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
   import { CURVE_WORDS } from "./words";
 
@@ -163,7 +165,10 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
-            onstep: (delta: number) => void } | null;
+            onstep: (delta: number) => void;
+            /** several patterns chosen: their observed counts drawn together
+             *  in place of the one (the maintainer, 2026-12-16) */
+            together?: readonly Member[] } | null;
     /** a 2θ zoom this graph shares with another (the series' Map, WP-2243
      *  task 7a): null shows it all. Read only while `onzoom` is given */
     zoom?: [number, number] | null;
@@ -197,6 +202,10 @@
   let chartModule: typeof import("./pattern") | null = null;
   let curves: Curves | null = null;
   let held: Window | null = $state.raw(null);
+  /** the patterns drawn together, or none */
+  let together: TogetherLine[] = $state.raw([]);
+  /** their counts as fetched, so adding one asks for one */
+  let fetched = new Map<string, { tt: ArrayLike<number>; y: ArrayLike<number> }>();
   let loadError = $state("");
   let empty = $state(false);
   let kind = $state<ResidualKind>("weighted");
@@ -254,9 +263,14 @@
   // hides them with the observed points
   const toggles = $derived(held
     ? curveToggles(held, residual(kind, held).label).filter((t) => t.id !== "masked") : []);
+  /** Patterns drawn together whose names no longer fit down the plot: the key
+   *  is then their colours as one bar between the first name and the last (the
+   *  maintainer, 2026-12-16). It has no switches, so every one is drawn. */
+  const keyBar = $derived(!!geom && together.length * LEGEND_ROW + 4 > geom.main.height - 8);
   /** What the chart and the readout leave out: `hidden`, plus the excluded
    *  points while the observed ones are hidden. */
-  const drawn = $derived(hidden.includes("obs") ? [...hidden, "masked"] : hidden);
+  const drawn = $derived(keyBar ? [] : hidden.includes("obs") && !together.length ? [...hidden, "masked"]
+    : together.length ? hidden.filter((id) => id !== "obs") : hidden);
   const stats = $derived(result?.statistics ?? null);
   const immature = $derived(Boolean(result?.maturity?.immature));
 
@@ -292,7 +306,8 @@
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
-  const titleTip = $derived(nav ? `${nav.name}, ${nav.sub}`
+  const titleTip = $derived(nav?.together?.length ? nav.together.map((m) => m.name).join(", ")
+    : nav ? `${nav.name}, ${nav.sub}`
     : previewing ? "Preview, not refined"
     : previewError ? `${title}. Preview refused: ${previewError}`
     : (held as Window | null)?.stale ? `${title}, fitted over other channels`
@@ -348,10 +363,15 @@
     const seq = ++fetchSeq;
     let mod: typeof import("./pattern");
     let c: Curves;
+    let lines: { base: Curves; all: TogetherLine[] } | null = null;
     try {
       mod = chartModule ??= await import("./pattern");
       const from = untrack(() => source);
-      c = from ? mod.unpackCurves(await from.load()) : await mod.fetchCurves();
+      const many = untrack(() => nav?.together ?? []);
+      if (many.length) {
+        lines = await fetchTogether(mod, many);
+        c = mergedCurves(lines.base, lines.all);
+      } else c = from ? mod.unpackCurves(await from.load()) : await mod.fetchCurves();
     } catch (exc) {
       if (seq !== fetchSeq) return;
       dropChart();
@@ -366,6 +386,7 @@
     loadError = "";
     empty = false;
     held = mod.windowOf(c);
+    together = lines?.all ?? [];
     // the new payload is `curves` before the figure takes it: `watchZoom`
     // reads it inside the figure's own `setX`, which `setCurves` calls
     const keep = mod.sameGrid(curves, c);
@@ -402,20 +423,40 @@
       if (p) chart.setPreview(p.curves, false);
       const cmp = untrack(() => compared);
       if (cmp) chart.setCompared(cmp);
+      if (together.length) chart.setTogether(together);
       const z = untrack(sharedZoom);
       if (z) chart.fig.setX(z[0], z[1]);
       const f = untrack(() => frameAt);
       if (f && f.seq !== framed) frameTo(f);
     } else {
-      // read before the new curves reset the view, which reports "all"
-      const z = untrack(sharedZoom);
-      chart.setCurves(c, keep);
-      if (!keep && z) chart.fig.setX(z[0], z[1]);
+      // a shared zoom outlives a change of pattern, whatever its 2θ points
+      // are. It is kept, never set again after a reset: uPlot applies a reset
+      // in the next microtask, over a range set in this one
+      chart.setTogether(together);
+      chart.setCurves(c, keep || !!untrack(sharedZoom));
       chart.update(overlayNow());
     }
     oncurves(c);
     relayout();
   }
+
+  /** The counts of each pattern chosen, asked for once each, with its ink. */
+  async function fetchTogether(mod: typeof import("./pattern"), many: readonly Member[]) {
+    let base: Curves = { header: {}, arrays: {} };
+    const got = await Promise.all(many.map(async (m) => {
+      const have = fetched.get(m.key);
+      if (have) return [m.key, have] as const;
+      const { header, arrays } = mod.unpackCurves(await m.load());
+      base = { header, arrays: {} };
+      return [m.key, { tt: arrays.two_theta, y: arrays.y_obs }] as const;
+    }));
+    fetched = new Map(got);
+    const all = got.map(([key, v], k) => ({ key, name: many[k].name, ...v, colour: inkOf(k, many.length) }));
+    return { base, all };
+  }
+
+  const inkOf = (k: number, n: number) =>
+    togetherInk(k, n, document.documentElement.dataset.theme === "dark");
 
   function dropChart() {
     fetchSeq++;
@@ -528,7 +569,8 @@
   const protocolKey = $derived(JSON.stringify([protocol.limits, protocol.regions]));
   const extentKey = $derived(JSON.stringify(extent));
 
-  const sourceKey = $derived(source?.key ?? null);
+  const sourceKey = $derived(nav?.together?.length ? nav.together.map((m) => m.key).join("\n")
+    : source?.key ?? null);
 
   // fetch on what moves the curves: a run, a move in the history, the mask,
   // another series member or its fit landing
@@ -571,6 +613,11 @@
     queueMicrotask(() => {
       const css = getComputedStyle(document.documentElement);
       colors = curveColors((name) => css.getPropertyValue(name).trim());
+      untrack(() => {
+        if (!together.length) return;
+        together = together.map((l, k) => ({ ...l, colour: inkOf(k, together.length) }));
+        chart?.setTogether(together);
+      });
     });
   });
 
@@ -609,7 +656,8 @@
 
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
-      kind, wavelengths, hidden: drawn,
+      // several patterns have no one count at a 2θ: the position alone is read
+      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -645,7 +693,7 @@
   }
 
   const viewItems = $derived<MenuEntry[]>([
-    { id: "data", label: "Show only the data", checked: dataOnly, disabled: !held },
+    { id: "data", label: "Show only the data", checked: dataOnly, disabled: !held || !!together.length },
     "-",
     ...rangeItems(),
   ]);
@@ -1200,6 +1248,10 @@
 
   // -- the legend ------------------------------------------------------------
 
+  /** the bar's colours: the lines' own, at nine places down the list */
+  const barInk = $derived(Array.from({ length: 9 }, (_, i) =>
+    together[Math.round(i / 8 * (together.length - 1))]?.colour).join(", "));
+
   /** The legend (WP-2245): the curves listed in one key at the main pane's
    *  top right (question 1, ruled 2026-12-01), and each phase's label in the
    *  plot's left margin at the height of its own row of reflection ticks
@@ -1209,6 +1261,10 @@
   const layout = $derived.by(() => {
     const key: { id: string; label: string; absent?: string; reserved?: boolean }[] = [];
     const rows: { id: string; label: string; top: number; height: number }[] = [];
+    if (together.length) {
+      for (const l of together) key.push({ id: l.key, label: l.name });
+      return { key, rows };
+    }
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
@@ -1233,6 +1289,8 @@
   });
 
   function swatchColor(id: string): string {
+    const line = together.find((l) => l.key === id);
+    if (line) return line.colour;
     const c = colors;
     if (!c) return "currentColor";
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
@@ -1271,7 +1329,11 @@
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
         </span>
-        <b>{nav.name}</b><span class="stat">{nav.sub}</span>
+        {#if nav.together?.length}
+          <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
+        {:else}
+          <b>{nav.name}</b><span class="stat">{nav.sub}</span>
+        {/if}
       {:else}
       {#if title}<b>{title}</b>{/if}
       {#if previewError}<span class="bad">Preview refused</span>{/if}
@@ -1369,7 +1431,16 @@
         <!-- the legend on the plot (WP-2245): each label is its curve's switch,
              the curves in one key at the top right, each phase on its row -->
         <div class="legend" aria-label="Curves">
-          <div class="key" style:top="{geom.main.top + 4}px"
+          {#if keyBar}
+            {@const ends = [together[0].name, together[together.length - 1].name]}
+            <div class="key bar" role="img" aria-label="Colour by pattern, from {ends[0]} to {ends[1]}"
+              style:top="{geom.main.top + 4}px"
+              style:right="calc(100% - {plotX.left + plotX.width - 4}px)">
+              <i style:background="linear-gradient(90deg, {barInk})"></i>
+              <span class="ends"><span>{ends[0]}</span><span>{ends[1]}</span></span>
+            </div>
+          {:else}
+          <div class="key" style:top="{geom.main.top + 4}px" style:max-height="{geom.main.height - 8}px"
             style:right="calc(100% - {plotX.left + plotX.width - 4}px)">
             {#each layout.key as l (l.id)}
               <button class="gut" class:reserved={!!l.reserved}
@@ -1392,6 +1463,7 @@
               </span>
             {/if}
           </div>
+          {/if}
           <!-- each phase in the left margin, beside its row of ticks (question 3,
                ruled 2026-12-02): cut with an ellipsis to the margin's measured
                width, its whole name in the tip on hover or focus -->
@@ -1673,6 +1745,40 @@
     align-items: stretch;
     width: 112px;
     padding: 2px 0;
+    /* a long list of patterns drawn together scrolls inside the plot */
+    overflow-y: auto;
+  }
+
+  /* many patterns' colours as one bar, its two names under its ends. Nothing
+     in it is clicked, so a drag over it reaches the plot */
+  .key.bar {
+    width: max-content;
+    min-width: 132px;
+    max-width: 240px;
+    padding: 4px;
+    overflow: hidden;
+  }
+
+  .key.bar > * {
+    pointer-events: none;
+  }
+
+  .key.bar i {
+    height: 8px;
+  }
+
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .ends span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* a legend reads symbol first: symbols in one column, labels aligned after
@@ -1681,6 +1787,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: none;
     max-width: 112px;
     height: 20px;
     padding: 0 4px;
