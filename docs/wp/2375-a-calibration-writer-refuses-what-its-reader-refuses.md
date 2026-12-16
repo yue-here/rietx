@@ -94,24 +94,28 @@ ambiguity is Rule 1's first: the written rule names the action.
 
 - [x] Reproduce: write the pair with each writer and read it back (the table
       above).
-- [ ] The Lorentzian pair, a negative W and a negative X are refused by
+- [x] The Lorentzian pair, a negative W and a negative X are refused by
       `from_instrument` and `from_instrument_gsas2`, by name, before any text
-      is built.
-- [ ] The remaining sibling rows are refused: the `.prm` writer holds each
-      written value to the `debye_scherrer` preset's bounds, and the
-      `.instprm` writer checks the polarisation, the doublet weight and the
-      axial sum.
-- [ ] Tests: the failing call for each writer and each refusal, a round trip
-      for a legal negative-Y pair, and a symmetry test over the probe's rows
-      (the writer refuses, or the reader reads the file back).
-- [ ] Docs: each writer's docstring lists the refusals; `io/CLAUDE.md` gains a
-      rule only if one is new.
-- [ ] Skill: none expected. The refusal's own message carries the fix.
+      is built (`_refuse_widths_the_reader_refuses`).
+- [x] The remaining sibling rows are refused: the `.prm` writer holds each
+      written value to the `debye_scherrer` preset's bounds, read off the
+      preset (`_refuse_outside_prm_box`), and the `.instprm` writer checks
+      the polarisation, the doublet weight and the axial sum.
+- [x] Tests (`tests/test_calibration_writer_refusals.py`): the failing call
+      for each writer, a round trip for a legal negative-Y pair, both fixes
+      the message names, and a symmetry test over the probe's rows (the
+      writer refuses, or the reader reads the file back), each row held to
+      its measured outcome. No refinement runs, so no figure.
+- [x] Docs: each writer's docstring and `reference/instrument-files.md` list
+      the refusals; a release note is staged. `io/CLAUDE.md` gains nothing:
+      the rule existed, and the symmetry test is the check it lacked.
+- [x] Skill: none. The refusal's own message carries the fix, and the skill
+      has no row on writing a calibration to a foreign format.
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gsas_prm.py tests/test_gsas2_instprm.py
+.venv/bin/python -m pytest tests/test_calibration_writer_refusals.py tests/test_gsas_prm.py tests/test_gsas2_instprm.py
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
 ```
