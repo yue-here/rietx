@@ -13,6 +13,16 @@ rounds are on [their own page](task8a/README.md).
    the piece, and the new page can then replace the old one as far as series go.
    Lean: yes. The numbers match the prototype's run of the same ramp.
 
+2. **The scan list as a dialog.** (a) As built, a dialog over the page, like New project and
+   Export. (b) A list inside the Patterns step, which would push the step's table down.
+   Lean: (a), because nothing on the page moves.
+
+3. **A saved Map with no cut set.** (a) As built, the picture leaves out the side profile and the
+   map takes its width. (b) The picture matches the screen, with its "Click the map to set a
+   cut" hint. Lean: (a), because the hint means nothing in a figure.
+
+Both are drawn below, under Scans in a file and Saved pictures.
+
 ## Patterns
 
 Seventeen files added at once. Each temperature came from its file's header. Nothing was typed.

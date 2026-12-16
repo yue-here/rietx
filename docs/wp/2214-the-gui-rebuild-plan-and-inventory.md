@@ -374,7 +374,7 @@ with the Trends and Map graphs (ruled 2026-11-08).
 | 182 | The trajectory's parameter, order and Show | Series tab | the Trends graph's Plot menu | prototype | |
 | 183 | The trajectory note | Series tab | the point's tooltip | prototype | |
 | 184 | The legend's switches | Series tab | the Trends legend gutter | prototype | |
-| 185 | The series figure's exports | Series tab | the Trends context menu; the Results step's Save table… | prototype; Origin | |
+| 185 | The series figure's exports | Series tab | the context menu of Trends and of Map (WP-2243 task 16); the Results step's Save table… | prototype; Origin | |
 | 186 | The trajectory's hover tip | Series tab | the Trends tooltip | prototype | |
 | 187 | The steps table | Series tab | the Results step's "Largest steps" disclosure | prototype | |
 | 188 | The per-pattern table, ▸ to open a pattern | Series tab | the Results step's table; a row selects its pattern on every graph. Open in Refinement is the First fit step's alone, as the prototype draws it | prototype | |

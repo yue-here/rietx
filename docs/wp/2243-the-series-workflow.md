@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by @yue-here; three rulings of 2026-12-16 reopen it for tasks 14 to 18, then the whole-piece review
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — every task built; Yue's whole-piece look closes it
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -553,9 +553,57 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
-### 2026-12-16 — three rulings, and the built page run on the prototype's own ramp
+### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)
 
-IN PROGRESS.
+The series workflow at `/next` is built. A file holding several scans now lists them, all
+ticked, so it joins a series without being split first. An APS 11-BM file brings its own
+temperature, so the ramp the prototype draws needs no typing. Trends and Map save or copy
+their picture. Yue ruled that a saved series keeps no curves, and that became
+[WP-2376](2376-a-series-saved-with-its-project.md). What is left here is Yue's look.
+
+*Done.* Tasks 14 to 18. `Scans.svelte` and `seriesscans.ts` (14); `base.stated_temperature`
+for `gsas.py` and `xy.py` (15); `graphimage.ts`, with `paint` split from `draw` in both graphs
+(16); the four display faults and their siblings, the First fit heading and R_F (17);
+`2243-screenshots/README.md` on the CuCr₂O₄ ramp, with the earlier pictures in `record/` where
+the rulings cite them (18). Tasks 14, 16 and 17 share one commit because their edits share
+`Series.svelte`. Inventory rows 178, 181, 189 and 190 of WP-2214 follow Q13.
+
+*Measured* (this worktree's `[dev]` venv plus playwright 1.65.3, macOS arm64). The 17-pattern
+ramp, both walks: 34 fits, all converged, largest walk gap 5.8 esd (cell.c at 46.97 K), largest
+step 19.5 esd (cell.a, 134.02 to 145.47 K), the prototype's numbers. Recomputing one pattern's
+curves by `refine.replay`: 0.10 s against 2.9 s to fit it, over 3 patterns, Rwp identical. The
+curves are 0.9 MB of JSON a pattern and the numerical answer 0.026 MB. WP-2376 holds both.
+From 122.73 K up the ramp's b and c esds are about 0.029 Å against 0.0009 Å below, because the
+`Fddd` model is fitted where b = c, so Trends' esd bars run off that panel.
+Tests, on current main merged in (`23130f555`), with another session's suite running beside
+them: fast selection 18861 passed, 558 skipped, 31 xfailed in 18:42, browser files included;
+`tests/*_browser.py` and `test_gui_dist.py` again serially, 233 passed; vitest 1208 passed;
+svelte-check clean. Five test functions were added (12 cases), none skipped. The slowest is the
+scan-list browser test at 2.4 s. No count was taken before the change, so the +12 is not
+checked against a total. The full selection did not run: nothing here moves a fitted number.
+
+*Settled by Claude, checked blind by `decision-check`:* the 11-BM header temperature is read
+(GSAS-II reads the same line); the second walk's Rwp comes from the record; both graphs take
+the image menu; a coordinate prints as typed with its axis's unit; the series HTML page stays
+out (`milestones/gui-overhaul.md`). A second
+blind check agreed on four more: a scan's member is named `<file> scan N`; the list is a
+dialog; cancelling one file keeps the others; a saved Map with no cut set leaves the side
+profile out. It sent the dialog and the saved Map to Yue's look, so the review page asks both.
+
+*Review.* `/code-review high --fix` found one nit and changed nothing: a zip member's File cell
+shows its series label, so a repeated name reads `x_1`. Declined, since the Run table names the
+pattern the same way. No rulebook gained a rule; `src/rietx/io/CLAUDE.md`'s temperature rule
+names one more case. No lanes: every item was kept, at 180K to 225K of context.
+
+*Gotchas.* The page counts scans from 1, as its other scan picker does (`lib/wizard.ts`), and
+`scan=` counts from 0. `SeriesResult.backward` is a whole series, so a reader of the second walk needs
+no inference from trajectories. `merged` puts the walk it merges first, so the second walk is
+merged before the first. The dist is left out of these commits (`GUI_DIST_PUBLISH`), and a local
+browser test needs `npm --prefix gui run build` first.
+
+*Next:* Yue looks at `2243-screenshots/README.md` (three questions). A yes closes this piece: ✅, the
+`Priority:` line out, the narrative to the milestone. Then WP-2376, which the swap does not
+wait on.
 
 ### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #2203)
 
