@@ -1,6 +1,6 @@
 # WP-2377 — No more screenshots in the repository, and the source archive is built from a list
 
-Milestone: unscheduled · Status: 🔄 2026-12-16 — claimed by @yue-here
+Milestone: unscheduled · Status: 🔄 2026-12-16 — every task landed in PR #2302; its merge waits on Yue, and one rehearsal run of `release.yml` with the size gate is still owed
 Track: The repo's own process
 Depends on: —
 Priority: P2 2026-12-16 — the maintainer's ruling of the day, and every GUI WP's review page waits on the new home; two open PRs (#2294, #1641) still add 72 PNGs under docs/wp
@@ -150,7 +150,7 @@ tagged as one.
       This is a deletion: the PR waits for Yue's merge. Land it after tasks 4 and 5, so
       nothing re-adds an image the same day. #2294 and #1641 add 72 PNGs between them and
       need their pages moved before they merge.
-- [ ] Skill: none expected. The agent skill drives rietx and names no review page. Say so at
+- [x] Skill: none expected. The agent skill drives rietx and names no review page. Say so at
       handover.
 
 ## Acceptance
@@ -175,6 +175,54 @@ named test of task 5 failing on a forced `git add -f docs/wp/x.png` in a scratch
 
 ## Handover log
 
+- **2026-12-16 (2nd session)** — The rietx repository no longer takes screenshots, and the
+  877 it held leave `main` when this branch merges. Old review pages still show their
+  pictures, because each one now points at the last commit that held them. New pages go in a
+  public repository of their own, https://github.com/yue-here/rietx-review. The source
+  archive on PyPI is now built from a list of what a build needs, so a new folder can no
+  longer swell it, and a release stops before the publish approval if a file passes 50 MB.
+
+  *Done.* All six tasks. Yue approved the review repository in session and chose public over
+  the private one proposed, so that links from rietx's own notes work for every reader.
+  Tasks 5 and 6 landed as one commit, because the new test can pass only once the pictures
+  are gone. The old test on a screenshots folder's page moved to the review repository as
+  `check.py`, which its CI runs on every push.
+
+  *Measured.* The sdist is 7.4 MB, from 17.5 MB this morning and 131.1 MB at 1.14.0. The
+  wheel built from it matches the wheel built from a clean `git archive` on all 387 files,
+  hashes included. Taking `docs/skill/rietx` off the list fails the wheel build.
+  718 embeds and links in 26 pages were repointed. With the new prefix stripped, every page
+  is its old self byte for byte, and every address names a file `e642fc5b2` holds. Two were
+  fetched and returned an image. A forced `git add -f docs/wp/x.png` fails
+  `test_no_picture_is_tracked_under_docs_wp`; a plain `git add` is refused.
+  The sdist grew by at most 42.4 MB in one release (1.13.0 to 1.14.0, from PyPI's sizes),
+  which is where the 50 MB ceiling comes from.
+
+  *Tests.* Two added and six removed in `tests/test_docs_consistency.py`. The files this
+  branch reaches pass on macOS arm64 with `[dev]`: 302 passed, 1 skipped (docs, GUI dist,
+  evaluation skill, manual, landing and portability files). The whole fast selection was
+  stopped at 25 %, since other sessions had the machine at a load of 82. CI's run on the PR
+  is the count. The full selection did not run: no package code changed.
+
+  *Review.* `/code-review high --fix` found three things, all fixed: the test that keeps
+  `tests/` out of the sdist missed a path written without a slash, a comment gave those
+  slashes a meaning hatch does not, and WP-1462's spike README named pictures now gone.
+
+  *Settled by Claude.* The 50 MB ceiling, over about 90 MB: at 90 a release passes and the
+  next one is refused. `docs/RELEASING.md` is unchanged, because its steps list no build
+  check and the failing step's message says what to do. The maintainer's memory note was
+  updated directly, since it is Claude's own memory, so no paste text is owed.
+
+  *Not done.* The `workflow_dispatch` rehearsal of `release.yml`. The session's permission
+  check refused the command. The gate's `find` was tried on a 51 MiB and a 49 MiB file and
+  picked the first alone. Skill: no change, as task 7 expected. No heuristic was added.
+
+  *Gotchas.* A merge commit carries a branch's deleted pictures into `main`'s history. PRs
+  #2294 (50 pictures, 7.4 MB) and #1641 (21, 3.1 MB) should be squash-merged; their WPs say so.
+
+  Next: (1) Yue merges PR #2302. (2) Run `gh workflow run release.yml --ref main` and read
+  its build job. The `verify-trust` job pauses for the `pypi` approval, and it can be
+  cancelled. (3) Once the build job is green, close this WP.
 - **2026-12-16** — created. No open WP owned this. The open WPs that mention screenshots
   (2243, 1317, 2253, 2221, 2006) produce review pages and do not own where they live.
   WP-1941 (release notes) touches the release but not its artifacts. Recorded Yue's three

@@ -176,6 +176,11 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
 
 ### Inherited
 
+- **2026-12-16, from WP-2377: merge PR #2294 by squash, and put new pages in
+  `yue-here/rietx-review`.** The branch took its pictures out, but its older commits still hold
+  50 of them (7.4 MB), and a merge commit would bring those into `main`'s history. WP-2377
+  repoints this WP's two review pages at pinned pictures, so whichever PR lands second may
+  conflict in `2243-screenshots/README.md` and `task8a/README.md`.
 - From round 12's flagged list, still true: a walk cannot start mid-series (call 18); Trends
   cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
   curves have their route (task 7), the coordinate is read from file headers (task 11), and
