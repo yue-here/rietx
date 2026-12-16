@@ -341,7 +341,9 @@ A refinement CIF fills it with the esd of the moment's modulus, where a moment's
 `Structure.to_cif` writes `.` there.
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
-A group built from its number is in the BNS standard setting, so its `setting` is `'a,b,c;0,0,0'`.
+A group built from its number is in spglib's default database setting.
+Its `setting` is `'a,b,c;0,0,0'` where that is the published reference setting, and `None` for the 227 of the 1651 groups where it is not, so their files carry no transform line.
+Those are the 218 groups on a space group with two origin choices, served in origin choice 1, and nine orthorhombic groups served with two axes exchanged (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231).
 A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
 The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
 

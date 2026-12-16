@@ -906,9 +906,21 @@ def magnetic_group(spec, *, hall_number: int = 0) -> MagneticGroup:
     no symbol table and guessing one is how a fit ends up under the wrong
     group.
 
-    The operators come back in spglib's database setting, which is the **BNS**
-    setting for the default ``hall_number``; an OG number resolves to the same
-    group but *not* to OG-setting operators.  The BNS-setting machine-readable
+    The operators come back in spglib's database setting, in the **BNS**
+    description: an OG number resolves to the same group but *not* to
+    OG-setting operators.  For the default ``hall_number`` that setting is the
+    reference setting of the published tables for 1424 of the 1651 groups and
+    is **not** for 227, measured against the generators of Campbell, Stokes,
+    Perez-Mato & Rodríguez-Carvajal (2022), *Acta Cryst.* A**78**, 99,
+    supporting information Table S3, closed into groups.  The 218 groups built
+    on a space group with two origin choices come back in origin choice 1
+    where that table has choice 2; :func:`database_settings` lists the
+    settings on offer with the ``hall_number`` of each.  Nine orthorhombic
+    groups (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226,
+    44.231) come back as that table's generators with two axes exchanged (b
+    and c for 16.3, a and b for the rest), and no ``hall_number`` on offer
+    changes that, so a moment typed on the crystal axes is a different
+    structure in the two.  The BNS-setting machine-readable
     tables spglib carries are **Stokes & Campbell's** (Perez-Mato et al. 2015
     p. 220; Gallego et al. 2016a p. 1753); Litvin (2013), *Magnetic Group
     Tables*, numbers and organises its groups on the **Opechowski–Guccione**
@@ -1020,6 +1032,47 @@ def database_settings(spec) -> tuple[DatabaseSetting, ...]:
             set(default)
         out.append(DatabaseSetting(hall, symbol, choice, same))
     return tuple(out)
+
+
+#: BNS numbers whose default database setting is the published generators with
+#: two axes exchanged (b and c for 16.3, a and b for the others), so no origin
+#: shift carries one to the other.  Measured: the default setting of each of
+#: the 1651 groups against the generators of Campbell, Stokes, Perez-Mato &
+#: Rodríguez-Carvajal (2022), *Acta Cryst.* A**78**, 99, supporting information
+#: Table S3, closed into groups.  These nine are in none of the settings
+#: :func:`database_settings` offers.
+_AXES_EXCHANGED_BNS = frozenset({
+    "16.3", "27.80", "32.137", "34.158", "35.167", "37.182", "42.221",
+    "43.226", "44.231"})
+
+
+def _transform_to_reference_setting(uni: int) -> str | None:
+    """magCIF's ``transform_BNS_Pp_abc`` for the default database setting of a
+    group, where it is known: the identity, or ``None``.
+
+    ``_space_group_magn.transform_BNS_Pp_abc`` is the (P,p) from the setting
+    the operators are in to the BNS reference setting, so the identity is a
+    claim that the two are one.  It holds for 1424 of the 1651 groups and
+    fails for 227 (same measurement as :data:`_AXES_EXCHANGED_BNS`):
+
+    * the 218 groups whose BNS number is built on a space group with two
+      origin choices in spglib's Hall table (24 space groups).  The database
+      serves origin choice 1 and the published generators are in choice 2, so
+      the true transform is an origin shift.  Nothing here computes it;
+    * the nine of :data:`_AXES_EXCHANGED_BNS`, whose true transform exchanges
+      two axes.
+
+    For those the answer is ``None``, "not known", which
+    ``MagneticSymmetry.setting`` already means and which the magCIF writer
+    renders by leaving the item out.  A transform nobody computed is not
+    written as the identity.
+    """
+    kind = spglib.get_magnetic_spacegroup_type(uni)
+    choices = {choice for _, _, choice
+               in _halls_by_number().get(int(kind.number), ())}
+    if {"1", "2"} <= choices or kind.bns_number in _AXES_EXCHANGED_BNS:
+        return None
+    return "a,b,c;0,0,0"
 
 
 def _resolve_uni(spec) -> int:

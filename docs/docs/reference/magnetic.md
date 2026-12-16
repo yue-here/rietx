@@ -126,7 +126,8 @@ phase = Phase(name="MnF2", space_group="P 42/m n m", cell=cell,
 | `MagneticParent.propagation_vectors` | every parent k the file states, in its order, each three strings as written and never reduced, so an integer k in a centred parent stays a zone-boundary vector; `None` where none is stated |
 
 The operator list is the model.
-A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers with `setting` `"a,b,c;0,0,0"`.
+A UNI, BNS or OG number in its place, as `"136.499"` above, is resolved through spglib's database into that list, and fills the three numbers.
+The operators are in the database's default setting: `setting` is `"a,b,c;0,0,0"` where that is the published reference setting and `None` where it is not ([what the writer then leaves out](structure-files.md#writing-a-magcif)).
 A Shubnikov symbol is refused, because no dependency here parses one.
 A list that is empty, lacks the identity or is not closed under composition is refused.
 `MagneticSymmetry.group` returns the operator algebra.
