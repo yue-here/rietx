@@ -1,8 +1,7 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the first look's changes built; Yue's second look closes it
+Milestone: gui-overhaul · Status: ✅ 2026-12-16 — the series workflow is built, and Yue called its screens finished (PR #2294)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
-Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
 ## Goal
 
@@ -174,15 +173,6 @@ tier 1: a group shows where the plan's stages free one of its refinable paramete
 of a phase since deleted) is dropped by the run, kind 1, and named in the setup's
 `held_unmatched`, so the Console's call is the call made.
 
-### Inherited
-
-- From round 12's flagged list, still true: a walk cannot start mid-series (call 18); Trends
-  cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
-  curves have their route (task 7), the coordinate is read from file headers (task 11), and
-  WP-1952's PR #1659 merged 2026-12-02.
-- Pruned 2026-12-16: WP-2006's entry on files of several scans is ruled (§ Rulings, Q12)
-  and is task 14.
-
 ## Rulings
 
 - **The walk gap names its value, its phase by number (2026-12-16).** Yue asked what "Gap (esd)"
@@ -204,6 +194,10 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
   it always starts from the project's working state. A row that can say one thing is the
   permanent explanation `gui/STYLE.md` rules out, so "Starts from" left that step. The tables'
   Started from varies and stays.
+- **Finished (2026-12-16).** Asked whether the series screens are finished, with three smaller
+  questions open on the review page, Yue answered "Yes, finished". *Read by Claude:* the three
+  stay as built, which was each one's lean. The scan list is a dialog, a Map saved with no cut
+  leaves out the side profile, and patterns drawn together have no offset.
 - **Hundreds of patterns (2026-12-16).** Yue, shown a mockup of each: "Build both". A list of
   patterns with more of the step under it scrolls in its own box. The key of patterns drawn
   together becomes one colour bar, first name to last, once the names no longer fit.
@@ -575,6 +569,8 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
 - [x] 19. The first look's changes (§ Rulings): the observed markers fill each pixel column;
   several selected patterns draw together; the Run table's columns; First fit's words, each
   phase's method where they differ.
+- [x] 20. A series of hundreds (§ Rulings): the list in its own box, the colour-bar key, one read
+  of each file, a run that waits for the last edit, the fitted row kept in sight.
 - [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -590,6 +586,24 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-16 (3rd session) — closed: Yue calls the screens finished (PR #2294)
+
+A person can now load a series, fit its first pattern, run it both ways and read its trends at
+`/next`, with three patterns or with hundreds. Yue looked at the screens and called them
+finished, so the rebuild has every workflow it planned except the swap of the new page for the old.
+
+*Done.* Task 20 (the entry below has the details). CI passed on `e4b050d97`: lint, the GUI
+checks, the fast selection on Python 3.11 and 3.14, and the jax job. 747 GUI, browser, reader
+and docs tests passed here, 2 skipped (`[dev]` plus playwright, macOS arm64). The full selection
+did not run, since nothing here moves a fitted number.
+
+*Left out, from round 12's flagged list:* a walk cannot start mid-series (call 18), and Trends
+cannot plot one refined value against another (call 21). Nobody has asked for either since, so
+neither is filed. The manual's GUI chapters and their screenshots belong to the swap.
+
+*Next:* the maintainer merges #2294 by squash. Then
+[WP-2376](2376-a-series-saved-with-its-project.md), a series saved with its project.
 
 ### 2026-12-16 (2nd session) — the first look answered: patterns drawn together, the Run table (PR #2294)
 
