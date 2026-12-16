@@ -92,6 +92,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-13 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [2358](2358-one-preset-calibrates-every-instrument.md) | One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it | 2026-12-09 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-12 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
+| [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | 2026-12-16 | P2 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 
 ## Next, by priority
 
@@ -106,7 +107,6 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2348](2348-the-strain-arm-finds-a-planted-anisotropy-on-many-reflections.md) | The strain arm finds a planted anisotropy on many reflections | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | P2 | — | [generality](#generality-the-audits) |
-| [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | P2 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -1004,7 +1004,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2370](2370-the-design-rules-say-a-thing-once.md) | The design rules say a thing once | ✅ 2026-12-15 | — | — |
 | [2371](2371-the-diagnostics-index-is-a-list-of-links.md) | The diagnostics index is a list of links | ✅ 2026-12-15 | — | — |
 | [2372](2372-a-releases-help-links-outlive-its-hosted-manual.md) | A release's help links outlive its hosted manual | ✅ 2026-12-15 | — | — |
-| [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | ⬜ | P2 | — |
+| [2377](2377-no-screenshots-in-the-repository.md) | No more screenshots in the repository, and the source archive is built from a list | 🔄 2026-12-16 | P2 | — |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 

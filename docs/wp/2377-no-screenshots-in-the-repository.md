@@ -1,6 +1,6 @@
 # WP-2377 — No more screenshots in the repository, and the source archive is built from a list
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-16 — claimed by @yue-here
 Track: The repo's own process
 Depends on: —
 Priority: P2 2026-12-16 — the maintainer's ruling of the day, and every GUI WP's review page waits on the new home; two open PRs (#2294, #1641) still add 72 PNGs under docs/wp
