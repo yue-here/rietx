@@ -2851,10 +2851,12 @@ class RefinementResult(Base):
     #: Only the values are checked, not who supplied them: a caller who
     #: typed the same number is listed too.  A refined value is measured
     #: and never listed.  An empty dict is "no held value equals a
-    #: default"; ``None`` is "not recorded": a
-    #: result stored before the field, or a joint fit's, since
-    #: ``JointRefinement`` does not write it yet.  Written by
-    #: ``refine._build_result``.
+    #: default"; ``None`` is "not recorded", a result stored before the
+    #: field.  A joint fit lists every pattern's, a pattern's own value
+    #: keyed ``pattern.<h>.`` as ``parameters`` keys its rows, and
+    #: :meth:`for_pattern` hands pattern ``h`` its own keys unscoped
+    #: (WP-2369).  Written by ``refine._build_result`` and
+    #: ``joint.JointRefinement._build_result``.
     instrument_at_defaults: dict[str, float | str] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
@@ -3146,7 +3148,8 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters`` and in the background screen alike.  A shared row
+        in ``parameters``, ``instrument_at_defaults`` and the background
+        screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.
@@ -3201,6 +3204,13 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.restraints = (hr.restraints.model_copy(deep=True)
                            if hr.restraints is not None else None)
+        # this pattern's held package defaults, kept and unscoped by the
+        # rule ``parameters`` follows above (WP-2369)
+        if self.instrument_at_defaults is not None:
+            view.instrument_at_defaults = {
+                k[len(prefix):] if k.startswith(prefix) else k: v
+                for k, v in self.instrument_at_defaults.items()
+                if k.startswith(prefix) or not k.startswith("pattern.")}
         # this pattern's own findings, then the fit-level ones a reader of
         # this pattern must see (WP-2028): those naming it, and the FIT ones
         # every pattern shares, each once
