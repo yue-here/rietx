@@ -393,12 +393,14 @@ def test_the_schema_version_moved_with_the_field():
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
+    1.14.0 shipped 0.63, and the first change after it,
+    ``RefinementResult.magnetic_width_rungs`` (#1075), is 0.63 → 0.64.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
     from rietx.schemas.common import SCHEMA_VERSION
 
-    assert SCHEMA_VERSION == "0.63"
+    assert SCHEMA_VERSION == "0.64"
 
 
 def test_a_result_round_trips_through_json_on_either_axis():
