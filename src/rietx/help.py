@@ -4511,7 +4511,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
             "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data. Do not export or use these "
+            "the restraint and not from the data, except that under an instrument tail "
+            "a line's tail can carry part of its area onto the data, which then share "
+            "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
         ),
     ),

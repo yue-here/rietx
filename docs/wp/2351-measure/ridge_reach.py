@@ -45,10 +45,11 @@ kernel's area below the cut, the tail alone)::
       delta 0.30  off_data  share 0.031  I = 1297 (300)   -1.06 esd
       delta 0.50  off_data  share 0.002  I = 1155 (370)   -1.22 esd
 
-So the tail is not what biases a line cut off the data: a tailed line whose
-phase keeps its strongest line on the data is recovered within 0.73 esd even
-with 56 % of its tail on the data, and the fluorite line is as wrong with no
-tail at all.  What biases it is losing its phase's strongest line from the
+So the tail does not cause the bias: a tailed line whose phase keeps its
+strongest line on the data is recovered within 0.73 esd even with 56 % of its
+tail on the data, and the fluorite line is as wrong with no tail at all.  But
+where it bites, a tail-reached line has a data column the ridge overrides:
+the tailed fluorite line with the ridge off stays within 1.22 esd.  What biases it is losing its phase's strongest line from the
 data, which narrows the ridge's width (the phase's largest on-data
 intensity); and at delta 0.15 untailed a line the compile still flags on
 the data lands at 40 (3.1) against 1612, a cause not traced here.  ``on_data``
