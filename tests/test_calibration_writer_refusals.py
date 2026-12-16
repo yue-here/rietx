@@ -28,7 +28,7 @@ from rietx.io.instrument_profile import (
 from rietx.model.profiles.caglioti import lorentzian_negative_above
 from rietx.schemas.instrument import TCHZ_BOUNDS
 
-#: (format, text builder, file writer, reader, the reader's name in a message)
+#: (format, text builder, file writer, reader)
 WRITERS = [
     pytest.param("prm", from_instrument, rx.write_gsas_prm, read_gsas_prm,
                  id="prm"),
@@ -191,14 +191,16 @@ def _nothing(i):
 #: file reads back, the same for an .instprm).  Each outcome was measured on
 #: ``main`` at 2e2ceb3a7 as "written, then refused by the reader" wherever a
 #: name stands here, bar the doublet weight under ``.prm``, already refused.
+#: The two rows past the box were refused by the ``.prm`` reader there too;
+#: that reader now widens its box as the ``.instprm`` reader does.
 SIBLINGS = [
     (_nothing, _capillary, None, None),
     (_nothing, _doublet, None, None),
     (_the_pair, _capillary, "profile.y", "profile.y"),
     (_negative_x, _capillary, "profile.x", "profile.x"),
     (_negative_w, _capillary, "profile.w", "profile.w"),
-    (_u_past_the_box, _capillary, "profile.u", None),
-    (_y_past_the_box, _capillary, "profile.y", None),
+    (_u_past_the_box, _capillary, None, None),
+    (_y_past_the_box, _capillary, None, None),
     (_x_inside_the_box, _capillary, None, None),
     (_negative_axial, _capillary, "geometry.axial_sl",
      "geometry.axial_sl + axial_hl"),
@@ -251,3 +253,44 @@ def test_the_sibling_table_holds_both_outcomes_for_both_writers():
         outcomes = [row[column] for row in SIBLINGS if row[0] is not _nothing]
         assert any(name is None for name in outcomes)
         assert any(name is not None for name in outcomes)
+
+
+# ---------------------------------------------------------------------------
+# The reader's half: one rule for a width past the default box
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("attr, value", [("u", 1.0e6), ("v", -1.0e6),
+                                         ("y", 500.0), ("x", 400.0)])
+@pytest.mark.parametrize("fmt, to_text, to_file, read", WRITERS)
+def test_a_width_past_the_default_box_reads_back_with_the_box_widened(
+        tmp_path, fmt, to_text, to_file, read, attr, value):
+    """The default box seeds a lab pattern and a file is its writer's claim,
+    so both readers widen the box for a finite width past it.  The ``.prm``
+    reader refused one until WP-2375, which left the two siblings disagreeing
+    and the ``.prm`` writer with a file its reader would not take."""
+    low, high = TCHZ_BOUNDS[attr]
+    assert not low <= value <= high
+    inst = _capillary()
+    _hold(getattr(inst.profile, attr), value)
+    out = tmp_path / f"wide.{fmt}"
+    to_file(inst, out)
+    back = getattr(read(out).profile, attr)
+    assert back.value == pytest.approx(value, rel=1e-12)
+    assert back.min <= back.value <= back.max
+
+
+@pytest.mark.parametrize("letter", ["U", "Y"])
+@pytest.mark.parametrize("spelling", ["inf", "-inf", "1e400"])
+def test_a_non_finite_width_in_an_instprm_is_refused_naming_the_file(
+        tmp_path, letter, spelling):
+    """Widening is for a value, and infinity is not one: before WP-2375 the
+    ``.instprm`` reader moved the bound to infinity and handed back an
+    instrument whose width was ``inf``."""
+    text = from_instrument_gsas2(_capillary())
+    lines = [f"{letter}:{spelling}" if line.startswith(f"{letter}:") else line
+             for line in text.splitlines()]
+    assert f"{letter}:{spelling}" in lines
+    path = tmp_path / "non_finite.instprm"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"non_finite\.instprm"):
+        read_gsas2_instprm(path)

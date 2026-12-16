@@ -123,6 +123,9 @@ Refused by name, each with its reason:
 - a non-zero `GP` (position 4) or a non-zero coefficient past position 8;
 - a value outside the range `Instrument` holds, such as a negative `GW` or a `POLA` on a 0-100 scale, refused naming the file.
 
+A finite `GU`, `GV`, `GW`, `LX` or `LY` past the default range of its width widens that range, as the `.instprm` reader does.
+A negative `GW` or `LX` is still refused, since zero is the width's own floor.
+
 [`GSAS_PRM_FIELD_DROPPED`](diagnostics-files.md#gsas_prm_field_dropped) names, once per record, the fields dropped at their identity value: `IPOLA`, the refine flags and `IDAMP` on `ICONS`, `GP` and the coefficients past position 8 on `PRCF`, and the ignored `IRAD` and `ITYP` records.
 
 A `.prm` states no geometry, and `HTYPE PXCR` covers both Bragg-Brentano and Debye-Scherrer.
@@ -151,7 +154,7 @@ Refused by name:
 - a neutron source, because what a `PNCR` file's `POLA` and `KRATIO` should hold is spelled by one real file only;
 - a third emission line, since `ICONS` holds `LAM1` and `LAM2`;
 - a second line whose weight is outside 0 < w ≤ 2, the range a `KRATIO` means;
-- a value `read_gsas_prm` refuses, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width X/cos θ + Y·tan θ is negative anywhere below 2θ = 180°, and a value outside the bounds of `Instrument.debye_scherrer`, the preset the reader builds on;
+- a value `read_gsas_prm` refuses, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width X/cos θ + Y·tan θ is negative anywhere below 2θ = 180°, and a wavelength, a polarisation or an axial ratio outside the bounds of `Instrument.debye_scherrer`, the preset the reader builds on;
 - a time-of-flight bank, and any non-finite value.
 
 A fit can end on an `x` and `y` the pair rule refuses, because the fit keeps the width positive only at the reflections it fitted.

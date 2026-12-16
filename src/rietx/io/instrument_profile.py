@@ -743,6 +743,26 @@ def read_gsas_prm(path: str | Path, *, profile_set: int | None = None,
     return instrument
 
 
+def _hold_width(param: Parameter, attr: str, degrees: float) -> None:
+    """Assign a file's width, widening the default box where it is past it.
+
+    ``ProfileTCHZ``'s box is a seed for a lab pattern and the file is the
+    caller's claim, so a finite value past it widens the box
+    (:mod:`~rietx.io.recipe`'s ``_widen``, the same rule).  One assignment for
+    both GSAS readers since WP-2375: the ``.prm`` reader refused such a value
+    while the ``.instprm`` reader took it.  Two things are never widened.  A
+    floor that is the width's own domain (W and X, :data:`TCHZ_BOUNDS`), so a
+    negative one still fails on assignment and the caller's guard names the
+    file.  And a non-finite value, which no bound should be moved to admit.
+    """
+    if math.isfinite(degrees):
+        if degrees < param.min and TCHZ_BOUNDS[attr][0] < 0.0:
+            param.min = degrees - abs(degrees) - 1.0
+        if degrees > param.max:
+            param.max = degrees + abs(degrees) + 1.0
+    param.value = degrees
+
+
 def _build_instrument(icons: GsasIcons,
                       coefficients: tuple[float, ...], p: Path, *,
                       neutron: bool = False) -> Instrument:
@@ -790,15 +810,15 @@ def _build_instrument(icons: GsasIcons,
                 wavelength=icons.lam2,
                 weight=Parameter(value=icons.ka2_ratio, min=0.0)))
         prof = instrument.profile
-        prof.u.value = gu * _PRM_GAUSS_TO_DEG2
-        prof.v.value = gv * _PRM_GAUSS_TO_DEG2
         # W's floor is the Γ_G² clamp (ProfileTCHZ): a W in [0, floor) is
         # raised to it, as the schema raises a stored one; a negative W is
         # still refused below
         w = gw * _PRM_GAUSS_TO_DEG2
-        prof.w.value = _MIN_GAMMA_G2 if 0.0 <= w < _MIN_GAMMA_G2 else w
-        prof.x.value = lx / 1e2
-        prof.y.value = ly / 1e2
+        for attr, degrees in (
+                ("u", gu * _PRM_GAUSS_TO_DEG2), ("v", gv * _PRM_GAUSS_TO_DEG2),
+                ("w", _MIN_GAMMA_G2 if 0.0 <= w < _MIN_GAMMA_G2 else w),
+                ("x", lx / 1e2), ("y", ly / 1e2)):
+            _hold_width(getattr(prof, attr), attr, degrees)
         _refuse_negative_lorentzian(prof.x.value, prof.y.value, p)
         instrument.geometry.axial_sl.value = sl
         instrument.geometry.axial_hl.value = hl
@@ -1111,32 +1131,31 @@ def _refuse_widths_the_reader_refuses(profile, reader: str) -> None:
 def _refuse_outside_prm_box(instrument: Instrument) -> None:
     """A value :func:`read_gsas_prm` would refuse as outside its range.
 
-    That reader builds on :meth:`Instrument.debye_scherrer` and assigns each
-    value inside the preset's own bounds (:func:`_build_instrument`), so a
-    value a caller widened a bound to hold is written and then refused on the
-    way in.  The box is read off the same preset here, never restated, so the
-    two cannot drift.  W's floor is zero: the reader raises a W below the
-    Γ_G² clamp to it.  A non-finite value is left to ``write_field``.
+    That reader builds on :meth:`Instrument.debye_scherrer` and assigns the
+    wavelengths, the polarization and the axial pair inside the preset's own
+    bounds (:func:`_build_instrument`), so one a caller widened a bound to
+    hold is written and then refused on the way in.  Each bound is read off
+    the same preset here, never restated, so the two cannot drift.  The widths
+    are not in this list: the reader widens its box for them
+    (:func:`_hold_width`), and :func:`_refuse_widths_the_reader_refuses` holds
+    the floors it keeps.  A non-finite value is left to ``write_field``.
     """
     reference = Instrument.debye_scherrer(wavelength=1.0)
-    source, profile, geometry = (instrument.source, instrument.profile,
-                                 instrument.geometry)
+    source, geometry = instrument.source, instrument.geometry
     line = reference.source.lines[0]
     rows = [(f"source.lines.{i}.wavelength", mine.wavelength, line.wavelength)
             for i, mine in enumerate(source.lines)]
     rows.append(("source.polarization", source.polarization,
                  reference.source.polarization))
-    rows += [(f"profile.{attr}", getattr(profile, attr),
-              getattr(reference.profile, attr)) for attr in "uvwxy"]
     rows += [(f"geometry.{attr}", getattr(geometry, attr),
               getattr(reference.geometry, attr))
              for attr in ("axial_sl", "axial_hl")]
     for path, mine, theirs in rows:
-        low = 0.0 if path == "profile.w" else theirs.min
-        if math.isfinite(mine.value) and not low <= mine.value <= theirs.max:
+        if (math.isfinite(mine.value)
+                and not theirs.min <= mine.value <= theirs.max):
             raise ValueError(
                 f"instrument.{path} is {mine.value!r}, outside the "
-                f"[{low:g}, {theirs.max:g}] read_gsas_prm holds it to: that "
+                f"[{theirs.min:g}, {theirs.max:g}] read_gsas_prm holds it to: that "
                 f"reader builds on Instrument.debye_scherrer and refuses a "
                 f"value past the preset's bounds.  Writing it would leave a "
                 f"file this package does not read back.  Bring the value "
@@ -1198,10 +1217,11 @@ def from_instrument(instrument: Instrument, *, header: str = "",
 
     **A value the reader refuses is refused here** (WP-2375): a negative W or
     X; an ``x`` and ``y`` whose Lorentzian FWHM X/cosθ + Y·tanθ goes negative
-    below 2θ = 180°, which a fit can reach inside the default bounds; and any
-    written value outside the bounds of :meth:`Instrument.debye_scherrer`,
-    the preset :func:`read_gsas_prm` builds on.  Each would otherwise be a
-    file this package wrote and does not read back.
+    below 2θ = 180°, which a fit can reach inside the default bounds; and a
+    wavelength, a polarization or an axial ratio outside the bounds of
+    :meth:`Instrument.debye_scherrer`, the preset :func:`read_gsas_prm` builds
+    on.  Each would otherwise be a file this package wrote and does not read
+    back.
 
     ``diagnostics`` collects one row, ``GSAS_PRM_FIELD_NOT_WRITTEN``, naming
     what this instrument carries that the format cannot state.  Its first
@@ -1511,14 +1531,7 @@ def _instprm_width(profile, letter: str, attr: str, value: float,
         # W's floor is the Γ_G² clamp (ProfileTCHZ): a W in [0, floor) is
         # raised to it, as the schema raises a stored one
         degrees = max(degrees, _MIN_GAMMA_G2)
-    if degrees < param.min:
-        # Unreachable while u, v and y are bounded at the ceiling's mirror
-        # image and w and x refuse a negative value above; kept for a file
-        # stating a value past the 2θ axis.
-        param.min = degrees - abs(degrees) - 1.0
-    if degrees > param.max:
-        param.max = degrees + abs(degrees) + 1.0
-    param.value = degrees
+    _hold_width(param, attr, degrees)
 
 
 def _refuse_negative_lorentzian(x: float, y: float, p: Path) -> None:
