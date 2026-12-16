@@ -185,6 +185,16 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
 
 ## Rulings
 
+- **The walk gap names its value, its phase by number (2026-12-16).** Yue asked what "Gap (esd)"
+  is between, and called it "quite misleading" beside the two Rwp. It is no difference of the
+  two: it is the largest gap between the walks' values of any one parameter. Offered naming the
+  parameter, he said yes, asked what a very long phase name does, and then proposed: "number the
+  phases in the refinement and then just use the number label in this column, like phase 1,
+  cell C". Built: "Largest walk gap (esd)", its size and then "phase 1 cell.c".
+  *Settled by Claude:* phases count from 1, as the Interactive step counts, so the Report's
+  Texture and Strain lines now do too (they said "phase 0" for the first). A key under the table
+  gives each number's name. One phase alone shows no number. The column moved past Started
+  from, away from the two Rwp. The Text view and the dot-paths still count from 0.
 - **The second look's two points (2026-12-16).** Yue in chat. On the heading: "2nd walk
   doesn't work because it doesn't mention rwp." On several patterns drawn together:
   "Shouldn't it always just use even spacings through the map color scale?" So the heading is
@@ -595,6 +605,11 @@ on three patterns of the ramp with CuO as a Pawley phase beside CuCr₂O₄ by R
 fit and the series ran, 3 of 3 converged. No
 control sets a phase's method in the GUI; that is WP-2321's, with his question under its
 `### Inherited`. The Map before a run needed nothing.
+
+*Third look, the same day.* The gap column names its value (§ Rulings). Results had an older
+fault the long-name test found: a long phase name pushed every value out of the pane. Headings
+and names there are cut now, with the whole name on hover. The browser test puts two names of
+over 200 characters on the record and holds both steps to their pane's width at 1440 px.
 
 *The second look, the same day.* The heading became "2nd Rwp (%)", every count of patterns takes
 the Map's colours, and "Starts from" left the First fit step (§ Rulings). The browser test of

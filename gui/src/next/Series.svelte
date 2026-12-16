@@ -57,8 +57,8 @@
   import { warned } from "../lib/py";
   import type { Say } from "./console";
   import {
-    answerOf, countText, gapAt, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
-    warningsOf, type SeriesAnswer,
+    answerOf, countText, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
+    valueTag, warningsOf, type SeriesAnswer,
   } from "./seriesresults";
   import { esdText } from "../lib/series";
   import {
@@ -550,10 +550,11 @@
   const xText = (x: number | null | undefined) => (x == null ? "" : String(x));
   /** the room after each coordinate that lines its decimal point up */
   const xPads = $derived(pointPads(rows.map((p, i) => xText(xOf(i) ?? p.x))));
-  const gapText = (i: number) => {
-    const g = gapAt(answer?.gaps ?? null, i);
-    return g === null ? "" : esdText(g);
-  };
+  /** each pattern's largest walk gap, its size as printed, and the room that
+   *  lines the sizes' decimal points up */
+  const gapRows = $derived(rows.map((_, i) => gapAt(answer?.gaps ?? null, i)));
+  const gapTexts = $derived(gapRows.map((g) => (g ? esdText(g.gap_esd!) : "")));
+  const gapPads = $derived(pointPads(gapTexts));
 
   const nFits = $derived((progress.n ?? rows.length) * runWalks);
   const nDone = $derived(fitsDone(progress));
@@ -713,6 +714,12 @@
   const fraction = $derived(!running && entries && !cancelled ? 1
     : nFits ? Math.min(1, nDone / nFits) : 0);
 </script>
+
+<!-- a value by its whole name, which a long phase name shortens (hover says it) -->
+{#snippet named(path: string, a: SeriesAnswer)}
+  {@const n = nameParts(path, a)}
+  <span class="named" title={pathName(path, a)}>{#if n.owner}<span class="owner">{n.owner}</span>{" "}{/if}<span>{n.rest}</span></span>
+{/snippet}
 
 <div class="steppane">
   {#if !steps[step]?.built}
@@ -909,14 +916,16 @@
           aria-valuemax="100" aria-valuenow={Math.round(fraction * 100)}>
           <i style:width="{(fraction * 100).toFixed(1)}%"></i></div>
         <!-- the two walks' Rwp in columns side by side (ruled 2026-12-01: "the
-             two rwps should be close to each other"), the gap in its own
-             (2026-12-16) -->
+             two rwps should be close to each other"), and the walk gap away
+             from them with the value it is of, since it is no difference of
+             the two (2026-12-16) -->
         <table class="rows packed">
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
-              {#if secondPass}<th class="r">2nd Rwp (%)</th><th class="r">Gap (esd)</th>{/if}
-              <th>Started from</th></tr>
+              {#if secondPass}<th class="r">2nd Rwp (%)</th>{/if}
+              <th>Started from</th>
+              {#if secondPass}<th colspan="2">Largest walk gap (esd)</th>{/if}</tr>
           </thead>
           <tbody>
             {#each rows as p, i (p.upload + ":" + i)}
@@ -929,16 +938,24 @@
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
-                  <!-- as its fit lands or from the record; the largest walk gap
-                       at the pattern once the record is read -->
+                  <!-- as its fit lands or from the record -->
                   <td class="r num">{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…" : ""}</td>
-                  <td class="r num muted">{gapText(i)}</td>
                 {/if}
                 <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
+                {#if secondPass}
+                  <!-- once the record is read -->
+                  <td class="r num" style:padding-right="calc(var(--cell) + {gapPads[i]}ch)">{gapTexts[i]}</td>
+                  <td title={gapRows[i] && answer ? pathName(gapRows[i]!.path, answer) : undefined}>{gapRows[i] && answer ? valueTag(gapRows[i]!.path, answer) : ""}</td>
+                {/if}
               </tr>
             {/each}
           </tbody>
         </table>
+        {#if secondPass && answer && (answer.phaseNames?.length ?? 0) > 1}
+          <dl class="phasekey">
+            {#each answer.phaseNames! as name, k (k)}<dt>phase {k + 1}</dt><dd title={name}>{name}</dd>{/each}
+          </dl>
+        {/if}
         {#if failure}<p class="bad">{failure}</p>{/if}
       </div>
       <div class="foot">
@@ -967,14 +984,14 @@
           <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
           {#if gap}
             <dt>Largest walk gap</dt>
-            <dd>{pathName(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
+            <dd>{@render named(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(gap.path, gap.index)}>Plot</button></dd>
           {/if}
           {#if bigSteps[0]}
             {@const s = bigSteps[0]}
             <dt>Largest step</dt>
-            <dd>{pathName(s.path, a)} from {xAt(s.indices[0])} to {xAt(s.indices[1])}, <span class="num">{esdText(s.size_esd!)}</span> esd
+            <dd>{@render named(s.path, a)} from {xAt(s.indices[0])} to {xAt(s.indices[1])}, <span class="num">{esdText(s.size_esd!)}</span> esd
               <button class="link" title="Plot this value on Trends"
                 onclick={() => show(s.path, s.indices[1])}>Plot</button></dd>
           {/if}
@@ -1005,14 +1022,14 @@
         <table class="rows values">
           <tbody>
             {#each valueGroups(a, at) as g (g.key)}
-              <tr class="gh"><td colspan="3">{g.title}</td></tr>
+              <tr class="gh"><td colspan="3" title={g.title}>{g.title}</td></tr>
               {#each g.rows as v (v.path)}
                 {@const on = plotted.includes(v.path)}
                 <!-- a tick plots the value on Trends; the row is the target too -->
                 <tr onclick={(ev) => { if (!(ev.target as HTMLElement).closest("input")) tick(v.path, !on); }}>
                   <td class="ck"><input type="checkbox" checked={on} aria-label="Plot {g.key === '#fit' ? v.name : pathName(v.path, a)}"
                     onchange={(ev) => tick(v.path, ev.currentTarget.checked)} /></td>
-                  <td>{v.name}{#if v.count < v.n}<span class="nt num">{v.count}/{v.n}</span>{/if}</td>
+                  <td class="vname" title={v.name}>{v.name}{#if v.count < v.n}<span class="nt num">{v.count}/{v.n}</span>{/if}</td>
                   <td class="r num">{v.value}</td>
                 </tr>
               {/each}
@@ -1042,7 +1059,7 @@
               <tbody>
                 {#each bigSteps.slice(0, 10) as s, k (k)}
                   <tr onclick={() => show(s.path, s.indices[1])}>
-                    <td>{pathName(s.path, a)}</td>
+                    <td>{@render named(s.path, a)}</td>
                     <td class="muted">{xAt(s.indices[0])} → {xAt(s.indices[1])}</td>
                     <td class="r num">{esdText(s.size_esd!)} esd</td>
                   </tr>
@@ -1270,7 +1287,19 @@
     margin: 0;
   }
 
+  /* a phase names its fraction's row and its values' heading: cut, so the
+     values stay in sight */
+  .rows td.vname {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .rows tr.gh td {
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding-top: 10px;
     color: var(--muted);
   }
@@ -1296,6 +1325,42 @@
 
   .packed :is(th, td):not(:last-child) {
     width: 1px;
+  }
+
+  /* which phase each number in the table is */
+  .phasekey {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 10px;
+    color: var(--muted);
+  }
+
+  .phasekey dd {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* a value's name: its phase is cut first, the rest never */
+  .named {
+    display: inline-flex;
+    gap: 0.5ch;
+    max-width: 100%;
+    vertical-align: bottom;
+    white-space: nowrap;
+  }
+
+  .named .owner {
+    flex: 0 1 auto;
+    min-width: 2ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :is(.kv, .notes) .named .owner {
+    max-width: 24ch;
   }
 
   .rows .nt {

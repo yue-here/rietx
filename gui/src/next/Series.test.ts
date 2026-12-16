@@ -451,9 +451,9 @@ describe("the Run step", () => {
     // counted per walk, as the Console counts: the pattern's place in the series
     expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20 K, first walk, 2 of 2");
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Gap (esd)", "Started from"]);
-    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "", "starting model"]);
-    expect(cells(1)).toEqual(["2", "T1", "20", "…", "", "", ""]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Started from", "Largest walk gap (esd)"]);
+    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "starting model", "", ""]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "…", "", "", "", ""]);
     expect(document.querySelector(".gauge")!.getAttribute("aria-valuenow")).toBe("25");
     expect(button("Stop").title).toBe("Patterns already fitted keep their results");
     // between two fits the line still names the pattern that started last
@@ -466,11 +466,11 @@ describe("the Run step", () => {
     app.event(ev(7, "fit_start", 0, "backward"));
     flushSync();
     expect(text(document.querySelector(".status"))).toBe("Fitting T0 at 10 K, second walk, 1 of 2");
-    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "", "previous"]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous", "", ""]);
     expect(cells(0)[4]).toBe("…");
   });
 
-  it("puts each pattern's largest walk gap beside the second walk's Rwp (task 3c)", async () => {
+  it("names the value with each pattern's largest walk gap (task 3c)", async () => {
     stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)], { direction: "both" }),
                has_result: true };
     const gap = (path: string, index: number, gap_esd: number | null) => ({
@@ -499,11 +499,11 @@ describe("the Run step", () => {
     }) as any);
     await boot(2);
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Gap (esd)", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Started from", "Largest walk gap (esd)"]);
     // the first walk's Rwp and the second's sit side by side; a pattern with
     // no sized gap prints the Rwp alone
-    expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "", "starting model"]);
-    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "4.31", "3.1", "previous"]);
+    expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "starting model", "", ""]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "4.31", "previous", "3.1", "cell.a"]);
   });
 });
 

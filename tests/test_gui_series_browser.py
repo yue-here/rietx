@@ -155,16 +155,18 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
-    assert rows[0][6] == "starting model" and rows[1][6].startswith("previous"), rows
+    assert rows[0][5] == "starting model" and rows[1][5].startswith("previous"), rows
     # the second walk's Rwp beside the first's, followed live, so every one
     # landed as a number; the record's largest walk gap at the pattern follows
     # it once the record is read (task 3c)
     tails = _gap_tails(session)
     page.wait_for_function(
         "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
-        " tr.cells[5].textContent.trim() === tails[i])", arg=tails)
+        " tr.cells[6].textContent.trim() === tails[i])", arg=tails)
     rows = _rows(page)
     second = [r[4] for r in rows]
+    # each gap names its value, with no phase number where there is one phase
+    assert all(bool(r[7]) == bool(r[6]) and "LaB6" not in r[7] for r in rows), rows
     assert all(v not in ("", "✓", "…") and float(v) > 0 for v in second), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     # the unticked group was held on every pattern of both walks
@@ -173,6 +175,29 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert not page.errors, page.errors
     page.close()
 
+    # two phases with long names, put on the record: the table says the phase's
+    # number, its key says the name, and no name widens a step's pane
+    result = session._series_run["result"]
+    result.phase_names = ["spinel " * 30, "Tenorite_" * 30]
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Run").click()
+    page.wait_for_selector(".phasekey dd")
+    assert page.locator(".phasekey dt").all_inner_texts() == ["phase 1", "phase 2"]
+    named = [r[7] for r in _rows(page) if r[7]]
+    assert named and all(n.startswith(("phase 1 ", "instrument ")) for n in named), named
+    for step in ("Run", "Results"):
+        page.locator("nav.steps button.step", has_text=step).click()
+        page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=" + step)
+        wide, room = page.evaluate(
+            "() => { const b = document.querySelector('.wfsteps .body');"
+            " return [b.scrollWidth, b.clientWidth]; }")
+        assert wide <= room, (step, wide, room)
+    assert not page.errors, page.errors
+    page.close()
+    result.phase_names = ["LaB6"]
+
     # a page opened after the run reads the same table off the record
     page = _open_next(browser, url, 1440)
     page.locator("button.mbtn.wf").click()
@@ -180,7 +205,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[4:6] for r in _rows(page)] == [r[4:6] for r in rows]
+    assert [r[4:] for r in _rows(page)] == [r[4:] for r in rows]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()

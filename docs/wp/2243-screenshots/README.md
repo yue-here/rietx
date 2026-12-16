@@ -27,13 +27,16 @@ rounds are on [their own page](task8a/README.md).
 
 They are drawn below, under Scans in a file, Saved pictures and Several patterns together.
 
-## What changed after the first two looks
+## What changed after the looks so far
 
 - The pattern no longer reads as two. The chart drew only the highest and lowest point in each
   column of pixels, which left a noisy background hollow. It now fills between them.
 - Several files can be selected, and the Pattern graph draws them together.
 - The Run table has one column for each number, with decimal points in line. The heading is
   "2nd Rwp (%)", beside "Rwp (%)".
+- "Gap (esd)" is now "Largest walk gap (esd)". It says which value the gap is of, with the phase
+  by number. A key under the table gives each number's name.
+- A long phase name is cut with "…" in Results. Before, it pushed the values out of sight.
 - Patterns drawn together take even steps through the Map's colours, however many there are.
 - First fit no longer says what it starts from, because the answer is always the project's
   current values. The tables say "starting model" where they said "model".
@@ -71,7 +74,7 @@ The first pattern fitted alone, before the series.
 
 ## Run
 
-The page was reloaded after the run. The two walks' Rwp sit side by side. Gap is the largest difference between the walks at that pattern, in esd.
+The page was reloaded after the run. The two walks' Rwp sit side by side. The last column gives the refined value on which the walks differ most at that pattern, and by how many esd.
 
 <img src="gui-3-run-light.png" width="840">
 
