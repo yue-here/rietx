@@ -1,6 +1,6 @@
 # WP-2379 — The GUI rulebook's visual rules move to the style guide
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by a ghostshift runner
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the moves landed in PR #2310; five visual questions in the handover wait on the maintainer
 Depends on: —
 Priority: P2 2026-12-16 — on the milestone's owed list, and it must land before the swap's deletion PR prunes `gui/CLAUDE.md`
 
@@ -94,7 +94,7 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 - [x] Claimed.
 - [x] The merges of § The sorting into `gui/STYLE.md`.
 - [x] The covered and merged rules dropped from `gui/CLAUDE.md`, their code halves kept.
-- [ ] The five questions written into the handover entry.
+- [x] The five questions written into the handover entry.
 
 ## Acceptance
 
@@ -105,3 +105,82 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 ```
 
 ## Handover log
+
+- **2026-12-16** — ghostshift runner, one session; PR #2310. The GUI's visual rules now
+  live in one place. Of the 40 visual rules in `gui/CLAUDE.md`, 25 are gone from it: 12
+  that `gui/STYLE.md` already stated, and 13 whose missing part was merged into
+  `gui/STYLE.md` first. Ten are code rules (CSS traps and mechanisms) and stay. Five
+  disagree with `gui/STYLE.md` or have no ruling behind them; they stay in the rulebook
+  unchanged until the maintainer answers the questions below. The rulebook fell from
+  44 944 to 41 002 bytes. No file the GUI builds from changed.
+
+  *Questions for the maintainer.* Each is a visual rule the GUI follows today. Answering
+  one either moves it into `gui/STYLE.md` or deletes it from `gui/CLAUDE.md`. Nothing on
+  screen changes until a later piece redraws the panel.
+
+  1. **Is smaller type a way to mark secondary text?** The rulebook (WP-1201) has three
+     sizes: prose; a control and everything on its row; chips and section headings. It
+     says secondary text is greyer, never smaller. `gui/STYLE.md` § Type names its steps
+     "prose and controls, secondary text, headings", with those roles marked inferred.
+     With the rulebook's reading, a unit or a caption sits at its neighbours' size in grey
+     ink. With the style guide's, it is also a size smaller. Lean: the rulebook's, because
+     WP-2211 counted too many type styles per pane already (29 in one), and grey alone
+     marks the difference.
+  2. **May a falling Rwp be green?** The rulebook (WP-1217) lets the Rwp alone carry a
+     judgement colour. The first GUI's History list shows an Rwp drop in green and a rise
+     in ochre. `gui/STYLE.md` § Colour, inferred from the same WP, says no number is
+     judged by colour, the Rwp included. The rebuilt page already draws it in plain ink.
+     Lean: the style guide's. It matches the rebuilt page and "show less".
+  3. **Does an armed range drag show a column-resize cursor?** In the first GUI, arming
+     the excluded-region drag turns the pointer over the plot into a left-right resize
+     cursor (WP-1044). `gui/STYLE.md` says nothing about cursors. With the rule, a person
+     sees before pressing that a drag will mark a 2θ range. Without it, a redraw may show
+     the ordinary pointer while armed. Lean: adopt it into § Interaction, inferred from
+     WP-1044, since a changed cursor is the common software signal for a changed drag.
+  4. **Is a parameter's change shown twice?** History's comparison gives each changed
+     parameter as the change itself and as a percentage of the earlier value's size, to
+     three significant figures (WP-1217). The rebuilt page does the same. `gui/STYLE.md`
+     says nothing about differences. With the rule, a row carries the change and, in a muted
+     column beside it, the percentage. Without it, a redraw may show one of the two. Lean: adopt it into § Numbers and
+     words, inferred from WP-1217.
+  5. **Does the key list a curve that cannot be drawn?** The rulebook (WP-1210) lists such
+     a curve in the key, greyed, with its reason on hover, so "where did my markers go"
+     has an answer. The rebuilt page does this too. `gui/STYLE.md` § Plots says "the key lists only
+     what can be drawn", citing the ruling of 2026-12-03 about the Preview label. Read
+     literally, that sentence drops the greyed entries. With the rulebook's rule, a person
+     sees why a curve is missing. With the literal reading, the key is shorter and the
+     reason is gone. Lean: keep the greyed entries and reword the style guide's sentence
+     to be about the Preview label, since that was what the ruling decided.
+
+  *Done.* § The sorting above is the classification, one row a rule, re-done against
+  `0f3a5e054`, since both files moved after WP-2134 sorted the first 36 on 2026-11-10.
+  Rules 37 to 40 were added to the rulebook after that sort. Every merged sentence in
+  `gui/STYLE.md` carries an `[inferred, WP-N]` marker naming the rulebook WP it came from.
+  The exception is the Trends inks, which carry the ruling of 2026-12-03 (WP-2243 Q5).
+  The inferred additions are for the maintainer's one read of the guide: principle 8's
+  measured defaults, the "no free hue" rule, the Row pick component, the tooltip's cut
+  value, the scanned column, the box with no placeholder, the button that does not grow,
+  the skill name for prose, the readout strip's shape, the pointer line, the 3D drawing's
+  details and the CPK colours.
+
+  *Settled here.* Two departures were not asked again, because a dated ruling in
+  `gui/STYLE.md` already decides them. Rule 21 (overflow wraps and never truncates) gives
+  way to § Layout's title rule (2026-11-09), which names the departure itself. Rule 9
+  (state by shape, one colour per layer) gives way to § Plots' peak marks (2026-11-08,
+  2026-11-09): lenses, and red as the layer's only state colour. The first GUI's hollow
+  and diamond shapes stay recorded in the rulebook's Plot section until the swap. The
+  alternative was to ask both, which would put a ruled question to the maintainer twice.
+  Rules 6, 12, 13, 14, 16, 18, 20, 22, 31 and 35 were judged code, since each states a
+  CSS trap or names the identifiers a change must keep in step. WP-2134 had left that
+  call open for 6, 12, 13, 14, 20 and 22.
+
+  *Not done.* The rulebook's byte budget in `tests/rulebook_limits.py` is left at 44 972,
+  so a sibling runner's addition still fits. `docs/milestones/gui-overhaul.md`'s owed item
+  now points here.
+
+  *Measured* (`.venv` `[dev]`, macOS arm64, Python 3.12): see the PR for the gate counts.
+
+  Next: the maintainer answers questions 1 to 5. Each answer is one edit: a sentence into
+  `gui/STYLE.md` with his marker, and the bullet out of `gui/CLAUDE.md`. Then the WP closes.
+  If the swap's deletion PR lands first, a rule it deletes with the first GUI drops its
+  question.
