@@ -17,7 +17,7 @@ name = "rietx"
 # shipped.  The value itself is stamped into every RefinementResult's Provenance
 # and every history node, so a stale one mislabels the provenance of real
 # results, and the release workflow refuses a tag that disagrees with it.
-version = "1.14.0.dev0"
+version = "1.14.0"
 description = "Python-API-first analysis and Rietveld refinement of powder diffraction data"
 readme = "README.md"
 license = "MIT"
@@ -198,6 +198,13 @@ Documentation = "https://rietx.org/docs/"
 
 [project.scripts]
 rietx = "rietx.cli:main"
+
+# PyInstaller's documented route for a library to ship its own hook (WP-1950,
+# issue #898): an application freezing rietx gets the data files, the browser
+# pages, the kernel wheel and the version metadata without naming any of them.
+# `src/rietx/__pyinstaller/hook-rietx.py` says what each is for.
+[project.entry-points.pyinstaller40]
+hook-dirs = "rietx.__pyinstaller:get_hook_dirs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rietx"]

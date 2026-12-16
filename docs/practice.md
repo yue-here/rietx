@@ -2940,6 +2940,83 @@ No program found does anything for a phase tied to another phase. Cross-phase ti
 
 What this survey cannot settle for issue #727: whether a Rietveld user expects the origin fixed unasked. The single-crystal programs do it. The Rietveld programs read leave it to the user, except Jana2020.
 
+## An instruction file every agent session loads
+
+Surveyed 2026-12-15 for WP-2370, at the maintainer's request to look at practice for the root
+`CLAUDE.md`, by the lead and four agents. Two agents read the vendors' pages and the papers
+through a page fetcher, so every row is a page summary unless marked, and a number is to be
+re-read at its source before it is quoted as evidence. One agent read Claude Code's memory
+pages for the loading rules. The question: what belongs in a file that loads into every
+session and subagent, how long such a file is elsewhere, and what is measured about either.
+
+| Source | What it says | Read |
+|---|---|---|
+| Claude Code docs, memory and best-practices pages (code.claude.com/docs, 2026-12-15) | "Target under 200 lines per CLAUDE.md file. Longer files consume more context and reduce adherence." Write only what the agent cannot find by reading the repo: commands, places where the code misleads, decisions not in the repo, what was corrected twice. Its list of things to stop doing includes describing architecture and file layout. A terminal warning starts at 40 000 characters a file on a 200K window. An `@` import does not reduce cost | page summary, two agents |
+| Same, on a rule that must hold | The file "is for guidelines", which the model may decide do not apply. A rule that keeps gaining emphasis belongs in a hook. Piling on emphasis makes the model over-apply a rule. A hook is for a rule with no exceptions | page summary |
+| Same, on loading by area | A nested `CLAUDE.md` loads when a file in its directory is read, written or edited. A `.claude/rules/*.md` file with `paths:` globs loads on a matching read. After a compaction the root file is reloaded, and nested files and path rules are summarised away until the next matching read: "If a rule must persist ... move it to the project-root CLAUDE.md". A procedure belongs in a skill. A `/doctor` command proposes trims | page summary |
+| OpenAI Codex docs on AGENTS.md | The instruction chain is cut at `project_doc_max_bytes`, 32 KiB by default. The advice is to split across nested directories | page summary |
+| Gloaguen et al. (2026) arXiv:2602.11988, ETH Zurich | On SWE-bench Lite and a 138-task set from repositories with developer-written files, four agents. A generated file changed the resolution rate by -0.5 % and -2 % and raised cost by 20 % and 23 %. A developer-written file gave +2.4 % (not significant) at up to 19 % more cost. A repository overview did not shorten the steps to the first relevant file. Agents did obey the files | page summary of the results |
+| McMillan (2026) arXiv:2605.10039 | 1 650 Claude Code sessions, Sonnet 4.6. File size at four levels, the position of the instruction, and one file against nested files: none changed adherence to one simple instruction. Adherence fell within a session as more code was generated | abstract |
+| Zhang et al. (2026) arXiv:2604.11088 | 25 532 scraped rules, Claude Code with Opus 4.6. Rules stated as constraints helped and positive directives harmed. Pass rates were stable from 0 to 50 rules | abstract |
+| Lulla et al. (2026) arXiv:2601.20404 | 124 pull requests in 10 repositories. With an AGENTS.md, median runtime fell 28.6 % and output tokens 16.6 %. This disagrees with Gloaguen et al. on cost | abstract |
+| Voria et al. (2026) arXiv:2611.13709; ContextCov (2026) arXiv:2603.00822 | Agents follow such files more often than not, and some instructions are never followed. Compiling instructions into executable checks gave 88.3 % compliance against 67.0 % from the prompt alone (one author, models not named) | abstract |
+| Censuses: Chatlatanagulchai et al. (2025) arXiv:2511.12884; Mohsenimofidi et al. (2025) arXiv:2510.21413 | 2 303 files: the median `CLAUDE.md` is 485 words. 466 projects: the mean `CLAUDE.md` is 287 lines | page summary of the results |
+| Ten large projects' root files, fetched raw and counted by an agent on 2026-12-15 | The largest by bytes is anthropic-sdk-python's `CLAUDE.md`, 32 146 B and 369 lines. The largest by lines is next.js's `AGENTS.md`, 535 lines and 31 016 B, with seven nested files and over twenty skills. pytorch 17 755 B, ruff 21 221 B, rust 14 532 B. pydantic's is 129 B and points at CONTRIBUTING.md | counted by the agent, not re-counted |
+
+What it adds up to. The vendors agree on the shape: a short root file of what the code cannot
+tell the agent, area rules loaded with their directory, procedures in skills, and a check or a
+hook for a rule that must hold. They disagree on architecture: Claude Code's pages say to
+leave it out, and the AGENTS.md site lists an overview as normal content. The evidence is
+thinner than the advice. No study measures a file near 19 000 tokens. Nothing measured shows a
+long file losing its rules: the one factorial study found no effect of size, on one simple
+instruction. What is measured is cost, about a fifth more per task in the largest study, and
+that an overview does not help an agent find its way. A check outperforms prose in the one
+study that compares them.
+
+Measured on rietx at `8627f7915`:
+
+- The root `CLAUDE.md` is 77 572 B, 914 lines and about 12 000 words. That is 2.4 times the
+  largest root file among the ten projects, and it loads into every session and subagent
+  with the 13 328 B of design rules it imports.
+- By section: Conventions 28 719 B, Invariants 23 655, Data flow 11 507, Roadmap 8 759,
+  Commands 3 783. It carries 284 bold spans, 105 uses of "never" and 134 WP citations.
+- Of its 91 rules over 250 B, 24 name a test that enforces them, by a pattern search.
+- Of the last 400 merged pull requests, 183 touched the numerical core and 217 did not.
+- Reading a file two directories below a nested `CLAUDE.md` loaded that file, in the main
+  session and in an ordinary subagent on Haiku (ran, once each). Both files were in the
+  checkout the session started in.
+- For a file in another checkout the nested file did not load. A subagent in its own
+  worktree is the common case. In stored transcripts since 2026-11-16, 0 of 387 subagents
+  touching such a file received it, against 19 of 19 inside the parent's checkout (replayed
+  2026-12-16 at `4e4e190eb`). Four live probes agreed, 0 of 4. A `.claude/rules` file with
+  `paths:` failed the same way, 0 of 2. The worktrees page says a subagent in its own
+  worktree takes its instruction files from the main conversation.
+- Of six kinds of shell command probed, only a plain single-file read loaded a nested file.
+- A hook's `additionalContext` did reach a subagent in another checkout, 359 of them in the
+  stored transcripts. The hooks reference cuts that text at 10 000 characters (not measured).
+  `.claude/hooks/folder_rulebook.py` uses it to name the nested file the app left out.
+- That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
+  request. The root file and the design rules are about 22 700 of those, at four bytes a token.
+- The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
+  40 000 the memory page gives for an on-demand file on a 200K window. Both reached a
+  Haiku 5.5 subagent whole, last line included, with no note of a cut (ran, once).
+
+Ruled 2026-12-16 by the maintainer: "Leave it". The root `CLAUDE.md` keeps its rules. Three
+options had been before him since 2026-12-15: leave the file whole, move the rules for
+changing the numerical core to one `src/rietx/CLAUDE.md`, or split them by folder. The
+grounds, measured that day from the stored subagent transcripts since 2026-11-16:
+
+- A moved rule saves tokens only for a subagent that never names a path under `src/rietx/`
+  in a tool call. Those are 312 of 1 251 subagents and 4 410 of 66 964 model calls, 7 % of
+  the calls (counted again on re-run, same figures).
+- A moved rule reaches a subagent working in its own checkout only through the pointer hook
+  `.claude/hooks/folder_rulebook.py`.
+- A rule that arrives changes what an agent writes. In a pilot of four runs on one
+  `tests/CLAUDE.md` rule, 2 of 2 agents wrote what the rule asks with it present and 0 of 2
+  with it deleted. Four runs are too few to call a rate.
+
+The question re-opens only on new evidence about how a moved rule reaches a subagent.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
