@@ -109,8 +109,8 @@ ambiguity is Rule 1's first: the written rule names the action.
 - [x] Docs: each writer's docstring and `reference/instrument-files.md` list
       the refusals; a release note is staged. `io/CLAUDE.md` gains nothing:
       the rule existed, and the symmetry test is the check it lacked.
-- [x] Skill: none. The refusal's own message carries the fix, and the skill
-      has no row on writing a calibration to a foreign format.
+- [x] Skill: none. The refusal's own message carries the fix. The generated
+      `api-io.md` lists both writers from their signatures, which did not move.
 
 ## Acceptance
 

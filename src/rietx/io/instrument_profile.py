@@ -1103,8 +1103,8 @@ def _refuse_widths_the_reader_refuses(profile, reader: str) -> None:
         f"{edge:.3f}°.  {reader} refuses that pair on the way in, checking to "
         f"the end of the 2θ axis because a calibration is applied to patterns "
         f"it has not seen, so the file is not written.  Raise "
-        f"instrument.profile.y to {0.0 - x!r} or above, where the width stays at or "
-        f"above zero up to 2θ = 180°; or keep the pair as it stands with "
+        f"instrument.profile.y to {0.0 - x!r} or above, where the width stays "
+        f"at or above zero up to 2θ = 180°; or keep the pair as it stands with "
         f"save_instrument_profile, whose loader makes no such check")
 
 
