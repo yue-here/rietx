@@ -125,6 +125,17 @@ arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
 
+- **2026-12-16** — in flight, written before a long background run so a lost session loses
+  nothing. The 30 pull requests are chosen and kept in `2374-measure/prs.json` (merged
+  2026-12-13 to 12-15, 6 763 owned lines, 1 526 fault sites: 594 arithmetic, 559 negations,
+  249 comparisons, 124 small). The cost check runs on #2286, the most recent. Its 13 new
+  tests, classified by the lead with no second judge: 0 `outside`, 0 `own_output`, 6
+  `identity`, 7 `contract`. It edits one existing test, and the edit strengthens it. It pins
+  no number the physics fixes, so the blind derivation has nothing to derive there. The
+  coverage map (the fast suite with per-test recording, kernels off) was at 8 % after 8
+  minutes, so about 100 minutes; it writes to the session scratchpad and is copied to
+  `~/rietx-local-data/wp2374/` when it ends. `inject.py` is written and not yet run.
+  Next: run it on #2286 and report the cost.
 - **2026-12-16** — created. No open WP owns a measurement of the test suite itself: 2010 and
   its children validate features against outside measurements, and 2001's audit table covers
   heuristics in the source.
