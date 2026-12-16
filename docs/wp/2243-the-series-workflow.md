@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 11 done (Q7 settled 2026-12-12); the whole-piece review waits
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by @yue-here; three rulings of 2026-12-16 reopen it for tasks 14 to 18, then the whole-piece review
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -180,15 +180,29 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
   cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
   curves have their route (task 7), the coordinate is read from file headers (task 11), and
   WP-1952's PR #1659 merged 2026-12-02.
-- **2026-12-07, from WP-2006 (PR #2066): a series member of several scans is refused.**
-  The readers now refuse a multi-scan file read with no `scan=` (Yue, 2026-11-21). The
-  series list has no scan control, so adding such a file says it holds N scans and stops
-  (`Series.svelte` `addFiles`; `gui/series.py` `members_from` names
-  `patterns.N.reader_options`). Before, the member silently read scan 0. An in-situ reel
-  stored as one file of N scans cannot yet become a series of its scans. A per-member scan
-  picker, or one file expanding to N members, is this WP's to design.
+- Pruned 2026-12-16: WP-2006's entry on files of several scans is ruled (§ Rulings, Q12)
+  and is task 14.
 
 ## Rulings
+
+- **Q12 (2026-12-16). What happens when one file holds several scans?** Raised by WP-2006
+  (2026-12-07). Ruled by Yue in chat: "The list all ticked sounds good." The Patterns step
+  lists the file's scans, every one ticked, and adds nothing until the person presses Add.
+  Each ticked scan becomes a member, with its own temperature where the file records one. A
+  confirmed list counts as naming the scans under Rule 1's ruling of 2026-11-21. The
+  alternatives were the list with nothing ticked, adding every scan unasked, and refusing
+  the file. Practice: GSAS-II 5.8.4 opens a "Dataset Selector" of checkboxes for a file of
+  several banks (`GSASIIdataGUI.py:1200-1205`).
+- **Q13 (2026-12-16). Five controls of today's Series tab that the new page lacks.** Ruled by
+  Yue in chat: "Drop them all." Renaming a pattern, the ↑ ↓ reorder, the refit-mode select,
+  the iteration and cold-ratio columns, and a member's own read-only history tree go at the
+  swap. Grounds offered: a repeated file name is numbered by `unique_labels`; Sort by the
+  coordinate reorders; the refit mode stays in Python; the First fit step shows its
+  iterations. WP-2214's inventory rows 178, 181, 189 and 190 say so.
+- **Q10, answered (2026-12-16). Saving the series with the project.** Ruled by Yue in chat:
+  "save without curves", and on the grounds: "the computational cost of recomputing the codes
+  is actually not that high and will save a lot of storage for the users." Its own work
+  package, WP-2376, which the swap does not wait for.
 
 Ruled by Yue on the 2026-12-01 questions page. Each entry gives the question, the option
 chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a and 8a.
@@ -373,8 +387,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   from a joint fit's result (WP-2103).
 - An interactive HTML page for a series (Q9, § Rulings): its own WP when a case needs it,
   its public name to Yue.
-- Saving the series with the project (Q10, § Rulings): after WP-2300 names the series
-  call's declaration, the format to Yue.
+- Saving the series with the project (Q10, § Rulings): WP-2376.
 - The manual's GUI chapters, rewritten at the swap.
 
 ## Tasks
@@ -509,6 +522,21 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
   the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
+- [ ] 14. A file of several scans, on Q12's ruling: Add files… lists its scans, all ticked,
+  and Add makes each ticked scan a member with its own label and recorded temperature.
+- [ ] 15. The temperature an APS 11-BM file states (`# Temp (K) = 6.778`) reaches
+  `metadata["temperature_k"]` from both readers that open its files (`gsas.py`, `xy.py`), so
+  the Patterns step fills the coordinate. The prototype drew it filled; the build showed it
+  empty on the prototype's own ramp.
+- [ ] 16. Save image… and Copy image on a right-click of Trends and of Map, as the Pattern and
+  Structure graphs have (inventory row 185).
+- [ ] 17. Four display faults found beside the prototype: the Map's Show all clipped 2 px past
+  its pane at 1440 px; R_Bragg printed as a fraction beside an Rwp in percent; a coordinate
+  printed without its unit in the summary, the headings and the graph titles; and the second
+  walk's Rwp shown as ✓ on a page opened after the run, though the answer carries it
+  (`SeriesResult.backward`).
+- [ ] 18. The review page rebuilt on the CuCr₂O₄ ramp, the prototype's own data: four steps,
+  Trends, Map and the scan list, light and dark. The maintainer's look closes the piece.
 - [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -524,6 +552,10 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-16 — three rulings, and the built page run on the prototype's own ramp
+
+IN PROGRESS.
 
 ### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #2203)
 
