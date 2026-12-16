@@ -4511,7 +4511,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
             "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data. Do not export or use these "
+            "the restraint and not from the data, except that under an instrument tail "
+            "a line's tail can carry part of its area onto the data, which then share "
+            "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
         ),
     ),
@@ -4696,10 +4698,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "can be told apart. On a refinement the census is compared with the fitted "
             "widths, size and strain included, so it fires only when no phase's widths "
             "came within the factor. A phase the data cannot see is left out of that "
-            "comparison. On a refinement the check does not run, and its absence says "
+            "comparison. Under an instrument tail each line's width is the tailed "
+            "line's own full width at half maximum. On a refinement the check does not "
+            "run, and its absence says "
             "nothing about the widths, where a phase's width is set per reflection (a "
             "Stephens microstrain block or a width peak equation), where a "
-            "monochromator box or an instrument tail is convolved with each line, on a "
+            "monochromator box is convolved with each line, on a "
             "time-of-flight pattern, where the instrument's width law is not finite and "
             "positive, or where the pattern has no line to measure."
         ),

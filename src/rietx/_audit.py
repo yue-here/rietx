@@ -2464,7 +2464,10 @@ ROWS: tuple[Row, ...] = (
                   "its sigma")),
     Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
-                  "fitted data has no data column, so only the ridge sets its intensity; "
+                  "fitted data has no data column, so only the ridge sets its intensity, "
+                  "except where an instrument tail carries part of its area onto the data "
+                  "(WP-2351): such a line has a data column and is ridged by choice, not by "
+                  "arithmetic, and the data then share in its value; "
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
@@ -6111,8 +6114,12 @@ ROWS: tuple[Row, ...] = (
                   "11-BM NAC as well: there the cell moves at most 0.036 esd from both rows "
                   "at 1, and the off-data ratio is unchanged.  WP-1459's ten-pattern FAP series converges at 0.01, 0.1, "
                   "1 and 10 with the same cell (docs/wp/2062-probe/lambda_series.py).  Failing "
-                  "case: none measured; a scan ending inside a strong reflection's window would "
-                  "ridge an intensity the data partly see.  Data status: development data"),
+                  "case, measured since (WP-2351, docs/wp/2351-measure/ridge_reach.py, one "
+                  "synthetic three-phase family): a scan ending 0.05-0.5 deg below a phase's "
+                  "strongest line ridges it 24-500 esd low, with or without a tail, where the "
+                  "same line with no ridge stays within 1.2 esd; a line whose phase keeps its "
+                  "strongest line on the data stays within 1.3 esd.  Filed to WP-2228.  "
+                  "Data status: development data"),
         grounds=("The ridge acts only on intensities the data barely reach and is named on the "
                  "result (PAWLEY_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "
