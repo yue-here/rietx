@@ -92,7 +92,7 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 ## Tasks
 
 - [x] Claimed.
-- [ ] The merges of § The sorting into `gui/STYLE.md`.
+- [x] The merges of § The sorting into `gui/STYLE.md`.
 - [ ] The covered and merged rules dropped from `gui/CLAUDE.md`, their code halves kept.
 - [ ] The five questions written into the handover entry.
 
