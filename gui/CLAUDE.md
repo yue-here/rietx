@@ -107,8 +107,8 @@ read it before changing either. A visual question goes as
 - **`/api/result` omits the curves; `/api/result/curves` sends every channel once as
   float64** (WP-1461). Past `CURVES_CEILING` it decimates through
   `viz.compare.decimation_index`, the comparison UI's, whose count is a budget. Which
-  points a payload carries is the server's; the chart paints each pixel column's
-  extremes and fills between (WP-1461) and the readout reads the payload.
+  points a payload carries is the server's; the chart thins them to the
+  pixels (WP-1461) and the readout reads the payload.
 - **The curves route sends three residuals and a `weighted` flag** (WP-1029).
   `cumulative_chi2` is summed over every fitted channel, so a client cannot derive it; a
   zoom re-bases that one sum (`rxplot.chi2Base`) and never sums what it holds. Residuals

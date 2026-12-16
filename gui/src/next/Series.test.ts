@@ -375,9 +375,9 @@ describe("the First fit step (task 9)", () => {
     await settle();
     expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 at 300 K");
     expect([...document.querySelectorAll(".kv dt")].map(text))
-      .toEqual(["Model", "Plan", "2θ", "Starts from"]);
+      .toEqual(["Model", "Plan", "2θ"]);
     expect([...document.querySelectorAll(".kv dd")].map(text))
-      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range", "the project's current values"]);
+      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range"]);
     const fit = button("Fit OH_00");
     expect(fit.classList.contains("ghost")).toBe(false);
     fit.click();
@@ -451,7 +451,7 @@ describe("the Run step", () => {
     // counted per walk, as the Console counts: the pattern's place in the series
     expect(text(document.querySelector(".status"))).toBe("Fitting T1 at 20 K, first walk, 2 of 2");
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd walk (%)", "Gap (esd)", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Gap (esd)", "Started from"]);
     expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "", "starting model"]);
     expect(cells(1)).toEqual(["2", "T1", "20", "…", "", "", ""]);
     expect(document.querySelector(".gauge")!.getAttribute("aria-valuenow")).toBe("25");
@@ -499,7 +499,7 @@ describe("the Run step", () => {
     }) as any);
     await boot(2);
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd walk (%)", "Gap (esd)", "Started from"]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "2nd Rwp (%)", "Gap (esd)", "Started from"]);
     // the first walk's Rwp and the second's sit side by side; a pattern with
     // no sized gap prints the Rwp alone
     expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "", "starting model"]);

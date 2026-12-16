@@ -451,11 +451,8 @@
     return { base, all };
   }
 
-  function inkOf(k: number, n: number): string {
-    const css = getComputedStyle(document.documentElement);
-    return togetherInk(k, n, document.documentElement.dataset.theme === "dark",
-      (name) => css.getPropertyValue(name));
-  }
+  const inkOf = (k: number, n: number) =>
+    togetherInk(k, n, document.documentElement.dataset.theme === "dark");
 
   function dropChart() {
     fetchSeq++;

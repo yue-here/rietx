@@ -851,7 +851,6 @@
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld", ff?.intensities)}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
           <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
-          <dt>Starts from</dt><dd>the project's current values</dd>
         </dl>
         {#if fitting}
           <p class="status">{fittingLine(ffPattern.label, run?.run?.stage_index ?? null, run?.run?.n_stages ?? null)}</p>
@@ -916,7 +915,7 @@
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
-              {#if secondPass}<th class="r">2nd walk (%)</th><th class="r">Gap (esd)</th>{/if}
+              {#if secondPass}<th class="r">2nd Rwp (%)</th><th class="r">Gap (esd)</th>{/if}
               <th>Started from</th></tr>
           </thead>
           <tbody>

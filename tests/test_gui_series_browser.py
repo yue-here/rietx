@@ -277,15 +277,16 @@ def test_several_selected_patterns_are_drawn_together(browser, gui):
     assert ["sel" in (rows.nth(i).get_attribute("class") or "") for i in range(3)] == [False, True, True]
     page.wait_for_function("document.querySelectorAll('.pattern .legend .key button').length === 2")
     _frames(page)
-    inked = page.evaluate(INKED)
-    assert [n for n, _ in inked] == ["ramp1", "ramp2"] and all(n > 200 for _, n in inked), inked
-
+    # the fixture's patterns nearly coincide, so each line is looked at alone:
     # a legend switch hides its line and no other
-    page.locator(".pattern .legend .key button").nth(1).click()
-    _frames(page)
-    after = page.evaluate(INKED)
-    assert after[1][1] == 0 and after[0][1] > 200, after
-    page.locator(".pattern .legend .key button").nth(1).click()
+    switch = page.locator(".pattern .legend .key button")
+    for hide, shown in ((1, 0), (0, 1)):
+        switch.nth(hide).click()
+        _frames(page)
+        inked = page.evaluate(INKED)
+        assert [n for n, _ in inked] == ["ramp1", "ramp2"], inked
+        assert inked[shown][1] > 200 and inked[hide][1] == 0, inked
+        switch.nth(hide).click()
 
     # a zoom outlives a change of selection, between one pattern and several
     show_all = page.locator(".pattern").get_by_role("button", name="Show all", exact=True)
@@ -703,8 +704,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.get_by_role("button", name="First fit", exact=True).click()
     page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
     kv = page.locator(".wfsteps dl.kv").first
-    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ", "Starts from"]
-    assert kv.locator("dd").all_inner_texts()[3] == "the project's current values"
+    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ"]
     assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
     page.get_by_role("button", name="Fit ramp0", exact=True).click()
     page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)

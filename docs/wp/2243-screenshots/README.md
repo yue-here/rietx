@@ -4,7 +4,7 @@ Review pictures for [WP-2243](../2243-the-series-workflow.md), task 18. The page
 1440 × 900, two pixels per CSS pixel. The data are the 17 CuCr₂O₄ patterns of
 `tests/data/seqrefine_cucr2o4` (7 to 289 K), the same ramp the prototype draws. Every state was
 reached by clicks in chromium on 2026-12-16, on the build of the commit that last changed this
-page, after Yue's first look. The earlier pictures and the questions they asked are [the record](record/README.md), and task 8a's
+page, after Yue's second look. The earlier pictures and the questions they asked are [the record](record/README.md), and task 8a's
 rounds are on [their own page](task8a/README.md).
 
 ## What to decide
@@ -27,15 +27,16 @@ rounds are on [their own page](task8a/README.md).
 
 They are drawn below, under Scans in a file, Saved pictures and Several patterns together.
 
-## What changed after the first look
+## What changed after the first two looks
 
 - The pattern no longer reads as two. The chart drew only the highest and lowest point in each
   column of pixels, which left a noisy background hollow. It now fills between them.
 - Several files can be selected, and the Pattern graph draws them together.
 - The Run table has one column for each number, with decimal points in line. The heading is
-  "2nd walk (%)", beside "Rwp (%)".
-- "The model" under Starts from now reads "the project's current values". The tables say
-  "starting model" where they said "model".
+  "2nd Rwp (%)", beside "Rwp (%)".
+- Patterns drawn together take even steps through the Map's colours, however many there are.
+- First fit no longer says what it starts from, because the answer is always the project's
+  current values. The tables say "starting model" where they said "model".
 - First fit names each phase's method where they differ, as "CuCr2O4 (Rietveld) + Al (Pawley)".
 
 ## Patterns
@@ -52,7 +53,7 @@ changes.
 
 <img src="gui-1b-three-light.png" width="840">
 
-All 17, with the colour running from the first to the last as on the Map.
+All 17, in the same colours.
 
 <img src="gui-1c-all-light.png" width="840">
 

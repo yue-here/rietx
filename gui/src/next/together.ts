@@ -22,15 +22,11 @@ export interface TogetherLine {
   colour: string;
 }
 
-/** Up to four lines take the inks a shared Trends panel takes (WP-2243 Q5,
- *  ruled 2026-12-03); more take cividis in series order, as the Map does. */
-const INKS = ["--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit"];
-
-/** The ink of line `k` of `n`. The end of cividis nearest the page's ground is
- *  left out, where a thin line would vanish. */
-export function togetherInk(k: number, n: number, dark: boolean, read: (name: string) => string): string {
-  if (n <= INKS.length) return read(INKS[k]).trim();
-  const f = k / (n - 1);
+/** The ink of line `k` of `n`: even steps through the Map's cividis in series
+ *  order, however many there are (the maintainer, 2026-12-16). The end nearest
+ *  the page's ground is left out, where a thin line would vanish. */
+export function togetherInk(k: number, n: number, dark: boolean): string {
+  const f = k / Math.max(1, n - 1);
   return `rgb(${cividis(dark ? 0.35 + 0.65 * f : 0.8 * f).join(", ")})`;
 }
 

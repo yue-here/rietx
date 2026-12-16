@@ -22,14 +22,15 @@ describe("patterns drawn together", () => {
     expect(togetherTable([a, b], 11, 12).rows).toEqual([["a", 12, 2], ["b", 11, 8], ["b", 12, 9]]);
   });
 
-  it("gives four patterns the Trends inks and more the Map's colours, all different", () => {
-    const read = (name: string) => ` ${name}`;
-    expect([0, 1, 2, 3].map((k) => togetherInk(k, 4, false, read)))
-      .toEqual(["--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit"]);
+  it("steps evenly through the Map's colours, however many patterns", () => {
     for (const dark of [true, false]) {
-      const inks = Array.from({ length: 12 }, (_, k) => togetherInk(k, 12, dark, read));
-      expect(new Set(inks).size).toBe(12);
-      expect(inks.every((c) => c.startsWith("rgb("))).toBe(true);
+      for (const n of [2, 3, 5, 17]) {
+        const inks = Array.from({ length: n }, (_, k) => togetherInk(k, n, dark));
+        expect(new Set(inks).size).toBe(n);
+        // the same two ends for any count, and the middle of an odd one
+        expect([inks[0], inks[n - 1]]).toEqual([togetherInk(0, 2, dark), togetherInk(1, 2, dark)]);
+        if (n % 2) expect(inks[(n - 1) / 2]).toBe(togetherInk(1, 3, dark));
+      }
     }
   });
 });

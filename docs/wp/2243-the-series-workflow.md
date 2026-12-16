@@ -185,6 +185,15 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
 
 ## Rulings
 
+- **The second look's two points (2026-12-16).** Yue in chat. On the heading: "2nd walk
+  doesn't work because it doesn't mention rwp." On several patterns drawn together:
+  "Shouldn't it always just use even spacings through the map color scale?" So the heading is
+  "2nd Rwp (%)", and any number of patterns takes even steps through cividis, in series order.
+  *Settled by Claude:* the end of the scale nearest the page's ground stays out, where a thin
+  line would vanish. He also asked what First fit can start from besides the model. Nothing:
+  it always starts from the project's working state. A row that can say one thing is the
+  permanent explanation `gui/STYLE.md` rules out, so "Starts from" left that step. The tables'
+  Started from varies and stays.
 - **The first look at the finished piece (2026-12-16).** Yue in chat, on the review page:
   "pattern order looks good. plot seems to show a doubled pattern though. I think the expected
   response would be if you click on a particular file name, it plots that one in the plot
@@ -195,8 +204,8 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
   (2026-12-01), which put the walk gap in the second walk's cell. Its note stands: the two Rwp
   sit side by side. Built as task 19. *Settled by Claude:* the modifiers are `gui/STYLE.md`'s
   (⌘ adds, Shift extends); several patterns draw observed counts alone, since a fit, a
-  difference and ticks belong to one pattern; up to four take Q5's inks and more take the
-  Map's cividis; the words "starting model" and "2nd walk (%)". The missing offset is on the
+  difference and ticks belong to one pattern; the words "starting model". (Its inks and its
+  "2nd walk (%)" were replaced by the second look, above.) The missing offset is on the
   review page as a question.
 - **Q12 (2026-12-16). What happens when one file holds several scans?** Raised by WP-2006
   (2026-12-07). Ruled by Yue in chat: "The list all ticked sounds good." The Patterns step
@@ -574,7 +583,7 @@ the prototype's (WP-2214 § How the maintainer reviews).
 Yue looked at the finished piece and asked for four changes, all built. A noisy pattern no
 longer looks like two. Selecting several files draws them on one graph, so a peak's shift along
 a ramp can be read before any fit. The Run table's numbers line up, each in its own column. The
-First fit step says in plain words what the fit starts from.
+First fit step names each phase's method where the phases differ.
 
 *Done.* Task 19. `thinMarkers` in both chart modules painted each pixel column's lowest and
 highest point (WP-1461), so a dense background had a hollow middle; it now paints one marker per
@@ -586,6 +595,10 @@ on three patterns of the ramp with CuO as a Pawley phase beside CuCr₂O₄ by R
 fit and the series ran, 3 of 3 converged. No
 control sets a phase's method in the GUI; that is WP-2321's, with his question under its
 `### Inherited`. The Map before a run needed nothing.
+
+*The second look, the same day.* The heading became "2nd Rwp (%)", every count of patterns takes
+the Map's colours, and "Starts from" left the First fit step (§ Rulings). The browser test of
+the lines' inks had passed on axis text of the same black; it now looks at each line alone.
 
 *Found by driving it.* A zoom was lost on a change to a pattern with other 2θ points: uPlot
 applies `setData`'s reset in the next microtask, over a range set in the same one. The reader's
@@ -600,10 +613,11 @@ vitest 1214 passed (six added), svelte-check clean; `tests/test_gui_series_brows
 passed (two cases added to `test_rxplot_browser.py`). The fast and full selections did not run
 here. CI runs the fast one, and nothing here moves a fitted number.
 
-*Lint.* The PR's first CI run failed on `src/rietx/io/CLAUDE.md`, 15 bytes over its budget. The
-sentence this branch added there is shorter now.
+*Lint.* CI failed twice on `tests.rulebook_limits`: `src/rietx/io/CLAUDE.md` 15 bytes over its
+budget, then `gui/CLAUDE.md` 8 bytes over. Both lines are shorter now, and the check passes
+locally. Run it before a push that edits a rulebook: pytest does not include it.
 
-*Next:* Yue's second look at `2243-screenshots/README.md`, four questions. A yes closes the piece
+*Next:* Yue's look at `2243-screenshots/README.md`, four questions. A yes closes the piece
 as the entry below says.
 
 ### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)
