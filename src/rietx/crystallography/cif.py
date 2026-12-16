@@ -394,7 +394,8 @@ def _number_fault(path: str, block, tags, label: str | None = None) -> None:
     gemmi returns NaN for a number it cannot parse (``5.12(3`` with the
     parenthesis unclosed, ``8.6l(2)`` with a letter for a digit), and the NaN
     then reached the schema as "value nan lies outside bounds" with no file,
-    tag or value in the message.  Called only once a NaN has been found.
+    tag or value in the message.  Called only once a NaN has been found, or,
+    for the cell, a null token that gemmi read as no number at all.
 
     A CIF null is refused the same way, by tag and site (issue #913, item 1).
     ``?`` means the value is unknown and ``.`` that it is inapplicable; neither
