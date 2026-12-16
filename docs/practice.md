@@ -2983,12 +2983,39 @@ Measured on rietx at `8627f7915`:
 - Of its 91 rules over 250 B, 24 name a test that enforces them, by a pattern search.
 - Of the last 400 merged pull requests, 183 touched the numerical core and 217 did not.
 - Reading a file two directories below a nested `CLAUDE.md` loaded that file, in the main
-  session and in an ordinary subagent on Haiku (ran, once each).
+  session and in an ordinary subagent on Haiku (ran, once each). Both files were in the
+  checkout the session started in.
+- For a file in another checkout the nested file did not load. A subagent in its own
+  worktree is the common case. In stored transcripts since 2026-11-16, 0 of 387 subagents
+  touching such a file received it, against 19 of 19 inside the parent's checkout (replayed
+  2026-12-16 at `4e4e190eb`). Four live probes agreed, 0 of 4. A `.claude/rules` file with
+  `paths:` failed the same way, 0 of 2. The worktrees page says a subagent in its own
+  worktree takes its instruction files from the main conversation.
+- Of six kinds of shell command probed, only a plain single-file read loaded a nested file.
+- A hook's `additionalContext` did reach a subagent in another checkout, 359 of them in the
+  stored transcripts. The hooks reference cuts that text at 10 000 characters (not measured).
+  `.claude/hooks/folder_rulebook.py` uses it to name the nested file the app left out.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
   40 000 the memory page gives for an on-demand file on a 200K window. Both reached a
   Haiku 5.5 subagent whole, last line included, with no note of a cut (ran, once).
+
+Ruled 2026-12-16 by the maintainer: "Leave it". The root `CLAUDE.md` keeps its rules. Three
+options had been before him since 2026-12-15: leave the file whole, move the rules for
+changing the numerical core to one `src/rietx/CLAUDE.md`, or split them by folder. The
+grounds, measured that day from the stored subagent transcripts since 2026-11-16:
+
+- A moved rule saves tokens only for a subagent that never names a path under `src/rietx/`
+  in a tool call. Those are 312 of 1 251 subagents and 4 410 of 66 964 model calls, 7 % of
+  the calls (counted again on re-run, same figures).
+- A moved rule reaches a subagent working in its own checkout only through the pointer hook
+  `.claude/hooks/folder_rulebook.py`.
+- A rule that arrives changes what an agent writes. In a pilot of four runs on one
+  `tests/CLAUDE.md` rule, 2 of 2 agents wrote what the rule asks with it present and 0 of 2
+  with it deleted. Four runs are too few to call a rate.
+
+The question re-opens only on new evidence about how a moved rule reaches a subagent.
 
 ## Sources
 
