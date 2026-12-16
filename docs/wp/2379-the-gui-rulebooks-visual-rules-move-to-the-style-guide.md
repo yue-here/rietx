@@ -1,6 +1,6 @@
 # WP-2379 — The GUI rulebook's visual rules move to the style guide
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the moves landed in PR #2310; five visual questions in the handover wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the moves landed in PR #2310; questions 1 to 3 answered, 4 and 5 wait on the maintainer
 Depends on: —
 Priority: P2 2026-12-16 — on the milestone's owed list, and it must land before the swap's deletion PR prunes `gui/CLAUDE.md`
 
@@ -41,7 +41,7 @@ Rows 1 to 36 are WP-2134's numbers. Rows 37 to 40 are visual rules added to the 
 |---|---|---|---|
 | 1 | Registers own size, padding, radius (House style) | covered | principle 3 and § Checks; dropped |
 | 2 | The register table | partly | `.pick` joins § Components as "Row pick"; table dropped |
-| 3 | Three type steps; secondary is muted ink, never a size | departs | question 1 |
+| 3 | Three type steps; secondary is muted ink, never a size | departs | question 1, answered: muted ink alone (Yue 2026-12-16); the roles merged into § Type, the tokens and the chip tones stay as code |
 | 4 | Theme is three-way, stamped as `data-theme` | covered | the three choices are § Colour's; the stamp stays as code |
 | 5 | A `.pick` row carries its own hover | partly | merged into row 2's "Row pick"; dropped |
 | 6 | A register's width is the call site's | code | stays |
@@ -49,7 +49,7 @@ Rows 1 to 36 are WP-2134's numbers. Rows 37 to 40 are visual rules added to the 
 | 8 | Chrome is not a palette | partly | "no free hue" and the Trends exception (Yue 2026-12-03, WP-2243 Q5) merged; dropped |
 | 9 | State rides on shape, never a second colour | covered | § Plots' red-only peak-layer ruling (Yue 2026-11-09) decides the departure; the old Peaks tab's shapes stay as a code note |
 | 10 | A mark carrying no quantity takes chrome ink | partly | pointer-line rule merged into § Plots; the `rxplot.panes` seam stays |
-| 11 | Only the Rwp badge may be green | departs | question 2 |
+| 11 | Only the Rwp badge may be green | departs | question 2, answered: plain ink, the Rwp included (Yue 2026-12-16); dropped |
 | 12 | Two cascade traps | code | stays |
 | 13 | A `ch` column holds at one font and size | code | stays |
 | 14 | A non-table-cell `td` is not a cell | code | stays |
@@ -66,7 +66,7 @@ Rows 1 to 36 are WP-2134's numbers. Rows 37 to 40 are visual rules added to the 
 | 25 | The hover readout is a strip; its shape never follows the pointer | partly | the strip's shape and slots merged; the uPlot-box test and `ch` sizing stay |
 | 26 | Prose takes `−`, numbers `-` | covered | § Numbers and words; dropped |
 | 27 | Shading spans every pane | covered | § Plots; the `viz/` export clause stays as code |
-| 28 | An armed range gesture shows `col-resize` | uncovered | question 3 |
+| 28 | An armed range gesture shows `col-resize` | uncovered | question 3, answered: yes (Yue 2026-12-16); merged into § Interaction, `.u-over` stays as code |
 | 29 | Candidate lines under everything | covered | § Plots (Yue 2026-11-23); dropped |
 | 30 | A scanned column's places are fixed | partly | the principle merged into § Numbers and words; the formatters stay |
 | 31 | A form's column count; a cell is a `subgrid` | code | the old Model form's mechanism; stays |
@@ -80,7 +80,7 @@ Rows 1 to 36 are WP-2134's numbers. Rows 37 to 40 are visual rules added to the 
 | 39 | At `/next` a peak mark is a lens (Plot) | covered | § Plots; `LENS_HEIGHT` stays |
 | 40 | A curve that cannot be drawn is listed, disabled, with its reason (Plot) | departs | question 5 |
 
-Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 code.
+Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 code. Of the five, three are answered and two are open.
 
 ## Non-goals
 
@@ -95,6 +95,8 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 - [x] The merges of § The sorting into `gui/STYLE.md`.
 - [x] The covered and merged rules dropped from `gui/CLAUDE.md`, their code halves kept.
 - [x] The five questions written into the handover entry.
+- [x] Answers 1 to 3 applied: a `[Yue 2026-12-16]` rule in `gui/STYLE.md`, the bullet out of `gui/CLAUDE.md`.
+- [ ] Answers 4 and 5 applied the same way.
 
 ## Acceptance
 
@@ -184,3 +186,25 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
   `gui/STYLE.md` with his marker, and the bullet out of `gui/CLAUDE.md`. Then the WP closes.
   If the swap's deletion PR lands first, a rule it deletes with the first GUI drops its
   question.
+
+- **2026-12-16** — ghostshift runner, second session; PR #2310. The maintainer answered
+  questions 1 to 3 in the ghostshift session. His words, relayed by the lead: 1 "grey
+  only", 2 "plain ink", 3 "yes". Each answer is now a rule in `gui/STYLE.md` marked
+  `[Yue 2026-12-16]`, and its bullet is gone from `gui/CLAUDE.md`.
+
+  1. Secondary text is marked by the muted ink alone and keeps its neighbours' size
+     (§ Type). The type rule now names the three steps' roles from WP-1201 and no longer
+     names a step for secondary text. The rulebook keeps the step tokens, the `.small`
+     and `.tiny` refusal and the chip tones, which are code.
+  2. No number is judged by colour, the Rwp included (§ Colour). A falling Rwp is not
+     green. Rule 11 is gone from the rulebook. No other green or ochre rule was left
+     there.
+  3. While a 2θ-range drag is armed, the pointer over the plot is a left-right resize
+     cursor (§ Interaction). The rulebook's arming bullet keeps the code half: the cursor
+     is set on `.u-over`.
+
+  Questions 4 and 5 are still open. Their rules stay in the rulebook unchanged. The merge
+  of `main` was clean through the index's merge driver, and `wp_index.py` reproduced it.
+
+  Next: the maintainer answers questions 4 and 5. Each is one edit, as above. Then the WP
+  closes.

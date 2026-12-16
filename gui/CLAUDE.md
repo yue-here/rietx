@@ -211,17 +211,14 @@ Each was found in a browser, and jsdom cannot see it.
   root § Conventions). Regenerate with `python -m rietx.viz.theme > gui/src/tokens.css`,
   then rebuild. `app.css` imports it and keeps everything that is not a colour.
   `tests/test_gui_palette.py` holds the committed file equal to the emitter byte for byte.
-- **Three type steps** (WP-1201): `--text` prose; `--text-sm` a control and everything on
-  its row; `--text-xs` a chip and a section heading. Secondary is `.muted`, never a size.
-  Mono is a family, not a size. `lib/style.test.ts` refuses `.small` and `.tiny`. A
-  chip's tone is one of `note` (default), `ok`, `warn`, `bad`, `accent`; `lib/peaks.ts`'s
-  tone functions return members of it.
+- **The type steps are `--text`, `--text-sm` and `--text-xs`** (WP-1201; their roles are
+  `gui/STYLE.md`'s). `lib/style.test.ts` refuses `.small` and `.tiny`. A chip's tone is
+  one of `note` (default), `ok`, `warn`, `bad`, `accent`; `lib/peaks.ts`'s tone functions
+  return members of it.
 - **`lib/theme.ts` resolves the theme once** and stamps it as `data-theme` on the root
   (WP-1029).
 - **A register's width is the call site's** (WP-1206): `.segmented` is `display: flex`
   and stretches in a block parent.
-- **Only the Rwp badge may be green** (WP-1217); a parameter difference has no good
-  direction.
 - **Two cascade traps** (WP-1201): a state like `button.on` is `(0,1,1)`, so a more
   specific rule still loses every property it does not declare; `text-transform` and
   `letter-spacing` inherit into a button unless its register says otherwise.
@@ -282,12 +279,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **A redraw never moves the axes** (WP-1044, WP-1212). A knob or layer change repaints
   and fetches nothing; a payload over the same channels keeps the view
   (`lib/pattern.ts:sameGrid`); the knob effect reads the payload untracked.
-- **Arming is the figure's mode (`setMode`) and repaints nothing** (WP-1212).
+- **Arming is the figure's mode (`setMode`) and repaints nothing** (WP-1212). The armed
+  cursor (`gui/STYLE.md` § Interaction) is set on `.u-over` (WP-1044).
 - **A new pointer meaning ambiguous at every distance is a mode, not an arbitration**
   (WP-1033). Arming a region drag is explicit, hands the drag to the chart's select mode
   (x only), suspends the peak verbs and disarms after one selection.
-- **An armed range gesture says so under the pointer** (WP-1044): `col-resize` on
-  `.u-over`.
 - **A mask is invisible in a picture of its own output** (WP-1033), so masked channels
   travel beside the fitted ones (the curves payload's `kept`). `Project.fitted_mask` is
   the one authority, pinned to `compile_model` by a test asserting
