@@ -109,11 +109,13 @@ export const ORDER: readonly { id: string; words: string; title: string }[] = [
 export const walksOf = (direction: string) => (direction === "both" ? 2 : 1);
 
 /** Where a pattern's fit started, in the Run and Results tables' words
- *  (round 12): the first pattern of a walk from the model, a later one from
+ *  (round 12): the first pattern of a walk from the project's own values, the
+ *  field's starting model (asked 2026-12-16: "not sure what starts from the
+ *  model means"), a later one from
  *  its neighbour, and from its neighbour with the whole plan on the ladder's
  *  second rung. */
 export function startedFrom(rung: Rung | string | null): string {
-  if (rung === "cold") return "model";
+  if (rung === "cold") return "starting model";
   if (rung === "warm_staged") return "previous, whole plan";
   if (rung === "warm") return "previous";
   return "";
@@ -262,4 +264,15 @@ export function agreementLines(a: SeriesAgreement | null | undefined): string[] 
 export function excludedText(regions: readonly (readonly [number, number])[] | null | undefined): string {
   if (!regions?.length) return "none";
   return regions.map(([lo, hi]) => `${deg(lo)}–${deg(hi)}°`).join(", ");
+}
+
+/**
+ * How many `ch` of room each number of a right-aligned column needs after it
+ * so the decimal points line up (`gui/STYLE.md` § Numbers: "Numbers are
+ * aligned on the decimal point"). The digits are the mono face's.
+ */
+export function pointPads(texts: readonly string[]): number[] {
+  const tail = texts.map((t) => (t.includes(".") ? t.length - t.indexOf(".") : 0));
+  const most = Math.max(0, ...tail);
+  return texts.map((t, i) => (t ? most - tail[i] : 0));
 }

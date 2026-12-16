@@ -260,7 +260,7 @@ against. It travels twice, because it is asked at two times — in
 `label`) before one is chosen, since the ranges of a reel scan the same axis
 over the same angles and enumerate as N identical rows without it. Surface only
 a coordinate the **format itself names**: `.raw` v3's range header has a
-temperature field, APS 11-BM's `# Temp (K) =` line names its quantity and unit
+temperature field, APS 11-BM names one in `# Temp (K) =`
 (`base.stated_temperature`, WP-2243), and Rigaku's `CW_Temperature*` axes are the
 cooling water.
 Reading a specimen coordinate off an axis named for something else is inventing

@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — every task built; Yue's whole-piece look closes it
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the first look's changes built; Yue's second look closes it
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -185,6 +185,19 @@ of a phase since deleted) is dropped by the run, kind 1, and named in the setup'
 
 ## Rulings
 
+- **The first look at the finished piece (2026-12-16).** Yue in chat, on the review page:
+  "pattern order looks good. plot seems to show a doubled pattern though. I think the expected
+  response would be if you click on a particular file name, it plots that one in the plot
+  window. If you select more than one, it should plot those together in the fit window."
+  On the Run table: "The second walk RWPs should be aligned in one column with the decimal
+  point at the same position", and "Can we use a more concise heading than second rWP?" On
+  First fit: "I'm not sure what starts from the model means." This supersedes Q1's ruling (b)
+  (2026-12-01), which put the walk gap in the second walk's cell. Its note stands: the two Rwp
+  sit side by side. Built as task 19. *Settled by Claude:* the modifiers are `gui/STYLE.md`'s
+  (⌘ adds, Shift extends); several patterns draw observed counts alone, since a fit, a
+  difference and ticks belong to one pattern; up to four take Q5's inks and more take the
+  Map's cividis; the words "starting model" and "2nd walk (%)". The missing offset is on the
+  review page as a question.
 - **Q12 (2026-12-16). What happens when one file holds several scans?** Raised by WP-2006
   (2026-12-07). Ruled by Yue in chat: "The list all ticked sounds good." The Patterns step
   lists the file's scans, every one ticked, and adds nothing until the person presses Add.
@@ -537,6 +550,9 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   (`SeriesResult.backward`).
 - [x] 18. The review page rebuilt on the CuCr₂O₄ ramp, the prototype's own data: four steps,
   Trends, Map and the scan list, light and dark. The maintainer's look closes the piece.
+- [x] 19. The first look's changes (§ Rulings): the observed markers fill each pixel column;
+  several selected patterns draw together; the Run table's columns; First fit's words, each
+  phase's method where they differ.
 - [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -552,6 +568,43 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-16 (2nd session) — the first look answered: patterns drawn together, the Run table (PR #2294)
+
+Yue looked at the finished piece and asked for four changes, all built. A noisy pattern no
+longer looks like two. Selecting several files draws them on one graph, so a peak's shift along
+a ramp can be read before any fit. The Run table's numbers line up, each in its own column. The
+First fit step says in plain words what the fit starts from.
+
+*Done.* Task 19. `thinMarkers` in both chart modules painted each pixel column's lowest and
+highest point (WP-1461), so a dense background had a hollow middle; it now paints one marker per
+occupied marker-sized cell between them. `seriespattern.ts:picked` is the selection rule and
+`together.ts` the payload, inks and table; `PatternChart.setTogether` draws the lines as a layer.
+`seriesrun.ts:pointPads` aligns a column whose numbers have different decimals. `first_fit`
+carries each phase's `intensities`, and `modelText` names the methods where they differ. Driven
+on three patterns of the ramp with CuO as a Pawley phase beside CuCr₂O₄ by Rietveld: the first
+fit and the series ran, 3 of 3 converged. No
+control sets a phase's method in the GUI; that is WP-2321's, with his question under its
+`### Inherited`. The Map before a run needed nothing.
+
+*Found by driving it.* A zoom was lost on a change to a pattern with other 2θ points: uPlot
+applies `setData`'s reset in the next microtask, over a range set in the same one. The reader's
+view is now kept through `setCurves`. This predates the change, for any series of unequal grids.
+
+*Measured* (this worktree's `[dev]` venv plus playwright, macOS arm64, load average about 10).
+A redraw at 1300 × 700 px with 132 992 points, old then new: 17 and 17 ms at one device pixel
+per CSS pixel; at two, 17 and 17 ms for the shared module and 34 and 46 ms for `/next`'s.
+The share of a noisy band that is inked: under 0.04 before, over 0.5 now, the new test's bar.
+vitest 1214 passed (six added), svelte-check clean; `tests/test_gui_series_browser.py` 11 passed
+(one added); the other browser files, the GUI server, dist, manual, palette and docs tests 465
+passed (two cases added to `test_rxplot_browser.py`). The fast and full selections did not run
+here. CI runs the fast one, and nothing here moves a fitted number.
+
+*Lint.* The PR's first CI run failed on `src/rietx/io/CLAUDE.md`, 15 bytes over its budget. The
+sentence this branch added there is shorter now.
+
+*Next:* Yue's second look at `2243-screenshots/README.md`, four questions. A yes closes the piece
+as the entry below says.
 
 ### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)
 

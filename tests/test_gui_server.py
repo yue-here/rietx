@@ -4203,6 +4203,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     # the project's own pattern is the ramp's first, so Refinement fits it
     assert first["at"] == 0 and first["own"] is True and first["fit"] is None
     assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+    assert first["intensities"] == ["structure"] * len(first["phases"])
 
     status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
     assert status == 200 and run["run"]["kind"] == "series_first", run

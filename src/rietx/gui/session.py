@@ -3451,6 +3451,8 @@ class GuiSession:
         info = PLAN_INFO.get(preset) if preset else None
         return {"at": at, "own": own,
                 "phases": [ph.name for ph in p.refinement.structure.phases],
+                "intensities": [ph.intensities
+                                for ph in p.refinement.structure.phases],
                 "plan": None if info is None else info.title,
                 "limits": (list(p.doc.two_theta_limits)
                            if p.doc.two_theta_limits else None),

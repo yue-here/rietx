@@ -76,7 +76,7 @@ def _rows(page) -> list[list[str]]:
 
 
 def _gap_tails(session) -> list[str]:
-    """What the Run step prints after each pattern's second-walk Rwp: the
+    """What the Run step's Gap column prints for each pattern: the
     record's largest sized walk gap there (`seriesresults.ts:gapAt`), as
     `lib/series.ts:esdText` writes it, or nothing."""
     result = session.series_result()["result"]
@@ -88,7 +88,7 @@ def _gap_tails(session) -> list[str]:
     def esd(v: float) -> str:
         a = abs(v)
         return "0" if a == 0 else "<0.1" if a < 0.1 else f"{a:.1f}"
-    return [f"{esd(top[e['index']])} esd" if e["index"] in top else ""
+    return [esd(top[e['index']]) if e["index"] in top else ""
             for e in result["entries"]]
 
 
@@ -155,16 +155,16 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
-    assert rows[0][5] == "model" and rows[1][5].startswith("previous"), rows
+    assert rows[0][6] == "starting model" and rows[1][6].startswith("previous"), rows
     # the second walk's Rwp beside the first's, followed live, so every one
     # landed as a number; the record's largest walk gap at the pattern follows
     # it once the record is read (task 3c)
     tails = _gap_tails(session)
     page.wait_for_function(
         "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
-        " tr.cells[4].textContent.trim().endsWith(tails[i]))", arg=tails)
+        " tr.cells[5].textContent.trim() === tails[i])", arg=tails)
     rows = _rows(page)
-    second = [r[4].removesuffix(t) for r, t in zip(rows, tails, strict=True)]
+    second = [r[4] for r in rows]
     assert all(v not in ("", "✓", "…") and float(v) > 0 for v in second), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     # the unticked group was held on every pattern of both walks
@@ -180,7 +180,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[4] for r in _rows(page)] == [r[4] for r in rows]
+    assert [r[4:6] for r in _rows(page)] == [r[4:6] for r in rows]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()
@@ -234,6 +234,89 @@ def test_one_selected_pattern_moves_on_the_graph_and_the_tables(browser, gui):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert "sel" in (page.locator(".wfsteps table.rows tbody tr").nth(0).get_attribute("class") or "")
+    assert not page.errors, page.errors
+    page.close()
+
+
+
+#: How many pixels of the Pattern graph's canvases each legend line's ink takes.
+INKED = """() => [...document.querySelectorAll('.pattern .legend .key button')].map((b) => {
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  probe.fillStyle = getComputedStyle(b.querySelector('path, line, circle, rect')).stroke;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, bl] = probe.getImageData(0, 0, 1, 1).data;
+  let n = 0;
+  for (const c of document.querySelectorAll('.pattern .view canvas')) {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < d.length; i += 4)
+      if (d[i + 3] > 200 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - bl) < 12) n++;
+  }
+  return [b.textContent.trim(), n];
+})"""
+
+
+def test_several_selected_patterns_are_drawn_together(browser, gui):
+    """A click on a file draws that one; ⌘-click and Shift-click draw several
+    together, their observed counts alone, each line in its legend's ink (the
+    maintainer, 2026-12-16). On the run the tests above left."""
+    url, session = gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Patterns").click()
+    rows = page.locator("table.rows tbody tr")
+    names = rows.locator("td.fname")
+    title = "t => document.querySelector('.pattern .gtitle')?.textContent.includes(t)"
+    mod = "Meta" if page.evaluate("navigator.platform.startsWith('Mac')") else "Control"
+
+    names.nth(1).click()
+    page.wait_for_function(title, arg="ramp1")
+    names.nth(2).click(modifiers=[mod])
+    page.wait_for_function(title, arg="2 patterns")
+    assert _title(page).endswith("observed, ramp1, ramp2"), _title(page)
+    assert ["sel" in (rows.nth(i).get_attribute("class") or "") for i in range(3)] == [False, True, True]
+    page.wait_for_function("document.querySelectorAll('.pattern .legend .key button').length === 2")
+    _frames(page)
+    inked = page.evaluate(INKED)
+    assert [n for n, _ in inked] == ["ramp1", "ramp2"] and all(n > 200 for _, n in inked), inked
+
+    # a legend switch hides its line and no other
+    page.locator(".pattern .legend .key button").nth(1).click()
+    _frames(page)
+    after = page.evaluate(INKED)
+    assert after[1][1] == 0 and after[0][1] > 200, after
+    page.locator(".pattern .legend .key button").nth(1).click()
+
+    # a zoom outlives a change of selection, between one pattern and several
+    show_all = page.locator(".pattern").get_by_role("button", name="Show all", exact=True)
+    box = page.locator(".pattern .view canvas").first.bounding_box()
+    page.mouse.move(box["x"] + 0.4 * box["width"], box["y"] + 150)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 0.6 * box["width"], box["y"] + 150, steps=8)
+    page.mouse.up()
+    page.wait_for_function("[...document.querySelectorAll('.pattern button')]"
+                           ".some(b => b.textContent.trim() === 'Show all' && !b.disabled)")
+    for click, words in ((lambda: names.nth(0).click(), "1 of 3"),
+                         (lambda: names.nth(1).click(modifiers=[mod]), "2 patterns"),
+                         (lambda: names.nth(2).click(modifiers=[mod]), "3 patterns")):
+        click()
+        page.wait_for_function(title, arg=words)
+        page.wait_for_timeout(300)
+        assert show_all.is_enabled(), words
+    show_all.click()
+
+    # Shift from the row clicked first, on the Run step's table, selects no text
+    page.locator("nav.steps button.step", has_text="Run").click()
+    names.nth(0).click()
+    names.nth(2).click(modifiers=["Shift"])
+    page.wait_for_function(title, arg="3 patterns")
+    assert page.evaluate("getSelection().toString()") == ""
+
+    # a plain click, and an arrow key, go back to one pattern and its fit
+    names.nth(1).click()
+    page.wait_for_function(title, arg="Rwp")
+    assert "at 400, 2 of 3" in _title(page), _title(page)
+    assert [r for r in range(3) if "sel" in (rows.nth(r).get_attribute("class") or "")] == [1]
     assert not page.errors, page.errors
     page.close()
 
@@ -402,7 +485,7 @@ def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     page.get_by_role("button", name="Show every number", exact=True).click()
     page.wait_for_selector(".strip .drawer canvas")
     lanes = [" ".join(t.split()) for t in page.locator(".strip .drawer .lab").all_inner_texts()]
-    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "From model", "Warnings", "Flagged"], lanes
+    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "Starting model", "Warnings", "Flagged"], lanes
     assert page.locator("section.graphs > .pane").bounding_box() == pane
     drawer = page.locator(".strip .drawer").bounding_box()
     assert drawer["y"] < pane["y"] + pane["height"]      # over the graph, not under it
@@ -621,7 +704,7 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
     kv = page.locator(".wfsteps dl.kv").first
     assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ", "Starts from"]
-    assert kv.locator("dd").all_inner_texts()[3] == "the model"
+    assert kv.locator("dd").all_inner_texts()[3] == "the project's current values"
     assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
     page.get_by_role("button", name="Fit ramp0", exact=True).click()
     page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)

@@ -6,7 +6,7 @@ import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
   agreementLines, axisParts, axisWord, coordText, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
-  pastedColumn, rwpText, spanOf,
+  pastedColumn, pointPads, rwpText, spanOf,
   startedFrom, withheldLine,
 } from "./seriesrun";
 
@@ -118,7 +118,7 @@ describe("the Run step's fold", () => {
 
   it("words the rungs and the Rwp as the tables print them", () => {
     expect(["cold", "warm", "warm_staged", null].map(startedFrom))
-      .toEqual(["model", "previous", "previous, whole plan", ""]);
+      .toEqual(["starting model", "previous", "previous, whole plan", ""]);
     expect(rwpText(0.22414)).toBe("22.41");
     expect(rwpText(null)).toBe("");
   });
@@ -169,5 +169,12 @@ describe("the check before the run (task 11)", () => {
     expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");
     expect(excludedText([])).toBe("none");
     expect(excludedText(undefined)).toBe("none");
+  });
+});
+
+describe("a right-aligned column of numbers", () => {
+  it("pads each number so the decimal points line up", () => {
+    expect(pointPads(["6.778", "46.97", "203", ""])).toEqual([0, 1, 4, 0]);
+    expect(pointPads(["300", "400"])).toEqual([0, 0]);
   });
 });

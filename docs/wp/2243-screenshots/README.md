@@ -3,8 +3,8 @@
 Review pictures for [WP-2243](../2243-the-series-workflow.md), task 18. The page is `/next` at
 1440 × 900, two pixels per CSS pixel. The data are the 17 CuCr₂O₄ patterns of
 `tests/data/seqrefine_cucr2o4` (7 to 289 K), the same ramp the prototype draws. Every state was
-reached by clicks in chromium on 2026-12-16, on the build of the commit that adds this page. The
-earlier pictures and the questions they asked are [the record](record/README.md), and task 8a's
+reached by clicks in chromium on 2026-12-16, on the build of the commit that last changed this
+page, after Yue's first look. The earlier pictures and the questions they asked are [the record](record/README.md), and task 8a's
 rounds are on [their own page](task8a/README.md).
 
 ## What to decide
@@ -21,13 +21,46 @@ rounds are on [their own page](task8a/README.md).
    map takes its width. (b) The picture matches the screen, with its "Click the map to set a
    cut" hint. Lean: (a), because the hint means nothing in a figure.
 
-Both are drawn below, under Scans in a file and Saved pictures.
+4. **Several patterns drawn together.** (a) As built, their observed counts lie on one scale with
+   no offset. (b) Each is raised a step above the last. Lean: (a), because a shifted or growing
+   peak reads straight off, and the Map's Waterfall is already the raised view.
+
+They are drawn below, under Scans in a file, Saved pictures and Several patterns together.
+
+## What changed after the first look
+
+- The pattern no longer reads as two. The chart drew only the highest and lowest point in each
+  column of pixels, which left a noisy background hollow. It now fills between them.
+- Several files can be selected, and the Pattern graph draws them together.
+- The Run table has one column for each number, with decimal points in line. The heading is
+  "2nd walk (%)", beside "Rwp (%)".
+- "The model" under Starts from now reads "the project's current values". The tables say
+  "starting model" where they said "model".
+- First fit names each phase's method where they differ, as "CuCr2O4 (Rietveld) + Al (Pawley)".
 
 ## Patterns
 
 Seventeen files added at once. Each temperature came from its file's header. Nothing was typed.
 
 <img src="gui-1-patterns-light.png" width="840">
+
+### Several patterns together
+
+A click on a file draws that file. ⌘-click (Ctrl on Windows and Linux) adds one, and Shift-click
+takes every file up to it. Here three are selected and zoomed. The zoom stays as the selection
+changes.
+
+<img src="gui-1b-three-light.png" width="840">
+
+All 17, with the colour running from the first to the last as on the Map.
+
+<img src="gui-1c-all-light.png" width="840">
+
+### The Map before any fit
+
+The Map draws the observed patterns as soon as files are loaded.
+
+<img src="gui-1d-map-before-light.png" width="840">
 
 ## First fit
 
@@ -37,7 +70,7 @@ The first pattern fitted alone, before the series.
 
 ## Run
 
-The page was reloaded after the run. The second walk's Rwp sits beside the first's, with the largest gap between the walks at each pattern in esd.
+The page was reloaded after the run. The two walks' Rwp sit side by side. Gap is the largest difference between the walks at that pattern, in esd.
 
 <img src="gui-3-run-light.png" width="840">
 
@@ -82,6 +115,7 @@ the pointer's marks, the close buttons and the page around it.
 | `gui-1-patterns`<br><img src="gui-1-patterns-dark.png" width="420"> | `gui-2-first-fit`<br><img src="gui-2-first-fit-dark.png" width="420"> |
 | `gui-3-run`<br><img src="gui-3-run-dark.png" width="420"> | `gui-4-results`<br><img src="gui-4-results-dark.png" width="420"> |
 | `gui-5-trends`<br><img src="gui-5-trends-dark.png" width="420"> | `gui-6-map`<br><img src="gui-6-map-dark.png" width="420"> |
-| `gui-7-scans`<br><img src="gui-7-scans-dark.png" width="420"> | |
+| `gui-7-scans`<br><img src="gui-7-scans-dark.png" width="420"> | `gui-1b-three`<br><img src="gui-1b-three-dark.png" width="420"> |
+| `gui-1c-all`<br><img src="gui-1c-all-dark.png" width="420"> | |
 
 </details>

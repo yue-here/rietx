@@ -41,7 +41,9 @@
    * One selected pattern links the tables and the Pattern graph (round 12,
    * calls 2 and 9; `seriespattern.ts`). A row click, ‹ › in the graph's title
    * and ↑ ↓ move it; during a run it follows the pattern being fitted until a
-   * row click, and "Follow the run" resumes. The panel hands the frame what
+   * row click, and "Follow the run" resumes. ⌘-click and Shift-click add rows,
+   * and the graph draws their observed patterns together (the maintainer,
+   * 2026-12-16; `picked`). The panel hands the frame what
    * the graph draws (`onview`), mid-run too, and the Map the row it marks
    * (`onmark`); a Map click comes back through `select`.
    */
@@ -62,11 +64,11 @@
   import {
     ORDER, agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold,
     inOrder, merged, pastedColumn, rwpText,
-    coordText, spanOf, walksOf, withheldLine, type RunProgress,
+    coordText, pointPads, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
-    drawnPlace, loadMember, markedIn, sameMembers, stepped, subText,
-    type ListName, type Selection, type SeriesView,
+    drawnPlace, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
+    type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
   import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
@@ -428,7 +430,9 @@
     patterns = patterns.filter((_, i) => i !== index);
     // a place on the run's list stays: that list did not change
     if (sel?.of === "staged" && sel.index === index) sel = null;
-    else if (sel?.of === "staged" && sel.index > index) sel = { of: "staged", index: sel.index - 1 };
+    else if (sel?.of === "staged") {
+      sel = { of: "staged", index: sel.index > index ? sel.index - 1 : sel.index };
+    }
     void put();
   }
 
@@ -544,6 +548,12 @@
 
   /** A coordinate as the tables print it. */
   const xText = (x: number | null | undefined) => (x == null ? "" : String(x));
+  /** the room after each coordinate that lines its decimal point up */
+  const xPads = $derived(pointPads(rows.map((p, i) => xText(xOf(i) ?? p.x))));
+  const gapText = (i: number) => {
+    const g = gapAt(answer?.gaps ?? null, i);
+    return g === null ? "" : esdText(g);
+  };
 
   const nFits = $derived((progress.n ?? rows.length) * runWalks);
   const nDone = $derived(fitsDone(progress));
@@ -565,10 +575,19 @@
   const drawn = $derived(drawnPlace(sel, hasRun, same, rows.length, patterns.length));
   const markStaged = $derived(markedIn(drawn, "staged", same));
   const markRun = $derived(markedIn(drawn, "run", same));
+  const stagedRows = $derived(rowsOf(markStaged));
+  const runRows = $derived(rowsOf(markRun));
 
-  function choose(of: ListName, index: number) {
-    sel = { of, index };
+  /** Select a row: alone, or with the click's ⌘ or Shift among others. */
+  function choose(of: ListName, index: number, ev?: MouseEvent) {
+    sel = picked(of === "run" ? markRun : markStaged, of, index,
+                 { add: ev?.metaKey || ev?.ctrlKey, range: ev?.shiftKey });
     follow = false;
+  }
+
+  /** A Shift-click picks rows, so it must not also select the page's text. */
+  function noText(ev: MouseEvent) {
+    if (ev.shiftKey && !(ev.target as HTMLElement).closest("input")) ev.preventDefault();
   }
 
   /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. */
@@ -627,6 +646,9 @@
                    busyHere, axis),
       canPrev: index > 0,
       canNext: index < list.length - 1,
+      together: drawn.also ? rowsOf(drawn).map((k): Member => ({
+        key: `${of}:${k}:${list[k].upload}`, name: list[k].label,
+        load: () => wire.then(() => api.seriesPattern(k, of)) })) : [],
     };
   });
   $effect(() => {
@@ -635,7 +657,7 @@
   });
   $effect(() => () => onview(null));
   $effect(() => {
-    const m = markStaged;
+    const m = markStaged?.index ?? null;
     untrack(() => onmark(m));
   });
 
@@ -715,8 +737,8 @@
           </thead>
           <tbody>
             {#each patterns as p, i (p.upload + ":" + i)}
-              <tr class:sel={markStaged === i} onclick={(ev) => {
-                if (!(ev.target as HTMLElement).closest("input, button")) choose("staged", i); }}>
+              <tr class:sel={stagedRows.includes(i)} onmousedown={noText} onclick={(ev) => {
+                if (!(ev.target as HTMLElement).closest("input, button")) choose("staged", i, ev); }}>
                 <td class="r num muted">{i + 1}</td>
                 <td class="fname" title={fileText(p)}>{fileText(p)}</td>
                 <td class="r"><input class="num coord" inputmode="decimal" value={xText(p.x)}
@@ -816,7 +838,7 @@
       <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}>First fit</button>
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
-          : "Run without a first fit: the first pattern starts from the model"}>Run series</button>
+          : "Run without a first fit: the first pattern starts from the project's values"}>Run series</button>
       <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
   {:else if step === 1}
@@ -826,10 +848,10 @@
       {:else}
         <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {coordText(ffPattern.x, axis)}{/if}</span></h3>
         <dl class="kv">
-          <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld")}</dd>
+          <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld", ff?.intensities)}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
           <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
-          <dt>Starts from</dt><dd>the model</dd>
+          <dt>Starts from</dt><dd>the project's current values</dd>
         </dl>
         {#if fitting}
           <p class="status">{fittingLine(ffPattern.label, run?.run?.stage_index ?? null, run?.run?.n_stages ?? null)}</p>
@@ -852,7 +874,7 @@
           <p class="status">The project's settings have changed since the fit of {ffFit.label}.</p>
         {:else if ffFit?.stale === "rejected"}
           <p class="status">The fit of {ffFit.label} {ffFit.status === "diverged" ? "diverged"
-            : "carries an error"}; the series would start from the model.</p>
+            : "carries an error"}; the series would start from the project's values.</p>
         {/if}
       {/if}
       {#if failure}<p class="bad">{failure}</p>{/if}
@@ -887,32 +909,31 @@
         <div class="gauge" role="progressbar" aria-label="Series progress" aria-valuemin="0"
           aria-valuemax="100" aria-valuenow={Math.round(fraction * 100)}>
           <i style:width="{(fraction * 100).toFixed(1)}%"></i></div>
-        <table class="rows">
+        <!-- the two walks' Rwp in columns side by side (ruled 2026-12-01: "the
+             two rwps should be close to each other"), the gap in its own
+             (2026-12-16) -->
+        <table class="rows packed">
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
-              {#if secondPass}<th class="r">Second walk Rwp (%)<span class="gap">gap</span></th>{/if}
+              {#if secondPass}<th class="r">2nd walk (%)</th><th class="r">Gap (esd)</th>{/if}
               <th>Started from</th></tr>
           </thead>
           <tbody>
             {#each rows as p, i (p.upload + ":" + i)}
               {@const fit = progress.fits[firstPass]?.[i]}
               {@const cur = running && progress.current?.index === i ? progress.current.pass : null}
-              <tr class:sel={markRun === i} onclick={() => choose("run", i)}>
+              <tr class:sel={runRows.includes(i)} onmousedown={noText} onclick={(ev) => choose("run", i, ev)}>
                 <td class="r num muted">{i + 1}</td>
                 <td class="fname">{p.label}</td>
-                <td class="r num">{xText(p.x)}</td>
+                <td class="r num" style:padding-right="calc(var(--cell) + {xPads[i]}ch)">{xText(p.x)}</td>
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
-                  {@const walkGap = gapAt(answer?.gaps ?? null, i)}
-                  <!-- the second walk's Rwp beside the first's, as its fit
-                       lands or from the record. Once the record is read, the
-                       largest walk gap at the pattern follows (Q1's ruling
-                       (b)). -->
-                  <td class="r num">{back ? rwpText(back.rwp) || "✓"
-                    : cur === secondPass ? "…" : ""}{#if walkGap !== null}<span
-                    class="gap">{esdText(walkGap)} esd</span>{/if}</td>
+                  <!-- as its fit lands or from the record; the largest walk gap
+                       at the pattern once the record is read -->
+                  <td class="r num">{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…" : ""}</td>
+                  <td class="r num muted">{gapText(i)}</td>
                 {/if}
                 <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
               </tr>
@@ -970,9 +991,9 @@
             {#each rows as p, i (p.upload + ":" + i)}
               {@const e = a.entries.find((x) => x.index === i)}
               {@const nw = warningsOf(e).length}
-              <tr class:sel={at === i} onclick={() => choose("run", i)}>
+              <tr class:sel={runRows.length ? runRows.includes(i) : at === i} onmousedown={noText} onclick={(ev) => choose("run", i, ev)}>
                 <td class="r num muted">{i + 1}</td>
-                <td class="r num">{xText(e?.x ?? p.x)}</td>
+                <td class="r num" style:padding-right="calc(var(--cell) + {xPads[i]}ch)">{xText(e?.x ?? p.x)}</td>
                 <td class="r num">{e?.statistics ? rwpText(e.statistics.rwp) : "—"}</td>
                 <td class="r num">{e?.statistics ? e.statistics.gof.toFixed(2) : ""}</td>
                 <td>{e ? startedFromAt(e.rung, ranFromFirst) : "not fitted"}</td>
@@ -1136,6 +1157,7 @@
   }
 
   table.rows {
+    --cell: 6px;
     width: 100%;
     margin-top: 4px;
     border-collapse: collapse;
@@ -1146,7 +1168,7 @@
     top: 0;
     z-index: 1;
     height: 28px;
-    padding: 0 6px;
+    padding: 0 var(--cell);
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
@@ -1157,7 +1179,7 @@
 
   .rows td {
     height: 30px;
-    padding: 1px 6px;
+    padding: 1px var(--cell);
     white-space: nowrap;
     vertical-align: middle;
   }
@@ -1267,11 +1289,14 @@
     margin-left: 8px;
   }
 
-  /* the walk gap beside the second walk's Rwp, in one cell (ruled 2026-12-01) */
-  .rows .gap {
-    margin-left: 12px;
-    font-weight: normal;
-    color: var(--muted);
+  /* each column as wide as its words and numbers, the last taking what is
+     left, so columns to compare stand together at any pane width */
+  .packed {
+    --cell: 10px;
+  }
+
+  .packed :is(th, td):not(:last-child) {
+    width: 1px;
   }
 
   .rows .nt {
