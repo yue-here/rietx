@@ -2022,3 +2022,215 @@ def test_the_nudge_is_registered_for_every_call_it_reads() -> None:
     assert set(matchers[0].split("|")) >= {
         "Bash", "mcp__github__create_pull_request", "mcp__github__update_pull_request"
     }
+
+
+# ---------------------------------------------------------------------------
+# The folder-rulebook pointer (.claude/hooks/folder_rulebook.py): the app loads
+# a folder's CLAUDE.md only for a file in the checkout the session started in,
+# so an agent working in another checkout is told which rulebook to read.
+
+_book_spec = importlib.util.spec_from_file_location(
+    "folder_rulebook_hook", ROOT / ".claude" / "hooks" / "folder_rulebook.py"
+)
+folder_rulebook = importlib.util.module_from_spec(_book_spec)
+_book_spec.loader.exec_module(folder_rulebook)
+
+
+@pytest.fixture
+def two_checkouts(tmp_path: Path) -> tuple[Path, Path]:
+    """A start checkout and a worktree nested inside it, each with the same rulebooks."""
+    home = (tmp_path / "home").resolve()
+    other = home / ".claude" / "worktrees" / "runner"
+    for root, marker in ((home, "dir"), (other, "file")):
+        (root / "tests" / "data").mkdir(parents=True)
+        (root / "src" / "pkg" / "io" / "formats").mkdir(parents=True)
+        if marker == "dir":
+            (root / ".git").mkdir()
+        else:  # a worktree's .git is a file
+            (root / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+        for book in ("CLAUDE.md", "tests/CLAUDE.md", "src/pkg/CLAUDE.md", "src/pkg/io/CLAUDE.md"):
+            (root / book).write_text("rules\n", encoding="utf-8")
+        (root / "tests" / "data" / "x.py").write_text("", encoding="utf-8")
+        (root / "src" / "pkg" / "io" / "formats" / "y.py").write_text("", encoding="utf-8")
+        (root / "pyproject.toml").write_text("", encoding="utf-8")
+    return home, other
+
+
+def _touch(path: Path, tool: str = "Read", agent: str | None = "a1", session: str = "s1") -> dict:
+    payload = {"tool_name": tool, "tool_input": {"file_path": str(path)}, "session_id": session}
+    if agent is not None:
+        payload["agent_id"] = agent
+    return payload
+
+
+def test_the_pointer_names_the_rulebook_of_a_file_in_another_checkout(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    state = tmp_path / "state"
+    text = folder_rulebook.pointer(_touch(other / "tests" / "data" / "x.py"), str(home), state)
+    assert text is not None and str(other / "tests" / "CLAUDE.md") in text
+    # The start checkout's own copy is the app's to load, and is never the one named.
+    assert str(home / "tests" / "CLAUDE.md") not in text
+    assert "Read tool" in text and "already in your context" in text
+    # It says where the file is, which is true in every case, and never that the app
+    # failed to load the rulebook, which is false for a session that moved trees.
+    assert "did not load" not in text
+
+
+def test_the_pointer_is_silent_where_the_app_loads_the_rulebook(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    state = tmp_path / "state"
+    assert folder_rulebook.pointer(_touch(home / "tests" / "data" / "x.py"), str(home), state) is None
+    # A helper that started in the worktree is served there, and not in the main checkout.
+    assert folder_rulebook.pointer(_touch(other / "tests" / "data" / "x.py"), str(other), state) is None
+    assert folder_rulebook.pointer(_touch(home / "tests" / "data" / "x.py"), str(other), state)
+
+
+def test_the_pointer_compares_checkouts_through_a_symlink(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """macOS spells its temp directory two ways; a start directory or a file given
+    by the other spelling is still the same checkout."""
+    home, _ = two_checkouts
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(home, target_is_directory=True)
+    except OSError:
+        pytest.skip("this platform refuses the symlink")
+    state = tmp_path / "state"
+    assert folder_rulebook.pointer(_touch(home / "tests" / "data" / "x.py"), str(alias), state) is None
+    assert folder_rulebook.pointer(_touch(alias / "tests" / "data" / "x.py"), str(home), state) is None
+
+
+def test_the_pointer_names_every_folder_rulebook_and_never_the_root_one(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    deep = other / "src" / "pkg" / "io" / "formats" / "y.py"
+    assert folder_rulebook.rulebooks(deep) == [
+        other / "src" / "pkg" / "io" / "CLAUDE.md", other / "src" / "pkg" / "CLAUDE.md"
+    ]
+    text = folder_rulebook.pointer(_touch(deep), str(home), tmp_path / "state")
+    assert text.count("holds the rules") == 2 and str(other / "CLAUDE.md") + " " not in text
+    # A file at the root has only the root rulebook above it; a file in no checkout has none.
+    assert folder_rulebook.pointer(_touch(other / "pyproject.toml"), str(home), tmp_path / "state") is None
+    loose = tmp_path / "loose" / "tests"
+    loose.mkdir(parents=True)
+    (loose / "CLAUDE.md").write_text("rules\n", encoding="utf-8")
+    assert folder_rulebook.rulebooks(loose / "x.py") == []
+
+
+def test_the_pointer_is_given_once_per_agent_and_rulebook(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    state = tmp_path / "state"
+    one = other / "tests" / "data" / "x.py"
+    assert folder_rulebook.pointer(_touch(one), str(home), state)
+    assert folder_rulebook.pointer(_touch(one, tool="Edit"), str(home), state) is None
+    assert folder_rulebook.pointer(_touch(other / "tests" / "CLAUDE.md"), str(home), state) is None
+    # Another agent of the same session, the session itself, and another session each get their own.
+    assert folder_rulebook.pointer(_touch(one, agent="a2"), str(home), state)
+    assert folder_rulebook.pointer(_touch(one, agent=None), str(home), state)
+    assert folder_rulebook.pointer(_touch(one, session="s2"), str(home), state)
+    # A second rulebook above a later file is still new to the first agent.
+    deep = other / "src" / "pkg" / "io" / "formats" / "y.py"
+    assert folder_rulebook.pointer(_touch(deep), str(home), state).count("holds the rules") == 2
+
+
+def test_reading_the_rulebook_itself_is_the_pointer_followed(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    state = tmp_path / "state"
+    assert folder_rulebook.pointer(_touch(other / "tests" / "CLAUDE.md"), str(home), state) is None
+    assert folder_rulebook.pointer(_touch(other / "tests" / "data" / "x.py"), str(home), state) is None
+
+
+def test_the_pointer_ignores_other_tools_and_survives_a_missing_signal(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    target = other / "tests" / "data" / "x.py"
+    bash = {"tool_name": "Bash", "tool_input": {"command": f"cat {target}"}, "session_id": "s1"}
+    assert folder_rulebook.pointer(bash, str(home), tmp_path / "state") is None
+    assert folder_rulebook.pointer({"tool_name": "Read", "tool_input": {}}, str(home), tmp_path / "s") is None
+    # No start directory is no claim that the app served the file: the pointer is given.
+    assert folder_rulebook.pointer(_touch(target), None, tmp_path / "state-a")
+    # A store that cannot be written repeats the pointer and never loses it.
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where the store's folder should be\n", encoding="utf-8")
+    assert folder_rulebook.pointer(_touch(target), str(home), blocked)
+    assert folder_rulebook.pointer(_touch(target), str(home), blocked)
+    # A relative path is read against the payload's cwd.
+    relative = {**_touch(Path("tests/data/x.py")), "cwd": str(other)}
+    assert str(other / "tests" / "CLAUDE.md") in folder_rulebook.pointer(relative, str(home), tmp_path / "state-b")
+
+
+def test_the_pointer_reaches_the_model_and_fails_open_visibly(
+    two_checkouts: tuple[Path, Path], tmp_path: Path
+) -> None:
+    home, other = two_checkouts
+    hook_path = ROOT / ".claude" / "hooks" / "folder_rulebook.py"
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(home), "TMPDIR": str(tmp_path)}
+    payload = json.dumps(_touch(other / "src" / "pkg" / "io" / "formats" / "y.py", session="subprocess"))
+    proc = subprocess.run(
+        [sys.executable, str(hook_path)], input=payload, text=True, capture_output=True, env=env,
+    )
+    assert proc.returncode == 0
+    out = json.loads(proc.stdout)["hookSpecificOutput"]
+    assert out["hookEventName"] == "PostToolUse"
+    assert str(other / "src" / "pkg" / "io" / "CLAUDE.md") in out["additionalContext"]
+    # The hooks reference cuts hook text at 10 000 characters; a pointer stays far under it.
+    assert len(out["additionalContext"]) < 2_000
+
+    again = subprocess.run(
+        [sys.executable, str(hook_path)], input=payload, text=True, capture_output=True, env=env,
+    )
+    assert (again.returncode, again.stdout) == (0, "")
+
+    broken = subprocess.run(
+        [sys.executable, str(hook_path)], input="not json", text=True, capture_output=True, env=env,
+    )
+    assert broken.returncode == 1 and "failed open" in broken.stderr
+
+
+def test_every_tracked_folder_rulebook_is_one_the_pointer_finds() -> None:
+    """The four real rulebooks (and any added later) are reachable from a file beside them."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "*CLAUDE.md"], cwd=ROOT, text=True, capture_output=True, check=True,
+    ).stdout.split()
+    nested = [ROOT / name for name in tracked if "/" in name]
+    assert len(nested) >= 4
+    for book in nested:
+        assert book in folder_rulebook.rulebooks(book.parent / "any_file.py")
+    assert folder_rulebook.rulebooks(ROOT / "pyproject.toml") == []
+
+
+def test_the_pointer_is_registered_for_file_tools_and_tolerates_an_older_tree(
+    tmp_path: Path,
+) -> None:
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    groups = [
+        group for group in settings["hooks"]["PostToolUse"]
+        if any("folder_rulebook.py" in h["command"] for h in group["hooks"])
+    ]
+    assert len(groups) == 1
+    assert set(groups[0]["matcher"].split("|")) == set(folder_rulebook.FILE_TOOLS)
+    (command,) = [h["command"] for h in groups[0]["hooks"]]
+    # The registration loads from the main checkout while the command runs from the
+    # tree the session started in, which may predate this file: that must be silence,
+    # never an error after every file read.
+    older = subprocess.run(
+        ["sh", "-c", command], input="{}", text=True, capture_output=True,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)},
+    )
+    assert (older.returncode, older.stdout, older.stderr) == (0, "", "")
+    here = subprocess.run(
+        ["sh", "-c", command], input="{}", text=True, capture_output=True,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)},
+    )
+    assert (here.returncode, here.stdout) == (0, "")
