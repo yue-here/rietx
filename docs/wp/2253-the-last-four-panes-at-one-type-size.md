@@ -68,6 +68,11 @@ names with the code tokens the Text tab already uses.
 - [x] The committed dist rebuilt.
 - [x] The maintainer's answer to the review page's question 1: a Console call's brackets and
       dots plain (A, built) or muted like operators (B). Ruled 2026-12-12: A stays.
+- [x] A note at level `error` says "Error." in the Pick peaks and Judge steps, from one
+      word table both read, with a vitest case in each step that mounts an error.
+- [ ] Every canvas at `/next` that draws text redraws once a web font arrives, so the
+      chart's axis numbers never stay in the fallback face, with a browser test that holds
+      the font back and reads what was drawn after it came.
 
 ## Follow-ups
 
