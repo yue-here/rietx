@@ -1,6 +1,6 @@
 # WP-2253 — the last four panes at one type size, and the Console's calls in every code colour
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-09 — every pane at one type size and the Console coloured by kind (PR #2151); waits on the maintainer's answer to the review page's question 1, a Console call's brackets and dots
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by a ghostshift runner, for the two follow-ups #2151 left: the chart's fallback face on first draw, and an error note's level word
 Depends on: —
 Priority: P2 2026-12-05 — P3 by its row (a drawing inconsistency a reader works around), up a rung: it is the last rung of WP-2252's pass, whose rulings, tokens and guard are paid for
 
