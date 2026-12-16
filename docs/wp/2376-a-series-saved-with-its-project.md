@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — claimed by @yue-here (ghostshift runner)
+Milestone: gui-overhaul · Status: 🔄 2026-12-16 — task 1, the stored format, proposed in PR #2307; tasks 2-5 wait on Yue's answer
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
@@ -63,11 +63,229 @@ departs from that for a single fit, where a history node stores state and never 
 
 - The layout inside the `.rex` directory and its version, with the write-up of what an older
   rietx does on opening such a project. A stored-format change is Yue's
-  (`docs/rulings.md`), and his ruling above settles only what is stored.
+  (`docs/rulings.md`), and his ruling above settles only what is stored. Proposed below in
+  § The stored format, proposed (task 1), 2026-12-16; open until he answers.
+
+## The stored format, proposed (task 1)
+
+**Source.** This WP's task 1 and its question above. Claude filed the WP on 2026-12-16 in
+WP-2243's session, on Yue's ruling "save without curves". A ghostshift runner (Claude, working
+unattended) wrote this proposal the same day.
+
+**The decision.** Where a saved series sits inside the project folder, and how its format is
+versioned. It comes to Yue because it is a stored-format change.
+
+**Why it matters.** A series in the GUI is a list of pattern files, each with a label and a
+coordinate such as a temperature. Beside the list sit the walk's settings and, after a run,
+the answer. (The walk is the chain of fits: each pattern starts from the previous pattern's
+refined values. "Both ways" runs the chain a second time in reverse, as a check.) Today all
+of this lives in the GUI's memory, and closing the project loses it. A rerun of 200 patterns
+costs about 20 minutes of fitting (5.7 s a pattern, the Context's table).
+
+The layout decides three things a user sees. The first is whether an older rietx can still
+open the project's single-pattern work once a series is saved in it. The second is whether a
+Python user or an agent can read the saved answer without the GUI. The third is whether a
+crash during a save can damage what was there before. Importance: moderate. Everyone who
+holds a `.rex` project is in direct contact with Yue, so a wrong choice costs a migration and
+no lost archive.
+
+How the project folder holds its facts today (`src/rietx/project.py` and
+`src/rietx/schemas/project.py`, read on this tree):
+
+| File | What it holds | Written by |
+|---|---|---|
+| `project.json` | the next run's settings (plan, mode, 2θ limits, excluded regions, indexing controls, the GUI's own keys) and the reference to the one pattern file | `Project.save` |
+| the pattern file | the bytes as measured | `Project.create` |
+| `history.jsonl` | the model state at every fitting step, appended as each step runs | each verb as it runs |
+| `peaks.json` | the GUI's picked peak list, with its own `format_version: "1"` and the pattern's fingerprint | the GUI's peak module, `gui/peaks.py` |
+| `live/`, `exports/` | run telemetry, exported tables | runs, export verbs |
+
+The reference to a pattern file (`DataRef`) carries the file name, the sha256 of its bytes, a
+digest of the parsed numbers, and the reader and options it was read with. Two rules govern
+`project.json`. It holds settings and the data reference, and its module docstring says "The
+model state is not here". And `Project.open` validates it against a schema that refuses an
+unknown key, then checks only the major version.
+
+The library already stores a series' per-pattern history as a folder.
+`SequentialRefinement(history=<folder>)` writes `<label>.jsonl` per pattern, `<label>.backward.jsonl`
+for the reverse walk, and one more file per restart of a failed fit (`sequential.py`,
+`_history_spec`). It refuses a folder that already holds such logs, so a rerun needs a fresh
+folder. These logs already carry each Le Bail and Pawley member's extracted intensities
+(`ReflectionState` in every node), so a replay of such a member needs nothing more.
+
+What one pattern costs on disk, measured 2026-12-16 on three frames of the CuCr₂O₄ ramp
+(`tests/data/seqrefine_cucr2o4`, OH_19, OH_22, OH_24), the default plan, walked both ways
+(arm64 macOS, worktree `.venv` `[dev]`, script in the runner's scratch folder):
+
+| Per pattern | kB |
+|---|---|
+| the pattern file | 420 |
+| its history log, reported walk | 25 (72 for the first pattern, fitted from scratch) |
+| its history log, reverse walk | 25 to 72 |
+| its share of the series answer (`SeriesResult`), reported walk | 27 (82 for all three) |
+| its share of the reverse walk's answer | 11 (33 for all three) |
+
+So a saved series costs about 0.5 MB a pattern, four-fifths of it the data file. 200 patterns
+store about 100 MB.
+
+**Aim.** A person runs a temperature ramp in the GUI, closes the laptop and finds the series
+and its answer the next day. A Python user or an agent reads the same answer with library
+calls. An older rietx handed the project still opens its single-pattern work.
+
+**Options.** Three were dropped. Putting the series patterns in `project.json`'s `patterns`
+list was dropped because that list is the seam for a joint fit, and `Project.open` refuses more
+than one entry by design. One archive file per series was dropped because the project is a
+folder so that history can be appended safely during a crash (`project.py` docstring). Storing
+the list and settings without the answer was dropped because Yue's ruling keeps the numerical
+results.
+
+*Option 0. Do nothing.* The series stays in memory. Nothing to build. A user loses minutes to
+half an hour of fitting at every close. WP-1317's typed annotations (a transition temperature,
+a beam dump) stay without a home, since the milestone deferred them until a series is saved.
+
+*Option A. A `series` key inside `project.json`.* The member files sit in a `series/` folder,
+and `project.json` names them, with the settings and the paths to the answer. Example, cut to
+the new key:
+
+```json
+{
+  "format_version": "1.8",
+  "patterns": [{"filename": "OH_00.fxye", "...": "..."}],
+  "series": {
+    "members": [
+      {"label": "OH_19", "x": 98.89,
+       "data": {"filename": "series/data/OH_19.fxye",
+                "sha256": "73f4fac7…", "fingerprint": "3199625a…",
+                "reader": "gsas", "options": {}, "n_points": 12799,
+                "two_theta_range": [0.5, 26.096], "has_sigma": true}},
+      {"label": "OH_22", "x": 111.43, "data": {"filename": "series/data/OH_22.fxye", "...": "..."}}
+    ],
+    "x_label": "T (K)", "carry": ["*"], "refit": "single", "direction": "both", "held": [],
+    "answer": "series/answer"
+  }
+}
+```
+
+What changes: one document holds every setting, and the project format moves to 1.8. What an
+older rietx does: it refuses the whole project. Measured on this tree, `Project.open` on such
+a file raises `ValidationError … series: Extra inputs are not permitted`. The single-pattern
+work is locked out too until the user upgrades. A rerun rewrites `project.json`. Cost: a
+schema field and a format bump. It can be undone by a migration.
+
+*Option B. A `series/` folder with its own document, as the peak list has.* `project.json` does
+not change.
+
+```
+my_ramp.rex/
+    project.json                 unchanged
+    OH_00.fxye                   the project's own pattern
+    history.jsonl                unchanged
+    peaks.json
+    series/
+        series.json              the list and the walk's settings for the next run
+        data/
+            OH_19.fxye           each member's file, byte for byte
+            OH_22.fxye
+        answer/                  the last run, replaced whole by the next
+            run.json             what that run used: members, settings, plan, mode, limits
+            result.json          the reported walk's answer (SeriesResult)
+            result.backward.json the reverse walk's answer, when the run went both ways
+            history/             the library's own layout, unchanged
+                OH_19.jsonl
+                OH_19.backward.jsonl
+                OH_22.jsonl
+                OH_22.backward.jsonl
+    live/
+    exports/
+```
+
+`series.json`:
+
+```json
+{
+  "format_version": "1",
+  "members": [
+    {"label": "OH_19", "x": 98.89,
+     "data": {"filename": "data/OH_19.fxye",
+              "sha256": "73f4fac7…", "fingerprint": "3199625a…",
+              "reader": "gsas", "options": {}, "n_points": 12799,
+              "two_theta_range": [0.5, 26.096], "has_sigma": true}},
+    {"label": "OH_22", "x": 111.43, "data": {"filename": "data/OH_22.fxye", "...": "..."}}
+  ],
+  "x_label": "T (K)",
+  "carry": ["*"],
+  "refit": "single",
+  "direction": "both",
+  "held": []
+}
+```
+
+Each member's `data` is the project's own `DataRef`, with the same fields. A file of several
+scans is stored once and named by several members, and `options: {"scan": "2"}` tells them
+apart (WP-2243 Q12). `run.json` has the same shape, plus the plan, mode, 2θ limits and excluded
+regions the run used. "Changed since this run" compares `series.json` with `run.json`. That
+split is `project.json`'s own reasoning: the settings say what the next run will use, and the
+record says what a past run used. A rerun writes `answer.new/` and renames it over `answer/`,
+so a crash leaves the previous answer whole. `result.json` is the library's
+`SeriesResult` as JSON, so Python reads it with `SeriesResult.model_validate_json`, with no GUI.
+
+What an older rietx does: it opens the project and ignores the folder. Measured on this tree
+with an unknown `series/` folder present, `Project.open` succeeds, and the single-pattern work
+is unchanged. The older GUI shows no series, as today, and its save rewrites only
+`project.json`. Two cases go the other way. A rietx meeting a `series.json` of a newer major
+version opens the rest of the project and refuses the series, naming both versions. A
+`result.json` written by another rietx that no longer validates keeps the list and reports the
+answer unreadable, asking for a rerun. A rerun costs minutes and loses no input.
+
+Versioning inside B: `series.json` carries its own `format_version`, starting at "1", as
+`peaks.json` does, and the project format stays 1.7. The alternative is to bump the project
+format to 1.8 as well. Nothing `Project.open` reads changes, and the peak list set the
+precedent without a bump, so this proposal keeps 1.7. Cost of B: one more document with its own
+version, and a module to load and save it (task 2). It can be undone by deleting the folder.
+
+Under either option, WP-1317's annotations would be one more list in the series settings.
+Whether they become a library field or stay in the GUI is WP-1317's own question, and this
+format leaves it open. Neither option stores the curves (the ruling), the first pattern's
+trial fit before a run (about 6 s to redo), or the Map's cache of read files.
+
+**Practice.**
+
+- GSAS-II 5.8.4 keeps one project file, the `.gpx`, a sequence of pickled tree items. A
+  sequential run writes a "Sequential results" item into that same file (`GSASIIstrIO.py`
+  lines 733 and 878). Per histogram it holds the varied values, their esds, the covariance
+  matrix and the parameter dictionary (`GSASIIstrMain.py` lines 1107-1113), and each histogram
+  carries its data and calculated curves in the same file. Checked (source). This is the
+  nearest to A: one file with the series inside.
+- FullProf's cyclic mode rewrites the `.pcr` after each pattern, appends to the `.sum` file,
+  and writes a `.prf` of curves per pattern on request (`docs/practice.md` § Sequential
+  refinement; inferred from manual excerpts). Results are separate files beside the input,
+  nearest to B.
+- TOPAS has no series mode. A series stores whatever the user's `out` statements write
+  (`docs/practice.md`, inferred).
+- Outside diffraction, a tool that keeps its own state in a project usually gives it a
+  subfolder that other tools pass over: Jupyter's `.ipynb_checkpoints/`, an editor's
+  `.vscode/`. Recall, not searched.
+- rietx itself: `peaks.json` is a GUI-owned document beside `project.json` with its own version,
+  and the library's history folder is the layout B reuses.
+
+B departs from GSAS-II's single file because a rietx project is a folder by design.
+
+**Recommendation.** Option B, with `series.json` versioned on its own from "1". Clear call.
+The crux is whether an older rietx can still open a project's single-pattern work once a
+series is saved in it. Under A it cannot (measured: a validation error). Under B it can
+(measured: it opens). B also keeps `project.json` to settings, follows the peak list's
+precedent, and stores the library's own history layout unchanged. A's one advantage is one
+document for every setting, and no user sees that. Run through Yue's usual sequence: the
+purpose favours B (old work stays open); rietx convention favours B (`peaks.json`); agents
+read the answer equally under both; GSAS-II leans to A, and a rietx project is a folder;
+practice outside diffraction favours B; the smallest build is a tie. The pick would flip if a
+series should become a project's main content, a project with no single pattern of its own.
+That is the joint-fit seam in `project.json`'s `patterns` list, and the layout question would
+reopen there.
 
 ## Tasks
 
-- [ ] 1. The format, proposed with one written example, to Yue.
+- [x] 1. The format, proposed with one written example, to Yue.
 - [ ] 2. Write and read it; the series staged and answered again after a reopen.
 - [ ] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
 - [ ] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
@@ -84,6 +302,37 @@ departs from that for a single fit, where a history node stores state and never 
 
 ## Handover log
 
+- **2026-12-16** — task 1, the format proposal, in PR #2307 (a ghostshift runner; docs only).
+  A saved series can now be ruled on with numbers in hand. The proposal puts it in its own
+  `series/` folder inside the project, with its own versioned document, beside the files the
+  project already has. A key inside `project.json` would lock an older rietx out of the whole
+  project, and that was measured. No code or schema changed.
+  *Done.* § The stored format, proposed (task 1): the brief in Yue's decision order, an example
+  of the stored form for options A and B, and what an older rietx does under each.
+  *Measured* (arm64 macOS, worktree `.venv` `[dev]`; scripts in the runner's scratch folder,
+  not committed). Three CuCr₂O₄ frames, default plan, both walks, 43 s: per-pattern history
+  log 25 kB (72 kB for the cold first pattern), `SeriesResult` 82 kB for three, the reverse
+  walk's 33 kB, pattern files 420 kB each. `Project.open` on this tree opens a project holding
+  an unknown `series/` folder, and raises `ValidationError … series: Extra inputs are not
+  permitted` on an unknown `series` key in `project.json`.
+  *Details inside option B that Yue's answer also covers* (each is part of the stored format,
+  so none was settled alone). (1) A member file keeps its own name in `series/data/`, numbered
+  on a clash, one copy per distinct sha256; the alternative is naming files by their hash.
+  (2) The reverse walk's history logs are kept, as the library writes them; the GUI reads only
+  the reported walk's, so dropping them would save 25-72 kB a pattern. (3) A separate
+  `run.json` records what the last run used, so "Changed since this run" is a field-by-field
+  comparison; the alternative is a digest of the list stored with the answer. (4) The first
+  pattern's trial fit before a run is not stored (about 6 s to redo).
+  *Inherited from WP-1317 through the milestone:* its typed annotations wait on a saved
+  series. Under either option they would be one more list in the series settings, and
+  WP-1317's own question (library field or GUI only) stays open.
+  *Question for Yue.* Should a saved series live in a `series/` folder in the project, with
+  its own `series.json` versioned from "1" as the peak list is, the member files copied in,
+  and the last run's answer in `series/answer/`, replaced whole by each rerun (option B)? An
+  older rietx then opens the project and shows no series. Or as a `series` key in
+  `project.json` (option A), which an older rietx refuses to open at all? Recommended: B.
+  Next: on Yue's answer, task 2 (write and read the chosen form; the GUI's series run passes
+  the library a history folder in place of in-memory trees), then tasks 3-5.
 - **2026-12-16** — filed from WP-2243's session on Yue's ruling. No open WP owns it: WP-2243
   listed saving as a non-goal, and the milestone's record defers external annotations until it
   lands. Curves and sizes measured on the tree at `2e2ceb3a7`.
