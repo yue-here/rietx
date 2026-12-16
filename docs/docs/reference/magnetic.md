@@ -204,7 +204,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 | `MomentEvidence.paired_with` | the paths of other sites this modulus is powder-degenerate with | empty for an ordinary site; [`MOMENT_PAIR_DEGENERATE`](diagnostics-structures.md#moment_pair_degenerate) names the pair |
 | `MomentEvidence.paired_magnitude`, `MomentEvidence.paired_magnitude_esd` | the quadrature sum √(Σm²) over the pair, with its esd from the fit's covariance | the number the powder measures for a degenerate pair; `None` otherwise |
 | `MomentEvidence.cosited_with` | the other atoms on its mixed-occupancy position | empty for a lone atom; never also `paired_with` |
-| `MomentEvidence.cosited_magnitude`, `.cosited_magnitude_esd` | the moment per position \|Σ occ·m\|, μ<sub>B</sub>, with its esd from the fit's covariance | form factors at Q → 0; esd `None` without the covariance |
+| `MomentEvidence.cosited_magnitude`, `MomentEvidence.cosited_magnitude_esd` | the moment per position \|Σ occ·m\|, μ<sub>B</sub>, with its esd from the fit's covariance | form factors at Q → 0; esd `None` without the covariance |
 | `MomentEvidence.cosited_delta_chi2_zero` | on a co-sited row, the rise of the data χ² when the position's moment is held at zero and the rest refitted, in units of χ²<sub>red</sub>·f² | what a co-sited `supported` reads; `None` for a lone atom and where no refit ran |
 | `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; co-sited: whether `cosited_delta_chi2_zero` is above 9 | false means the data do not support a moment here; `None` means nothing was tested: no esd, or no usable refit |
 | `MomentEvidence.note` | a sentence for whichever case applies | empty when there is nothing to add |
@@ -498,7 +498,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
 | `MomentRow.supported` | the support test for this site | on a co-sited row, the test on the moment per position |
-| `MomentRow.cosited_*` | the four `MomentEvidence.cosited_*` fields | `None` or empty for a lone atom |
+| `MomentRow.cosited_with`, `MomentRow.cosited_magnitude`, `MomentRow.cosited_magnitude_esd`, `MomentRow.cosited_delta_chi2_zero` | the four co-sited fields of `MomentEvidence`, with the same meaning | `None` or empty for a lone atom |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |
