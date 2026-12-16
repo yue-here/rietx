@@ -272,7 +272,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   the project's pattern with that file, a change to the project that needs its own
   confirmation, and (c), hide the button. Ruled by Yue 2026-12-01 (chat). Grounds: the
   button stays where the design draws it, and its title says why it does nothing.
-  Pictures: `docs/wp/2243-screenshots/record/gui-2-first-fit-stale-light.png` and `-dark.png`;
+  Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
   the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
 - **Q9 (2026-12-02, task 12). An interactive HTML page for a series.** Deferred to its own
   WP, filed when a case needs it. `viz.write_html` takes one fit, so a series page is a
@@ -360,7 +360,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   **every group ticked**, so the GUI's default run is the library's. **Settled by Claude
   under the 2026-11-16 ruling**, after the generality judge found the first build (zero
   shift and profile unticked) contradicted it. The alternative was call 28's two unticked
-  rows. Pictures: `2243-screenshots/record/gui-10-refined-*`.
+  rows. Pictures: `2243-screenshots/gui-10-refined-*`.
 - **Task 10's two affordances (2026-12-09). Ruled by Yue on the review page: "no row", "no
   tooltip".** A group the plan never frees has no row, and the "Refined in each pattern"
   heading has no tooltip. Both are as built. PR #2064 merged on them.
@@ -404,7 +404,7 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
-could be. Pictures: `docs/wp/2243-screenshots/record/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
+could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
 the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 was settled on
 2026-12-12 (§ Rulings), so none is open. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
@@ -515,7 +515,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
   displacement parameters, the specimen's broadening) is refined on each pattern as the
   plan frees it, the series call's default. The Series ? box's Patterns item says what an
-  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/record/gui-10-refined-*`.
+  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/gui-10-refined-*`.
   Known and not generalised: the held globs name phases by place, and survive a model
   edit, so deleting phase 0 while phase 1's cell is unticked leaves the old phase 1, now
   phase 0, held. No case has asked for a reset on a change of phases.
@@ -606,6 +606,12 @@ fit and the series ran, 3 of 3 converged. No
 control sets a phase's method in the GUI; that is WP-2321's, with his question under its
 `### Inherited`. The Map before a run needed nothing.
 
+*Pictures left the branch, the same day.* Yue ruled that no more screenshots enter the repository
+(WP-2377). This branch's pictures came out again, so `2243-screenshots/` is as main had it. The
+finished piece's review page is pinned at [55792391d](https://github.com/yue-here/rietx/blob/55792391d/docs/wp/2243-screenshots/README.md),
+its `record/` folder with it. The branch's history still holds the PNGs, so the PR is merged by
+squash.
+
 *A series of 300, the same day.* Yue asked what happens to the phase key under a long table, and
 how the screen takes hundreds of patterns. Driven with 300 simulated LaB6 files (4200 points
 each), both walks: 600 fits in 117 s, 300 of 300 converged. Trends, the Map and the strip hold.
@@ -646,7 +652,7 @@ here. CI runs the fast one, and nothing here moves a fitted number.
 budget, then `gui/CLAUDE.md` 8 bytes over. Both lines are shorter now, and the check passes
 locally. Run it before a push that edits a rulebook: pytest does not include it.
 
-*Next:* Yue's look at `2243-screenshots/README.md`, four questions. A yes closes the piece
+*Next:* Yue's look at the pinned review page and the two layouts open under *A series of 300*. A yes closes the piece
 as the entry below says.
 
 ### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)

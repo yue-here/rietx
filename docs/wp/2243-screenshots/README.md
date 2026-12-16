@@ -1,125 +1,140 @@
-# WP-2243: the series workflow at `/next`, finished
+# WP-2243: the series workflow at `/next`
 
-Review pictures for [WP-2243](../2243-the-series-workflow.md), task 18. The page is `/next` at
-1440 × 900, two pixels per CSS pixel. The data are the 17 CuCr₂O₄ patterns of
-`tests/data/seqrefine_cucr2o4` (7 to 289 K), the same ramp the prototype draws. Every state was
-reached by clicks in chromium on 2026-12-16, on the build of the commit that last changed this
-page, after Yue's second look. The earlier pictures and the questions they asked are [the record](record/README.md), and task 8a's
-rounds are on [their own page](task8a/README.md).
+Review pictures for [WP-2243](../2243-the-series-workflow.md), tasks 10, 9, 7a and 13. Each
+picture is the rebuilt page at `/next`, 1440 × 900 at one device pixel per CSS pixel, on
+simulated LaB6 patterns. The light theme is drawn under each item. The dark theme is in the
+fold at the end. Only task 10 asks a question. Tasks 9, 7a and 13 were ruled, and their
+pictures stay below as the record. Task 8a's rounds are on [their own page](task8a/README.md).
 
 ## What to decide
 
-1. **Is the series workflow finished?** Every task is built. Your look at these screens closes
-   the piece, and the new page can then replace the old one as far as series go.
-   Lean: yes. The numbers match the prototype's run of the same ramp.
+Task 10 adds a table, "Refined in each pattern", to the Patterns step. It lists the groups
+each pattern of the series refines: LaB6's scale and cell, the background, the zero shift
+and the profile. Every group starts ticked, so a default GUI series runs as the library's
+does. An unticked group is held on every pattern at the value the series starts from. A blind
+check agreed on the rest of the task and sent these two affordances to your look.
 
-2. **The scan list as a dialog.** (a) As built, a dialog over the page, like New project and
-   Export. (b) A list inside the Patterns step, which would push the step's table down.
-   Lean: (a), because nothing on the page moves.
+1. **A group the project's plan never frees: no row, or a disabled row?** (a) As built, the
+   group has no row. (b) The group shows as a disabled row, as Q4 chose for Open in
+   Refinement when the pattern is not the project's own. The plan in this picture frees all
+   five groups, so every row shows under either option.
+   Lean: (a), because a row there would be a box that changes nothing on any pattern.
 
-3. **A saved Map with no cut set.** (a) As built, the picture leaves out the side profile and the
-   map takes its width. (b) The picture matches the screen, with its "Click the map to set a
-   cut" hint. Lean: (a), because the hint means nothing in a figure.
+2. **The heading's tooltip.** The prototype's tooltip on the heading said "the rest keep the
+   first fit's values". Series rule 1 makes that false: a parameter in no group refines as
+   the plan frees it. (a) As built, the heading has no tooltip, and the Series ? box's
+   Patterns item carries the corrected sentence: "Untick a group under Refined in each
+   pattern to hold it on every pattern at the value the series starts from; the rest refine
+   as the plan frees them." (b) The corrected sentence also becomes the heading's tooltip.
+   `help.test.ts` holds authored tooltips to a budget that only shrinks, so (b) costs a cut
+   elsewhere.
+   Lean: (a), because the ? box already says it and (b) needs that cut.
 
-4. **Several patterns drawn together.** (a) As built, their observed counts lie on one scale with
-   no offset. (b) Each is raised a step above the last. Lean: (a), because a shifted or growing
-   peak reads straight off, and the Map's Waterfall is already the raised view.
+   | As built, both questions |
+   |---|
+   | <img src="gui-10-refined-light.png" width="840"> |
 
-They are drawn below, under Scans in a file, Saved pictures and Several patterns together.
+   Taken 2026-12-07 by `shots10.py` in the runner's scratch directory, on five patterns of
+   the LaB6 ramp with their temperatures typed in.
 
-## What changed after the looks so far
+## Tasks 9 and 7a: the First fit step and the shared zoom
 
-- The pattern no longer reads as two. The chart drew only the highest and lowest point in each
-  column of pixels, which left a noisy background hollow. It now fills between them.
-- Several files can be selected, and the Pattern graph draws them together.
-- The Run table has one column for each number, with decimal points in line. The heading is
-  "2nd Rwp (%)", beside "Rwp (%)".
-- "Gap (esd)" is now "Largest walk gap (esd)". It says which value the gap is of, with the phase
-  by number. A key under the table gives each number's name.
-- A long phase name is cut with "…" in Results. Before, it pushed the values out of sight.
-- Patterns drawn together take even steps through the Map's colours, however many there are.
-- First fit no longer says what it starts from, because the answer is always the project's
-  current values. The tables say "starting model" where they said "model".
-- First fit names each phase's method where they differ, as "CuCr2O4 (Rietveld) + Al (Pawley)".
+The GUI ran a project of five simulated LaB6 patterns (`tests/test_sequential.py`'s ramp)
+through `rietx.gui.GuiSession`, and every state was reached by clicks in chromium. Taken
+2026-12-01 on macOS (arm64) with the chromium that `tests/test_watch_browser.py` finds,
+against the dist this branch commits, with `RIETX_STATE_DIR` pointed at a temporary
+directory. The script is `shots.py` in the runner's scratch directory.
 
-## Patterns
+- `gui-1-patterns`: the Patterns step with five files, their temperatures typed in,
+  and the axis named. First fit is the filled button and Run series is outlined beside it.
 
-Seventeen files added at once. Each temperature came from its file's header. Nothing was typed.
+  <img src="gui-1-patterns-light.png" width="720">
 
-<img src="gui-1-patterns-light.png" width="840">
+- `gui-2-first-fit`: the First fit step before the fit. It names the pattern, the
+  model, the plan, the 2θ range and what the fit starts from.
 
-### Several patterns together
+  <img src="gui-2-first-fit-light.png" width="720">
 
-A click on a file draws that file. ⌘-click (Ctrl on Windows and Linux) adds one, and Shift-click
-takes every file up to it. Here three are selected and zoomed. The zoom stays as the selection
-changes.
+- `gui-2-first-fit-running`: the same step while the fit runs. The fit was slowed by
+  4 s so the status line and the gauge could be pictured.
 
-<img src="gui-1b-three-light.png" width="840">
+  <img src="gui-2-first-fit-running-light.png" width="720">
 
-All 17, in the same colours.
+- `gui-2-first-fit-done`: the step after the fit. Run series is now the filled
+  button, beside Fit again and Open in Refinement.
 
-<img src="gui-1c-all-light.png" width="840">
+  <img src="gui-2-first-fit-done-light.png" width="720">
 
-### The Map before any fit
+- `gui-3-run-from-first-fit`: the Run step after a series started from the fit. The
+  first row's Started from reads "first fit".
 
-The Map draws the observed patterns as soon as files are loaded.
+  <img src="gui-3-run-from-first-fit-light.png" width="720">
 
-<img src="gui-1d-map-before-light.png" width="840">
+- `gui-2-first-fit-stale`: the First fit step after the Order was set to Last to
+  first. The walk now starts at ramp4, so the fit of ramp0 no longer seeds the series.
+  Open in Refinement is disabled, because ramp4 is not the project's own pattern. Its
+  title, which a screenshot does not show, reads "ramp4 is not this project's pattern".
 
-## First fit
+  <img src="gui-2-first-fit-stale-light.png" width="720">
 
-The first pattern fitted alone, before the series.
+- `gui-4-zoom-map` then `gui-4-zoom-pattern`: a drag across the Map zooms it
+  to about 10.5-14.5° 2θ, and the Pattern tab then opens at the same zoom.
 
-<img src="gui-2-first-fit-light.png" width="840">
+  | Map | Pattern |
+  |---|---|
+  | <img src="gui-4-zoom-map-light.png" width="420"> | <img src="gui-4-zoom-pattern-light.png" width="420"> |
 
-## Run
+## Task 13: the four steps and both graphs
 
-The page was reloaded after the run. The two walks' Rwp sit side by side. The last column gives the refined value on which the walks differ most at that pattern, and by how many esd.
+A second project, taken 2026-12-02 the same way. Its ten patterns are a simulated cell ramp
+of LaB6's atoms in P m m m, with b 0.04 % and c 0.08 % longer than a, so the three lengths
+share one Trends panel. Each file carries a TEMP line in its heading, 300-525 K. The seventh
+file was written at twice the step and the ninth stops at 18° 2θ. The script is
+`lane13_shots.py` in the runner's scratch directory.
 
-<img src="gui-3-run-light.png" width="840">
+- `gui-5-patterns-agreement`: the Patterns step with the ten files. Each temperature
+  came from its file's heading. Two warning lines name the range and the step the files
+  disagree on, and More settings is open on the quoted 2θ range and excluded regions.
 
-## Results
+  <img src="gui-5-patterns-agreement-light.png" width="720">
 
-The summary gives the largest walk gap and the largest step, each with its temperature in K.
+- `gui-6-run-both`: the Run step after a Both run. The second walk's Rwp sits beside the
+  first, followed by the largest walk gap at that pattern: under 0.1 esd for the first eight,
+  then 26.9 and 163.0 esd at 500 and 525 K.
 
-<img src="gui-4-results-light.png" width="840">
+  <img src="gui-6-run-both-light.png" width="720">
 
-## Trends
+- `gui-7-results`: the Results step with Save table… in its foot.
 
-Reached by Plot beside the largest step. From 122.73 K up, b and c are equal within the fit and their esds run off the panel: the orthorhombic model is still fitted where the cell has become tetragonal.
+  <img src="gui-7-results-light.png" width="720">
 
-<img src="gui-5-trends-light.png" width="840">
+- `gui-8-trends` then `gui-8-trends-lines`: Trends with a, b and c in one panel,
+  Lines off and then on, against the pattern index. Redrawn 2026-12-03 after Q5 and Q6:
+  b and c take the page's own blue and green, and each line stops short of its markers
+  (the earlier pictures are `task8a/q5-before-*` and `q6-before-*`). With Lines on, the
+  second walk's dashed line crosses the first between patterns 9 and 10. The two walks
+  disagree there on which length is a and which is b, which is the 163 esd gap.
 
-## Map
+  | Lines off | Lines on |
+  |---|---|
+  | <img src="gui-8-trends-light.png" width="420"> | <img src="gui-8-trends-lines-light.png" width="420"> |
 
-A cut at 12.779° 2θ, clicked on the map. Show all now sits inside the pane.
+- `gui-9-map`: the Map of the observed counts. The ninth row is blank past 18°.
 
-<img src="gui-6-map-light.png" width="840">
-
-## Scans in a file
-
-New. Adding a file of 24 scans lists them, all ticked. The file is simulated.
-
-<img src="gui-7-scans-light.png" width="840">
-
-## Saved pictures
-
-New. A right-click on Trends or on Map offers Save image… and Copy image. The picture leaves out
-the pointer's marks, the close buttons and the page around it.
-
-| Trends | Map, with no cut set |
-|---|---|
-| <img src="gui-8-saved-trends-light.png" width="420"> | <img src="gui-8-saved-map-light.png" width="420"> |
+  <img src="gui-9-map-light.png" width="720">
 
 <details>
 <summary>Dark theme</summary>
 
 | | |
 |---|---|
+| `gui-10-refined`<br><img src="gui-10-refined-dark.png" width="420"> | |
 | `gui-1-patterns`<br><img src="gui-1-patterns-dark.png" width="420"> | `gui-2-first-fit`<br><img src="gui-2-first-fit-dark.png" width="420"> |
-| `gui-3-run`<br><img src="gui-3-run-dark.png" width="420"> | `gui-4-results`<br><img src="gui-4-results-dark.png" width="420"> |
-| `gui-5-trends`<br><img src="gui-5-trends-dark.png" width="420"> | `gui-6-map`<br><img src="gui-6-map-dark.png" width="420"> |
-| `gui-7-scans`<br><img src="gui-7-scans-dark.png" width="420"> | `gui-1b-three`<br><img src="gui-1b-three-dark.png" width="420"> |
-| `gui-1c-all`<br><img src="gui-1c-all-dark.png" width="420"> | |
+| `gui-2-first-fit-running`<br><img src="gui-2-first-fit-running-dark.png" width="420"> | `gui-2-first-fit-done`<br><img src="gui-2-first-fit-done-dark.png" width="420"> |
+| `gui-3-run-from-first-fit`<br><img src="gui-3-run-from-first-fit-dark.png" width="420"> | `gui-2-first-fit-stale`<br><img src="gui-2-first-fit-stale-dark.png" width="420"> |
+| `gui-4-zoom-map`<br><img src="gui-4-zoom-map-dark.png" width="420"> | `gui-4-zoom-pattern`<br><img src="gui-4-zoom-pattern-dark.png" width="420"> |
+| `gui-5-patterns-agreement`<br><img src="gui-5-patterns-agreement-dark.png" width="420"> | `gui-6-run-both`<br><img src="gui-6-run-both-dark.png" width="420"> |
+| `gui-7-results`<br><img src="gui-7-results-dark.png" width="420"> | `gui-8-trends`<br><img src="gui-8-trends-dark.png" width="420"> |
+| `gui-8-trends-lines`<br><img src="gui-8-trends-lines-dark.png" width="420"> | `gui-9-map`<br><img src="gui-9-map-dark.png" width="420"> |
 
 </details>
