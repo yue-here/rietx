@@ -136,6 +136,13 @@ absolute scale, a cell under a zero-only shift model, and a weak line below a st
 move past their esds. Each of the first two already has a remedy in rietx (free Biso; free
 the displacement or the transparency shift). The third has none short of the tail.
 
+### Inherited
+
+- **2026-12-16, from WP-2374** (faults injected into #2286's lines; its handover log has the
+  table). Two gaps in the tests of `tailed_fwhm`, neither a defect in the code. No test
+  drives `_illinois` into its bisection fallback, so three faults on that expression pass.
+  The width is tested at one Γ, so a bracket tolerance of `tol/Γ` in place of `tol·Γ` passes.
+
 ## Non-goals
 
 - A kernel for the smear a sample displacement causes. The reporter finds a Gaussian width
