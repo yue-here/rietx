@@ -606,6 +606,20 @@ fit and the series ran, 3 of 3 converged. No
 control sets a phase's method in the GUI; that is WP-2321's, with his question under its
 `### Inherited`. The Map before a run needed nothing.
 
+*A series of 300, the same day.* Yue asked what happens to the phase key under a long table, and
+how the screen takes hundreds of patterns. Driven with 300 simulated LaB6 files (4200 points
+each), both walks: 600 fits in 117 s, 300 of 300 converged. Trends, the Map and the strip hold.
+Four faults, fixed. (1) The key scrolled away; it is pinned to the pane's foot. (2) Run series,
+pressed while the list was still on its way to the server, ran the list before it: refused here
+with "0 staged", and after a change of setting it would have run the old one without a word.
+Both run buttons now wait for the last PUT (`Series.svelte:landed`). (3) Each file was read three
+times, so the server took 19 s to accept 300 after 6 s of uploads. It is read once
+(`imports.read_upload`): 0.4 s. (4) The row being fitted left the pane; it is followed, unless
+the person has scrolled away. The merge of patterns drawn together was one pass over every line
+per point, and is pairwise now; 300 still take 13 s to draw.
+*Open, to Yue:* in Patterns and Results a long table pushes what follows it about 9100 px down
+(12 panes), and the key of 300 patterns drawn together covers a quarter of the plot.
+
 *Third look, the same day.* The gap column names its value (§ Rulings). Results had an older
 fault the long-name test found: a long phase name pushed every value out of the pane. Headings
 and names there are cut now, with the whole name on hover. The browser test puts two names of

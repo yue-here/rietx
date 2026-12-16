@@ -100,6 +100,7 @@ from .imports import (
     preview_cif,
     preview_instrument,
     preview_pattern,
+    read_upload,
     scan_facts,
     scrub,
     unknown_species,
@@ -3496,7 +3497,8 @@ class GuiSession:
         key = _member_key(member)
         data = self._series_reads.get(key)
         if data is None:
-            data = self._series_reads[key] = read_pattern(member.path, **member.options)
+            data = self._series_reads[key] = read_upload(
+                self.uploads.get(member.token, "pattern"), member.options)[0]
         return data
 
     def series_put(self, body: dict) -> dict:
@@ -3813,8 +3815,7 @@ class GuiSession:
             entry = self._series_run
             running = self._state != "idle" and self._run.get("kind") == "series"
         keys = [(m.token, tuple(sorted(m.options.items()))) for m in setup.members]
-        reads = {k: self._series_reads.get(k) or read_pattern(m.path, **m.options)
-                 for k, m in zip(keys, setup.members)}
+        reads = {k: self._series_read(m) for k, m in zip(keys, setup.members)}
         self._series_reads = reads
         data = [reads[k] for k in keys]
         fits, rwp = {}, {}

@@ -30,18 +30,31 @@ export function togetherInk(k: number, n: number, dark: boolean): string {
   return `rgb(${cividis(dark ? 0.35 + 0.65 * f : 0.8 * f).join(", ")})`;
 }
 
-/** Every pattern's points in one payload with no fit, in order of 2θ. */
-export function mergedCurves(base: Curves, lines: readonly Pick<TogetherLine, "tt" | "y">[]): Curves {
-  const n = lines.reduce((sum, l) => sum + l.tt.length, 0);
-  const tt = new Float64Array(n), y = new Float64Array(n), at = lines.map(() => 0);
-  for (let i = 0; i < n; i++) {
-    let best = -1;
-    lines.forEach((l, j) => {
-      if (at[j] < l.tt.length && (best < 0 || l.tt[at[j]] < lines[best].tt[at[best]])) best = j;
-    });
-    tt[i] = lines[best].tt[at[best]];
-    y[i] = lines[best].y[at[best]++];
+type Run = { tt: Float64Array; y: Float64Array };
+
+/** Two runs in order of 2θ as one; the first's point leads where two agree. */
+function merged(a: Run, b: Run): Run {
+  const n = a.tt.length + b.tt.length;
+  const tt = new Float64Array(n), y = new Float64Array(n);
+  for (let i = 0, p = 0, q = 0; i < n; i++) {
+    const first = q >= b.tt.length || (p < a.tt.length && a.tt[p] <= b.tt[q]);
+    tt[i] = first ? a.tt[p] : b.tt[q];
+    y[i] = first ? a.y[p++] : b.y[q++];
   }
+  return { tt, y };
+}
+
+/** Every pattern's points in one payload with no fit, in order of 2θ. Merged
+ *  in pairs, so a point is compared once per halving of the list: walking all
+ *  the lines at once held the page for seconds at 300 patterns. */
+export function mergedCurves(base: Curves, lines: readonly Pick<TogetherLine, "tt" | "y">[]): Curves {
+  let runs: Run[] = lines.map((l) => ({ tt: Float64Array.from(l.tt), y: Float64Array.from(l.y) }));
+  while (runs.length > 1) {
+    const next: Run[] = [];
+    for (let k = 0; k < runs.length; k += 2) next.push(k + 1 < runs.length ? merged(runs[k], runs[k + 1]) : runs[k]);
+    runs = next;
+  }
+  const { tt, y } = runs[0], n = tt.length;
   return {
     header: { ...base.header, fit: false, ticks: {}, tick_hkl: {} },
     arrays: { two_theta: tt, y_obs: y, kept: Int32Array.from({ length: n }, (_, i) => i) },

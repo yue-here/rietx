@@ -183,8 +183,8 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Series", exact=True).click()
     page.locator("nav.steps button.step", has_text="Run").click()
-    page.wait_for_selector(".phasekey dd")
-    assert page.locator(".phasekey dt").all_inner_texts() == ["phase 1", "phase 2"]
+    page.wait_for_selector(".phasekey li")
+    assert [k[:7] for k in page.locator(".phasekey li").all_inner_texts()] == ["phase 1", "phase 2"]
     named = [r[7] for r in _rows(page) if r[7]]
     assert named and all(n.startswith(("phase 1 ", "instrument ")) for n in named), named
     for step in ("Run", "Results"):
@@ -878,3 +878,45 @@ def test_a_carry_glob_that_matches_nothing_is_said_in_the_console(browser, carry
     assert session.series()["settings"]["carry"] == ["phases.0.cel.*", "instrument.*"]
     assert not page.errors, page.errors
     page.close()
+
+
+def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path):
+    """Run series, pressed while an edit is on its way to the server, runs the
+    edited list, never the one before it (300 files took seconds to be
+    accepted, and the run was refused with none staged).  The row being fitted
+    stays in sight down a list longer than the pane, and the phase key under
+    the table is held at the pane's foot."""
+    from tests.test_project import _write_xye
+    from tests.test_sequential import A0, _simulate
+
+    n = 34
+    paths = [_write_xye(tmp_path / f"m{i:02d}.xye", _simulate(A0 * (1 + 2e-5 * i), seed=i))
+             for i in range(n)]
+    session = GuiSession(_project(tmp_path / "long.rex", paths[0]), state_dir=tmp_path / "state")
+    httpd = _start(session)
+    page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+    try:
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name="Series", exact=True).click()
+        page.route("**/api/series", lambda route: (
+            page.wait_for_timeout(1500) if route.request.method == "PUT" else None,
+            route.continue_())[-1])
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Add files…").click()
+        chooser.value.set_files([str(p) for p in paths])
+        page.wait_for_function(
+            f"document.querySelectorAll('table.rows tbody tr').length === {n}", timeout=60_000)
+        page.get_by_role("button", name="Run series").click()
+        page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+        assert page.locator(".wfsteps .status").inner_text() == f"Finished, {n} of {n} converged"
+        seen = page.evaluate(
+            "() => { const b = document.querySelector('.wfsteps .body').getBoundingClientRect();"
+            " const r = document.querySelector('.rows tr.sel').getBoundingClientRect();"
+            " return [r.top >= b.top, r.bottom <= b.bottom,"
+            " document.querySelector('.rows tr.sel').rowIndex]; }")
+        assert seen[2] > 25 and seen[:2] == [True, True], seen
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        session.close()
+        httpd.shutdown()

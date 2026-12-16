@@ -152,6 +152,8 @@
   let ranOver = $state.raw<{ patterns: SeriesPattern[]; direction: string } | null>(null);
   /** this panel started the run now rising, so its progress is already reset */
   let startedHere = false;
+  /** a run asked for and not yet rising, so the Run step offers no results */
+  let starting = $state(false);
   /** the values Trends plots, in the order they were ticked; Rwp and the
    *  first phase's cell until a tick changes them (call 12) */
   let plotted = $state.raw<string[]>([]);
@@ -216,6 +218,7 @@
       // a run another page started folds onto an empty table, never onto the
       // last run's fits and rungs
       if (now && !wasRunning && !startedHere) clearRun();
+      if (now) starting = false;
       if (now && !wasRunning) follow = true;
       if (now) startedHere = false;
       // a run that failed left the server's record at the run before it
@@ -343,9 +346,32 @@
    *  answer lacks an edit typed while it was on the wire, and absorbing it
    *  would drop that edit from every later PUT (gui/CLAUDE.md § Svelte and
    *  browser traps, a stale response is dropped). */
-  async function put(extra: Record<string, unknown> = {}): Promise<boolean> {
-    failure = "";
+  function put(extra: Record<string, unknown> = {}): Promise<boolean> {
     const mine = ++sent;
+    const slow = setTimeout(() => (landing = true), 300);
+    const done = send(mine, extra).finally(() => {
+      clearTimeout(slow);
+      if (mine === sent) [landing, flying] = [false, null];
+    });
+    flying = done;
+    return done;
+  }
+
+  /** the last PUT until its answer lands, and whether it has taken long
+   *  enough to say so: a list of hundreds takes seconds to check */
+  let flying: Promise<boolean> | null = null;
+  let landing = $state(false);
+
+  /** Wait for every edit to reach the server, so that a run starts from the
+   *  list and settings on screen and never the ones before them. False where
+   *  the last edit was refused: it was reverted, and the refusal is shown. */
+  async function landed(): Promise<boolean> {
+    while (flying) if (!(await flying) && !flying) return false;
+    return true;
+  }
+
+  async function send(mine: number, extra: Record<string, unknown>): Promise<boolean> {
+    failure = "";
     const body = { patterns: asRequest(patterns), ...extra };
     const answer = wire.then(() => api.putSeries(body));
     wire = answer.catch(() => {});
@@ -513,11 +539,13 @@
   }
 
   async function start() {
+    if (!(await landed())) return;
     failure = "";
     const was = { progress, entries, answer, cancelled, ranOver, ranFromFirst };
     clearRun();
     changed = false;
     startedHere = true;
+    starting = true;
     ranFromFirst = ffDone;
     onstep(2);
     try {
@@ -526,14 +554,14 @@
       ran = true;
     } catch (error) {
       ({ progress, entries, answer, cancelled, ranOver, ranFromFirst } = was);
-      startedHere = false;
+      startedHere = starting = false;
       failure = (error as Error).message;
     }
   }
 
   /** Fit the walk's first pattern alone; the Pattern graph shows it. */
   async function fitFirst() {
-    if (!ffPattern) return;
+    if (!(await landed()) || !ffPattern) return;
     failure = "";
     choose("staged", ffAt);
     const mode = JSON.stringify(setup?.protocol.mode ?? "rietveld");
@@ -563,6 +591,7 @@
   const nConverged = $derived(entries ? entries.filter((e) => e.status === "converged").length : 0);
   const status = $derived.by(() => {
     if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x, axis);
+    if (starting) return "Starting…";
     if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
     if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
@@ -578,6 +607,33 @@
   const markRun = $derived(markedIn(drawn, "run", same));
   const stagedRows = $derived(rowsOf(markStaged));
   const runRows = $derived(rowsOf(markRun));
+
+  /** the step's scrolling body */
+  let body = $state<HTMLElement>();
+
+  // The selected row stays in sight when ‹ ›, ↑ ↓ or the run moves the
+  // selection down a long list. A run moves the list only while the row it
+  // leaves is in sight, so it never takes the list from someone reading
+  // further down.
+  let shown: { of: ListName; index: number } | null = null;
+  $effect(() => {
+    const at = drawn, held = follow && running;
+    void step;
+    untrack(() => {
+      const rowsNow = body?.querySelectorAll<HTMLElement>("table.places tbody tr");
+      const was = shown;
+      shown = at && { of: at.of, index: at.index };
+      if (!at || !rowsNow?.[at.index] || (was?.of === at.of && was.index === at.index)) return;
+      const left = was && rowsNow[was.index];
+      if (held && left && !inSight(left)) return;
+      rowsNow[at.index].scrollIntoView?.({ block: "nearest" });
+    });
+  });
+
+  function inSight(row: HTMLElement): boolean {
+    const r = row.getBoundingClientRect(), b = body!.getBoundingClientRect();
+    return r.bottom > b.top && r.top < b.bottom;
+  }
 
   /** Select a row: alone, or with the click's ⌘ or Shift among others. */
   function choose(of: ListName, index: number, ev?: MouseEvent) {
@@ -723,9 +779,9 @@
 
 <div class="steppane">
   {#if !steps[step]?.built}
-    <div class="body"><p class="box">{steps[step]?.body}</p></div>
+    <div class="body" bind:this={body}><p class="box">{steps[step]?.body}</p></div>
   {:else if step === 0}
-    <div class="body">
+    <div class="body" bind:this={body}>
       <h3>Patterns{#if heading}<span class="nt">{heading}</span>{/if}</h3>
       <div class="field">
         <input type="file" multiple hidden bind:this={fileInput} onchange={addFiles} />
@@ -737,7 +793,7 @@
         {/if}
       </div>
       {#if patterns.length}
-        <table class="rows">
+        <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th>File</th><th class="r">{axis}</th>
               <th class="r">Points</th><th class="x"></th></tr>
@@ -846,10 +902,10 @@
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
           : "Run without a first fit: the first pattern starts from the project's values"}>Run series</button>
-      <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
+      <span class="muted">{#if reading}Reading {reading}…{:else if landing}Checking {patterns.length} patterns…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
   {:else if step === 1}
-    <div class="body">
+    <div class="body" bind:this={body}>
       {#if !ffPattern || few}
         <p class="muted empty">Needs two patterns.</p>
       {:else}
@@ -902,13 +958,13 @@
     </div>
   {:else if step === 2}
     {#if !ran && !entries}
-      <div class="body"><p class="muted empty">Not run yet.</p>
+      <div class="body" bind:this={body}><p class="muted empty">Not run yet.</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       <div class="foot">
         <button disabled={!editable || few} onclick={start}>Run series</button>
       </div>
     {:else}
-      <div class="body">
+      <div class="body" bind:this={body}>
         <p class="status">{status}{#if running && !follow}<button class="link follow"
             title="Move the selection with the pattern being fitted"
             onclick={() => (follow = true)}>Follow the run</button>{/if}</p>
@@ -919,7 +975,7 @@
              two rwps should be close to each other"), and the walk gap away
              from them with the value it is of, since it is no difference of
              the two (2026-12-16) -->
-        <table class="rows packed">
+        <table class="rows packed places">
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
               <th class="r">Rwp (%)</th>
@@ -952,15 +1008,15 @@
           </tbody>
         </table>
         {#if secondPass && answer && (answer.phaseNames?.length ?? 0) > 1}
-          <dl class="phasekey">
-            {#each answer.phaseNames! as name, k (k)}<dt>phase {k + 1}</dt><dd title={name}>{name}</dd>{/each}
-          </dl>
+          <ul class="phasekey">
+            {#each answer.phaseNames! as name, k (k)}<li title={name}>phase {k + 1} <span>{name}</span></li>{/each}
+          </ul>
         {/if}
         {#if failure}<p class="bad">{failure}</p>{/if}
       </div>
       <div class="foot">
-        {#if running}
-          <button class="ghost" disabled={run?.state === "cancelling"} onclick={onstop}
+        {#if running || starting}
+          <button class="ghost" disabled={starting || run?.state === "cancelling"} onclick={onstop}
             title="Patterns already fitted keep their results">Stop</button>
         {:else}
           <button onclick={() => onstep(3)}>See results</button>
@@ -971,14 +1027,14 @@
     {/if}
   {:else if step === 3}
     {#if !answer}
-      <div class="body"><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
+      <div class="body" bind:this={body}><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       <div class="foot">
         <button disabled={!editable || few} onclick={start}>Run series</button>
       </div>
     {:else}
       {@const a = answer}
-      <div class="body">
+      <div class="body" bind:this={body}>
         <dl class="kv summary">
           <dt>Converged</dt>
           <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
@@ -998,7 +1054,7 @@
         </dl>
         {#if changed}<p class="warn">Changed since this run</p>{/if}
         <h3>Patterns</h3>
-        <table class="rows">
+        <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th class="r">{axis}</th><th class="r">Rwp (%)</th>
               <th class="r">GoF</th><th>Started from</th><th class="r">Warnings</th></tr>
@@ -1181,7 +1237,7 @@
 
   .rows th {
     position: sticky;
-    top: 0;
+    top: -6px;
     z-index: 1;
     height: 28px;
     padding: 0 var(--cell);
@@ -1202,6 +1258,11 @@
 
   .rows .r {
     text-align: right;
+  }
+
+  /* clear of the sticky heading above and the phase key below */
+  .places tbody tr {
+    scroll-margin: 36px 0 44px;
   }
 
   .rows td.fname {
@@ -1327,20 +1388,33 @@
     width: 1px;
   }
 
-  /* which phase each number in the table is */
+  /* which phase each number in the table is: under a short table, and held at
+     the pane's foot while a long one scrolls past it */
   .phasekey {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 2px 12px;
-    margin: 10px;
+    position: sticky;
+    bottom: -12px;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    max-height: 72px;
+    margin: 4px 0 -12px;
+    padding: 6px 10px;
+    overflow: auto;
+    list-style: none;
+    background: var(--bg);
     color: var(--muted);
   }
 
-  .phasekey dd {
-    margin: 0;
+  .phasekey li {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .phasekey li span {
+    color: var(--fg);
   }
 
   /* a value's name: its phase is cut first, the rest never */
