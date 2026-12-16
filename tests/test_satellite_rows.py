@@ -51,6 +51,7 @@ from rietx.crystallography.superspace import (
     generate,
     symbol,
 )
+from rietx.crystallography.symmetry import _D_TIE_REL
 from tests.test_satellite_positions import (
     CU_KA1,
     GAMMA,
@@ -404,7 +405,9 @@ def test_nbte4_rows_and_multiplicities_match_an_independent_enumeration(
         assert d == pytest.approx(ref[key][0], rel=1e-12), key
         assert len(mem) == 1
     assert int(rows.multiplicity.sum()) == sum(len(v[1]) for v in ref.values()) == n_q
-    assert np.all(np.diff(rows.d) <= 0)
+    # descending under the reflection list's own rule: d within _D_TIE_REL are
+    # one tie, kept in input order, since their last bit is the platform's
+    assert np.all(np.diff(rows.d) <= _D_TIE_REL * rows.d[1:])
     pos = satellite_positions(*NBTE4, CU_KA1, WINDOW, NBTE4_Q, GAMMA,
                               harmonics=harmonics)
     assert rows.d.tobytes() == pos.tobytes()
