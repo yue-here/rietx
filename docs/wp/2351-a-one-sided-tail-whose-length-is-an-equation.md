@@ -1,6 +1,6 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — exact Jacobian, save/hold, Theory page and the generality task done (PR #2286); the reporter's harness C1-C3 (maintainer-local), a `rietx compare` variant and Pawley's ridge on tail-reached lines remain
+Milestone: unscheduled · Status: 🔄 2026-12-16 — claimed by @yue-here
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
 Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
