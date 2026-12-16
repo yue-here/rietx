@@ -33,13 +33,10 @@ htmlcov/
 # reaching a fresh clone with its pictures missing.  They moved into the new
 # tree with the GUI pages (WP-1986).
 !docs/docs/screenshots/*.png
-# A WP that decides something from rendered pages commits the pictures beside
-# its own file, and `*.png` above swallowed all eighteen of WP-1412's — the
-# fifth time, and the first outside `docs/manual/`, which is why the guard added
-# after the third did not see it. `tests/test_docs_consistency.py` now asks
-# `git check-ignore` about every target a planning doc links, so the next
-# directory fails a test wherever it is.
-!docs/wp/**/*.png
+# docs/wp/ has no un-ignore, on purpose: a review page's pictures live outside
+# this repository (the maintainer, 2026-12-16, WP-2377), where they had reached
+# 877 files and 108 MB.  From WP-1412 until then an un-ignore here let them in.
+# `tests/test_docs_consistency.py` fails on one added with `git add -f`.
 # The GUI's built frontend is COMMITTED (WP-1010) so installing the wheel never
 # needs node — and `*.html` above would have quietly dropped its entry point,
 # leaving a dist whose freshness test passes on this machine while a fresh clone

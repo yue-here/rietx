@@ -136,12 +136,12 @@ tagged as one.
       gitignored scratch or `tests/output/` and are deleted once the page is pushed, per the
       second ruling. Draft the matching change to the memory note
       `visual-decisions-go-as-a-review-page` as paste text for Yue.
-- [ ] **Git refuses a new PNG under docs/wp.** Drop `!docs/wp/**/*.png` from `.gitignore` and
+- [x] **Git refuses a new PNG under docs/wp.** Drop `!docs/wp/**/*.png` from `.gitignore` and
       rewrite its comment (WP-1412's history in one line, this WP's ruling in another). Add a
       test that fails if `git ls-files` lists any PNG under `docs/wp/`, which also catches
       `git add -f`. Leave `docs/docs/figures`, `docs/docs/screenshots` and the landing page
       alone. Drop the now-dead `/docs/wp/**/*.png` sdist pattern if task 1 has not already.
-- [ ] **The 877 tracked PNGs leave main.** Delete every PNG under `docs/wp/` from `main`.
+- [x] **The 877 tracked PNGs leave main.** Delete every PNG under `docs/wp/` from `main`.
       Repoint each link or embed of one at the sha-pinned URL of the last commit that held it
       (`https://github.com/yue-here/rietx/raw/<sha>/<path>`; rietx is public, so it draws for
       anyone). Old review pages then still render, and `test_docs_consistency.py` passes.
