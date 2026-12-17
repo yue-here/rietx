@@ -288,6 +288,65 @@ describe("the Parameters panel's menus", () => {
     expect(aniso).toHaveBeenCalledWith("phases.0.atoms.1", false);
   });
 
+  it("opens the same atom menu from the row's ⋯, the clue a one-button trackpad needs", async () => {
+    await open();
+    const more = named("F1 actions")!;
+    expect(more.getAttribute("aria-haspopup")).toBe("menu");
+    more.click();
+    flushSync();
+    expect(menuLabels()).toEqual(["Rename…", "Change species…", "Anisotropic ADPs", "Delete"]);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    // a second press on the same ⋯ closes it, as every menu button does
+    more.click();
+    flushSync();
+    expect(menuLabels()).toEqual([]);
+  });
+
+  it("draws an anisotropic atom's U^ij as the upper triangle, tied elements named", async () => {
+    withAdp = true;
+    await open();
+    const cell = (u: string) => document.querySelector<HTMLElement>(`.atomtab [data-u="${u}"]`)!;
+    // U₁₁ is free at twice its DOF (the basis is (2, 2, 0, 1, 0, 0)), U₃₃ free
+    expect(cell("U₁₁").querySelector("button.ink")!.getAttribute("data-path")).toBe("phases.0.atoms.1.adp.1");
+    expect(cell("U₁₁").querySelector("button.ink")!.textContent!.replace(/\s/g, "")).toBe("2");
+    expect(cell("U₃₃").querySelector("input.vary")).not.toBeNull();
+    expect(cell("U₂₂").querySelector(".rel")!.textContent).toBe("= U₁₁");
+    expect(cell("U₁₂").querySelector(".rel")!.textContent).toBe("= ½U₁₁");
+    expect(cell("U₂₃").querySelector(".rel")!.textContent).toBe("0");
+    // tied elements carry no box and no value to edit
+    expect(cell("U₂₂").querySelector("input, button")).toBeNull();
+    // the lower triangle is empty: three rows of three cells under x, y, z
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>("tr.uij")];
+    expect(rows.map((r) => [...r.querySelectorAll("td.v")].map((td) => td.querySelector("[data-u]")?.getAttribute("data-u") ?? "")))
+      .toEqual([["U₁₁", "U₁₂", "U₁₃"], ["", "U₂₂", "U₂₃"], ["", "", "U₃₃"]]);
+  });
+
+  it("types a U^ij element at its own scale and sends its DOF's value", async () => {
+    withAdp = true;
+    await open();
+    const ink = () => document.querySelector<HTMLElement>('.atomtab [data-u="U₁₁"] button.ink')!;
+    ink().click();
+    flushSync();
+    const editor = document.querySelector<HTMLInputElement>("input.editor")!;
+    // the editor opens on the element's value, twice the DOF's 1
+    expect(editor.value).toBe("2");
+    editor.value = "0.03";
+    editor.dispatchEvent(new Event("input"));
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    flushSync();
+    expect(ink().textContent!.replace(/\s/g, "")).toBe("0.03");
+    // reopening shows what was typed, not the DOF's half of it
+    ink().click();
+    flushSync();
+    expect(document.querySelector<HTMLInputElement>("input.editor")!.value).toBe("0.03");
+    document.querySelector<HTMLInputElement>("input.editor")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
+    const params = app as unknown as { apply: () => Promise<boolean> };
+    await params.apply();
+    expect((patchParams.mock.calls[0][0] as any).values).toEqual({ "phases.0.atoms.1.adp.1": 0.015 });
+  });
+
   it("deletes an atom at once", async () => {
     await open();
     document.querySelector("tr[data-atom]")!.dispatchEvent(

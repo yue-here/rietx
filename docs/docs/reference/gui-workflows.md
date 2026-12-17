@@ -209,9 +209,9 @@ jump is (a transition, a sample shift, a beam dump, a wrong model) depends on
 the sample's history, which no pattern records. `Save table…` writes one row
 per pattern, as File › Export's series table does.
 
-A series does not persist. Its patterns are staged uploads and its answer lives
-in the session, so closing the project loses the staged list and the results.
-`Save table…` before you close it.
+A series is saved with its project as you edit it, and opening the project
+brings it back with its last run's answer. [Project and run
+directories](project.md) says what is kept.
 
 ### The series graphs
 

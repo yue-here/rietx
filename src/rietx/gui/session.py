@@ -90,7 +90,7 @@ from ..viz import packed as _packed
 from ..viz import theme
 from ..viz.compare import decimation_index
 from ..viz.packed import Packed
-from . import named_plans, symmetry
+from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .imports import (
@@ -293,15 +293,16 @@ class GuiSession:
         #: history tree, so this is its own stack, session-local as the Plan
         #: tab's is (WP-2127), and it belongs to one ``Project`` object
         self._peak_steps: tuple[Any, list, list] | None = None
-        #: the staged series and its chain settings (WP-1016).  Session-scoped
-        #: because its patterns are upload tokens, which die with ``close`` —
-        #: a *persisted* series would need a document, which is WP-1003's to
-        #: decide rather than this WP's to add.
+        #: the staged series and its chain settings (WP-1016), saved in the
+        #: project's series folder on each PUT and brought back when
+        #: the project opens (WP-2376, ``_series_restore``)
         self._series = series_mod.SeriesSetup()
         #: the last completed series run: the ``SequentialRefinement`` (which
         #: holds each pattern's full result and its own history tree) beside the
         #: serializable ``SeriesResult``.  One object, so "is there an answer"
-        #: cannot be two answers.
+        #: cannot be two answers.  A run brought back from ``series/answer``
+        #: has no runner: its fits are replayed from the saved logs
+        #: (``_series_fit``)
         self._series_run: dict | None = None
         #: the series run in flight: its members, their data and each
         #: reported-chain fit as it lands (``on_result``), so a member's fit is
@@ -323,8 +324,16 @@ class GuiSession:
         #: project's own; it applies while both keys still hold
         #: (:meth:`_first_fit_state`).
         self._series_first: dict | None = None
+        #: why the series saved in the project (WP-2376) was not brought back
+        #: whole on opening it, in a sentence, or ``None`` when it was
+        self._series_note: str | None = None
+        #: each saved member's recorded fingerprint, keyed as
+        #: ``_series_reads``: its bytes are checked when the project opens,
+        #: and its parse on the first read (``_series_read``)
+        self._series_fp: dict[tuple, str] = {}
         if project is not None:
             self._remember(project)
+            self._series_restore(project)
 
     # ------------------------------------------------------------------
     # introspection
@@ -381,6 +390,15 @@ class GuiSession:
         except (ValueError, RuntimeError) as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404,
                            where=["space_group"]) from None
+
+    def spacegroups(self) -> dict:
+        """Every space-group setting, for the Change space group dialog's list.
+
+        Project-free beside :meth:`spacegroup`: a fact about the tables, not
+        about a model.  :func:`~rietx.gui.symmetry.space_group_table` builds it
+        from gemmi, so the client holds no copy of the table.
+        """
+        return {"space_groups": list(symmetry.space_group_table())}
 
     def version(self) -> dict:
         return {"package_version": _VERSION, "pid": os.getpid(),
@@ -840,6 +858,8 @@ class GuiSession:
             self._series_reads = {}
             self._series_withheld = {}
             self._series_first = None
+            self._series_note = None
+            self._series_fp = {}
             self._cond.notify_all()
         self._write_recent([
             {**_recent_entry(e), "closed": True} if str(e.get("path", "")) == path
@@ -890,6 +910,11 @@ class GuiSession:
             p.path = target
             p.history.path = target / p.doc.history_file
             self._peak_ed = None
+            # a saved series (WP-2376) holds the old place twice: its member
+            # files, registered in place, and the folder its logs replay from
+            self.uploads.relocate(source, target)
+            if self._series_run is not None and "root" in self._series_run:
+                self._series_run["root"] = target
             # the third place that holds the old path: the recovery copy's key
             # (WP-2209); a move made in the app takes the pending edits along
             try:
@@ -2435,14 +2460,23 @@ class GuiSession:
             # the user has already got right in this project
             first, stale = self._first_fit_state(p)
             seed = first if first is not None and stale is None else None
+            # refused before anything under ``series/`` is touched: a second
+            # click must not write over the files a run in flight is using
+            self._require_idle()
+            # what this run uses, written beside its answer as ``run.json``
+            # (WP-2376), and refused here, before the worker, where a series
+            # saved by another major version must not be written over
+            run_doc = self._series_run_doc(p, setup, plan, limits,
+                                           first_fit=seed is not None)
             runner = SequentialRefinement(
                 *((seed["structure"], seed["instrument"]) if seed is not None
                   else (p.refinement.structure, p.refinement.instrument)),
                 backend=self.backend, solver=self.solver, carry=setup.carry,
-                # in memory: the trees belong to patterns the project does not
-                # own, so writing them into it would leave orphans no document
-                # can interpret on the next open (see gui/series.py)
-                history=True)
+                # the per-pattern logs go into the project's saved series
+                # (WP-2376), in a folder swapped in whole once the run's
+                # answer is written beside them; emptied by the worker, once
+                # this run holds the run slot (``call``)
+                history=series_store.new_history_dir(p.path))
             # the groups left unticked under "Refined in each pattern" (task
             # 10), held on every pattern at the value the series starts from;
             # none held passes no declaration, the series call's default
@@ -2464,6 +2498,7 @@ class GuiSession:
                 # the running state, so no request sees a run in flight
                 # without its members
                 try:
+                    series_store.begin_answer(p.path)
                     result = runner.fit(
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
@@ -2478,14 +2513,27 @@ class GuiSession:
                         # working directory
                         telemetry=p.live_dir)
                 except BaseException:
+                    series_store.discard_answer(p.path)
                     with self._cond:
                         self._series_live = None
                     raise
+                try:
+                    series_store.commit_answer(p.path, run_doc, result,
+                                               runner.backward_)
+                    note = None
+                except OSError as exc:
+                    # the answer stands in this session; only its copy on
+                    # disk is lost, and the page says so
+                    series_store.discard_answer(p.path)
+                    note = (f"The series answer could not be saved in the project "
+                            f"({exc}). It is kept in this session only.")
                 with self._cond:
                     # one block, so a member is served from the live fits or
                     # from the record and never from neither
                     self._series_live = None
+                    self._series_note = note
                     self._series_run = {"runner": runner, "result": result,
+                                        "walk": series_mod.walk_key(setup),
                                         "backward": runner.backward_,
                                         "members": members, "data": data,
                                         "first_fit": seed is not None,
@@ -3456,7 +3504,16 @@ class GuiSession:
         payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
                 "agreement": self._series_agreement(p),
-                "header_withheld": self._header_note()}
+                "header_withheld": self._header_note(),
+                # the staged list or walk is not the one the last run used
+                # (WP-2376), compared as ``series.walk_key`` says, so it holds
+                # across a reopen; ``None`` with no run to compare with
+                "changed_since_run": (None if entry is None else
+                                      series_mod.walk_key(self._series)
+                                      != entry["walk"]),
+                # why the series saved in the project was not brought back
+                # whole, or ``None`` when it was or none was saved
+                "saved_note": self._series_note}
 
     def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
         """The staged held globs the run declares, and those it drops.
@@ -3627,13 +3684,263 @@ class GuiSession:
         return first, None
 
     def _series_read(self, member):
-        """A staged member's pattern, read once while it stays staged."""
+        """A staged member's pattern, read once while it stays staged.
+
+        A member brought back from the saved series (WP-2376) is checked
+        against the fingerprint it was saved with on this first read, as
+        ``Project.open`` checks the project's own pattern: the same bytes
+        parsed to other numbers are a reader change, said loudly.
+        """
+        from ..history.store import fingerprint
+
         key = _member_key(member)
         data = self._series_reads.get(key)
         if data is None:
-            data = self._series_reads[key] = read_upload(
-                self.uploads.get(member.token, "pattern"), member.options)[0]
+            data = read_upload(self.uploads.get(member.token, "pattern"),
+                               member.options)[0]
+            expected = self._series_fp.get(key)
+            actual = fingerprint(data.x(), data.intensity)
+            if expected is not None and actual != expected:
+                raise GuiError(
+                    f"{member.filename} reads differently in this version of "
+                    "rietx. Its bytes are as saved. The pattern reader has "
+                    f"changed. It was read with {member.reader!r} and options "
+                    f"{member.options}.",
+                    code="SERIES_READER_CHANGED", status=409, where=["patterns"])
+            self._series_reads[key] = data
         return data
+
+    # -- the saved series (WP-2376) ------------------------------------
+    def _series_stored(self, p: Project, setup) -> list:
+        """The staged members as a saved series names them, their files
+        copied into the project's ``series/data/`` where they are not yet.
+
+        Refused where the saved series is another major version's: that
+        series is another build's to change (``series_store``'s docstring).
+        """
+        from ..history.store import fingerprint
+        from ..schemas.project import DataRef
+
+        if series_store.foreign_version(p.path):
+            raise GuiError(
+                "Another version of rietx saved the series in this project. "
+                "This version leaves that series unchanged. Open the project "
+                "in that version to change it.", code="SERIES_FOREIGN",
+                status=409, where=["patterns"])
+        files = series_store.store_files(
+            p.path, [(self.uploads.get(m.token, "pattern").path, m.filename,
+                      m.sha256) for m in setup.members])
+        out = []
+        for m, name in zip(setup.members, files, strict=True):
+            data = self._series_read(m)
+            out.append(series_store.StoredMember(
+                label=m.label, x=m.x, data=DataRef(
+                    filename=name, sha256=m.sha256,
+                    fingerprint=fingerprint(data.x(), data.intensity),
+                    reader=m.reader, options=dict(m.options),
+                    n_points=m.n_points,
+                    two_theta_range=tuple(m.two_theta_range),
+                    has_sigma=m.has_sigma)))
+        return out
+
+    def _series_save(self, p: Project, setup) -> None:
+        """Write the staged list and walk as ``series.json`` (WP-2376).
+
+        On the verb, as every GUI setting is (gui/CLAUDE.md § Server and
+        wire), so closing the project loses nothing.  An empty list with the
+        default walk writes nothing where nothing was saved, so a project
+        whose series panel was only looked at gains no folder.
+        """
+        if (not setup.members and not series_store.series_dir(p.path).exists()
+                and series_mod.walk_key(setup)
+                == series_mod.walk_key(series_mod.SeriesSetup())):
+            return
+        try:
+            members = self._series_stored(p, setup)
+            series_store.write_setup(p.path, series_store.SeriesDoc(
+                members=members, x_label=setup.x_label, carry=list(setup.carry),
+                refit=setup.refit, direction=setup.direction,
+                held=list(setup.held)))
+        except OSError as exc:
+            raise GuiError(f"The series could not be saved in the project ({exc}).",
+                           code="SERIES_NOT_SAVED", status=500,
+                           where=["patterns"]) from None
+
+    def _series_run_doc(self, p: Project, setup, plan, limits, *,
+                        first_fit: bool):
+        """``run.json`` for a run about to start: the list and walk it takes,
+        and the project protocol it is fitted under (WP-2376)."""
+        from ..schemas.plan import PlanSpec
+
+        return series_store.RunDoc(
+            members=self._series_stored(p, setup), x_label=setup.x_label,
+            carry=list(setup.carry), refit=setup.refit,
+            direction=setup.direction, held=list(setup.held),
+            plan=PlanSpec.from_plan(plan), mode=p.doc.mode,
+            two_theta_limits=limits,
+            excluded_regions=[tuple(r) for r in p.doc.excluded_regions],
+            first_fit=first_fit)
+
+    def _series_restore(self, p: Project) -> None:
+        """Bring back the series saved in the project: the list, then the
+        last run's answer (WP-2376).
+
+        Each part that does not read is left on disk and named in
+        ``_series_note``, which :meth:`series` serves.  The list comes back
+        without an answer that does not read; an answer never comes back
+        without its list.  The member files are registered in place
+        (``UploadStore.adopt``), one token per file, so the staged list and
+        the run's list name one file by one token and compare as the same
+        member.  Nothing is parsed here: a member is read on first use, and
+        its fingerprint checked then (:meth:`_series_read`).
+        """
+        from ..sequential import _angle_paths, _relative_paths
+
+        tokens: dict[Path, Any] = {}
+        prints: dict[tuple, str] = {}
+
+        def staged(stored):
+            path = series_store.member_path(p.path, stored)
+            upload = tokens.get(path)
+            if upload is None:
+                upload = tokens[path] = self.uploads.adopt(
+                    "pattern", path, stored.data.sha256)
+            member = series_mod.SeriesMember(
+                token=upload.token, path=path, filename=upload.filename,
+                label=stored.label, x=stored.x, reader=stored.data.reader,
+                options=dict(stored.data.options), n_points=stored.data.n_points,
+                two_theta_range=tuple(stored.data.two_theta_range),
+                has_sigma=stored.data.has_sigma, sha256=stored.data.sha256)
+            prints[_member_key(member)] = stored.data.fingerprint
+            return member
+
+        def setup_of(doc):
+            return series_mod.SeriesSetup(
+                members=[staged(m) for m in doc.members], carry=list(doc.carry),
+                refit=doc.refit, direction=doc.direction, x_label=doc.x_label,
+                held=list(doc.held))
+
+        def why(exc: Exception) -> str:
+            # a refusal is already its sentence; a disk error is named as one
+            if isinstance(exc, series_store.StoredSeriesRefused):
+                return str(exc)
+            name = getattr(exc, "filename", None)
+            return (f"Its file {Path(name).name} could not be opened." if name
+                    else "Its files could not be opened.")
+
+        # short sentences of one clause each (Yue, 2026-12-17: "It's easier
+        # to read short sentences than long sentences with lots of clauses.")
+        notes, setup, run, saved = [], series_mod.SeriesSetup(), None, None
+        try:
+            doc = series_store.read_setup(p.path)
+            if doc is not None:
+                setup = setup_of(doc)
+        except (series_store.StoredSeriesRefused, OSError) as exc:
+            notes.append(f"The saved series could not be read. {why(exc)} The rest "
+                         "of the project is open. The series files stay on disk "
+                         "unchanged.")
+        # a refused list refuses the series whole (WP-2376 § The stored
+        # format): its answer stays on disk unread, so every view shows what
+        # an empty list shows, as in a project with no series
+        if not notes:
+            try:
+                saved = series_store.read_answer(p.path)
+            except (series_store.StoredSeriesRefused, OSError) as exc:
+                notes.append(f"The last run's answer could not be read. {why(exc)} "
+                             "The patterns and the rest of the project are open. "
+                             "The answer's files stay on disk unchanged.")
+        if saved is not None:
+            run_doc, result, backward = saved
+            ran = setup_of(run_doc)
+            run = {"runner": None, "root": Path(p.path), "result": result,
+                   "backward": backward, "walk": series_mod.walk_key(ran),
+                   "members": [m.as_dict() for m in ran.members],
+                   "data": _SavedReads(self, ran.members, run_doc.excluded_regions),
+                   "first_fit": run_doc.first_fit,
+                   "limits": (tuple(run_doc.two_theta_limits)
+                              if run_doc.two_theta_limits else None),
+                   "relative": frozenset(), "angles": frozenset(),
+                   "trees": {}, "replayed": {}}
+            # the paths the fences skipped, taken from a saved fit's models:
+            # they depend on the model's shape, which a chain never changes
+            for k, row in enumerate(result.entries):
+                tree = self._series_tree(run, k)
+                if tree is not None:
+                    state = tree[row.node_id].state
+                    run["relative"] = _relative_paths(state.structure, state.instrument)
+                    run["angles"] = _angle_paths(state.structure, state.instrument)
+                    break
+        with self._cond:
+            self._series = setup
+            self._series_run = run
+            self._series_fp = prints
+            self._series_note = " ".join(notes) or None
+
+    def _series_tree(self, entry: dict, k: int):
+        """Entry ``k``'s history tree: the run's own in the session that ran
+        it, else its saved log (``series_store.load_tree``)."""
+        runner = entry["runner"]
+        if runner is not None:
+            return runner.trees_[k] if k < len(runner.trees_) else None
+        trees = entry["trees"]
+        if k not in trees:
+            row = entry["result"].entries[k]
+            try:
+                trees[k] = series_store.load_tree(entry["root"], row.label,
+                                                  row.node_id)
+            except (OSError, ValueError):
+                # a log that does not read is a pattern without curves, as
+                # a pattern the run kept no tree for is
+                trees[k] = None
+        return trees[k]
+
+    def _series_count(self, entry: dict) -> int:
+        """How many entries the run kept a fit for."""
+        runner = entry["runner"]
+        return (len(runner.results_) if runner is not None
+                else len(entry["result"].entries))
+
+    def _series_fit(self, entry: dict, k: int):
+        """Entry ``k``'s full result, curves included, or ``None``.
+
+        The run's own in the session that ran it.  For a saved series the
+        curves are not stored (the maintainer's ruling of 2026-12-16), so
+        the entry's node is replayed from its log against its pattern, read
+        as the run read it (``refine.replay``, about 0.1 s a pattern), and
+        kept for the session.
+        """
+        from ..refine import replay
+
+        runner = entry["runner"]
+        if runner is not None:
+            return runner.results_[k] if k < len(runner.results_) else None
+        cache = entry["replayed"]
+        if k not in cache:
+            row = entry["result"].entries[k]
+            tree = self._series_tree(entry, k)
+            try:
+                res = (None if tree is None
+                       else replay(tree, row.node_id, entry["data"][row.index]))
+            except ValueError as exc:
+                # once: after it the pattern is one without curves
+                with self._cond:
+                    cache[k] = None
+                raise GuiError(f"The saved fit of {row.label} could not be "
+                               f"recomputed ({exc}).", code="NO_RESULT",
+                               status=409) from None
+            with self._cond:
+                cache[k] = res
+        return cache[k]
+
+    def _series_has_curves(self, entry: dict) -> list[bool]:
+        """Per entry, whether its curves can be drawn: held by the run, or
+        replayable from a saved log."""
+        runner = entry["runner"]
+        if runner is not None:
+            return [bool(r.x().size) for r in runner.results_]
+        folder = series_store.history_dir(entry["root"])
+        return [row.node_id is not None and (folder / f"{row.label}.jsonl").is_file()
+                for row in entry["result"].entries]
 
     def series_put(self, body: dict) -> dict:
         """Replace the staged list and/or the chain settings.
@@ -3685,9 +3992,13 @@ class GuiSession:
                                 [str(g) for g in carry]) if "carry" in body else [])
         members, x_label = self._header_coordinates(
             list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
-        self._series = series_mod.SeriesSetup(
+        staged = series_mod.SeriesSetup(
             members=members, carry=[str(g) for g in carry], refit=refit,
             direction=direction, x_label=x_label, held=[str(g) for g in held])
+        # saved on the verb (WP-2376), before the session takes it, so the
+        # list the page shows is never one the project lacks
+        self._series_save(p, staged)
+        self._series = staged
         return {**self.series(), "warnings": said}
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
@@ -3770,9 +4081,8 @@ class GuiSession:
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.
 
-        Session-scoped like ``Refinement.result_`` and for the same reason — a
-        ``SeriesResult`` is a computation over patterns the project does not own,
-        so there is nothing on disk for it to be the stale view of.
+        The last run's, in this session or saved in the project's
+        ``series/answer`` and brought back when it opened (WP-2376).
         """
         self._need_project()
         with self._cond:
@@ -3784,10 +4094,9 @@ class GuiSession:
                 else "no series has completed in this session yet; stage the "
                      "patterns with PUT /api/series, then POST /api/series/run",
                 code="NO_SERIES_RESULT", status=409)
-        runner = entry["runner"]
         payload = series_mod.result_payload(
             entry["result"], entry["backward"], running=busy,
-            curves=[bool(r.x().size) for r in runner.results_],
+            curves=self._series_has_curves(entry),
             relative=entry["relative"], angles=entry["angles"],
             coordinates=[m["x"] for m in entry["members"]])
         # whether the walk's first pattern started from the First fit's models
@@ -3797,14 +4106,13 @@ class GuiSession:
     def _series_member_result(self, index: int):
         """The series entry and member ``index``'s result, which has curves, or a refusal."""
         entry = self._series_entry()
-        runner = entry["runner"]
-        if not 0 <= index < len(runner.results_):
+        n = self._series_count(entry)
+        if not 0 <= index < n:
             raise GuiError(
-                f"no series pattern {index}; the run reached "
-                f"{len(runner.results_)}", code="NOT_FOUND", status=404,
-                where=["index"])
-        res = runner.results_[index]
-        if not res.x().size:
+                f"no series pattern {index}; the run reached {n}",
+                code="NOT_FOUND", status=404, where=["index"])
+        res = self._series_fit(entry, index)
+        if res is None or not res.x().size:
             raise GuiError("this series pattern carries no curves",
                            code="NO_RESULT", status=409)
         return entry, res
@@ -3909,10 +4217,12 @@ class GuiSession:
                 raise GuiError("no series has run in this session yet",
                                code="NO_SERIES_RESULT", status=409)
             live = entry
-            runner = entry["runner"]
-            res = next((runner.results_[j] for j, e
-                        in enumerate(entry["result"].entries)
-                        if e.index == pattern), None)
+            try:
+                res = next((self._series_fit(entry, j) for j, e
+                            in enumerate(entry["result"].entries)
+                            if e.index == pattern), None)
+            except GuiError:
+                res = None    # a saved fit that does not replay is drawn alone
         if not 0 <= pattern < len(live["members"]):
             raise GuiError(f"no series pattern {pattern}; the run has "
                            f"{len(live['members'])}", code="NOT_FOUND",
@@ -3939,6 +4249,12 @@ class GuiSession:
         counts. While a series run is in flight no row has one: the record is
         still the run before it (:meth:`series_result`), and the Map asks
         again when the run ends.
+
+        A series brought back from the project holds no curves, so each
+        row's fit is replayed from its saved log, about 0.1 s a pattern.  One
+        answer replays for :data:`~rietx.gui.series.MAP_REPLAY_SECONDS` and
+        counts the rest in ``pending``; the page draws what it has and asks
+        again until none is (WP-2376 task 3).
         """
         self._need_project()
         setup = self._series
@@ -3952,19 +4268,33 @@ class GuiSession:
         reads = {k: self._series_read(m) for k, m in zip(keys, setup.members)}
         self._series_reads = reads
         data = [reads[k] for k in keys]
-        fits, rwp = {}, {}
+        fits, rwp, pending = {}, {}, 0
         staged = [(m.token, dict(m.options)) for m in setup.members]
         if (entry is not None and not running
                 and [(m["upload"], m["reader_options"]) for m in entry["members"]]
                 == staged):
-            runner, result = entry["runner"], entry["result"]
-            for k, row in enumerate(result.entries):
-                res = runner.results_[k] if k < len(runner.results_) else None
+            # a saved series' fits are replayed for as long as one answer
+            # may take, and the rest are counted as pending, so the page
+            # draws what it has and asks again (WP-2376 task 3); one replay
+            # an answer at least, so every answer moves the fill on
+            deadline = time.monotonic() + series_mod.MAP_REPLAY_SECONDS
+            moved = False
+            for k, row in enumerate(entry["result"].entries):
+                if entry["runner"] is None and k not in entry["replayed"]:
+                    if moved and time.monotonic() > deadline:
+                        pending += 1
+                        continue
+                    moved = True
+                try:
+                    res = self._series_fit(entry, k)
+                except GuiError:
+                    res = None    # a fit that does not replay is drawn alone
                 if res is not None and res.two_theta:
                     fits[row.index] = res
                     rwp[row.index] = (row.statistics.rwp
                                       if row.statistics is not None else None)
-        return series_mod.map_payload(setup, data, fits, running=running, rwp=rwp)
+        return series_mod.map_payload(setup, data, fits, running=running, rwp=rwp,
+                                      pending=pending)
 
     def series_history(self, index: int) -> dict:
         """One series member's own history tree — read-only, and that is the point.
@@ -3979,14 +4309,13 @@ class GuiSession:
         chain navigable.
         """
         entry = self._series_entry()
-        runner = entry["runner"]
-        if not 0 <= index < len(runner.trees_):
+        n = self._series_count(entry)
+        if not 0 <= index < n:
             raise GuiError(
-                f"no series pattern {index}; the run reached "
-                f"{len(runner.trees_)}", code="NOT_FOUND", status=404,
-                where=["index"])
-        tree = runner.trees_[index]
-        if tree is None:  # pragma: no cover - the GUI always runs with history
+                f"no series pattern {index}; the run reached {n}",
+                code="NOT_FOUND", status=404, where=["index"])
+        tree = self._series_tree(entry, index)
+        if tree is None:
             raise GuiError("this series was run without history",
                            code="NO_HISTORY", status=409)
         # by the entry's own index, as ``series_curves`` finds its member:
@@ -4506,6 +4835,7 @@ class GuiSession:
             self._series_first = None
             self._cond.notify_all()
         self._remember(project)
+        self._series_restore(project)
 
     def _remember(self, project: Project) -> None:
         """Put ``project`` at the head of the recent list, with its phases.
@@ -4760,6 +5090,33 @@ def _fit_settings(doc) -> tuple:
     plan = None if doc.plan is None else doc.plan.model_dump(mode="json")
     return (doc.mode, doc.two_theta_limits and tuple(doc.two_theta_limits),
             tuple(map(tuple, doc.excluded_regions)), repr(plan))
+
+
+class _SavedReads:
+    """A saved run's patterns, each read on first use as that run read it.
+
+    The ``data`` of a run brought back from the project (WP-2376): the
+    members' files with the run's own excluded regions
+    (``series.read_members``), never the document's regions now, since a
+    replay must see the channels the fit saw.  Lazy because a project of 200
+    patterns would otherwise read them all before its first draw.
+    """
+
+    def __init__(self, session: "GuiSession", members: list,
+                 regions: list) -> None:
+        self._session, self._members = session, members
+        self._regions = [tuple(r) for r in regions]
+        self._read: dict[int, Any] = {}
+
+    def __len__(self) -> int:
+        return len(self._members)
+
+    def __getitem__(self, at: int):
+        if at not in self._read:
+            self._read[at] = series_mod.read_members(
+                series_mod.SeriesSetup(members=[self._members[at]]),
+                self._regions, self._session._series_read)[0]
+        return self._read[at]
 
 
 def _member_key(member) -> tuple:
