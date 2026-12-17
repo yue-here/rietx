@@ -415,15 +415,22 @@ def test_a_path_is_judged_by_what_a_commit_holds_never_the_disk(monkeypatch):
     from tests import code_references as cr
 
     # a directory-only rule over a directory absent from the disk, as
-    # `docs/docs/_generated/` is in CI's clean checkout
-    assert not (ROOT / "kernels" / "target").exists()
-    assert cr.generated("kernels/target") and rulebook_problems(
-        "src/rietx/io/CLAUDE.md", "A rule about `kernels/target`.") == []
+    # `docs/docs/_generated/` is in CI's clean checkout.  The path is planted
+    # under `__pycache__/` beneath a parent no checkout has, so no build can
+    # put it on the disk, as the crate's build puts `kernels/target` there
+    absent = "planted_absent/__pycache__/"
+    assert not (ROOT / "planted_absent").exists()
+    assert cr.generated(absent) and rulebook_problems(
+        "src/rietx/io/CLAUDE.md", f"A rule about `{absent}`.") == []
     # a file on disk that no commit holds: under an ignored `*.rex/`, in a
     # directory of its own, so no other test sees it
     stray = ROOT / "planted_stray.rex" / "x.md"
     assert cr.generated("planted_stray.rex/x.md")
     monkeypatch.setattr(cr, "generated", lambda rel: False)
+    # without the rule the planted directory is missing, so the pass above
+    # was git's answer and not a token the check skips
+    assert rulebook_problems("src/rietx/io/CLAUDE.md", f"A rule about `{absent}`.") == [
+        f"`{absent}`: no directory of that name"]
     stray.parent.mkdir()
     try:
         stray.write_text("x", encoding="utf-8")
