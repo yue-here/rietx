@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { numberFormat } from "../lib/prefs.svelte";
 import { formulaName, fragmentAt, hintValue, insertName, isFormula, nameList, namedPaths,
          renamePath, resolveName, tieFormula, tieSources, variableFor,
          variableNameProblem } from "./formula";
@@ -119,5 +120,19 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(renamePath("= exp(Bm)", "vars.Bm", "x", ctx)).toBe("= exp(x)");
     expect(hintValue(0.312345)).toBe("0.3123");
     expect(hintValue(null)).toBe("");
+  });
+
+  it("writes a value in the list by the person's Numbers choice", () => {
+    const was = numberFormat.value;
+    try {
+      numberFormat.value = "sci";
+      expect(hintValue(0.00050071)).toBe("5.007×10⁻⁴");
+      expect(hintValue(-0.000999996)).toBe("−1×10⁻³");
+      numberFormat.value = "plain";
+      expect(hintValue(0.00050071)).toBe("0.0005007");
+      expect(hintValue(-12345.6)).toBe("−12350");
+    } finally {
+      numberFormat.value = was;
+    }
   });
 });

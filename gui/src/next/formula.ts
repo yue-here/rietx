@@ -10,6 +10,8 @@
  * `phases.0.` prefix, and anything else as its full path.
  */
 
+import { plainFigures, powerText, wantsSci } from "../lib/numslot";
+
 export interface TieLike {
   terms?: readonly (readonly [string, number])[] | null;
   const?: number | null;
@@ -194,10 +196,19 @@ export function insertName(text: string, caret: number, name: string): { text: s
   return { text: text.slice(0, start) + name + text.slice(caret), caret: start + name.length };
 }
 
-/** A candidate's value as the list prints it: four significant figures, a
- *  hint beside a name (the prototype's list), never a value to read. */
+/** A candidate's value as the list prints it: a hint beside a name (the
+ *  prototype's list), at four significant figures and by the person's
+ *  Numbers choice, `5.007×10⁻⁴` or under Plain `0.0005007`. */
 export function hintValue(value: number | null): string {
-  return value !== null && Number.isFinite(value) ? String(Number(value.toPrecision(4))) : "";
+  if (value === null || !Number.isFinite(value)) return "";
+  if (!wantsSci(value)) return plainFigures(value, 4).replace("-", "\u2212");
+  let exp = Math.floor(Math.log10(Math.abs(value)));
+  let mant = plainFigures(value / 10 ** exp, 4);
+  if (Math.abs(Number(mant)) >= 10) {
+    exp += 1;               // 9.99996e-4 rounds to 10.00: renormalise once
+    mant = plainFigures(value / 10 ** exp, 4);
+  }
+  return `${mant.replace("-", "\u2212")}${powerText(exp)}`;
 }
 
 /** The user variable a parameter becomes under "Make … a user variable":
