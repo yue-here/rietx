@@ -410,3 +410,40 @@ button.op:disabled {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* A stage's number in an outlined accent square: the Plan tab's stage rows,
+   and in the Parameters panel, in plan mode, in place of a group's box
+   (WP-2231; WP-2214 row 97). A dashed one in the muted ink says no stage
+   frees it. One drawing, so it means one thing (`gui/STYLE.md` principle 3);
+   18 px, a box slot's size, so swapping one for a box moves nothing. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--accent-ink);
+  border-radius: 4px;
+  font-family: var(--mono-family);
+  font-size: var(--text-xs);
+  color: var(--accent-ink);
+}
+
+.badge.none {
+  border-color: var(--line-strong);
+  border-style: dashed;
+  color: var(--muted);
+}
+
+/* a badge that jumps to its stage keeps the badge's geometry, not a button's */
+button.badge {
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  cursor: pointer;
+}

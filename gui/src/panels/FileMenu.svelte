@@ -17,7 +17,7 @@
    * box is laid over the name for the same reason.
    */
   import { ApiError, api } from "../api";
-  import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem,
+  import { EXPORT_KINDS, type Entry, type ExportKind, type MenuItem, type Picture,
            fileMenu, folderOf, projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
 
@@ -32,6 +32,8 @@
     onproject = (_doc: any) => {},
     onclosed = () => {},
     script = null,
+    pictures = [],
+    onpicture = (_id: string) => {},
   }: {
     /** `GET /api/project`, or null on the start screen */
     project?: any;
@@ -47,6 +49,11 @@
     onclosed?: () => void;
     /** the session as a script, where the page keeps its calls (WP-2212) */
     script?: (() => string) | null;
+    /** the graphs' pictures, listed under Export where a page draws them
+     *  (the rebuilt page, WP-2378); today's page hands in none */
+    pictures?: readonly Picture[];
+    /** one of `pictures` was chosen: the page's graph saves it */
+    onpicture?: (id: string) => void;
   } = $props();
 
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
@@ -72,7 +79,7 @@
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, scriptable: !!script,
+    mode: project?.doc?.mode ?? "", recent, current: path, mac, scriptable: !!script, pictures,
   }));
   const subItems = $derived<Entry[]>(
     sub ? ((items.find((e) => e !== "-" && e.id === sub!.id) as MenuItem)?.sub ?? []) : []);
@@ -135,6 +142,7 @@
     else if (id === "rename") startRename();
     else if (id === "move") browse = "move";
     else if (id.startsWith("export:")) startExport(id.slice("export:".length));
+    else if (id.startsWith("picture:")) onpicture(id.slice("picture:".length));
     else if (id === "close") close();
   }
 

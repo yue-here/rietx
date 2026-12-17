@@ -81,6 +81,7 @@
     values = null,
     say = () => {},
     onreadout = () => {},
+    saveAt = null,
   }: {
     /** the working state's node: a run, a checkout or an edit moves it */
     head?: string | null;
@@ -94,6 +95,10 @@
     values?: Record<string, number> | null;
     say?: Say;
     onreadout?: (reading: StatusReadout | null) => void;
+    /** File › Export › Structure image (WP-2378, inventory row 79): a request
+     *  to open the Save image choices, as the View menu's item does, once the
+     *  structure is drawn; a count, so the same request made twice opens twice */
+    saveAt?: { seq: number } | null;
   } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -594,6 +599,23 @@
     if (atom) select(atom);
     ctxAt = { x: event.clientX, y: event.clientY };
   }
+
+  /** The last Save image request opened. One standing when the graph mounts
+   *  is an old one: the File menu brings the graph forward and asks after. */
+  let offered = untrack(() => saveAt?.seq ?? 0);
+  $effect(() => {
+    const r = saveAt;
+    if (!r || r.seq === offered) return;
+    // a load settled with nothing to draw drops the request: kept, the dialog
+    // would open unasked when a later load draws the structure
+    if (ready && (!geo || unsupported)) {
+      offered = r.seq;
+      return;
+    }
+    if (!geo || unsupported || !viewButton) return;
+    offered = r.seq;
+    untrack(() => choose("save"));
+  });
 
   function windowDown(event: PointerEvent) {
     const t = event.target as Element;

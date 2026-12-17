@@ -2291,6 +2291,10 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
+        # a group's box shows as ticked; under the staged plan its stage's
+        # badge stands in its place (WP-2378, inventory row 97)
+        page.get_by_role("group", name="Refine").get_by_role(
+            "button", name="As ticked", exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")

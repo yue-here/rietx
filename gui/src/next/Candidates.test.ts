@@ -221,6 +221,40 @@ describe("the Index step", () => {
     expect(button("Index again").classList.contains("ghost")).toBe(true);
   });
 
+  it("hands up a hovered row's lines, once per row, and none when the pointer leaves (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    answer = answered;
+    const hovered: any[] = [];
+    await boot({ onhover: (c: any) => hovered.push(c) });
+    const rows = [...document.querySelectorAll<HTMLElement>("table.cands tbody tr")];
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#2", two_theta: [11, 20] });
+    rows[1].dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    // the click after a hover draws the same lines, asked for once
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    rows[1].click();
+    await settle();
+    expect(drawn.at(-1)).toMatchObject({ label: "#2" });
+    expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // a failed fetch is not remembered: the next hover asks again
+    candidateTicks.mockRejectedValueOnce(new Error("offline"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    rows[0].dispatchEvent(new PointerEvent("pointerleave"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#1" });
+    expect(candidateTicks).toHaveBeenCalledTimes(3);
+    // the table going takes its hover with it
+    unmount(app);
+    app = null;
+    expect(hovered.at(-1)).toBeNull();
+  });
+
   it("says what the run asked for, whatever the form says after it", async () => {
     doc = { indexing: indexing() };
     await boot();

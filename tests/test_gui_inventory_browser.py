@@ -58,19 +58,9 @@ REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175,
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
 GAPS: dict[int, str] = {
-    36: "File › Export › Pattern plot",
-    38: "a chosen candidate's legend entry, #n",
-    49: "‹ › pan the Pattern graph while it is zoomed",
-    54: "the Pattern graph's empty state offers Refine",
-    56: "a hovered candidate draws its lines on the Pattern graph",
-    79: "File › Export › Structure image",
     94: "the value popover's = button, which waits on a route serving `add_variable` and an "
         "expression tie (the milestone's owed list)",
-    97: "a Parameters group shows which plan stage frees it",
     104: "plan menu › Save as new plan…",
-    110: "the Fix row has its own + Add",
-    130: "the U^ij rows open under the atom",
-    131: "Delete on a selected atom row deletes the atom",
 }
 
 #: Rows whose home exists only in a state these fixtures do not make, with the
@@ -563,9 +553,14 @@ def pattern_probes(state):
         for item in ("Copy image", "Copy data", "Save as PNG", "Save as SVG"):
             _see(_item(p, item))
         p.keyboard.press("Escape")
+        # from another graph: the item brings the Pattern graph forward to save it
+        _graph(p, "Peaks")
         p.locator("header .fm-name").click()
         _item(p, "Export").first.hover()
-        _see(_item(p, "Pattern plot"), timeout=2000)
+        with p.expect_download(timeout=15_000) as got:
+            _item(p, "Pattern plot").first.click()
+        assert got.value.suggested_filename == "pattern.png", got.value.suggested_filename
+        _see(p.locator("section.graphs .tabs [role=tab][aria-selected=true]", has_text="Pattern"))
 
     def drag(p, f0, f1):
         over, box = _over(p)
@@ -668,15 +663,24 @@ def pattern_probes(state):
         show_all.click()
 
     def r49(p):
+        left, right = (_btn(p.locator(".pattern"), f"Scroll {d}") for d in ("left", "right"))
+        assert not left.is_visible() and not right.is_visible(), "‹ › shown over the whole pattern"
         over, box = _over(p)
         p.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
         p.mouse.wheel(0, -300)
         _frames(p)
-        pan = p.locator(".pattern .gctl button").filter(has_text=re.compile(r"^[‹›]$"))
         try:
-            _see(pan, timeout=1500)
+            _see(left, timeout=1500)
+            p.mouse.move(2, 2)
+            _frames(p)
+            before = _picture(p, ".pattern .host")
+            right.click()
+            _frames(p, 4)
+            assert _picture(p, ".pattern .host") != before, "› moved nothing"
         finally:
             _btn(p.locator(".pattern .gctl"), "Show all").click()
+        _frames(p)
+        assert not left.is_visible() and not right.is_visible(), "‹ › stayed after Show all"
 
     def r53(p):
         view(p, "Exclude a region…")
@@ -801,9 +805,13 @@ def graphs_probes(state):
         p.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5, button="right")
         _see(_item(p, "Save image"))
         p.keyboard.press("Escape")
+        # from another graph: the item brings the Structure graph forward and
+        # opens its Save image choices, as its own View menu does
+        _graph(p, "Pattern")
         p.locator("header .fm-name").click()
         _item(p, "Export").first.hover()
-        _see(_item(p, "Structure image"), timeout=2000)
+        _item(p, "Structure image").first.click()
+        _see(p.get_by_role("dialog", name="Save image"), timeout=15_000)
 
     def r80(p):
         structure(p)
@@ -867,6 +875,8 @@ def params_probes(state):
     def r86_88(p):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
+        # a group's box shows as ticked; the staged plan puts its badge there (row 97)
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -910,8 +920,19 @@ def params_probes(state):
     def r97(p):
         p.get_by_role("group", name="Refine").get_by_role(
             "button", name=re.compile(r"^Staged plan")).click()
-        _see(p.locator("section.model .band .stagebadge, section.model [data-stage-badge]"),
-             timeout=1500)
+        open_band(p, "LaB6")
+        badge = p.locator("section.model button.badge[data-stage-badge]").first
+        _see(badge, timeout=5000)
+        n = int(badge.inner_text())
+        # the badge jumps to its stage in the Plan tab
+        badge.scroll_into_view_if_needed()
+        badge.click()
+        _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
+        # as ticked, the group's box is back
+        _model(p, "Parameters")
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
+        assert not p.locator("section.model [data-stage-badge]").count()
 
     def phase_menu(p, item):
         _btn(p, "LaB6 actions").click()
@@ -950,9 +971,18 @@ def params_probes(state):
         _item(p, "Anisotropic ADPs").first.click()
         _frames(p)
         try:
-            _see(p.locator("table.atomtab").filter(has_text=re.compile("U11|U₁₁|U\\^11")), timeout=2000)
+            lines = p.locator("table.atomtab tr.adp")
+            _see(lines.filter(has_text="U₁₁"), timeout=5000)
+            # the fold opens the components symmetry ties or zeroes
+            lines.first.locator("button.fold").click()
+            _see(lines.first.locator(".row").filter(has_text="U₃₃"))
         finally:
-            _revert(p)
+            # back to isotropic, through the menu that turned it on
+            atom_menu(p)
+            _item(p, "Anisotropic ADPs").first.click()
+            p.wait_for_function("!document.querySelector('table.atomtab tr.adp')", timeout=5000)
+            _wait_idle(client)
+            _refit(client)
 
     def r131(p):
         atom_menu(p)
@@ -961,13 +991,24 @@ def params_probes(state):
         phase_menu(p, "Add atom")
         _see(p.locator('form[aria-label="Add an atom"]'))
         p.keyboard.press("Escape")
-        p.locator("table.atomtab tr[data-atom] td.aname").first.click()
+        # Delete on a selected row deletes the atom at once, as the menu's
+        # Delete does; History's Restore brings it back, here a checkout
+        status, before = client.get("/api/params")
+        assert status == 200, before
+        atoms = p.locator("table.atomtab tr[data-atom]")
+        n = atoms.count()
+        atoms.first.locator("td.aname").click()
+        _see(p.locator("table.atomtab tr[data-atom].sel"), timeout=1500)
         p.keyboard.press("Delete")
-        _frames(p)
         try:
-            _see(p.locator(".actions .pending", has_text="pending"), timeout=1500)
+            p.wait_for_function(
+                f"document.querySelectorAll('table.atomtab tr[data-atom]').length === {n - 1}",
+                timeout=5000)
         finally:
-            _revert(p)
+            _wait_idle(client)
+            status, out = client.post("/api/history/checkout", {"node_id": before["head"]})
+            assert status == 200, out
+            _refit(client)
 
     def instrument(p):
         _btn(p, "Instrument actions").click()
@@ -1075,9 +1116,25 @@ def plan_probes(state):
         _see(p.get_by_role("textbox", name="Search parameters"))
 
     def r110(p):
+        # the default plan fixes nothing, so give stage 2 a fix through the
+        # Free row's picker, then reach the Fix row's own + Add
         enter(p)
-        fix = p.locator("section[aria-label=plan] .stg2").filter(has_text="Fix")
-        _see(fix.get_by_role("button", name="+ Add"), timeout=1500)
+        _btn(p, "+ Add").nth(1).click()
+        picker = p.get_by_role("dialog", name="Add to stage 2")
+        picker.get_by_role("radio", name="Fix").click()
+        picker.locator("button.op:enabled").first.click()
+        p.keyboard.press("Escape")
+        _frames(p)
+        try:
+            fix = p.locator("section[aria-label=plan] .stg[data-stage='1'] .stg2").filter(has_text="Fix")
+            add = fix.get_by_role("button", name="+ Add", exact=True)
+            _see(add, timeout=1500)
+            add.click()
+            _see(p.get_by_role("dialog", name="Add to stage 2").get_by_role(
+                "radio", name="Fix", checked=True))
+            p.keyboard.press("Escape")
+        finally:
+            _revert(p)
 
     def r111(p):
         enter(p)
@@ -1298,9 +1355,21 @@ def fresh_probes(state):
     url, client = state
 
     def r54(p):
-        empty = p.locator(".pattern p.empty, .pattern .empty")
-        _see(empty, timeout=3000)
-        _see(_btn(empty, "Refine"), timeout=1500)
+        # a project with a pattern always draws it, so the state the line is
+        # for is made here: the curves route answers that there is no result
+        body = json.dumps({"error": {"code": "NO_RESULT", "message": "no result"}})
+        route = "**/api/result/curves*"
+        p.route(route, lambda r: r.fulfill(status=409, content_type="application/json", body=body))
+        try:
+            _graph(p, "Peaks")
+            _graph(p, "Pattern")
+            empty = p.locator(".pattern p.empty")
+            _see(empty, timeout=5000)
+            refine = _btn(empty, "Refine")
+            _see(refine, timeout=1500)
+            assert refine.is_enabled(), "the empty state's Refine is refused"
+        finally:
+            p.unroute(route)
 
     def r34(p):
         _see(p.locator(".legend .key button.gut"))
