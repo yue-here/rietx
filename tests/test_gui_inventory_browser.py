@@ -72,7 +72,6 @@ GAPS: dict[int, str] = {
     104: "plan menu › Save as new plan…",
     117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
     130: "the U^ij rows open under the atom",
-    131: "Delete on a selected atom row deletes the atom",
     178: "the Patterns step's table shows each file's 2θ range and σ source",
     236: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's and the peaks'",
     242: "the palette holds every command, the view and context menus' entries among them",
@@ -963,13 +962,24 @@ def params_probes(state):
         phase_menu(p, "Add atom")
         _see(p.locator('form[aria-label="Add an atom"]'))
         p.keyboard.press("Escape")
-        p.locator("table.atomtab tr[data-atom] td.aname").first.click()
+        # Delete on a selected row deletes the atom at once, as the menu's
+        # Delete does; History's Restore brings it back, here a checkout
+        status, before = client.get("/api/params")
+        assert status == 200, before
+        atoms = p.locator("table.atomtab tr[data-atom]")
+        n = atoms.count()
+        atoms.first.locator("td.aname").click()
+        _see(p.locator("table.atomtab tr[data-atom].sel"), timeout=1500)
         p.keyboard.press("Delete")
-        _frames(p)
         try:
-            _see(p.locator(".actions .pending", has_text="pending"), timeout=1500)
+            p.wait_for_function(
+                f"document.querySelectorAll('table.atomtab tr[data-atom]').length === {n - 1}",
+                timeout=5000)
         finally:
-            _revert(p)
+            _wait_idle(client)
+            status, out = client.post("/api/history/checkout", {"node_id": before["head"]})
+            assert status == 200, out
+            _refit(client)
 
     def instrument(p):
         _btn(p, "Instrument actions").click()

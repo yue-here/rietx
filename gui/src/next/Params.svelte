@@ -676,6 +676,37 @@
       `structure.phases[${phase}].atoms.append(Atom(${JSON.stringify(label)}, ${JSON.stringify(species)}, ${xyz.join(", ")}))`);
   }
 
+  /** The atom row a click selected, by its path; Delete on it deletes the
+   *  atom (WP-2214 row 131, interaction rule 1). The row holds the keyboard
+   *  focus while it is selected, so a click elsewhere clears it. */
+  let selectedAtom = $state<string | null>(null);
+
+  function selectAtom(event: MouseEvent, path: string) {
+    // a value, a box or the padlock is a control of its own
+    if ((event.target as HTMLElement).closest("button, input, label")) return;
+    selectedAtom = path;
+    (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  }
+
+  /** Delete (Backspace on a Mac keyboard) deletes the selected atom at once,
+   *  as the atom menu's Delete does (interaction rules 11 and 12); Esc
+   *  clears the selection (rule 2). */
+  function atomKey(event: KeyboardEvent, phase: number, atom: number, label: string) {
+    if (event.key === "Escape") {
+      selectedAtom = null;
+      (event.currentTarget as HTMLElement).blur();
+      return;
+    }
+    if (event.key !== "Delete" && event.key !== "Backspace") return;
+    event.preventDefault();
+    if (structuralWait) {
+      refusal = `${label} is not deleted: ${structuralWait.charAt(0).toLowerCase()}${structuralWait.slice(1)}.`;
+      return;
+    }
+    selectedAtom = null;
+    void deleteAtom(phase, atom, label);
+  }
+
   /** Delete acts at once (interaction rule 12); History's Restore brings it back. */
   async function deleteAtom(phase: number, atom: number, label: string) {
     refusal = await editStructure((s) => { s.phases[phase].atoms.splice(atom, 1); },
@@ -1274,7 +1305,12 @@
       </thead>
       <tbody>
         {#each item.atoms as atom (atom.key)}
-          <tr data-atom={atom.path} oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
+          <tr data-atom={atom.path} tabindex="-1" class:sel={selectedAtom === atom.path}
+            aria-selected={selectedAtom === atom.path}
+            onclick={(e) => selectAtom(e, atom.path)}
+            onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
+            onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
+            oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
             <td class="aname">{atom.label}</td>
             <td>{atom.species}</td>
             <td class="site" title={atom.siteSymmetry ? `site symmetry ${atom.siteSymmetry}` : null}>{atom.wyckoff}</td>
@@ -1916,6 +1952,16 @@
     z-index: 1;
     padding-left: 26px;
     background: var(--bg);
+  }
+
+  /* a selected atom row takes the selection tint the other tables' rows do;
+     opaque, since the name cell is sticky over the scrolled ones */
+  .atomtab tr[data-atom] {
+    outline: none;
+  }
+
+  .atomtab tr.sel td {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   }
 
   .atomtab td.site {

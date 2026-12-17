@@ -292,6 +292,47 @@ describe("the Parameters panel's menus", () => {
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["F1"]);
   });
 
+  it("selects an atom row on a click, and Delete deletes that atom (row 131)", async () => {
+    await open();
+    const rows = () => document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]");
+    rows()[1].querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    expect(rows()[1].classList.contains("sel")).toBe(true);
+    expect(document.activeElement).toBe(rows()[1]);
+    // Esc clears the selection, and Delete on no selection deletes nothing
+    rows()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
+    expect(rows()[1].classList.contains("sel")).toBe(false);
+    rows()[1].querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    // a Mac keyboard's delete key sends Backspace
+    rows()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 8; i++) await tick();
+    expect(patchStructure).toHaveBeenCalledTimes(1);
+    const sent = patchStructure.mock.calls[0][0] as any;
+    expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["Ca1"]);
+    expect(patchStructure.mock.calls[0][1]).toBe("removed F1");
+  });
+
+  it("deletes no atom by key while edits are pending, and says why", async () => {
+    await open();
+    document.querySelector<HTMLButtonElement>("button.ink")!.click();
+    flushSync();
+    const editor = document.querySelector<HTMLInputElement>("input.editor")!;
+    editor.value = "3";
+    editor.dispatchEvent(new Event("input"));
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    flushSync();
+    const atom = document.querySelector<HTMLTableRowElement>("tr[data-atom]")!;
+    atom.querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    atom.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchStructure).not.toHaveBeenCalled();
+    expect(document.querySelector(".params p.bad")!.textContent)
+      .toBe("Ca1 is not deleted: apply or revert the pending edits first.");
+  });
+
   it("waits while edits are pending, and says why", async () => {
     await open();
     document.querySelector<HTMLButtonElement>("button.ink")!.click();
