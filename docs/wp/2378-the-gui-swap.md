@@ -270,7 +270,7 @@ npm --prefix gui test && npm --prefix gui run check
   graph's title says what it shows. The Interactive tab's sliders, under a laboratory source,
   now open on ranges that change the peaks visibly. Every tickbox on the page has one drawing.
   Peak picking's boxes differed because nothing drew them, so the browser's own blue box showed.
-  The PR is this group's (number below).
+  PR #2339 carries this work.
   *Done*: `gui/src/next/Pattern.svelte` and `pattern.ts:panCovered` (the buttons' place, the
   labels giving way, the x hint ending where › begins, and every label drawn for a PNG or a
   copied image); `Background.svelte`'s title; `lib/interactive.ts:TYPICAL` and `CELL_SHIFT`,
