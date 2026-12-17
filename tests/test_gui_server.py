@@ -6224,8 +6224,9 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
     assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
 
-    for text, words in [("= La.biso * La.biso", "user variables only"),
-                        ("= nothing", "no user variable or parameter called nothing"),
+    for text, words in [("= La.biso * La.biso", "Only user variables can appear"),
+                        ("= nothing", "no user variable called nothing"),
+                        ("= nothing.biso", "no parameter called nothing.biso"),
                         ("= B0 +", "Can't read the formula at character 7"),
                         ("= La.occ + )", "Can't read the formula at character 12"),
                         ("=", "Type a formula"),
@@ -6287,8 +6288,11 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
     status, payload = client.patch("/api/params", {
         "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
     assert status == 400, payload
-    assert "user variables only" in payload["error"]["message"]
-    assert payload["error"]["where"] == ["phases.0.atoms.0.biso"]
+    assert "Only user variables can appear" in payload["error"]["message"]
+    # the parameter it names is the second path at fault, the one the
+    # popover's "Make … a user variable" makes a variable
+    assert payload["error"]["code"] == "PARAMETER_IN_FORMULA"
+    assert payload["error"]["where"] == ["phases.0.atoms.0.biso", "phases.0.atoms.0.occ"]
     assert project.refinement._head_id == head
 
     status, payload = client.patch("/api/params", {
@@ -6296,3 +6300,124 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
     assert status == 200, payload
     rows = {r["path"]: r for r in payload["parameters"]}
     assert "vars.Bm" not in rows and rows["phases.0.atoms.1.biso"]["tie"] is None
+
+
+def test_a_formula_naming_nothing_offers_the_variable_it_would_create(
+        blank, tmp_path, pattern_file):
+    """The popover's `Create <name>` reads the refusal's code and second path.
+
+    A bare name nothing defines is a user variable not yet made; a dotted
+    one is a parameter that does not exist, and offers nothing.  The name
+    list reads the functions a formula may call off `GET /api/params`.
+    """
+    session, client = blank
+    _open(session, tmp_path / "unknown.rex", pattern_file)
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bnew"})
+    assert status == 400, payload
+    assert payload["error"]["code"] == "UNKNOWN_VARIABLE"
+    assert payload["error"]["message"] == "There is no user variable called Bnew."
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso", "vars.Bnew"]
+    status, payload = client.post("/api/params/formula", {
+        "path": "phases.0.atoms.1.biso", "formula": "= Q.biso"})
+    assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
+    assert payload["error"]["where"] == ["phases.0.atoms.1.biso"]
+    functions = client.get("/api/params")[1]["functions"]
+    assert {"exp", "sqrt", "debye"} <= set(functions)
+    assert not {"harmonic", "orbit_mean"} & set(functions)   # a peak equation's own
+
+
+def test_make_equal_ties_a_group_to_its_first_path_in_one_node(
+        blank, tmp_path, pattern_file):
+    """`PATCH /api/params`'s `equal` arm is `tie_equal`, after the values.
+
+    One group is one `set_tie` node.  A value that already follows a formula
+    is released first and follows the group after.  A refusal leaves the
+    model and the history as they were.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "equal.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}},
+        "ties": {"phases.0.atoms.1.biso": "= Bm"}})
+    assert status == 200, payload
+    nodes = len(project.history.nodes)
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.0.biso": 0.4},
+        "equal": [["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]]})
+    assert status == 200, payload
+    rows = {r["path"]: r for r in payload["parameters"]}
+    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["phases.0.atoms.0.biso", 1.0]], tie
+    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.4)
+    assert payload["changed"]["equal"] == [{
+        "source": "phases.0.atoms.0.biso", "followers": ["phases.0.atoms.1.biso"],
+        "untied": ["phases.0.atoms.1.biso"]}]
+    kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
+    assert kinds == ["set_value", "set_tie", "set_tie"], kinds   # values, untie, the group
+
+    head = project.refinement._head_id
+    # a source that itself follows a tie carries no freedom of its own
+    status, payload = client.patch("/api/params", {
+        "equal": [["phases.0.atoms.1.biso", "phases.0.atoms.0.occ"]]})
+    assert status == 400, payload
+    assert project.refinement._head_id == head
+    status, payload = client.patch("/api/params", {"equal": [["phases.0.atoms.0.biso"]]})
+    assert status == 400 and "source first" in payload["error"]["message"], payload
+
+
+def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_file):
+    """A declared variable's limits change through `remove_variable` and
+    `add_variable` in one Apply (no verb sets them; a new one is the
+    maintainer's call).  What a person would notice is kept: the linear tie
+    and the formula tie that read it, its free flag, its value, and every
+    other variable.  Only the bounds differ, and each step is a node.  A
+    value outside the new limits is refused, and nothing moves.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "varlimits.rex", pattern_file)
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5}, "Bo": {"value": 0.25, "min": 0.0}},
+        "ties": {"phases.0.atoms.1.biso": "= 2*Bm + 0.1",
+                 "phases.0.atoms.0.biso": "= Bm * exp(Bo)"},
+        "vary": {"vars.Bm": True}})
+    assert status == 200, payload
+    ref = project.refinement
+    before = ref.snapshot().model_dump(mode="json")
+    rows_before = {r["path"]: r for r in payload["parameters"]}
+    assert rows_before["vars.Bo"]["lo"] == 0.0
+
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 0.0, "max": 3.0}}})
+    assert status == 200, payload
+    after = ref.snapshot().model_dump(mode="json")
+    rows = {r["path"]: r for r in payload["parameters"]}
+    assert (rows["vars.Bm"]["lo"], rows["vars.Bm"]["hi"]) == (0.0, 3.0)
+    assert rows["vars.Bm"]["vary"] and rows["vars.Bm"]["value"] == pytest.approx(0.5)
+    assert after["ties"] == before["ties"]
+    for name in ("Bm", "Bo"):
+        b, a = before["variables"][name], after["variables"][name]
+        assert {k: v for k, v in a.items() if k not in ("min", "max")} == \
+               {k: v for k, v in b.items() if k not in ("min", "max")}, name
+    for path in ("phases.0.atoms.0.biso", "phases.0.atoms.1.biso"):
+        assert rows[path]["value"] == pytest.approx(rows_before[path]["value"])
+        assert rows[path]["tie"] == rows_before[path]["tie"]
+    assert set(after["free_paths"]) == set(before["free_paths"])
+    # and nothing else in the working state moved: structure, instrument,
+    # holds, ties, the free set's membership
+    for state in (before, after):
+        state["free_paths"] = sorted(state["free_paths"])
+        for spec in state["variables"].values():
+            spec.pop("min"), spec.pop("max")
+    assert after == before
+    calls = payload["changed"]["variables"]["Bm"]["calls"]
+    assert calls[1:3] == ['ref.remove_variable("Bm")',
+                          'ref.add_variable("Bm", 0.5, min=0.0, max=3.0)'], calls
+
+    head = ref._head_id
+    status, payload = client.patch("/api/params", {
+        "variables": {"Bm": {"value": 0.5, "min": 1.0, "max": 3.0}}})
+    assert status == 400, payload
+    assert payload["error"]["where"] == ["vars.Bm"]
+    assert ref._head_id == head
+
