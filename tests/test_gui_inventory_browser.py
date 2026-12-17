@@ -322,6 +322,26 @@ def _picture(page, selector: str) -> bytes:
     return page.locator(selector).first.screenshot()
 
 
+#: Fewer pixels than this changing by more than a few grey levels is rendering
+#: noise, never a drawn change. Row 55's first check passed on three corner
+#: pixels one grey level apart while nothing was wired (WP-2378). The rows below
+#: measured 5245 (a candidate's dashed lines), 69019 (a pan) and 150104 (a
+#: rotation) pixels on 2026-12-17 (chromium, 1440 x 900).
+CHANGED_PIXELS = 200
+
+
+def _changed(before: bytes, after: bytes) -> int:
+    """How many pixels two screenshots of one element differ in, past a few grey levels."""
+    from io import BytesIO
+
+    from PIL import Image, ImageChops
+
+    a, b = (Image.open(BytesIO(x)).convert("RGB") for x in (before, after))
+    if a.size != b.size:
+        return a.size[0] * a.size[1]
+    return sum(1 for v in ImageChops.difference(a, b).convert("L").getdata() if v > 8)
+
+
 def _tidy(page) -> None:
     """Back out of whatever a probe left open, as a person would: Esc."""
     for _ in range(2):
@@ -676,7 +696,7 @@ def pattern_probes(state):
             before = _picture(p, ".pattern .host")
             right.click()
             _frames(p, 4)
-            assert _picture(p, ".pattern .host") != before, "› moved nothing"
+            assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, "› moved nothing"
         finally:
             _btn(p.locator(".pattern .gctl"), "Show all").click()
         _frames(p)
@@ -762,7 +782,8 @@ def graphs_probes(state):
         p.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.55, steps=8)
         p.mouse.up()
         _frames(p, 6)
-        assert _picture(p, ".structgraph canvas") != before, "a drag did not rotate the view"
+        assert _changed(before, _picture(p, ".structgraph canvas")) >= CHANGED_PIXELS, \
+            "a drag did not rotate the view"
 
     def r73(p):
         structure(p)
@@ -1716,7 +1737,8 @@ def indexing_probes(state):
         before = _picture(p, ".pattern .host")
         p.locator("table.cands tbody tr").nth(1).hover()
         _frames(p, 4)
-        assert _picture(p, ".pattern .host") != before, "hovering a candidate draws no lines"
+        assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
+            "hovering a candidate draws no lines"
 
     def r207_210(p):
         searched(p)
