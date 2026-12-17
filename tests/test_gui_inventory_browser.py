@@ -915,13 +915,16 @@ def params_probes(state):
                                 timeout=15_000)
             _frames(p)
 
-        # a user variable, from the section's own line
+        # a user variable at La Biso's own value, so the walk leaves the
+        # model as it found it, from the section's own line
+        start = next(r for r in client.get("/api/params")[1]["parameters"]
+                     if r["path"] == "phases.0.atoms.0.biso")["value"]
         add = _btn(p.locator("section.model"), "Add user variable")
         add.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
         add.click()
         p.get_by_role("textbox", name="variable name").fill("Bm")
-        p.get_by_role("textbox", name="variable value").fill("0.9")
+        p.get_by_role("textbox", name="variable value").fill(repr(start))
         _btn(p.locator("section.model"), "Add").click()
         _see(p.locator("section.model .row[data-row='vars.Bm']"))
         # La's Biso follows it: the = button, the variable's name, Enter
@@ -962,8 +965,9 @@ def params_probes(state):
         var.click()
         _btn(p.locator("#value-popover"), "Delete variable").click()
         applied()
-        assert not any(r["path"] == "vars.Bm"
-                       for r in client.get("/api/params")[1]["parameters"])
+        rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+        assert "vars.Bm" not in rows
+        assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():

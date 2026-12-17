@@ -281,6 +281,56 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17** — equals (the value popover's `=` button, inventory row 94). A value in
+  the Parameters tab can now follow a formula, as a spreadsheet cell can. The popover's
+  `=` button, or a typed `=`, opens the formula. Numbers alone set the value. A straight
+  sum such as `= 1 - La.occ` ties the value to those parameters. Any other formula reads
+  user variables only. User variables have their own Add line under the last band, so a
+  person can declare one, tie values to it and refine it, all from the GUI. The rest of
+  the prototype's formula editor (the name list while typing, pointing at a value to
+  insert its name, Make equal) is an open item above, about a day's work. PR #PRNUM carries
+  this work.
+  *Done*: `src/rietx/gui/formula.py` reads a typed formula with the package's own grammar
+  (`params.expression`). A parameter's dotted name is swapped for a stand-in for the parse
+  and back. A straight sum becomes `Refinement.tie(path, {source: c}, offset=k)`, numbers
+  alone `set_values`, anything else `tie(expression=)`, whose verb refuses a name that is
+  not a variable. `PATCH /api/params` gains two arms: `variables` (`add_variable` first,
+  `remove_variable` last) and `ties` (a release before the values, a formula after the
+  positions; a formula typed over a user tie releases it first). `POST /api/params/formula`
+  runs one formula on `Refinement._trial(record=False)` and answers its kind, call and
+  value, nothing committed. `gui/src/next/formula.ts` writes a stored tie back as the
+  formula a person types (`tieFormula`, `formulaName`). `Params.svelte`: two pending maps
+  (`tieEdits`, `varEdits`) in the draft, so undo and recovery carry them; Enter on a
+  formula checks it on the server, keeps the editor open with the refusal, and shows the
+  value it gives; a user tie opens as its formula with Untie; the Add user variable line
+  shows even before the first variable; Delete variable in a variable's popover. The
+  popover now stays inside the window. At the atom table's right-hand columns it ran past
+  the edge, so its Untie could not be clicked (found by the walk; the limit rows had the
+  same overflow). The walk's row 94 ties La Biso to a new variable, sees it open as `= Bm`
+  with Untie, unties it and deletes the variable with real clicks; `GAPS` is empty.
+  `gui-guide.md` § Parameters and `gui-power.md`'s routes say all of it.
+  *Review*: `/code-review high --fix` on this branch's commits found seven defects and
+  fixed all seven (`72d546ee6`): a retyped tie was refused as already tied; `= 10^400`
+  was a 500; a number over a selection with one tied value was dropped; a variable deleted
+  and re-added in one Apply was refused; a draft's variable edits were not pruned against
+  the head; an unapplied variable left its pending edits behind; a label such as `O1'`
+  opened as a formula the server cannot read.
+  *Settled by Claude*: (1) the routes are two arms of `PATCH /api/params` plus a check
+  route, not three committing routes: `gui/STYLE.md` says an edit is pending until Apply,
+  and WP-2126 made Apply one all-or-nothing request. The alternative was a route per verb,
+  committing at once. (2) The names a formula takes are the prototype's round 10 list,
+  resolved on the server. (3) Visual values from the prototype: the formula editor at
+  least 32 characters wide with a 2 px edge and the accent at 12 % as its tint, the
+  pressed `=` in the same tint, the popover clamped to the window as the prototype's
+  `placeVp` does. (4) While a formula is typed the popover says "A straight sum may name
+  parameters. Any other formula reads user variables only." in place of the limit rows,
+  which the prototype hid. The prototype showed the live value there instead, which waits
+  on the name list.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright, macOS arm64, Python 3.12, this
+  branch with main merged, load average about 30 from other runners): vitest 1266 passed in 83 files; svelte-check 0 errors, 0 warnings; ruff clean; Vale 0 errors; reader output unchanged (exit 0); `test_gui_server.py`, `test_gui_manual.py`, `test_docs_consistency.py` and `test_gui_dist.py` 302 passed and 7 skipped; the 16 `tests/*_browser.py` files under `-n 4` 240 passed and 1 failed. The failure was the walk's row 170 reaching a row it expects to be out of reach, after this walk's row 94 had left La Biso at the variable's 0.9. Row 94 now declares the variable at La Biso's own value and checks the value is unchanged at the end; the inventory file alone then passed 16 of 16. The full suite was not run: the change moves no measured number, and CI's fast matrix is the gate.
+  *Next*: the open item above (the name list, point mode, Make equal, a variable's
+  limits), in that order, since the name list is what makes a formula discoverable.
+
 - **2026-12-17** — plans (named plans and ⌘Z), the maintainer's rulings of the day. A plan can
   now be saved under a name and reused in any project on the computer. The Plan menu lists the
   saved plans above the presets, saves the plan on screen under a typed name, loads one as
