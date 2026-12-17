@@ -65,7 +65,7 @@ project = rx.Project.create("unknown.rex", pattern="unknown.xye",
 
 Peak picking and indexing work over it, and the parameter table holds the instrument and the background.
 Both routes out of it end in a phase: index the peaks and adopt a candidate cell, or build a Le Bail scaffold from a space-group symbol and the cell parameters that setting leaves free (`rietx.schemas.structure.lebail_scaffold`).
-In the GUI it is the third answer to the wizard's structure step.
+In the GUI it is the New project dialog with its `Phases` row left empty.
 
 It cannot be refined.
 A phase reaches the pattern only through `scale × |F|² × profile`, so with no phase only the background is left to fit, and a plan run over it would converge on the background and report success.
