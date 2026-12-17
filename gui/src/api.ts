@@ -217,8 +217,20 @@ export const api = {
     limits?: Record<string, [number | null, number | null]>;
     restraints?: Record<string, { target: number; sigma: number } | null>;
     positions?: Record<string, readonly (number | null)[]>;
+    /** WP-2378 row 94: a name → `{value}` declares a user variable, first;
+     *  `null` removes it, last */
+    variables?: Record<string, { value: number } | null>;
+    /** a path → a typed formula (`= Bm`, `= 1 - La.occ`), set after the
+     *  values; `null` unties it, before them */
+    ties?: Record<string, string | null>;
   } | Record<string, unknown>) =>
     call("PATCH", "/api/params", delta),
+  /** What a typed formula would do, on a copy, nothing committed: its kind
+   *  (`value`, `linear`, `expression`), the `call` it makes and the `value`
+   *  it gives `path`. `variables` are the pending declarations it may read. */
+  checkFormula: (path: string, formula: string,
+                 variables: Record<string, { value: number }> = {}) =>
+    call("POST", "/api/params/formula", { path, formula, variables }),
   plan: () => call("GET", "/api/plan"),
   /** Either `{preset: name}` or `{plan: spec}` — a preset is stored *expanded
    *  through the mode*, so what comes back is what will actually run. */

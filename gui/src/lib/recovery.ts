@@ -23,6 +23,11 @@ export interface ParamsDraft {
   limits: Record<string, unknown>;
   restraints: Record<string, unknown>;
   positions: Record<string, Record<string, string>>;
+  /** typed formulas by path, `null` to untie (WP-2378 row 94); absent in a
+   *  copy written before them */
+  ties?: Record<string, string | null>;
+  /** user variables declared (`{value}`) or removed (`null`) */
+  variables?: Record<string, { value: number } | null>;
 }
 
 /** The Interactive panel's slider values. */
