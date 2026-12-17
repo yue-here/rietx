@@ -1,9 +1,9 @@
 # WP-2374 — The agent-written tests, measured: can each fail, and whose number does it hold
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — stage 1 is measured on all 30; the guard decision waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-17 — measured and ruled: no guard, no stage 2; closes when the found gaps are filed
 Track: The repo's own process
 Depends on: —
-Priority: P2 2026-12-16 — a scoping measurement the maintainer asked for; the decision on test guards waits on it
+Priority: P2 2026-12-17 — measured and ruled; what remains is filing the gaps it found into the work packages that own the code
 
 ## Goal
 
@@ -103,8 +103,9 @@ within rietx. The Rust crate in `kernels/` is not reached by a Python fault.
 - [x] The cost check: the whole of stage 1 on one pull request, with the measured machine time and agent tokens reported (approved 2026-12-16; #2286, handover log)
 - [x] The maintainer approves the other 29 against the measured cost (2026-12-16, at 40 faults a pull request; the two thresholds are parked by his word the same day)
 - [x] Stage 1 on the other 29 (2026-12-17; 698 faults, counts in the handover log)
-- [ ] The results against the read-outs, and the guard decision brought to the maintainer
-- [ ] Stage 2, if stage 1 points to it
+- [x] The results against the read-outs, and the guard decision brought to the maintainer (ruled 2026-12-17: no guard)
+- [x] Stage 2, if stage 1 points to it (not run; ruled 2026-12-17: "no transcripts")
+- [ ] The gaps stage 1 found, filed into the open work packages that own the code (a session started 2026-12-17 on the maintainer's word)
 - [ ] Skill: none. Nothing here changes how an agent drives rietx
 
 ## Acceptance
@@ -126,6 +127,44 @@ arXiv:2409.09464 for a test written without the code; Ron, Baudry & Monperrus (2
 arXiv:2606.20158 for shared failures between independent agents.
 
 ## Handover log
+
+- **2026-12-17** — third session, the rulings. The maintainer read the counts and ruled the
+  same day. rietx adds no check against gamed or enshrining tests and no planted-error check
+  at handover, and nobody reads the session transcripts. What is left of this WP is filing
+  the gaps it found, so that the next session in each piece of code writes the missing test.
+
+  **Ruled by the maintainer (2026-12-17): "no guards, no transcripts".** The two parked
+  cut-offs lapse with it. Stage 2 is not run. Recorded in `docs/practice.md` § Tests an agent writes for its
+  own code, where a session designing a test guard reads first. `docs/rulings.md` is at its
+  size ceiling and a new entry there must be paid for with a cut, so it takes none.
+
+  **What he weighed.** All from this session's records.
+  - *How often it would run.* 100 pull requests merged from 2026-12-10 to 12-17, and 40 of
+    them change python under `src/rietx`.
+  - *Machine time a pull request, at 40 faults.* As run here, recording every failing test:
+    median 12 min, mean 37 min, largest 290 min, 18.6 h for the 30. One run under shared
+    load. Stopping at the first failing test is estimated at a median of 6 min and a mean of
+    12 min (5.8 h for the 30), from each caught fault's recorded time t and catcher count k
+    as 6 s + (t - 6 s)/(k + 1). That estimate was not run.
+  - *Agent tokens a handover.* Not measured.
+  - *What a user would get.* No defect in the shipped code was recorded among the 698
+    faults or the 91 survivor rulings. The misses sit in a report diagnostic, in branches
+    for unusual inputs, in two readers and in new optional features. A test written to
+    catch a planted fault takes its expected value from the code as it stands, so the
+    check would add regression tests and no outside reference value.
+  - *The slow suites.* The run used the fast tests only. The lead's guess, from reading the
+    46 value-or-behaviour misses and not from a run, is that the slow suites would catch
+    about 4 of them, between 2 and 7.
+
+  The lead first leaned to an advisory step at handover and ended at none, on the cost and
+  on what a user would get. The lead named one observation that would re-open the question:
+  a real defect reaching a user through a gap the tests missed. The maintainer did not rule
+  on that condition.
+
+  **Next.** (1) A separate session, started on the maintainer's word, files each gap under
+  "The gaps by pull request" below into the open WP that owns the code, the reader gaps
+  first. It takes this WP over and closes it at its own handover: the acceptance above is
+  met but for that. (2) PR #2291 merges on green, by his word.
 
 - **2026-12-17** — third session. The 30 most recent feature pull requests now have a
   measured answer to both worries. The tests were not gamed and they do not enshrine the

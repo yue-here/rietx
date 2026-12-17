@@ -3163,6 +3163,14 @@ Measured on rietx at `4e4e190eb`, as pilots (`[dev]` venv, darwin/arm64, 2026-12
   keyword also matches "origin fix" and "held fixed", so these are not eight bug fixes.
 - No line of `src/rietx` asks whether it runs under pytest.
 
+Measured in full, and ruled 2026-12-17 (WP-2374's handover log holds the counts, their
+intervals and the costs weighed). On the 30 most recent feature pull requests: none of 55
+edits to an existing test loosened it to pass a change, 6 of 339 new tests take their
+expected value from the code, 51 of 51 values derived blind from the references agree, and
+583 of 647 real injected faults were caught. The maintainer ruled the same day: "no guards,
+no transcripts". rietx adds no check against gaming or enshrining and no fault-injection
+step at handover.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
