@@ -195,6 +195,12 @@
             .map((r) => ({ value: r.value, esd: r.esd }));
           out.set(`${item.key}:${field}`, slotsFor(values, false));
         }
+        // every U^ij number of the phase shares one column, plain as the
+        // atom table's numbers are
+        const us = item.atoms.flatMap((a) => a.adp
+          ? [...a.adp.lines.map((l) => l.dof), ...a.adp.folded.map((l) => l.row)] : [])
+          .map((r) => ({ value: r.value, esd: r.esd }));
+        if (us.length) out.set(`${item.key}:u`, slotsFor(us, false));
       }
     }
     return out;
@@ -1086,9 +1092,10 @@
   }
 
   const editRow = $derived(editor && editor.keys.length === 1 ? byPath.get(editor.keys[0]) ?? null : null);
-  /** limits live on the model; a DOF, a coordinate and a user variable (which
+  /** limits live on the model; a DOF (an ADP one too, whose positive-definiteness
+   *  no box bound can hold), a coordinate and a user variable (which
    *  lives on the refinement, not the model) store none */
-  const hasLimits = $derived(!!editRow && !/\.dof\.\d+$/.test(editRow.path)
+  const hasLimits = $derived(!!editRow && !/\.(dof|adp)\.\d+$/.test(editRow.path)
     && !COORD.test(editRow.path) && !editRow.path.startsWith("vars.") && !editRow.tie);
 
   function setLimit(side: 0 | 1, text: string) {
@@ -1217,14 +1224,14 @@
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
 {/snippet}
 
-{#snippet rowLine(l: Line, top: boolean)}
+{#snippet rowLine(l: Line, top: boolean, sci = true)}
   {@const row = l.row}
   <div class="row" class:top class:held={!row.refinable && !row.vary} data-row={row.path}>
     <span class="label">
       <Help for={paramKey(row.help_key)}>{l.label}</Help>
     </span>
     <span class="slot">{@render box(row, "r")}</span>
-    <span class="vc">{@render value(row, l.column, true)}<span class="unit muted">{unitOf(row)}</span></span>
+    <span class="vc">{@render value(row, l.column, sci)}<span class="unit muted">{unitOf(row)}</span></span>
   </div>
 {/snippet}
 
@@ -1340,6 +1347,31 @@
               {#if atom.biso}{@render value(atom.biso, `${item.key}:biso`, false)}{/if}
             </span></td>
           </tr>
+          {#if atom.adp}
+            <!-- the U^ij lines open under an anisotropic atom (WP-2214 row
+                 130): one row per DOF, its box and number as any row's, and
+                 what symmetry ties or zeroes folded as the cell's is -->
+            <tr class="adp" data-adp={atom.path}><td colspan="9">
+              {#each atom.adp.lines as l (l.key)}
+                <div class="row" data-row={l.dof.path}>
+                  <span class="label">
+                    <Help for={paramKey(l.component?.help_key ?? l.dof.help_key)}>{l.label}</Help>
+                  </span>
+                  <span class="slot">{@render box(l.dof, `${item.key}:u`)}</span>
+                  <span class="vc">{@render value(l.dof, `${item.key}:u`, false)}<span class="unit muted">{unitOf(l.dof)}</span></span>
+                </div>
+              {/each}
+              {#if atom.adp.fold}
+                {@const key = `${atom.path}.adp`}
+                <button class="pick fold" aria-expanded={unfolded.has(key)} onclick={() => toggleFold(key)}>
+                  <span class="chev" class:down={unfolded.has(key)} aria-hidden="true">›</span>{atom.adp.fold}
+                </button>
+                {#if unfolded.has(key)}
+                  {#each atom.adp.folded as l (l.key)}{@render rowLine(l, false, false)}{/each}
+                {/if}
+              {/if}
+            </td></tr>
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -1962,6 +1994,13 @@
 
   .atomtab tr.sel td {
     background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  /* the U^ij lines span the table under their atom, indented once under
+     its name as a group's rows are under the group's */
+  .atomtab tr.adp td {
+    height: auto;
+    padding: 0;
   }
 
   .atomtab td.site {

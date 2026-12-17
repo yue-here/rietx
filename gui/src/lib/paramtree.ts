@@ -32,6 +32,10 @@ export interface SiteInfo {
   path: string;
   dof_paths: string[];
   dof_directions: number[][];
+  /** the ADP DOFs, empty unless the atom is anisotropic */
+  adp_paths?: string[];
+  /** each ADP DOF's U^ij pattern, in U11 U22 U33 U12 U13 U23 order */
+  adp_patterns?: number[][];
 }
 
 export interface LetterInfo {
@@ -85,6 +89,28 @@ export interface AtomCell {
   dof: ParamRow | null;
 }
 
+/** One refinable U^ij line under an anisotropic atom: the component its DOF
+ *  moves with coefficient 1, so the DOF's own value is that component's. */
+export interface AdpLine {
+  key: string;
+  /** `U₁₁` and the like */
+  label: string;
+  /** the component's own row, whose help entry the label opens */
+  component: ParamRow | null;
+  /** the DOF: its box, and the value shown and edited */
+  dof: ParamRow;
+}
+
+/** An anisotropic atom's U^ij lines, and the components symmetry ties or
+ *  holds at zero folded into one line in the crystallographer's notation, as
+ *  the cell's are (`U₁₁ = U₂₂ = U₃₃, U₁₂ = U₁₃ = U₂₃ = 0`). The fold opens
+ *  the tied components' rows. */
+export interface AtomAdp {
+  lines: AdpLine[];
+  fold: string;
+  folded: Line[];
+}
+
 export interface AtomRow {
   key: string;
   /** `phases.i.atoms.j` */
@@ -102,6 +128,8 @@ export interface AtomRow {
   biso: ParamRow | null;
   /** every DOF row of the site, for the padlock */
   dofs: ParamRow[];
+  /** the U^ij lines, opened under the atom while it is anisotropic */
+  adp: AtomAdp | null;
 }
 
 export interface AtomTable {
@@ -234,6 +262,71 @@ function families(rows: ParamRow[], prefix: string, info: TreeInfo): Item[] {
   return [...singles, ...groups];
 }
 
+/** The six U^ij components in the order the patterns list them (the Voigt
+ *  order of `crystallography/wyckoff.py`), as path leaves and as labels. */
+const U_LEAVES = ["u11", "u22", "u33", "u12", "u13", "u23"];
+const U_LABELS = ["U₁₁", "U₂₂", "U₃₃", "U₁₂", "U₁₃", "U₂₃"];
+
+function factor(k: number): string {
+  if (k === 1) return "";
+  if (k === -1) return "−";
+  const text = `${Number(k.toFixed(4))}`;
+  return text.replace("-", "−");
+}
+
+/** An anisotropic atom's U^ij lines and fold, from its site's patterns: each
+ *  DOF is labelled by the component it moves with coefficient 1 (else its
+ *  first), and every other component is written against that label. */
+export function atomAdp(path: string, fields: Map<string, ParamRow>,
+                        site: SiteInfo | undefined, column: string): AtomAdp | null {
+  const paths = site?.adp_paths ?? [];
+  const patterns = site?.adp_patterns ?? [];
+  if (!paths.length) return null;
+  const labelled = new Set<number>();
+  const used = new Set<number>();
+  const lines: Array<AdpLine & { at: number }> = [];
+  const parts: Array<{ at: number; text: string }> = [];
+  paths.forEach((dofPath, k) => {
+    const dof = fields.get(dofPath.slice(path.length + 1));
+    const pattern = patterns[k] ?? [];
+    const nonzero = pattern.map((c, i) => (c !== 0 ? i : -1)).filter((i) => i >= 0);
+    if (!dof || !nonzero.length) return;
+    nonzero.forEach((i) => used.add(i));
+    const at = nonzero.find((i) => pattern[i] === 1) ?? nonzero[0];
+    labelled.add(at);
+    lines.push({ key: dofPath, label: U_LABELS[at], component: fields.get(U_LEAVES[at]) ?? null,
+                 dof, at });
+    // the others, grouped by their factor against the labelled one
+    const byFactor = new Map<number, number[]>();
+    for (const i of nonzero) {
+      if (i === at) continue;
+      const f = pattern[i] / pattern[at];
+      byFactor.set(f, [...(byFactor.get(f) ?? []), i]);
+    }
+    const same = byFactor.get(1);
+    if (same) parts.push({ at, text: [at, ...same].sort((a, b) => a - b).map((i) => U_LABELS[i]).join(" = ") });
+    for (const [f, members] of byFactor) {
+      if (f === 1) continue;
+      parts.push({ at: members[0], text: `${members.map((i) => U_LABELS[i]).join(" = ")} = ${factor(f)}${U_LABELS[at]}` });
+    }
+  });
+  if (!lines.length) return null;
+  const zero = U_LEAVES.map((_, i) => i).filter((i) => !used.has(i));
+  if (zero.length) parts.push({ at: zero[0], text: `${zero.map((i) => U_LABELS[i]).join(" = ")} = 0` });
+  const folded = U_LEAVES.map((leaf, i) => ({ leaf, i }))
+    // a component symmetry holds at zero is said by the fold's last clause;
+    // its stored value is round-off of the seed, so no row repeats it
+    .filter(({ i }) => !labelled.has(i) && used.has(i))
+    .map(({ leaf, i }) => ({ row: fields.get(leaf), i }))
+    .filter((x): x is { row: ParamRow; i: number } => !!x.row)
+    .map(({ row, i }) => line(row, U_LABELS[i], column));
+  return {
+    lines: lines.sort((a, b) => a.at - b.at).map(({ at: _, ...l }) => l),
+    fold: parts.sort((a, b) => a.at - b.at).map((p) => p.text).join(", "),
+    folded,
+  };
+}
+
 function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable | null {
   const byAtom = new Map<number, Map<string, ParamRow>>();
   for (const row of rows) {
@@ -279,14 +372,15 @@ function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable |
       occ: fields.get("occ") ?? null,
       biso: fields.get("biso") ?? null,
       dofs,
+      adp: atomAdp(path, fields, site, `phases.${phase}.atoms:u`),
     });
   }
   return { kind: "atoms", key: `phases.${phase}.atoms`, phase, atoms };
 }
 
-/** The atom table's own fields; anything else under an atom (an ADP block)
- *  is placed by family. */
-const ATOM_FIELDS = /^phases\.\d+\.atoms\.\d+\.(x|y|z|occ|biso|dof\.\d+)$/;
+/** The atom table's own fields, the U^ij lines under an anisotropic atom
+ *  among them; anything else under an atom is placed by family. */
+const ATOM_FIELDS = /^phases\.\d+\.atoms\.\d+\.(x|y|z|occ|biso|dof\.\d+|u(11|22|33|12|13|23)|adp\.\d+)$/;
 
 function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   const pinfo = info.phases[i];

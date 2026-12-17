@@ -71,7 +71,6 @@ GAPS: dict[int, str] = {
     97: "a Parameters group shows which plan stage frees it",
     104: "plan menu › Save as new plan…",
     117: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's",
-    130: "the U^ij rows open under the atom",
     178: "the Patterns step's table shows each file's 2θ range and σ source",
     236: "⌘Z and ⇧⌘Z undo every edit in the window, not only the plan's and the peaks'",
     242: "the palette holds every command, the view and context menus' entries among them",
@@ -951,9 +950,18 @@ def params_probes(state):
         _item(p, "Anisotropic ADPs").first.click()
         _frames(p)
         try:
-            _see(p.locator("table.atomtab").filter(has_text=re.compile("U11|U₁₁|U\\^11")), timeout=2000)
+            lines = p.locator("table.atomtab tr.adp")
+            _see(lines.filter(has_text="U₁₁"), timeout=5000)
+            # the fold opens the components symmetry ties or zeroes
+            lines.first.locator("button.fold").click()
+            _see(lines.first.locator(".row").filter(has_text="U₃₃"))
         finally:
-            _revert(p)
+            # back to isotropic, through the menu that turned it on
+            atom_menu(p)
+            _item(p, "Anisotropic ADPs").first.click()
+            p.wait_for_function("!document.querySelector('table.atomtab tr.adp')", timeout=5000)
+            _wait_idle(client)
+            _refit(client)
 
     def r131(p):
         atom_menu(p)
