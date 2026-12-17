@@ -237,6 +237,49 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-17, manual** — The manual's three GUI chapters now describe the rebuilt page as it
+  will be served at `/`, and every screenshot is retaken from it. The manual item stays open for
+  two things: `make_screenshots.py` drives `/next` until the swap (`PAGE = "next"`, one line the
+  swap's PR sets to `""`), and the text already describes the gap tasks above as built, so the
+  shots they change are retaken when they land. PR #PRNUM carries this work.
+  *Done*: `start/gui-quickstart.md`, `reference/gui-guide.md` and `reference/gui-power.md`
+  rewritten, and a fourth chapter, `reference/gui-workflows.md`, for the Peaks and indexing and
+  Series workflows, since the guide passed the manual's 50 000-character page cap with them (History's Graph and Table views with the menu words; § How a Refine ran with the
+  title-line words, the status bar, the Console's plan line and the Plan tab's one-stage row;
+  the Peaks and indexing and Series workflows step by step; the keyboard and the command
+  palette); the panel corpus written from `next/tabs.ts` and the built workflows, so the
+  partition test names every graph tab, model tab, bottom tab, workflow and step; three `?`
+  box anchors moved to the new headings (`next/helpbox.ts`, held by `HelpBox.test.ts`); eight other pages
+  that described the old shell; `make_screenshots.py` rewritten for the new page (15 shots
+  in four phases: empty, fitted, refitted, forked); 30 PNGs retaken, eight old ones removed.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  `test_gui_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and `test_manual.py`
+  154 passed, 1 skipped, on the final tree; vitest 1214 passed and 5 failed under the
+  screenshot run's load, the five passing alone (73 passed in their five files), and
+  `HelpBox.test.ts` and `tabs.test.ts` 6 passed after the anchor change; svelte-check 0 errors;
+  the manual builds under `-W`; Vale 0 errors; reader output unchanged. The fast suite did not
+  run locally: the change is docs, one test file and three anchor strings, so CI's fast matrix
+  is its run.
+  *Left for the swap*: tutorial 03 (`examples/tutorials/03_peaks_indexing_pawley.py`) describes
+  the old Peaks tab's gestures and links the stable manual, so it changes when the swap ships.
+  *Shots a gap PR may change*: `pattern-graph`, `first-fit` and `refit-pattern` (rows 38, 49, 54,
+  56: the legend, the pan arrows, the empty state); `parameters` (rows 97, 130, 131);
+  `plan-ladder` and `refit-plan` (rows 104, 110); `empty-state` (row 6's tooltip does not show).
+  No shot covers Series (row 178).
+  *Gotchas*: the bottom panel opens 200 px tall, which shows three History rows, so the script
+  drags its sash to 520 px for the bottom panel's shots; the Report fetches on first show, so its
+  shot waits for the loading line to go.
+  *Settled by Claude*: the `?` boxes for Peaks, Structure and the Peaks and indexing workflow
+  link `the-peaks-graph`, `the-structure-graph` and `peaks-and-indexing`, the headings the
+  sections now carry; `(peaks)=` stays as a label, since tutorial 03 links it on the stable
+  manual. The guide keeps a short Peaks and indexing section and a Series section, so those
+  boxes land on a link to the workflows page. The rule choosing polyhedra and bonds moved from
+  the guide to `reference/figures.md`, which `render_structure` shares with the viewer. The guide
+  stands at 49 168 characters, close to the cap. The chapters name
+  the gap tasks' features as built, since the WP describes the page complete. Where a
+  control has no field term, the chapters quote the page's own words and coin none.
+  *For Yue*: none from this item.
+
 - **2026-12-17** — The rebuilt page can now be measured against the old one, row by row. A
   browser walk clicks through WP-2214's inventory on `/next` and finds 193 of its 233 live rows
   reachable. Nineteen are missing, and each is now a task above with the file that holds it.
