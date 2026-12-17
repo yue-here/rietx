@@ -47,6 +47,8 @@ import math
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -153,7 +155,26 @@ EXPORT_DEFAULTS = {
     "instrument_profile": "instrument_profile.json",
     "script": "session.py",
     "series_table": "series.csv",
+    # another program's input, from the working model (WP-2378, the
+    # maintainer's note of 2026-12-17): the package's own writers, each the
+    # inverse of its reader, so what a file carries is that writer's docstring
+    "topas": "refinement.inp",
+    "fullprof": "refinement.pcr",
+    "gsas2": "refinement_gsas2.cif",
+    "gsas": "refinement.EXP",
 }
+
+#: The exports written for another program (WP-2378).  Each states a
+#: *structure*, and none has a form for Le Bail or Pawley intensities, so a
+#: project in either mode is refused rather than written as a Rietveld input
+#: with its placeholder atoms.
+_EXPORT_FOREIGN = frozenset({"topas", "fullprof", "gsas2", "gsas"})
+
+#: The second file a foreign export writes beside the first, under the first's
+#: stem: TOPAS's data file (``write_topas_inp``'s ``pattern=``), and the
+#: instrument file GSAS-II and GSAS read beside a phase file.  The dialog's
+#: refusal of an existing file covers it too.
+_EXPORT_COMPANION = {"topas": ".xye", "gsas2": ".instprm", "gsas": ".prm"}
 
 #: Exports that describe the **model** rather than a fit, and are therefore
 #: gated on a project alone.  Declared as the exception, so the default for a
@@ -165,7 +186,7 @@ EXPORT_DEFAULTS = {
 #: The Console's script (WP-2212) is the third kind of answer: the page holds
 #: the session's calls, so the request carries the text and the server only
 #: writes it, through the same destination rules.
-_EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
+_EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREIGN
 
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
@@ -237,6 +258,11 @@ class GuiSession:
         #: with :meth:`close` rather than accumulating in a temp dir.
         self.uploads = UploadStore()
         self.closed = False
+        #: ``(project, source)`` when ``rietx gui --scratch`` opened ``project``
+        #: as a copy of ``source`` (set by ``server.main``).  Keyed on the
+        #: object, which a rename or a move keeps (WP-2133), so the fact ends
+        #: when another project is opened and survives a rename of the copy
+        self.scratch: tuple[Project, str] | None = None
 
         self._state: RunState = "idle"
         self._cancel: CancelToken | None = None
@@ -594,6 +620,10 @@ class GuiSession:
             # them being the panel's.
             "data_diagnostics": _viewed(p.data_diagnostics),
             "history_diagnostics": _viewed(p.history_diagnostics),
+            # `rietx gui --scratch`'s source, so the File menu can say that
+            # Show in Finder shows the copy and not the project named on the
+            # command line (WP-2378); null for a project opened as itself
+            "scratch_of": self._scratch_of(),
         }
 
     def project_patch(self, body: dict) -> dict:
@@ -757,6 +787,36 @@ class GuiSession:
                            where=["directory"])
         self._relocate(target)
         return self.project_doc()
+
+    def project_reveal(self) -> dict:
+        """Show the project's folder in the platform's file manager (WP-2378).
+
+        The maintainer's note of 2026-12-17: "We should have show in Finder.
+        Or show location, I guess, for Windows or Linux."  WP-2133 left it out
+        because a page cannot reveal a folder; the server can, being on the
+        same machine (it binds 127.0.0.1 only).  It reveals the open project's
+        own folder and takes no path from the request.  It changes nothing, so
+        a run in flight does not refuse it.  Under ``--scratch`` the folder
+        is the copy, and the answer says which project it copies.
+        """
+        p = self._need_project()
+        path = Path(p.path).resolve()
+        command = reveal_command(path, sys.platform)
+        try:
+            subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            # no file manager here (a headless Linux without xdg-open)
+            raise GuiError(f"could not run {command[0]} to show {path}: {exc}",
+                           code="REVEAL_UNAVAILABLE", status=409) from None
+        return {"path": str(path), "command": command,
+                "scratch_of": self._scratch_of()}
+
+    def _scratch_of(self) -> str | None:
+        """The project the open one is a ``--scratch`` copy of, or None."""
+        if self.scratch is None or self.scratch[0] is not self.project:
+            return None
+        return self.scratch[1]
 
     def project_close(self) -> dict:
         """Close the project: the session holds none, and the start screen shows.
@@ -4236,16 +4296,28 @@ class GuiSession:
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
+        if kind in _EXPORT_FOREIGN and p.doc.mode != "rietveld":
+            raise GuiError(
+                f"a {p.doc.mode} project has no atoms to write; the {kind} writer "
+                f"states a structure, so it needs a Rietveld project",
+                code="EXPORT_UNAVAILABLE", status=409)
         filename = body.get("filename") or EXPORT_DEFAULTS[kind]
         if body.get("directory"):
             target = self._export_elsewhere(body["directory"], filename)
-            if not body.get("overwrite"):
-                _refuse_existing(target, "filename")
         else:
             target = self._export_target(filename)
+        companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
+                     if kind in _EXPORT_COMPANION else None)
+        if body.get("directory") and not body.get("overwrite"):
+            _refuse_existing(target, "filename")
+            if companion is not None:
+                _refuse_existing(companion, "filename")
         ref = p.refinement
+        notes: list = []
         try:
-            if kind == "script":
+            if kind in _EXPORT_FOREIGN:
+                _write_foreign(kind, p, target, companion, notes)
+            elif kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
             elif kind == "series_table":
                 series.write_csv(target)  # type: ignore[union-attr]
@@ -4271,13 +4343,29 @@ class GuiSession:
             # one: a Le Bail fit has no weight fractions, and saying so beats
             # writing an empty table
             raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
+        except ValueError as exc:
+            # a foreign writer refuses what its format cannot state (FullProf's
+            # S_L/D_L for rietx's axial divergence, an absorption TOPAS has no
+            # measured mapping for), in words naming the field: those words are
+            # the answer, and the dialog shows them
+            if kind not in _EXPORT_FOREIGN:
+                raise
+            raise GuiError(str(exc), code="EXPORT_UNAVAILABLE", status=409) from None
         except OSError as exc:
             # a folder the person chose may be read-only, or hold a folder of
             # the file's name: a refusal the dialog shows, never a 500
             raise GuiError(f"could not write {target}: {exc}",
                            where=["directory"]) from None
-        return {"kind": kind, "path": str(target), "name": target.name,
-                "bytes": target.stat().st_size}
+        out = {"kind": kind, "path": str(target), "name": target.name,
+               "bytes": target.stat().st_size}
+        if kind in _EXPORT_FOREIGN:
+            # what the writer narrowed, floored or left out, in its own words
+            # (the ``*_NOT_WRITTEN``/``*_NARROWED`` diagnostics): the console
+            # prints them, since a file that ran in another program is no
+            # evidence that it states what rietx computed
+            out["files"] = [target.name] + ([companion.name] if companion else [])
+            out["notes"] = [d.message for d in notes]
+        return out
 
     def _need_series_answer(self) -> Any:
         """The last completed series answer, or the refusal ``series_result`` gives.
@@ -4774,6 +4862,74 @@ def _project_name(name: str) -> str:
         raise GuiError(f"{name!r} is not a project name: give one folder name, "
                        "with no separator and no leading dot", where=["name"])
     return f"{text}{_about.PROJECT_SUFFIX}"
+
+
+def _write_foreign(kind: str, project: Project, target: Path,
+                   companion: Path | None, notes: list) -> None:
+    """Write the working model as another program's input (WP-2378).
+
+    The calls are the ones the manual's guide makes after a fit
+    (``examples/guides/foreign.py``), on the model as it stands: TOPAS gets a
+    whole input with the fit's free set and ties (``free=``) and the data
+    cropped to the project's limits, FullProf the zero shift its measured
+    convention carries (``write_zero_shift``), GSAS-II and GSAS a phase file
+    with the instrument file beside it.
+
+    Both files are written into a temporary folder beside the target and moved
+    into place together, so a refusal from the second writer leaves neither
+    file behind and replaces nothing.
+    """
+    import tempfile
+
+    from ..io.instrument_profile import write_gsas2_instprm, write_gsas_prm
+    from ..io.projects import (
+        write_fullprof_pcr,
+        write_gsas2_phase_cif,
+        write_gsas_exp,
+        write_topas_inp,
+    )
+
+    ref = project.refinement
+    with tempfile.TemporaryDirectory(prefix=".rietx-export-",
+                                     dir=target.parent) as tmp:
+        main = Path(tmp) / target.name
+        second = Path(tmp) / companion.name if companion is not None else None
+        if kind == "topas":
+            data = project.data
+            limits = project.doc.two_theta_limits
+            if limits is not None:
+                data = data.crop(*limits)
+            write_topas_inp(ref.structure, main, free=ref, scale="topas",
+                            instrument=ref.instrument, pattern=data,
+                            diagnostics=notes)
+        elif kind == "fullprof":
+            write_fullprof_pcr(ref.structure, main, instrument=ref.instrument,
+                               write_zero_shift=True, diagnostics=notes)
+        elif kind == "gsas2":
+            write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
+            write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
+        else:
+            write_gsas_exp(ref.structure, main, title=target.stem,
+                           diagnostics=notes)
+            write_gsas_prm(ref.instrument, second, diagnostics=notes)
+        os.replace(main, target)
+        if second is not None:
+            os.replace(second, companion)
+
+
+def reveal_command(path: Path, platform: str) -> list[str]:
+    """The file manager's own command that shows ``path`` (WP-2378).
+
+    macOS's ``open -R`` reveals it selected in Finder, and Windows'
+    ``explorer /select,`` does the same in File Explorer.  The freedesktop
+    ``xdg-open`` has no verb that selects an item, so on Linux it opens the
+    folder that holds the project.
+    """
+    if platform == "darwin":
+        return ["open", "-R", str(path)]
+    if platform.startswith("win"):
+        return ["explorer", "/select,", str(path)]
+    return ["xdg-open", str(path.parent)]
 
 
 def _refuse_existing(target: Path, where: str = "name") -> None:

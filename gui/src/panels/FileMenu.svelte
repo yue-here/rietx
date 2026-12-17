@@ -57,6 +57,7 @@
   } = $props();
 
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
+  const windows = typeof navigator !== "undefined" && /Win/.test(navigator.platform ?? "");
 
   let trigger = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
@@ -79,7 +80,8 @@
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
     hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, scriptable: !!script, pictures,
+    mode: project?.doc?.mode ?? "", recent, current: path, mac, windows, scriptable: !!script,
+    pictures, scratchOf: project?.scratch_of ?? null,
   }));
   const subItems = $derived<Entry[]>(
     sub ? ((items.find((e) => e !== "-" && e.id === sub!.id) as MenuItem)?.sub ?? []) : []);
@@ -141,6 +143,7 @@
     else if (id === "copy") startCopy();
     else if (id === "rename") startRename();
     else if (id === "move") browse = "move";
+    else if (id === "reveal") reveal();
     else if (id.startsWith("export:")) startExport(id.slice("export:".length));
     else if (id.startsWith("picture:")) onpicture(id.slice("picture:".length));
     else if (id === "close") close();
@@ -150,6 +153,18 @@
     try {
       recent = (await api.clearRecent()).recent ?? [];
       say("session.recent_clear()");
+    } catch (error) {
+      flash(refused(error), 4000);
+    }
+  }
+
+  /** Show in Finder (WP-2378): the server runs the platform's own command on
+   *  the open project's folder, the one thing a page cannot do itself. */
+  async function reveal() {
+    try {
+      const out = await api.revealProject();
+      say(`subprocess.Popen(${JSON.stringify(out.command)})`);
+      if (out.scratch_of) flash("Showing the scratch copy", 2400);
     } catch (error) {
       flash(refused(error), 4000);
     }
@@ -192,8 +207,10 @@
   export function startExport(kind: string) {
     const k = EXPORT_KINDS.find((e) => e.kind === kind);
     if (!k || !path) return;
-    // the script is named after the project, as the prototype names it
-    dialog = { kind: k, name: k.kind === "script" ? `${name}.py` : k.file, where: folderOf(path),
+    // the script and the other programs' inputs are named after the project,
+    // as the prototype names the script
+    const file = k.kind === "script" ? `${name}.py` : "ext" in k ? `${name}${k.ext}` : k.file;
+    dialog = { kind: k, name: file, where: folderOf(path),
                error: "", replace: false, working: false };
   }
 
@@ -213,8 +230,10 @@
           directory: d.where, filename: d.name, overwrite: d.replace,
           ...(d.kind.kind === "script" && script ? { script: script() } : {}) });
         say(exportEcho(d.kind.kind, out.path));
+        // what the writer narrowed or left out, in its own words (WP-2378)
+        for (const note of out.notes ?? []) say(`# ${note}`);
         dialog = null;
-        flash(`Exported ${out.name}`);
+        flash(`Exported ${(out.files ?? [out.name]).join(" and ")}`);
       }
     } catch (error) {
       d.error = refused(error);
@@ -238,6 +257,16 @@
       script: `# the console written to "${to}" as a script`,
       // the run's call binds no name, so the echo is a comment (WP-2243 task 12)
       series_table: `# the series written to "${to}" by SeriesResult.write_csv`,
+      // the other programs' inputs (WP-2378), as `examples/guides/foreign.py`
+      // writes them after a fit; `data` is the pattern cut to the limits
+      topas: `rx.write_topas_inp(ref.structure, "${to}", free=ref, scale="topas", `
+        + `instrument=ref.instrument, pattern=data)`,
+      fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
+        + `write_zero_shift=True)`,
+      gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
+        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}")`,
+      gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
+        + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}")`,
     };
     return calls[kind] ?? `# export ${kind} to ${to}`;
   }
@@ -386,6 +415,7 @@
     <div class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm-title">
     <form onsubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2 id="fm-title">{dialog.kind === "copy" ? "Save a copy"
+        : "program" in dialog.kind ? `Export for ${dialog.kind.program}`
         : `Export ${lowerFirst(dialog.kind.label.replace(/ \(.*\)$/, ""))}`}</h2>
       <label class="fld">
         <span class="muted">Name</span>

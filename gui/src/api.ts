@@ -198,6 +198,8 @@ export const api = {
   renameProject: (name: string) => call("POST", "/api/project/rename", { name }),
   moveProject: (directory: string) => call("POST", "/api/project/move", { directory }),
   closeProject: () => call("POST", "/api/project/close"),
+  /** Show the project's folder in the platform's file manager (WP-2378). */
+  revealProject: () => call("POST", "/api/project/reveal"),
 
   params: () => call("GET", "/api/params"),
   /** Values, vary flags and (WP-2126) holds, limits and value restraints, in

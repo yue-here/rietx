@@ -298,3 +298,159 @@ def test_the_menus_export_kinds_are_the_servers():
 
     assert set(re.findall(r'kind: "(\w+)",[^}]*?modelOnly: true', text)) == _EXPORT_MODEL_ONLY
     assert set(re.findall(r'kind: "(\w+)",[^}]*?series: true', text)) == _EXPORT_SERIES
+
+
+# --- WP-2378: Show in Finder, and exports for other programs -----------------
+
+
+@pytest.mark.parametrize("platform, command", [
+    ("darwin", ["open", "-R", "{p}"]),
+    ("win32", ["explorer", "/select,", "{p}"]),
+    ("linux", ["xdg-open", "{parent}"]),
+])
+def test_reveal_runs_the_platforms_own_command_on_the_open_project(
+        served, monkeypatch, platform, command):
+    """The maintainer's note of 2026-12-17: "We should have show in Finder. Or
+    show location, I guess, for Windows or Linux." The route takes no path
+    from the request: a path in the body is ignored, and the command names
+    the open project's own folder."""
+    import rietx.gui.session as gui_session
+
+    session, client, root = served
+    ran: list[list[str]] = []
+    monkeypatch.setattr(gui_session.sys, "platform", platform)
+    monkeypatch.setattr(gui_session.subprocess, "Popen",
+                        lambda cmd, **kw: ran.append(cmd))
+    status, payload = client.post("/api/project/reveal", {"path": "/etc"})
+    assert status == 200, payload
+    project = root / "work" / "sample.rex"
+    want = [part.format(p=project, parent=project.parent) for part in command]
+    assert ran == [want] and payload["command"] == want
+    assert payload["path"] == str(project) and payload["scratch_of"] is None
+
+
+def test_reveal_answers_while_a_run_is_in_flight_and_refuses_without_a_project(
+        served, monkeypatch):
+    """Showing a folder changes nothing, so a run does not refuse it; a missing
+    file manager is a refusal the page shows, never a 500."""
+    import rietx.gui.session as gui_session
+
+    session, client, root = served
+    monkeypatch.setattr(gui_session.subprocess, "Popen", lambda cmd, **kw: None)
+    session._state = "running"
+    try:
+        assert client.post("/api/project/reveal")[0] == 200
+    finally:
+        session._state = "idle"
+
+    def missing(cmd, **kw):
+        raise FileNotFoundError(cmd[0])
+
+    monkeypatch.setattr(gui_session.subprocess, "Popen", missing)
+    status, payload = client.post("/api/project/reveal")
+    assert status == 409 and payload["error"]["code"] == "REVEAL_UNAVAILABLE", payload
+    assert client.post("/api/project/close")[0] == 200
+    assert client.post("/api/project/reveal")[0] == 409
+
+
+def test_a_scratch_session_says_it_shows_the_copy(served, monkeypatch):
+    """Under `rietx gui --scratch` the folder shown is the copy, and the project
+    document and the answer name the project it copies, until another project
+    is opened."""
+    import rietx.gui.session as gui_session
+
+    session, client, root = served
+    monkeypatch.setattr(gui_session.subprocess, "Popen", lambda cmd, **kw: None)
+    source = str(root / "elsewhere" / "sample.rex")
+    session.scratch = (session.project, source)
+    assert client.get("/api/project")[1]["scratch_of"] == source
+    assert client.post("/api/project/reveal")[1]["scratch_of"] == source
+    _project(root / "work" / "other.rex", root / "data" / "synth.xye")
+    session.project_open({"path": str(root / "work" / "other.rex")})
+    assert client.get("/api/project")[1]["scratch_of"] is None
+
+
+def test_main_marks_a_scratch_session(tmp_path, monkeypatch):
+    """`server.main` hands the session the copy's source; `serve` is stubbed,
+    so nothing is bound."""
+    from rietx.gui import server
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import synthesize
+
+    data = _write_xye(tmp_path / "synth.xye", synthesize())
+    _project(tmp_path / "sample.rex", data)
+    seen = {}
+    monkeypatch.setattr(server, "serve", lambda session, **kw: seen.update(s=session))
+    assert server.main([str(tmp_path / "sample.rex"), "--scratch", "--no-open",
+                        "--state-dir", str(tmp_path / "state")]) == 0
+    session = seen["s"]
+    doc = session.project_doc()
+    assert doc["scratch_of"] == str((tmp_path / "sample.rex").resolve())
+    assert Path(doc["path"]) != (tmp_path / "sample.rex").resolve()
+    session.close()
+
+
+@pytest.mark.parametrize("kind, files, read_back", [
+    ("topas", ("sample.inp", "sample.xye"), True),
+    ("fullprof", ("sample.pcr",), True),
+    ("gsas2", ("sample_gsas2.cif", "sample_gsas2.instprm"), False),
+    ("gsas", ("sample.EXP", "sample.prm"), True),
+])
+def test_an_export_for_another_program_writes_its_files(served, kind, files, read_back):
+    """The maintainer's note of 2026-12-17: "In export, we should also have
+    other code." Each route calls the package's own writer on the working
+    model. A file with a reader is read back through it, which is the
+    writers' own acceptance (`io/CLAUDE.md` § Project writers). What a writer
+    narrowed or left out comes back as `notes`, in its own words."""
+    session, client, root = served
+    if kind == "fullprof":
+        # the fixture's beam is a synchrotron's (0.99), which FullProf's
+        # writer refuses (the next test); 0.5 is the unpolarised one it writes
+        session.project.refinement.instrument.source.polarization.value = 0.5
+    out = root / "data"
+    status, payload = client.post(f"/api/export/{kind}", {
+        "directory": str(out), "filename": files[0]})
+    assert status == 200, payload
+    assert payload["files"] == list(files)
+    assert all((out / f).is_file() for f in files)
+    assert isinstance(payload["notes"], list)
+    assert not [p for p in out.iterdir() if p.name.startswith(".rietx-export-")]
+    if read_back:
+        back = rx.read_project_model(out / files[0]).to_structure()
+        want = session.project.refinement.structure
+        assert [len(ph.atoms) for ph in back.phases] == [len(ph.atoms) for ph in want.phases]
+        assert back.phases[0].cell.a.value == pytest.approx(want.phases[0].cell.a.value,
+                                                             rel=1e-6)
+    if len(files) == 1:
+        return
+    # the second file is asked about too, since a replaced file has no undo
+    (out / files[0]).unlink()
+    status, payload = client.post(f"/api/export/{kind}", {
+        "directory": str(out), "filename": files[0]})
+    assert status == 409 and payload["error"]["code"] == "DESTINATION_EXISTS", payload
+    assert not (out / files[0]).exists()
+
+
+def test_a_writers_refusal_leaves_no_file(served):
+    """A writer refuses what its format cannot state, naming the field; the
+    refusal reaches the dialog as a 409, and neither file is left behind."""
+    session, client, root = served
+    # FullProf's writer refuses the fixture's synchrotron beam (K = 0.99),
+    # since it writes FullProf's unpolarised one
+    status, payload = client.post("/api/export/fullprof", {
+        "directory": str(root / "data"), "filename": "sample.pcr"})
+    assert status == 409 and payload["error"]["code"] == "EXPORT_UNAVAILABLE", payload
+    assert "polarization" in payload["error"]["message"]
+    assert sorted(p.name for p in (root / "data").iterdir()) == ["synth.xye"]
+
+
+def test_an_export_for_another_program_needs_a_rietveld_project(served):
+    """The writers state atoms and have no form for Le Bail or Pawley
+    intensities, so such a project is refused rather than written as a
+    Rietveld input with its placeholder atoms."""
+    session, client, root = served
+    assert client.post("/api/project", {"mode": "lebail"})[0] == 200
+    for kind in ("topas", "fullprof", "gsas2", "gsas"):
+        status, payload = client.post(f"/api/export/{kind}", {
+            "directory": str(root / "data"), "filename": f"x.{kind}"})
+        assert status == 409 and payload["error"]["code"] == "EXPORT_UNAVAILABLE", (kind, payload)

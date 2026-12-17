@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_KINDS, type Entry, type MenuItem, type MenuState, exportBlocked, fileMenu,
-         folderOf, keyLabel, projectStem, projectTip, shortcut } from "./filemenu";
+         folderOf, keyLabel, projectStem, projectTip, revealLabel, shortcut } from "./filemenu";
 
 const OPEN: MenuState = {
   hasProject: true, busy: false, hasResult: true, nPhases: 2, mode: "rietveld",
@@ -16,7 +16,7 @@ function item(entries: Entry[], id: string): MenuItem {
 describe("the File menu", () => {
   it("lists the round-6 items in order, with no Save", () => {
     const ids = fileMenu(OPEN).map((e) => (e === "-" ? "-" : e.id));
-    expect(ids).toEqual(["new", "open", "recent", "-", "copy", "rename", "move", "-",
+    expect(ids).toEqual(["new", "open", "recent", "-", "copy", "rename", "move", "reveal", "-",
                          "export", "-", "close"]);
     expect(fileMenu(OPEN).some((e) => e !== "-" && /^Save$/.test(e.label))).toBe(false);
   });
@@ -78,6 +78,7 @@ describe("the File menu", () => {
       .filter((e): e is MenuItem => e !== "-");
     // the Console's script is offered only by a page that keeps the calls (WP-2212)
     const kinds = EXPORT_KINDS.map((e) => `export:${e.kind}`);
+    // the program rows sit last, after the menu's one rule (WP-2378)
     expect(sub.map((e) => e.id)).toEqual(kinds.filter((id) => id !== "export:script"));
     expect(sub.find((e) => e.id === "export:qpa")!.disabled).toBe(true);
     const scripted = item(fileMenu({ ...OPEN, hasResult: false, scriptable: true }), "export").sub!
@@ -99,8 +100,42 @@ describe("the File menu", () => {
     // a picture is of the graph as drawn, so a run in flight holds back no picture
     expect(item(sub, "picture:pattern")).toMatchObject({ label: "Pattern plot (PNG)…", disabled: false });
     expect(item(sub, "picture:structure")).toMatchObject({ disabled: true, title: "No phase to draw" });
-    // today's page hands in none, and its list is unchanged
-    expect(item(fileMenu(OPEN), "export").sub!.some((e) => e === "-")).toBe(false);
+    // today's page hands in none: its one rule is the programs'
+    const plain = item(fileMenu(OPEN), "export").sub!;
+    expect(plain.filter((e) => e === "-").length).toBe(1);
+    expect(plain[plain.indexOf("-") + 1]).toMatchObject({ id: "export:topas" });
+  });
+
+  it("names Show in Finder for each platform, and says when it shows a scratch copy (WP-2378)", () => {
+    expect(item(fileMenu(OPEN), "reveal").label).toBe("Show in Finder");
+    expect(revealLabel(false, true)).toBe("Show in File Explorer");
+    expect(revealLabel(false, false)).toBe("Open containing folder");
+    // it changes nothing, so a run in flight does not hold it back
+    expect(item(fileMenu({ ...OPEN, busy: true }), "reveal").disabled).toBe(false);
+    expect(item(fileMenu({ ...OPEN, hasProject: false }), "reveal"))
+      .toMatchObject({ disabled: true, title: "No project is open" });
+    expect(item(fileMenu(OPEN), "reveal").title).toBeUndefined();
+    expect(item(fileMenu({ ...OPEN, scratchOf: "/w/real.rex" }), "reveal").title)
+      .toBe("Shows the scratch copy. /w/real.rex is not written to.");
+  });
+
+  it("offers the other programs' inputs by name, each saying what it leaves out (WP-2378)", () => {
+    const sub = item(fileMenu({ ...OPEN, hasResult: false }), "export").sub!;
+    const rows = sub.slice(sub.indexOf("-") + 1) as MenuItem[];
+    expect(rows.map((r) => r.label)).toEqual(["TOPAS (.inp)…", "FullProf (.pcr)…",
+                                              "GSAS-II (.cif, .instprm)…", "GSAS (.EXP, .prm)…"]);
+    // they describe the model, so they need no fit, and each tooltip names
+    // what the writer refuses or leaves out
+    for (const r of rows) {
+      expect(r.disabled).toBe(false);
+      expect(r.title).toMatch(/Leaves out|left out/);
+    }
+    const k = EXPORT_KINDS.find((e) => e.kind === "fullprof")!;
+    expect(exportBlocked(k, { ...OPEN, mode: "pawley" })).toBe("Needs a Rietveld project");
+    expect(exportBlocked(k, { ...OPEN, busy: true })).toBe("A run is in flight");
+    expect(item(fileMenu({ ...OPEN, mode: "lebail" }), "export").sub!
+      .find((e) => e !== "-" && e.id === "export:topas")).toMatchObject({
+        disabled: true, title: "Needs a Rietveld project" });
   });
 
   it("reads ⌘O, ⇧⌘S and ⌘S, and leaves ⌘N, ⌘W and ⌥ to the browser", () => {

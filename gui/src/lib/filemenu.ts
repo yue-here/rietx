@@ -3,8 +3,9 @@
  *
  * The maintainer's save model A (2026-11-07): work saves itself, so the menu
  * has no Save, and ⌘S only says "Saved". The items are the round-6 design's,
- * less what a browser cannot do (Show in Finder, ⌘N and ⌘W, which the browser
- * keeps). The graphs' pictures have no server writer: today's page leaves them
+ * less ⌘N and ⌘W, which the browser keeps. Show in Finder, left out by
+ * WP-2133 as a page's to lack, is the server's to run (WP-2378, the
+ * maintainer's note of 2026-12-17). The graphs' pictures have no server writer: today's page leaves them
  * to the plot's own PNG/SVG buttons, and the rebuilt page hands them in as
  * `pictures`, which its graphs draw (WP-2378). Kept pure so the enabled states are asserted
  * without a DOM.
@@ -44,6 +45,23 @@ export const EXPORT_KINDS = [
   // the Series panel's Save table… opens this one too (WP-2243 task 12)
   { kind: "series_table", label: "Series table (CSV)", file: "series.csv", modelOnly: false,
     series: true },
+  // another program's input (WP-2378, the maintainer's note of 2026-12-17:
+  // "other code. For example, Topaz GSAS for prof"). Each row is the
+  // program's own name and its file type; `ext` names the file after the
+  // project, and `tip` is what the writer refuses or leaves out, from its
+  // docstring (`io/projects/`), in short sentences
+  { kind: "topas", label: "TOPAS (.inp)", file: "refinement.inp", modelOnly: true,
+    program: "TOPAS", ext: ".inp",
+    tip: "A whole input, with the data beside it as .xye. Absorption and transparency are refused. Preferred orientation is left out." },
+  { kind: "fullprof", label: "FullProf (.pcr)", file: "refinement.pcr", modelOnly: true,
+    program: "FullProf", ext: ".pcr",
+    tip: "Leaves out the background and the 2θ range. Refuses axial divergence, specimen displacement, absorption, texture, extinction and a polarised beam." },
+  { kind: "gsas2", label: "GSAS-II (.cif, .instprm)", file: "refinement_gsas2.cif",
+    modelOnly: true, program: "GSAS-II", ext: "_gsas2.cif",
+    tip: "The phases as a CIF, with the instrument beside it as .instprm. Leaves out the refine flags, the scale, the sample broadening and the background." },
+  { kind: "gsas", label: "GSAS (.EXP, .prm)", file: "refinement.EXP", modelOnly: true,
+    program: "GSAS", ext: ".EXP",
+    tip: "The phases as .EXP, with the instrument beside it as .prm. Leaves out the data, the background, the scale and the sample broadening." },
 ] as const;
 
 export type ExportKind = (typeof EXPORT_KINDS)[number];
@@ -62,6 +80,10 @@ export type MenuState = {
   scriptable?: boolean;
   /** whether a series answer is loaded, so its table can be exported (WP-2243 task 12) */
   hasSeries?: boolean;
+  /** Windows, whose file manager names Show in Finder's row */
+  windows?: boolean;
+  /** `rietx gui --scratch`'s source, when the open project is its copy */
+  scratchOf?: string | null;
   /** the graphs' own pictures, which the page draws rather than the server
    *  writes (WP-2378, inventory rows 36 and 79): listed after the server's
    *  files, as the prototype lists its Pattern plot */
@@ -77,6 +99,15 @@ const BUSY = "A run is in flight";
 /** A shortcut as the platform spells it. */
 export function keyLabel(mac: boolean, shift: boolean, letter: string): string {
   return mac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`;
+}
+
+/** Show in Finder's row as each platform names it (WP-2378): Finder's own
+ *  "Show in Finder", the prototype's; File Explorer by Windows' name for it,
+ *  as VS Code's "Reveal in File Explorer" names it; and VS Code's "Open
+ *  Containing Folder" on Linux, where `xdg-open` opens the folder and selects
+ *  nothing. */
+export function revealLabel(mac: boolean, windows: boolean): string {
+  return mac ? "Show in Finder" : windows ? "Show in File Explorer" : "Open containing folder";
 }
 
 /** The File menu, in the round-6 order. */
@@ -102,6 +133,10 @@ export function fileMenu(s: MenuState): Entry[] {
     { id: "copy", label: "Save a copy…", key: keyLabel(s.mac, true, "S"), disabled: held, title: why },
     { id: "rename", label: "Rename…", disabled: held, title: why },
     { id: "move", label: "Move to…", disabled: held, title: why },
+    // it changes nothing, so a run does not hold it back
+    { id: "reveal", label: revealLabel(s.mac, !!s.windows), disabled: none,
+      title: none ? why : s.scratchOf
+        ? `Shows the scratch copy. ${s.scratchOf} is not written to.` : undefined },
     "-",
     { id: "export", label: "Export", disabled: none, title: none ? why : undefined,
       sub: exportItems(s) },
@@ -113,11 +148,16 @@ export function fileMenu(s: MenuState): Entry[] {
 /** Export's submenu: the server's files, then the graphs' pictures after a
  *  rule, ahead of the page's own record (the prototype's order). */
 function exportItems(s: MenuState): Entry[] {
-  const files: Entry[] = EXPORT_KINDS.filter((k) => k.kind !== "script" || s.scriptable).map((k) => {
+  const row = (k: ExportKind): MenuItem => {
     const reason = exportBlocked(k, s);
-    return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason, title: reason };
-  });
-  if (!s.pictures?.length) return files;
+    return { id: `export:${k.kind}`, label: `${k.label}…`, disabled: !!reason,
+             title: reason ?? ("tip" in k ? k.tip : undefined) };
+  };
+  const files: Entry[] = EXPORT_KINDS
+    .filter((k) => !("program" in k) && (k.kind !== "script" || s.scriptable)).map(row);
+  // the other programs' inputs last, after a rule (WP-2378)
+  const programs: Entry[] = ["-", ...EXPORT_KINDS.filter((k) => "program" in k).map(row)];
+  if (!s.pictures?.length) return [...files, ...programs];
   const at = files.findIndex((e) => e !== "-" && e.id === "export:script");
   const cut = at < 0 ? files.length : at;
   const pictures: Entry[] = s.pictures.map((p) => ({
@@ -127,7 +167,7 @@ function exportItems(s: MenuState): Entry[] {
     disabled: !s.hasProject || !!p.disabled,
     title: !s.hasProject ? "No project is open" : p.title,
   }));
-  return [...files.slice(0, cut), "-", ...pictures, ...files.slice(cut)];
+  return [...files.slice(0, cut), "-", ...pictures, ...files.slice(cut), ...programs];
 }
 
 /** Why an export kind cannot be written now, or `undefined` when it can. */
@@ -138,6 +178,8 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
   if (k.kind === "qpa" && s.mode !== "rietveld") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";
+  // the writers state atoms, and none has a form for extracted intensities
+  if ("program" in k && s.mode !== "rietveld") return "Needs a Rietveld project";
   return undefined;
 }
 

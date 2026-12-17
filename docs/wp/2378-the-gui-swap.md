@@ -197,6 +197,15 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
       `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
       (WP-1029); only the panels' collapsed state is session-local (WP-2123).
+- [x] **File › Show in Finder** (the maintainer's note of 2026-12-17, review page screen 16: "We
+      should have show in Finder. Or show location, I guess, for Windows or Linux."). A File
+      menu row named for the platform and `POST /api/project/reveal`, which runs the platform's
+      own command on the open project's folder and takes no path from the request. It was absent
+      because WP-2133 (its decision 13) held that a page cannot reveal a folder; the server can.
+- [x] **File › Export for other programs** (the maintainer's note of 2026-12-17, screen 16: "In
+      export, we should also have other code. For example, Topaz GSAS for prof."). Rows for
+      TOPAS, FullProf, GSAS-II and GSAS, through the package's own writers, each row's tooltip
+      saying what its file leaves out.
 - [ ] **The manual rewritten** (precondition 3): `start/gui-quickstart.md`,
       `reference/gui-guide.md`, `reference/gui-power.md` for the new page, including History's
       Graph and Table views (WP-2211 ruling 5) and how a Refine ran (WP-2227);
