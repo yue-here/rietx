@@ -333,8 +333,7 @@ and indexing workflow the same tab draws the peak fits instead
 The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
-from. The title line says `Background and its esd band`, or `Background` where
-no band can be drawn.
+from.
 
 The shaded band is where the curve may move when the free parameters refine.
 It is the curve's esd at each channel, taken through the whole covariance of
@@ -346,7 +345,8 @@ therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
 `×20` draws it wider still. A multiplier exaggerates the picture and is not a
 probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
-term free there is no band, and the tooltip on `Band drawn` says why. The route
+term free there is no band, the title says `Background` alone, and the tooltip
+on `Band drawn` says why. The route
 behind it is `GET /api/background`.
 
 ```{image} ../screenshots/background-graph-light.png
@@ -626,56 +626,33 @@ history node, `Apply and refine` writes them and runs, and `Revert` drops them.
 The sliders start from the head's values, so a typed Parameters edit is not
 drawn in the preview until it is applied.
 
-A drag asks the server for one preview at a time. While one is out, only the
-newest position waits, so a fast drag never queues behind itself. On a pattern
-past 150 000 channels the preview is drawn on the same thinned channels as the
-pattern.
+A fast drag never queues previews behind itself. On a pattern past 150 000
+channels the preview is drawn on the pattern's thinned channels.
 
-Under a laboratory source, whose lines are an anode's, a slider opens on the
-typical range its help entry gives. The range widens to take in the last fit
-where that sits outside it. Every track is linear.
+A laboratory source's ranges are typical values, widened to take in the last
+fit. Another source's ranges, such as a synchrotron's, are measured from the
+last fit. A track is linear unless the table says not.
 
-| Parameter | Range |
-|---|---|
-| Caglioti U | 0 to 0.05 deg² |
-| Caglioti V | −0.05 to 0 deg² |
-| Caglioti W | 0.001 to 0.02 deg² |
-| Lorentzian X | 0.001 to 0.05 deg |
-| Lorentzian Y | 0 to 0.05 deg |
-| the zero shift | −0.05 to 0.05 deg |
-| the specimen displacement | −0.05 to 0.05 mm |
-| the axial apertures | 0 to 0.05 |
-| a phase's Lorentzian size or strain | 0 to 0.3 deg |
-| a phase's Gaussian size or strain | 0 to 0.05 deg² |
-| a lattice parameter a, b or c | 1000 ppm either way |
-| a phase scale | half to double, on a logarithmic track |
-
-These are a laboratory diffractometer's values. Any other source, such as a
-synchrotron, has narrower peaks, so there the ranges are measured from the
-last fit:
-
-| Parameter | Range | Track |
+| Parameter | Laboratory source | Other source |
 |---|---|---|
-| a phase scale | half to double | logarithmic |
-| a lattice parameter a, b or c | the change that moves the highest-angle peak by two peak widths | linear |
-| the zero shift | two peak widths either way | linear |
-| the specimen displacement | 0.1 mm either way | linear |
-| the axial apertures | 0 to three times the value, or to 0.05 | linear |
-| a Gaussian width term (U, V, W, size, strain) | a quarter to four times | logarithmic |
-| a Lorentzian width term (X, Y, size, strain) | half to double | logarithmic |
+| a phase scale | half to double, logarithmic | the same |
+| a lattice parameter a, b or c | 1000 ppm either way | moves the last peak two widths |
+| the zero shift | 0.05° either way | two widths either way |
+| the specimen displacement | 0.05 mm either way | 0.1 mm either way |
+| the axial apertures | 0 to 0.05 | 0 to three times the value, or to 0.05 |
+| a Gaussian width term (U, V, W, size, strain) | the help entry's typical range | a quarter to four times, logarithmic |
+| a Lorentzian width term (X, Y, size, strain) | the help entry's typical range | half to double, logarithmic |
 
-A Gaussian term is in squared degrees, so a quarter to four times its value is
-half to double the peak width. A term at zero opens on a linear track one peak
-width wide. Every range stops at the parameter's own bounds. Click the
-parameter's name to set `From`, `To` and the `Scale` (`Linear` or
-`Logarithmic`) yourself. A range you set is kept when a fit moves the values,
+A Gaussian term is in squared degrees, so a quarter to four times is half to
+double the peak width. A term at zero opens one peak width wide. Every range
+stops at the parameter's own bounds. Click the parameter's name to set `From`,
+`To` and the `Scale` (`Linear` or `Logarithmic`) yourself. A range you set is kept when a fit moves the values,
 and `Default` gives the default range back.
 
 Click the number to type a value, which opens in full. `Enter` takes a change
 and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
-bounds is refused with the bound it crossed. Each number keeps one format for
-its whole range, so the digits stay put while you drag. `↺` puts one slider
-back at the last fit, and the mark on the track shows where that is.
+bounds is refused with the bound it crossed. `↺` puts one slider back at the
+last fit, which the mark on the track shows.
 
 ```{image} ../screenshots/interactive-light.png
 :class: only-light
@@ -752,10 +729,17 @@ visit them.
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-The plan's name at the top opens the plan menu: the presets, `Save as new
-plan…`, `Revert to the saved plan`, and `Plan settings…`, which holds the
+The plan's name at the top opens the plan menu. It lists the plans you saved,
+then the presets. Below them are `Save as new plan…`, `Revert to` the plan the
+project holds, `Delete this plan`, and `Plan settings…`, which holds the
 correlation guard's threshold. A preset that does not fit the project's mode is
 greyed, with the reason. `+ Stage` adds an empty stage at the end.
+
+`Save as new plan…` asks for a name and keeps the plan on screen under it. A
+name already saved is refused. Saved plans live in rietx's settings folder, so
+every project on this computer lists them. Choosing one copies it into the
+project, as choosing a preset does. `Delete this plan` removes the saved plan
+whose copy the project holds. The project keeps its copy.
 `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
@@ -769,6 +753,12 @@ The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
 applied` until you apply. `⌘Z` and `⇧⌘Z` undo and redo while the cursor is
 outside a text field.
+
+`⌘Z` takes back the pending edits first, newest first. After them it takes back
+applied edits. Each step checks out the node before the edit, so the project
+goes back to where it stood. `⇧⌘Z` checks the edit's node out again. Nothing
+leaves the history. `⌘Z` stops at a refinement run, and the status bar says to
+use History to go further back.
 
 ## Text
 
