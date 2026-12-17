@@ -42,6 +42,23 @@ import {
 
 export type { Curves };
 
+/**
+ * Which x tick labels a shown ‹ or › covers. Yue, 2026-12-17: the buttons sit
+ * in line with the tick labels, at the plot area's left and right edges, and no
+ * plot shrinks to make room for them. So a label under a shown button gives
+ * way, with its tick mark. `at` is each label's centre in CSS px from the plot
+ * area's left edge and `chars` its length; a label is covered where its
+ * half-width reaches within `gap` of a shown button's `button` px.
+ */
+export function panCovered(at: readonly number[], chars: readonly number[], width: number,
+                           shown: { left: boolean; right: boolean }, button: number,
+                           charPx: number, gap = 4): boolean[] {
+  return at.map((x, i) => {
+    const half = (chars[i] * charPx) / 2;
+    return (shown.left && x - half < button + gap) || (shown.right && x + half > width - button - gap);
+  });
+}
+
 /** The project's curves, every channel once (D4). Before a fit, the pattern alone. */
 export async function fetchCurves(): Promise<Curves> {
   return unpack(await api.curves());
