@@ -171,6 +171,7 @@
       const prior = new Map(sliders.map((s) => [s.path, s]));
       // a computed range reads in the value box's digits (WP-2218)
       sliders = buildSliders(r, c, ctx, names, prior).map((s) => (s.custom ? s : roundRange(s)));
+      endChars = endWidth(sliders);
       const next = new Map(edits);
       for (const [path, v] of edits) {
         const row = r.find((x) => x.path === path);
@@ -292,9 +293,12 @@
   }
 
   /** The width every end field takes, so every track starts and ends in one
-   *  column: the longest end any slider writes. */
-  const endChars = $derived(Math.min(11, Math.max(4, ...sliders.flatMap(
-    (s) => [rangeText(s, s.lo).length, rangeText(s, s.hi).length]))));
+   *  column: the longest end any slider writes as the sliders are built. Set
+   *  where they are rebuilt and never by a typed end, so an edit moves no
+   *  track (gui/STYLE.md principle 4: a slot comes from the last fit). */
+  let endChars = $state(4);
+  const endWidth = (all: readonly Slider[]) => Math.min(11, Math.max(4, ...all.flatMap(
+    (s) => [rangeText(s, s.lo).length, rangeText(s, s.hi).length])));
 
   function startEnd(s: Slider, side: "lo" | "hi", event: FocusEvent) {
     endFor = { path: s.path, side };

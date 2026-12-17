@@ -226,6 +226,22 @@ export function axialExtent(tt: number, sl: number, hl: number): number {
   return Math.abs(Math.acos(c) / RAD - tt);
 }
 
+/** Each phase's peak FWHM at the model's own values, per angle: the same for
+ *  every value a range search tries, so it is computed once per model. */
+const BASE_WIDTHS = new WeakMap<EffectModel, Map<number, (number | null)[]>>();
+
+function baseWidths(m: EffectModel, phase: number): (number | null)[] {
+  let byPhase = BASE_WIDTHS.get(m);
+  if (!byPhase) BASE_WIDTHS.set(m, (byPhase = new Map()));
+  let widths = byPhase.get(phase);
+  if (!widths) {
+    const v = (q: string) => m.values.get(q) ?? 0;
+    widths = m.thetas.map((th) => peakFwhm(v, m, phase, th));
+    byPhase.set(phase, widths);
+  }
+  return widths;
+}
+
 /**
  * The change a slider at `x` makes at `p`, in its family's `TARGET` units,
  * or null where `p` is past a hard limit. The largest change over every
@@ -239,8 +255,9 @@ export function effect(kind: Kind, path: string, x: number, p: number, m: Effect
   const phases = own ? [+own[1]] : m.phases;
   let most = 0;
   for (const ph of phases) {
-    for (const th of m.thetas) {
-      const g0 = peakFwhm(base, m, ph, th);
+    const widths = baseWidths(m, ph);
+    for (let i = 0; i < m.thetas.length; i++) {
+      const th = m.thetas[i], g0 = widths[i];
       if (g0 == null || !(g0 > 0)) continue;
       let change: number;
       if (kind === "gauss" || kind === "lor") {
@@ -294,7 +311,8 @@ export function reach(change: (p: number) => number | null, x: number, dir: 1 | 
   let bad: number = far;
   for (let i = 0; i < 80; i++) {
     const mid: number = (good + bad) / 2;
-    if (mid === good || mid === bad) break;
+    // a billionth of the reach is past what any end field writes
+    if (mid === good || mid === bad || Math.abs(bad - good) <= 1e-9 * Math.abs(bad - x)) break;
     const c = change(mid);
     if (c == null) { bad = mid; wall = true; }
     else if (c >= target) { bad = mid; wall = false; }

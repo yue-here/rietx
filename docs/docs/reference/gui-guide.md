@@ -568,8 +568,9 @@ on what the parameter does.
 Each is measured over the last fit's 2θ range, from the parameter table's
 values. With no fit drawn yet, a laboratory source's ranges are the help
 entries' typical values, and another source's are measured from a fallback
-peak width. Every range stops at the parameter's own bounds, and every track
-is linear.
+peak width. Every range stops at the parameter's own bounds. A measured range
+and a laboratory source's range open on a linear track. Without a fit, another
+source's scale and nonzero width terms open on a logarithmic track.
 
 The range's ends sit in the fields at either end of the track. Type in one to
 move that end, and `Enter` takes it. An end that would pass the other end, or
