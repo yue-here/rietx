@@ -274,6 +274,10 @@
   let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
+  /** Settings' Density and Numbers, the person's like the theme */
+  let density = $state<Density>("default");
+  /** the graph strip's floor, which grows with the words' size */
+  const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
     panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, graphsMin);
@@ -311,10 +315,6 @@
   let paletteOpen = $state(false);
   let keysOpen = $state(false);
   let themeChoice = $state<ThemeChoice>("system");
-  /** Settings' Density and Numbers, the person's like the theme */
-  let density = $state<Density>("default");
-  /** the graph strip's floor, which grows with the words' size */
-  const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   let systemDark = $state(false);
 
   const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
