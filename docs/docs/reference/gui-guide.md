@@ -438,11 +438,32 @@ path. A tied value opens as its formula, and `Untie` beside the `=` releases
 it. The value then stays where the tie left it, and stays fixed until you free
 it.
 
+While you type a formula, a list under it shows the names you can use: the
+user variables, the values a tie may follow, and the functions. Right after
+the `=` it shows them all. After that it shows the names that match what you
+type. The arrow keys move through it, and `Tab` or `Enter` inserts a name.
+`Esc` puts the list away. You can also press another value in the tab to
+insert its name, scrolling to it first if you need to. The values a formula
+names are outlined with a dashed line. A name nothing defines is refused with
+`Create <name>`, which adds that user variable. A parameter in a formula that
+is not a straight sum is refused with `Make <name> a user variable`. That adds
+a variable at the parameter's value, ties the parameter to it, and writes the
+variable into your formula. A value others follow says so in its popover, as
+`Followed by …`.
+
+To make several values equal, pick them (see below), press one, and choose
+`Make equal`. The first in table order keeps its freedom, and the others
+follow it. This is `tie_equal`.
+
 A user variable is a value of your own that a formula or a tie can read, as
 TOPAS's `prm` is. `Add user variable`, under the last band, takes a name and a
 starting value. A variable has a box like any parameter, so a fit can refine
-it. Press its value for `Delete variable`, which is refused while anything
-follows it. Formulas, ties and variables are pending edits like the rest, and
+it. Its row says how many values use it. Press its value to set its limits,
+or for `Delete variable`, which is refused while anything follows it. No verb
+changes a declared variable's limits, so `Apply` removes the variable and
+declares it again with the new ones. The ties that read it are released and
+declared again around that, so they stay as they were. Each step is a node in
+History. Formulas, ties and variables are pending edits like the rest, and
 `Apply` sends them.
 
 To edit several values at once, press them with `⌘` held (`Ctrl` off a Mac),
