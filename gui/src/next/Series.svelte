@@ -331,6 +331,9 @@
   /** The server's list becomes this panel's, never merged (WP-1016). */
   function absorb(next: SeriesSetup) {
     setup = next;
+    // the server compares the list with the run's, so a series saved in the
+    // project reads as changed after a reopen too (WP-2376)
+    if (next.changed_since_run != null) changed = next.changed_since_run;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
     heldAsked = null;
@@ -913,6 +916,7 @@
             >Edit in Refinement</button>
         </div>
       </details>
+      {#if setup?.saved_note}<p class="warn">{setup.saved_note}</p>{/if}
       {#if failure}<p class="bad">{failure}</p>{/if}
     </div>
     <div class="foot">

@@ -946,3 +946,70 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
         page.close()
         session.close()
         httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def saved_gui(tmp_path_factory, files):
+    """A series run in one session, then its project served by another (WP-2376).
+
+    Each Map answer replays one saved fit, so the refill takes as many answers
+    as there are patterns."""
+    import rietx as rx
+    import rietx.gui.series as series_mod
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("saved-proj") / "ramp.rex"
+    state = tmp_path_factory.mktemp("saved-state")
+    first = GuiSession(_project(root, files[0]), state_dir=state)
+    httpd = _start(first)
+    try:
+        _stage(Client(httpd.server_address[1]), files)
+        _run(Client(httpd.server_address[1]))
+    finally:
+        first.close()
+        httpd.shutdown()
+    was = series_mod.MAP_REPLAY_SECONDS
+    series_mod.MAP_REPLAY_SECONDS = 0.0
+    session = GuiSession(rx.Project.open(root), state_dir=state)
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        series_mod.MAP_REPLAY_SECONDS = was
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser, saved_gui):
+    """WP-2376: the Patterns step lists the saved series, the Run step its
+    answer, and the Map, asked with Difference on, fills every fitted row from
+    fits replayed from the saved logs, one an answer."""
+    url, session = saved_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+    assert [r[1] for r in _rows(page)] == ["ramp0.xye", "ramp1.xye", "ramp2.xye"]
+    assert page.locator(".foot .muted").first.inner_text() == "3 patterns, one walk"
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'T300'")
+    page.get_by_role("button", name="Difference", exact=True).click()
+    canvas = page.locator(".mapgraph canvas").element_handle()
+    frame = page.evaluate(MAP_FRAME, canvas)
+    rh = frame["Hm"] / 3
+    unfit = page.evaluate("getComputedStyle(document.body).getPropertyValue('--hover').trim()")
+    drawn = ("([x, y, unfit]) => { const cv = document.querySelector('.mapgraph canvas');"
+             " const d = devicePixelRatio || 1; const p = cv.getContext('2d')"
+             ".getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data;"
+             " const hex = '#' + [...p].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');"
+             " return hex !== unfit.toLowerCase(); }")
+    for k in range(3):
+        page.wait_for_function(drawn, arg=[(frame["L"] + frame["R"]) / 2,
+                                           frame["T"] + rh * (k + 0.5), unfit])
+    page.wait_for_function(
+        "!document.querySelector('.mapgraph .gtitle')?.textContent.includes('Recomputing')")
+    assert len(session._series_run["replayed"]) == 3
+    assert not page.errors, page.errors
+    page.close()

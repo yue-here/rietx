@@ -5,17 +5,14 @@ A series is N *separate* refinements chained by a warm start
 that shape meets a session that owns exactly one project.  Three decisions carry
 it, and each is a refusal to grow something.
 
-**A series lives beside the project, not inside it.**  ``ProjectDoc.patterns``
-stays length 1 and ``Project.open`` still refuses more, so the series' patterns
-are staged uploads (WP-1014) held in the session, its per-pattern histories are
-**in memory**, and its answer is session-scoped like ``Refinement.result_``.
-That is not a shortcut: an upload token dies with the session
-(``UploadStore.close``), so a *persisted* series would need a document to name
-its files, which is exactly the schema growth the v1.0 GUI plan told this WP to
-record for WP-1003 rather than perform.  What the project *does* supply is the
-protocol — mode, plan, 2θ limits and excluded regions all come from
-``project.json``, so one protocol is applied to N specimens and the series cannot
-disagree with the single-pattern fit beside it about what is being fitted.
+**A series lives beside the project's own pattern, not in ``project.json``.**
+``ProjectDoc.patterns`` stays length 1 and ``Project.open`` still refuses more,
+so the series' patterns are staged uploads (WP-1014) in the session, and the
+series is saved in the project's ``series/`` folder, a document of its own
+(:mod:`rietx.gui.series_store`, WP-2376).  What ``project.json`` supplies is the
+protocol — mode, plan, 2θ limits and excluded regions all come from it, so one
+protocol is applied to N specimens and the series cannot disagree with the
+single-pattern fit beside it about what is being fitted.
 
 **The models come from the working state, and the settings from here.**  The
 starting structure and instrument are the project's head — a series warm-starts

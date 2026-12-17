@@ -286,7 +286,7 @@ reopen there.
 
 - [x] 1. The format, proposed with one written example, to Yue.
 - [x] 2. Write and read it; the series staged and answered again after a reopen.
-- [ ] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
+- [x] 3. Curves recomputed on demand for Pattern, and for the Map with a visible wait.
 - [x] 4. A round trip on a Rietveld, a Le Bail and a Pawley series, each replayed curve against
   the fit's own.
 - [ ] 5. The manual's GUI chapter and the compatibility page.

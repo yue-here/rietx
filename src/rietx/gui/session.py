@@ -267,15 +267,16 @@ class GuiSession:
         #: history tree, so this is its own stack, session-local as the Plan
         #: tab's is (WP-2127), and it belongs to one ``Project`` object
         self._peak_steps: tuple[Any, list, list] | None = None
-        #: the staged series and its chain settings (WP-1016).  Session-scoped
-        #: because its patterns are upload tokens, which die with ``close`` —
-        #: a *persisted* series would need a document, which is WP-1003's to
-        #: decide rather than this WP's to add.
+        #: the staged series and its chain settings (WP-1016), saved in the
+        #: project's ``series/series.json`` on each PUT and brought back when
+        #: the project opens (WP-2376, ``_series_restore``)
         self._series = series_mod.SeriesSetup()
         #: the last completed series run: the ``SequentialRefinement`` (which
         #: holds each pattern's full result and its own history tree) beside the
         #: serializable ``SeriesResult``.  One object, so "is there an answer"
-        #: cannot be two answers.
+        #: cannot be two answers.  A run brought back from ``series/answer``
+        #: has no runner: its fits are replayed from the saved logs
+        #: (``_series_fit``)
         self._series_run: dict | None = None
         #: the series run in flight: its members, their data and each
         #: reported-chain fit as it lands (``on_result``), so a member's fit is

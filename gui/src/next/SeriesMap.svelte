@@ -59,6 +59,9 @@
     fitted: boolean[];
     rwp: (number | null)[];
     running: boolean;
+    /** fits a saved series has still to recompute (WP-2376): asked again
+     *  until none is */
+    pending?: number;
   }
   interface MapAnswer {
     header: MapHeader;
@@ -154,6 +157,10 @@
   const coords = $derived(!!header && header.x.every((v) => v != null));
   const along = $derived<Against>(coords ? against : "n");
 
+  /** the graph is still mounted, so a pending refill may ask again */
+  let alive = true;
+  $effect(() => () => { alive = false; });
+
   // ask again when the staged list moves, and when a run starts or ends
   $effect(() => {
     void stamp;
@@ -174,12 +181,22 @@
       const n = next.header.n_rows;
       if (band && Math.max(...band) >= n) band = null;
       if (rowWindow && Math.max(...rowWindow) >= n) rowWindow = null;
+      // a saved series' fits arrive a batch an answer (WP-2376 task 3), so
+      // ask again after this one is drawn
+      if (next.header.pending) setTimeout(() => { if (alive && mine === asked) void load(); }, 0);
     } catch (error) {
       if (mine !== asked) return;
       answer = null;
       empty = error instanceof ApiError && error.code === "NO_SERIES";
       failure = empty ? "" : (error as Error).message;
     }
+  }
+
+  /** "Recomputing fits 12 of 200…": a saved series holds no curves, so its
+   *  differences fill in as the server replays each fit (WP-2376 task 3) */
+  function recomputing(h: MapHeader): string {
+    const done = h.fitted.filter(Boolean).length;
+    return `Recomputing fits ${done} of ${done + (h.pending ?? 0)}…`;
   }
 
   function fmtX(x: number): string {
@@ -801,6 +818,7 @@
     <div class="gtitle">
       {#if header}
         <b>{titleLabel}</b>{#if titleX}<span>{titleX}</span>{/if}
+        {#if header.pending}<span>{recomputing(header)}</span>{/if}
       {:else if empty}<span>No patterns yet. Add them in the Patterns step.</span>
       {:else if failure}<span class="bad">{failure}</span>{/if}
     </div>
