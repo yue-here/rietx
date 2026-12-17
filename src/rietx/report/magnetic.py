@@ -198,15 +198,31 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
 
     A row with no esd (its modulus on a discarded direction, WP-2219) folds
     only through ``covariance`` (:func:`_estimable_pair_esd`), and only when
-    the sum is estimable; the two rows keep their absent esds.
+    the sum is estimable; the two rows keep their absent esds.  Two such rows
+    are a pair on that test alone, whatever their ρ.  The solve has already
+    found that neither modulus is measured on its own, and what is left to
+    ask is whether their sum is, which ``estimable`` answers.  A |ρ| bar adds
+    nothing there and misses the case it is for.  On a site with a 3-dim
+    moment the discarded direction runs through both moduli *and* their
+    angles, so the two modulus columns of the pseudo-inverse correlate far
+    from ±1.  Measured on a synthetic trirutile P-1 truth (two Cr
+    sublattices along generic directions, k = (0, 1/2, 1/2)): ρ = −0.153,
+    with the quadrature sum determined to 0.005 μ_B.  Under the bar the true
+    class was gated out as unsupported and a nested class solved.
     """
     by_path = {r.path: i for i, r in enumerate(rows) if r.path}
+
+    def _no_esd(path: str) -> bool:
+        return rows[by_path[path]].magnitude_esd is None
+
     claimed: set[str] = set()
     updated = list(rows)
     ranked = sorted(
         (c for c in correlations
-         if abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
-         and c.path_a in by_path and c.path_b in by_path),
+         if c.path_a in by_path and c.path_b in by_path
+         and (abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
+              or (covariance is not None
+                  and _no_esd(c.path_a) and _no_esd(c.path_b)))),
         key=lambda c: -abs(c.rho))
     for c in ranked:
         if c.path_a in claimed or c.path_b in claimed:
@@ -230,16 +246,21 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
+        why = (f"are correlated at rho={c.rho:.3f}"
+               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+               "have no esd of their own (a direction the solve discarded "
+               "runs through both)")
+
+        # the rms of the two moduli is the quadrature sum over sqrt(2): the
+        # per-site number to set beside a refinement that ties the two equal
+        tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
+                f"m_b^2) = {m:.3f} +/- {esd_m:.3f} (rms of the two "
+                f"{m / math.sqrt(2.0):.3f} +/- {esd_m / math.sqrt(2.0):.3f}), "
+                f"and not each on its own (MOMENT_PAIR_DEGENERATE)")
         note = (f"not separately determined: this modulus and {b.atom}'s "
-                f"({b.path}) are correlated at rho={c.rho:.3f} — the powder "
-                f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                f"(MOMENT_PAIR_DEGENERATE)")
+                f"({b.path}) {why} — {tail}")
         note_b = (f"not separately determined: this modulus and {a.atom}'s "
-                  f"({a.path}) are correlated at rho={c.rho:.3f} — the powder "
-                  f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                  f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                  f"(MOMENT_PAIR_DEGENERATE)")
+                  f"({a.path}) {why} — {tail}")
         updated[ia] = a.model_copy(update={
             "paired_with": [b.path], "paired_magnitude": m,
             "paired_magnitude_esd": esd_m, "note": note})
@@ -269,7 +290,9 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
             message=(f"{r.path} and {other} are a powder-degenerate moment "
                      f"pair. Only their quadrature sum is determined: "
                      f"sqrt(m_a^2 + m_b^2) = {r.paired_magnitude:.3f} +/- "
-                     f"{r.paired_magnitude_esd:.3f}."),
+                     f"{r.paired_magnitude_esd:.3f} (rms of the two "
+                     f"{r.paired_magnitude / math.sqrt(2.0):.3f} +/- "
+                     f"{r.paired_magnitude_esd / math.sqrt(2.0):.3f})."),
             where=[r.path, other], value=r.paired_magnitude))
     return out
 

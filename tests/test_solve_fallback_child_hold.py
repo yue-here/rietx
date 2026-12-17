@@ -1,0 +1,330 @@
+"""``solve_magnetic`` on the fallback route: a k that lowers the crystal class.
+
+There the parent's group is not a group of the child cell, so the child is
+stated under the magnetic group's nuclear part (``strategy.magnetic.
+_supercell``), whose asymmetric unit is larger than the parent's.  Two things
+are tested here.
+
+1. **The child keeps the parent's nuclear freedom**, without ``tie_to_parent``:
+   cell held at the parent-derived cell, one Biso per parent atom, in every
+   trial **and** in the nuclear reference it is scored against.  The parent
+   route (``tests/test_solve_tie_to_parent.py``) is unchanged: tied only on
+   request.
+2. **A pair of moduli with no esd folds on the estimability of its
+   quadrature sum**, not on a correlation bar.  On a P-1 truth with two
+   sublattices along generic directions, the discarded direction runs through
+   both moduli and their angles, so the two modulus columns correlate far
+   from ±1 (measured: ρ = −0.153), and the true class was gated out as
+   unsupported while a nested class solved.
+
+Synthetic trirutile (P 4_2/m n m, the Cr₂WO₆ tutorial setting), k = (0, 1/2,
+1/2), every class on the fallback.  No archive data in the fast tests; the
+``slow`` rows run the held tutorial and G4.1 patterns in ``tests/data``.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from unittest import mock
+
+import numpy as np
+import pytest
+
+import rietx as rx
+
+K = ("0", "1/2", "1/2")
+#: two generic directions (crystal-axis components) for the P-1 truth's two
+#: independent Cr sublattices; their anti-translation partners are the negatives
+P1_U = (2.2, 1.5, 1.0)
+P1_V = (-1.0, 2.0, 1.8)
+
+
+def _p1_truth(magnitude=3.0, plant=None):
+    """A P-1-only truth (BNS 2.7) on the trirutile fallback child, simulated.
+
+    ``plant="biso2"`` gives alternate anti-translation pairs of each parent
+    atom Biso 0.15 and 0.85 A^2; ``"strain"`` a P-1 metric strain on the child
+    cell.  Returns ``(nuclear refinement, data)``.
+    """
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from rietx.schemas.structure import Moment
+    from tests.test_acceptance_magnetic import _trirutile
+    from tests.test_magnetic_solve import neutron, nuclear_fit, simulate
+
+    parent = _trirutile().phases[0]
+    cr = next(a for a in parent.atoms if a.label == "Cr1")
+    truth = next(c for c in candidates(
+        parent.space_group, (cr.x.value, cr.y.value, cr.z.value), K
+    ).verified_only() if c.bns_number == "2.7")
+    st = magnetic_supercell(parent, truth, magnetic_species=["Cr1"],
+                            ion={"Cr1": "Cr3+"}, magnitude=magnitude,
+                            nuclear_group="magnetic")
+    ph = st.phase
+    u = np.array(P1_U) / np.linalg.norm(P1_U) * magnitude
+    v = np.array(P1_V) / np.linalg.norm(P1_V) * magnitude
+    want = {"Cr1_1": u, "Cr1_2": -u, "Cr1_3": v, "Cr1_4": -v}
+    for a in ph.atoms:
+        if a.label in want:
+            a.moment = Moment.from_values(tuple(float(x) for x in want[a.label]),
+                                          "Cr3+")
+    if plant == "strain":
+        ph.cell.gamma.value += 0.25
+        ph.cell.beta.value -= 0.15
+        ph.cell.a.value *= 1.0025
+    if plant == "biso2":
+        counts: dict[int, int] = {}
+        for (parent_index, _coset), atom in zip(st.site_map, ph.atoms, strict=True):
+            n = counts.get(parent_index, 0)
+            atom.biso.value = 0.15 if (n // 2) % 2 == 0 else 0.85
+            counts[parent_index] = n + 1
+    instrument = neutron()
+    data = simulate(ph, instrument)
+    return nuclear_fit(_trirutile().phases[0], data, instrument), data
+
+
+@pytest.fixture(scope="module")
+def p1_solved():
+    """The default solve on the 3 mu_B P-1 truth, every ``_fit`` call recorded:
+    (has a moment, ties, hold, fitted structure)."""
+    from rietx.strategy import magnetic as m
+
+    ref, data = _p1_truth()
+    calls = []
+    real = m._fit
+
+    def fit(structure, instrument, data_, plan, ties=None, limits=None, hold=()):
+        r, res = real(structure, instrument, data_, plan, ties, limits, hold)
+        calls.append((any(a.moment is not None for a in structure.phases[0].atoms),
+                      tuple(ties or ()), tuple(hold), r.fitted_structure))
+        return r, res
+
+    with mock.patch.object(m, "_fit", fit):
+        solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K)
+    return ref, solution, calls
+
+
+def _parent_label(label: str) -> str:
+    return label.rsplit("_", 1)[0]
+
+
+def _per_parent_biso(phase) -> dict[str, list[float]]:
+    out: dict[str, list[float]] = defaultdict(list)
+    for a in phase.atoms:
+        out[_parent_label(a.label)].append(float(a.biso.value))
+    return out
+
+
+def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
+        p1_solved):
+    ref, solution, _calls = p1_solved
+    parent = ref.fitted_structure.phases[0]
+    a, c = parent.cell.a.value, parent.cell.c.value
+    refined = [t for t in solution.trials if t.status == "refined"]
+    assert len(refined) == 4, [(t.bns_number, t.status, t.refusal)
+                               for t in solution.trials]
+    for t in refined:
+        phase = t._structure.phases[0]
+        # the child cell is a, 2b, b + c of the parent: held there exactly
+        assert phase.cell.a.value == pytest.approx(a, abs=1e-12)
+        assert phase.cell.b.value == pytest.approx(2.0 * a, abs=1e-12)
+        assert phase.cell.c.value == pytest.approx(np.hypot(a, c), abs=1e-12)
+        for label, values in _per_parent_biso(phase).items():
+            assert len(values) >= 2 and np.ptp(values) < 1e-12, (
+                t.bns_number, label, values)
+    row = next(d for d in solution.diagnostics
+               if d.code == "SOLVE_B_TIED_PER_PARENT_SITE")
+    assert row.level == "info"
+    assert row.message.startswith("a trial whose k lowers the crystal class")
+    # the caveat says what is held, not only the coordinates
+    assert any("one Biso per parent atom" in c for c in solution.caveats)
+
+
+def test_the_nuclear_reference_carries_the_trials_ties_and_hold(p1_solved):
+    """Each class is scored against a reference with the same nuclear freedom
+    (``reference_for`` strips the magnetic group, so the ties must be explicit)."""
+    _ref, solution, calls = p1_solved
+    references = [c for c in calls if not c[0]]
+    trials = [c for c in calls if c[0]]
+    assert references and trials
+    for _moment, ties, hold, fitted in references:
+        assert "phases.*.cell.*" in hold
+        assert ties and all(t.endswith(".biso") and s.endswith(".biso")
+                            for t, s, _sc, _o in ties)
+        for label, values in _per_parent_biso(fitted.phases[0]).items():
+            assert np.ptp(values) < 1e-12, (label, values)
+    # every trial's Biso ties are among its reference's: one freedom, both sides
+    ref_ties = {frozenset(ties) for _m, ties, _h, _f in references}
+    for _moment, ties, hold, _fitted in trials:
+        assert "phases.*.cell.*" in hold
+        assert any(rt <= set(ties) for rt in ref_ties)
+    assert not any("cell constraints of the two models differ" in c
+                   for c in solution.caveats)
+
+
+def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
+    _ref, solution, _calls = p1_solved
+    assert solution.verdict == "solved", solution.reason
+    best = solution.best
+    assert best.bns_number == "2.7", solution.reason
+    paired = [r for r in best.moments if r.paired_with]
+    assert len(paired) == 2
+    for r in paired:
+        assert r.esd is None and r.pair_supported
+        assert r.paired_magnitude_esd is not None
+        assert r.paired_magnitude > 10.0 * r.paired_magnitude_esd
+    pair = next(d for d in solution.diagnostics
+                if d.code == "MOMENT_PAIR_DEGENERATE" and "class 1" in d.message)
+    assert "rms of the two" in pair.message
+
+
+def test_the_parent_route_is_still_tied_only_on_request():
+    """k = (0, 0, 1/2) on P 4/m m m keeps the parent's group: no row by default."""
+    from tests.test_magnetic_k_trials import true_k_and_data
+
+    ref, data, _truth = true_k_and_data.__wrapped__()
+    free = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=(0, 0, "1/2"))
+    assert free.verdict == "solved", free.reason
+    assert not any(d.code == "SOLVE_B_TIED_PER_PARENT_SITE" for d in free.diagnostics)
+    assert not any("nuclear_group='magnetic'" in c for c in free.caveats)
+
+
+# ----------------------------------------------------------------- acceptance
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("magnitude,plant", [
+    (1.0, None), (3.0, "biso2"), (3.0, "strain")])
+def test_the_p1_family_is_solved_right_or_abstained_never_wrong(magnitude, plant):
+    ref, data = _p1_truth(magnitude, plant)
+    solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K)
+    if solution.verdict == "solved":
+        assert solution.best.bns_number == "2.7", solution.reason
+    else:
+        assert solution.verdict == "abstained", solution.reason
+        assert any(t.bns_number == "2.7"
+                   for t in solution.trials if t.class_index in solution.tied)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("magnitude,plant", [(1.0, None), (3.0, None), (3.0, "biso")])
+def test_a_1264_truth_is_solved_right_or_abstained_with_its_nested_p1(
+        magnitude, plant):
+    """A 12.64 truth's P-1 supergroup class fits it equally: an honest tie."""
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from tests.test_acceptance_magnetic import _trirutile
+    from tests.test_magnetic_solve import neutron, nuclear_fit, simulate
+
+    parent = _trirutile().phases[0]
+    cr = next(a for a in parent.atoms if a.label == "Cr1")
+    truth = next(c for c in candidates(
+        parent.space_group, (cr.x.value, cr.y.value, cr.z.value), K
+    ).verified_only() if c.bns_number == "12.64")
+    st = magnetic_supercell(parent, truth, magnetic_species=["Cr1"],
+                            ion={"Cr1": "Cr3+"}, magnitude=magnitude,
+                            nuclear_group="magnetic")
+    if plant == "biso":
+        counts: dict[int, int] = {}
+        for (parent_index, _c), atom in zip(st.site_map, st.phase.atoms, strict=True):
+            n = counts.get(parent_index, 0)
+            atom.biso.value = 0.15 if n % 2 == 0 else 0.85
+            counts[parent_index] = n + 1
+    instrument = neutron()
+    data = simulate(st.phase, instrument)
+    ref = nuclear_fit(_trirutile().phases[0], data, instrument)
+    solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K)
+    if solution.verdict == "solved":
+        assert solution.best.bns_number == "12.64", solution.reason
+    else:
+        assert solution.verdict == "abstained", solution.reason
+        tied = {t.bns_number for t in solution.trials if t.class_index in solution.tied}
+        assert "12.64" in tied, solution.reason
+
+
+def _ba(t: float):
+    from rietx.schemas.common import Parameter
+    from tests.test_magnetic_series import BA_ATOMS, BA_LAMBDA, BA_LOW, _ba_pattern
+
+    def par(v):
+        return Parameter(value=v)
+
+    parent = rx.Phase(
+        name="Ba2FeSbSe5", space_group="P n m a",
+        cell=rx.Cell(a=par(12.650), b=par(9.140), c=par(9.170),
+                     alpha=par(90.0), beta=par(90.0), gamma=par(90.0)),
+        atoms=[rx.Atom(label=lab, species=sp, x=par(x), y=par(y), z=par(z),
+                       occ=par(1.0), biso=Parameter(value=u * 8.0 * np.pi ** 2,
+                                                    unit="A^2"))
+               for lab, sp, x, y, z, u in BA_ATOMS])
+    data = _ba_pattern(t)
+    inst = rx.Instrument.constant_wavelength_neutron(BA_LAMBDA)
+    inst.profile.w.value = 0.0025
+    inst.profile.x.value = 0.0
+    inst.background = rx.auto_background(
+        data, two_theta_limits=(BA_LOW, float(data.two_theta[-1])),
+        wavelength=BA_LAMBDA, seed=True).background
+    bkg = ["phases.0.scale", "instrument.background.c*"]
+    width = [f"instrument.profile.{k}" for k in "uvwx"]
+    cell = ["instrument.zero_shift", "phases.0.cell.*"]
+    xyz = ["phases.0.atoms.*.dof.*"]
+    stages = [("scale_bkg", bkg), ("zero", bkg + cell[:1]), ("cell", bkg + cell),
+              ("widths", bkg + cell + width), ("coords", bkg + cell + width + xyz),
+              ("biso", bkg + cell + width + xyz + ["phases.0.atoms.*.biso"])]
+    plan = rx.RefinementPlan(stages=[rx.Stage(n, list(p), max_iter=200)
+                                     for n, p in stages], intermediate_ftol=1e-6)
+    ref = rx.Refinement(rx.Structure(phases=[parent]), inst)
+    ref.fit(data, plan=plan)
+    return rx.solve_magnetic(ref, data, sites=["Fe1"], ion="Fe3+",
+                             k=("1/2", "0", "1/2"))
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-ba2fesbse5")
+def test_ba2fesbse5_at_1p5k_the_fe_pair_is_read_on_its_rms():
+    """G4.1, 1.5 K, k = (1/2, 0, 1/2), class-lowering: the same winner as
+    before the hold, and the two Fe orbits read as the pair the powder
+    measures.  The published 4.13(4) mu_B is a different protocol (orbits
+    tied equal), so it bounds the rms and does not validate it."""
+    from tests.test_magnetic_series import BA_PUBLISHED_MU_B
+
+    solution = _ba(1.5)
+    assert solution.verdict == "solved", solution.reason
+    best = solution.best
+    assert best.bns_number == "11.55"
+    paired = [r for r in best.moments if r.paired_with]
+    assert paired and all(r.pair_supported for r in paired)
+    rms = paired[0].paired_magnitude / np.sqrt(2.0)
+    assert abs(rms - BA_PUBLISHED_MU_B) <= 0.5, rms
+    biso = [a.biso.value for a in best._structure.phases[0].atoms]
+    assert min(biso) > -0.5 and max(biso) < 5.0, (min(biso), max(biso))
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("magnetic-ba2fesbse5")
+def test_ba2fesbse5_at_100k_above_tn_has_nothing_to_solve():
+    solution = _ba(100.0)
+    assert solution.verdict == "nothing to solve", solution.reason
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name,k", [("150K", None), ("4K", ("1/2", "0", "1/2"))])
+def test_cr2wo6_on_the_fallback_has_nothing_to_solve(name, k):
+    """HB-2A Cr2WO6: 150 K is above T_N; at 4 K the published k = (1/2, 0, 1/2)
+    stated by hand is not what this pattern carries (rietx reads k = 0), so it
+    is a second real null on the route."""
+    from tests.test_acceptance_magnetic import DATA, NUCLEAR_STAGES, _fit, _instrument, _trirutile
+
+    d150 = rx.read_pattern(DATA / "gsas2_hb2a_cr2wo6_150K.dat")
+    ref, _ = _fit(_trirutile(), _instrument(), d150, NUCLEAR_STAGES,
+                  closing_window_tol=None)
+    data = d150
+    if name == "4K":
+        data = rx.read_pattern(DATA / "gsas2_hb2a_cr2wo6_4K.dat")
+        ref, _ = _fit(ref.structure.model_copy(deep=True),
+                      ref.instrument.model_copy(deep=True), data, NUCLEAR_STAGES,
+                      closing_window_tol=None)
+    kw = {"k": k} if k else {}
+    solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", **kw)
+    assert solution.verdict == "nothing to solve", solution.reason
+    assert any("nuclear_group='magnetic'" in c for c in solution.caveats)

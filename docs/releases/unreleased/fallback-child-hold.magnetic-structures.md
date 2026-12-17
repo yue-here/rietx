@@ -1,0 +1,8 @@
+- `solve_magnetic` holds a child whose propagation vector lowers the crystal class to the
+  parent's nuclear freedom, without `tie_to_parent`: the cell stays at the parent-derived
+  cell and the child Biso of one parent atom are tied, in each trial and in its nuclear
+  reference. `SOLVE_B_TIED_PER_PARENT_SITE` (info) says so. Parent-route children are tied
+  only with `tie_to_parent=True`, as before.
+- Two moduli that have no esd of their own fold into one `MOMENT_PAIR_DEGENERATE` pair when
+  their quadrature sum is determined, whatever their correlation. The pair's note and message
+  also give the root mean square of the two moduli.
