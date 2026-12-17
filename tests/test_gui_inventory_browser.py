@@ -958,13 +958,32 @@ def params_probes(state):
         _btn(p.locator("#value-popover"), "Use a formula").click()
         editor = p.get_by_role("textbox", name="value")
         assert editor.input_value().strip() == "="
-        p.keyboard.type("Bm")
+        # the name list shows every name right after the =; typing filters
+        # it, and Tab inserts the highlighted one
+        names = p.locator("#formula-names .name .nm")
+        _see(names.first)
+        assert "Bm" in names.all_inner_texts()
+        # the list is wide enough that no line's name or words are cut with
+        # two phases' full paths (the maintainer, 2026-12-17: "You can widen
+        # the popover"), and the popover stays inside the window
+        cut = p.locator("#formula-names").evaluate("""(list) => [...list.querySelectorAll('.nm, .what')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent)""")
+        assert not cut, cut
+        assert any(t.startswith("phases.1.") for t in names.all_inner_texts())
+        box = p.locator("#value-popover").bounding_box()
+        assert 0 <= box["x"] and box["x"] + box["width"] <= p.viewport_size["width"], box
+        assert 0 <= box["y"] and box["y"] + box["height"] <= p.viewport_size["height"], box
+        p.keyboard.type("B")
+        assert names.first.inner_text() == "Bm", names.all_inner_texts()
+        p.keyboard.press("Tab")
+        assert editor.input_value() == "= Bm"
         p.keyboard.press("Enter")
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
                    if r["path"] == "phases.0.atoms.0.biso")["tie"]
         assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
+        _formula_editor(p, applied, start)
         # shown as tied: it opens as its formula, with Untie beside the =
         biso.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
@@ -990,6 +1009,118 @@ def params_probes(state):
         rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
         assert "vars.Bm" not in rows
         assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+
+    def _formula_editor(p, applied, start):
+        """Row 94's rest (the prototype's rounds 10 and 10b), with La Biso
+        following Bm: "used by" and "Followed by", Bm's limits, a click on
+        a value inserting its name with the named values outlined, the two
+        offers a refusal makes, and Make equal. Each leaves the model as it
+        found it."""
+        pop = p.locator("#value-popover")
+        editor = p.get_by_role("textbox", name="value")
+        rows = lambda: {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}  # noqa: E731
+
+        def click_value(path):
+            ink = p.locator(f"section.model button.ink[data-path='{path}']")
+            ink.scroll_into_view_if_needed()
+            p.wait_for_timeout(900)
+            ink.click()
+            return ink
+
+        # the variable's row says how many follow it, its popover which
+        assert p.locator("section.model .row[data-row='vars.Bm'] .why").inner_text() == "used by 1"
+        click_value("vars.Bm")
+        _see(pop.get_by_text("Followed by La Biso"))
+        # its limits, through a removal and a declaration the server makes
+        pop.get_by_role("textbox", name="lower limit").fill("0")
+        pop.get_by_role("textbox", name="upper limit").click()
+        pop.get_by_role("textbox", name="upper limit").fill("10")
+        p.keyboard.press("Tab")
+        p.keyboard.press("Escape")
+        applied()
+        now = rows()
+        assert (now["vars.Bm"]["lo"], now["vars.Bm"]["hi"]) == (0.0, 10.0), now["vars.Bm"]
+        assert now["phases.0.atoms.0.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
+        assert now["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+
+        # point mode: a click on another value inserts its name, and the
+        # values the formula names are outlined
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("2*")
+        # the pane scrolls to the value, and the formula stays open
+        scale = click_value("phases.1.scale")
+        assert editor.input_value() == "= 2*phases.1.scale", editor.input_value()
+        assert "ref" in (scale.get_attribute("class") or "")
+        p.keyboard.press("Escape")
+        p.keyboard.press("Escape")
+        _frames(p)
+        assert not p.locator("section.model button.ink.ref").count()
+
+        # Create on a name nothing defines: it is declared, pending
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("Bq")
+        p.keyboard.press("Enter")
+        _btn(pop, "Create Bq").click()
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        _see(p.locator("section.model .row[data-row='vars.Bq']"))
+        _revert(p)
+        assert not p.locator("section.model .row[data-row='vars.Bq']").count()
+
+        # a parameter in a formula that is not linear: made a
+        # user variable, tied, and the formula reads the variable
+        click_value("phases.0.atoms.1.biso")
+        _btn(pop, "Use a formula").click()
+        p.keyboard.type("exp(phases.0.scale)")
+        p.keyboard.press("Enter")
+        _btn(pop, "Make phases.0.scale a user variable").click()
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        _see(p.locator("section.model .row[data-row='vars.phases_0_scale']"))
+        _revert(p)
+
+        # Make equal: two values picked with ⌘, one popover, one tie_equal
+        follower = "phases.1.atoms.1.biso"
+        was = rows()[follower]["value"]
+        for path in ("phases.0.atoms.1.biso", follower):
+            ink = p.locator(f"section.model button.ink[data-path='{path}']")
+            ink.scroll_into_view_if_needed()
+            p.wait_for_timeout(900)
+            ink.click(modifiers=["Meta"])
+        click_value(follower)
+        _see(pop.get_by_text("2 values"))
+        _btn(pop, "Make equal").click()
+        applied()
+        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.1.biso", 1.0]]
+        # a number typed over the tie unties it and puts the value back
+        click_value(follower)
+        editor.fill(repr(was))
+        p.keyboard.press("Enter")
+        applied()
+        assert rows()[follower]["tie"] is None
+        assert rows()[follower]["value"] == pytest.approx(was)
+
+        # a Biso twice another atom's is a tie (the maintainer asked whether
+        # one could be, 2026-12-17): the hint says a linear formula may name
+        # parameters, with an example, and the formula it gives is a tie
+        click_value(follower)
+        _btn(pop, "Use a formula").click()
+        hint = pop.locator(".fxhint")
+        _see(hint)
+        assert hint.inner_text().startswith("A linear formula may name parameters, such as 2*"), \
+            hint.inner_text()
+        assert "Any other formula may name user variables only." in hint.inner_text()
+        p.keyboard.type("2*phases.0.atoms.1.biso")
+        p.keyboard.press("Enter")
+        p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
+        applied()
+        tie = rows()[follower]["tie"]
+        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.1.biso", 2.0]], tie
+        click_value(follower)
+        editor.fill(repr(was))
+        p.keyboard.press("Enter")
+        applied()
+        assert rows()[follower]["tie"] is None
 
     def r95(p):
         if not p.locator("section.model button.ink.cue-lo, section.model button.ink.cue-hi").count():
@@ -1060,6 +1191,7 @@ def params_probes(state):
             _see(matrix.first.locator('[data-u="U₁₁"] button.ink'), timeout=5000)
             _see(matrix.nth(1).locator('[data-u="U₂₂"] .rel').filter(has_text="= U₁₁"))
             _see(matrix.first.locator('[data-u="U₁₂"] .rel').filter(has_text="0"))
+            _matrix_round_2(p, matrix)
         finally:
             # back to isotropic, through the menu that turned it on
             atom_menu(p)
@@ -1067,6 +1199,63 @@ def params_probes(state):
             p.wait_for_function("!document.querySelector('table.atomtab tr.uij')", timeout=5000)
             _wait_idle(client)
             _refit(client)
+
+    def _matrix_round_2(p, matrix):
+        """The maintainer's answers of 2026-12-17: x, y and z head their
+        columns; each U^ij element is named; one box frees the whole tensor
+        and the matrix's own ⋯ frees one element; and the row's ⋯ sits
+        clickable inside its gutter, clear of the name, no taller than the
+        row (each measured with a real click)."""
+        heads = p.locator("table.atomtab thead").first
+        assert [t.strip() for t in heads.locator("th.axis").all_inner_texts()] == ["x", "y", "z"]
+        assert heads.locator("tr.group th[colspan='3']").inner_text().strip().endswith("Position")
+        assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
+        assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
+        # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
+        # A fresh page refines by the staged plan, where the matrix shows its
+        # stage as every group does; as ticked, the box is back
+        _see(matrix.first.locator("td.lk [data-stage-badge]"))
+        p.get_by_role("group", name="Refine").get_by_role("button", name="As ticked").click()
+        tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
+        tensor.click()
+        _btn(p.locator(".actions"), "Apply").click()
+        p.wait_for_function("[...document.querySelectorAll('.actions button')]"
+                            ".every((b) => b.textContent.trim() !== 'Apply' || b.disabled)",
+                            timeout=15_000)
+        _wait_idle(client)
+        free = {r["path"]: r["vary"] for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith("phases.0.atoms.0.adp.")}
+        assert free and all(free.values()), free
+        # the matrix's ⋯ lists the free element; unticking it fixes the tensor
+        more = _btn(p, "La Uij actions")
+        matrix.first.hover()
+        more.click()
+        item = p.get_by_role("menuitemcheckbox", name="Refine U₁₁", exact=True)
+        assert item.get_attribute("aria-checked") == "true"
+        item.click()
+        assert item.get_attribute("aria-checked") == "false"
+        p.keyboard.press("Escape")
+        assert not tensor.is_checked()
+        _revert(p)
+        # the row's ⋯: both edges take a real click, inside the panel and its
+        # row, clear of the name's box
+        row = p.locator("table.atomtab tr[data-atom]").first
+        row.hover()
+        dots = _btn(row, "La actions")
+        box, rbox = dots.bounding_box(), row.bounding_box()
+        # the name is the cell's text: its ink, read off a range
+        name = row.locator("td.aname").evaluate("""(td) => {
+          const t = [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+          const r = document.createRange(); r.selectNodeContents(t);
+          const b = r.getBoundingClientRect(); return { x: b.x, width: b.width }; }""")
+        panel = p.locator("section.model").bounding_box()
+        assert box["x"] >= panel["x"] + 4 and box["height"] <= rbox["height"], (box, rbox, panel)
+        assert box["x"] + box["width"] <= name["x"], (box, name)
+        for x in (box["x"] + 0.5, box["x"] + box["width"] - 0.5):
+            p.mouse.click(x, box["y"] + box["height"] / 2)
+            _see(p.locator('[role=menu][aria-label="Atom"]'))
+            p.keyboard.press("Escape")
+            row.hover()
 
     def r131(p):
         atom_menu(p)
@@ -1145,7 +1334,7 @@ def interactive_probes(state):
         enter(p)
         name = p.locator("section.model .interactive button.pname").first
         name.click()
-        dialog = p.get_by_role("dialog", name=re.compile(r"^Range and scale for"))
+        dialog = p.get_by_role("dialog", name=re.compile(r"^Scale for"))
         _see(dialog)
         _see(dialog.get_by_role("group", name="Scale"))
         _see(_btn(dialog, "Default"))

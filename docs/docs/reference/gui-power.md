@@ -219,7 +219,7 @@ discipline.
 
 A request that changes several things is applied whole or not at all.
 `PATCH /api/params` with values, vary flags, holds, limits, restraints,
-atom positions, user variables and ties records a history node per verb, and a refusal from any of them
+atom positions, user variables, ties and Make equal records a history node per verb, and a refusal from any of them
 leaves the model and the history as they were. The refusal names the path in
 `where` and the arm it came from in `details`. A position the atom's site
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
@@ -263,7 +263,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
+| `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, and Make equal's groups (`equal`, `tie_equal`) |
 | `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives |
 | `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it with `{preset}`, `{saved}` or `{plan}`; the presets |
 | `GET /api/plans/saved` · `POST /api/plans/saved` · `POST /api/plans/saved/delete` | the plans saved under a name, kept in the state directory so every project sees them; save `{name, plan}`, which refuses a name already saved unless `replace` is true; delete `{name}`; not behind the 409 |
