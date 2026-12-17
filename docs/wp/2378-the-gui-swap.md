@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; the manual written for the new page; the other gaps, the review page and the swap remain
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — preconditions 1 and 2 measured; of the 19 inventory gaps, G2's rows 97, 110, 130 and 131 are built and row 104 is built (named plans in rietx's settings folder, ruled 2026-12-17); ⌘Z reaches past applied edits and runs (ruling (b), which replaced (c)); the maintainer's 2026-12-17 notes on the U^ij matrix, the atom menu's ⋯ and the space-group search are built; row 94's formula editor and variables section are built; the manual written for the new page; the second review's "Phase 1" heading is fixed, and its U^ij overflow waits on a layout call; the other gaps, the review page and the swap remain
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -495,6 +495,18 @@ npm --prefix gui test && npm --prefix gui run check
   rule, and it leaves the Reading overflow. Lean: A, because it is the prototype's, and gui/STYLE.md
   already says the atom table is fully visible by default. No layout was built, as the brief
   asked.
+  *Review.* `/code-review high` found one defect, fixed in its own commit. With names read
+  from the structure, two phases may share a name. The Interactive tab merged its bands by
+  title, and the plan picker kept one offer per name. So the second phase lost its band and its
+  own picker groups. Both now key on the phase's index. `next/planwords.test.ts` covers the
+  picker and fails without the fix. The band key has no test of its own: no vitest mounts the
+  Interactive tab.
+  *Gates*, on this branch merged with main of 2026-12-17, `.venv` CPython 3.12 arm64, macOS,
+  `[dev]` plus playwright: vitest 86 files, 1330 passed; svelte-check 0 errors and 0 warnings;
+  ruff clean; vale 0 errors; `tests.reader_output` exit 0. Every browser file under `-n 4` at a
+  load average near 11: 249 passed and 2 failed (the 3D viewer's picture and the inventory's
+  keys row). Both pass alone (2 passed). The fast and full suites did not run: the change is
+  GUI-only and moves no measured number, so CI's fast matrix is its run.
   *Settled by Claude.* The Interactive heading, Plan's chips and the palette read the structure,
   never the fit. The alternative kept the ticks and fell back to the structure only without a
   fit. It loses because two sources can disagree after a rename, before the next fit.
