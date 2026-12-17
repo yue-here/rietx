@@ -5484,12 +5484,27 @@ def _moment_tail(moment, cell, allowed=(True, True, True)) -> str:
 def write_topas_inp(structure: Structure, path: str | Path, *,
                     diagnostics: list[Diagnostic] | None = None,
                     p1_expand: bool | Literal["auto"] = False, free=None, scale=None,
-                    instrument=None, pattern=None) -> None:
+                    instrument=None, pattern=None, strict: bool = True) -> None:
     """Write. See
     :func:`from_structure` for exactly what carries and what does not, and
     for ``p1_expand``, ``free``, ``scale``, ``instrument`` and ``pattern``.
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
-    intensity and the σ rietx fits with), which the ``xdd`` line names."""
+    intensity and the σ rietx fits with), which the ``xdd`` line names.
+
+    ``strict=False`` writes a model the file cannot state in full rather than
+    refusing it: each setting is written as its closest equivalent or left
+    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
+    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    from .export_loss import policy
+
+    with policy(strict, diagnostics):
+        _write_topas_inp(structure, path, diagnostics=diagnostics,
+                         p1_expand=p1_expand, free=free, scale=scale,
+                         instrument=instrument, pattern=pattern)
+
+
+def _write_topas_inp(structure, path, *, diagnostics, p1_expand, free, scale,
+                     instrument, pattern) -> None:
     from ...schemas.pattern import require_two_theta
 
     if instrument is not None or pattern is not None:

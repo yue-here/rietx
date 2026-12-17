@@ -4745,6 +4745,8 @@ class GuiSession:
                 f"a {p.doc.mode} project has no atoms to write; the {kind} writer "
                 f"states a structure, so it needs a Rietveld project",
                 code="EXPORT_UNAVAILABLE", status=409)
+        if kind in _EXPORT_FOREIGN and body.get("preview"):
+            return self._export_preview(kind, p)
         filename = body.get("filename") or EXPORT_DEFAULTS[kind]
         if body.get("directory"):
             target = self._export_elsewhere(body["directory"], filename)
@@ -4810,13 +4812,38 @@ class GuiSession:
         out = {"kind": kind, "path": str(target), "name": target.name,
                "bytes": target.stat().st_size}
         if kind in _EXPORT_FOREIGN:
-            # what the writer narrowed, floored or left out, in its own words
-            # (the ``*_NOT_WRITTEN``/``*_NARROWED`` diagnostics): the console
-            # prints them, since a file that ran in another program is no
-            # evidence that it states what rietx computed
+            # what the writer changed, narrowed or left out, in its own words
+            # (``EXPORT_SETTING_CHANGED`` and the ``*_NOT_WRITTEN``/
+            # ``*_NARROWED`` diagnostics): the console prints them, since a
+            # file that ran in another program is no evidence that it states
+            # what rietx computed
             out["files"] = [target.name] + ([companion.name] if companion else [])
-            out["notes"] = [d.message for d in notes]
+            out["notes"] = _export_notes(notes)
         return out
+
+    def _export_preview(self, kind: str, p: Project) -> dict:
+        """What the export dialog lists before Export: the writer's own notes.
+
+        The maintainer's ruling of 2026-12-17 (WP-2378): pick the program, see
+        which settings it cannot carry and what the file holds instead, then
+        export anyway.  The list is the writers' own, from a write into a
+        temporary folder that is then thrown away, so the dialog can never say
+        something the file does not do.  A refusal that remains (a name the
+        format cannot spell) comes back as the 409 the export would raise.
+        """
+        import tempfile
+
+        notes: list = []
+        with tempfile.TemporaryDirectory(prefix="rietx-export-preview-") as tmp:
+            target = Path(tmp) / EXPORT_DEFAULTS[kind]
+            companion = (target.with_name(target.stem + _EXPORT_COMPANION[kind])
+                         if kind in _EXPORT_COMPANION else None)
+            try:
+                _write_foreign(kind, p, target, companion, notes)
+            except ValueError as exc:
+                raise GuiError(str(exc), code="EXPORT_UNAVAILABLE",
+                               status=409) from None
+        return {"kind": kind, "preview": True, "notes": _export_notes(notes)}
 
     def _need_series_answer(self) -> Any:
         """The last completed series answer, or the refusal ``series_result`` gives.
@@ -5343,9 +5370,19 @@ def _project_name(name: str) -> str:
     return f"{text}{_about.PROJECT_SUFFIX}"
 
 
+def _export_notes(notes: list) -> list[dict]:
+    """A writer's diagnostics as the export dialog and the console read them."""
+    return [{"level": d.level, "code": d.code, "message": d.message,
+             "where": list(d.where)} for d in notes]
+
+
 def _write_foreign(kind: str, project: Project, target: Path,
                    companion: Path | None, notes: list) -> None:
     """Write the working model as another program's input (WP-2378).
+
+    Each writer runs with ``strict=False`` (the maintainer's ruling of
+    2026-12-17): a setting the format cannot state is written as its closest
+    equivalent or left out, and named in ``notes``, rather than refused.
 
     The calls are the ones the manual's guide makes after a fit
     (``examples/guides/foreign.py``), on the model as it stands: TOPAS gets a
@@ -5380,10 +5417,11 @@ def _write_foreign(kind: str, project: Project, target: Path,
                 data = data.crop(*limits)
             write_topas_inp(ref.structure, main, free=ref, scale="topas",
                             instrument=ref.instrument, pattern=data,
-                            diagnostics=notes)
+                            diagnostics=notes, strict=False)
         elif kind == "fullprof":
             write_fullprof_pcr(ref.structure, main, instrument=ref.instrument,
-                               write_zero_shift=True, diagnostics=notes)
+                               write_zero_shift=True, diagnostics=notes,
+                               strict=False)
         elif kind == "gsas2":
             write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
             write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
@@ -5397,7 +5435,8 @@ def _write_foreign(kind: str, project: Project, target: Path,
                 title = ""
             write_gsas_exp(ref.structure, main, title=title,
                            diagnostics=notes)
-            write_gsas_prm(ref.instrument, second, diagnostics=notes)
+            write_gsas_prm(ref.instrument, second, diagnostics=notes,
+                           strict=False)
         os.replace(main, target)
         if second is not None:
             os.replace(second, companion)

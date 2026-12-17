@@ -1246,15 +1246,23 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             "spelled only by the one real file this package holds, which is "
             "a reading, not a convention to write by")
 
+    from .projects.export_loss import lost
     source = instrument.source
     if len(source.lines) > 2:
-        raise ValueError(
-            f"this source states {len(source.lines)} emission lines and an "
-            f"ICONS record holds two, LAM1 and LAM2.  Dropping the rest would "
-            f"hand back an instrument with a different spectrum under a file "
-            f"that looks complete")
+        lost(f"this source states {len(source.lines)} emission lines and an "
+             f"ICONS record holds two, LAM1 and LAM2.  Dropping the rest would "
+             f"hand back an instrument with a different spectrum under a file "
+             f"that looks complete", where="instrument.source.lines",
+             message=f"{len(source.lines)} emission lines. The file states "
+                     f"the first two.")
+        source = source.model_copy(update={"lines": list(source.lines[:2])})
+    zero = 0.0
     if instrument.zero_shift.value != 0.0:
-        raise ValueError(
+        # GSAS-II reads ICONS' ZERO as centidegrees (GSASIIfiles.py:251 in
+        # 5.8.4, `sfloat(s[20:30])/100.`), the closest statement this package
+        # has; GSAS-I itself has not confirmed the unit
+        zero = 100.0 * float(instrument.zero_shift.value)
+        lost(
             f"zero_shift is {instrument.zero_shift.value!r}, and ICONS' ZERO "
             f"field is the one number here whose unit this package has not "
             f"established — GSAS-I's CW pattern axis is centidegrees, which "
@@ -1263,7 +1271,10 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             f"one on the way in for the same reason.  A ZERO wrong by 100x "
             f"puts every peak in the wrong place.  A zero shift belongs to the "
             f"mount rather than to the goniometer, so set it to 0 and let the "
-            f"receiving program refine it")
+            f"receiving program refine it", where="instrument.zero_shift",
+            message=f"Zero shift {instrument.zero_shift.value:g}°. The file "
+                    f"states ZERO = {zero:g} centidegrees, the unit GSAS-II "
+                    f"reads it in. GSAS itself has not confirmed that unit.")
     second = source.lines[1] if len(source.lines) > 1 else None
     if second is not None and not 0.0 < second.weight.value <= 2.0:
         raise ValueError(
@@ -1319,7 +1330,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
                      field(source.lines[0].wavelength.value, "source.lines.0.wavelength", 10)
                      + field(second.wavelength.value if second else 0.0,
                              "source.lines.1.wavelength", 10)
-                     + field(0.0, "zero_shift", 10)
+                     + field(zero, "zero_shift", 10)
                      # the three refine flags sit at 32-35 and IDAMP at 39: a
                      # calibration has refined nothing, so both stay blank
                      + " " * 10
@@ -1395,19 +1406,25 @@ def from_instrument(instrument: Instrument, *, header: str = "",
 
 def write_gsas_prm(instrument: Instrument, path: str | Path, *,
                    header: str = "",
-                   diagnostics: list[Diagnostic] | None = None) -> None:
+                   diagnostics: list[Diagnostic] | None = None,
+                   strict: bool = True) -> None:
     """Write ``instrument`` to ``path`` as a GSAS-I ``.prm``.
 
     ``latin-1``, the encoding :func:`read_gsas_prm` decodes one with: the
     ``I HEAD`` record holds whatever the experimenter typed.  See
     :func:`from_instrument` for what carries and what does not.
+
+    ``strict=False`` writes what the file cannot state in full as its closest
+    equivalent and names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``),
+    which it then requires (provisional name, WP-2378).
     """
     from ..schemas.pattern import require_two_theta
+    from .projects.export_loss import policy
 
     require_two_theta(None, "write_gsas_prm()", instrument=instrument)
-    Path(path).write_bytes(
-        from_instrument(instrument, header=header,
-                        diagnostics=diagnostics).encode("latin-1"))
+    with policy(strict, diagnostics):
+        text = from_instrument(instrument, header=header, diagnostics=diagnostics)
+    Path(path).write_bytes(text.encode("latin-1"))
 
 
 # ---------------------------------------------------------------------------

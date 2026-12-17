@@ -403,10 +403,6 @@ def test_an_export_for_another_program_writes_its_files(served, kind, files, rea
     writers' own acceptance (`io/CLAUDE.md` § Project writers). What a writer
     narrowed or left out comes back as `notes`, in its own words."""
     session, client, root = served
-    if kind == "fullprof":
-        # the fixture's beam is a synchrotron's (0.99), which FullProf's
-        # writer refuses (the next test); 0.5 is the unpolarised one it writes
-        session.project.refinement.instrument.source.polarization.value = 0.5
     out = root / "data"
     status, payload = client.post(f"/api/export/{kind}", {
         "directory": str(out), "filename": files[0]})
@@ -453,17 +449,48 @@ def test_a_gsas_file_name_the_title_cannot_spell_is_still_written(served, filena
     assert (root / "data" / filename).is_file()
 
 
-def test_a_writers_refusal_leaves_no_file(served):
-    """A writer refuses what its format cannot state, naming the field; the
-    refusal reaches the dialog as a 409, and neither file is left behind."""
+def test_a_writers_refusal_leaves_no_file(served, monkeypatch):
+    """A refusal that remains under ``strict=False`` (a name the format cannot
+    spell) reaches the dialog as a 409, and neither file is left behind."""
+    import rietx.io.instrument_profile as ip
     session, client, root = served
-    # FullProf's writer refuses the fixture's synchrotron beam (K = 0.99),
-    # since it writes FullProf's unpolarised one
-    status, payload = client.post("/api/export/fullprof", {
-        "directory": str(root / "data"), "filename": "sample.pcr"})
+
+    def refuse(*args, **kwargs):
+        raise ValueError("the .prm cannot spell this")
+    monkeypatch.setattr(ip, "write_gsas_prm", refuse)
+    status, payload = client.post("/api/export/gsas", {
+        "directory": str(root / "data"), "filename": "sample.EXP"})
     assert status == 409 and payload["error"]["code"] == "EXPORT_UNAVAILABLE", payload
-    assert "polarization" in payload["error"]["message"]
+    assert "cannot spell" in payload["error"]["message"]
     assert sorted(p.name for p in (root / "data").iterdir()) == ["synth.xye"]
+
+
+def test_the_export_dialog_lists_what_the_file_will_not_carry(served):
+    """The maintainer's ruling of 2026-12-17: pick the program, see what it
+    cannot carry and what the file holds instead, then export anyway. The
+    preview writes nowhere the person can see; its list is the writer's own,
+    and the export that follows writes the file with the same list."""
+    session, client, root = served
+    inst = session.project.refinement.instrument
+    inst.profile.shape = "voigt"            # FullProf has no exact Voigt
+    out = root / "data"
+    status, payload = client.post("/api/export/fullprof", {
+        "directory": str(out), "filename": "sample.pcr", "preview": True})
+    assert status == 200 and payload["preview"] is True, payload
+    changed = [n for n in payload["notes"] if n["code"] == "EXPORT_SETTING_CHANGED"]
+    assert [n["where"] for n in changed if n["level"] == "warning"] == [
+        ["instrument.profile.shape"]], changed
+    assert "pseudo-Voigt" in changed[0]["message"]
+    assert sorted(p.name for p in out.iterdir()) == ["synth.xye"]
+    # the synchrotron beam (K = 0.99) is FullProf's own Ilo = 3 statement,
+    # so it is no loss and the file carries it
+    status, written = client.post("/api/export/fullprof", {
+        "directory": str(out), "filename": "sample.pcr"})
+    assert status == 200, written
+    assert written["notes"] == payload["notes"]
+    model = rx.read_fullprof_pcr(out / "sample.pcr")
+    assert model.control["ilo"] == 3
+    assert model.pattern["rpolarz"] == pytest.approx(1 - 0.99)
 
 
 def test_an_export_for_another_program_needs_a_rietveld_project(served):
