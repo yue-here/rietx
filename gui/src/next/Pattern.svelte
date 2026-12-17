@@ -100,6 +100,7 @@
     candidate = null,
     candidateHover = null,
     selectedPeak = $bindable(null),
+    hoveredPeak = $bindable(null),
     frameAt = null,
     onpeakedit = async () => false,
     onpeakundo = async () => false,
@@ -158,6 +159,9 @@
     candidateHover?: CandidateOverlay | null;
     /** the line chosen, in the Pick step's table or by a click on its lens */
     selectedPeak?: number | null;
+    /** the line a pointer is over, on its lens here or on its row in the
+     *  Pick step's table: each lights the other (inventory row 55) */
+    hoveredPeak?: number | null;
     /** one edit to the peak list, through the workflow panel's verbs */
     onpeakedit?: (edit: PeakEdit) => Promise<boolean>;
     /** take the last peak edit back (Esc right after a drag, rule 2) */
@@ -1075,11 +1079,16 @@
       return;
     }
     overMark = peakMode && chart && !busy ? chart.markAt(ev.clientX, ev.clientY) : null;
+    // the pointer is on the plot, so no row is hovered: the lens is the one
+    if (hoveredPeak !== overMark) hoveredPeak = overMark;
   }
 
   function leave() {
     hoverAt = null;
-    if (!drag) overMark = null;
+    if (!drag) {
+      overMark = null;
+      hoveredPeak = null;
+    }
   }
 
   /** End a drag: a press that did not travel is a click on the lens. */
@@ -1212,6 +1221,21 @@
   const movingLens = $derived.by(() => {
     const at = drag?.moved ? drag.at : landing?.at ?? pending?.at ?? null;
     return at == null ? null : lensOf(at);
+  });
+  /** The hovered line's preview of a click (rule 9, row 55): a ring in the
+   *  text ink round its lens, as the chosen line's ring is drawn, or for a
+   *  line with no lens the line a click frames it with (rule 5). A DOM mark,
+   *  so a hover repaints no pane (gui/CLAUDE.md § Plot). */
+  const litPeak = $derived.by(() => {
+    void painted;
+    if (!peakMode || hoveredPeak == null || hoveredPeak === selectedPeak || drag || altHeld
+        || !chart || !plotX || !geom) return null;
+    const m = chart.markOf(hoveredPeak);
+    if (m) return { lens: true, left: plotX.left + m.x, top: geom.main.top + m.y, h: m.h };
+    const row = peakRow(hoveredPeak);
+    const x = row ? chart.xOf(row.two_theta) : null;
+    return x == null ? null
+      : { lens: false, left: plotX.left + x, top: geom.main.top, h: geom.main.height };
   });
   const dangerLens = $derived.by(() => {
     void painted;
@@ -1510,6 +1534,9 @@
       {#if hoverLens}{@render lensMark("ghost", hoverLens.left, hoverLens.top, 1)}{/if}
       {#if movingLens}{@render lensMark("moving", movingLens.left, movingLens.top, drag || landing ? 1.4 : 1)}{/if}
       {#if dangerLens}{@render lensMark("danger", dangerLens.left, dangerLens.top, dangerLens.h / LENS_HEIGHT)}{/if}
+      {#if litPeak?.lens}{@render lensMark("lit", litPeak.left, litPeak.top, (litPeak.h * 1.4 + 6) / LENS_HEIGHT)}
+      {:else if litPeak}<div class="litline" style:left="{litPeak.left}px" style:top="{litPeak.top}px"
+        style:height="{litPeak.h}px" aria-hidden="true"></div>{/if}
       {#if geom && plotX && held}
         <!-- each axis is its own control: its tick labels and its hint open its
              choices, the hint's explanation shows on hover and on focus -->
@@ -2084,6 +2111,22 @@
   /* the lens Option-click would remove (rule 9) */
   .lensmark.danger path {
     fill: var(--bad);
+  }
+
+  /* the hovered line's ring, as the chosen line's is drawn (row 55) */
+  .lensmark.lit path {
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 1.2;
+  }
+
+  /* a hovered line with no lens: the line a click frames it with (rule 5) */
+  .litline {
+    position: absolute;
+    z-index: 2;
+    width: 0;
+    border-left: 1px solid var(--plot-calc);
+    pointer-events: none;
   }
 
   .host.onmark :global(.u-over) {

@@ -18,6 +18,12 @@
  * Settings' Numbers choice (`lib/prefs.svelte.ts`) can turn scientific notation
  * off everywhere a value is slotted: under "Plain" no number takes an exponent
  * and no column reserves one.
+ *
+ * This module is the one place that decides how a refined value is written.
+ * A display with a format of its own asks it (`sciAllowed`, `wantsSci`,
+ * `plainFigures`, `numText`), so the choice reaches every display.
+ * `numslot.test.ts` lists each file that writes a number itself, and why that
+ * number is not a refined value.
  */
 import { numberFormat } from "./prefs.svelte";
 import { esdSwallowsValue, formatEsd, formatValue } from "./table";
@@ -114,6 +120,39 @@ export function numParts(value: number, esd: number | null | undefined,
 /** The exponent as drawn, `−3`. */
 export function expText(exp: number): string {
   return String(exp).replace("-", MINUS);
+}
+
+/** Whether the person's Numbers choice lets a number take an exponent at
+ *  all. A display with a format of its own (a slider's, fixed from its range;
+ *  History's, fixed per family) asks this before it writes one. */
+export function sciAllowed(): boolean {
+  return numberFormat.value === "sci";
+}
+
+/** `value` at `figures` significant figures, written plain: no e-form, even
+ *  where JavaScript would print one (`1.2e-7` is `0.00000012`). */
+export function plainFigures(value: number, figures: number): string {
+  if (!Number.isFinite(value)) return String(value);
+  return spellOut(String(Number(value.toPrecision(figures))));
+}
+
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+/** A power of ten as a cell of text writes it, `×10⁻³`. */
+export function powerText(exp: number): string {
+  const digits = String(Math.abs(exp)).split("").map((c) => SUPERSCRIPT[+c]).join("");
+  return `×10${exp < 0 ? "⁻" : ""}${digits}`;
+}
+
+/** A value with its esd as one string, by the person's Numbers choice:
+ *  `1.234(5)×10⁻³`, or `0.001234(5)` under Plain. A cell that is not
+ *  slotted draws this, so it writes what a Parameters slot writes. With
+ *  `tail` false the esd sets the last place and is not written. */
+export function numText(value: number, esd: number | null | undefined,
+                        tail = true): string {
+  const p = numParts(value, esd);
+  const body = `${p.int}${p.frac ? `.${p.frac}` : ""}${tail ? p.tail : ""}`;
+  return p.exp === null ? body : `${body}${powerText(p.exp)}`;
 }
 
 /** Width in `ch` of the `×10ⁿ` slot: three cells of "×10", then the exponent

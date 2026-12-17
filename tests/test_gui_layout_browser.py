@@ -1280,6 +1280,55 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     page.close()
 
 
+def _floors_by_density() -> dict[str, dict[str, int]]:
+    """Each Settings density's two floors as ``lib/resize.ts`` states them."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    base = _frame_min()
+    out: dict[str, dict[str, int]] = {}
+    for panel, name in (("graphs", "GRAPHS_MIN_BY_DENSITY"), ("model", "MODEL_MIN_BY_DENSITY")):
+        m = re.search(name + r" = \{\s*reading: (\d+), default: FRAME_MIN\.\w+, compact: (\d+),", text)
+        assert m, f"{name} moved in lib/resize.ts"
+        for stop, value in (("reading", int(m[1])), ("default", base[panel]), ("compact", int(m[2]))):
+            out.setdefault(stop, {})[panel] = value
+    return out
+
+
+#: Every element of the model's tab strip and action bar that crosses the
+#: panel's right edge, by its words.
+MODEL_OVERRUN = """() => { const m = document.querySelector('section.model'), R = m.getBoundingClientRect().right;
+  return [...m.querySelectorAll(':scope > .tabs *, .actions *')].filter(e => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.right > R + 0.5; })
+    .map(e => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 30)); }"""
+
+
+@pytest.mark.parametrize("density", ["reading", "default", "compact"])
+def test_the_model_at_its_floor_keeps_its_tabs_and_refine_whole(browser, gui, density):
+    """At a window of the two floors' sum, the model panel keeps every tab, its ``?`` box and
+    the action bar's buttons inside its edge, at every Settings density (WP-2378).
+
+    The floor was the grip's 360 px. At 360 the Refine button sat 62 px past the panel's
+    edge at the default density, and at Reading the strip's ``?`` box sat 2 px past it too.
+    The floor is now measured per density in ``lib/resize.ts`` and read here.
+    """
+    url, client = gui
+    floors = _floors_by_density()[density]
+    status, out = client.post("/api/settings", {"ui": {"density": density}})
+    assert status == 200, out
+    try:
+        page = _open_next(browser, url, floors["graphs"] + floors["model"])
+        assert page.evaluate("document.documentElement.dataset.density") == density
+        assert page.locator(".app.stacked").count() == 0
+        assert abs(_box(page, "section.model")["width"] - floors["model"]) <= 1
+        assert page.evaluate(MODEL_OVERRUN) == []
+        assert page.locator(".actions .refine").is_visible()
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        client.post("/api/settings", {"ui": {"density": None}})
+
+
 def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
     """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
 
