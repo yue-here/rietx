@@ -1,0 +1,215 @@
+"""A writer's ``strict=False``, and the mappings that made refusals exact (WP-2378).
+
+The maintainer's ruling of 2026-12-17: an export for another program writes
+the file "just without those settings (closest equivalent offered)", after
+saying which. ``strict=True`` stays the default for a Python caller.
+"""
+
+import math
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.io.instrument_profile import write_gsas_prm
+from rietx.io.projects import write_fullprof_pcr, write_topas_inp
+from rietx.io.projects.export_loss import CODE, CODE_READ_BACK
+from rietx.io.projects.fullprof import from_structure, read_fullprof_pcr
+from tests.test_projects_fullprof import _cubic, _xray
+
+
+def _changed(diagnostics, level="warning"):
+    return [d for d in diagnostics if d.code == CODE and d.level == level]
+
+
+def _pattern():
+    from rietx.schemas.pattern import PatternData
+    tt = np.arange(20.0, 60.0, 0.02)
+    return PatternData(two_theta=tt, intensity=np.full_like(tt, 100.0))
+
+
+# --- the likeliest misuse ---------------------------------------------------
+
+@pytest.mark.parametrize("write", ["fullprof", "topas", "gsas_prm"])
+def test_strict_false_without_a_diagnostics_list_is_refused_before_writing(
+        tmp_path, write):
+    """A file that silently lacks a setting reads as a faithful export, so
+    ``strict=False`` needs somewhere to say what changed (Rule 4)."""
+    target = tmp_path / "out"
+    with pytest.raises(ValueError, match=r"Pass diagnostics=\[\]"):
+        if write == "fullprof":
+            write_fullprof_pcr(_cubic("Mn"), target, instrument=_xray(1.54),
+                               strict=False)
+        elif write == "topas":
+            write_topas_inp(_cubic("Mn"), target, instrument=_xray(1.54),
+                            pattern=_pattern(), strict=False)
+        else:
+            write_gsas_prm(_xray(1.54), target, strict=False)
+    assert not target.exists()
+
+
+def test_the_default_still_refuses(tmp_path):
+    inst = _xray(1.54)
+    inst.profile.shape = "voigt"
+    with pytest.raises(ValueError, match="FullProf has no exact Voigt"):
+        write_fullprof_pcr(_cubic("Mn"), tmp_path / "a.pcr", instrument=inst)
+
+
+# --- FullProf: exact mappings, each with the derivation that licenses it ----
+
+def test_displacement_and_transparency_are_fullprofs_sycos_and_sysin(tmp_path):
+    """SyCos·cosθ and SySin·sin2θ (degrees, manual pp. 56 and 83) are rietx's
+    own shifts (``model.corrections``) at every angle; read back by the
+    reader. Measured against FullProf 8.20 at the comparison floor."""
+    from rietx.model.corrections import displacement_shift_deg, transparency_shift_deg
+    inst = _xray(1.54)
+    inst.geometry.sample_displacement.value = 0.05
+    inst.geometry.sample_transparency.value = 0.002
+    inst.geometry.goniometer_radius_mm = 240.0
+    d = []
+    write_fullprof_pcr(_cubic("Mn"), tmp_path / "a.pcr", instrument=inst,
+                       diagnostics=d)
+    assert _changed(d) == []
+    shifts = read_fullprof_pcr(tmp_path / "a.pcr").zero_shift
+    sycos, sysin = shifts["sycos"].value, shifts["sysin"].value
+    tt = np.linspace(5.0, 150.0, 30)
+    assert np.allclose(sycos * np.cos(np.radians(tt / 2)),
+                       displacement_shift_deg(tt / 2, 0.05, 240.0), rtol=1e-12)
+    assert np.allclose(sysin * np.sin(np.radians(tt)),
+                       transparency_shift_deg(tt, 0.002), rtol=1e-12)
+
+
+@pytest.mark.parametrize("k", [0.99, 0.3, 0.7])
+def test_a_polarised_beam_is_fullprofs_ilo_3(tmp_path, k):
+    """FullProf's eq. 3.26 with K' = Rpolarz under Ilo = 3 against rietx's
+    Lp: the ratio is the same constant at every angle, which the scale takes."""
+    from rietx.model.corrections import lorentz_polarization
+    inst = _xray(1.54, polarization=rx.Parameter(value=k, min=0.0, max=1.0))
+    write_fullprof_pcr(_cubic("Mn"), tmp_path / "a.pcr", instrument=inst)
+    model = read_fullprof_pcr(tmp_path / "a.pcr")
+    assert model.control["ilo"] == 3
+    kp, cthm = model.pattern["rpolarz"], model.pattern["cthm"]
+    tt = np.radians(np.linspace(5.0, 150.0, 30))
+    th = tt / 2
+    fullprof = (1 - kp + kp * cthm * np.cos(tt) ** 2) / (2 * np.sin(th) ** 2 * np.cos(th))
+    ratio = lorentz_polarization(np.degrees(tt), k) / fullprof
+    assert np.allclose(ratio, ratio[0], rtol=1e-12)
+
+
+def test_an_unpolarised_beam_is_written_as_before():
+    text = from_structure(_cubic("Mn"), instrument=_xray(1.54))
+    assert text.splitlines()[1].split()[9] == "0"           # Ilo
+    assert text.splitlines()[3].split()[8] == "0.0"         # Rpolarz
+
+
+def test_march_dollase_is_written_and_reads_back(tmp_path):
+    """Nor = 1, Pref1 = r along Pr1 Pr2 Pr3: the mapping the reader makes and
+    test_projects_fullprof_flags measured against FullProf 8.20."""
+    st = _cubic("Mn")
+    st.phases[0].preferred_orientation = rx.PreferredOrientation(
+        axis=(1, 1, 0), r=rx.Parameter(value=0.8))
+    write_fullprof_pcr(st, tmp_path / "a.pcr", instrument=_xray(1.54))
+    back = rx.read_project_model(tmp_path / "a.pcr").to_structure()
+    po = back.phases[0].preferred_orientation
+    assert tuple(po.axis) == (1, 1, 0) and po.r.value == 0.8
+
+
+# --- FullProf: what strict=False writes and names -----------------------------
+
+def test_axial_divergence_is_written_as_s_l_d_l_and_named(tmp_path):
+    """The same Finger-Cox-Jephcoat model computed differently (3.6 % of the
+    strongest peak, measured), so a closest equivalent: refused strict."""
+    inst = _xray(1.54)
+    inst.geometry.axial_sl.value, inst.geometry.axial_hl.value = 0.03, 0.02
+    with pytest.raises(ValueError, match="axial divergence"):
+        from_structure(_cubic("Mn"), instrument=inst)
+    d = []
+    text = from_structure(_cubic("Mn"), instrument=inst, diagnostics=d, strict=False)
+    assert [x.where for x in _changed(d)] == [["instrument.geometry.axial_sl"]]
+    lines = text.splitlines()
+    assert lines[3].split()[7] == "180.0"                    # AsyLim
+    asym = next(line for line in reversed(lines)
+                if len(line.split()) == 8 and line.split()[6] != "0.0")
+    assert asym.split()[6:] == ["0.03", "0.02"]
+
+
+@pytest.mark.parametrize("change, where, level", [
+    (lambda st, i: setattr(i.profile, "shape", "voigt"), "instrument.profile.shape", "warning"),
+    (lambda st, i: setattr(st.phases[0], "extinction", rx.Parameter(value=50.0, min=0.0)),
+     "phases.0.extinction", "warning"),
+    (lambda st, i: setattr(st.phases[0].atoms[0].occ, "value", 0.5),
+     "phases.0.atoms.0.occ", "info"),
+    (lambda st, i: setattr(i.geometry, "mu_t", 0.4), "instrument.geometry", "warning"),
+    (lambda st, i: setattr(i, "zero_shift", rx.Parameter(value=0.01)),
+     "instrument.zero_shift", "warning"),
+    (lambda st, i: setattr(i.geometry.capillary_offset_along_beam, "value", 0.1),
+     "instrument.geometry.capillary_offset_along_beam", "warning"),
+    (lambda st, i: setattr(i.source, "dispersion", None),
+     "instrument.source.dispersion", "info"),
+])
+def test_each_setting_fullprof_cannot_state_is_named(change, where, level):
+    st, inst = _cubic("Mn"), _xray(1.54)
+    if where.startswith("instrument.geometry.capillary"):
+        inst.geometry.kind, inst.geometry.goniometer_radius_mm = "debye_scherrer", 200.0
+    change(st, inst)
+    with pytest.raises(ValueError):
+        from_structure(st, instrument=inst)
+    d = []
+    from_structure(st, instrument=inst, diagnostics=d, strict=False)
+    # a different pattern is EXPORT_SETTING_CHANGED (warning); the same
+    # pattern that rietx's reader refuses back is EXPORT_NOT_READ_BACK (info)
+    code = CODE if level == "warning" else CODE_READ_BACK
+    named = [x for x in d if x.code in (CODE, CODE_READ_BACK)]
+    assert [(x.where, x.code, x.level) for x in named] == [([where], code, level)], named
+
+
+def test_a_partial_occupancy_is_fullprofs_occ_times_m_over_m():
+    st = _cubic("Mn")
+    st.phases[0].atoms[0].occ.value = 0.5
+    text = from_structure(st, instrument=_xray(1.54), diagnostics=[], strict=False)
+    atom = next(line for line in text.splitlines() if line.startswith("A0 "))
+    # A0 at the origin of Pm-3m: m = 1 of M = 48, so Occ = 0.5/48
+    assert float(atom.split()[-1]) == pytest.approx(0.5 / 48)
+
+
+# --- TOPAS and GSAS -------------------------------------------------------------
+
+def test_topas_states_transparency_as_a_th2_offset_equation(tmp_path):
+    """rietx's -t·sin2θ rad in the displacement line's measured form."""
+    inst = _xray(1.54)
+    inst.geometry.sample_transparency.value = 0.002
+    d = []
+    write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                    pattern=_pattern(), diagnostics=d)
+    text = (tmp_path / "a.inp").read_text()
+    assert "th2_offset = -Rad*(0.002)*Sin(2*Th);" in text
+    assert _changed(d) == []
+
+
+def test_topas_names_what_it_leaves_out(tmp_path):
+    inst = _xray(1.54, polarization=rx.Parameter(value=0.3, min=0.0, max=1.0))
+    inst.geometry.mu_t = 0.4
+    with pytest.raises(ValueError, match="LP_Factor|mu_t"):
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                        pattern=_pattern())
+    d = []
+    write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                    pattern=_pattern(), diagnostics=d, strict=False)
+    assert sorted(x.where[0] for x in _changed(d)) == [
+        "instrument.geometry.mu_t", "instrument.source.polarization"]
+    assert "LP_Factor(0)" in (tmp_path / "a.inp").read_text()   # K = 1/2
+
+
+def test_gsas_states_the_zero_shift_in_centidegrees_and_says_so(tmp_path):
+    inst = _xray(1.54)
+    inst.zero_shift.value = 0.012
+    with pytest.raises(ValueError, match="ICONS' ZERO"):
+        write_gsas_prm(inst, tmp_path / "a.prm")
+    d = []
+    write_gsas_prm(inst, tmp_path / "a.prm", diagnostics=d, strict=False)
+    assert [x.where for x in _changed(d)] == [["instrument.zero_shift"]]
+    icons = next(line for line in (tmp_path / "a.prm").read_text("latin-1").splitlines()
+                 if "ICONS" in line)
+    # GSAS-II reads columns 21-30 of the payload over 100 (GSASIIfiles.py)
+    assert float(icons[12:][20:30]) / 100.0 == pytest.approx(0.012)
+    assert math.isfinite(float(icons[12:][20:30]))

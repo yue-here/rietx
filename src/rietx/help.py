@@ -2892,6 +2892,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "max yourself where it should stay inside the limit."
         ),
     ),
+    "EXPORT_SETTING_CHANGED": HelpEntry(
+        title="A setting the other program's file cannot hold",
+        description=(
+            "The file for another program could not state this setting as rietx "
+            "computes it. The writer wrote the closest equivalent that program has, "
+            "or left the setting out, and the message says which. That program will "
+            "compute a slightly different pattern from this file until you set it "
+            "there. A writer does this only when called with strict=False, as the "
+            "GUI's export does."
+        ),
+    ),
+    "EXPORT_NOT_READ_BACK": HelpEntry(
+        title="The other program reads this file; rietx does not",
+        description=(
+            "The file states this setting exactly, in the other program's own terms, "
+            "so that program computes the same pattern rietx does. rietx's own reader "
+            "of the format refuses that form, so the file does not open back in "
+            "rietx. Keep the rietx project as the record. A writer does this only "
+            "when called with strict=False, as the GUI's export does."
+        ),
+    ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
         title="A bound was not written to the FullProf file",
         description=(

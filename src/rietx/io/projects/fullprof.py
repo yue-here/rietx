@@ -4547,10 +4547,10 @@ def _refuse_unreadable_dispersion(phase, atom, fp: float, fpp: float,
     """
     why = _dispersion_disagreement(atom.species, fp, fpp, lam)
     if why is not None:
-        from .export_loss import CODE, setting_changed
+        from .export_loss import CODE_READ_BACK, setting_changed
         off = fp == 0.0 and fpp == 0.0
         if off and not strict and any(
-                d.code == CODE and d.where == ["instrument.source.dispersion"]
+                d.code == CODE_READ_BACK and d.where == ["instrument.source.dispersion"]
                 for d in diagnostics or ()):
             return      # one note says dispersion is off, for every species
         setting_changed(strict, diagnostics, (
@@ -4796,25 +4796,33 @@ def from_structure(structure: Structure, *,
     their maximum (4.4e-2 at the opposite sign).  :func:`read_fullprof_pcr`
     reads it back as ``FullProfModel.zero_shift["zero"]``.  (#723, first item.)
 
-    What still does not travel, at its identity: the zero shift (unless
-    ``write_zero_shift``), sample displacement and transparency, the capillary offsets, absorption (no
+    Stated in FullProf's own terms, each measured against fp2k 8.20 to the
+    comparison's floor (:func:`_instrument_terms`, WP-2378): a Bragg-Brentano
+    displacement as ``SyCos`` and transparency as ``SySin`` (manual eq. 3.37,
+    3.38), an X-ray polarisation as ``Ilo = 3``, ``Cthm = 1``,
+    ``Rpolarz = 1 - K`` (eq. 3.26), and March-Dollase preferred orientation as
+    ``Nor = 1`` with ``Pref1 = r``. What still does not travel, at its
+    identity: the zero shift (unless ``write_zero_shift``), a displacement or
+    transparency off Bragg-Brentano, the capillary offsets, absorption (no
     ``mu_r``/``mu_t``/specimen dimension, and not a transmission plate),
-    surface roughness, a polarisation other than K = 0.5, declared extra
-    components, preferred orientation (none, or r = 1) and extinction (0).
-    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``,
-    ``Cthm = 1``, ``Pref = 0``), and each is **refused away from its
-    identity** (:func:`_instrument_terms`; the ``.prm`` writer's
-    zero shift is the precedent), because the file would compute a different
-    model. Two things do not travel at any value, because they are the
+    surface roughness, declared extra components, texture and extinction (0).
+    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
+    each is **refused away from its identity** under ``strict=True`` (the
+    ``.prm`` writer's zero shift is the precedent), because the file would
+    compute a different model; ``strict=False`` writes it at the identity and
+    names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
     receiving program's to refine against its own data rather than part of
     the model: the background and the fitted 2θ range. The file carries safe,
     inert values for those (a two-point flat background, one cycle) purely so
     it is *complete* — a ``.pcr`` is positional with no keyword to
     resynchronise on, so every line :func:`read_fullprof_pcr` expects must
-    exist even where a ``Structure`` carries nothing for it. Refused by name,
-    because the file would state a different profile from rietx's: an exact
-    Voigt shape, a Stephens strain block, axial divergence, harmonics, more
-    than two emission lines, a first line of weight 0, a negative second
+    exist even where a ``Structure`` carries nothing for it. Refused by name
+    under ``strict=True``, because the file would state a different profile
+    from rietx's: an exact Voigt shape (TCH pV under ``strict=False``), a
+    Stephens strain block, axial divergence (``S_L``/``D_L`` at
+    ``AsyLim = 180`` under ``strict=False``, within 3.6 % of the largest peak
+    on fap), harmonics, more than two emission lines (the first two under
+    ``strict=False``); and at any ``strict``, a first line of weight 0, a negative second
     weight (a negative ``Ratio`` is FullProf's flag for a second U, V, W
     block), and a non-finite wavelength, weight or width, each by its field.
 

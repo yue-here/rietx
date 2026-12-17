@@ -20,11 +20,14 @@ from contextvars import ContextVar
 
 from ...schemas.common import Diagnostic
 
-#: The one code every writer uses for a setting it changed.  ``warning`` where
-#: the other program computes a different pattern from the file than rietx
-#: computes from the model; ``info`` where it computes the same pattern and
-#: only rietx's own reader of that format would refuse the file.
+#: The code every writer uses for a setting it changed (warning): the other
+#: program computes a different pattern from the file than rietx computes from
+#: the model.
 CODE = "EXPORT_SETTING_CHANGED"
+#: The code for a setting the file states exactly for the other program, in a
+#: form rietx's own reader of that format refuses (info): a different
+#: consequence, so a different code rather than a level on one.
+CODE_READ_BACK = "EXPORT_NOT_READ_BACK"
 
 
 def check_strict(strict: bool, diagnostics: list | None) -> None:
@@ -53,8 +56,12 @@ def setting_changed(strict: bool, diagnostics: list | None, refusal: str, *,
     if strict:
         raise ValueError(refusal)
     assert diagnostics is not None  # check_strict ran first
-    diagnostics.append(Diagnostic(level=level, code=CODE, where=[where],
-                                  message=message))
+    if level == "info":
+        diagnostics.append(Diagnostic(level="info", code="EXPORT_NOT_READ_BACK",
+                                      where=[where], message=message))
+    else:
+        diagnostics.append(Diagnostic(level="warning", code="EXPORT_SETTING_CHANGED",
+                                      where=[where], message=message))
 
 
 # The TOPAS and GSAS writers reach their refusals through several helper
