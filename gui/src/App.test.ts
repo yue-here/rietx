@@ -6643,8 +6643,12 @@ describe("unapplied edits kept across a close (WP-2209)", () => {
     app = mount(App, { target: host });
     await flush();
     expect(dialog()?.querySelector("h2")?.textContent).toBe("Unapplied edits");
-    expect(dialog()?.querySelector("p")?.textContent).toMatch(
-      /^Not applied when the project closed on Nov 10, 2026, \d{1,2}:05 [AP]M: 1 edit waiting at Apply\.$/);
+    // the stamp is in the machine's locale and zone (en-GB writes "10 Nov 2026, 9:05 am")
+    const stamp = new Date("2026-11-10T09:05:00+00:00").toLocaleString(
+      undefined, { dateStyle: "medium", timeStyle: "short" });
+    expect(stamp).toMatch(/2026/);
+    expect(dialog()?.querySelector("p")?.textContent).toBe(
+      `Not applied when the project closed on ${stamp}: 1 edit waiting at Apply.`);
     expect(dialog()?.textContent).not.toContain("since");
 
     [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();

@@ -3,9 +3,10 @@
 // by weight, never by capitals and tracking. A selected tab keeps its weight
 // (`gui/STYLE.md` § Type), since a bolder word is wider and moves what follows.
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const DIR = new URL(".", import.meta.url).pathname;
+const DIR = fileURLToPath(new URL(".", import.meta.url));
 
 function sheets(): Array<[string, string]> {
   const out: Array<[string, string]> = [];
