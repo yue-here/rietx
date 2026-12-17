@@ -316,6 +316,32 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       picked values (`tie_equal`); the popover's "Followed by …" line; "used by N" on a
       variable's row; a variable's limits (no verb sets a declared variable's bounds today, so
       this needs `remove_variable` plus `add_variable` in one Apply, or a new verb).
+- [x] **Settings' Numbers reaches every display of a refined value** (siblings). Yue,
+      2026-12-17: "Can you look into the density and the number format?" The first build
+      reached Parameters alone. The Interactive tab's sliders (`lib/interactive.ts:fixFormat`),
+      History's comparison (`lib/history.ts:formatSide`, `formatPercent`) and a series' values
+      (`next/seriesresults.ts`) now ask `gui/src/lib/numslot.ts`. Under Plain no slider, history
+      cell or series value takes an exponent. `lib/numslot.test.ts:OWN_FORMAT` lists every other
+      file that writes a number itself, with its reason, and a new one fails.
+- [x] **Density reaches the graph title bar and the action bar** (siblings). Yue, 2026-12-17:
+      "Can you look into the density and the number format?" Both bars had literal heights. They
+      now take `--bar-h` and `--actions-h` (`gui/src/next/next.css`), at 40 and 44 px by default
+      and the prototype's step of 4 px a stop. The action bar's buttons keep their height, so at
+      Compact it stands at its buttons, 43 px.
+- [x] **The model panel's floor, measured per density** (siblings). At the old 360 px floor
+      the action bar's Refine button sat 62 px past the panel's edge at every density, and at
+      Reading the tab strip's `?` box sat 2 px past it too. The floor is now the widest thing the
+      panel keeps whole, the action bar's right-hand group: 435 px by default, 458 at Reading,
+      411 at Compact (`gui/src/lib/resize.ts:MODEL_MIN_BY_DENSITY`). The window stacks below
+      817 px at the default density, where it stacked below 742.
+- [x] **Row 55, a hovered peak lit on the plot and in its row** (siblings). WP-2214 kept the
+      row ("the maintainer, 2026-11-07 (hkl highlighting comes over)"). Nothing wired it at
+      `/next`, and the walk's check passed on three corner pixels one grey level apart. Hovering
+      a row in the Pick step's list now rings its line's lens on the Pattern graph, as the
+      chosen line's ring is drawn, or draws the line a click frames it with where it has no
+      lens. Hovering a lens lights its row (`gui/src/next/Pattern.svelte`, `litPeak`;
+      `Indexing.svelte`, `hovered`). Both are DOM marks, so a hover repaints no pane. The walk
+      now asserts the ring and the lit row themselves.
 - [x] **⌘Z steps back across a run and a merge too** (rows 117 and 236; ruling (b), which
       replaced (c)). Yue, 2026-12-17: "undo: let's do b, then." He chose it on learning that
       most desktop software lets undo walk back through every operation, slow ones
@@ -420,6 +446,99 @@ npm --prefix gui test && npm --prefix gui run check
   *Review:* `/code-review high --fix` found nothing.
 
   *Next:* none for this item.
+
+- **2026-12-17, siblings** — Three defects other runners found are now fixed as classes.
+  Settings' Numbers choice reached only the Parameters panel. It now reaches every display of
+  a refined value, and a test fails when a new display writes a number past the one
+  formatter. Density now moves the graph title bar and the action bar. The model panel's
+  floor had never been measured. At 360 px the Refine button sat 38 to 86 px outside the
+  panel, at every density. The floor is now measured per density, so the window stacks at
+  817 px by default, up from 742 px. Hovering a row in the peak list now rings its line on
+  the pattern, and hovering a lens there lights its row. The walk's check for that row had
+  passed on a few noisy pixels while nothing was wired. It and three other pixel checks now
+  assert a real change. Next: the review page and the swap, as above. #2351 landed first, so
+  the merge with main adds `next/formula.ts` to `lib/numslot.test.ts:OWN_FORMAT` (one
+  `toPrecision`, a tie's constant and factors in formula text the server reads back). PR #2352 carries this work.
+
+  *Done.* Four ticked checklist items above, quoting the maintainer's notes of 2026-12-17.
+  - Numbers. `lib/numslot.ts` is the one place that decides how a refined value is written.
+    It gains `numText` (a value with its esd as one string) and `plainFigures`. The sliders
+    (`lib/interactive.ts:fixFormat`) take numslot's sci threshold, and rebuild when the
+    setting changes. History's comparison (`lib/history.ts:formatSide`, `formatPercent`)
+    writes plain under Plain, and its width gives way. A series' values table
+    (`next/seriesresults.ts`) goes through `numText` without the esd tail, since the esd has
+    its own column. The guard is `lib/numslot.test.ts`'s `OWN_FORMAT`: every file under
+    `lib/` and `next/` that formats a number itself is listed with a count and a reason. A
+    new call, or an unlisted file, fails.
+  - Left out, each with its reason in `OWN_FORMAT`: Rwp and GoF, fixed scanned columns; axis
+    tick labels (`rxplot.mjs`, `seriestrends`, `seriesmap`); the Instrument dialog's edit
+    text, which a typed edit is compared against; atom coordinates and occupancy, always
+    plain; peak 2θ and intensity, a scanned column at fixed places; the hover readout's
+    intensities; the report's statistics and template coefficients; indexing candidates'
+    cells and figures of merit; the console stream. The old page (`panels/`, `App.svelte`,
+    `lib/series.ts:stepCells`) is outside the guard, since the swap deletes it. History's sci
+    mode keeps its own e-form spelling.
+  - Density. `next/next.css` gains `--bar-h` (40, 44, 36 px) and `--actions-h` (44, 48,
+    40 px) for default, Reading and Compact. `.ghead` and ActionBar's `.actions` take them as
+    a minimum height. `next/style.test.ts` checks every stop declares every `-h` token, and
+    that both bars read theirs.
+  - The model floor. `lib/resize.ts:MODEL_MIN_BY_DENSITY` is 435, 458 and 411 px, and
+    `FRAME_MIN.graphs` is 382. `Frame.svelte` reads the floor of the density in force, for the
+    stacking test, the splitter's minimum, and the panel's flex basis. A width stored under
+    the floor opens at the floor. `tests/test_gui_layout_browser.py` opens each density at
+    the two floors' sum and asserts the tabs and Refine stay inside the panel.
+  - Row 55. The plot had no way to show a hovered row. `Indexing.svelte` now hands its
+    hovered row to the shell (`hovered`, bindable), and `Pattern.svelte` draws it: a ring in
+    `--fg` round the row's lens, or a full-height line in `--plot-calc` where the line has no
+    lens. Hovering a lens sets the same index, which lights the row. A peak edit that
+    renumbers the lines carries the hover by 2θ, as the selection is carried. The walk's r55
+    now asserts no ring before the hover, one ring during it, none after, and the lit row
+    from the lens side.
+  - The other pixel-difference rows are r49 (a lens drag), r72 (the zoom) and r56 (the
+    difference curve toggle). Each was a real check of a drawn change, but passed on any
+    one differing pixel. Each now needs 200 pixels changed by more than 8 grey levels. They
+    measured 5245, 69 019 and 150 104.
+  - `gui/STYLE.md`, `gui/CLAUDE.md` § Numbers, and the manual (`reference/gui-guide.md`'s
+    stacking widths, `reference/gui-workflows.md`'s Pick peaks) say the same.
+
+  *Settled by Claude.* The two bar tokens move by the prototype's 4 px step a density stop,
+  since the prototype leaves both bars to their contents; the alternative leaves them fixed,
+  which is the defect. The model floors are the measured min-content of the tab strip and
+  the Refine group plus padding; the alternative keeps 360 and lets the action bar wrap
+  outside the panel. The stacking threshold moves from 742 to 817 px as a consequence. The
+  hover ring is `--fg` and the unmarked line `--plot-calc`; a selected lens keeps its own
+  look, so a hover never hides a selection. The pixel threshold of 200 sits 26 times under
+  the smallest real change measured. A series' values drop the esd tail, which has its own
+  column there.
+
+  *Review.* `/code-review high` found three, all fixed in one commit. A stored model width
+  under the new floor drew the panel under it. A peak edit left the hover ring on another
+  line. Under Plain a slider for a value under about 1e-8 capped its decimals at twelve and
+  read 0; it now keeps five figures, as a Parameters slot does.
+
+  *Measured.* Chromium, 1440 × 900, at load. Bar heights: `.ghead` 40, 44, 36 px and
+  `.actions` 44, 48, 43 px (Compact's buttons are 43 px tall) for default, Reading, Compact.
+  At the old 360 px floor Refine overran the panel by 62, 85.8 and 38.2 px. Min-content
+  widths: the tab strip 354.9, 369.0, 340.7 px; the Refine group 409.0, 432.8, 385.2 px;
+  padding 24 px and border 1 px. Against origin/main's dist the new r55 times out waiting
+  for the ring, so it catches the gap the old check passed. Gates, on this branch merged
+  with main of 2026-12-17, `.venv` CPython 3.12.10 arm64, macOS: vitest 83 files, 1306
+  passed; svelte-check 0 errors and 0 warnings; ruff clean; vale 0 errors;
+  `tests.reader_output` unchanged; the fast selection without the browser files 18 671
+  passed, 565 skipped, 31 xfailed. Every browser file (playwright installed locally): 241
+  passed and 8 failed. One was the settings walk's Reading stacking width, which the new
+  floor moved, now fixed (860 and 850 px). The other seven are `test_gui_series_browser.py`,
+  which fails the same way on origin/main's dist and code: the first test clicks Zero
+  shift's row and reads `held` as empty, and the six after it need its finished series.
+  This is a defect on main, outside this group's scope, for a later runner.
+
+  *Gotchas.* A `$state` rune in a `.ts` test throws `rune_outside_svelte`; a props object
+  with a getter and setter stands in. A dragged model width persists between pages, so a
+  probe measures at load. The model grip is `section.model > .grip`.
+  `gui/STYLE.md` may name no size and no token that `tokens.css` or `app.css` lacks
+  (`test_gui_style_guide.py`), so a rule about the rebuilt page's own tokens says it in words.
+
+  *Questions for the maintainer.* None new. The review page and the swap stay as above.
 
 - **2026-12-17, model** — The maintainer's notes of 2026-12-17 on the atom table and the
   space-group dialog are built on the rebuilt page. An anisotropic atom now shows its U^ij as

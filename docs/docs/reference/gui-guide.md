@@ -43,9 +43,11 @@ height of the bottom panel, are kept with the project, and double-clicking
 a sash resets it. The model opens 785 px wide, and the Peaks and indexing
 workflow opens it at 952 px for its candidate table.
 
-Below a 742 px window the graphs and the model cannot both meet their floors,
-382 px of graph and 360 px of model, so they stack. The graphs go on top and
-the model below, and the sash then drags up and down.
+Below an 817 px window the graphs and the model cannot both meet their floors,
+382 px of graph and 435 px of model, so they stack. The graphs go on top and
+the model below, and the sash then drags up and down. The floors follow
+Settings' density: at Reading the window stacks below 856 px, and at Compact
+below 777 px.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.

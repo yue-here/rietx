@@ -175,9 +175,15 @@ export function shellStacks(width: number): boolean {
  * `.graphs { min-width: min-content }`
  * already holds in `next/Frame.svelte` (WP-2231 § Settled 23), stated as a
  * number so the grip and the threshold can count it; a browser test crosses
- * the two. `model` is the model panel's grip floor, its border included.
+ * the two. `model` is the model panel's floor, its border included, also
+ * **measured**: the widest of what the panel must keep whole, which is the
+ * action bar's right-hand group (the pending count, Revert, Apply and the
+ * Refine button, whose slot holds "Apply and refine"), 409.0 px plus the
+ * bar's 24 px of padding (chromium, 1440 x 900, 2026-12-17). Its tab strip and
+ * `?` box come next, at 354.9 px. The floor was 360, the grip's, until then;
+ * at 360 the Refine button sat 62 px past the panel's edge.
  */
-export const FRAME_MIN = { graphs: 382, model: 360 } as const;
+export const FRAME_MIN = { graphs: 382, model: 435 } as const;
 
 /**
  * The graph strip's floor at each Settings density (`lib/prefs.svelte.ts`),
@@ -193,15 +199,30 @@ export const GRAPHS_MIN_BY_DENSITY = {
 } as const;
 
 /**
+ * The model panel's floor at each Settings density, **measured** as
+ * `FRAME_MIN.model` is: the action bar's right-hand group and its padding at the
+ * stop's word size, plus the panel's border (chromium, 1440 x 900,
+ * 2026-12-17: the group is 432.8 px at Reading and 385.2 px at Compact, the tab
+ * strip 369.0 and 340.7). At Reading the old 360 px floor cut the tab strip's
+ * `?` box by 2 px and the Refine button by 86 px. Buttons keep their height
+ * and width at every stop, so the group's width moves with its words alone.
+ */
+export const MODEL_MIN_BY_DENSITY = {
+  reading: 458, default: FRAME_MIN.model, compact: 411,
+} as const;
+
+/**
  * The stacked frame's two panels and the height each keeps beside the other,
  * the prototype's `MIN_H` (round 11).
  */
 export const FRAME_MIN_HEIGHT = 200;
 
 /** The window width below which the rebuilt frame's panels cannot sit side by
- *  side, for a graph strip of floor `graphs` (the density's, above). */
-export function frameThreshold(graphs: number = FRAME_MIN.graphs): number {
-  return graphs + FRAME_MIN.model;
+ *  side, for a graph strip of floor `graphs` and a model panel of floor
+ *  `model` (the density's, above). */
+export function frameThreshold(graphs: number = FRAME_MIN.graphs,
+                               model: number = FRAME_MIN.model): number {
+  return graphs + model;
 }
 
 /**
@@ -211,8 +232,9 @@ export function frameThreshold(graphs: number = FRAME_MIN.graphs): number {
  * 2026-11-07 and 2026-12-02). Zero means nothing is measurable, and the frame
  * stays side by side.
  */
-export function frameStacks(width: number, graphs: number = FRAME_MIN.graphs): boolean {
-  return width > 0 && width < frameThreshold(graphs);
+export function frameStacks(width: number, graphs: number = FRAME_MIN.graphs,
+                            model: number = FRAME_MIN.model): boolean {
+  return width > 0 && width < frameThreshold(graphs, model);
 }
 
 /**
