@@ -43,6 +43,8 @@
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
+  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+           type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
@@ -309,6 +311,8 @@
   let paletteOpen = $state(false);
   let keysOpen = $state(false);
   let themeChoice = $state<ThemeChoice>("system");
+  /** Settings' Density and Numbers, the person's like the theme */
+  let density = $state<Density>("default");
   let systemDark = $state(false);
 
   const mod = modifier(typeof navigator === "undefined" ? "" : navigator.platform ?? "");
@@ -638,12 +642,34 @@
     applyTheme(theme, document.documentElement);
   });
 
+  $effect(() => {
+    applyDensity(density, document.documentElement);
+  });
+
   async function chooseTheme(next: ThemeChoice) {
     themeChoice = next;
     try {
       await api.patchSettings({ theme: next });
     } catch {
       // the choice still holds for this page; the store answers next time
+    }
+  }
+
+  async function chooseDensity(next: Density) {
+    density = next;
+    try {
+      await api.patchSettings({ density: next });
+    } catch {
+      // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseNumbers(next: NumberFormat) {
+    numberFormat.value = next;
+    try {
+      await api.patchSettings({ numbers: next });
+    } catch {
+      // as the theme: the choice holds for this page
     }
   }
 
@@ -1428,7 +1454,10 @@
     query?.addEventListener?.("change", listen);
     (async () => {
       try {
-        themeChoice = readChoice((await api.settings()).ui?.theme);
+        const ui = (await api.settings()).ui;
+        themeChoice = readChoice(ui?.theme);
+        density = readDensity(ui?.density);
+        numberFormat.value = readNumberFormat(ui?.numbers);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -1894,6 +1923,7 @@
 
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
+    {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 

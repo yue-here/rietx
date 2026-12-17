@@ -61,7 +61,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Space-group symbols are typeset in a serif face, with italics, subscripts and overbars, and take no comma. [Yue 2026-11-06, 2026-11-07]
 - Identifiers that are words, such as Wyckoff letters, use the text face. [Yue 2026-11-07]
 - Every font is served by the app itself. No built file names a remote host, which `tests/test_gui_dist.py` checks. [inferred, WP-1010]
-- A type size is a role. Each step names what it sets: prose; a control and everything on its row; a chip and a section heading. Steps scale with density once the Settings dialog piece adds it. Mono is a family and sets no size of its own. `gui/src/lib/style.test.ts` fails a size that is not a step. [Yue, WP-1201, for the principle; inferred, WP-1201, for the roles]
+- A type size is a role. Each step names what it sets: prose; a control and everything on its row; a chip and a section heading. Steps scale with density, one pixel a stop. A number set in a ring keeps its size, because the ring does not grow. Mono is a family and sets no size of its own. `gui/src/lib/style.test.ts` fails a size that is not a step. [Yue, WP-1201, for the principle; inferred, WP-1201, for the roles; inferred 2026-12-17, WP-2378, for the pixel a stop and the ring]
 - Secondary text, such as a unit or a caption, is marked by the muted ink alone. It takes its neighbours' size. [Yue 2026-12-16]
 - Headings are sentence case app-wide, with weight setting them apart. No heading, column head or label is uppercase or tracked. Today's `h2, h3` rule in `app.css` is uppercase, and the sentence-case piece moves it. [Yue 2026-11-06, 2026-11-09; inferred for column heads]
 - A selected item never changes weight. A bolder word is wider, so it re-wraps its line and moves what is under it. Today's `.tab.on` sets a heavier weight, and the piece that next touches tabs drops it. [inferred, from principle 4 and the site]
@@ -70,7 +70,8 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 ## Spacing and density
 
 - Density has three stops: reading, default and compact. The default sits between the other two. Row height, bar heights and type size move together, and Settings offers the choice. [Yue 2026-11-06]
-- Until the Settings dialog piece adds density tokens, spacing uses `--s1`, `--s2` and `--s3`, and every control's padding is two of them. [inferred, WP-1201]
+- Density is the person's choice, kept with the theme, and the default stop is the page as it was before Settings offered it. It moves the type steps, the parameter rows, the top and status bars and the tab strips, at the prototype's values. Buttons keep their height, as the prototype's do. [Yue 2026-11-07 for the dialog; built on Yue's note of 2026-12-17; inferred, WP-2378, for where it is kept]
+- Spacing uses `--s1`, `--s2` and `--s3`, and every control's padding is two of them. Spacing does not move with density. [inferred, WP-1201; inferred 2026-12-17 for density, from the prototype]
 - Bars earn their height. No bar is empty and no bar is crowded. The graph title shares a row with the view's controls, and the action bar is one row. [Yue 2026-11-07]
 - Space separates groups. A gap sits above each group and each table. Rows inside a section carry no rules, and a rule sits above a group or a table. [Yue 2026-11-07]
 - A family of parameters for one effect is a group, and a single parameter is a row. Groups follow the refinement order. [Yue 2026-11-07]
@@ -155,6 +156,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 ## Numbers and words on screen
 
 - Numbers are aligned on the decimal point. A number from 0.01 up to below 10 000 is written plain, and one outside that range in scientific notation. Atom-table numbers are always plain. [Yue 2026-11-07 for scientific by default; Yue 2026-11-09 for the range]
+- Settings' Numbers offers "Scientific when small or large", the default, and "Plain". Plain writes every number plain. The choice is the person's, kept with the theme. The Parameters panel follows it today. The Interactive tab's sliders and History's comparison format their own numbers and do not follow it yet (WP-2378). [Yue 2026-11-07 for the dialog; the prototype for the words; built on Yue's note of 2026-12-17]
 - Switching a number between plain and scientific moves nothing. Each number slot reserves room for an exponent, and the slots come from the last fit, never from an edit. A column a reader scans keeps fixed decimal places. [Yue 2026-11-07; inferred for the slots, and for scanned columns from WP-1209]
 - Units follow the value, on the number side, in one column. Sliders are the exception: their units live in the range pop-up. [Yue 2026-11-07]
 - Groups such as cell parameters align on the decimal point. [Yue 2026-11-06]

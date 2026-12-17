@@ -219,6 +219,17 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       site's mark and the `rietx` wordmark head the left column, the version under them, as the
       prototype draws them (`gui/src/next/Lockup.svelte`, its mark held to
       `docs/landing/src/favicon.svg` by `tests/test_manual.py`). The version stays in Settings.
+- [x] **Settings' Density and Numbers.** Yue, 2026-12-17: "Can you look into the density and
+      the number format?" No ruling dropped them. The maintainer ruled the dialog holds theme,
+      density and number format (2026-11-07), and density's three stops (2026-11-06). WP-2215
+      built the theme alone and deferred the other two "with the first piece that draws what
+      they change" (its settled call). No later piece took them up. Both are built as the
+      prototype defines them, each defaulting to today's look. Density stamps `data-density`
+      on the root, and `gui/src/next/next.css` moves the type steps, `--row-h`, the bars and
+      the tab strips. Numbers is read by `gui/src/lib/numslot.ts`, the Parameters panel's
+      formatter. Both are `ui` keys in `state_dir/settings.json` through `/api/settings`
+      (`gui/src/lib/prefs.svelte.ts`), beside the theme. They need no `viz/theme.py` function,
+      because no Python page reads them.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.

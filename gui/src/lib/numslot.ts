@@ -14,7 +14,12 @@
  * exponent slot is reserved for every number in a column that could need one.
  * The widths come from the **last fit's** values, never from a typed edit, so an
  * edit resizes nothing.
+ *
+ * Settings' Numbers choice (`lib/prefs.svelte.ts`) can turn scientific notation
+ * off everywhere a value is slotted: under "Plain" no number takes an exponent
+ * and no column reserves one.
  */
+import { numberFormat } from "./prefs.svelte";
 import { formatEsd, formatValue } from "./table";
 
 /** Below this magnitude a number is written with an exponent. */
@@ -36,9 +41,22 @@ export interface NumParts {
   exp: number | null;
 }
 
+/** Whether a value is written with an exponent: outside [0.01, 10 000), and
+ *  only while the person's Numbers choice is the scientific one. */
 export function wantsSci(value: number): boolean {
   const mag = Math.abs(value);
-  return Number.isFinite(value) && value !== 0 && (mag < SCI_LOW || mag >= SCI_HIGH);
+  return numberFormat.value === "sci" && Number.isFinite(value) && value !== 0
+    && (mag < SCI_LOW || mag >= SCI_HIGH);
+}
+
+/** A value written plain: `formatValue`'s text, with JavaScript's own e-form
+ *  for a magnitude under 1e-6 spelled out, at six significant figures as
+ *  `formatValue` gives, so a plain column never carries an exponent. */
+function plainText(value: number, esd: number | null | undefined): string {
+  const text = formatValue(value, esd);
+  if (!/e/i.test(text)) return text;
+  const places = Math.min(20, Math.max(0, 5 - Math.floor(Math.log10(Math.abs(value)))));
+  return value.toFixed(places).replace(/\.?0+$/, "");
 }
 
 function split(text: string): { int: string; frac: string } {
@@ -52,7 +70,7 @@ export function numParts(value: number, esd: number | null | undefined,
                          sci = true): NumParts {
   if (!Number.isFinite(value)) return { int: String(value), frac: "", tail: "", exp: null };
   if (!(sci && wantsSci(value))) {
-    return { ...split(formatValue(value, esd)), tail: formatEsd(value, esd), exp: null };
+    return { ...split(plainText(value, esd)), tail: formatEsd(value, esd), exp: null };
   }
   let exp = Math.floor(Math.log10(Math.abs(value)));
   const known = esd != null && Number.isFinite(esd) && esd > 0;
@@ -104,7 +122,8 @@ export function slotsFor(values: ReadonlyArray<{ value: number; esd: number | nu
     slots.frac = Math.max(slots.frac, parts.frac.length + parts.tail.length);
     slots.exp = Math.max(slots.exp, expWidth(parts.exp));
     const mag = Math.abs(value);
-    if (sci && Number.isFinite(value) && (mag === 0 || mag < 0.1 || mag >= 1000)) {
+    if (sci && numberFormat.value === "sci" && Number.isFinite(value)
+        && (mag === 0 || mag < 0.1 || mag >= 1000)) {
       slots.exp = Math.max(slots.exp, expWidth(-3));
     }
   }

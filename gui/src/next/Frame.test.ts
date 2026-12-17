@@ -10,6 +10,8 @@ const PROJECT = { path: "/tmp/fap.rex", name: "fap", doc: { mode: "rietveld", ui
 let project: any = PROJECT;
 let run: any = { state: "idle", run: {} };
 let fit: any = null;
+/** the person's stored settings, `GET /api/settings`'s `ui` */
+let settingsUi: any = {};
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
 const patchProject = vi.fn(async (patch: any) => ({
   ...project, doc: { ...project.doc, ui: { ...project.doc.ui, ...(patch.ui ?? {}) } } }));
@@ -25,7 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
-    settings: async () => ({ ui: {} }),
+    settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),
     version: async () => ({ package_version: "9.9.9" }),
@@ -62,6 +64,7 @@ vi.mock("../lib/stream", async (original) => ({
 }));
 
 import Frame from "./Frame.svelte";
+import { numberFormat } from "../lib/prefs.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -81,6 +84,7 @@ const byLabel = (label: string) =>
 
 beforeEach(() => {
   project = PROJECT;
+  settingsUi = {};
   run = { state: "idle", run: {} };
   fit = null;
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -420,16 +424,73 @@ describe("Settings", () => {
     await boot();
     key(",");
     const dlg = document.querySelector('[role="dialog"]')!;
-    expect([...dlg.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+    const theme = dlg.querySelector('[role="radiogroup"][aria-label="Theme"]')!;
+    expect([...theme.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
       .toEqual(["Match system", "Light", "Dark"]);
     expect(dlg.textContent).toContain("rietx 9.9.9");
-    dlg.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    theme.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
     flushSync();
     expect(patchSettings).toHaveBeenCalledWith({ theme: "dark" });
     expect(document.documentElement.dataset.theme).toBe("dark");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     flushSync();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+// Built on Yue's note of 2026-12-17 ("look into the density and the number
+// format"): the dialog the maintainer ruled on 2026-11-07, as the prototype
+// draws it, each choice the person's and defaulting to today's look
+describe("Settings' Density and Numbers", () => {
+  function group(label: string) {
+    return document.querySelector(`[role="dialog"] [role="radiogroup"][aria-label="${label}"]`)!;
+  }
+  function pressed(label: string) {
+    return group(label).querySelector('[aria-checked="true"]')!.textContent;
+  }
+
+  afterEach(() => {
+    numberFormat.value = "sci";
+    delete document.documentElement.dataset.density;
+  });
+
+  it("offer the prototype's stops, today's look checked when nothing is stored", async () => {
+    await boot();
+    key(",");
+    expect([...group("Density").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Reading", "Default", "Compact"]);
+    expect([...group("Numbers").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Scientific when small or large", "Plain"]);
+    expect(pressed("Density")).toBe("Default");
+    expect(pressed("Numbers")).toBe("Scientific when small or large");
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
+  });
+
+  it("apply a choice at once and keep it with the person's settings, as the theme is", async () => {
+    await boot();
+    key(",");
+    group("Density").querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    flushSync();
+    expect(document.documentElement.dataset.density).toBe("compact");
+    expect(patchSettings).toHaveBeenCalledWith({ density: "compact" });
+    group("Numbers").querySelectorAll<HTMLButtonElement>('[role="radio"]')[1].click();
+    flushSync();
+    expect(numberFormat.value).toBe("plain");
+    expect(patchSettings).toHaveBeenCalledWith({ numbers: "plain" });
+    expect(pressed("Numbers")).toBe("Plain");
+  });
+
+  it("start from what the person chose last time", async () => {
+    settingsUi = { density: "reading", numbers: "plain" };
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("reading");
+    expect(numberFormat.value).toBe("plain");
+    settingsUi = { density: "huge", numbers: 3 };
+    unmount(app!);
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
   });
 });
 
