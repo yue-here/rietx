@@ -119,11 +119,15 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
      significant figures are marked inferred from WP-1217. The rulebook keeps one code
      bullet: the column is `formatPercent`'s, divided by |a|.
   5. § Plots' key sentence no longer says the key lists only what can be drawn. It now
-     says the key lists every curve, a curve the plot cannot draw here is greyed with
-     its reason on hover, and the Preview label joins at the key's foot only while a
-     preview exists. The marker keeps the ruling of 2026-12-03 for the Preview label and
-     adds `Yue 2026-12-17 for the greyed curves`. The rulebook keeps one code bullet:
-     a greyed entry is `CurveToggle.absent`, and `dataOnlyHidden` covers absent ids.
+     says the key holds still: every curve in a fixed order, a curve this tab cannot
+     draw greyed in its place with its reason on hover, and the Preview label at the
+     foot while a preview exists. The motive is a stable key, so no label moves when the
+     tab changes or a preview arrives. That motive is the 2026-12-03 ruling's, stated
+     here for the first time. Yue approved this wording on 2026-12-17, after asking for
+     a more elegant one than the first draft. The marker keeps the ruling of 2026-12-03
+     for the Preview label and adds `Yue 2026-12-17 for the key holding still and its
+     greyed curves`. The rulebook keeps one code bullet: a greyed entry is
+     `CurveToggle.absent`, and `dataOnlyHidden` covers absent ids.
 
   *Done.* The rulebook is 40 731 bytes, against 44 944 on `main`. The milestone's owed
   item for this move is gone, since nothing is owed. The budget in
