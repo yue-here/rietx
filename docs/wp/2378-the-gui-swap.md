@@ -346,6 +346,10 @@ npm --prefix gui test && npm --prefix gui run check
   an earlier right-click keeps it shown, which is why the layout test moves the mouse away
   first. Playwright is not in `[dev]`; installing it into a worktree venv makes the browser
   files run in the fast selection.
+  `reference/gui-guide.md` passed the manual's 50 000-character page cap (50 274), so the top
+  bar, File menu, Settings and action bar sections moved whole, unedited, into a fifth GUI
+  chapter, `reference/gui-menus.md`; gui-guide is now 43 319 bytes. Every section a `?` box
+  links to stays in gui-guide.
 
   *Questions for the maintainer.* (1) The ⋯ overlaps the gutter left of the atom name; is
   that placement right, or should it trail the row? (2) The space-group field's placeholder,

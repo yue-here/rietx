@@ -47,151 +47,8 @@ Below a 742 px window the graphs and the model cannot both meet their floors,
 382 px of graph and 360 px of model, so they stack. The graphs go on top and
 the model below, and the sash then drags up and down.
 
-## The top bar
-
-| Control | Does |
-|---|---|
-| the left toggle | hides or shows the graphs; `⌘1` |
-| the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
-| the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |
-| the gear | Settings; `⌘,` |
-| the right toggle | hides or shows the model; `⌘2` |
-
-A workflow keeps the window and the project, and changes what the model shows
-and which graphs are offered. Two more workflows are listed with
-`(not built yet)`: `Structure solution` and `Rigid bodies`. Choosing one shows
-its steps and a sentence saying what each will hold.
-
-### The File menu
-
-Click the project's name to open the File menu. Work saves itself as you go, so
-the menu has no Save. `⌘S` answers `Saved` and does nothing else.
-
-| Item | Does |
-|---|---|
-| `New project…` | the New project dialog |
-| `Open…` | the folder browser, to open another `.rex`; `⌘O` |
-| `Open recent` | the other projects on the recent list, and `Clear the list` |
-| `Save a copy…` | copies the whole `.rex` folder with its history, under a name and into a folder you choose; the window stays on the original; `⇧⌘S` |
-| `Rename…` | turns the name into a text box; `Enter` renames the folder, and `Esc` keeps the old name |
-| `Move to…` | moves the folder into another folder you choose |
-| `Export` | writes one export into a folder you choose, starting beside the project |
-| `Close project` | returns to the start screen |
-
-`Export` offers the refined structure as CIF, the reflections, the phase
-fractions, the fit report as a page, the whole result as JSON, the instrument
-profile, the Console as a Python script, the series table, and two pictures:
-the pattern plot and the structure image, through the same writers as the two
-graphs' own menus.
-
-The folders come from the folder browser, which lists only your home directory
-and the working directory. A page in a browser cannot open the system's own
-save dialog. None of these items replaces a folder that already exists. An
-export refuses a file of the same name once, and the dialog's button then reads
-`Replace`. Every item that changes the folder is refused while a run is in
-flight.
-
-An export that needs a fit stays disabled until there is one, and its tooltip
-says so. The instrument profile is the exception, because it is read from the
-project. Phase fractions also need a Rietveld fit with two phases or more, and
-the series table a completed series.
-
-`Close project` shows the start screen, and the next `rietx gui` with no
-project named shows it too. The start screen is the only place the example
-projects are offered.
-
-### Settings
-
-`Settings` holds the theme: `Match system`, `Light` or `Dark`. Its foot is the
-About line, `rietx` and the package's version. The theme belongs to you and not
-to the project. It lives beside the recent list in the application's own
-settings, so it follows you across projects, ports and browser profiles. It
-also still works while a run is in flight, because it is not about the project.
-
-## The action bar
-
-One row under the model, in the Refinement workflow.
-
-| Control | Does |
-|---|---|
-| `As ticked` \| `Staged plan, 6 stages` | what a refine runs: every ticked parameter together until it converges, or the project's plan |
-| the pending count | how many edits wait, such as `3 pending`, or `invalid edit` with the refusal in its tooltip |
-| `Revert` / `Apply` | drop or apply the pending edits |
-| `Refine` | run the choice; it reads `Apply and refine` while edits wait, and applies them first |
-
-`⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine`, and so does `r`. A refused
-edit runs nothing. `Refine` is disabled with `Add a phase before refining` on a
-project with no phase.
-
-The pending edits are the Parameters tab's typed values and flags, the
-Interactive tab's slider values, the Background graph's held terms, an edited
-plan (one edit however many changes), and a changed Text document (one more).
-`Apply` applies the Text document first, then the Parameters edits, then the
-slider values, then the plan. A refusal brings its tab forward. So a slider
-wins over a typed value on a parameter both touched.
-
-`As ticked` runs `p.run_stage(rx.Stage("cycle", turn_on=[]))`, one stage over
-exactly what is ticked. `Staged plan` runs the plan. A plan replaces the vary
-flags, so a parameter you ticked by hand stays free under `As ticked` and may be
-held again under `Staged plan`. The Plan tab lists those.
-
-While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
-answer stays in sight.
-
-### Edits not yet applied
-
-An edit in the action bar's count stays pending until `Apply`. The window keeps
-the pending edits in a recovery copy in the application's own state directory,
-beside the recent list, as editors such as VS Code keep theirs. It is written
-half a second after each change and again before the project closes, so closing
-the project, the browser tab or the server keeps them, the Text document as you
-typed it.
-
-Opening the project again shows `Unapplied edits`, naming each part kept.
-`Restore` puts them back as pending edits, and `Discard` deletes them. `Esc`
-keeps the copy and offers it again at the next open. If the project has been
-refined or edited since, for example from Python, the dialog says the restored
-values will replace the current ones, and a Text document comes back marked out
-of date.
-
-The copy is deleted once the edits are applied, reverted or discarded. It
-follows the project through `Rename…` and `Move to…`. `Save a copy…`, and a
-folder moved outside the app, leave it behind.
-
-### How a Refine ran
-
-A first `Refine` walks the plan in stages. A second `Refine` on a model the last
-fit converged re-fits it in one stage, every free parameter at once, because
-the plan's early stages exist to bring a model near its answer and this one is
-there already. It runs the plan in stages again when the plan frees a parameter
-the converged fit held, and when the one-stage fit is rejected.
-
-The words beside `GoF` on the Pattern graph's title line say which happened:
-
-| Words | Means |
-|---|---|
-| `In stages` | the plan ran stage by stage |
-| `One stage: the model had converged` | one stage re-fitted every free parameter at once |
-| `In stages: Atom position shift was held` | the plan frees something the last fit held, named here, so it ran in stages |
-| `In stages: the one-stage re-fit diverged` | the one stage was tried and diverged, so the plan ran in stages |
-| `In stages: the one-stage re-fit was discarded` | the one stage was tried and rejected, so the plan ran in stages |
-
-```{image} ../screenshots/refit-pattern-light.png
-:class: only-light
-:alt: The Pattern graph's title line reading One stage: the model had converged
-```
-
-```{image} ../screenshots/refit-pattern-dark.png
-:class: only-dark
-:alt: The Pattern graph's title line reading One stage: the model had converged
-```
-
-The status bar reads the same words while the run is in flight. After each fit
-the Console adds a comment carrying the plan line `Refinement.summary()`
-prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
-described under [Plan](#plan).
-
-`As ticked` is always one stage, and none of these words apply to it.
+[The GUI's menus and action bar](gui-menus.md) covers the top bar, its
+File menu and Settings, and the action bar under the model.
 
 ## The pattern
 
@@ -705,7 +562,7 @@ stage frees again, the closing stage keeps it fixed and says how many it
 keeps. The plan's `closing` line in the text document sets the fraction, and
 `none` removes the stage. Under it, `Never freed` lists what no stage frees.
 
-After a one-stage re-fit ([How a Refine ran](#how-a-refine-ran)), a `One stage`
+After a one-stage re-fit ([How a Refine ran](gui-menus.md#how-a-refine-ran)), a `One stage`
 row stands after the stages, drawn like the closing stage, and carries the Rwp.
 The stage rows keep their counts and leave Rwp blank, since that run did not
 visit them.
