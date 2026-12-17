@@ -20,7 +20,7 @@
  * and no column reserves one.
  */
 import { numberFormat } from "./prefs.svelte";
-import { formatEsd, formatValue } from "./table";
+import { esdSwallowsValue, formatEsd, formatValue } from "./table";
 
 /** Below this magnitude a number is written with an exponent. */
 export const SCI_LOW = 0.01;
@@ -49,14 +49,34 @@ export function wantsSci(value: number): boolean {
     && (mag < SCI_LOW || mag >= SCI_HIGH);
 }
 
-/** A value written plain: `formatValue`'s text, with JavaScript's own e-form
- *  for a magnitude under 1e-6 spelled out, at six significant figures as
- *  `formatValue` gives, so a plain column never carries an exponent. */
-function plainText(value: number, esd: number | null | undefined): string {
-  const text = formatValue(value, esd);
-  if (!/e/i.test(text)) return text;
-  const places = Math.min(20, Math.max(0, 5 - Math.floor(Math.log10(Math.abs(value)))));
-  return value.toFixed(places).replace(/\.?0+$/, "");
+/** JavaScript's e-form (`2.77259e-7`, `1.23456e+21`) spelled out with the
+ *  same digits, so a plain column never carries an exponent. */
+function spellOut(text: string): string {
+  const m = /^(-?)(\d+)(?:\.(\d*))?e([+-]\d+)$/i.exec(text);
+  if (!m) return text;
+  const digits = m[2] + (m[3] ?? "");
+  const point = m[2].length + Number(m[4]);
+  const body = point <= 0 ? `0.${"0".repeat(-point)}${digits}`
+    : point >= digits.length ? digits + "0".repeat(point - digits.length)
+    : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return m[1] + body;
+}
+
+/** A value and its esd tail written plain, at the precision `formatValue` and
+ *  `formatEsd` give. Two places they cannot serve plain are widened: their
+ *  e-form (under 1e-6, or from 1e21 up, with no esd) is spelled out, and an
+ *  esd past their twelve places sets the last place itself, so a nonzero
+ *  value with a tiny esd is never drawn as `0.000000000000(0)`. */
+function plainParts(value: number, esd: number | null | undefined):
+    { text: string; tail: string } {
+  const known = esd != null && Number.isFinite(esd) && esd > 0
+    && !esdSwallowsValue(value, esd);
+  const places = known ? -Math.floor(Math.log10(esd!)) : 0;
+  if (places > 12) {
+    const at = Math.min(100, places);
+    return { text: spellOut(value.toFixed(at)), tail: `(${Math.round(esd! * 10 ** at)})` };
+  }
+  return { text: spellOut(formatValue(value, esd)), tail: formatEsd(value, esd) };
 }
 
 function split(text: string): { int: string; frac: string } {
@@ -70,7 +90,8 @@ export function numParts(value: number, esd: number | null | undefined,
                          sci = true): NumParts {
   if (!Number.isFinite(value)) return { int: String(value), frac: "", tail: "", exp: null };
   if (!(sci && wantsSci(value))) {
-    return { ...split(plainText(value, esd)), tail: formatEsd(value, esd), exp: null };
+    const { text, tail } = plainParts(value, esd);
+    return { ...split(text), tail, exp: null };
   }
   let exp = Math.floor(Math.log10(Math.abs(value)));
   const known = esd != null && Number.isFinite(esd) && esd > 0;

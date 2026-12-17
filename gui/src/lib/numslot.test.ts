@@ -86,5 +86,13 @@ describe("Settings' Numbers choice (Yue, 2026-12-17: \"look into … the number 
   it("spells out a magnitude JavaScript would print in e-form", () => {
     numberFormat.value = "plain";
     expect(numParts(2.7725887e-7, null)).toEqual({ int: "0", frac: "000000277259", tail: "", exp: null });
+    expect(numParts(1.23456e21, null)).toEqual(
+      { int: "1234560000000000000000", frac: "", tail: "", exp: null });
+  });
+
+  it("keeps a tiny value's digits when its esd is past twelve places", () => {
+    numberFormat.value = "plain";
+    expect(numParts(1.5e-13, 2e-15)).toEqual(
+      { int: "0", frac: "000000000000150", tail: "(2)", exp: null });
   });
 });
