@@ -514,8 +514,25 @@ npm --prefix gui test && npm --prefix gui run check
   temporary state directory: all four programs' lists, a FullProf export, and the
   Replace refusal. No line wraps on `/next`. On `/`, whose dialog sets mono, nac's
   longest line wraps its state under it.
+  Fast suite, once, under the serial lock, `[dev]`, macOS arm64, Python 3.12, on the branch
+  merged with main `76e8592e3` (before the Pattern group and the review fixes): 18727
+  passed, 575 skipped, 31 xfailed, 2 failed. Both failures are `test_gui_dist.py`'s
+  stale-dist rows, which CI skips, since the PR carries no dist. After the last commits:
+  the file-menu, export, manual and docs files pass; vitest 1331 passed in 86 files;
+  svelte-check, ruff and vale clean; `tests.reader_output` unchanged.
+  *Review*: `/code-review high --fix` keyed the list's groups by position, since two
+  phases may share a name. It also had the TOPAS writer name an absorption rietx infers
+  (a thickness, a capillary radius or a transmission plate, with no µR or µt stated).
+  Under the default that change would refuse such a file, which the PR's open question
+  on the writers' default covers, so the name is given under `strict=False` alone. Two
+  findings declined: the GSAS and GSAS-II writers have no `strict` and still refuse an
+  anisotropic site in a `.EXP`, a third emission line or a harmonic in an `.instprm`, and
+  a transmission geometry. The dialog then shows the refusal in red and no list. Adding
+  `strict` to two more public writers is a new API name, so it waits on the open
+  question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
   *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
-  names, the writers' default).
+  names, the writers' default). The TOPAS absorption and the GSAS refusals above join
+  the default question.
   Next: Yue reads the list on the review page.
 
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each
