@@ -361,8 +361,7 @@ never move; the rest are separated against whatever else is in that phase.
 Every parameter the model has, grouped the way a refinement is read. Each phase
 has a band headed by its name, its space group and its crystal system, and a
 count of what is free in it. The instrument follows in a band of its own, and
-user variables after it where the project has any. The links under the filter
-jump to a band.
+the user variables come last. The links under the filter jump to a band.
 
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
@@ -399,6 +398,24 @@ it. It opens in full, so `4.1568(2)` opens as `4.15678`. Unchanged text is no
 edit. Below the editor, `Limits` sets the value's lower and upper limit, and
 `Restrain` adds a restraint toward a target with a σ. A value at or near one
 of its limits is drawn in another colour, with a mark on that side.
+
+A value can follow a formula, as a spreadsheet cell can. Press the `=` button
+in the popover, or type `=` in the value, then the formula. `Enter` checks it
+and shows the value it gives. A formula of numbers alone sets the value. A
+straight sum ties the value to the parameters it names: `= La.biso` or
+`= 1 - La.occ`. Any other formula reads user variables only, such as
+`= B0 * exp(B0)`. A parameter is named by its atom's label and field
+(`La.biso`), by its path inside the only phase (`cell.a`), or by its full
+path. A tied value opens as its formula, and `Untie` beside the `=` releases
+it. The value then stays where the tie left it, and stays fixed until you free
+it.
+
+A user variable is a value of your own that a formula or a tie can read, as
+TOPAS's `prm` is. `Add user variable`, under the last band, takes a name and a
+starting value. A variable has a box like any parameter, so a fit can refine
+it. Press its value for `Delete variable`, which is refused while anything
+follows it. Formulas, ties and variables are pending edits like the rest, and
+`Apply` sends them.
 
 To edit several values at once, press them with `⌘` held (`Ctrl` off a Mac),
 or press one and then another with `Shift` held to take every value between
