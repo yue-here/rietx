@@ -254,7 +254,12 @@ npm --prefix gui test && npm --prefix gui run check
   *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
   the walk 16 passed (two workers, 5 min); the sweep 2 passed, 176 controls pressed at each
   width (12 min); vitest 1217 passed in 79 files; svelte-check 0 errors. Browser tests do not run
-  in CI, so these are local counts.
+  in CI, so these are local counts. The fast suite did not run locally: the machine's
+  suite lock was held by another runner's suite for over 35 minutes, so CI's fast matrix is its
+  only run. The branch adds Python tests only in browser files, which skip without playwright.
+  *Review*: `/code-review high --fix` found three faults in the new keys and fixed each: a
+  letter key acted under an open menu or dialog; `f` or `x` acted with the model hidden; and
+  either committed an empty history node when no filtered row would change.
   *Gotchas*: the sweep finds each control by a signature on every fresh page, because a panel
   fills in after its fetch and an index read on one page names another control on the next.
   A press that edits the model (a background family, a vary box) is checked out and refitted,
