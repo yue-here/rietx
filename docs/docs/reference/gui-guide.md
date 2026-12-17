@@ -576,11 +576,11 @@ whole validated model and is offered on a menu.
 | Where | Item | Does |
 |---|---|---|
 | a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Change space group…` | a dialog that previews what the change would invalidate before it commits |
+| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
-| an atom row's right-click menu | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters, whose rows open under the atom |
+| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
+| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 

@@ -66,6 +66,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Headings are sentence case app-wide, with weight setting them apart. No heading, column head or label is uppercase or tracked. Today's `h2, h3` rule in `app.css` is uppercase, and the sentence-case piece moves it. [Yue 2026-11-06, 2026-11-09; inferred for column heads]
 - A selected item never changes weight. A bolder word is wider, so it re-wraps its line and moves what is under it. Today's `.tab.on` sets a heavier weight, and the piece that next touches tabs drops it. [inferred, from principle 4 and the site]
 - Held rows fold into one line in the crystallographer's notation, such as `a = b = c, α = β = γ = 90°`, built from the symmetry. Only rows that cannot be freed fold. [Yue 2026-11-06]
+- An anisotropic atom's U^ij is a 3 × 3 matrix under the atom, in the x, y and z columns. Only the upper triangle is drawn, since U is symmetric by definition. A free element shows its value and its box. An element the site symmetry ties is greyed and names what it equals, such as `= U₁₁`, `= ½U₁₁` or `0`. The element named is the first of U₁₁, U₂₂, U₃₃, U₁₂, U₁₃, U₂₃ that the DOF moves, so the diagonal comes first. This amends the fold line the U^ij rows took on 2026-12-17 (WP-2378, G2). [Yue 2026-12-17 for the matrix and the named elements; inferred for the triangle and the naming order, from the site-symmetry tables]
 
 ## Spacing and density
 
@@ -140,6 +141,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 11. Ask when the program cannot tell which of several things you mean, and offer the candidates. An action aimed at one object happens at once. An action that reaches past what you pointed at warns first, unless undo can bring the work back. [Yue 2026-11-08]
 12. Right-click opens a context menu holding the object's bar actions, and Delete there acts at once. This replaces the first GUI's right-click that removed a peak. [Yue 2026-11-08]
 
+- A table row that has a context menu shows a ⋯ button while the row is hovered or selected, and the ⋯ opens the same menu. A one-button trackpad then has a visible way in. On a Mac, Control-click opens the menu too, and only ⌘ adds to a selection. [Yue 2026-12-17 asked for the clue; inferred for the form, from the start screen's rows]
 - Modifier keys keep one meaning each: Option removes, Shift extends a range, and ⌘ (Ctrl elsewhere) adds to a selection. [inferred, from the rounds on selection and peaks]
 - Selecting several values and typing one number sets them all. A selection of differing values reads "Mixed". [Yue 2026-11-07 asked for it; inferred for the word]
 - Work saves itself, and there is no Save command. ⌘S answers with a short "Saved". [Yue 2026-11-07]
