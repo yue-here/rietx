@@ -4,7 +4,6 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 # The run's records are too large for the repository (about 5 MB): they stay in a local folder.
 DATA = os.environ.get("WP2374_DATA", os.path.expanduser("~/rietx-local-data/wp2374"))
 RUN = DATA + "/cap40"

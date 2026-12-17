@@ -3,6 +3,9 @@
 Prints, per finished pull request, how many caught faults are settled as "not only
 own_output" by a classified catcher, and writes the smallest set of older (unclassified)
 tests whose classes would settle the rest (greedy cover).
+
+It reads the first run's `caught` rows only.  The catches the confirming pass added are
+counted by hand in the WP's handover log.
 """
 import collections
 import glob
@@ -10,7 +13,6 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 # The run's records are too large for the repository (about 5 MB): they stay in a local folder.
 DATA = os.environ.get("WP2374_DATA", os.path.expanduser("~/rietx-local-data/wp2374"))
 RUN = DATA + "/cap40"

@@ -174,8 +174,9 @@ arXiv:2606.20158 for shared failures between independent agents.
   writer saw the answers, and the solver is of the authors' model family.
 
   **Fault run.** 698 faults: up to 40 on each of the 29, and the 93 of the cost check on
-  #2286. It ran from about 13:00 on 12-16 to 09:00 on 12-17, about 20 hours, with other
-  sessions' pytest on the machine for part of it. First outcomes: 572 caught, 107 survived,
+  #2286. It ran once, from about 13:00 on 12-16 to 09:00 on 12-17, with other sessions'
+  pytest on the machine for part of it. A fault took 6 s to 1 160 s, median 20 s, and a
+  tenth took over 280 s. First outcomes: 572 caught, 107 survived,
   16 uncovered (lines only jax or torch run), 3 timeouts.
 
   **Survivors ruled.** Six Opus judges read the 91 survivors of the 29, without running a
@@ -183,7 +184,7 @@ arXiv:2606.20158 for shared failures between independent agents.
   uncertain, 73 real. #2286's 16 were ruled by the first session's lead: 11 equivalent, 5
   real.
 
-  **Confirming pass** (`2374-measure/confirm.py`, about 2 h 50 min). The coverage map
+  **Confirming pass** (`2374-measure/confirm.py`, one run of about 3 hours). The coverage map
   charges a cached function, a module memo or a module-scoped fixture to the first test
   that ran it, so the tests that read the result later were never selected. Each of the 107
   survivors and 2 of the timeouts was run again against every fast test in the files that
@@ -194,7 +195,8 @@ arXiv:2606.20158 for shared failures between independent agents.
     `test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it`, 1806-01 by three
     `tests/test_magnetic_form_factor_range.py` tests. The judges had named all six as
     selection artefacts.
-  - Both #2202 timeouts are caught, in 68 s and 139 s. The first run was slow under load.
+  - Both #2202 timeouts are caught, each within three minutes. The first run was slow
+    under load.
   - 1640-01 and 1640-03 break `import rietx`. pytest collected nothing and `inject.py`
     recorded `survived` with 0 tests run. Both are catches. Line 328 is fixed in this
     branch: no test reported after a baseline that ran them is `caught-no-report`.
@@ -202,6 +204,23 @@ arXiv:2606.20158 for shared failures between independent agents.
     loop, counted as caught.
   - No fault ruled equivalent was caught. That is 26 rulings checked by running, and none
     overturned. The other 99 survived again.
+  - Four of the 99 were run twice. An item with more than 60 files runs with `-x`, and
+    `tests/test_bench_refinement.py::test_a_sweep_prints_one_row_per_rung` fails on the
+    unfaulted scratch copy. The first runs of 1598-01, 2025-06, 2202-01 and 2202-02 stopped
+    at that test, with 2 050 to 3 047 tests run, and were recorded `survived`. The review
+    below found it. `confirm.py` now deselects a test that fails on the unfaulted copy and
+    runs the item again. The four reran in full (6 239, 6 239, 8 140 and 10 174 tests,
+    about 2.5 hours together) and survived again, so no count moved.
+
+  **Review** (`/code-review high --fix`, on the scripts). Seven findings, all fixed in this
+  branch. The cut-short runs above. The rerun on the unfaulted copy was trusted without
+  checking that it reported every test; it now records `caught-unchecked` when it did not,
+  and the 18 tests behind the 8 catches were run on the unfaulted copy by hand: 18 passed.
+  `tally.py` read function names from the checkout, which is main's after the merge; it
+  reads them from `4e4e190eb` now and reproduces every count. `tally.py` did not know
+  `caught-no-report`. Two unused names, a docstring, and wall-clock figures in this entry
+  that read as timings. After the reruns the scratch copy's `src/` is identical to
+  `4e4e190eb`'s.
 
   **Final counts** (`2374-measure/tally.py`; one row a fault in
   `2374-measure/results/stage1-faults.json`).
@@ -337,7 +356,8 @@ arXiv:2606.20158 for shared failures between independent agents.
   - *Real faults uncaught.* 9.9 %, with the parked line inside the interval. The misses
     are concentrated: 15 of the 64 are #1480's, and a third of the pull requests miss
     nothing. A guard that runs fault injection on a diff would have found each cluster at
-    its own handover. The cost measured here is about 2 minutes a fault under load.
+    its own handover. The cost in this one run, under shared load, was 6 s to 1 160 s a
+    fault with a median of 20 s.
   - *Caught only by `own_output` tests.* 1 of 583. Nothing here asks for a reference-source
     field on pinned numbers.
   - *Blind derivation.* 0 disagreements in 51. Nothing here asks for tests written by an
@@ -353,7 +373,7 @@ arXiv:2606.20158 for shared failures between independent agents.
   `~/rietx-local-data/wp2374/`, which is on the maintainer's machine only and holds about
   5 MB: `cap40/pr<N>.json` and `run.log`, the coverage map, `judges/` (briefs,
   `all-tests.json`, `edits.json`), `derive/` (triage, problems, key, answers), `rulings/`,
-  `confirm/` (`results.json`, two logs). `confirm.py` needs `WP2374_TREE`, a scratch copy
+  `confirm/` (`results.json`, four logs). `confirm.py` needs `WP2374_TREE`, a scratch copy
   made by `git archive 4e4e190eb`, and a venv with `coverage` installed.
 
   **To pick up.** (1) The maintainer sets or drops the two cut-offs and rules on each

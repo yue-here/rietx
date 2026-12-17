@@ -2,6 +2,10 @@
 that hold its covering tests (plus files a judge named), not only the tests the coverage
 map charged with the line.  Closes the cache and module-fixture selection holes.
 
+A fault is written into WP2374_TREE for the length of one run and restored in a `finally`.
+A kill in mid-run can leave it there: compare the copy's `src` with the evaluation commit's
+before the next run.  One instance at a time, since every run writes the same copy.
+
 usage: WP2374_TREE=<scratch copy> confirm.py [--plan] [--only ID ...] [--max-files N]
 """
 import argparse
@@ -32,7 +36,7 @@ DEST = OUT + "/results.json"
 WORKERS = 8
 
 
-def pytest_run(targets, tag, timeout, stop_first=False):
+def pytest_run(targets, tag, timeout, stop_first=False, deselect=()):
     args_file = os.path.join(TREE, f".confirm-{tag}.args")
     junit = os.path.join(TREE, f".confirm-{tag}.xml")
     log = os.path.join(TREE, f".confirm-{tag}.log")
@@ -43,6 +47,8 @@ def pytest_run(targets, tag, timeout, stop_first=False):
            "--dist", "loadgroup", f"--junitxml={junit}", "-o", "junit_family=xunit1"]
     if stop_first:
         cmd.append("-x")
+    for d in deselect:
+        cmd.append(f"--deselect={d}")
     if os.path.exists(junit):
         os.remove(junit)
     t0 = time.time()
@@ -63,6 +69,11 @@ def pytest_run(targets, tag, timeout, stop_first=False):
             if case.find("failure") is not None or case.find("error") is not None:
                 failed.append(inject.node_id(case))
     return dict(exit=code, tail=tail, seconds=round(time.time() - t0, 1), ran=ran, failed=sorted(set(failed)))
+
+
+def base(test_id):
+    """A parametrised id "file::name[param]" without its parameter: `--deselect` matches by prefix."""
+    return test_id.split("[", 1)[0]
 
 
 def items():
@@ -123,7 +134,10 @@ def main():
         if a.max_files and len(r["files"]) > a.max_files:
             continue
         old = done.get(r["id"])
-        if old and old["files"] == r["files"] and old.get("outcome") not in (None, "timeout"):
+        cut_short = old and "stop_first" not in old and old.get("fails_clean_too") and (
+            len(old["files"]) > 60 or old["first_outcome"] == "timeout")
+        if old and old["files"] == r["files"] and old.get("outcome") not in (None, "timeout", "stopped-early") \
+                and not cut_short:
             old.update(verdict=r["verdict"], effect=r["effect"], why=r["why"])
             continue
         if not r["files"]:
@@ -132,29 +146,45 @@ def main():
             full = os.path.join(TREE, r["fault"]["path"])
             original = open(full, encoding="utf-8").read()
             mutated = inject.apply_fault(original, r["fault"])
-            try:
-                open(full, "w", encoding="utf-8").write(mutated)
-                was_timeout = r["first_outcome"] == "timeout"
-                res = pytest_run(r["files"], "f", 1800 if was_timeout else a.timeout,
-                                 stop_first=was_timeout or len(r["files"]) > 60)
-            finally:
-                open(full, "w", encoding="utf-8").write(original)
-            failed = res["failed"]
-            clean_failed = []
-            if failed:
-                clean = pytest_run(failed, "c", 1800)
-                clean_failed = clean["failed"]
-                failed = [t for t in failed if t not in clean_failed]
-            if failed:
+            was_timeout = r["first_outcome"] == "timeout"
+            stop_first = was_timeout or len(r["files"]) > 60
+            clean_failed, unchecked, seconds = [], [], 0.0
+            # Under -x a test that fails without the fault ends the run before the tests the
+            # fault would fail.  So such a test is deselected and the fault is run again.
+            for _ in range(6):
+                try:
+                    open(full, "w", encoding="utf-8").write(mutated)
+                    res = pytest_run(r["files"], "f", 1800 if was_timeout else a.timeout, stop_first=stop_first,
+                                     deselect=[base(t) for t in clean_failed])
+                finally:
+                    open(full, "w", encoding="utf-8").write(original)
+                seconds += res["seconds"]
+                failed = [t for t in res["failed"] if t not in clean_failed]
+                fresh = []
+                if failed:
+                    clean = pytest_run(failed, "c", 1800)
+                    reported = clean["ran"] >= len(failed) and clean["exit"] in (0, 1)
+                    # a clean rerun that did not report every test proves nothing about them
+                    unchecked = [] if reported else failed
+                    fresh = clean["failed"]
+                    clean_failed += fresh
+                    failed = [t for t in failed if t not in fresh]
+                if failed or not (stop_first and fresh):
+                    break
+            if failed and not unchecked:
                 outcome = "caught"
+            elif failed:
+                outcome = "caught-unchecked"
             elif res["exit"] == -9:
                 outcome = "timeout"
             elif res["ran"] == 0:
                 outcome = "no-report"
+            elif stop_first and fresh:
+                outcome = "stopped-early"
             else:
                 outcome = "survived"
-            r.update(outcome=outcome, failed=failed, fails_clean_too=clean_failed, ran=res["ran"], seconds=res["seconds"],
-                     tail=res["tail"])
+            r.update(outcome=outcome, failed=failed, fails_clean_too=sorted(set(clean_failed)), ran=res["ran"],
+                     seconds=round(seconds, 1), tail=res["tail"], stop_first=stop_first)
         done[r["id"]] = r
         json.dump(sorted(done.values(), key=lambda q: q["id"]), open(DEST, "w", encoding="utf-8"), indent=1)
         print(f"{r['id']} {r['outcome']:9s} was={r['first_outcome']} verdict={r['verdict']} files={len(r['files'])} "

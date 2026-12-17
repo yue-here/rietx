@@ -2,6 +2,12 @@
 confirming pass, joined per fault.  Writes one compact table for the repository.
 
 usage: tally.py [<out.json>]
+
+A fault's id is its place in the recorded run: `<pr>-<kk>` is the kk-th `survived` row of
+that pull request's record, `<pr>-T<n>` its n-th timeout.  The rulings are keyed by it, so
+they belong to the recorded run alone.  A fresh run of `inject.py` numbers differently (the
+fixed tool records the two import breaks of #1640 as `caught-no-report`).
+`results/stage1-faults.json` holds each id beside its path, line and text.
 """
 import ast
 import collections
@@ -9,6 +15,7 @@ import glob
 import json
 import math
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("WP2374_DATA", os.path.expanduser("~/rietx-local-data/wp2374"))
 RUN = DATA + "/cap40"
 CONFIRM = DATA + "/confirm/results.json"
-TREE = os.path.abspath(os.path.join(HERE, "..", "..", ".."))  # a checkout whose src/ is 4e4e190eb's
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+COMMIT = "4e4e190eb"  # the evaluation tree: line numbers are its, whatever is checked out
 JAX_ONLY = {"2025-05", "2278-01", "2278-02"}  # lines only the jax/torch backends run (judges A, C)
 # the same change, or the same effect, reached twice: second -> first
 DUPLICATE = {"2011-03": "2011-01", "1482-06": "1482-03", "2202-02": "2202-01"}
@@ -38,7 +46,8 @@ _funcs = {}
 def enclosing(path, line):
     if path not in _funcs:
         spans = []
-        for node in ast.walk(ast.parse(open(os.path.join(TREE, path), encoding="utf-8").read())):
+        source = subprocess.run(["git", "-C", REPO, "show", f"{COMMIT}:{path}"], capture_output=True, check=True)
+        for node in ast.walk(ast.parse(source.stdout.decode("utf-8"))):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 spans.append((node.lineno, node.end_lineno, node.name))
         _funcs[path] = spans
@@ -85,7 +94,7 @@ for f in sorted(glob.glob(RUN + "/pr*.json")):
             row.update(confirm=c["outcome"], confirm_ran=c.get("ran", 0), confirm_files=len(c["files"]),
                        confirm_catchers=sorted({t_.split("[")[0] for t_ in c.get("failed", [])})[:6])
         # the final class
-        if x["outcome"] == "caught":
+        if x["outcome"] in ("caught", "caught-no-report"):
             final = "caught"
         elif x["outcome"] == "uncovered":
             final = "not runnable here (jax/torch line, no test selected)"
@@ -94,6 +103,8 @@ for f in sorted(glob.glob(RUN + "/pr*.json")):
             row["note"] = "endless loop, read from the code; counted as caught"
         elif c and c["outcome"] == "caught":
             final = "caught on the wider selection"
+        elif c and c["outcome"] in ("stopped-early", "caught-unchecked"):
+            final = "confirming run not settled"
         elif c and c["outcome"] == "no-report" and x.get("ran", 1) == 0:
             final = "caught"  # collection broke: import rietx raises
             row["note"] = "breaks import; the tool recorded it as survived (fixed)"
@@ -158,7 +169,7 @@ print("caught on the wider selection:", [(r["id"], r.get("verdict"), r.get("why"
 print("confirm pending:", [r["id"] for r in rows if r["id"] and r["id"] not in confirm and r["id"] != "1786-T1"])
 if len(sys.argv) > 1:
     with open(sys.argv[1], "w", encoding="utf-8") as out:  # one fault a line, so a diff reads
-        out.write('{"tree": "4e4e190eb", "totals": ' + json.dumps(dict(tot)) + ', "faults": [\n')
+        out.write('{"tree": "' + COMMIT + '", "totals": ' + json.dumps(dict(tot)) + ', "faults": [\n')
         # a fault the first run caught keeps only what a count needs; the rest keep their text
         slim = [r if r["first_run"] != "caught" else {k: r[k] for k in ("pr", "path", "line", "kind", "catchers", "final")}
                 for r in rows]
