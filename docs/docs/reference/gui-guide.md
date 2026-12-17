@@ -408,7 +408,7 @@ heading has a box that frees or fixes every member at once; it shows a dash when
 only some are free. The atom table's column headings carry the same kind of box
 for every position, every occupancy and every Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
-An anisotropic atom's U<sup>ij</sup> matrix has one box, left of its brackets.
+An anisotropic atom's displacement matrix has one box, left of its brackets.
 It frees or fixes every element the site symmetry allows. To refine one element
 alone, use the matrix's own `⋯` or its right-click menu. With `Staged plan` chosen in the action bar, a group shows the plan stage that
 frees it in place of its box.
@@ -508,8 +508,8 @@ whole validated model and is offered on a menu.
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Rename…`, `Change species…` | the atom's label and species |
-| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The U<sup>ij</sup> matrix opens under the atom, in brackets. Each element is named. A free element shows its value, and an element the site ties names what it equals |
-| the U<sup>ij</sup> matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
+| | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom, in brackets. Each element is named, from U₁₁ to U₂₃. A free element shows its value, and an element the site ties names what it equals |
+| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
 
