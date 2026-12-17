@@ -142,7 +142,8 @@ def test_reading_density_moves_the_frames_floor_with_its_words(browser, gui):
     page.get_by_role("button", name="Settings", exact=True).click()
     _choose(page, "Density", "Reading")
     page.keyboard.press("Escape")
-    for width, stacks in ((760, False), (750, True)):
+    # Reading's floors sum to 856 px (lib/resize.ts: graphs 398, model 458)
+    for width, stacks in ((860, False), (850, True)):
         page.set_viewport_size({"width": width, "height": 900})
         page.wait_for_timeout(400)
         look = page.evaluate(PANELS)
