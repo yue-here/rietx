@@ -402,6 +402,28 @@ def test_venv_pointer_resolution(repo: Path, tmp_path: Path) -> None:
     assert hook.venv_flag(repo) is None
 
 
+def test_a_windows_venv_is_read_and_its_fix_runs_there(repo: Path) -> None:
+    """A Windows venv keeps packages in Lib/site-packages and its interpreter at
+    Scripts/python.exe; the check read only the POSIX layout and the fix named
+    .venv/bin/python, which uv refuses there (WP-2385)."""
+    sp = repo / ".venv" / "Lib" / "site-packages"
+    sp.mkdir(parents=True)
+    (sp / "_editable_impl_rietx.pth").write_text(f"{repo / 'src'}\n", encoding="utf-8")
+    assert hook.venv_flag(repo) is None
+    assert "bin/python" not in hook.VENV_FIX and "--python .venv " in hook.VENV_FIX
+
+
+def test_a_setuptools_finder_with_a_drive_letter_path_is_read(repo: Path) -> None:
+    """setuptools' finder holds repr-quoted paths, so on Windows `'C:\\\\...'`."""
+    sp = repo / ".venv" / "lib" / "python3.12" / "site-packages"
+    sp.mkdir(parents=True)
+    quoted = repr(str(repo / "src" / "rietx"))
+    (sp / "__editable___rietx_finder.py").write_text(
+        f"MAPPING = {{'rietx': {quoted}}}\n", encoding="utf-8")
+    flag = hook.venv_flag(repo)
+    assert flag is None, flag
+
+
 def _fake_python(venv: Path, cpu: int | None) -> None:
     """A stand-in interpreter: a 64-bit Mach-O header naming *cpu*, or a fat one."""
     (venv / "bin").mkdir(parents=True, exist_ok=True)

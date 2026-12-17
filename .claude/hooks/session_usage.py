@@ -502,4 +502,7 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

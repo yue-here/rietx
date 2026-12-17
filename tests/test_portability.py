@@ -282,6 +282,42 @@ def test_the_hook_guard_can_actually_fail():
     assert sorted(call.lineno for call in _text_stdin_reads(ast.parse(source), source)) == [2, 3]
 
 
+_UTF8_STDOUT = 'sys.stdout.reconfigure(encoding="utf-8")'
+
+
+def _hooks_missing_utf8_output() -> list[str]:
+    """Hook scripts whose entry block leaves stdout in the locale's encoding."""
+    missing = []
+    for path in sorted((ROOT / ".claude" / "hooks").glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        _, sep, entry = source.partition('if __name__ == "__main__":')
+        if sep and _UTF8_STDOUT not in entry:
+            missing.append(path.name)
+    return missing
+
+
+def test_every_hook_writes_utf8_whatever_the_pipe_claims():
+    """A hook's stdout is a pipe, cp1252 on Windows, and the hooks print ⚠ and
+    em dashes: the SessionStart report died on its first ⚠ with a
+    `UnicodeEncodeError` on a Windows desktop (WP-2385).  So every hook's entry
+    block reconfigures stdout, as `cli._utf8_output` does for the CLI."""
+    assert not _hooks_missing_utf8_output()
+
+
+def test_the_session_start_report_survives_an_ansi_pipe():
+    """The behaviour behind the source guard above, on any platform:
+    `PYTHONIOENCODING=cp1252` is what a Windows hook pipe claims."""
+    out = subprocess.run(
+        [sys.executable, str(ROOT / ".claude" / "hooks" / "session_start.py")],
+        capture_output=True, cwd=ROOT, stdin=subprocess.DEVNULL,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "CLAUDE_PROJECT_DIR": str(ROOT)},
+        timeout=120,  # a runaway guard, not a timer (tests/CLAUDE.md)
+    )
+    text = out.stdout.decode("utf-8")  # raises if the stream is not UTF-8
+    assert "scan failed" not in text, text
+    assert any(ord(c) > 127 for c in text), "nothing non-ASCII survived to assert on"
+
+
 def test_csv_writers_open_with_newline_suppressed():
     """Anything handing csv.writer output to a file must pass newline="".
 

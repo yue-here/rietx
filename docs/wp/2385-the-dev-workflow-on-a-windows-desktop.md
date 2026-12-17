@@ -47,8 +47,8 @@ threshold or automatic action to the package.
 
 ## Tasks
 
-- [ ] `VENV_FIX` and the root CLAUDE.md setup line install with `--python .venv`
-- [ ] Hooks write UTF-8 whatever the console's code page
+- [x] `VENV_FIX` and the root CLAUDE.md setup line install with `--python .venv`; the venv check reads `Lib/site-packages` and drive-letter paths too
+- [x] Hooks write UTF-8 whatever the console's code page
 - [ ] GUI tests read files through `fileURLToPath`; `App.test.ts` takes its expected date from the formatter
 - [ ] `Deadline` reads a clock fine enough for its smallest budget
 - [ ] The live-session probe reports "could not look" where `ps` is absent, never `dormant`
