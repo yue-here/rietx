@@ -2249,6 +2249,37 @@ FullProf and TOPAS both let the curve move along the axis, by a refinable shift 
 equation. No program among the three ties the amplitude to a phase scale by default. TOPAS
 lets the user write that tie as an equation.
 
+## A background drawn through points the user places
+
+Surveyed 2026-12-17 for WP-2382, after the maintainer asked for "a manual point-based
+backgrounding option" in the GUI. The question is what each program does with points a user
+clicks on the pattern. There are four uses: (a) the curve through the points is held through the
+fit; (b) the curve is an interpolation whose heights at the points refine; (c) the points only
+fit or seed a background function before the refinement; (d) the points restrain a refined
+function during the fit.
+
+| Program | User-placed points? | Use | Interpolation | Source |
+|---|---|---|---|---|
+| GSAS-II 5.8.4 | yes: the Background plot's Fixed Points menu (Add, Move, Delete) and the "Fit to fixed bkg" button | (c). The points fit the chosen function's refined terms and are used nowhere else. The help advises holding that start and freeing the background "in the final fitting stage", fitted "against the actual data points". The `lin interpolate`, `inv interpolate` and `log interpolate` functions are (b), but on nodes the program spaces evenly in 2θ, 1/2θ or log 2θ | the points: linear, onto the data grid, unit weights; the interpolate functions: linear | checked (source and manual): `GSASIIpwdGUI.py:1770-1835`, `GSASIIpwd.py:1041-1064`, `help/powderbkg.html` § Working with fixed background points |
+| FullProf | yes: picked in WinPLOTR ("Select background", saved as 2θ and value pairs), then listed in the `.pcr` | (a) or (b), set per point by its codeword. The manual's Rietveld advice: "fix the background using linear interpolation between a set of fixed points" for a sloppy background. It warns that many refinable points "may behave similarly to the Fourier filtering technique", which can enter the Bragg peaks | linear for `Nba` ≥ 2, cubic spline for `Nba` ≤ −4 | checked (manual): FullProf manual July 2001, PDF pp. 14, 46, 69 and 78; WinPLOTR manual § 5.4.5-5.4.6 |
+| TOPAS | no point background. A tabulated curve enters as `user_y` | (d): penalties pin the Chebyshev `bkg` to values read off the plot, `penalty = K (Bkg_at(x) − value)^2`, "typically, only two to three" | none | checked (manual): Technical Reference (online, dated 2026-12-03) § 20.21 and § Functions, `Bkg_at` |
+| Jana2006 | yes: the powder viewer's "Create new" makes a "manual background" with a chosen number of points | (a) held, with refined Legendre terms on top. The cookbook's Le Bail example uses 60 points and 30 Legendre terms | not found | checked (manual): Jana2006 Cookbook (RECIPROCS 2015), PDF p. 17. Editing single points by hand: recall |
+| HighScore Plus | the "Determine Background" treatment draws a curve, tuned by bending factor and granularity | (a): "Use available background" holds it, "used and not changed" during profile fitting. Other Methods refine a polynomial | not found | checked (manual): HighScore quick-start guide (April 2020), PDF pp. 24 and 30. Adding base points by hand: recall |
+| BGMN / Profex | no point background found | none. The background is a Lagrange polynomial with positive coefficients, its order set from the range, or a measured curve (`UNT`) with a scale | none | checked (manual): BGMN manual 2005 § 5.3, PDF p. 32. Profex's own docs not checked |
+| GSAS / EXPGUI | yes: EXPGUI's BKGEDIT, points clicked on the plot | (c): BKGEDIT fits a GSAS background function "directly to user-supplied points", "a very useful initial way to fit the background in difficult cases". GSAS also accepts fixed points entered through EXPEDT (recall) | not found | checked (manual): EXPGUI alumina tutorial part 4 |
+
+Two neighbours. RIETAN-FP's hybrid step fixes a background from picked points (§ The background in a
+structure-free fit). EXPO2014 edits its background with points: left click adds, right click
+removes (recall, from the GUI design rounds).
+
+**What practice adds up to.** Every program with a GUI but BGMN lets a user place points. What the
+points do splits two ways. GSAS-II and EXPGUI use them to start a function the fit then refines,
+and GSAS-II's help says to refine the background against the data at the end. FullProf, Jana2006
+and HighScore hold a curve through them, and FullProf can refine their heights. Jana2006 adds a
+refined polynomial on top. TOPAS has no point background and lets points restrain its Chebyshev.
+FullProf's own manual is the only source to warn about the flexibility of refined points. No
+source gives a rule for how many points to place.
+
 ## Inner threads in a process pool
 
 Surveyed 2026-11-18 for WP-1464 (whether a rietx process inside a pool of fits should

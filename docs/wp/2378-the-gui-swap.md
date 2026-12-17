@@ -229,6 +229,12 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       probably also note the crystal system next to it"). `GET /api/spacegroups` serves gemmi's
       table, every setting. Typing a number or a symbol fragment narrows the list, and each row
       gives the number, the symbol, any origin or axes choice, and the crystal system.
+- [x] **A background through points the user places, filed for a decision.** Yue, 2026-12-17,
+      on the Background graph: "We should also offer a manual point-based backgrounding
+      option." rietx has no such background, and a new kind is a stored-format change, so the
+      choice is the maintainer's. [WP-2382](2382-a-background-drawn-through-points-the-user-places.md)
+      carries the practice survey, a measurement and the decision brief. Building it is that
+      WP's, after the ruling, and it does not block the swap.
 - [ ] **The swap and the deletion**, after the four conditions hold and the maintainer approves:
       `/` serves the new page; the deletion list above goes; the tests above move; `--new` goes;
       `gui/CLAUDE.md` pruned; the dist rebuilt.
@@ -316,6 +322,15 @@ npm --prefix gui test && npm --prefix gui run check
   with "Å²" beside the first row the label you want?
 
   Next: the maintainer's look at the matrix and the ⋯; then the swap.
+
+- **2026-12-17** — design, the point background. Yue asked again for a background drawn
+  through points the user places. It needs a decision before any build, so it is filed as
+  WP-2382 with the practice survey, a measurement and the decision brief. Nothing on the page
+  changes, and the swap does not wait on it.
+  *Done*: WP-2382; a section in `docs/practice.md` (seven programs); the probe in
+  `docs/wp/2382-probe/`; the task above; a pointer in the milestone record.
+  *Settled*: none on the page. *Questions for Yue*: the three in WP-2382's brief (the option,
+  linear or cubic, the names). Docs only, so no GUI gate ran. PR #2336.
 
 - **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
   the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
