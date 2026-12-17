@@ -741,10 +741,17 @@ visit them.
 :alt: The Plan tab after a one-stage re-fit, with the One stage row carrying the Rwp
 ```
 
-The plan's name at the top opens the plan menu: the presets, `Save as new
-plan…`, `Revert to the saved plan`, and `Plan settings…`, which holds the
+The plan's name at the top opens the plan menu. It lists the plans you saved,
+then the presets. Below them are `Save as new plan…`, `Revert to` the plan the
+project holds, `Delete this plan`, and `Plan settings…`, which holds the
 correlation guard's threshold. A preset that does not fit the project's mode is
 greyed, with the reason. `+ Stage` adds an empty stage at the end.
+
+`Save as new plan…` asks for a name and keeps the plan on screen under it. A
+name already saved is refused. Saved plans live in rietx's settings folder, so
+every project on this computer lists them. Choosing one copies it into the
+project, as choosing a preset does. `Delete this plan` removes the saved plan
+whose copy the project holds. The project keeps its copy.
 `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
@@ -758,6 +765,12 @@ The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
 applied` until you apply. `⌘Z` and `⇧⌘Z` undo and redo while the cursor is
 outside a text field.
+
+`⌘Z` takes back the pending edits first, newest first. After them it takes back
+applied edits. Each step checks out the node before the edit, so the project
+goes back to where it stood. `⇧⌘Z` checks the edit's node out again. Nothing
+leaves the history. `⌘Z` stops at a refinement run, and the status bar says to
+use History to go further back.
 
 ## Text
 

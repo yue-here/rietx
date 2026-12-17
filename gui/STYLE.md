@@ -137,7 +137,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 7. A control never covers what it is about. The view leaves room above the data for marks and the selection bar. [Yue 2026-11-08]
 8. No click moves the layout unless it asks to (principle 4). [Yue 2026-11-08]
 9. Hover previews the click. A dashed outline shows where a click would place something, and a mark shows the danger colour while Option is held over it. [Yue 2026-11-08]
-10. Every edit can be undone. [Yue 2026-11-08]
+10. Every edit can be undone. [Yue 2026-11-08] ⌘Z takes back pending edits first, then applied edits, each by checking out the node before it. ⇧⌘Z goes forward again. ⌘Z never steps back across a refinement run: there it stops and the status bar points to History. [Yue 2026-12-17, ruling (c)]
 11. Ask when the program cannot tell which of several things you mean, and offer the candidates. An action aimed at one object happens at once. An action that reaches past what you pointed at warns first, unless undo can bring the work back. [Yue 2026-11-08]
 12. Right-click opens a context menu holding the object's bar actions, and Delete there acts at once. This replaces the first GUI's right-click that removed a peak. [Yue 2026-11-08]
 
