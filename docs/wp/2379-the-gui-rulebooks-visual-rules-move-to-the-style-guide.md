@@ -1,8 +1,7 @@
 # WP-2379 — The GUI rulebook's visual rules move to the style guide
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — the moves landed in PR #2310; questions 1 to 3 answered, 4 and 5 wait on the maintainer
+Milestone: gui-overhaul · Status: ✅ 2026-12-17 — the GUI's visual rules live in `gui/STYLE.md`; all five questions answered; PR #2310
 Depends on: —
-Priority: P2 2026-12-16 — on the milestone's owed list, and it must land before the swap's deletion PR prunes `gui/CLAUDE.md`
 
 ## Goal
 
@@ -74,13 +73,13 @@ Rows 1 to 36 are WP-2134's numbers. Rows 37 to 40 are visual rules added to the 
 | 33 | Distinguishability is a property of the set drawn | partly | CPK by element and colours chosen as a set merged; `_CPK`, `phase_palette` stay |
 | 34 | The cell frame takes `--accent` | covered | § Plots; dropped |
 | 35 | Lanes are half a palette in each place | code | hues in TypeScript, lightness and chroma in CSS, the floor in the palette test: where the values live; stays |
-| 36 | A difference is given twice, as % of \|a\| | uncovered | question 4 |
+| 36 | A difference is given twice, as % of \|a\| | uncovered | question 4, answered: yes (Yue 2026-12-17); merged into § Numbers and words, `formatPercent` stays as code |
 | 37 | Every choice ships a default (Defaults) | partly | "measured across phases" merged into principle 8; section dropped |
 | 38 | Both side panels collapse (Shell) | covered | § Layout; "session-local, unpersisted" stays as code |
 | 39 | At `/next` a peak mark is a lens (Plot) | covered | § Plots; `LENS_HEIGHT` stays |
-| 40 | A curve that cannot be drawn is listed, disabled, with its reason (Plot) | departs | question 5 |
+| 40 | A curve that cannot be drawn is listed, disabled, with its reason (Plot) | departs | question 5, answered: greyed (Yue 2026-12-17); § Plots' key sentence reworded, `CurveToggle.absent` stays as code |
 
-Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 code. Of the five, three are answered and two are open.
+Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 code. All five are answered.
 
 ## Non-goals
 
@@ -96,7 +95,7 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 - [x] The covered and merged rules dropped from `gui/CLAUDE.md`, their code halves kept.
 - [x] The five questions written into the handover entry.
 - [x] Answers 1 to 3 applied: a `[Yue 2026-12-16]` rule in `gui/STYLE.md`, the bullet out of `gui/CLAUDE.md`.
-- [ ] Answers 4 and 5 applied the same way.
+- [x] Answers 4 and 5 applied the same way.
 
 ## Acceptance
 
@@ -107,6 +106,35 @@ Counts: 12 covered, 13 partly covered and merged, 5 sent to the maintainer, 10 c
 ```
 
 ## Handover log
+
+- **2026-12-17** — ghostshift runner, third session; PR #2310. Closed. Every visual rule
+  the GUI follows is now in `gui/STYLE.md`, and `gui/CLAUDE.md` keeps only the code
+  rules beside them. The maintainer answered the last two questions in the ghostshift
+  session. His words, relayed by the lead: 4 "Yes, the percentage change is valuable",
+  5 "I think that having them grayed out is right". All five questions are answered.
+
+  4. History's comparison gives each changed parameter twice: the change itself, and
+     the change as a percentage of the earlier value's size in a muted column beside it
+     (§ Numbers and words, `[Yue 2026-12-17]`). The muted column and the three
+     significant figures are marked inferred from WP-1217. The rulebook keeps one code
+     bullet: the column is `formatPercent`'s, divided by |a|.
+  5. § Plots' key sentence no longer says the key lists only what can be drawn. It now
+     says the key lists every curve, a curve the plot cannot draw here is greyed with
+     its reason on hover, and the Preview label joins at the key's foot only while a
+     preview exists. The marker keeps the ruling of 2026-12-03 for the Preview label and
+     adds `Yue 2026-12-17 for the greyed curves`. The rulebook keeps one code bullet:
+     a greyed entry is `CurveToggle.absent`, and `dataOnlyHidden` covers absent ids.
+
+  *Done.* The rulebook is 40 731 bytes, against 44 944 on `main`. The milestone's owed
+  item for this move is gone, since nothing is owed. The budget in
+  `tests/rulebook_limits.py` stays at 44 972: a swap runner and a WP-2253 runner are
+  editing the rulebook now, and the swap's deletion PR prunes it next. `/code-review`
+  did not run, since the branch touches only markdown.
+
+  *Measured* (`.venv` `[dev]`, macOS arm64, Python 3.12): see the PR for the gate counts.
+
+  Next: none in this WP. Lowering the rulebook budget falls to whichever PR lands last
+  among the rulebook's current editors.
 
 - **2026-12-16** — ghostshift runner, one session; PR #2310. The GUI's visual rules now
   live in one place. Of the 40 visual rules in `gui/CLAUDE.md`, 25 are gone from it: 12
