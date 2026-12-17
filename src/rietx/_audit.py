@@ -1841,8 +1841,8 @@ ROWS: tuple[Row, ...] = (
         responds="nothing: the held paths stayed where the caller held them",
         evidence=("opt-in: Refinement.hold(), nothing held by default "
                   "(StageResult.blocked_by_hold's row, caller); the package calls hold only "
-                  "in strategy/magnetic.py _fit, on a trial whose k lowers the crystal "
-                  "class and, under solve_magnetic(tie_to_parent=True), default False, on "
+                  "in strategy/magnetic.py _fit, on a trial whose class the parent's group "
+                  "cannot state (a k that lowers the crystal class, for one) and, under solve_magnetic(tie_to_parent=True), default False, on "
                   "every k != 0 trial; it fires there only where a caller's own plan names "
                   "the cell in a spelling _without_cell does not remove; "
                   "refine.py:4184 and sequential.py:1412 are docstrings "
@@ -3114,25 +3114,34 @@ ROWS: tuple[Row, ...] = (
                   "(joint.py:2249-2300; WP-1131, WP-1343)")),
     Row("SIZE_UNUSUALLY_SMALL", "code"),
     Row("SOLVE_B_TIED_PER_PARENT_SITE", "code", tier=3, ambiguity=2,
-        evidence=("records an automatic action on a class-lowering k (strategy/magnetic.py "
-                  "run_k, the _supercell fallback): the child cell held at the parent-derived "
-                  "cell and one Biso per parent atom, in every trial and its nuclear "
-                  "reference; on a parent-route child only under solve_magnetic("
-                  "tie_to_parent=True), default False. Measured on development data: "
-                  "Ba2FeSbSe5 1.5 K and 100 K (LLB G4.1), Cr2WO6 150 K and 4 K (ORNL "
-                  "HB-2A), La2O2Fe2OS2 1.8 K (ILL D20), verdicts unchanged on all five; "
-                  "synthetic trirutile at k = (0, 1/2, 1/2): two P-1 truths gated out "
-                  "before now pick P-1 or abstain; two more land on their nested 12.64 chi2 "
-                  "and read as 12.64 leads only while charged at free amplitudes. Untested beyond "
-                  "CW neutron and these three families"),
-        grounds=("Not unanimous: a refiner who suspects magnetostriction would free the "
-                 "child metric. The hold is how a ranking of magnetic hypotheses (Rule 1's "
-                 "second kind) puts every class on one nuclear model, the parent's, so "
-                 "classes on different children are scored against one reference. Freed, "
-                 "the child rows fit magnetic intensity in the reference (Ba2FeSbSe5 1.5 K: "
-                 "chi2 19 881 against 31 866 held) and tilt an exact powder invariance of "
-                 "two Fe orbits into 5.65 / 0.01 mu_B. A lowered nuclear symmetry is a "
-                 "later refinement of the winner, never a freedom inside the ranking.")),
+        evidence=("records an automatic action wherever the parent route cannot state a "
+                  "class (strategy/magnetic.py _supercell's fallback: a k that lowers the "
+                  "crystal class, or a magnetic group whose orbit on a magnetic site is "
+                  "smaller than the parent's). On that route the child cell is held at the "
+                  "parent-derived cell, with one Biso per parent atom, in every trial and its "
+                  "nuclear reference; on a parent-route child only under solve_magnetic("
+                  "tie_to_parent=True), default False. Measured on development data: solved "
+                  "inputs, verdicts unchanged, Ba2FeSbSe5 1.5 K (LLB G4.1) and La2O2Fe2OS2 "
+                  "1.8 K (ILL D20); abstentions either way, so these cannot fail, Ba2FeSbSe5 "
+                  "100 K and Cr2WO6 150 K / 4 K (ORNL HB-2A); synthetic trirutile at k = "
+                  "(0, 1/2, 1/2). Fails on a planted P-1 strain truth: solved right without "
+                  "the hold, it reads 12.64 with it while a P-1 trial is charged at its six "
+                  "free amplitudes against three, and abstains under #2273's joint-rank "
+                  "charge. A 1 mu_B P-1 truth stays wrong under the same charge. Untested "
+                  "beyond CW neutron"),
+        grounds=("Not unanimous: a refiner who suspects magnetostriction frees the child "
+                 "metric (the planted-strain case above). The hold is the ranking's choice "
+                 "of one nuclear model, the parent's, for every class the fallback states "
+                 "(Rule 1's second kind). Freed, the child rows fit magnetic intensity in "
+                 "the reference (Ba2FeSbSe5 1.5 K: chi2 19 881 against 31 866 held) and tilt "
+                 "an exact powder invariance of two Fe orbits into 5.65 / 0.01 mu_B. A "
+                 "lowered nuclear symmetry is not a default freedom of the ranking: a caller "
+                 "states it with nuclear_group='magnetic'. A heuristic in #1224's sense, "
+                 "provisional: re-validated when the open machinery of the magnetic "
+                 "candidate space lands (children of several irreps, WP-2069; multi-k "
+                 "children) and when tie_to_parent's default is settled (#724). "
+                 "Ruled by Mike on PR #2327."),
+        approved="2026-12-17"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code"),
     Row("SPECIES_FALLBACK_NEUTRAL", "code"),
     Row("SPECIMEN_ABSORPTION_TOF", "code", tier=1, ambiguity=1,

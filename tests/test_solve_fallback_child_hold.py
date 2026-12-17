@@ -1,4 +1,5 @@
-"""``solve_magnetic`` on the fallback route: a k that lowers the crystal class.
+"""``solve_magnetic`` on the fallback route: a class the parent's group cannot
+state (here a k that lowers the crystal class).
 
 There the parent's group is not a group of the child cell, so the child is
 stated under the magnetic group's nuclear part (``strategy.magnetic.
@@ -135,7 +136,10 @@ def test_a_fallback_child_keeps_the_parents_cell_and_one_biso_per_parent_atom(
     row = next(d for d in solution.diagnostics
                if d.code == "SOLVE_B_TIED_PER_PARENT_SITE")
     assert row.level == "info"
-    assert row.message.startswith("a trial whose k lowers the crystal class")
+    assert row.message.startswith("a trial whose class the parent's group cannot state")
+    # the fallback message names the way out: tie_to_parent=False is not it
+    assert "tie_to_parent=False does not undo" in row.message
+    assert "nuclear_group='magnetic' ranks the identical child untied" in row.message
     # the caveat says what is held, not only the coordinates
     assert any("one Biso per parent atom" in c for c in solution.caveats)
 
