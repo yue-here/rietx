@@ -1,6 +1,6 @@
 # WP-2376 — a series saved with its project
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-16 — task 1, the stored format, proposed in PR #2307; tasks 2-5 wait on Yue's answer
+Milestone: gui-overhaul · Status: 🔄 2026-12-17 — claimed by ghostshift MacBook-Air-9db21f; tasks 2-5 under Yue's ruling of option B
 Depends on: 2243 soft (the workflow that stages and shows a series)
 Priority: P2 2026-12-16 — a run of minutes to half an hour is lost on closing the project, and every program surveyed keeps it
 
@@ -61,10 +61,9 @@ departs from that for a single fit, where a history node stores state and never 
 
 ## Questions for the maintainer
 
-- The layout inside the `.rex` directory and its version, with the write-up of what an older
-  rietx does on opening such a project. A stored-format change is Yue's
-  (`docs/rulings.md`), and his ruling above settles only what is stored. Proposed below in
-  § The stored format, proposed (task 1), 2026-12-16; open until he answers.
+- ~~The layout inside the `.rex` directory and its version.~~ Ruled 2026-12-17: option B,
+  in Yue's word "B" (relayed by the shift lead). The layout is § The stored format,
+  proposed (task 1), with its four details as stated there.
 
 ## The stored format, proposed (task 1)
 
@@ -302,6 +301,14 @@ reopen there.
 
 ## Handover log
 
+- **2026-12-17** — ruling. Yue chose option B on 2026-12-17, relayed by the shift lead, in his
+  word: "B". A saved series lives in a `series/` folder in the project: `series.json` holds the
+  members as `DataRef`s and the walk's settings, with its own `format_version` "1" as
+  `peaks.json` has; `data/` holds the files byte for byte; `answer/` holds `run.json`,
+  `result.json`, `result.backward.json` and the library's per-pattern history folder, replaced
+  whole on each rerun. `project.json` stays at format 1.7. The lead's recommendation of B covers
+  the four details as § The stored format, proposed (task 1) states them. Tasks 2-5 start
+  from here (a ghostshift runner).
 - **2026-12-16** — task 1, the format proposal, in PR #2307 (a ghostshift runner; docs only).
   A saved series can now be ruled on with numbers in hand. The proposal puts it in its own
   `series/` folder inside the project, with its own versioned document, beside the files the
