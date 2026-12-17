@@ -214,7 +214,7 @@ and indexing workflow the same tab draws the peak fits instead
 ## The background
 
 The `Background` graph draws the background on its own, under the title
-`Background and its esd band`. The observed pattern is
+`Background (±3 esd)`. The number is the band's half-width as drawn, in esd. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
@@ -226,8 +226,8 @@ every free parameter: equation {eq}`est-derived` of
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
 therefore widens it. The band is drawn at ±3 esd, and `Band drawn` at `×5` or
-`×20` draws it wider still. A multiplier exaggerates the picture and is not a
-probability. The band is linearised at the current values, so before a fit
+`×20` draws it wider still. The title follows it, to ±15 or ±60 esd. A
+multiplier exaggerates the picture and is not a probability. The band is linearised at the current values, so before a fit
 converges it describes the curvature there and nothing more. With no background
 term free there is no band, the title says `Background` alone, and the tooltip
 on `Band drawn` says why. The route
