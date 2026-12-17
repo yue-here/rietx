@@ -5139,6 +5139,20 @@ def from_structure(structure: Structure, *,
         refuse_distortion_modes(phase, "a FullProf `.pcr`")
         refuse_parent_cell(phase, "a FullProf `.pcr`")
         refuse_magnetic_phase(phase, "a FullProf `.pcr`")
+        if any(a.aniso is not None for a in phase.atoms):
+            # strict=False only (refused and named above): each anisotropic
+            # site becomes its isotropic equivalent B = 8π²·U_eq on the cell
+            # it was stated in, before any restatement in hexagonal axes,
+            # which would otherwise refuse the tensor it cannot rotate
+            from ...crystallography.adp import u_equivalent
+            cell6 = phase.cell.lengths_angles()
+            phase = phase.model_copy(update={"atoms": [
+                a if a.aniso is None else a.model_copy(update={
+                    "aniso": None,
+                    "biso": a.biso.model_copy(update={
+                        "value": 8.0 * math.pi ** 2 * u_equivalent(
+                            a.aniso.values(), cell6)})})
+                for a in phase.atoms]})
         phase, restated = restate_in_hexagonal_axes(phase, "a FullProf `.pcr`")
         if restated:
             rhombohedral.append(f"phases.{index}")
@@ -5213,11 +5227,8 @@ def from_structure(structure: Structure, *,
             xyz = np.array([atom.x.value, atom.y.value, atom.z.value], float)
             multiplicity = len(expand_positions(sg, xyz))
             occ = multiplicity / general * atom.occ.value
+            # an anisotropic site is already its B_eq (strict=False, above)
             biso = atom.biso.value
-            if atom.aniso is not None:   # strict=False only: named above
-                from ...crystallography.adp import u_equivalent
-                biso = 8.0 * math.pi ** 2 * u_equivalent(
-                    atom.aniso.values(), phase.cell.lengths_angles())
             body.append(f"{atom.label} {typ} {atom.x.value!r} "
                        f"{atom.y.value!r} {atom.z.value!r} {biso!r} "
                        f"{occ!r}")

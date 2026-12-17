@@ -248,3 +248,28 @@ def test_topas_states_no_lorentzian_strain_under_a_stephens_block(tmp_path):
 
     assert "0.0371" in written(None)
     assert "0.0371" not in written(StephensStrain.from_values([0.0] * 15))
+
+
+def test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site(tmp_path):
+    """Restated on hexagonal axes, a March-Dollase axis keeps its plane: (111)
+    on rhombohedral axes is (003), so (001), on hexagonal ones. Under
+    strict=False an anisotropic site becomes its B(eq) before the restatement,
+    which cannot rotate a tensor."""
+    from rietx.schemas.structure import AnisoU
+    from tests.test_projects_fullprof import _corundum_type
+
+    phase = _corundum_type("R -3 c:R", 5.4226, 55.2757)
+    phase.preferred_orientation = rx.PreferredOrientation(
+        axis=(1, 1, 1), r=rx.Parameter(value=0.8, min=0.01))
+    out = tmp_path / "r.pcr"
+    write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=[])
+    from rietx.io.projects.fullprof import to_structure
+    back = to_structure(read_fullprof_pcr(out)).phases[0]
+    assert tuple(back.preferred_orientation.axis) == (0, 0, 1)
+    phase.atoms[0].biso.vary = False
+    phase.atoms[0].aniso = AnisoU.from_values((0.01, 0.01, 0.01, 0.002, 0.002, 0.002))
+    with pytest.raises(ValueError):
+        write_fullprof_pcr(rx.Structure(phases=[phase]), out)
+    d = []
+    write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=d, strict=False)
+    assert ["phases.0.atoms.0.aniso"] in [x.where for x in _changed(d)]
