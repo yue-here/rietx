@@ -68,7 +68,7 @@
   import Plan from "./Plan.svelte";
   import Report from "./Report.svelte";
   import Text from "./Text.svelte";
-  import { WindowUndo } from "./undo";
+  import { HEAD, WindowUndo, editChain, stepBack, stopText } from "./undo";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
   import Settings from "./Settings.svelte";
@@ -406,9 +406,10 @@
    *  the drafts the recovery copy reads; the fitted range and the excluded
    *  regions are recorded by their verb; the Plan tab and the peak list keep
    *  their own stacks and say when they push. An applied edit is a history
-   *  node, so its steps leave this history when Apply lands: taking a node back
-   *  is History's Restore. The Text tab is a text field and keeps its editor's
-   *  own undo, as every text field does. */
+   *  node, so its pending steps leave this history when Apply lands, and the
+   *  head's move takes their place: ⌘Z then checks out the node it left, and
+   *  stops at a run (the maintainer's ruling (c) of 2026-12-17). The Text tab
+   *  is a text field and keeps its editor's own undo, as every text field does. */
   let undoHistory = new WindowUndo();
   let undoTick = $state(0);
   /** Edits made in one turn of the event loop are one step: the action bar's
@@ -455,10 +456,103 @@
     undoTick += 1;
   }
 
+  /** Each move of the head, in the order made, is a step (`undo.ts`), except
+   *  the one ⌘Z or ⇧⌘Z makes itself: `headWas` is the head last seen in the
+   *  project last seen, and `headTo` the nodes a step checked out, which the
+   *  run frame may report one at a time after the checkouts land. */
+  let headWas: { path: string; head: string } | null = null;
+  const headTo = new Set<string>();
+  $effect(() => {
+    const at = head, path = project?.path ?? null;
+    untrack(() => {
+      if (!at || !path) {
+        headWas = null;
+        return;
+      }
+      if (headWas && headWas.path === path && headWas.head !== at) {
+        if (headTo.has(at)) headTo.delete(at);
+        else {
+          undoHistory.moved(headWas.head, at);
+          undoTick += 1;
+        }
+      }
+      headWas = { path, head: at };
+    });
+  });
+
+  /** The status bar's sentence when ⌘Z stops at a run, until the next step
+   *  or a few seconds pass. */
+  let undoNote = $state("");
+  let undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
+  function noteUndo(text: string) {
+    undoNote = text;
+    clearTimeout(undoNoteTimer);
+    if (text) undoNoteTimer = setTimeout(() => (undoNote = ""), 5000);
+  }
+
+  /** One node step in flight: a second ⌘Z waits for it, so two presses
+   *  never check out from a head the first has already moved. */
+  let stepping = false;
+  /** An Apply in flight (`applyPending`). */
+  let applying = false;
+
+  /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
+   *  and the head's move is this step's, never a new one. */
+  async function checkoutStep(node: string): Promise<boolean> {
+    headTo.add(node);
+    try {
+      say("call", `ref.checkout(${JSON.stringify(node)})`);
+      await api.checkout(node);
+    } catch (error) {
+      headTo.delete(node);
+      noteUndo((error as Error).message);
+      return false;
+    }
+    await structureMoved();
+    return true;
+  }
+
+  /** A head step from the list, or, past the list, a walk back from the head. */
+  async function nodeStep(back: boolean, step: { before: string; after: string } | null) {
+    if (stepping || !project) return;
+    stepping = true;
+    try {
+      const tree = await api.history();
+      const nodes = tree.nodes ?? [];
+      if (step && !back) {
+        // ⇧⌘Z: forward again, only from where the step left the head
+        if (tree.head === step.before) await checkoutStep(step.after);
+        return;
+      }
+      if (step && tree.head === step.after && editChain(nodes, step.before, step.after)) {
+        if (await checkoutStep(step.before)) noteUndo("");
+        return;
+      }
+      // a run, a merge or a move made in History: nothing older is reached
+      // across it, and the tree says where the head can go
+      if (step) {
+        undoHistory.forgetBehind();
+        undoTick += 1;
+      }
+      const next = stepBack(nodes, tree.head);
+      if (next && "stop" in next) noteUndo(stopText(next.stop));
+      else if (next && (await checkoutStep(next.to))) {
+        undoHistory.walked(next.to, tree.head);
+        undoTick += 1;
+        noteUndo("");
+      }
+    } catch (error) {
+      noteUndo((error as Error).message);
+    } finally {
+      stepping = false;
+    }
+  }
+
   /** Whether an owner can take a step now, back or forward. A pending edit
    *  waits for a run, as Apply does; the peak list's step waits for its
    *  workflow, which is where the list is drawn. */
   function canAct(owner: string, back: boolean): boolean {
+    if (owner === HEAD) return !!project && !busy && !applying;
     if (owner === "params") return !!paramsPanel && !busy;
     if (owner === "interactive") return !!interactivePanel && !busy;
     if (owner === "protocol") return !!project && !busy;
@@ -475,17 +569,30 @@
   const peaksFallback = (back: boolean) => wf === "index" && !!indexingPanel
     && (back ? indexingPanel.canUndo() : indexingPanel.canRedo());
 
-  const canUndo = $derived((void undoTick, undoHistory.canUndo((o) => canAct(o, true)) || peaksFallback(true)));
+  // past the list, ⌘Z still walks the tree from the head (`nodeStep`)
+  const canUndo = $derived((void undoTick, undoHistory.canUndo((o) => canAct(o, true))
+    || peaksFallback(true) || (!!project && !busy && !applying)));
   const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
 
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
    *  its tab brought forward so what changed is on screen. */
   function undoWindow(back: boolean) {
+    // a node step or an Apply in flight: the press waits, rather than taking
+    // a step off the list that `nodeStep` would then drop, or checking a node
+    // out between the nodes an Apply is still writing
+    if (stepping || applying) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
     if (!turns) {
       if (peaksFallback(back)) void (back ? indexingPanel?.undo() : indexingPanel?.redo());
+      else if (back) void nodeStep(true, null);
+      return;
+    }
+    const moved = turns.find((t) => t.owner === HEAD);
+    if (moved) {
+      // a head step is its own step: `moved` never joins another
+      void nodeStep(back, moved.state as { before: string; after: string });
       return;
     }
     for (const t of turns) {
@@ -778,6 +885,7 @@
     opens += 1;
     // another project's edits are not this one's to take back
     undoHistory = new WindowUndo();
+    headTo.clear();
     undoTick += 1;
     result = fit;
     plotKey += 1;
@@ -943,7 +1051,6 @@
       settleUndo();
     }
   }
-  let applying = false;
 
   async function applyAll(): Promise<boolean> {
     if (!(await applyText())) return false;
@@ -1846,7 +1953,7 @@
     onclick={toggleBottom} aria-label={showBottom ? "Hide the console" : "Show the console"}
     title={toggleTitle(!!project, showBottom, mod)}
     >{@render sideIcon("bottom", !!project && showBottom)}Console</button>
-  <span class="run" role="status" title={runText}>{runText}</span>
+  <span class="run" role="status" title={runText}>{runText || undoNote}</span>
   <!-- the slot is kept while no run is in flight, so Stop appearing moves nothing -->
   <span class="stopslot">
     <button class="ghost" class:gone={!busy} disabled={!busy} onclick={stop}
