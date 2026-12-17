@@ -157,9 +157,9 @@ No flag, threshold or automatic action. The inventory walk is a test.
 The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. The walk's
 `GAPS` table quotes these, so a fix turns its row red until the table moves it to reached.
 
-- [ ] **Row 6, the project name's tooltip names the data file and its point count.** Today it
+- [x] **Row 6, the project name's tooltip names the data file and its point count.** Today it
       holds the project path (`gui/src/panels/FileMenu.svelte`, the `fm-name` button's `title`).
-- [ ] **Row 13, every `?` box names ⌘K at its foot.** The foot has the manual link alone
+- [x] **Row 13, every `?` box names ⌘K at its foot.** The foot has the manual link alone
       (`gui/src/next/HelpBox.svelte`, `.foot`). The palette lost its button on that promise.
 - [x] **Row 38, a chosen indexing candidate gets a legend entry, `#n`.** The Pattern graph's key
       lists curves and the comparison only (`gui/src/next/Pattern.svelte`, `layout`'s `key`).
@@ -180,20 +180,20 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       3), so the item needs a new stored file first. The G2 entry below sets out the choice.
 - [x] **Row 110, the Fix row has its own + Add.** Only the Free row has one; the picker's Free |
       Fix switch reaches Fix (`gui/src/next/Plan.svelte`, the stage's Fix line).
-- [ ] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
+- [x] **Rows 117 and 236, ⌘Z and ⇧⌘Z undo every edit in the window.** They undo the plan's and
       the peaks' edits only (`gui/src/next/Frame.svelte`, the `plan-undo` and `peaks-undo`
       commands).
 - [x] **Row 130, the U^ij rows open under the atom** when Anisotropic ADPs is ticked
       (`gui/src/next/Params.svelte`, the Atom menu's `aniso`).
 - [x] **Row 131, the Delete key on a selected atom row deletes the atom**
       (`gui/src/next/Params.svelte`, the atom rows).
-- [ ] **Row 178, the Series Patterns table shows each file's 2θ range and σ source.** Its columns
+- [x] **Row 178, the Series Patterns table shows each file's 2θ range and σ source.** Its columns
       are #, File, the axis and Points (`gui/src/next/Series.svelte`, `table.rows`). The
       2026-12-16 ruling removed the label box and reorder only.
-- [ ] **Row 242, the palette holds every command.** It lacks run indexing, history, text,
+- [x] **Row 242, the palette holds every command.** It lacks run indexing, history, text,
       instrument, space group, one cycle, open, save, and the view and context menus' entries
       (`gui/src/next/Frame.svelte`, `commands`; the walk's `PALETTE` list).
-- [ ] **Row 251, the layout kept with the project** (the model width and the console height).
+- [x] **Row 251, the layout kept with the project** (the model width and the console height).
       They are session state (`gui/src/next/Frame.svelte`, `modelWidth` and `bottomHeight`).
       `gui/CLAUDE.md` § Shell and layout keeps a splitter's size in `ProjectDoc.ui` on the verb
       (WP-1029); only the panels' collapsed state is session-local (WP-2123).
@@ -238,6 +238,69 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-17** — G3, the frame and app-wide behaviour. Seven of the walk's gap rows are closed on
+  the rebuilt page: 6, 13, 117, 178, 236, 242 and 251. ⌘Z now takes back the newest edit in the
+  window, whichever panel made it: a pending parameter value, a slider, the fitted range or an
+  excluded region, a plan edit or a peak edit. ⇧⌘Z makes it again. An edit that has been applied
+  is a history node and leaves this undo; History's Restore takes it back, as before. The palette
+  now holds the first GUI's commands that had no home, a command per tab, and the File menu's and
+  the shown graph's menu rows. The model width and the console height are kept with the project,
+  the project name's tooltip names its data file and point count, every `?` box names ⌘K at its
+  foot, and the Series Patterns table shows each file's 2θ range and σ source. One question is
+  left for the maintainer, below. PR #2320 carries this work.
+  *Done*: `gui/src/next/undo.ts` (one time-ordered history; pending-edit panels watched through
+  the recovery copy's `draft()`, the Plan tab and the peak list telling it of each step through
+  `onedit`, the fitted range and regions recorded by their verb); Plan's and Indexing's own ⌘Z
+  handlers removed, the window's keydown in `Frame.svelte` taking both keys outside a text field,
+  the Text editor and a dialog; `lib/palette.ts:menuCommands` and the `menuRows`/`runMenuRow`
+  exports on FileMenu, Pattern and Structure; `Params.svelte` exports for the space-group and
+  instrument commands; `Candidates.svelte:index`; `readLayout` and the two splitters' saves in
+  `Frame.svelte`; `lib/filemenu.ts:projectTip`; the `HelpBox` foot; two Series columns. Two
+  standing rules went into `gui/CLAUDE.md` § Shell and layout.
+  *Measured* (rietx 1.15.0.dev0, `[dev]` + playwright 1.66.0, macOS arm64, Python 3.12):
+  the walk's gap list went from 19 rows to 12; eight browser files (the walk, layout, recovery,
+  series, peaks, apply, switch, console) 109 passed in one run, three workers, about 12 min,
+  before the review's fixes; after them the walk's keys, plan and frame sections and the layout
+  file 72 passed in one run (three workers, about 12 min); vitest 1234 passed in 81 files on the
+  tree merged with main (one earlier run timed out two tests at a load average of 35; alone they pass); svelte-check 0 errors; ruff clean; the reader
+  output unchanged. Browser tests do not run in CI, so these are local counts. The fast Python
+  suite did not run locally: the branch adds Python lines only in a browser file, which skips
+  without playwright, so CI's fast matrix is its run.
+  *Review*: `/code-review high --fix` found seven faults and fixed six. A letter key acted
+  under ⌘, Ctrl or Alt, so ⌘R started a refinement instead of reloading. A plan preset pick did
+  not reach ⌘Z. ⌘Z did nothing with focus on a checkbox or slider. A Parameters step that came
+  back short (an edit on a path the rows no longer have) recorded itself again, so ⌘Z stuck.
+  A project with no stored width opened at 785 px, not the workflow's width. The palette's
+  Open recent rows were empty until the File menu had opened. Declined: a peak edit applied
+  from the Text tab is still undone out of order, since the fix needs the text-apply response
+  to say it touched the peaks. Only the stuck-step fix has its own test (`undo.test.ts`); the
+  others rest on the walk and the existing Frame tests.
+  *Gotchas*: with two phases the space-group command is one per phase ("Change space group of
+  second…"), so the walk's `PALETTE` entry is the prefix "Change space group". The phase names
+  arrive after the page draws, so the walk waits for the parameter table before reading the
+  palette. The peak list's stack is the server's and outlives a reload, so with no step in the
+  window's history ⌘Z in the indexing workflow still reaches it.
+  *Settled by Claude* (from the prototype, `gui/STYLE.md` or the first GUI; listed for review):
+  the tooltip is the path, then "file, N points" on a second line; the ? box foot reads "Show
+  all commands ⌘K" in the muted colour, reusing the palette command's own label; the layout
+  keys are the first GUI's `side_width` and `console_height`, saved when a drag ends and dropped
+  by a double-click reset; the Series columns are "2θ" ("5.0–49.9°", the existing `rangeText`)
+  and "σ" ("file" or "Poisson", the first GUI's words); palette labels follow VS Code's
+  "File: Open…" prefix form, and a graph's commands are listed only while that graph is shown;
+  there is no Save command, since `gui/STYLE.md` has no Save (settings persist on the verb);
+  one Undo and one Redo command replace the four plan and peak ones; drag steps on one key
+  within a second merge into one undo step, and a Revert across panels is one step.
+  *Question for the maintainer* (not built): should ⌘Z also take back an edit already committed
+  as a history node (a structure-menu edit, Apply, a Refine or stage run, a background change, a
+  report action) by checking out its parent node, as the report's toast Undo does? Options: (a)
+  stop at pending edits, as built; (b) check out the parent node, ⇧⌘Z checking the child out
+  again; (c) as (b) but never across a run. The WP and `gui/STYLE.md` do not settle it, and (b)
+  or (c) would make ⌘Z move the history head.
+  *Not covered*: the Series list's edits (another runner's files); object-level context-menu
+  entries (atom, history node, peak line, plan stage, Trends and Map menus) are not in the
+  palette, since each needs a target the palette cannot name.
+  Next: the remaining gap tasks (G1's and G2's), then the manual and the review page.
 
 - **2026-12-17** — G2 (Parameters, the plan and atoms), PR #2318. Four of the walk's gaps
   are closed, and the fifth waits on a decision. Under Staged plan, a Parameters group now
@@ -410,6 +473,7 @@ npm --prefix gui test && npm --prefix gui run check
   when a graph mounts is an old one and saves nothing. The walk's row 54 needs the curves route
   intercepted, since a project with a pattern always draws it.
   Next: G2 and G3's rows, then the manual, the review page and the swap.
+
 - **2026-12-17** — The rebuilt page can now be measured against the old one, row by row. A
   browser walk clicks through WP-2214's inventory on `/next` and finds 193 of its 233 live rows
   reachable. Nineteen are missing, and each is now a task above with the file that holds it.

@@ -71,7 +71,7 @@
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
-  import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
+  import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
@@ -815,7 +815,7 @@
         <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th>File</th><th class="r">{axis}</th>
-              <th class="r">Points</th><th class="x"></th></tr>
+              <th class="r">Points</th><th class="r">2θ</th><th>σ</th><th class="x"></th></tr>
           </thead>
           <tbody>
             {#each patterns as p, i (p.upload + ":" + i)}
@@ -828,6 +828,8 @@
                   onchange={(ev) => setX(i, ev.currentTarget)}
                   onpaste={(ev) => pasteX(i, ev)} /></td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
+                <td class="r num">{rangeText(p.two_theta_range)}</td>
+                <td>{sigmaText(p)}</td>
                 <td class="x"><button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
                   disabled={!editable} onclick={() => remove(i)}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
